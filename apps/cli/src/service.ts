@@ -1,10 +1,5 @@
 import type { ResponseOverrideRequest } from "@ocpp-cp-simulator/core/cp/domain/charge-point/responseOverrideRequest";
 import type { StartTransactionOutcome } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
-import type { IdentityRenameHost } from "@ocpp-cp-simulator/core/cp/domain/charge-point/chargePointIdentity";
-import {
-  restoreStoredOverrides,
-  storedOverrides,
-} from "@ocpp-cp-simulator/core/cp/domain/charge-point/configurationChangeInterceptors";
 import type {
   Behavior,
   JsonObject,
@@ -218,6 +213,8 @@ import {
   type ScenarioCatalogHost,
   type ScenarioTemplateLoadOptions,
 } from "./service/scenarioCatalog";
+import { scenarioIntrospection } from "./service/scenarioIntrospection";
+import { LastRunStatuses } from "./service/lastRunStatuses";
 import type { ScenarioTemplateSummary } from "@ocpp-cp-simulator/core/utils/scenarioTemplates";
 import {
   scenarioPositionIsOwnedBy,
@@ -343,23 +340,8 @@ export class CLIChargePointService {
   // #447: charging-session history, shared the same way as `_runs`.
   private readonly _sessions: ChargingSessionRepository;
   private readonly _sessionRecorder: ChargingSessionRecorder;
-  /**
-   * Terminal execution context of the last finished run, per scenarioId.
-   *
-   * `getScenarioStatus` used to read only `_executors`, which runScenario's
-   * finally() deletes from — so status went null the instant a run ended. A
-   * client polling for `state === "completed"` never succeeded, and could not
-   * distinguish "unknown scenarioId" (still null) from "already finished",
-   * even though the run was sitting in the run history the whole time.
-   *
-   * Entries live until the scenario is removed or its run discarded, and are
-   * overwritten by the next run. Bounded by the number of loaded scenarios, so
-   * unlike the run history this needs no eviction cap.
-   */
-  private readonly _lastRunStatusByScenario: Map<
-    string,
-    ScenarioExecutionContext
-  > = new Map();
+  /** Terminal context of the last finished run, per scenarioId. */
+  private readonly _lastRunStatusByScenario = new LastRunStatuses();
   private readonly _scenarioRepo: ScenarioRepository;
   private readonly _runtimeRepo: ConnectorRuntimeRepository;
   /**
@@ -510,6 +492,12 @@ export class CLIChargePointService {
       init.tls,
       processSimulationOptions(),
     );
+    // #925 / #927: what the diagnostic bundle and the OCPP scenario read
+    // model name that the core does not own.
+    this._chargePoint.diagnostics.setSources({
+      simulatorVersion: appVersion(),
+      scenarios: scenarioIntrospection(this.scenarioRunHost()),
+    });
     this._chargePoint.txUpdatedMeterValues =
       init.txUpdatedMeterValues !== false;
     if (database) this.persistEngineState(database, init.cpId);
@@ -755,29 +743,9 @@ export class CLIChargePointService {
     this._chargePoint.logger.info(message, LogType.TRANSACTION);
   }
 
-  /**
-   * #924: let the host (the registry) rename this charge point through
-   * ChangeConfiguration `ChargePointIdentity` / SetVariables
-   * `SecurityCtrlr.Identity`. Not for the SOAP versions, whose callback URL
-   * carries the identity: their key stays Rejected.
-   */
-  enableIdentityRename(host: IdentityRenameHost): void {
-    if (isSoapVersion(this._init.ocppVersion ?? "OCPP-1.6J")) return;
-    this._chargePoint.identityRename.enable(host);
-  }
-
-  /** The configuration the CSMS changed, for a rebuild without a database (#924). */
-  configurationOverridesSnapshot(): { key: string; value: string }[] {
-    return storedOverrides(this._chargePoint.configuration);
-  }
-
-  restoreConfigurationOverrides(rows: { key: string; value: string }[]): void {
-    restoreStoredOverrides(this._chargePoint.configuration, rows);
-  }
-
-  /** The identity that the next reboot activates (#924), or null. */
-  get pendingIdentity(): string | null {
-    return this._chargePoint.identityRename.pendingIdentity;
+  /** The charge point itself, for the registry's identity rename (#924). */
+  get chargePoint(): ChargePoint {
+    return this._chargePoint;
   }
 
   /** Original init the CP was constructed from. Used by socket.io control

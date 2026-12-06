@@ -1,5 +1,4 @@
 import type { VehicleBehaviorDriver } from "./VehicleBehaviorDriver";
-import type { IdentityRename } from "./IdentityRename";
 import type {
   DiagnosticsStatus,
   FirmwareStatus,
@@ -11,7 +10,6 @@ import type {
 } from "./CapabilityProfile";
 import {
   createCollaborators,
-  type ChargePointCollaborators,
   type StationContext,
 } from "./ChargePointCollaborators";
 import {
@@ -53,6 +51,10 @@ import type {
   IChargePointMessageHandler,
 } from "../transport/IChargePointMessageHandler";
 import type { ChargePointSocket } from "../transport/ChargePointSocket";
+import {
+  observeWireFrames,
+  type WireFrameListener,
+} from "../transport/observeWireFrames";
 import type { RawFrameSink } from "../transport/RawFrameSink";
 import { CellularModem, type RedactedModemState } from "../modem/CellularModem";
 import { CellularLinkController } from "./CellularLinkController";
@@ -66,7 +68,7 @@ import type {
   ChargePointDeps,
   ChargePointTransactions,
 } from "./ChargePointDeps";
-import type { FileUploader } from "./FileUploader";
+import { StationDiagnostics } from "./StationDiagnostics";
 import type { ResolvedNetworkSimConfig } from "../transport/networkSim";
 import type { OcppSecurityProfile } from "@ocpp-cp-simulator/contracts/securityProfile";
 import type { OcppTlsOptions } from "../transport/ConnectionSecurity";
@@ -290,10 +292,9 @@ export class ChargePoint {
     writeConnector: (connectorId, write) =>
       this.writeConnector(connectorId, write),
   };
-  private readonly _parts: ChargePointCollaborators = createCollaborators(
-    this,
-    this._ctx,
-  );
+  private readonly _parts = createCollaborators(this, this._ctx);
+  /** #924: renaming this charge point through `ChargePointIdentity`. */
+  readonly identityRename = this._parts.identityRename;
   // @ts-expect-error TS6133: tests read and replace the boot data by cast
   private get _bootNotification(): BootNotification {
     return this._parts.boot.bootNotification;
@@ -322,7 +323,7 @@ export class ChargePoint {
   private readonly _logSink: LogSink;
   /** #878: the stores this charge point persists its own state through. */
   private readonly _repositories: ChargePointRepositories;
-  private readonly _fileUploader: FileUploader;
+  readonly diagnostics: StationDiagnostics; // #925-#927: uploaders, sources
   private readonly _reservationManager: ReservationManager;
   private readonly _localAuthListManager: LocalAuthListManager;
   private readonly _authorization: StationAuthorization;
@@ -473,7 +474,7 @@ export class ChargePoint {
     this._logger.setCpId(this._id);
     this._logSink = deps.logSink;
     this._repositories = deps.repositories;
-    this._fileUploader = deps.fileUploader;
+    this.diagnostics = new StationDiagnostics(deps, () => this._configuration);
     // #456: installed certificates survive a restart when state persists.
     // #928: the initial config, or (without one) the state a restart finds.
     this._cellular.attachModem(
@@ -846,6 +847,11 @@ export class ChargePoint {
     return this._webSocket?.url ?? this._transportUrl;
   }
 
+  /** @see observeWireFrames; the unsubscribe function. */
+  onWireFrame(listener: WireFrameListener): () => void {
+    return observeWireFrames(this._webSocket, listener);
+  }
+
   get error(): string {
     return this._error;
   }
@@ -873,8 +879,8 @@ export class ChargePoint {
   }
 
   /** Uploads the GetDiagnostics file (#575: injected through deps). */
-  get fileUploader(): FileUploader {
-    return this._fileUploader;
+  get fileUploader() {
+    return this.diagnostics.fileUploader;
   }
 
   get logger(): Logger {
@@ -1535,11 +1541,6 @@ export class ChargePoint {
   dispose(): void {
     this._parts.identityRename.stop(); // #924
     this._parts.outage.dispose();
-  }
-
-  /** #924: renaming this charge point through `ChargePointIdentity`. */
-  get identityRename(): IdentityRename {
-    return this._parts.identityRename;
   }
 
   applyRemoteReset(

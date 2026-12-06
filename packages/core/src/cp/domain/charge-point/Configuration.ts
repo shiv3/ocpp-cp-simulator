@@ -297,6 +297,9 @@ export const defaultConfiguration: (cp: ChargePoint) => Configuration = (
     boolVal(ConfigurationKeys.Custom.AuthorizeBeforeLocalStart, true),
     strVal(ConfigurationKeys.Custom.ChargePointIdentity, cp.id),
     boolVal(ConfigurationKeys.Custom.AuthorizeRemoteTxRequestsReadOnly, false),
+    boolVal(ConfigurationKeys.Custom.RealLogUpload, false),
+    boolVal(ConfigurationKeys.Custom.DiagnosticBundle, false),
+    boolVal(ConfigurationKeys.Custom.LogUploadAllowPrivateHosts, false),
     // #452: 2.x only (AuthCacheCtrlr.LifeTime); a 1.6 GetConfiguration
     // keeps its key set.
     ...(isOcpp2Version(cp.ocppVersion)

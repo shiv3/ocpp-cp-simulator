@@ -25,6 +25,13 @@ import {
   NoopConfigurationOverrideRepository,
   type ConfigurationOverrideRepository,
 } from "../persistence/ConfigurationOverrideRepository";
+import {
+  PARSE_FAILED,
+  isConfigurationValueValid,
+  isValueAssignable,
+  parseValue,
+} from "./configurationValueParsing";
+import { ACCESS_KEYS, ACCESS_KEY_NAMES } from "./configurationAccessKeys";
 
 /**
  * Status returned from a ChangeConfiguration.req attempt. Mirrors
@@ -52,21 +59,6 @@ const REBOOT_REQUIRED_KEYS = new Set<string>([
   "SecurityProfile",
   // (Extend as additional reboot-sensitive keys are wired in.)
 ]);
-
-/**
- * Keys whose accessibility is chosen per station by a boolean custom key
- * (#922): `AuthorizeRemoteTxRequests` is read-only while
- * `AuthorizeRemoteTxRequestsReadOnly` is true. The store swaps the `readonly`
- * flag on its own entry, so every reader of `entry.key.readonly`
- * (ChangeConfiguration, GetConfiguration, the operator's key list, and on 2.x
- * SetVariables / GetBaseReport through `effectiveMutability`) sees it.
- */
-const ACCESS_KEYS: ReadonlyMap<string, string> = new Map([
-  ["AuthorizeRemoteTxRequests", "AuthorizeRemoteTxRequestsReadOnly"],
-]);
-
-/** The access keys themselves: read-only for the CSMS, operator-writable. */
-const ACCESS_KEY_NAMES: ReadonlySet<string> = new Set(ACCESS_KEYS.values());
 
 /**
  * One-shot listener type used by `ConfigurationStore.onChange`. The store
@@ -170,6 +162,18 @@ export class ConfigurationStore {
   /** JSON.stringify(ConfigurationStore) must not expose write-only values. */
   toJSON(): Configuration {
     return this.allRedacted();
+  }
+
+  /** Names of the keys whose value is a stored override (#925). */
+  persistedOverrideKeys(): string[] {
+    try {
+      return this.overrides
+        .loadAll()
+        .map((o) => o.key)
+        .filter((name) => this.values.has(name));
+    } catch {
+      return [];
+    }
   }
 
   /** Raw lookup. Returns `undefined` for unknown keys. */
@@ -742,72 +746,6 @@ export class ConfigurationStore {
       }
     }
   }
-}
-
-const PARSE_FAILED = Symbol("config-parse-failed");
-
-/**
- * Parse the wire-format string into the declared key type. Returns the
- * sentinel `PARSE_FAILED` on bad input so callers can map to `Rejected`.
- */
-function parseValue(
-  key: ConfigurationKey,
-  raw: string,
-): ConfigurationValueType | typeof PARSE_FAILED {
-  switch (key.type) {
-    case "integer": {
-      const n = Number(raw);
-      if (!Number.isFinite(n) || !Number.isInteger(n)) return PARSE_FAILED;
-      return n;
-    }
-    case "boolean": {
-      const lower = raw.trim().toLowerCase();
-      if (lower === "true") return true;
-      if (lower === "false") return false;
-      return PARSE_FAILED;
-    }
-    case "array": {
-      // §5.3 specifies CSL for array-typed keys. Empty string = empty list.
-      const trimmed = raw.trim();
-      if (trimmed === "") return [];
-      return trimmed.split(",").map((s) => s.trim());
-    }
-    case "string":
-      return raw;
-    default:
-      return PARSE_FAILED;
-  }
-}
-
-function isValueAssignable(
-  key: ConfigurationKey,
-  value: unknown,
-): value is ConfigurationValueType {
-  switch (key.type) {
-    case "integer":
-      return typeof value === "number" && Number.isInteger(value);
-    case "boolean":
-      return typeof value === "boolean";
-    case "array":
-      return Array.isArray(value) && value.every((v) => typeof v === "string");
-    case "string":
-      return typeof value === "string";
-    default:
-      return false;
-  }
-}
-
-function isConfigurationValueValid(
-  key: ConfigurationKey,
-  value: ConfigurationValueType,
-): boolean {
-  if (typeof value === "string" && key.allowed)
-    return key.allowed.includes(value);
-  if (typeof value !== "number") return true;
-  return (
-    (key.min === undefined || value >= key.min) &&
-    (key.max === undefined || value <= key.max)
-  );
 }
 
 export function isWriteOnlyConfigurationKey(

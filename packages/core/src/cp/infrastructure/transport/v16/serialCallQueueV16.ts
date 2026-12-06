@@ -23,6 +23,7 @@ import {
   UNKNOWN_TRANSACTION_ID,
   isCriticalSecurityEventCall,
   isRetriedOnCallError,
+  isStartRequestOf,
   isTransactionRelated,
   requestConnectorId,
   startKey,
@@ -318,15 +319,7 @@ export class SerialCallQueueV16 {
       action: string,
       payload: unknown,
       connectorId?: number | null,
-    ): boolean => {
-      if (action !== OCPPAction.StartTransaction) return false;
-      const start = payload as StartTransactionRequestV16;
-      return (
-        start.idTag === ref.idTag &&
-        start.timestamp === ref.startedAt &&
-        requestConnectorId({ connectorId, payload }) === ref.connectorId
-      );
-    };
+    ) => isStartRequestOf(ref, { action, payload, connectorId });
     const inFlight = this._serialInFlight
       ? this._requests.get(this._serialInFlight.id)
       : undefined;

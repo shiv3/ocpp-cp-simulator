@@ -7,7 +7,12 @@ import type { ChargePointInitOptions } from "../../types";
 import {
   chargePointIdentityRejection,
   PENDING_IDENTITY_OVERRIDE,
+  type IdentityRenameHost,
 } from "@ocpp-cp-simulator/core/cp/domain/charge-point/chargePointIdentity";
+import {
+  restoreStoredOverrides,
+  storedOverrides,
+} from "@ocpp-cp-simulator/core/cp/domain/charge-point/configurationChangeInterceptors";
 import type { ScenarioRunRepository } from "@ocpp-cp-simulator/core/cp/application/verification/ScenarioRunRepository";
 import type { ChargingSessionRepository } from "@ocpp-cp-simulator/core/cp/domain/persistence/ChargingSessionRepository";
 import {
@@ -197,7 +202,7 @@ export function renameIdentity(
   // with ChangeConfiguration across the rebuild (#924).
   const configurationOverrides = ctx.database
     ? undefined
-    : existing.configurationOverridesSnapshot();
+    : storedOverrides(existing.chargePoint.configuration);
   const column = ctx.storedSelection.get(oldId);
   const paramsColumn = ctx.storedParams.get(oldId);
 
@@ -328,4 +333,44 @@ export function renameIdentity(
     );
   });
   return svc;
+}
+
+/**
+ * Let the registry rename `svc` through ChangeConfiguration
+ * `ChargePointIdentity` / SetVariables `SecurityCtrlr.Identity`. Not for the
+ * SOAP versions, whose callback URL carries the identity: their key stays
+ * Rejected.
+ */
+function enableIdentityRename(
+  svc: CLIChargePointService,
+  host: IdentityRenameHost,
+): void {
+  if (svc.isSoapChargePoint()) return;
+  svc.chargePoint.identityRename.enable(host);
+}
+
+/** Put the configuration the CSMS changed back after a rebuild without a
+ *  database. */
+function restoreConfigurationOverrides(
+  svc: CLIChargePointService,
+  rows: { key: string; value: string }[],
+): void {
+  restoreStoredOverrides(svc.chargePoint.configuration, rows);
+}
+
+/** What `instantiate` does for a new service: let it be renamed by the CSMS
+ *  and give back the configuration of the station it replaces. */
+export function wireIdentityRename(
+  ctx: () => IdentityRenameContext,
+  svc: CLIChargePointService,
+  cpId: string,
+  configurationOverrides?: { key: string; value: string }[],
+): void {
+  enableIdentityRename(svc, {
+    isTaken: (id) => identityTaken(ctx(), id),
+    applyAtReboot: (newId) => scheduleIdentityRename(ctx(), cpId, newId),
+  });
+  if (configurationOverrides) {
+    restoreConfigurationOverrides(svc, configurationOverrides);
+  }
 }

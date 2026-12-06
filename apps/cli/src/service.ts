@@ -743,6 +743,11 @@ export class CLIChargePointService {
     this._chargePoint.logger.info(message, LogType.TRANSACTION);
   }
 
+  /** The charge point itself, for the registry's identity rename (#924). */
+  get chargePoint(): ChargePoint {
+    return this._chargePoint;
+  }
+
   /** Original init the CP was constructed from. Used by socket.io control
    *  flows to surface current config to the web console's edit modal. */
   getInit(): ChargePointInitOptions {
@@ -1939,7 +1944,7 @@ export class CLIChargePointService {
  * strip the trailing cpId so it doesn't get doubled.
  * If the URL is already a base URL like `wss://host/chargepoint/`, use as-is.
  */
-function buildBaseUrl(wsUrl: string, cpId: string): string {
+export function buildBaseUrl(wsUrl: string, cpId: string): string {
   if (wsUrl.endsWith(`/${cpId}`)) {
     return wsUrl.slice(0, -cpId.length);
   }

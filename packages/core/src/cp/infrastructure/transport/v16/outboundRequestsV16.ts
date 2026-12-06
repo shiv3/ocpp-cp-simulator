@@ -2,7 +2,10 @@
 // entries, the request history and the predicates the delivery shares
 // with OCPPMessageHandler (#877).
 import { isCriticalSecurityEvent16 } from "../../../domain/security/securityEvents16";
-import type { MeterValuesRequestV16 } from "@ocpp-cp-simulator/ocpp/index";
+import type {
+  MeterValuesRequestV16,
+  StartTransactionRequestV16,
+} from "@ocpp-cp-simulator/ocpp/index";
 import type {
   OcppMessagePayload,
   OcppMessageRequestPayload,
@@ -156,4 +159,18 @@ export interface SerialEntry {
    *  `wire` is what they made of it). A held entry that was intercepted goes
    *  back to the serial queue as it is: one transmission, one interception. */
   intercepted?: boolean;
+}
+
+/** Whether a request is the StartTransaction.req that `ref` stands for. */
+export function isStartRequestOf(
+  ref: StartRef,
+  req: { action: string; payload: unknown; connectorId?: number | null },
+): boolean {
+  if (req.action !== OCPPAction.StartTransaction) return false;
+  const start = req.payload as StartTransactionRequestV16;
+  return (
+    start.idTag === ref.idTag &&
+    start.timestamp === ref.startedAt &&
+    requestConnectorId(req) === ref.connectorId
+  );
 }

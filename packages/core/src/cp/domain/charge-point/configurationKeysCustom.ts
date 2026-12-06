@@ -41,6 +41,15 @@ export const CustomConfigurationKeys = {
     readonly: false,
     type: "boolean",
   } as BooleanConfigurationKey,
+  // #924: the charge point identity (the cpId in the WebSocket URL), as a
+  // vendor key on 1.6 and `SecurityCtrlr.Identity` on 2.x. Reads the ACTIVE
+  // identity; a write is a pending rename applied at the next reboot.
+  ChargePointIdentity: {
+    name: "ChargePointIdentity",
+    required: false,
+    readonly: false,
+    type: "string",
+  } as StringConfigurationKey,
   // #922: chooses the accessibility of `AuthorizeRemoteTxRequests` (1.6
   // §9.1.3 "R or RW", 2.0.1 Part 2 §2.3.4 `AuthCtrlr.AuthorizeRemoteStart`
   // "ReadOnly or ReadWrite": the choice is the station's). false (default)

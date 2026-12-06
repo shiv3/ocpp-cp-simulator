@@ -10,7 +10,6 @@ import type {
 } from "./CapabilityProfile";
 import {
   createCollaborators,
-  type ChargePointCollaborators,
   type StationContext,
 } from "./ChargePointCollaborators";
 import {
@@ -293,10 +292,9 @@ export class ChargePoint {
     writeConnector: (connectorId, write) =>
       this.writeConnector(connectorId, write),
   };
-  private readonly _parts: ChargePointCollaborators = createCollaborators(
-    this,
-    this._ctx,
-  );
+  private readonly _parts = createCollaborators(this, this._ctx);
+  /** #924: renaming this charge point through `ChargePointIdentity`. */
+  readonly identityRename = this._parts.identityRename;
   // @ts-expect-error TS6133: tests read and replace the boot data by cast
   private get _bootNotification(): BootNotification {
     return this._parts.boot.bootNotification;
@@ -1541,6 +1539,7 @@ export class ChargePoint {
    * then runs final CP-side teardown.
    */
   dispose(): void {
+    this._parts.identityRename.stop(); // #924
     this._parts.outage.dispose();
   }
 

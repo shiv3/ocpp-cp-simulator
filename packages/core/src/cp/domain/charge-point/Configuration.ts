@@ -295,6 +295,7 @@ export const defaultConfiguration: (cp: ChargePoint) => Configuration = (
     strVal(ConfigurationKeys.Custom.OcppServer, cp.wsUrl),
     strVal(ConfigurationKeys.Custom.SimulatedFirmwareUpdateFailure, ""),
     boolVal(ConfigurationKeys.Custom.AuthorizeBeforeLocalStart, true),
+    strVal(ConfigurationKeys.Custom.ChargePointIdentity, cp.id),
     boolVal(ConfigurationKeys.Custom.AuthorizeRemoteTxRequestsReadOnly, false),
     boolVal(ConfigurationKeys.Custom.RealLogUpload, false),
     boolVal(ConfigurationKeys.Custom.DiagnosticBundle, false),

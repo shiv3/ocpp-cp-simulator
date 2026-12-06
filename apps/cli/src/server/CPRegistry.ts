@@ -4,10 +4,7 @@ import type {
   Behavior,
   JsonObject,
 } from "@ocpp-cp-simulator/contracts/behavior";
-import {
-  BehaviorLibrary,
-  type ReplaceOutcome,
-} from "../behavior/BehaviorLibrary";
+import { BehaviorLibrary } from "../behavior/BehaviorLibrary";
 import type { ChargePointInitOptions } from "../types";
 import type { AutoTrafficConfig } from "@ocpp-cp-simulator/core/cp/domain/connector/AutoTraffic";
 import type { EventBus } from "./eventBus";
@@ -28,6 +25,12 @@ import {
 } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioRepository";
 import { createScenarioRepository } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/createScenarioRepository";
 import { replaceBehaviorsEverywhere } from "./registry/behaviors";
+import {
+  applyPendingIdentitiesFromDatabase,
+  renameIdentity,
+  wireIdentityRename,
+  type IdentityRenameContext,
+} from "./registry/identityRename";
 import {
   notifyInitChange,
   notifyRegistryMembership,
@@ -151,7 +154,7 @@ export class CPRegistry {
         ? options.behaviors
         : BehaviorLibrary.of(options.behaviors ?? []);
     this.library.onReplace((behaviors) =>
-      this.replaceBehaviorsEverywhere(behaviors),
+      replaceBehaviorsEverywhere(this.services, behaviors),
     );
     this.scenarioRuns = createScenarioRunRepository(database);
     this.chargingSessions = createChargingSessionRepository(database);
@@ -217,6 +220,8 @@ export class CPRegistry {
    * just started (#314).
    */
   restoreFromDatabase(opts: { connect?: boolean } = {}): string[] {
+    // #924: a restart is a reboot, so pending identities apply first.
+    applyPendingIdentitiesFromDatabase(this.identityRenameContext());
     return restoreFromDatabase(this.restoreContext(), opts);
   }
 
@@ -239,6 +244,24 @@ export class CPRegistry {
       instantiate: (init, opts) => this.instantiate(init, opts),
       connectRestored: (cpIds) => this.connectRestored(cpIds),
     };
+  }
+
+  private identityRenameContext(): IdentityRenameContext {
+    return {
+      ...this.restoreContext(),
+      scenarioRuns: this.scenarioRuns,
+      chargingSessions: this.chargingSessions,
+      scenarioDefinitions: this.scenarioDefinitions,
+      prepareInit: (init) => this.prepareInit(init),
+      instantiate: (init, opts) => this.instantiate(init, opts),
+      notifyRegistryMembership: (event) => this.notifyRegistryMembership(event),
+      notifyInitChange: () => this.notifyInitChange(),
+    };
+  }
+
+  /** Rename a charge point (#924). @see renameIdentity in registry/identityRename */
+  renameIdentity(oldId: string, newId: string): CLIChargePointService {
+    return renameIdentity(this.identityRenameContext(), oldId, newId);
   }
 
   /**
@@ -400,7 +423,7 @@ export class CPRegistry {
     // Nothing is written until the station has shown it can run the selection:
     // the version checks first, then the params, then the live change, then
     // the row.
-    this.checkFit(svc.getInit().ocppVersion, wanted);
+    checkFit(svc.getInit().ocppVersion, wanted);
     this.library.checkParams(wanted, params);
     svc.setBehaviors(wanted, ids, params);
     this.database?.run(
@@ -417,25 +440,6 @@ export class CPRegistry {
     this.storedParams.delete(cpId);
     this.notifyRegistryMembership({ change: "updated", cpId, service: svc });
     return svc.behaviorIds();
-  }
-
-  /** Throws {@link BehaviorNotLoadableError} for a behavior this version cannot run. */
-  private checkFit(
-    ocppVersion: string | undefined,
-    behaviors: readonly Behavior[],
-  ): void {
-    checkFit(ocppVersion, behaviors);
-  }
-
-  /**
-   * The library listener: put the reloaded behaviors of one file on every
-   * charge point running them. All or none on each charge point: every new
-   * version is checked first, and a failure part-way puts the old versions back.
-   */
-  private replaceBehaviorsEverywhere(
-    behaviors: readonly Behavior[],
-  ): ReplaceOutcome {
-    return replaceBehaviorsEverywhere(this.services, behaviors);
   }
 
   /**
@@ -649,9 +653,11 @@ export class CPRegistry {
     {
       reconcileSessions = true,
       engineState,
+      configurationOverrides,
     }: {
       reconcileSessions?: boolean;
       engineState?: ReturnType<CLIChargePointService["engineStateSnapshot"]>;
+      configurationOverrides?: { key: string; value: string }[];
     } = {},
   ): CLIChargePointService {
     const svc = new CLIChargePointService(
@@ -668,12 +674,12 @@ export class CPRegistry {
     // #724: the credentials the CSMS changed with ChangeConfiguration are the
     // row's too, so a restart does not bring the creation-time ones back.
     const unsubCredentials = svc.onSecurityCredentialsChange((change) =>
-      this.persistSecurityCredentials(init.cpId, change),
+      persistSecurityCredentials(this.database, init.cpId, change),
     );
     // A firmware update with `bumpVersion` installed a new version: the
     // row's boot data follows, so a restart boots with it.
     const unsubFirmware = svc.onFirmwareVersionChange((bootNotification) =>
-      this.persistBootNotification(init.cpId, bootNotification),
+      persistBootNotification(this.database, init.cpId, bootNotification),
     );
     this.services.set(init.cpId, svc);
     this.unsubscribes.set(init.cpId, () => {
@@ -682,6 +688,12 @@ export class CPRegistry {
       unsubCredentials();
       unsubFirmware();
     });
+    wireIdentityRename(
+      () => this.identityRenameContext(),
+      svc,
+      init.cpId,
+      configurationOverrides,
+    );
     if (engineState) svc.restoreEngineState(engineState);
     try {
       svc.loadBehaviors(
@@ -702,20 +714,6 @@ export class CPRegistry {
     // create(), update() and restoreFromDatabase() all land here.
     this.notifyInitChange();
     return svc;
-  }
-
-  private persistBootNotification(
-    cpId: string,
-    bootNotification: NonNullable<ChargePointInitOptions["bootNotification"]>,
-  ): void {
-    persistBootNotification(this.database, cpId, bootNotification);
-  }
-
-  private persistSecurityCredentials(
-    cpId: string,
-    change: { securityProfile?: number; authorizationKey?: string },
-  ): void {
-    persistSecurityCredentials(this.database, cpId, change);
   }
 
   private withDerivedSoapCallback(

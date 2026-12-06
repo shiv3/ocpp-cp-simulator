@@ -36,6 +36,9 @@ export interface MockCsms {
   /** The `Authorization` header of every WebSocket upgrade request, in
    *  order (#724: the Basic credentials a station presents). */
   upgradeAuthorizations: Array<string | null>;
+  /** The URL path of every WebSocket upgrade request, in order (#924: the
+   *  identity a station connects under). */
+  requestPaths: string[];
   /** Every WebSocket upgrade request as the CSMS saw it (#1092): the raw
    *  request target (path and query), the `Sec-WebSocket-Protocol` header and
    *  all headers, lower-cased. */
@@ -94,6 +97,7 @@ export interface MockCsmsOptions {
 export function startMockCsms(options: MockCsmsOptions = {}): MockCsms {
   const received: OcppFrame[] = [];
   const upgradeAuthorizations: Array<string | null> = [];
+  const requestPaths: string[] = [];
   const upgradeRequests: MockCsms["upgradeRequests"] = [];
   const waiters = new Set<FrameWaiter>();
   const connectionWaiters = new Set<ConnectionWaiter>();
@@ -124,6 +128,7 @@ export function startMockCsms(options: MockCsmsOptions = {}): MockCsms {
       : {}),
     fetch(req, srv) {
       upgradeAuthorizations.push(req.headers.get("authorization"));
+      requestPaths.push(new URL(req.url).pathname);
       const requestUrl = new URL(req.url);
       upgradeRequests.push({
         target: requestUrl.pathname + requestUrl.search,
@@ -251,6 +256,7 @@ export function startMockCsms(options: MockCsmsOptions = {}): MockCsms {
     port,
     received,
     upgradeAuthorizations,
+    requestPaths,
     upgradeRequests,
     waitForConnection(timeoutMs = 2000) {
       if (socket) {

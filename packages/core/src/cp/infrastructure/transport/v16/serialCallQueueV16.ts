@@ -23,6 +23,7 @@ import {
   UNKNOWN_TRANSACTION_ID,
   isCriticalSecurityEventCall,
   isRetriedOnCallError,
+  isStartRequestOf,
   isTransactionRelated,
   requestConnectorId,
   startKey,
@@ -318,15 +319,7 @@ export class SerialCallQueueV16 {
       action: string,
       payload: unknown,
       connectorId?: number | null,
-    ): boolean => {
-      if (action !== OCPPAction.StartTransaction) return false;
-      const start = payload as StartTransactionRequestV16;
-      return (
-        start.idTag === ref.idTag &&
-        start.timestamp === ref.startedAt &&
-        requestConnectorId({ connectorId, payload }) === ref.connectorId
-      );
-    };
+    ) => isStartRequestOf(ref, { action, payload, connectorId });
     const inFlight = this._serialInFlight
       ? this._requests.get(this._serialInFlight.id)
       : undefined;
@@ -682,6 +675,15 @@ export class SerialCallQueueV16 {
     // unsent. Writing it here would make it the written in-flight CALL, which
     // onWebSocketClosed discards; left in the queue it is salvaged there.
     return true;
+  }
+
+  /** #924: a transaction-related CALL is queued, unanswered or waiting out
+   *  a resend. Other CALLs carry no state that moves with the identity. */
+  public hasUnsettledCalls(): boolean {
+    const tx = (e: { action: OCPPAction }) => isTransactionRelated(e.action);
+    if (this._serialInFlight !== null && tx(this._serialInFlight)) return true;
+    if (this._serialQueue.some(tx)) return true;
+    return this._transactionMessageRetries.size > 0 || !!this._held?.length;
   }
 
   /** The socket closed: the first step of the handler's onWebSocketClosed.

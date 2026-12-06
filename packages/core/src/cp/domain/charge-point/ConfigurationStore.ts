@@ -15,6 +15,8 @@ import type {
 } from "./Configuration";
 import { ConfigurationKeys, defaultConfiguration } from "./Configuration";
 import type { ChargePoint } from "./ChargePoint";
+import { CHARGE_POINT_IDENTITY_KEY } from "./chargePointIdentity";
+import { ConfigurationChangeInterceptors } from "./configurationChangeInterceptors";
 import {
   isSignedMeterMode,
   type SignedMeterMode,
@@ -23,6 +25,12 @@ import {
   NoopConfigurationOverrideRepository,
   type ConfigurationOverrideRepository,
 } from "../persistence/ConfigurationOverrideRepository";
+import {
+  PARSE_FAILED,
+  isConfigurationValueValid,
+  isValueAssignable,
+  parseValue,
+} from "./configurationValueParsing";
 import { ACCESS_KEYS, ACCESS_KEY_NAMES } from "./configurationAccessKeys";
 
 /**
@@ -87,8 +95,11 @@ export class ConfigurationStore {
   private readonly liveKeys = new Map<string, () => string>();
   /** Per-key checks run by `applyChange` before a value is stored. */
   private readonly changeGuards = new Map<string, ChangeGuard>();
+  /** #924: handlers that answer a ChangeConfiguration of a key themselves. */
+  readonly changeInterceptors = new ConfigurationChangeInterceptors();
 
-  private readonly overrides: ConfigurationOverrideRepository;
+  /** Public for the stored-override helpers of the identity rename (#924). */
+  readonly overrides: ConfigurationOverrideRepository;
 
   /** `overrides` is bound to the charge point (#878); `null` keeps the
    *  overrides in memory only. */
@@ -602,6 +613,8 @@ export class ConfigurationStore {
     ) {
       return "Rejected";
     }
+    const intercept = this.changeInterceptors.get(name);
+    if (intercept) return intercept(rawValue);
 
     const parsed = parseValue(entry.key, rawValue);
     if (parsed === PARSE_FAILED) return "Rejected";
@@ -647,13 +660,15 @@ export class ConfigurationStore {
 
   /** Put one stored override back, if its key is known and writable and the
    *  value still fits it. */
-  private applyStoredOverride(name: string, raw: string): void {
+  applyStoredOverride(name: string, raw: string): void {
     const entry = this.values.get(name);
     // Silently skip overrides for keys the current defaults don't know
     // about (e.g. obsolete keys from an older simulator version) and
     // readonly keys — both indicate operator error rather than a real
     // override.
     if (!entry || (entry.key.readonly && !ACCESS_KEY_NAMES.has(name))) return;
+    // The active identity is the charge point's id, never an override (#924).
+    if (name === CHARGE_POINT_IDENTITY_KEY) return;
     let value: unknown;
     try {
       value = JSON.parse(raw);
@@ -731,72 +746,6 @@ export class ConfigurationStore {
       }
     }
   }
-}
-
-const PARSE_FAILED = Symbol("config-parse-failed");
-
-/**
- * Parse the wire-format string into the declared key type. Returns the
- * sentinel `PARSE_FAILED` on bad input so callers can map to `Rejected`.
- */
-function parseValue(
-  key: ConfigurationKey,
-  raw: string,
-): ConfigurationValueType | typeof PARSE_FAILED {
-  switch (key.type) {
-    case "integer": {
-      const n = Number(raw);
-      if (!Number.isFinite(n) || !Number.isInteger(n)) return PARSE_FAILED;
-      return n;
-    }
-    case "boolean": {
-      const lower = raw.trim().toLowerCase();
-      if (lower === "true") return true;
-      if (lower === "false") return false;
-      return PARSE_FAILED;
-    }
-    case "array": {
-      // §5.3 specifies CSL for array-typed keys. Empty string = empty list.
-      const trimmed = raw.trim();
-      if (trimmed === "") return [];
-      return trimmed.split(",").map((s) => s.trim());
-    }
-    case "string":
-      return raw;
-    default:
-      return PARSE_FAILED;
-  }
-}
-
-function isValueAssignable(
-  key: ConfigurationKey,
-  value: unknown,
-): value is ConfigurationValueType {
-  switch (key.type) {
-    case "integer":
-      return typeof value === "number" && Number.isInteger(value);
-    case "boolean":
-      return typeof value === "boolean";
-    case "array":
-      return Array.isArray(value) && value.every((v) => typeof v === "string");
-    case "string":
-      return typeof value === "string";
-    default:
-      return false;
-  }
-}
-
-function isConfigurationValueValid(
-  key: ConfigurationKey,
-  value: ConfigurationValueType,
-): boolean {
-  if (typeof value === "string" && key.allowed)
-    return key.allowed.includes(value);
-  if (typeof value !== "number") return true;
-  return (
-    (key.min === undefined || value >= key.min) &&
-    (key.max === undefined || value <= key.max)
-  );
 }
 
 export function isWriteOnlyConfigurationKey(

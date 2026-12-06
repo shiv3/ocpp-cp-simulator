@@ -4,6 +4,7 @@ import type { Outbox } from "../transport/Outbox";
 import type { ConfigurationStore } from "./ConfigurationStore";
 import type { ChargePointResetType } from "./ChargePointTypes";
 import type { ChargePoint } from "./ChargePoint";
+import type { IdentityRename } from "./IdentityRename";
 
 /** What the pending-reset queue needs from its charge point. */
 export interface ResetOnIdleHost {
@@ -26,6 +27,8 @@ export interface ResetOnIdleHost {
   readonly outbox: () => Outbox;
   /** A station without power starts, stops and boots nothing (#798). */
   readonly assertPowered: () => void;
+  /** #924: a reboot applies a pending identity. */
+  readonly identityRename: () => IdentityRename;
   /** #734: reported once the station is back with an Accepted boot. */
   readonly markStartupEventPending: () => void;
 }
@@ -75,12 +78,17 @@ export class ResetOnIdle {
         .outbox()
         .queueSecurityEventNotification("ResetOrReboot", reason);
     }
-    this.host.markStartupEventPending();
-    if (type === "Hard") {
-      this.host.chargePoint.reset("RemoteReset");
-    } else {
-      this.host.chargePoint.boot("RemoteReset");
-    }
+    const reboot = (): void => {
+      this.host.markStartupEventPending();
+      if (type === "Hard") {
+        this.host.chargePoint.reset("RemoteReset");
+      } else {
+        this.host.chargePoint.boot("RemoteReset");
+      }
+    };
+    // #924: a pending identity is applied instead of rebooting this instance.
+    if (this.host.identityRename().applyPendingAtReboot(reboot)) return;
+    reboot();
   }
 
   /**
@@ -131,7 +139,9 @@ export class ResetOnIdle {
     this._pending = remaining;
     // A station-wide reset reboots everything and subsumes EVSE resets.
     if (runnable.some((pending) => pending.evseId === undefined)) {
-      this.host.chargePoint.boot("ScheduledReset");
+      const reboot = (): void => this.host.chargePoint.boot("ScheduledReset");
+      if (this.host.identityRename().applyPendingAtReboot(reboot)) return;
+      reboot();
       return;
     }
     for (const evseId of new Set(runnable.map((pending) => pending.evseId))) {

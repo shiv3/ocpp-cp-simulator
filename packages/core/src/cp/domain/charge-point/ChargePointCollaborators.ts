@@ -34,6 +34,7 @@ import { ClientCertificateSwitch } from "./ClientCertificateSwitch";
 import type { ClockAlignedMeterScheduler } from "./ClockAlignedMeterScheduler";
 import { ConfigurationWiring } from "./ConfigurationWiring";
 import type { ConfigurationStore } from "./ConfigurationStore";
+import { IdentityRename } from "./IdentityRename";
 import { ConnectionTimeouts } from "./ConnectionTimeouts";
 import { ConnectorStatusControl } from "./ConnectorStatusControl";
 import { ConnectorWiring } from "./ConnectorWiring";
@@ -111,6 +112,7 @@ export interface ChargePointCollaborators {
   readonly connectionTimeouts: ConnectionTimeouts;
   readonly connectorWiring: ConnectorWiring;
   readonly deviceModel: DeviceModelPublisher;
+  readonly identityRename: IdentityRename;
   readonly messaging: StationMessaging;
   readonly notifications: StationNotifications;
   readonly outage: OutageLifecycle;
@@ -183,6 +185,7 @@ export function createCollaborators(
       }),
     ),
     deviceModel: new DeviceModelPublisher(ctx),
+    identityRename: new IdentityRename(inheritCtx(ctx, { id: () => cp.id })),
     messaging: new StationMessaging(inheritCtx(ctx, { chargePoint: cp })),
     notifications: new StationNotifications(ctx),
     outage: new OutageLifecycle(
@@ -219,6 +222,7 @@ export function createCollaborators(
     resetOnIdle: new ResetOnIdle(
       inheritCtx(ctx, {
         chargePoint: cp,
+        identityRename: () => c.identityRename,
         markStartupEventPending: () => {
           c.boot.startupEventPending = true;
         },

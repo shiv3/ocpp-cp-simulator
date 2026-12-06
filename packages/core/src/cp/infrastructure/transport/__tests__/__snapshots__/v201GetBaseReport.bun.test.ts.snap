@@ -348,6 +348,7 @@ exports[`OCPP 2.0.1 GetBaseReport answers Accepted and sends one NotifyReport wi
             "maxLimit": 2147483,
             "minLimit": 0,
             "supportsMonitoring": true,
+            "unit": "s",
           },
         },
         {
@@ -389,6 +390,7 @@ exports[`OCPP 2.0.1 GetBaseReport answers Accepted and sends one NotifyReport wi
             "maxLimit": 2147483,
             "minLimit": 0,
             "supportsMonitoring": true,
+            "unit": "s",
           },
         },
         {
@@ -728,7 +730,7 @@ exports[`OCPP 2.0.1 GetBaseReport answers Accepted and sends one NotifyReport wi
           },
           "variableAttribute": [
             {
-              "mutability": "ReadOnly",
+              "mutability": "ReadWrite",
               "type": "Actual",
               "value": "Authorized",
             },
@@ -736,7 +738,7 @@ exports[`OCPP 2.0.1 GetBaseReport answers Accepted and sends one NotifyReport wi
           "variableCharacteristics": {
             "dataType": "MemberList",
             "supportsMonitoring": true,
-            "valuesList": "Authorized",
+            "valuesList": "Authorized,EVConnected",
           },
         },
         {
@@ -748,7 +750,7 @@ exports[`OCPP 2.0.1 GetBaseReport answers Accepted and sends one NotifyReport wi
           },
           "variableAttribute": [
             {
-              "mutability": "ReadOnly",
+              "mutability": "ReadWrite",
               "type": "Actual",
               "value": "Authorized,EVConnected",
             },
@@ -761,6 +763,163 @@ exports[`OCPP 2.0.1 GetBaseReport answers Accepted and sends one NotifyReport wi
         },
         {
           "component": {
+            "name": "SecurityCtrlr",
+          },
+          "variable": {
+            "name": "SecurityProfile",
+          },
+          "variableAttribute": [
+            {
+              "mutability": "ReadOnly",
+              "type": "Actual",
+              "value": "0",
+            },
+          ],
+          "variableCharacteristics": {
+            "dataType": "integer",
+            "maxLimit": 3,
+            "minLimit": 0,
+            "supportsMonitoring": true,
+          },
+        },
+        {
+          "component": {
+            "name": "SecurityCtrlr",
+          },
+          "variable": {
+            "name": "OrganizationName",
+          },
+          "variableAttribute": [
+            {
+              "mutability": "ReadOnly",
+              "type": "Actual",
+              "value": "",
+            },
+          ],
+          "variableCharacteristics": {
+            "dataType": "string",
+            "supportsMonitoring": true,
+          },
+        },
+        {
+          "component": {
+            "name": "SecurityCtrlr",
+          },
+          "variable": {
+            "name": "BasicAuthPassword",
+          },
+          "variableAttribute": [
+            {
+              "mutability": "WriteOnly",
+              "type": "Actual",
+            },
+          ],
+          "variableCharacteristics": {
+            "dataType": "string",
+            "maxLimit": 40,
+            "supportsMonitoring": false,
+          },
+        },
+        {
+          "component": {
+            "name": "OCPPCommCtrlr",
+          },
+          "variable": {
+            "name": "FileTransferProtocols",
+          },
+          "variableAttribute": [
+            {
+              "mutability": "ReadOnly",
+              "type": "Actual",
+              "value": "HTTP,HTTPS",
+            },
+          ],
+          "variableCharacteristics": {
+            "dataType": "MemberList",
+            "supportsMonitoring": true,
+            "valuesList": "HTTP,HTTPS",
+          },
+        },
+        {
+          "component": {
+            "name": "OCPPCommCtrlr",
+          },
+          "variable": {
+            "name": "UnlockOnEVSideDisconnect",
+          },
+          "variableAttribute": [
+            {
+              "mutability": "ReadOnly",
+              "type": "Actual",
+              "value": "true",
+            },
+          ],
+          "variableCharacteristics": {
+            "dataType": "boolean",
+            "supportsMonitoring": true,
+          },
+        },
+        {
+          "component": {
+            "name": "ClockCtrlr",
+          },
+          "variable": {
+            "name": "DateTime",
+          },
+          "variableAttribute": [
+            {
+              "mutability": "ReadOnly",
+              "type": "Actual",
+              "value": "<ts>",
+            },
+          ],
+          "variableCharacteristics": {
+            "dataType": "dateTime",
+            "supportsMonitoring": true,
+          },
+        },
+        {
+          "component": {
+            "name": "ClockCtrlr",
+          },
+          "variable": {
+            "name": "TimeSource",
+          },
+          "variableAttribute": [
+            {
+              "mutability": "ReadOnly",
+              "type": "Actual",
+              "value": "Heartbeat",
+            },
+          ],
+          "variableCharacteristics": {
+            "dataType": "OptionList",
+            "supportsMonitoring": true,
+            "valuesList": "Heartbeat",
+          },
+        },
+        {
+          "component": {
+            "name": "LocalAuthListCtrlr",
+          },
+          "variable": {
+            "name": "Entries",
+          },
+          "variableAttribute": [
+            {
+              "mutability": "ReadOnly",
+              "type": "Actual",
+              "value": "0",
+            },
+          ],
+          "variableCharacteristics": {
+            "dataType": "integer",
+            "minLimit": 0,
+            "supportsMonitoring": true,
+          },
+        },
+        {
+          "component": {
             "name": "DeviceDataCtrlr",
           },
           "variable": {
@@ -878,6 +1037,48 @@ exports[`OCPP 2.0.1 GetBaseReport answers Accepted and sends one NotifyReport wi
           ],
           "variableCharacteristics": {
             "dataType": "integer",
+            "supportsMonitoring": true,
+          },
+        },
+        {
+          "component": {
+            "name": "DeviceDataCtrlr",
+          },
+          "variable": {
+            "name": "ConfigurationValueSize",
+          },
+          "variableAttribute": [
+            {
+              "mutability": "ReadOnly",
+              "type": "Actual",
+              "value": "1000",
+            },
+          ],
+          "variableCharacteristics": {
+            "dataType": "integer",
+            "maxLimit": 1000,
+            "minLimit": 1,
+            "supportsMonitoring": true,
+          },
+        },
+        {
+          "component": {
+            "name": "DeviceDataCtrlr",
+          },
+          "variable": {
+            "name": "ReportingValueSize",
+          },
+          "variableAttribute": [
+            {
+              "mutability": "ReadOnly",
+              "type": "Actual",
+              "value": "2500",
+            },
+          ],
+          "variableCharacteristics": {
+            "dataType": "integer",
+            "maxLimit": 2500,
+            "minLimit": 1,
             "supportsMonitoring": true,
           },
         },
@@ -1121,6 +1322,25 @@ exports[`OCPP 2.0.1 GetBaseReport answers Accepted and sends one NotifyReport wi
           "variableCharacteristics": {
             "dataType": "integer",
             "minLimit": 0,
+            "supportsMonitoring": true,
+          },
+        },
+        {
+          "component": {
+            "name": "SecurityCtrlr",
+          },
+          "variable": {
+            "name": "AllowSecurityProfileDowngrade",
+          },
+          "variableAttribute": [
+            {
+              "mutability": "ReadWrite",
+              "type": "Actual",
+              "value": "false",
+            },
+          ],
+          "variableCharacteristics": {
+            "dataType": "boolean",
             "supportsMonitoring": true,
           },
         },

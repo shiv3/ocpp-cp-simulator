@@ -1,3 +1,4 @@
+import type { CellularOutageReason } from "../modem/cellularLink";
 import type { OCPPStatus, OCPPAvailability } from "../types/OcppTypes";
 import type { ActiveChargingProfile } from "../connector/Connector";
 import type { IdTokenTypeName } from "../connector/Transaction";
@@ -79,6 +80,10 @@ export interface ChargePointEvents {
    *  any status transition the answer causes (#395). `connected` only means
    *  the socket opened; this is what says the CSMS registered the station. */
   bootNotificationResult: BootNotificationResult;
+  /** The station's firmwareVersion changed: a simulated firmware update
+   *  ended in Installed with the `bumpVersion` param. The next
+   *  BootNotification carries `firmwareVersion`. */
+  firmwareVersionChanged: { firmwareVersion: string; previous?: string };
   /** #702: the socket reopened after a connection loss and the station went
    *  on without a BootNotification (OCPP-J 2.0.1 §5.4). `reportedAll` says
    *  whether the outage exceeded `OfflineThreshold` (B04.FR.01). */
@@ -95,12 +100,34 @@ export interface ChargePointEvents {
    *  closed, so the `disconnected` that follows can be attributed to it
    *  (#448). */
   networkFaultInjected: NetworkFaultInjected;
+  /** #930: the cellular link of a station on a cellular path went down or
+   *  came back, or its effective throughput caps changed. A modem change that
+   *  leaves the link as it was emits nothing. */
+  cellularLinkChanged: {
+    available: boolean;
+    previouslyAvailable: boolean;
+    reasons: readonly CellularOutageReason[];
+    upstreamBytesPerSecond: number | null;
+    downstreamBytesPerSecond: number | null;
+  };
 
   // Connector events
   connectorStatusChange: {
     connectorId: number;
     status: OCPPStatus;
     previousStatus: OCPPStatus;
+  };
+  /**
+   * #618: a connector status change the OCPP 1.6 §4.9 table does not list
+   * was applied locally, but its StatusNotification was not sent, because the
+   * capability profile sets `statusTransitions: "enforce"`.
+   * `connectorStatusChange` is still emitted for the same change.
+   */
+  statusNotificationSuppressed: {
+    connectorId: number;
+    from: OCPPStatus;
+    to: OCPPStatus;
+    reason: "invalidTransition";
   };
   connectorAvailabilityChange: {
     connectorId: number;
@@ -148,6 +175,8 @@ export interface ChargePointEvents {
     remoteStartId?: number;
     /** 2.x: the `idToken.type` the CSMS sent (#599). */
     idTokenType?: IdTokenTypeName;
+    /** 2.x: the request's `groupIdToken.idToken` (F01.FR.21/22, #839). */
+    groupIdToken?: string;
   };
   /** Emitted when CSMS sends RemoteStopTransaction.req while a scenario
    *  has registered as the stop-side handler for this connector. The

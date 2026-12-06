@@ -169,6 +169,9 @@ export interface StopTransactionCommandOptions {
 export interface TransactionUpdateOptions extends MeterSampleOverrides {
   triggerReason: TransactionEventTriggerReason;
   chargingState?: TransactionChargingState;
+  /** #697: the idToken an Updated(Authorized / RemoteStart) carries. */
+  idToken?: { tagId: string; type?: IdTokenTypeName };
+  remoteStartId?: number;
   meterValues?: boolean;
   context?: MeterReadingContext;
   /**
@@ -187,11 +190,20 @@ export interface TxEndedSample {
   /** ISO 8601 instant of the sample. */
   timestamp: string;
   sampledValue: SampledValue[];
+  /** What took the sample (#846): kept beside the values because a
+   *  `meter.sampledValues` override may rewrite their context. Stored only,
+   *  never sent; absent on entries persisted before it existed. */
+  kind?: TxEndedSampleKind;
 }
 
-/** Upper bound of {@link Transaction.txEndedSamples}; the oldest entries are
- *  dropped beyond it so a very long session stays bounded in memory and in
- *  the persisted transaction. */
+/** The sample that started the history, a periodic or a clock-aligned one. */
+export type TxEndedSampleKind = "begin" | "periodic" | "clock";
+
+/** Upper bound of {@link Transaction.txEndedSamples}. Reaching it drops every
+ *  other intermediate entry (the 2nd, 4th, …), never the first (the
+ *  `Transaction.Begin` sample) nor the newest, as E06.FR.13 / J02.FR.20 ask,
+ *  so a very long session stays bounded in memory and in the persisted
+ *  transaction. */
 export const TX_ENDED_SAMPLES_MAX = 1000;
 
 export interface Transaction {
@@ -244,6 +256,15 @@ export interface Transaction {
   /** OCPP 2.x TransactionEvent chargingState for the Started event (#335).
    *  If absent the encoder sends `Charging`, the historical value. */
   startChargingState?: TransactionChargingState;
+  /** #697: the transaction was started by the cable (`TxStartPoint`
+   *  `EVConnected`) and no idToken has been authorized yet; its Started
+   *  event carries none. Cleared by the Updated(Authorized / RemoteStart)
+   *  that follows. */
+  awaitingAuthorization?: boolean;
+  /** #697: the authorization ended (remote stop, deauthorization, a tag
+   *  stop) while `TxStopPoint` lacks `Authorized`: the transaction stays
+   *  open, its energy stopped, until the stop point that ends it. */
+  authorizationEnded?: boolean;
   /** OCPP 2.x `IdToken.type` for the Authorize and the Started / Ended
    *  TransactionEvent (#599). If absent the encoder sends `ISO14443`. */
   idTokenType?: IdTokenTypeName;

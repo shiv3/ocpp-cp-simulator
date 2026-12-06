@@ -25,6 +25,7 @@ import { handleSetVariableMonitoringV201 } from "../variableMonitoringV201";
 
 function storeFor(ocppVersion: string): ConfigurationStore {
   const cp = {
+    id: "CP-TEST",
     connectorNumber: 1,
     wsUrl: "ws://csms.example/ocpp/",
     ocppVersion,

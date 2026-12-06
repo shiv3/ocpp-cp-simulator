@@ -1,3 +1,6 @@
+import type { ResponseOverrideRequest } from "@ocpp-cp-simulator/core/cp/domain/charge-point/responseOverrideRequest";
+import type { ModemWire } from "@ocpp-cp-simulator/contracts/events";
+import type { ModemCommand as ModemCommandInput } from "@ocpp-cp-simulator/contracts/modem";
 import type {
   AuthorizationCacheSeedEntry,
   AuthorizationCacheView,
@@ -6,11 +9,7 @@ import type {
   ConfigurationKeyList,
   ConfigurationSetStatus,
 } from "@ocpp-cp-simulator/core/cp/domain/charge-point/configurationAccess";
-import {
-  VehicleCatalogError,
-  type VehicleCatalog,
-  type VehicleCatalogErrorKind,
-} from "@ocpp-cp-simulator/core/cp/domain/vehicle/VehicleCatalog";
+import type { VehicleCatalog } from "@ocpp-cp-simulator/core/cp/domain/vehicle/VehicleCatalog";
 import type {
   PowerLossOptions,
   PowerRestoreOptions,
@@ -31,6 +30,10 @@ import type {
   OcppCallRequest,
   RawFrameOutcome,
   RawFrameRequest,
+  CallResultErrorOutcome,
+  CallResultErrorRequest,
+  OcppSendOutcome,
+  OcppSendRequest,
 } from "@ocpp-cp-simulator/core/cp/domain/types/OcppCall";
 import type {
   Get15118EVCertificateRequest,
@@ -41,7 +44,6 @@ import type {
   ChargePointEvent,
   ChargePointService,
   ChargePointSnapshot,
-  ConnectorSnapshot,
   CreateChargePointParams,
   ScenarioRunOptions,
   ScenarioListItem,
@@ -49,7 +51,6 @@ import type {
   StoredLogEntry,
 } from "../interfaces/ChargePointService";
 import type {
-  OCPPAvailability,
   OCPPStatus,
   StatusNotificationOptions,
 } from "@ocpp-cp-simulator/core/cp/domain/types/OcppTypes";
@@ -60,7 +61,6 @@ import type {
   StopTransactionCommandOptions,
   TransactionUpdateOptions,
 } from "@ocpp-cp-simulator/core/cp/domain/connector/Transaction";
-import { LogLevel, LogType } from "@ocpp-cp-simulator/core/cp/shared/Logger";
 import type {
   EVSettings,
   EVSettingsPatch,
@@ -84,7 +84,6 @@ import type {
   ScenarioRunQuery,
 } from "@ocpp-cp-simulator/core/cp/application/verification/ScenarioRunSummary";
 import type {
-  TimelineEntry,
   TimelinePage,
   TimelineQuery,
 } from "@ocpp-cp-simulator/core/cp/application/services/OperationalTimeline";
@@ -92,7 +91,6 @@ import type {
   ChargingSessionPage,
   ChargingSessionQuery,
 } from "@ocpp-cp-simulator/core/cp/domain/persistence/ChargingSessionRepository";
-import type { ChargingSession } from "@ocpp-cp-simulator/core/cp/domain/session/ChargingSession";
 import type {
   HistoryOptions,
   StateHistoryEntry,
@@ -102,9 +100,7 @@ import type {
   ResolvedNetworkSimConfig,
 } from "@ocpp-cp-simulator/core/cp/infrastructure/transport/network-sim/config";
 import {
-  RPC_TIMEOUT_MS,
   RpcFailure,
-  type CpListItem,
   type EventEnvelope,
   type Labels,
   type Params,
@@ -115,24 +111,20 @@ import {
   type RpcRequest,
   type ServerInfo,
   type SimulatorConfigInput,
-  type StatusWire,
-  type SubscribeResult,
   type WireSimulatorConfig,
 } from "@ocpp-cp-simulator/contracts/index";
+import { mapServerEventToChargePointEvent } from "./mapServerEvent";
+import {
+  RemoteSubscriptions,
+  type ScenarioStatusRequest,
+} from "./RemoteSubscriptions";
+import { RemoteConnectorRpc } from "./RemoteConnectorRpc";
+import { RemoteRpcTransport } from "./RemoteRpcTransport";
+import { RemoteScenarioRpc } from "./RemoteScenarioRpc";
+import { toVehicleCatalogError } from "./rpcErrors";
+import { cpListItemToSnapshot, toChargePointSnapshot } from "./snapshotMapping";
 
-type CpEventEnvelope = Extract<EventEnvelope, { kind: "cp" }>;
-type RegistryEventEnvelope = Extract<EventEnvelope, { kind: "registry" }>;
-type ConfigEventEnvelope = Extract<EventEnvelope, { kind: "config" }>;
-type ScenarioDefinitionsEventEnvelope = Extract<
-  EventEnvelope,
-  { kind: "scenario-definitions" }
->;
-type ServerCpEvent = CpEventEnvelope["evt"];
-type ServerConnectorStatus = StatusWire["connectors"][number];
-type WireConfig = NonNullable<StatusWire["config"]>;
-
-const CONFIG_EVENTS_SCOPE = "config";
-const SCENARIO_DEFINITIONS_EVENTS_SCOPE = "scenario-definitions";
+export { mapServerEventToChargePointEvent };
 
 export type RemoteConnectionState = "connecting" | "connected" | "disconnected";
 
@@ -146,6 +138,8 @@ export interface RemoteChargePointServiceOptions {
   readonly basicAuth?: RemoteBasicAuth | null;
 }
 
+type RegistryEventEnvelope = Extract<EventEnvelope, { kind: "registry" }>;
+
 export type RemoteRegistrySubscriptionEvent =
   | { type: "snapshot"; cps: ChargePointSnapshot[] }
   | {
@@ -153,253 +147,6 @@ export type RemoteRegistrySubscriptionEvent =
       change: RegistryEventEnvelope["change"];
       cp?: ChargePointSnapshot;
     };
-
-interface PendingRpc {
-  reject: (failure: RpcFailure) => void;
-}
-
-interface ActiveSubscription {
-  handlers: Set<(event: ChargePointEvent) => void>;
-  ready: boolean;
-  queued: CpEventEnvelope[];
-}
-
-interface ActiveRegistrySubscription {
-  handlers: Set<(event: RemoteRegistrySubscriptionEvent) => void>;
-  ready: boolean;
-  queued: RegistryEventEnvelope[];
-}
-
-interface ActiveConfigSubscription {
-  handlers: Set<(config: WireSimulatorConfig | null) => void>;
-  ready: boolean;
-  queued: ConfigEventEnvelope[];
-  current: WireSimulatorConfig | null;
-}
-
-interface ActiveScenarioDefinitionsSubscription {
-  cpId: string;
-  connectorId: number | null;
-  handlers: Set<(definitions: ScenarioDefinition[]) => void>;
-  ready: boolean;
-  queued: ScenarioDefinitionsEventEnvelope[];
-  current: ScenarioDefinition[];
-}
-
-interface ScenarioStatusRequest {
-  cpId: string;
-  connector: number;
-  scenarioId: string;
-}
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null;
-}
-
-function emptyConnectorSnapshot(id: number): ConnectorSnapshot {
-  return {
-    id,
-    status: "Unavailable" as OCPPStatus,
-    availability: "Operative",
-    meterValue: 0,
-    transactionId: null,
-    soc: null,
-    mode: "manual",
-    autoResetToAvailable: true,
-    autoMeterValueConfig: null,
-    evSettings: null,
-    chargingProfile: null,
-    chargingProfiles: [],
-    transactionStartTime: null,
-    transactionTagId: null,
-    transactionBatteryCapacityKwh: null,
-  };
-}
-
-function toConnectorSnapshot(c: ServerConnectorStatus): ConnectorSnapshot {
-  return {
-    id: c.id,
-    status: c.status as OCPPStatus,
-    availability: c.availability as OCPPAvailability,
-    meterValue: c.meterValue,
-    transactionId: c.transactionId,
-    soc: c.soc ?? null,
-    mode: (c.mode as ScenarioMode) ?? "manual",
-    autoResetToAvailable: c.autoResetToAvailable ?? true,
-    autoMeterValueConfig:
-      (c.autoMeterValueConfig as unknown as AutoMeterValueConfig | null) ??
-      null,
-    evSettings: (c.evSettings as unknown as EVSettings | null) ?? null,
-    chargingProfile:
-      (c.chargingProfile as unknown as ActiveChargingProfile | null) ?? null,
-    chargingProfiles:
-      (c.chargingProfiles as unknown as ActiveChargingProfile[]) ?? [],
-    transactionStartTime: c.transactionStartTime
-      ? new Date(c.transactionStartTime)
-      : null,
-    transactionTagId: c.transactionTagId ?? null,
-    transactionBatteryCapacityKwh: c.transactionBatteryCapacityKwh ?? null,
-    evConnection: c.evConnection,
-  };
-}
-
-function toChargePointSnapshot(s: StatusWire): ChargePointSnapshot {
-  return {
-    id: s.id,
-    status: s.status as OCPPStatus,
-    error: s.error ?? "",
-    connectors: (s.connectors ?? []).map(toConnectorSnapshot),
-    heartbeat: s.heartbeat
-      ? {
-          intervalSeconds: s.heartbeat.intervalSeconds,
-          lastSentAt: s.heartbeat.lastSentAt,
-        }
-      : undefined,
-    networkSim: s.networkSim ?? null,
-    config: s.config ? toSnapshotConfig(s.config) : undefined,
-  };
-}
-
-function toSnapshotConfig(config: WireConfig): ChargePointSnapshot["config"] {
-  return {
-    wsUrl: config.wsUrl,
-    centralSystemUrl: config.centralSystemUrl,
-    soapCallbackUrl: config.soapCallbackUrl,
-    soapCallbackUrlDerived: config.soapCallbackUrlDerived,
-    soapPath: config.soapPath,
-    ocppVersion: config.ocppVersion,
-    connectors: config.connectors,
-    vendor: config.vendor,
-    model: config.model,
-    // The socket protocol intentionally redacts passwords. The legacy browser
-    // interface still requires a password field, so remote snapshots expose an
-    // empty placeholder instead of a secret the daemon will not send.
-    basicAuth: config.basicAuth
-      ? { username: config.basicAuth.username, password: "" }
-      : null,
-    securityProfile: config.securityProfile,
-    cpoName: config.cpoName,
-    txUpdatedMeterValues: config.txUpdatedMeterValues,
-    inboundValidation: config.inboundValidation,
-    reservationAuthorizeIdTag: config.reservationAuthorizeIdTag,
-    capabilityProfile: config.capabilityProfile,
-    ...(config.transport === undefined ? {} : { transport: config.transport }),
-    chargerCapabilities: config.chargerCapabilities,
-    tlsCaPath: config.tlsCaPath,
-    tlsCertPath: config.tlsCertPath,
-    tlsKeyPath: config.tlsKeyPath,
-    bootNotification: config.bootNotification ?? null,
-    labels: config.labels,
-    ...(config.behaviors === undefined ? {} : { behaviors: config.behaviors }),
-    ...(config.behaviorParams === undefined
-      ? {}
-      : { behaviorParams: config.behaviorParams }),
-  };
-}
-
-function cpListItemToSnapshot(item: CpListItem): ChargePointSnapshot {
-  const connectorCount = Math.max(0, item.connectors);
-  return {
-    id: item.cpId,
-    status: item.status as OCPPStatus,
-    error: "",
-    connectors: Array.from({ length: connectorCount }, (_, i) =>
-      emptyConnectorSnapshot(i + 1),
-    ),
-    networkSim: item.networkSim ?? null,
-    config: toSnapshotConfig(item),
-  };
-}
-
-function snapshotToEvents(snapshot: ChargePointSnapshot): ChargePointEvent[] {
-  const events: ChargePointEvent[] = [
-    { type: "status", status: snapshot.status },
-  ];
-  if (snapshot.error) events.push({ type: "error", error: snapshot.error });
-  if (snapshot.heartbeat) {
-    events.push({
-      type: "heartbeat",
-      intervalSeconds: snapshot.heartbeat.intervalSeconds,
-      lastSentAt: snapshot.heartbeat.lastSentAt,
-    });
-  }
-
-  for (const connector of snapshot.connectors) {
-    events.push({
-      type: "connector-status",
-      connectorId: connector.id,
-      status: connector.status,
-      previousStatus: connector.status,
-    });
-    events.push({
-      type: "connector-availability",
-      connectorId: connector.id,
-      availability: connector.availability,
-    });
-    events.push({
-      type: "connector-meter",
-      connectorId: connector.id,
-      meterValue: connector.meterValue,
-    });
-    events.push({
-      type: "connector-transaction",
-      connectorId: connector.id,
-      transactionId: connector.transactionId,
-    });
-    events.push({
-      type: "connector-soc",
-      connectorId: connector.id,
-      soc: connector.soc,
-    });
-    events.push({
-      type: "connector-mode",
-      connectorId: connector.id,
-      mode: connector.mode,
-    });
-    events.push({
-      type: "connector-auto-reset-to-available",
-      connectorId: connector.id,
-      enabled: connector.autoResetToAvailable,
-    });
-    if (connector.autoMeterValueConfig) {
-      events.push({
-        type: "connector-auto-meter",
-        connectorId: connector.id,
-        config: connector.autoMeterValueConfig,
-      });
-    }
-    if (connector.evSettings) {
-      events.push({
-        type: "connector-ev-settings",
-        connectorId: connector.id,
-        settings: connector.evSettings,
-      });
-    }
-    events.push({
-      type: "connector-charging-profile",
-      connectorId: connector.id,
-      profile: connector.chargingProfile,
-    });
-    events.push({
-      type: "connector-charging-profiles",
-      connectorId: connector.id,
-      profiles: [...connector.chargingProfiles],
-    });
-  }
-
-  return events;
-}
-
-function isRpcAck<R>(ack: unknown): ack is RpcAck<R> {
-  return (
-    isRecord(ack) &&
-    typeof ack.ok === "boolean" &&
-    (ack.ok === true ||
-      (isRecord(ack.error) &&
-        typeof ack.error.code === "string" &&
-        typeof ack.error.message === "string"))
-  );
-}
 
 function authFromUrl(
   serverUrl: string,
@@ -419,390 +166,11 @@ function authFromUrl(
   return undefined;
 }
 
-/**
- * #458: a failed `vehicle_catalog.*` call as the catalog port's error, so the
- * console handles Local and Remote failures alike. The daemon's message is
- * kept; it never contains the key.
- */
-function toVehicleCatalogError(error: unknown): VehicleCatalogError {
-  if (!(error instanceof RpcFailure)) {
-    return new VehicleCatalogError(
-      "network",
-      error instanceof Error ? error.message : String(error),
-    );
-  }
-  return new VehicleCatalogError(catalogKindOf(error.code), error.message, {
-    retryAfterSeconds: error.retryAfterSeconds,
-  });
-}
-
-/** The reverse of the daemon's mapping in `apps/cli/src/server/vehicleRpc.ts`. */
-function catalogKindOf(code: RpcErrorCode): VehicleCatalogErrorKind {
-  switch (code) {
-    case "unauthorized":
-    case "not_found":
-    case "rate_limited":
-    case "timeout":
-    case "unavailable":
-      return code;
-    case "invalid_params":
-      return "invalid_request";
-    case "disconnected":
-      return "network";
-    default:
-      return "unavailable";
-  }
-}
-
-function publicFailure(code: RpcErrorCode): RpcFailure {
-  switch (code) {
-    case "timeout":
-      return new RpcFailure(code, "rpc timed out");
-    case "disconnected":
-      return new RpcFailure(code, "disconnected");
-    default:
-      return new RpcFailure(code, code.replace(/_/g, " "));
-  }
-}
-
-export function mapServerEventToChargePointEvent(
-  evt: ServerCpEvent,
-): ChargePointEvent | null {
-  const data = isRecord(evt.data) ? evt.data : {};
-
-  switch (evt.event) {
-    case "connected":
-      return { type: "connected" };
-    case "disconnected":
-      return {
-        type: "disconnected",
-        code: typeof data.code === "number" ? data.code : 0,
-        reason: typeof data.reason === "string" ? data.reason : "",
-      };
-    case "status_change":
-      return typeof data.status === "string"
-        ? { type: "status", status: data.status as OCPPStatus }
-        : null;
-    case "error":
-      return typeof data.error === "string"
-        ? { type: "error", error: data.error }
-        : null;
-    case "connector_status":
-      if (
-        typeof data.connectorId === "number" &&
-        typeof data.status === "string" &&
-        typeof data.previousStatus === "string"
-      ) {
-        return {
-          type: "connector-status",
-          connectorId: data.connectorId,
-          status: data.status as OCPPStatus,
-          previousStatus: data.previousStatus as OCPPStatus,
-        };
-      }
-      return null;
-    case "transaction_started":
-      if (
-        typeof data.connectorId === "number" &&
-        typeof data.transactionId === "number"
-      ) {
-        return {
-          type: "connector-transaction",
-          connectorId: data.connectorId,
-          transactionId: data.transactionId,
-        };
-      }
-      return null;
-    case "transaction_stopped":
-      if (typeof data.connectorId === "number") {
-        return {
-          type: "connector-transaction",
-          connectorId: data.connectorId,
-          transactionId: null,
-        };
-      }
-      return null;
-    case "meter_value":
-      if (
-        typeof data.connectorId === "number" &&
-        typeof data.meterValue === "number"
-      ) {
-        return {
-          type: "connector-meter",
-          connectorId: data.connectorId,
-          meterValue: data.meterValue,
-        };
-      }
-      return null;
-    case "log": {
-      const level =
-        typeof data.level === "number"
-          ? (data.level as LogLevel)
-          : LogLevel.INFO;
-      const typeStr =
-        typeof data.type === "string"
-          ? (data.type as LogType)
-          : LogType.GENERAL;
-      const message = typeof data.message === "string" ? data.message : "";
-      const ts = evt.timestamp ? new Date(evt.timestamp) : new Date();
-      return {
-        type: "log",
-        entry: { timestamp: ts, level, type: typeStr, message },
-      };
-    }
-    case "connector_availability":
-      if (
-        typeof data.connectorId === "number" &&
-        typeof data.availability === "string"
-      ) {
-        return {
-          type: "connector-availability",
-          connectorId: data.connectorId,
-          availability: data.availability as OCPPAvailability,
-        };
-      }
-      return null;
-    case "connector_soc":
-      if (typeof data.connectorId === "number") {
-        return {
-          type: "connector-soc",
-          connectorId: data.connectorId,
-          soc: typeof data.soc === "number" ? data.soc : null,
-        };
-      }
-      return null;
-    case "connector_mode":
-      if (
-        typeof data.connectorId === "number" &&
-        typeof data.mode === "string"
-      ) {
-        return {
-          type: "connector-mode",
-          connectorId: data.connectorId,
-          mode: data.mode as ScenarioMode,
-        };
-      }
-      return null;
-    case "connector_auto_reset":
-      if (
-        typeof data.connectorId === "number" &&
-        typeof data.enabled === "boolean"
-      ) {
-        return {
-          type: "connector-auto-reset-to-available",
-          connectorId: data.connectorId,
-          enabled: data.enabled,
-        };
-      }
-      return null;
-    case "connector_auto_meter":
-      if (typeof data.connectorId === "number" && isRecord(data.config)) {
-        return {
-          type: "connector-auto-meter",
-          connectorId: data.connectorId,
-          config: data.config as unknown as AutoMeterValueConfig,
-        };
-      }
-      return null;
-    case "connector_ev_settings":
-      if (typeof data.connectorId === "number" && isRecord(data.settings)) {
-        return {
-          type: "connector-ev-settings",
-          connectorId: data.connectorId,
-          settings: data.settings as unknown as EVSettings,
-        };
-      }
-      return null;
-    case "connector_charging_profile":
-      if (typeof data.connectorId === "number") {
-        return {
-          type: "connector-charging-profile",
-          connectorId: data.connectorId,
-          profile: isRecord(data.profile)
-            ? (data.profile as unknown as ActiveChargingProfile)
-            : null,
-        };
-      }
-      return null;
-    case "connector_charging_profiles":
-      if (
-        typeof data.connectorId === "number" &&
-        Array.isArray(data.profiles)
-      ) {
-        return {
-          type: "connector-charging-profiles",
-          connectorId: data.connectorId,
-          profiles: data.profiles as unknown as ActiveChargingProfile[],
-        };
-      }
-      return null;
-    case "scenario_started":
-      if (
-        typeof data.connectorId === "number" &&
-        typeof data.scenarioId === "string"
-      ) {
-        return {
-          type: "scenario-started",
-          connectorId: data.connectorId,
-          scenarioId: data.scenarioId,
-          ...(typeof data.runId === "string" ? { runId: data.runId } : {}),
-        };
-      }
-      return null;
-    case "scenario_completed":
-      if (
-        typeof data.connectorId === "number" &&
-        typeof data.scenarioId === "string"
-      ) {
-        return {
-          type: "scenario-completed",
-          connectorId: data.connectorId,
-          scenarioId: data.scenarioId,
-          ...(typeof data.runId === "string" ? { runId: data.runId } : {}),
-        };
-      }
-      return null;
-    case "scenario_error":
-      if (
-        typeof data.connectorId === "number" &&
-        typeof data.scenarioId === "string" &&
-        typeof data.error === "string"
-      ) {
-        return {
-          type: "scenario-error",
-          connectorId: data.connectorId,
-          scenarioId: data.scenarioId,
-          ...(typeof data.runId === "string" ? { runId: data.runId } : {}),
-          error: data.error,
-        };
-      }
-      return null;
-    case "scenario_node_execute":
-      if (
-        typeof data.connectorId === "number" &&
-        typeof data.scenarioId === "string" &&
-        typeof data.nodeId === "string"
-      ) {
-        return {
-          type: "scenario-node-execute",
-          connectorId: data.connectorId,
-          scenarioId: data.scenarioId,
-          ...(typeof data.runId === "string" ? { runId: data.runId } : {}),
-          nodeId: data.nodeId,
-        };
-      }
-      return null;
-    case "timeline_entry":
-      // Consumers ignore kinds they do not know (format 1.x), so the kind
-      // is not checked against this build's list.
-      if (
-        typeof data.seq === "number" &&
-        typeof data.timestamp === "string" &&
-        typeof data.kind === "string" &&
-        typeof data.cpId === "string" &&
-        typeof data.summary === "string"
-      ) {
-        return {
-          type: "timeline-entry",
-          entry: data as unknown as TimelineEntry,
-        };
-      }
-      return null;
-    case "charging_session":
-      if (
-        typeof data.sessionId === "string" &&
-        typeof data.cpId === "string" &&
-        typeof data.connectorId === "number" &&
-        typeof data.startedAt === "string" &&
-        typeof data.outcome === "string"
-      ) {
-        return {
-          type: "charging-session",
-          session: data as unknown as ChargingSession,
-        };
-      }
-      return null;
-    case "scenario_run_recorded":
-      if (
-        typeof data.connectorId === "number" &&
-        typeof data.scenarioId === "string" &&
-        typeof data.runId === "string"
-      ) {
-        return {
-          type: "scenario-run-recorded",
-          connectorId: data.connectorId,
-          scenarioId: data.scenarioId,
-          runId: data.runId,
-        };
-      }
-      return null;
-    case "scenario_wait_changed":
-      if (
-        typeof data.connectorId === "number" &&
-        typeof data.scenarioId === "string" &&
-        typeof data.nodeId === "string" &&
-        (data.kind === "extend" ||
-          data.kind === "retry" ||
-          data.kind === "continue")
-      ) {
-        return {
-          type: "scenario-wait-changed",
-          connectorId: data.connectorId,
-          scenarioId: data.scenarioId,
-          ...(typeof data.runId === "string" ? { runId: data.runId } : {}),
-          nodeId: data.nodeId,
-          kind: data.kind,
-        };
-      }
-      return null;
-    case "connector_removed":
-      if (typeof data.connectorId === "number") {
-        return {
-          type: "connector-removed",
-          connectorId: data.connectorId,
-        };
-      }
-      return null;
-    case "heartbeat":
-      if (typeof data.intervalSeconds === "number") {
-        return {
-          type: "heartbeat",
-          intervalSeconds: data.intervalSeconds,
-          lastSentAt:
-            typeof data.lastSentAt === "string" ? data.lastSentAt : null,
-        };
-      }
-      return null;
-    case "state_history_entry":
-      if (isRecord(data.entry)) {
-        const raw = data.entry as Record<string, unknown>;
-        const timestamp =
-          typeof raw.timestamp === "string"
-            ? new Date(raw.timestamp)
-            : new Date();
-        return {
-          type: "state-history-entry",
-          entry: { ...raw, timestamp } as unknown as StateHistoryEntry,
-        };
-      }
-      return null;
-    default:
-      return null;
-  }
-}
-
 export class RemoteChargePointService implements ChargePointService {
   private readonly socket: Socket;
-  private readonly subs = new Map<string, ActiveSubscription>();
-  private readonly pendingRpc = new Map<number, PendingRpc>();
+  private readonly transport: RemoteRpcTransport;
   private readonly connectionHandlers = new Set<
     (state: RemoteConnectionState) => void
-  >();
-  private readonly snapshotCache = new Map<string, ChargePointSnapshot>();
-  private readonly registryCache = new Map<string, ChargePointSnapshot>();
-  private readonly scenarioDefinitionSubs = new Map<
-    string,
-    ActiveScenarioDefinitionsSubscription
   >();
   // These two track the "last interesting query" per key so a reconnect can
   // refetch it (see refetchActiveNonSnapshotViews). Unlike the subscription
@@ -828,14 +196,29 @@ export class RemoteChargePointService implements ChargePointService {
       map.delete(oldest);
     }
   }
-  private registrySub: ActiveRegistrySubscription | null = null;
-  private configSub: ActiveConfigSubscription | null = null;
-  private configScopeSubscribe: Promise<void> | null = null;
-  private scenarioDefinitionsScopeSubscribe: Promise<void> | null = null;
-  private nextRpcId = 1;
+  private readonly subscriptions = new RemoteSubscriptions({
+    rpc: (method, params, cpId) => this.rpc(method, params, cpId),
+    loadConfig: () => this.loadConfig(),
+    listScenarioDefinitions: (cpId, connectorId) =>
+      this.listScenarioDefinitions(cpId, connectorId),
+    activeStateHistory: this.activeStateHistory,
+    activeScenarioStatus: this.activeScenarioStatus,
+  });
+  private readonly connectorRpc = new RemoteConnectorRpc({
+    rpc: (method, params, cpId) => this.rpc(method, params, cpId),
+    runCpRpc: (id, method, params) => this.runCpRpc(id, method, params),
+    getChargePoint: (id) => this.getChargePoint(id),
+    setBounded: (map, key, value) => this.setBounded(map, key, value),
+    activeStateHistory: this.activeStateHistory,
+  });
+  private readonly scenarioRpc = new RemoteScenarioRpc({
+    rpc: (method, params, cpId) => this.rpc(method, params, cpId),
+    runCpRpc: (id, method, params) => this.runCpRpc(id, method, params),
+    setBounded: (map, key, value) => this.setBounded(map, key, value),
+    activeScenarioStatus: this.activeScenarioStatus,
+  });
   private connectionState: RemoteConnectionState = "connecting";
   private hasConnected = false;
-  private reconnectSerial = 0;
 
   constructor(
     serverUrl: string,
@@ -860,14 +243,15 @@ export class RemoteChargePointService implements ChargePointService {
       // immaterial for a status console.
       transports: ["polling"],
     });
+    this.transport = new RemoteRpcTransport(this.socket);
     this.connectionState = this.socket.connected ? "connected" : "connecting";
 
-    this.socket.on("event", this.handleEnvelope);
+    this.socket.on("event", this.subscriptions.handleEnvelope);
     this.socket.on("connect", () => {
       const wasReconnect = this.hasConnected;
       this.hasConnected = true;
       this.setConnectionState("connected");
-      if (wasReconnect) this.scheduleReconnectResync();
+      if (wasReconnect) this.subscriptions.scheduleReconnectResync();
     });
     this.socket.on("connect_error", () => {
       if (!this.socket.connected) this.setConnectionState("disconnected");
@@ -875,14 +259,14 @@ export class RemoteChargePointService implements ChargePointService {
     this.socket.on("disconnect", () => {
       this.setConnectionState("disconnected");
       this.rejectPending("disconnected");
-      this.markSubscriptionsNotReady();
+      this.subscriptions.markSubscriptionsNotReady();
     });
     this.socket.io.on("reconnect_attempt", () => {
       this.setConnectionState("connecting");
     });
     this.socket.io.on("reconnect", () => {
       this.setConnectionState("connected");
-      this.scheduleReconnectResync();
+      this.subscriptions.scheduleReconnectResync();
     });
   }
 
@@ -907,7 +291,7 @@ export class RemoteChargePointService implements ChargePointService {
   async listChargePoints(): Promise<ChargePointSnapshot[]> {
     const list = await this.rpc("cp.list", {});
     const snapshots = list.map(cpListItemToSnapshot);
-    this.replaceRegistryCache(snapshots);
+    this.subscriptions.replaceRegistryCache(snapshots);
     return snapshots;
   }
 
@@ -915,7 +299,7 @@ export class RemoteChargePointService implements ChargePointService {
     try {
       const status = await this.rpc("status", {}, id);
       const snapshot = toChargePointSnapshot(status);
-      this.snapshotCache.set(id, snapshot);
+      this.subscriptions.snapshotCache.set(id, snapshot);
       return snapshot;
     } catch (err) {
       if (err instanceof RpcFailure && err.code === "not_found") return null;
@@ -985,6 +369,37 @@ export class RemoteChargePointService implements ChargePointService {
     )) as OcppCallOutcome;
   }
 
+  async sendOcppSend(
+    id: string,
+    request: OcppSendRequest,
+  ): Promise<OcppSendOutcome> {
+    return (await this.runCpRpc(
+      id,
+      "send_ocpp_send",
+      request,
+    )) as OcppSendOutcome;
+  }
+
+  /** `wait_for` (#1090): blocks on the daemon until the condition holds. */
+  async waitFor(
+    id: string,
+    request: Params<"wait_for">,
+  ): Promise<Result<"wait_for">> {
+    return (await this.runCpRpc(id, "wait_for", request)) as Result<"wait_for">;
+  }
+
+  /** `wait_quiet` (#1091). */
+  async waitQuiet(
+    id: string,
+    request: Params<"wait_quiet">,
+  ): Promise<Result<"wait_quiet">> {
+    return (await this.runCpRpc(
+      id,
+      "wait_quiet",
+      request,
+    )) as Result<"wait_quiet">;
+  }
+
   async sendRawFrame(
     id: string,
     request: RawFrameRequest,
@@ -994,6 +409,36 @@ export class RemoteChargePointService implements ChargePointService {
       "send_raw_frame",
       request,
     )) as RawFrameOutcome;
+  }
+
+  async setResponseOverride(
+    id: string,
+    request: ResponseOverrideRequest,
+  ): Promise<{ action: string; mode: string }> {
+    return (await this.runCpRpc(id, "set_response_override", {
+      ...request,
+      mode: request.mode ?? "status",
+    })) as { action: string; mode: string };
+  }
+
+  async clearResponseOverrides(id: string, action?: string): Promise<number> {
+    const { cleared } = (await this.runCpRpc(
+      id,
+      "clear_response_overrides",
+      action === undefined ? {} : { action },
+    )) as { cleared: number };
+    return cleared;
+  }
+
+  async sendCallResultError(
+    id: string,
+    request: CallResultErrorRequest,
+  ): Promise<CallResultErrorOutcome> {
+    return (await this.runCpRpc(
+      id,
+      "send_call_result_error",
+      request,
+    )) as CallResultErrorOutcome;
   }
 
   async get15118EVCertificate(
@@ -1111,6 +556,7 @@ export class RemoteChargePointService implements ChargePointService {
       ...(opts?.timestamp !== undefined
         ? { timestamp: opts.timestamp.toISOString() }
         : {}),
+      ...(opts?.allowInvalidTransition ? { allowInvalidTransition: true } : {}),
       ...(opts?.suppressChargingStateTransactionEvent !== undefined
         ? {
             suppressChargingStateTransactionEvent:
@@ -1189,7 +635,7 @@ export class RemoteChargePointService implements ChargePointService {
   }
 
   async removeConnector(id: string, connectorId: number): Promise<void> {
-    await this.runCpRpc(id, "remove_connector", { connector: connectorId });
+    return this.connectorRpc.removeConnector(id, connectorId);
   }
 
   async setEVSettings(
@@ -1197,32 +643,18 @@ export class RemoteChargePointService implements ChargePointService {
     connectorId: number,
     settings: EVSettingsPatch,
   ): Promise<void> {
-    await this.runCpRpc(id, "set_ev_settings", {
-      connector: connectorId,
-      settings: settings as unknown as Record<string, unknown>,
-    });
+    return this.connectorRpc.setEVSettings(id, connectorId, settings);
   }
 
   async getEVSettings(
     id: string,
     connectorId: number,
   ): Promise<EVSettings | null> {
-    const snapshot = await this.getChargePoint(id);
-    const connector = snapshot?.connectors.find((c) => c.id === connectorId);
-    return connector?.evSettings ?? null;
+    return this.connectorRpc.getEVSettings(id, connectorId);
   }
 
   async applyDefaultEVSettings(settings: EVSettings): Promise<void> {
-    // The daemon's connectors never see the browser-only Default EV Settings,
-    // so push it onto every connector of every known charge point (#107) via
-    // a single daemon-level RPC. This must NOT go through setEVSettings
-    // (per-connector, marks an explicit override, #105) — the daemon-side
-    // RegistryChargePointService.applyDefaultEVSettings routes it through
-    // each connector's default-propagation path instead, so an active
-    // scenario/explicit override isn't clobbered.
-    await this.rpc("ev_settings.apply_default", {
-      settings: settings as unknown as Record<string, unknown>,
-    });
+    return this.connectorRpc.applyDefaultEVSettings(settings);
   }
 
   async setAutoMeterValueConfig(
@@ -1230,19 +662,14 @@ export class RemoteChargePointService implements ChargePointService {
     connectorId: number,
     config: AutoMeterValueConfig,
   ): Promise<void> {
-    await this.runCpRpc(id, "set_auto_meter_config", {
-      connector: connectorId,
-      config: config as unknown as Record<string, unknown>,
-    });
+    return this.connectorRpc.setAutoMeterValueConfig(id, connectorId, config);
   }
 
   async getAutoMeterValueConfig(
     id: string,
     connectorId: number,
   ): Promise<AutoMeterValueConfig | null> {
-    const snapshot = await this.getChargePoint(id);
-    const connector = snapshot?.connectors.find((c) => c.id === connectorId);
-    return connector?.autoMeterValueConfig ?? null;
+    return this.connectorRpc.getAutoMeterValueConfig(id, connectorId);
   }
 
   async setAutoTrafficConfig(
@@ -1250,21 +677,14 @@ export class RemoteChargePointService implements ChargePointService {
     connectorId: number,
     config: AutoTrafficConfig,
   ): Promise<void> {
-    await this.runCpRpc(id, "set_auto_traffic_config", {
-      connector: connectorId,
-      config: config as unknown as Record<string, unknown>,
-    });
+    return this.connectorRpc.setAutoTrafficConfig(id, connectorId, config);
   }
 
   async getAutoTrafficConfig(
     id: string,
     connectorId: number,
   ): Promise<AutoTrafficConfig | null> {
-    const data = await this.rpc("connector_settings.auto_traffic.get", {
-      cpId: id,
-      connectorId,
-    });
-    return (data as unknown as AutoTrafficConfig | null) ?? null;
+    return this.connectorRpc.getAutoTrafficConfig(id, connectorId);
   }
 
   async saveAutoTrafficConfig(
@@ -1272,22 +692,14 @@ export class RemoteChargePointService implements ChargePointService {
     connectorId: number,
     config: AutoTrafficConfig,
   ): Promise<void> {
-    await this.rpc("connector_settings.auto_traffic.save", {
-      cpId: id,
-      connectorId,
-      config: config as unknown as Record<string, unknown>,
-    });
+    return this.connectorRpc.saveAutoTrafficConfig(id, connectorId, config);
   }
 
   async getAutoMeterConfig(
     id: string,
     connectorId: number,
   ): Promise<AutoMeterValueConfig | null> {
-    const data = await this.rpc("connector_settings.auto_meter.get", {
-      cpId: id,
-      connectorId,
-    });
-    return (data as unknown as AutoMeterValueConfig | null) ?? null;
+    return this.connectorRpc.getAutoMeterConfig(id, connectorId);
   }
 
   async saveAutoMeterConfig(
@@ -1295,11 +707,7 @@ export class RemoteChargePointService implements ChargePointService {
     connectorId: number,
     config: AutoMeterValueConfig,
   ): Promise<void> {
-    await this.rpc("connector_settings.auto_meter.save", {
-      cpId: id,
-      connectorId,
-      config: config as unknown as Record<string, unknown>,
-    });
+    return this.connectorRpc.saveAutoMeterConfig(id, connectorId, config);
   }
 
   async setAutoResetToAvailable(
@@ -1307,10 +715,7 @@ export class RemoteChargePointService implements ChargePointService {
     connectorId: number,
     enabled: boolean,
   ): Promise<void> {
-    await this.runCpRpc(id, "set_auto_reset_to_available", {
-      connector: connectorId,
-      enabled,
-    });
+    return this.connectorRpc.setAutoResetToAvailable(id, connectorId, enabled);
   }
 
   async setConnectorMode(
@@ -1318,7 +723,7 @@ export class RemoteChargePointService implements ChargePointService {
     connectorId: number,
     mode: ScenarioMode,
   ): Promise<void> {
-    await this.runCpRpc(id, "set_mode", { connector: connectorId, mode });
+    return this.connectorRpc.setConnectorMode(id, connectorId, mode);
   }
 
   async setConnectorSoc(
@@ -1326,7 +731,7 @@ export class RemoteChargePointService implements ChargePointService {
     connectorId: number,
     soc: number | null,
   ): Promise<void> {
-    await this.runCpRpc(id, "set_soc", { connector: connectorId, soc });
+    return this.connectorRpc.setConnectorSoc(id, connectorId, soc);
   }
 
   async setConnectorSocMeterSync(
@@ -1334,17 +739,11 @@ export class RemoteChargePointService implements ChargePointService {
     connectorId: number,
     enabled: boolean,
   ): Promise<void> {
-    await this.runCpRpc(id, "set_soc_meter_sync", {
-      connector: connectorId,
-      enabled,
-    });
+    return this.connectorRpc.setConnectorSocMeterSync(id, connectorId, enabled);
   }
 
   async getSocMeterSync(id: string, connectorId: number): Promise<boolean> {
-    return this.rpc("connector_settings.soc_meter_sync.get", {
-      cpId: id,
-      connectorId,
-    });
+    return this.connectorRpc.getSocMeterSync(id, connectorId);
   }
 
   async saveSocMeterSync(
@@ -1352,57 +751,32 @@ export class RemoteChargePointService implements ChargePointService {
     connectorId: number,
     enabled: boolean,
   ): Promise<void> {
-    await this.rpc("connector_settings.soc_meter_sync.save", {
-      cpId: id,
-      connectorId,
-      enabled,
-    });
+    return this.connectorRpc.saveSocMeterSync(id, connectorId, enabled);
   }
 
   async getChargingProfiles(
     id: string,
     connectorId: number,
   ): Promise<ReadonlyArray<ActiveChargingProfile>> {
-    const data = await this.runCpRpc(id, "get_charging_profiles", {
-      connector: connectorId,
-    });
-    return (data as ActiveChargingProfile[]) ?? [];
+    return this.connectorRpc.getChargingProfiles(id, connectorId);
   }
 
   async getStateHistory(
     id: string,
     options?: HistoryOptions,
   ): Promise<StateHistoryEntry[]> {
-    this.setBounded(this.activeStateHistory, id, options);
-    const data = await this.runCpRpc(
-      id,
-      "get_state_history",
-      (options ? { options } : {}) as Params<"get_state_history">,
-    );
-    const list = (data as Array<Record<string, unknown>>) ?? [];
-    return list.map((raw) => ({
-      ...raw,
-      timestamp:
-        typeof raw.timestamp === "string"
-          ? new Date(raw.timestamp)
-          : new Date(),
-    })) as unknown as StateHistoryEntry[];
+    return this.connectorRpc.getStateHistory(id, options);
   }
 
   async getScenarioTemplates(): Promise<ScenarioTemplateInfo[]> {
-    const data = await this.rpc("scenario.templates", {});
-    return data ?? [];
+    return this.scenarioRpc.getScenarioTemplates();
   }
 
   async listScenarioDefinitions(
     id: string,
     connectorId: number | null,
   ): Promise<ScenarioDefinition[]> {
-    const data = await this.rpc("scenario.definitions.list", {
-      cpId: id,
-      connectorId,
-    });
-    return (data as unknown as ScenarioDefinition[]) ?? [];
+    return this.scenarioRpc.listScenarioDefinitions(id, connectorId);
   }
 
   async saveScenarioDefinition(
@@ -1410,12 +784,7 @@ export class RemoteChargePointService implements ChargePointService {
     connectorId: number | null,
     definition: ScenarioDefinition,
   ): Promise<ScenarioDefinition> {
-    const data = await this.rpc("scenario.definitions.save", {
-      cpId: id,
-      connectorId,
-      definition: definition as unknown as Record<string, unknown>,
-    });
-    return (data as unknown as ScenarioDefinition) ?? definition;
+    return this.scenarioRpc.saveScenarioDefinition(id, connectorId, definition);
   }
 
   async replaceConnectorScenarioDefinitions(
@@ -1423,12 +792,11 @@ export class RemoteChargePointService implements ChargePointService {
     connectorId: number | null,
     definitions: readonly ScenarioDefinition[],
   ): Promise<ScenarioDefinition[]> {
-    const data = await this.rpc("scenario.definitions.replace", {
-      cpId: id,
+    return this.scenarioRpc.replaceConnectorScenarioDefinitions(
+      id,
       connectorId,
-      definitions: definitions as unknown as Record<string, unknown>[],
-    });
-    return (data as unknown as ScenarioDefinition[]) ?? [...definitions];
+      definitions,
+    );
   }
 
   async deleteScenarioDefinition(
@@ -1436,11 +804,11 @@ export class RemoteChargePointService implements ChargePointService {
     connectorId: number | null,
     definitionId: string,
   ): Promise<void> {
-    await this.rpc("scenario.definitions.delete", {
-      cpId: id,
+    return this.scenarioRpc.deleteScenarioDefinition(
+      id,
       connectorId,
       definitionId,
-    });
+    );
   }
 
   subscribeScenarioDefinitions(
@@ -1448,46 +816,11 @@ export class RemoteChargePointService implements ChargePointService {
     connectorId: number | null,
     handler: (definitions: ScenarioDefinition[]) => void,
   ): () => void {
-    const key = scenarioDefinitionsKey(id, connectorId);
-    let sub = this.scenarioDefinitionSubs.get(key);
-    if (!sub) {
-      sub = {
-        cpId: id,
-        connectorId,
-        handlers: new Set(),
-        ready: false,
-        queued: [],
-        current: [],
-      };
-      this.scenarioDefinitionSubs.set(key, sub);
-      void this.refreshScenarioDefinitionsSubscription(key, sub);
-    }
-
-    sub.handlers.add(handler);
-    if (sub.ready) {
-      const definitions = [...sub.current];
-      queueMicrotask(() => {
-        if (!this.scenarioDefinitionSubs.get(key)?.handlers.has(handler)) {
-          return;
-        }
-        handler(definitions);
-      });
-    }
-
-    return () => {
-      const current = this.scenarioDefinitionSubs.get(key);
-      if (!current) return;
-      current.handlers.delete(handler);
-      if (current.handlers.size === 0) {
-        this.scenarioDefinitionSubs.delete(key);
-        if (this.scenarioDefinitionSubs.size === 0) {
-          this.scenarioDefinitionsScopeSubscribe = null;
-          void this.rpc("events.unsubscribe", {
-            scope: SCENARIO_DEFINITIONS_EVENTS_SCOPE,
-          }).catch(() => {});
-        }
-      }
-    };
+    return this.subscriptions.subscribeScenarioDefinitions(
+      id,
+      connectorId,
+      handler,
+    );
   }
 
   async loadScenarioTemplate(
@@ -1496,12 +829,12 @@ export class RemoteChargePointService implements ChargePointService {
     connectorId: number,
     evSettings?: Partial<EVSettings>,
   ): Promise<{ scenarioId: string }> {
-    const data = await this.runCpRpc(id, "load_scenario_template", {
+    return this.scenarioRpc.loadScenarioTemplate(
+      id,
       templateId,
-      connector: connectorId,
-      ...(evSettings ? { evSettings } : {}),
-    });
-    return (data as { scenarioId: string }) ?? { scenarioId: "" };
+      connectorId,
+      evSettings,
+    );
   }
 
   async loadScenario(
@@ -1509,25 +842,14 @@ export class RemoteChargePointService implements ChargePointService {
     connectorId: number,
     definition: ScenarioDefinition,
   ): Promise<{ scenarioId: string }> {
-    const data = await this.runCpRpc(id, "load_scenario", {
-      connector: connectorId,
-      // ScenarioDefinition structurally satisfies the method's required fields
-      // (id / name / targetType / nodes / edges); the cast is only needed
-      // because an interface has no index signature to match the bounded
-      // record half of the param type.
-      scenario: definition as unknown as Params<"load_scenario">["scenario"],
-    });
-    return (data as { scenarioId: string }) ?? { scenarioId: "" };
+    return this.scenarioRpc.loadScenario(id, connectorId, definition);
   }
 
   async listScenarios(
     id: string,
     connectorId: number,
   ): Promise<ScenarioListItem[]> {
-    const data = await this.runCpRpc(id, "list_scenarios", {
-      connector: connectorId,
-    });
-    return (data as ScenarioListItem[]) ?? [];
+    return this.scenarioRpc.listScenarios(id, connectorId);
   }
 
   async runScenario(
@@ -1535,10 +857,7 @@ export class RemoteChargePointService implements ChargePointService {
     connectorId: number,
     scenarioId: string,
   ): Promise<void> {
-    await this.runCpRpc(id, "run_scenario", {
-      connector: connectorId,
-      scenarioId,
-    });
+    return this.scenarioRpc.runScenario(id, connectorId, scenarioId);
   }
 
   async runScenarioFile(
@@ -1546,11 +865,7 @@ export class RemoteChargePointService implements ChargePointService {
     path: string,
     opts: ScenarioRunOptions = {},
   ): Promise<{ scenarioId: string }> {
-    const data = await this.runCpRpc(id, "run_scenario_file", {
-      connector: opts.connectorId ?? 1,
-      file: path,
-    });
-    return (data as { scenarioId: string }) ?? { scenarioId: "" };
+    return this.scenarioRpc.runScenarioFile(id, path, opts);
   }
 
   async runScenarioTemplate(
@@ -1558,18 +873,7 @@ export class RemoteChargePointService implements ChargePointService {
     templateId: string,
     opts: ScenarioRunOptions = {},
   ): Promise<{ scenarioId: string }> {
-    const data = await this.runCpRpc(id, "run_scenario_template", {
-      connector: opts.connectorId ?? 1,
-      templateId,
-      ...(opts.evSettings !== undefined
-        ? {
-            evSettings: opts.evSettings as unknown as Record<string, unknown>,
-          }
-        : {}),
-      ...(opts.strict !== undefined ? { strict: opts.strict } : {}),
-      ...(opts.once !== undefined ? { once: opts.once } : {}),
-    });
-    return (data as { scenarioId: string }) ?? { scenarioId: "" };
+    return this.scenarioRpc.runScenarioTemplate(id, templateId, opts);
   }
 
   async stopScenario(
@@ -1577,10 +881,7 @@ export class RemoteChargePointService implements ChargePointService {
     connectorId: number,
     scenarioId: string,
   ): Promise<void> {
-    await this.runCpRpc(id, "stop_scenario", {
-      connector: connectorId,
-      scenarioId,
-    });
+    return this.scenarioRpc.stopScenario(id, connectorId, scenarioId);
   }
 
   async resetScenario(
@@ -1588,10 +889,7 @@ export class RemoteChargePointService implements ChargePointService {
     connectorId: number,
     scenarioId: string,
   ): Promise<void> {
-    await this.runCpRpc(id, "scenario_reset", {
-      connector: connectorId,
-      scenarioId,
-    });
+    return this.scenarioRpc.resetScenario(id, connectorId, scenarioId);
   }
 
   async stepScenario(
@@ -1600,11 +898,7 @@ export class RemoteChargePointService implements ChargePointService {
     scenarioId: string,
     force = false,
   ): Promise<void> {
-    await this.runCpRpc(id, "step_scenario", {
-      connector: connectorId,
-      scenarioId,
-      force,
-    });
+    return this.scenarioRpc.stepScenario(id, connectorId, scenarioId, force);
   }
 
   async extendScenarioWait(
@@ -1613,11 +907,12 @@ export class RemoteChargePointService implements ChargePointService {
     scenarioId: string,
     seconds: number,
   ): Promise<void> {
-    await this.runCpRpc(id, "extend_scenario_wait", {
-      connector: connectorId,
+    return this.scenarioRpc.extendScenarioWait(
+      id,
+      connectorId,
       scenarioId,
       seconds,
-    });
+    );
   }
 
   async retryScenarioWait(
@@ -1625,10 +920,7 @@ export class RemoteChargePointService implements ChargePointService {
     connectorId: number,
     scenarioId: string,
   ): Promise<void> {
-    await this.runCpRpc(id, "retry_scenario_wait", {
-      connector: connectorId,
-      scenarioId,
-    });
+    return this.scenarioRpc.retryScenarioWait(id, connectorId, scenarioId);
   }
 
   async continueScenarioWait(
@@ -1636,16 +928,11 @@ export class RemoteChargePointService implements ChargePointService {
     connectorId: number,
     scenarioId: string,
   ): Promise<void> {
-    await this.runCpRpc(id, "continue_scenario_wait", {
-      connector: connectorId,
-      scenarioId,
-    });
+    return this.scenarioRpc.continueScenarioWait(id, connectorId, scenarioId);
   }
 
   async stopAllScenarios(id: string, connectorId: number): Promise<void> {
-    await this.runCpRpc(id, "stop_all_scenarios", {
-      connector: connectorId,
-    });
+    return this.scenarioRpc.stopAllScenarios(id, connectorId);
   }
 
   async removeScenario(
@@ -1653,10 +940,7 @@ export class RemoteChargePointService implements ChargePointService {
     connectorId: number,
     scenarioId: string,
   ): Promise<void> {
-    await this.runCpRpc(id, "remove_scenario", {
-      connector: connectorId,
-      scenarioId,
-    });
+    return this.scenarioRpc.removeScenario(id, connectorId, scenarioId);
   }
 
   async getScenarioStatus(
@@ -1664,17 +948,7 @@ export class RemoteChargePointService implements ChargePointService {
     connectorId: number,
     scenarioId: string,
   ): Promise<ScenarioExecutionContext | null> {
-    const key = `${id}\u0000${connectorId}\u0000${scenarioId}`;
-    this.setBounded(this.activeScenarioStatus, key, {
-      cpId: id,
-      connector: connectorId,
-      scenarioId,
-    });
-    const data = await this.runCpRpc(id, "scenario_status", {
-      connector: connectorId,
-      scenarioId,
-    });
-    return (data as ScenarioExecutionContext | null) ?? null;
+    return this.scenarioRpc.getScenarioStatus(id, connectorId, scenarioId);
   }
 
   async getScenarioReport(
@@ -1683,12 +957,12 @@ export class RemoteChargePointService implements ChargePointService {
     scenarioId: string,
     runId?: string,
   ): Promise<ScenarioRunResult | null> {
-    const data = await this.runCpRpc(id, "scenario_report", {
-      connector: connectorId,
+    return this.scenarioRpc.getScenarioReport(
+      id,
+      connectorId,
       scenarioId,
-      ...(runId === undefined ? {} : { runId }),
-    });
-    return (data as ScenarioRunResult | null) ?? null;
+      runId,
+    );
   }
 
   async getScenario(
@@ -1696,79 +970,20 @@ export class RemoteChargePointService implements ChargePointService {
     connectorId: number,
     scenarioId: string,
   ): Promise<ScenarioDefinition | null> {
-    const data = await this.runCpRpc(id, "get_scenario", {
-      connector: connectorId,
-      scenarioId,
-    });
-    return (data as ScenarioDefinition | null) ?? null;
+    return this.scenarioRpc.getScenario(id, connectorId, scenarioId);
   }
 
   subscribe(
     id: string,
     handler: (event: ChargePointEvent) => void,
   ): () => void {
-    let sub = this.subs.get(id);
-    if (!sub) {
-      sub = { handlers: new Set(), ready: false, queued: [] };
-      this.subs.set(id, sub);
-      void this.subscribeScope(id).catch((err) => {
-        this.emitSubscriptionError(id, err);
-      });
-    }
-
-    sub.handlers.add(handler);
-    const cached = this.snapshotCache.get(id);
-    if (sub.ready && cached) {
-      queueMicrotask(() => {
-        if (!this.subs.get(id)?.handlers.has(handler)) return;
-        this.emitSnapshotToHandler(handler, cached);
-      });
-    }
-
-    return () => {
-      const current = this.subs.get(id);
-      if (!current) return;
-      current.handlers.delete(handler);
-      if (current.handlers.size === 0) {
-        this.subs.delete(id);
-        void this.rpc("events.unsubscribe", { scope: id }).catch(() => {});
-      }
-    };
+    return this.subscriptions.subscribe(id, handler);
   }
 
   subscribeRegistry(
     handler: (event: RemoteRegistrySubscriptionEvent) => void,
   ): () => void {
-    if (!this.registrySub) {
-      this.registrySub = { handlers: new Set(), ready: false, queued: [] };
-      void this.subscribeScope("registry").catch((err) => {
-        console.error(
-          "[RemoteChargePointService] registry subscribe failed",
-          err,
-        );
-      });
-    }
-
-    this.registrySub.handlers.add(handler);
-    if (this.registrySub.ready) {
-      const cps = [...this.registryCache.values()];
-      queueMicrotask(() => {
-        if (!this.registrySub?.handlers.has(handler)) return;
-        handler({ type: "snapshot", cps });
-      });
-    }
-
-    return () => {
-      const current = this.registrySub;
-      if (!current) return;
-      current.handlers.delete(handler);
-      if (current.handlers.size === 0) {
-        this.registrySub = null;
-        void this.rpc("events.unsubscribe", { scope: "registry" }).catch(
-          () => {},
-        );
-      }
-    };
+    return this.subscriptions.subscribeRegistry(handler);
   }
 
   async createChargePoint(params: CreateChargePointParams): Promise<void> {
@@ -1910,39 +1125,7 @@ export class RemoteChargePointService implements ChargePointService {
   subscribeConfig(
     handler: (config: WireSimulatorConfig | null) => void,
   ): () => void {
-    let sub = this.configSub;
-    if (!sub) {
-      sub = {
-        handlers: new Set(),
-        ready: false,
-        queued: [],
-        current: null,
-      };
-      this.configSub = sub;
-      void this.refreshConfigSubscription(sub);
-    }
-
-    sub.handlers.add(handler);
-    if (sub.ready) {
-      const config = sub.current;
-      queueMicrotask(() => {
-        if (!this.configSub?.handlers.has(handler)) return;
-        handler(config);
-      });
-    }
-
-    return () => {
-      const current = this.configSub;
-      if (!current) return;
-      current.handlers.delete(handler);
-      if (current.handlers.size === 0) {
-        this.configSub = null;
-        this.configScopeSubscribe = null;
-        void this.rpc("events.unsubscribe", {
-          scope: CONFIG_EVENTS_SCOPE,
-        }).catch(() => {});
-      }
-    };
+    return this.subscriptions.subscribeConfig(handler);
   }
 
   async getNetworkSimGlobal(): Promise<NetworkSimLayerConfig | null> {
@@ -1989,6 +1172,24 @@ export class RemoteChargePointService implements ChargePointService {
       cpId,
       ruleId,
     })) as unknown as { ok: true } | { ok: false; error: string };
+  }
+
+  async getModem(
+    cpId: string,
+  ): Promise<{ ok: true; modem: ModemWire } | { ok: false; error: string }> {
+    return (await this.rpc("modem.get", { cpId })) as unknown as
+      { ok: true; modem: ModemWire } | { ok: false; error: string };
+  }
+
+  async modemCommand(
+    cpId: string,
+    command: ModemCommandInput,
+  ): Promise<{ ok: true; modem: ModemWire } | { ok: false; error: string }> {
+    return (await this.rpc("modem.command", {
+      ...command,
+      cpId,
+    })) as unknown as
+      { ok: true; modem: ModemWire } | { ok: false; error: string };
   }
 
   async powerLoss(
@@ -2049,12 +1250,7 @@ export class RemoteChargePointService implements ChargePointService {
 
   dispose(): void {
     this.rejectPending("disconnected");
-    this.subs.clear();
-    this.registrySub = null;
-    this.configSub = null;
-    this.configScopeSubscribe = null;
-    this.scenarioDefinitionSubs.clear();
-    this.scenarioDefinitionsScopeSubscribe = null;
+    this.subscriptions.dispose();
     this.connectionHandlers.clear();
     this.socket.disconnect();
   }
@@ -2072,79 +1268,15 @@ export class RemoteChargePointService implements ChargePointService {
     params: Params<M>,
     cpId?: string,
   ): Promise<Result<M>> {
-    const request: RpcRequest = {
-      ...(cpId ? { cpId } : {}),
-      method,
-      params,
-    };
-
-    return this.emitRpcRequest(request, (ack) => {
-      if (!ack.ok) {
-        throw new RpcFailure(ack.error.code, ack.error.message, {
-          retryAfterSeconds: ack.error.retryAfterSeconds,
-        });
-      }
-      return ack.result as Result<M>;
-    });
+    return this.transport.rpc(method, params, cpId);
   }
 
   private emitRpcAck(request: RpcRequest): Promise<RpcAck> {
-    return this.emitRpcRequest(request, (ack) => ack);
-  }
-
-  private emitRpcRequest<T>(
-    request: RpcRequest,
-    mapAck: (ack: RpcAck) => T,
-  ): Promise<T> {
-    const id = this.nextRpcId++;
-
-    return new Promise<T>((resolve, reject) => {
-      let settled = false;
-      const settle = (fn: () => void) => {
-        if (settled) return;
-        settled = true;
-        this.pendingRpc.delete(id);
-        fn();
-      };
-
-      this.pendingRpc.set(id, {
-        reject: (failure) => settle(() => reject(failure)),
-      });
-
-      if (!this.socket.connected) this.socket.connect();
-
-      void this.socket
-        .timeout(RPC_TIMEOUT_MS)
-        .emitWithAck("rpc", request)
-        .then(
-          (ack: unknown) => {
-            if (!isRpcAck(ack)) {
-              settle(() =>
-                reject(new RpcFailure("internal", "invalid rpc ack")),
-              );
-              return;
-            }
-            settle(() => {
-              try {
-                resolve(mapAck(ack));
-              } catch (err) {
-                reject(err);
-              }
-            });
-          },
-          () => {
-            this.rejectPending("timeout");
-          },
-        );
-    });
+    return this.transport.emitRpcAck(request);
   }
 
   private rejectPending(code: RpcErrorCode): void {
-    if (this.pendingRpc.size === 0) return;
-    const failure = publicFailure(code);
-    const pending = [...this.pendingRpc.values()];
-    this.pendingRpc.clear();
-    pending.forEach((entry) => entry.reject(failure));
+    this.transport.rejectPending(code);
   }
 
   private setConnectionState(state: RemoteConnectionState): void {
@@ -2161,455 +1293,6 @@ export class RemoteChargePointService implements ChargePointService {
       }
     }
   }
-
-  private markSubscriptionsNotReady(): void {
-    for (const sub of this.subs.values()) {
-      sub.ready = false;
-      sub.queued = [];
-    }
-    if (this.registrySub) {
-      this.registrySub.ready = false;
-      this.registrySub.queued = [];
-    }
-    if (this.configSub) {
-      this.configSub.ready = false;
-      this.configSub.queued = [];
-    }
-    for (const sub of this.scenarioDefinitionSubs.values()) {
-      sub.ready = false;
-      sub.queued = [];
-    }
-  }
-
-  private scheduleReconnectResync(): void {
-    const serial = ++this.reconnectSerial;
-    queueMicrotask(() => {
-      if (serial !== this.reconnectSerial) return;
-      void this.resyncAfterReconnect();
-    });
-  }
-
-  private async resyncAfterReconnect(): Promise<void> {
-    this.markSubscriptionsNotReady();
-    const scopes = [
-      ...(this.registrySub ? ["registry"] : []),
-      ...(this.configSub ? [CONFIG_EVENTS_SCOPE] : []),
-      ...(this.scenarioDefinitionSubs.size > 0
-        ? [SCENARIO_DEFINITIONS_EVENTS_SCOPE]
-        : []),
-      ...this.subs.keys(),
-    ];
-    // Scopes are independent subscriptions; resubscribing to one doesn't
-    // depend on another finishing, so run them concurrently instead of
-    // paying one polling-transport round trip per scope in series.
-    await Promise.all(
-      scopes.map((scope) =>
-        this.subscribeScope(scope).catch((err) => {
-          console.warn(
-            `[RemoteChargePointService] reconnect resubscribe failed for ${scope}`,
-            err,
-          );
-        }),
-      ),
-    );
-    await this.refetchActiveNonSnapshotViews();
-  }
-
-  private async refetchActiveNonSnapshotViews(): Promise<void> {
-    const logFetches = [...this.subs.keys()].map((cpId) =>
-      this.rpc("logs.get", { cpId }).catch(() => undefined),
-    );
-    const historyFetches = [...this.activeStateHistory.entries()].map(
-      ([cpId, options]) =>
-        this.rpc(
-          "get_state_history",
-          (options ? { options } : {}) as Params<"get_state_history">,
-          cpId,
-        ).catch(() => undefined),
-    );
-    const scenarioFetches = [...this.activeScenarioStatus.values()].map((req) =>
-      this.rpc(
-        "scenario_status",
-        {
-          connector: req.connector,
-          scenarioId: req.scenarioId,
-        },
-        req.cpId,
-      ).catch(() => undefined),
-    );
-    const configFetch = this.configSub
-      ? this.refreshConfigSubscription(this.configSub)
-      : Promise.resolve();
-    const scenarioDefinitionFetches = [
-      ...this.scenarioDefinitionSubs.entries(),
-    ].map(([key, sub]) =>
-      this.refreshScenarioDefinitionsSubscription(key, sub),
-    );
-    await Promise.all([
-      ...logFetches,
-      ...historyFetches,
-      ...scenarioFetches,
-      configFetch,
-      ...scenarioDefinitionFetches,
-    ]);
-  }
-
-  private ensureConfigEventsSubscribed(): Promise<void> {
-    if (!this.configScopeSubscribe) {
-      this.configScopeSubscribe = this.subscribeScope(
-        CONFIG_EVENTS_SCOPE,
-      ).catch((err) => {
-        console.warn(
-          "[RemoteChargePointService] config event subscribe failed",
-          err,
-        );
-      });
-    }
-    return this.configScopeSubscribe;
-  }
-
-  private ensureScenarioDefinitionsEventsSubscribed(): Promise<void> {
-    if (!this.scenarioDefinitionsScopeSubscribe) {
-      this.scenarioDefinitionsScopeSubscribe = this.subscribeScope(
-        SCENARIO_DEFINITIONS_EVENTS_SCOPE,
-      ).catch((err) => {
-        console.warn(
-          "[RemoteChargePointService] scenario definitions event subscribe failed",
-          err,
-        );
-      });
-    }
-    return this.scenarioDefinitionsScopeSubscribe;
-  }
-
-  private async refreshConfigSubscription(
-    sub: ActiveConfigSubscription,
-  ): Promise<void> {
-    try {
-      await this.ensureConfigEventsSubscribed();
-      const config = await this.loadConfig();
-      if (this.configSub !== sub) return;
-      this.applyConfigValue(sub, config);
-      this.flushConfigQueue(sub);
-    } catch (err) {
-      console.warn("[RemoteChargePointService] config subscribe failed", err);
-    }
-  }
-
-  private async refreshScenarioDefinitionsSubscription(
-    key: string,
-    sub: ActiveScenarioDefinitionsSubscription,
-  ): Promise<void> {
-    try {
-      await this.ensureScenarioDefinitionsEventsSubscribed();
-      const definitions = await this.listScenarioDefinitions(
-        sub.cpId,
-        sub.connectorId,
-      );
-      if (this.scenarioDefinitionSubs.get(key) !== sub) return;
-      this.applyScenarioDefinitionsValue(sub, definitions);
-      this.flushScenarioDefinitionsQueue(key, sub);
-    } catch (err) {
-      console.warn(
-        "[RemoteChargePointService] scenario definitions subscribe failed",
-        err,
-      );
-    }
-  }
-
-  private async subscribeScope(scope: string): Promise<void> {
-    const result = await this.rpc("events.subscribe", { scope });
-    this.applySubscribeResult(scope, result);
-  }
-
-  private applySubscribeResult(scope: string, result: SubscribeResult): void {
-    const registrySnapshots = result.snapshot.cps.map(cpListItemToSnapshot);
-    this.replaceRegistryCache(registrySnapshots);
-
-    for (const [cpId, status] of Object.entries(result.snapshot.perCp)) {
-      this.snapshotCache.set(cpId, toChargePointSnapshot(status));
-    }
-
-    if (scope === "registry") {
-      const registry = this.registrySub;
-      if (!registry) return;
-      registry.ready = true;
-      registry.handlers.forEach((handler) => {
-        this.safeRegistryHandler(handler, {
-          type: "snapshot",
-          cps: [...this.registryCache.values()],
-        });
-      });
-      this.flushRegistryQueue(registry);
-      return;
-    }
-
-    if (
-      scope === CONFIG_EVENTS_SCOPE ||
-      scope === SCENARIO_DEFINITIONS_EVENTS_SCOPE
-    ) {
-      return;
-    }
-
-    const sub = this.subs.get(scope);
-    if (!sub) return;
-    sub.ready = true;
-    const snapshot = this.snapshotCache.get(scope);
-    if (snapshot) {
-      sub.handlers.forEach((handler) => {
-        this.emitSnapshotToHandler(handler, snapshot);
-      });
-    }
-    this.flushCpQueue(scope, sub);
-  }
-
-  private replaceRegistryCache(snapshots: ChargePointSnapshot[]): void {
-    this.registryCache.clear();
-    for (const snapshot of snapshots) {
-      this.registryCache.set(snapshot.id, snapshot);
-    }
-  }
-
-  private handleEnvelope = (envelope: EventEnvelope): void => {
-    if (envelope.kind === "cp") {
-      const sub = this.subs.get(envelope.cpId);
-      if (!sub) return;
-      if (!sub.ready) {
-        sub.queued.push(envelope);
-        return;
-      }
-      this.deliverCpEnvelope(envelope, sub);
-      return;
-    }
-
-    if (envelope.kind === "config") {
-      const sub = this.configSub;
-      if (!sub) return;
-      if (!sub.ready) {
-        sub.queued.push(envelope);
-        return;
-      }
-      this.deliverConfigEnvelope(envelope, sub);
-      return;
-    }
-
-    if (envelope.kind === "scenario-definitions") {
-      const key = scenarioDefinitionsKey(envelope.cpId, envelope.connectorId);
-      const sub = this.scenarioDefinitionSubs.get(key);
-      if (!sub) return;
-      if (!sub.ready) {
-        sub.queued.push(envelope);
-        return;
-      }
-      this.deliverScenarioDefinitionsEnvelope(envelope, sub);
-      return;
-    }
-
-    if (envelope.kind === "file-reload") {
-      // #314: a daemon-side `--watch` reload. The browser has no file view to
-      // update, and the fall-through below would otherwise hand this envelope
-      // to the registry subscriber, whose shape it is not.
-      return;
-    }
-
-    const registry = this.registrySub;
-    if (!registry) return;
-    if (!registry.ready) {
-      registry.queued.push(envelope);
-      return;
-    }
-    this.deliverRegistryEnvelope(envelope, registry);
-  };
-
-  private flushCpQueue(cpId: string, sub: ActiveSubscription): void {
-    const queued = sub.queued;
-    sub.queued = [];
-    for (const envelope of queued) {
-      if (envelope.cpId === cpId) this.deliverCpEnvelope(envelope, sub);
-    }
-  }
-
-  private flushRegistryQueue(registry: ActiveRegistrySubscription): void {
-    const queued = registry.queued;
-    registry.queued = [];
-    queued.forEach((envelope) => {
-      this.deliverRegistryEnvelope(envelope, registry);
-    });
-  }
-
-  private flushConfigQueue(sub: ActiveConfigSubscription): void {
-    const queued = sub.queued;
-    sub.queued = [];
-    queued.forEach((envelope) => {
-      this.deliverConfigEnvelope(envelope, sub);
-    });
-  }
-
-  private flushScenarioDefinitionsQueue(
-    key: string,
-    sub: ActiveScenarioDefinitionsSubscription,
-  ): void {
-    const queued = sub.queued;
-    sub.queued = [];
-    queued.forEach((envelope) => {
-      if (scenarioDefinitionsKey(envelope.cpId, envelope.connectorId) === key) {
-        this.deliverScenarioDefinitionsEnvelope(envelope, sub);
-      }
-    });
-  }
-
-  private deliverCpEnvelope(
-    envelope: CpEventEnvelope,
-    sub: ActiveSubscription,
-  ): void {
-    const mapped = mapServerEventToChargePointEvent(envelope.evt);
-    if (!mapped) return;
-    sub.handlers.forEach((handler) => this.safeCpHandler(handler, mapped));
-  }
-
-  private deliverConfigEnvelope(
-    envelope: ConfigEventEnvelope,
-    sub: ActiveConfigSubscription,
-  ): void {
-    this.applyConfigValue(sub, envelope.config);
-  }
-
-  private deliverScenarioDefinitionsEnvelope(
-    envelope: ScenarioDefinitionsEventEnvelope,
-    sub: ActiveScenarioDefinitionsSubscription,
-  ): void {
-    this.applyScenarioDefinitionsValue(
-      sub,
-      envelope.definitions as unknown as ScenarioDefinition[],
-    );
-  }
-
-  private deliverRegistryEnvelope(
-    envelope: RegistryEventEnvelope,
-    registry: ActiveRegistrySubscription,
-  ): void {
-    if (envelope.change === "reset") {
-      this.registryCache.clear();
-      registry.handlers.forEach((handler) => {
-        this.safeRegistryHandler(handler, {
-          type: "change",
-          change: "reset",
-        });
-      });
-      return;
-    }
-
-    const cp = envelope.cp ? cpListItemToSnapshot(envelope.cp) : undefined;
-    if (cp) {
-      if (envelope.change === "removed") {
-        this.registryCache.delete(cp.id);
-      } else {
-        this.registryCache.set(cp.id, cp);
-      }
-    }
-
-    registry.handlers.forEach((handler) => {
-      this.safeRegistryHandler(handler, {
-        type: "change",
-        change: envelope.change,
-        cp,
-      });
-    });
-  }
-
-  private applyConfigValue(
-    sub: ActiveConfigSubscription,
-    config: WireSimulatorConfig | null,
-  ): void {
-    sub.ready = true;
-    sub.current = config;
-    sub.handlers.forEach((handler) => {
-      this.safeConfigHandler(handler, config);
-    });
-  }
-
-  private applyScenarioDefinitionsValue(
-    sub: ActiveScenarioDefinitionsSubscription,
-    definitions: ScenarioDefinition[],
-  ): void {
-    sub.ready = true;
-    sub.current = [...definitions];
-    sub.handlers.forEach((handler) => {
-      this.safeScenarioDefinitionsHandler(handler, [...definitions]);
-    });
-  }
-
-  private emitSnapshotToHandler(
-    handler: (event: ChargePointEvent) => void,
-    snapshot: ChargePointSnapshot,
-  ): void {
-    snapshotToEvents(snapshot).forEach((event) => {
-      this.safeCpHandler(handler, event);
-    });
-  }
-
-  private emitSubscriptionError(id: string, err: unknown): void {
-    const sub = this.subs.get(id);
-    if (!sub) return;
-    const message = err instanceof Error ? err.message : String(err);
-    sub.handlers.forEach((handler) => {
-      this.safeCpHandler(handler, { type: "error", error: message });
-    });
-  }
-
-  private safeCpHandler(
-    handler: (event: ChargePointEvent) => void,
-    event: ChargePointEvent,
-  ): void {
-    try {
-      handler(event);
-    } catch (err) {
-      console.error("[RemoteChargePointService] handler error", err);
-    }
-  }
-
-  private safeRegistryHandler(
-    handler: (event: RemoteRegistrySubscriptionEvent) => void,
-    event: RemoteRegistrySubscriptionEvent,
-  ): void {
-    try {
-      handler(event);
-    } catch (err) {
-      console.error("[RemoteChargePointService] registry handler error", err);
-    }
-  }
-
-  private safeConfigHandler(
-    handler: (config: WireSimulatorConfig | null) => void,
-    config: WireSimulatorConfig | null,
-  ): void {
-    try {
-      handler(config);
-    } catch (err) {
-      console.error("[RemoteChargePointService] config handler error", err);
-    }
-  }
-
-  private safeScenarioDefinitionsHandler(
-    handler: (definitions: ScenarioDefinition[]) => void,
-    definitions: ScenarioDefinition[],
-  ): void {
-    try {
-      handler(definitions);
-    } catch (err) {
-      console.error(
-        "[RemoteChargePointService] scenario definitions handler error",
-        err,
-      );
-    }
-  }
-}
-
-function scenarioDefinitionsKey(
-  cpId: string,
-  connectorId: number | null,
-): string {
-  return `${cpId}\u0000${connectorId ?? "cp"}`;
 }
 
 /**

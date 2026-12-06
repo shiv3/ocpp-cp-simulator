@@ -13,10 +13,16 @@ import {
   statusInfo,
   type VariableStatusInfo,
 } from "./variableStatusInfo";
-import { variablesRequestLimitViolation } from "./variablesRequestLimits";
+import {
+  configurationValueSize,
+  variablesRequestLimitViolation,
+} from "./variablesRequestLimits";
+import { valueLength } from "../../../domain/device-model/deviceDataCtrlrKeys";
 import { unknownMeasurands } from "./measurandEnum";
 import {
   DEVICE_MODEL,
+  effectiveMutability,
+  sameMembers,
   type DeviceModelVariableDef,
 } from "../../../domain/device-model/DeviceModelRegistry";
 
@@ -58,7 +64,19 @@ export function variableValueRejection(
       );
     }
   }
-  return checkVariableValue(def, value);
+  const rejected = checkVariableValue(def, value);
+  if (rejected !== undefined || def.allowedLists === undefined) return rejected;
+  // #697: a member set the simulator does not implement.
+  const members = value
+    .split(",")
+    .map((m) => m.trim())
+    .filter((m) => m !== "");
+  return def.allowedLists.some((l) => sameMembers(l, members))
+    ? undefined
+    : statusInfo(
+        REASON.invalidValue,
+        `Supported: ${def.allowedLists.map((l) => l.join(",")).join(" | ")}`,
+      );
 }
 
 /**
@@ -94,6 +112,7 @@ export function handleSetVariablesV201(
     req.setVariableData.length,
     store,
   );
+  const maxValueSize = configurationValueSize(store);
   const results = req.setVariableData.map((data): SetVariableResult => {
     const echo = { component: data.component, variable: data.variable };
     const rejected = (info: VariableStatusInfo): SetVariableResult => ({
@@ -113,6 +132,17 @@ export function handleSetVariablesV201(
     const v16Key = resolved.valueKey;
     const def = resolved.variable;
     const type = data.attributeType;
+    // DeviceDataCtrlr.ConfigurationValueSize (Part 2): a longer value is
+    // more than the station takes, whatever the variable.
+    const size = valueLength(data.attributeValue);
+    if (size > maxValueSize) {
+      return rejected(
+        statusInfo(
+          REASON.tooLargeElement,
+          `${size} characters; ConfigurationValueSize is ${maxValueSize}`,
+        ),
+      );
+    }
 
     if (
       (type === "Target" || type === "MinSet" || type === "MaxSet") &&
@@ -184,7 +214,12 @@ export function handleSetVariablesV201(
       context.ocppVersion,
     );
     if (badValue !== undefined) return rejected(badValue);
-    if (def.mutability === "ReadOnly") {
+    const entry = store.get(v16Key);
+    if (
+      def.mutability === "ReadOnly" ||
+      (entry !== undefined &&
+        effectiveMutability(def, entry.key) === "ReadOnly")
+    ) {
       return rejected(statusInfo(REASON.readOnly)); // B05.FR.09
     }
 

@@ -200,6 +200,24 @@ describe("ScenarioExecutor node dispatch", () => {
     expect(onStatusChange).toHaveBeenCalledWith(OCPPStatus.Charging);
   });
 
+  it("passes allowInvalidTransition of a statusChange node on (schema 1.11, #618)", async () => {
+    const onStatusChange = vi.fn(async () => {});
+
+    await runSingleNode(
+      ScenarioNodeType.STATUS_CHANGE,
+      {
+        label: "Status",
+        status: OCPPStatus.Finishing,
+        allowInvalidTransition: true,
+      },
+      { onStatusChange },
+    );
+
+    expect(onStatusChange).toHaveBeenCalledWith(OCPPStatus.Finishing, {
+      allowInvalidTransition: true,
+    });
+  });
+
   it("dispatches transaction start nodes to onStartTransaction", async () => {
     const onStartTransaction = vi.fn(async () => {});
 
@@ -572,6 +590,7 @@ describe("createScenarioExecutorCallbacks runtime effects", () => {
     expect(chargePointShape.configuration.applyChange).toHaveBeenCalledWith(
       "MeterValueSampleInterval",
       "5",
+      { operator: true },
     );
     expect(chargePointShape.sendStatusNotificationRaw).toHaveBeenCalledWith(
       0,
@@ -822,6 +841,41 @@ describe("ocppCall node (#389)", () => {
         "StatusNotification → CALLERROR FormationViolation: bad frame",
       ),
       "warn",
+    );
+  });
+
+  it("a messageType send node sends an OCPP 2.1 SEND and awaits no answer (#1096)", async () => {
+    const onSendOcppCall = vi.fn();
+    const onSendOcppSend = vi
+      .fn()
+      .mockResolvedValue({ messageId: "s1", sentFrame: '[6,"s1"]' });
+    const log = vi.fn();
+    const sendRequest = {
+      action: "NotifyPeriodicEventStream",
+      payload: { id: 1 },
+    };
+    const executor = new ScenarioExecutor(
+      scenarioWithMiddleNodes("ocpp-send", [
+        node("send", ScenarioNodeType.OCPP_CALL, {
+          label: "OCPP send",
+          messageType: "send",
+          ...sendRequest,
+        }),
+      ]),
+      { onSendOcppCall, onSendOcppSend, log },
+    );
+
+    await executor.start();
+
+    expect(onSendOcppCall).not.toHaveBeenCalled();
+    expect(onSendOcppSend).toHaveBeenCalledWith({
+      ...sendRequest,
+      skipValidation: undefined,
+    });
+    expect(executor.getContext().state).toBe("completed");
+    expect(log).toHaveBeenCalledWith(
+      expect.stringContaining("OCPP send NotifyPeriodicEventStream"),
+      "info",
     );
   });
 

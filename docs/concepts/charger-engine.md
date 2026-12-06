@@ -4,6 +4,10 @@ type: concept
 summary: The contract of the charger engine as shipped — one owner of charge point state, behaviors as TypeScript modules behind a narrow ctx port, one inbound gate, an injectable clock — with the behavior API, its stability, the delivery timings, the security line and the limits.
 sources:
   - packages/core/src/cp/application/engine/ChargerEngine.ts
+  - packages/core/src/cp/application/engine/behaviorContext.ts
+  - packages/core/src/cp/application/engine/behaviorLifecycle.ts
+  - packages/core/src/cp/application/engine/callRunner.ts
+  - packages/core/src/cp/application/engine/scope.ts
   - packages/core/src/cp/application/engine/ChargerState.ts
   - packages/core/src/cp/application/behavior/BehaviorRegistry.ts
   - packages/core/src/cp/domain/engine/ChargerState.ts
@@ -28,7 +32,7 @@ related:
   - ../analyses/scenario-or-behavior.md
   - ../analyses/charger-engine-migration.md
   - ../analyses/testing-strategy.md
-updated: 2026-11-09
+updated: 2026-11-15
 ---
 
 # Charger engine
@@ -133,8 +137,11 @@ default stays as before.
 (`CallWaiters`, `ExpertCalls`, `RawFrameSender`, the 1.6 collaborators under `transport/v16/`): their timestamps, the 30 s CALL timeout, the
 `TransactionEvent` resend and timeout timers, the 2.x `GetCompositeSchedule` anchor and the generated-at
 stamps of reports (`ChargePoint.nowDate()`), and their message and transaction ids (streams `message-id` and
-`transaction-id`). `scripts/check-direct-time.ts` (in `check:boundaries`) lists direct `Date.now`, `new Date()`,
-`setTimeout`, `setInterval` and `Math.random` in those places against a shrinking exemption list.
+`transaction-id`). Core's `CallWaiters` is a subclass of `packages/ocpp-rpc`'s, defaulting to `realClock`; the timer
+logic it inherits lives in that package ([Reusable OCPP protocol stack](../analyses/ocpp-protocol-stack.md)).
+`scripts/check-direct-time.ts` (in `check:boundaries`) lists direct `Date.now`, `new Date()`,
+`setTimeout`, `setInterval` and `Math.random` in those places, `packages/ocpp-rpc/src/CallWaiters.ts` and
+`RpcEndpoint.ts` included, against a shrinking exemption list.
 
 **What virtual time covers, exactly.** Everything above, and the engine and the behaviors. It does _not_ cover
 the rest of `infrastructure/transport`: the WebSocket (reconnect back-off, ping and pong timers, the network
@@ -376,7 +383,7 @@ composition root binds to `ChargerEngine` (#575). The
 transition table `ALLOWED_CONNECTOR_STATUS_TRANSITIONS` (`domain/connector/ConnectorTransitions.ts`) is
 the 53 transitions of the OCPP 1.6 section 4.9 table (cell codes A2…I8 in the source, checked cell by cell in
 `ConnectorTransitions.test.ts`; B6 comes from errata v3.0, I1–I8 mean a resolved fault returns to the pre-fault
-status, Preparing → Unavailable is not in it). It is enforced only as a warning on `full` writes, so that scenarios can force transitions. `StateManager` only
+status, Preparing → Unavailable is not in it). By default it is enforced only as a warning on `full` writes, so that scenarios can force transitions; a 1.6J charge point whose capability profile sets `statusTransitions: "enforce"` applies the write but keeps its StatusNotification off the wire unless the write carries `allowInvalidTransition` (`performConnectorWrite`, #618; see [Status transitions](call-precedence.md#status-transitions-statustransitions)). `StateManager` only
 records `StateHistory`.
 
 **Delivery timings.** One table, because the four timings below are each justified by rule 4 and are easy to
@@ -568,7 +575,7 @@ Compatibility measures, kept so that callers and tests need not change, with an 
   `detachTransaction`.
 - The three write scopes of a status write (`local`, `event`, `full`): one write chosen by which facade a caller
   used. The target is one scope with explicit effects.
-- `_scenarioHandledConnectors`, `_scenarioStopHandledConnectors` and the `noteDefaultHandled…` marks (see
+- `_scenarioHandledConnectors`, `_scenarioStopHandledConnectors` and the `noteDefaultHandled…` marks (all in `domain/charge-point/ScenarioCallOwnership.ts`) (see
   [parking](call-precedence.md#scenario-parking-is-not-a-rule)): the second ownership mechanism for RemoteStart /
   RemoteStop. The target is scenario rules in the registry, which needs a golden case recorded on `main` for the
   intended behavior first.

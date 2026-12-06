@@ -126,7 +126,7 @@ export function resetBehavior(cp: ChargePoint): Behavior {
               if (evseId === undefined) {
                 // #924: a pending identity is activated by this reboot.
                 const reboot = (): void => cp.boot("RemoteReset");
-                if (!cp.applyPendingIdentityAtReboot(reboot)) reboot();
+                if (!cp.identityRename.applyPendingAtReboot(reboot)) reboot();
               } else cp.resetEvse(evseId);
             },
           };

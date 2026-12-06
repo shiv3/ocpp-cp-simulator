@@ -38,7 +38,7 @@ describe("SecurityCtrlr.Identity (#924)", () => {
   it("answers RebootRequired through the host, and reads the active identity until then", () => {
     const store = newStore();
     const pending: string[] = [];
-    store.setChangeInterceptor("ChargePointIdentity", (raw) => {
+    store.changeInterceptors.set("ChargePointIdentity", (raw) => {
       pending.push(raw);
       return chargePointIdentityRejection(raw) === undefined
         ? "RebootRequired"
@@ -77,7 +77,7 @@ describe("SecurityCtrlr.Identity (#924)", () => {
     const datum = report.find((d) => d.variable.name === "Identity");
     expect(datum?.variableAttribute[0]?.mutability).toBe("ReadOnly");
 
-    store.setChangeInterceptor("ChargePointIdentity", () => "RebootRequired");
+    store.changeInterceptors.set("ChargePointIdentity", () => "RebootRequired");
     expect(mutability()?.readonly).toBe(false);
     expect(mutability()?.mutability).toBe("ReadWrite");
     // 1.6 view of the same store.

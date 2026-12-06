@@ -121,7 +121,9 @@ describe("ChargePointIdentity rename (#924)", () => {
     expect((await change(csms, "ChargePointIdentity", "A-1")).status).toBe(
       "Accepted",
     );
-    expect(chargePointOf(registry, "A-1").pendingIdentity).toBeNull();
+    expect(
+      chargePointOf(registry, "A-1").identityRename.pendingIdentity,
+    ).toBeNull();
     expect(await configValue(csms, "ChargePointIdentity")).toBe("A-1");
     expect([...registry.list()].sort()).toEqual(["A-1", "B-1"]);
   });
@@ -287,7 +289,9 @@ describe("ChargePointIdentity rename (#924)", () => {
       "T-1",
       "T-2",
     ]);
-    expect(chargePointOf(restored, "T-1").pendingIdentity).toBeNull();
+    expect(
+      chargePointOf(restored, "T-1").identityRename.pendingIdentity,
+    ).toBeNull();
   });
 
   /** Boots a box with the CSMS accepting, answers Authorize / Start, leaves a
@@ -379,7 +383,9 @@ describe("ChargePointIdentity rename (#924)", () => {
       const stop = await csms.waitForCall("StopTransaction");
       // Not answered for longer than the timeout: the rename is cancelled.
       await new Promise((r) => setTimeout(r, 700));
-      expect(chargePointOf(registry, "FB-OLD").pendingIdentity).toBeNull();
+      expect(
+        chargePointOf(registry, "FB-OLD").identityRename.pendingIdentity,
+      ).toBeNull();
       // The reboot (serial CALLs) goes out once the stop is settled.
       csms.replyCallResult(stop.messageId, {
         idTagInfo: { status: "Accepted" },
@@ -393,7 +399,9 @@ describe("ChargePointIdentity rename (#924)", () => {
       );
       expect(csms.requestPaths).toEqual(["/FB-OLD"]);
       expect(registry.list()).toEqual(["FB-OLD"]);
-      expect(chargePointOf(registry, "FB-OLD").pendingIdentity).toBeNull();
+      expect(
+        chargePointOf(registry, "FB-OLD").identityRename.pendingIdentity,
+      ).toBeNull();
     } finally {
       Object.assign(identityRenameTimings, saved);
     }

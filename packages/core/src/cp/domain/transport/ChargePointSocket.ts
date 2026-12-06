@@ -71,6 +71,11 @@ export interface ChargePointSocket {
   disconnectInternal(): void;
   dispose(): void;
   isConnected(): boolean;
+  /** Whether the socket is open OR mid-handshake. Used by
+   *  LocalChargePointService.restoreConnections to avoid issuing a second
+   *  connect() against a CP whose first socket is still in its async
+   *  handshake — without the CONNECTING check we'd race and end up with two
+   *  sockets fighting for the same cpId. */
   isOpenOrConnecting(): boolean;
   currentGeneration(): GenerationToken;
   setNetworkSimConfig(resolved: ResolvedNetworkSimConfig): void;
@@ -78,4 +83,11 @@ export interface ChargePointSocket {
     ruleId: string,
   ): { ok: true } | { ok: false; error: "sim_disabled" | "rule_not_manual" };
   setPingInterval(seconds: number): void;
+  /** #930: take the link administratively down (`reason`) or up (`null`). */
+  setLinkBlocked(reason: string | null): void;
+  /** #930: sustained payload caps in bytes per second, `null` = uncapped. */
+  setBandwidthLimits(limits: {
+    upstreamBytesPerSecond: number | null;
+    downstreamBytesPerSecond: number | null;
+  }): void;
 }

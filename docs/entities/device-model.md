@@ -13,16 +13,22 @@ sources:
   - packages/core/src/cp/infrastructure/transport/v201/getVariablesV201.ts
   - packages/core/src/cp/infrastructure/transport/v201/variableStatusInfo.ts
   - packages/core/src/cp/infrastructure/transport/v201/variablesRequestLimits.ts
+  - packages/core/src/cp/domain/security/networkProfiles.ts
   - "issue #604"
   - "issue #606"
   - "issue #569"
   - "issue #605"
+  - packages/core/src/cp/domain/device-model/variablesCommAndMetering.ts
+  - packages/core/src/cp/domain/device-model/variablesAuthAndTransaction.ts
+  - packages/core/src/cp/domain/device-model/variablesRequiredAndMonitoring.ts
+  - packages/core/src/cp/domain/device-model/variablesSecurityAndEvse.ts
+  - packages/core/src/cp/domain/device-model/deviceModelVariableHelpers.ts
 related:
   - ../concepts/variable-monitoring.md
   - ../concepts/local-authorization.md
   - default-behaviors.md
   - ../sources/github-issues.md
-updated: 2026-11-14
+updated: 2026-11-15
 ---
 
 # Device Model registry
@@ -31,7 +37,11 @@ The registry is the one place that says which OCPP 2.0.1 / 2.1 components and
 variables the simulator has and what each is (#604, part of the #569 remote
 configuration epic). It is data plus lookups, in
 [`DeviceModelRegistry.ts`](../../packages/core/src/cp/domain/device-model/DeviceModelRegistry.ts);
-`DEVICE_MODEL` is the instance the handlers use. The values stay in the
+`DEVICE_MODEL` is the instance the handlers use. Its variable table is the
+concatenation, in order, of four data files beside it (`variablesCommAndMetering.ts`,
+`variablesAuthAndTransaction.ts`, `variablesRequiredAndMonitoring.ts`,
+`variablesSecurityAndEvse.ts`), built with the `persistent` / `runtime` helpers of
+`deviceModelVariableHelpers.ts` (#877). The values stay in the
 `ConfigurationStore`: a variable shared with a 1.6 key reads and writes the
 same store entry as `GetConfiguration` / `ChangeConfiguration`, so there is
 one value, one validation and one persistence path.
@@ -71,14 +81,15 @@ bounds or `valuesList` all throw when the registry is built, and a test pins
 every entry to the `ConfigurationStore` definition it maps onto (read-only
 flag, type, bounds, allowed values, default, 1.6 sharing).
 
-`TxCtrlr.TxStartPoint` and `TxStopPoint` are registered `ReadOnly`: the
-simulator starts a transaction on authorization and ends it on deauthorization,
-EV disconnect or connection timeout, and their values (`Authorized`,
-`Authorized,EVConnected`) describe that (`TxStopPoint` reads
-`Authorized,EVConnected` while `StopTxOnEVSideDisconnect` is true, its default,
-because that variable is writable). Making them `ReadWrite` belongs with
-the follow-up that makes transaction timing follow them; writable earlier they
-would accept a value that changes nothing.
+`TxCtrlr.TxStartPoint` and `TxStopPoint` are `ReadWrite` MemberLists (#697;
+they were `ReadOnly` constants until the transaction timing followed them, #604).
+Only the member sets the simulator implements are accepted, through the
+registry's `allowedLists`: `TxStartPoint` `Authorized` (default),
+`EVConnected` or both; `TxStopPoint` `Authorized,EVConnected` (default) or
+`EVConnected`. Any other set (for example `PowerPathClosed`, `EnergyTransfer`,
+or `Authorized` alone) is `Rejected` / `InvalidValue` and changes nothing
+(#569). How each set times the TransactionEvents is in
+[charging sessions](../concepts/charging-sessions.md#transaction-start-and-stop-points-697).
 
 `OCPPCommCtrlr.ResetRetries` is `ReadWrite` on 1.6 and 2.x (OCPP 2.0.1 Part 2
 §2.1.14, 2.1 Edition 2 §2.1.15; #914). The simulated reset never fails, so the
@@ -91,6 +102,13 @@ leave the mutability to the station, and both values are implemented — a
 remote start authorized like a local one, or started at once (see
 [default behaviors](default-behaviors.md)). A CSMS, a scenario or the
 operator's `set_config_key` can turn it on; it persists like any writable key.
+The custom key `AuthorizeRemoteTxRequestsReadOnly` (default `false`, #922)
+makes it `ReadOnly` for this station: the registry stays static, and the
+store's per-station flag lowers the reported and enforced mutability
+(`effectiveMutability`) in `SetVariables`, `GetBaseReport` and the operator's
+key list. The operator can still write the value, and the custom key itself
+(read-only for the CSMS, not a Device Model variable) through `set_config_key`. See
+[local authorization](../concepts/local-authorization.md).
 
 A `MemberList` variable, like an `OptionList` one, carries a `valuesList`
 (mandatory in `VariableCharacteristicsType` for `OptionList`, `MemberList` and
@@ -106,7 +124,7 @@ measurand list against the station version's `MeasurandEnumType` and answers
 `OCPPCommCtrlr`, `TxCtrlr`, `SampledDataCtrlr`, `AlignedDataCtrlr`, `DeviceDataCtrlr`,
 `LocalAuthListCtrlr`, `AuthCtrlr`, `AuthCacheCtrlr`, `ReservationCtrlr`, `MonitoringCtrlr`,
 `ChargingStation`, `SecurityCtrlr`, and the EVSE-scoped `EVSE` and `Connector`
-(which need `component.evse`). `ClockCtrlr`, `TariffCostCtrlr` and `ISO15118Ctrlr` exist with no variable yet: a request for
+(which need `component.evse`). `ClockCtrlr` publishes `DateTime` and `TimeSource` (#704). `TariffCostCtrlr` and `ISO15118Ctrlr` exist with no variable yet: a request for
 one of their variables answers `UnknownVariable`, not `UnknownComponent`.
 
 ## Variables
@@ -131,11 +149,11 @@ one of their variables answers `UnknownVariable`, not `UnknownComponent`.
 | `SampledDataCtrlr.SignReadings`                            | `SampledDataSignReadings` (1.6)           | ReadWrite  | boolean    | –                                                      | false                                             | Persistent  |
 | `SampledDataCtrlr.TxStartedMeasurands`                     | `TxStartedMeasurands`                     | ReadWrite  | MemberList | the measurands of `MeterValueBuilder`                  | (empty)                                           | Persistent  |
 | `SampledDataCtrlr.TxEndedMeasurands`                       | `StopTxnSampledData` (1.6)                | ReadWrite  | MemberList | the measurands of `MeterValueBuilder`                  | (empty)                                           | Persistent  |
-| `SampledDataCtrlr.TxEndedInterval`                         | `TxEndedInterval`                         | ReadWrite  | integer    | min 0, max 2147483                                     | 0                                                 | Persistent  |
+| `SampledDataCtrlr.TxEndedInterval`                         | `TxEndedInterval`                         | ReadWrite  | integer    | min 0, max 2147483, unit s                             | 0                                                 | Persistent  |
 | `AlignedDataCtrlr.Interval`                                | `ClockAlignedDataInterval` (1.6)          | ReadWrite  | integer    | min 0, max 86400                                       | 0                                                 | Persistent  |
 | `AlignedDataCtrlr.Measurands`                              | `MeterValuesAlignedData` (1.6)            | ReadWrite  | MemberList | the measurands of `MeterValueBuilder`                  | (empty)                                           | Persistent  |
 | `AlignedDataCtrlr.TxEndedMeasurands`                       | `StopTxnAlignedData` (1.6)                | ReadWrite  | MemberList | the measurands of `MeterValueBuilder`                  | (empty)                                           | Persistent  |
-| `AlignedDataCtrlr.TxEndedInterval`                         | `AlignedDataTxEndedInterval`              | ReadWrite  | integer    | min 0, max 2147483                                     | 0                                                 | Persistent  |
+| `AlignedDataCtrlr.TxEndedInterval`                         | `AlignedDataTxEndedInterval`              | ReadWrite  | integer    | min 0, max 2147483, unit s                             | 0                                                 | Persistent  |
 | `AlignedDataCtrlr.SendDuringIdle`                          | `AlignedDataSendDuringIdle`               | ReadWrite  | boolean    | –                                                      | false                                             | Persistent  |
 | `LocalAuthListCtrlr.Enabled`                               | `LocalAuthListEnabled` (1.6)              | ReadWrite  | boolean    | –                                                      | true                                              | Persistent  |
 | `LocalAuthListCtrlr.ItemsPerMessage`                       | `SendLocalListMaxLength` (1.6)            | ReadOnly   | integer    | –                                                      | 100                                               | Persistent  |
@@ -150,12 +168,14 @@ one of their variables answers `UnknownVariable`, not `UnknownComponent`.
 | `TxCtrlr.MaxEnergyOnInvalidId`                             | `MaxEnergyOnInvalidId` (1.6)              | ReadWrite  | integer    | unit Wh                                                | 0                                                 | Persistent  |
 | `ReservationCtrlr.NonEvseSpecific`                         | `ReserveConnectorZeroSupported` (1.6)     | ReadOnly   | boolean    | –                                                      | false                                             | Persistent  |
 | `TxCtrlr.StopTxOnEVSideDisconnect`                         | `StopTransactionOnEVSideDisconnect` (1.6) | ReadWrite  | boolean    | –                                                      | true                                              | Persistent  |
-| `TxCtrlr.TxStartPoint`                                     | `TxStartPoint`                            | ReadOnly   | MemberList | Authorized                                             | Authorized                                        | Volatile    |
-| `TxCtrlr.TxStopPoint`                                      | `TxStopPoint`                             | ReadOnly   | MemberList | Authorized, EVConnected                                | Authorized,EVConnected                            | Volatile    |
+| `TxCtrlr.TxStartPoint`                                     | `TxStartPoint`                            | ReadWrite  | MemberList | Authorized, EVConnected (sets: A, E, A+E)              | Authorized                                        | Persistent  |
+| `TxCtrlr.TxStopPoint`                                      | `TxStopPoint`                             | ReadWrite  | MemberList | Authorized, EVConnected (sets: A+E, E)                 | Authorized,EVConnected                            | Persistent  |
 | `DeviceDataCtrlr.ItemsPerMessage[GetVariables]`            | `ItemsPerMessageGetVariables`             | ReadOnly   | integer    | –                                                      | 100                                               | Volatile    |
 | `DeviceDataCtrlr.BytesPerMessage[GetVariables]`            | `BytesPerMessageGetVariables`             | ReadOnly   | integer    | –                                                      | 65536                                             | Volatile    |
 | `DeviceDataCtrlr.ItemsPerMessage[SetVariables]`            | `ItemsPerMessageSetVariables`             | ReadOnly   | integer    | –                                                      | 100                                               | Volatile    |
 | `DeviceDataCtrlr.BytesPerMessage[SetVariables]`            | `BytesPerMessageSetVariables`             | ReadOnly   | integer    | –                                                      | 65536                                             | Volatile    |
+| `DeviceDataCtrlr.ConfigurationValueSize`                   | `ConfigurationValueSize`                  | ReadOnly   | integer    | min 1, max 1000                                        | 1000                                              | Volatile    |
+| `DeviceDataCtrlr.ReportingValueSize`                       | `ReportingValueSize`                      | ReadOnly   | integer    | min 1, max 2500                                        | 2500                                              | Volatile    |
 | `MonitoringCtrlr.ItemsPerMessage[SetVariableMonitoring]`   | `ItemsPerMessageSetVariableMonitoring`    | ReadOnly   | integer    | –                                                      | 100                                               | Volatile    |
 | `MonitoringCtrlr.BytesPerMessage[SetVariableMonitoring]`   | `BytesPerMessageSetVariableMonitoring`    | ReadOnly   | integer    | –                                                      | 65536                                             | Volatile    |
 | `MonitoringCtrlr.ItemsPerMessage[ClearVariableMonitoring]` | `ItemsPerMessageClearVariableMonitoring`  | ReadOnly   | integer    | –                                                      | 100                                               | Volatile    |
@@ -169,9 +189,44 @@ one of their variables answers `UnknownVariable`, not `UnknownComponent`.
 | `SecurityCtrlr.CertSigningWaitMinimum`                     | `CertSigningWaitMinimum`                  | ReadWrite  | integer    | min 1                                                  | 60                                                | Persistent  |
 | `SecurityCtrlr.CertSigningRepeatTimes`                     | `CertSigningRepeatTimes`                  | ReadWrite  | integer    | min 0                                                  | 3                                                 | Persistent  |
 | `SecurityCtrlr.Identity`                                   | `ChargePointIdentity`                     | ReadWrite  | string     | 1-48 URL-safe characters                               | the active identity                               | Persistent  |
+| `SecurityCtrlr.AllowSecurityProfileDowngrade`              | `AllowSecurityProfileDowngrade`           | ReadWrite  | boolean    | –                                                      | false                                             | Persistent  |
+| `SecurityCtrlr.SecurityProfile`                            | `SecurityProfile`                         | ReadOnly   | integer    | min 0, max 3                                           | 0                                                 | Persistent  |
+| `SecurityCtrlr.OrganizationName`                           | `CpoName`                                 | ReadOnly   | string     | –                                                      | empty                                             | Persistent  |
+| `SecurityCtrlr.BasicAuthPassword`                          | `AuthorizationKey`                        | WriteOnly  | string     | –                                                      | empty                                             | Persistent  |
+| `OCPPCommCtrlr.FileTransferProtocols`                      | `FileTransferProtocols`                   | ReadOnly   | MemberList | HTTP, HTTPS                                            | HTTP,HTTPS                                        | Volatile    |
+| `OCPPCommCtrlr.UnlockOnEVSideDisconnect`                   | `UnlockConnectorOnEVSideDisconnect`       | ReadOnly   | boolean    | –                                                      | true                                              | Persistent  |
+| `ClockCtrlr.DateTime`                                      | `ClockDateTime`                           | ReadOnly   | dateTime   | read live from the station clock (ISO 8601)            | runtime                                           | Volatile    |
+| `ClockCtrlr.TimeSource`                                    | `ClockTimeSource`                         | ReadOnly   | OptionList | Heartbeat                                              | Heartbeat                                         | Volatile    |
+| `LocalAuthListCtrlr.Entries`                               | `LocalAuthListEntries`                    | ReadOnly   | integer    | min 0; entries of the local list                       | 0                                                 | Volatile    |
 | `EVSE.Power`                                               | `EVSEPower`                               | ReadOnly   | decimal    | unit W                                                 | runtime                                           | Volatile    |
 | `EVSE.AvailabilityState`                                   | `EVSEAvailabilityState`                   | ReadOnly   | OptionList | one of Available/Occupied/Reserved/Unavailable/Faulted | runtime                                           | Volatile    |
 | `Connector.AvailabilityState`                              | `ConnectorAvailabilityState`              | ReadOnly   | OptionList | one of Available/Occupied/Reserved/Unavailable/Faulted | runtime                                           | Volatile    |
+
+### Required variables (#704)
+
+Part 2 §2 marks these "Required yes"; all are registered. A variable with no
+simulated behavior is ReadOnly (#569 rule), even where the 1.6 key it shares is
+writable: `SecurityProfile` (a 2.x upgrade would need the A05 reconnect, which
+only the 1.6 `ChangeConfiguration` path drives), `OrganizationName` (no
+certificate request carries it) and `UnlockOnEVSideDisconnect` (the simulated
+connector has no lock). `OfflineThreshold` was registered by #702.
+`FileTransferProtocols` is `HTTP,HTTPS` (the transfer is simulated; no protocol
+is actually spoken); `TimeSource` is `Heartbeat` (the clock follows the CSMS).
+`BasicAuthPassword` is the 1.6 `AuthorizationKey` (A01.FR.01/02): a
+`SetVariables` stores it and the next connection sends it as-is in the Basic
+`Authorization` header (on 2.x there is no hex form: 32-40 hex characters are a
+literal password, unlike the 1.6 key). At profiles 1 and 2 the change guard
+accepts 16-40 printable ASCII characters on 2.x (the 1.6 key keeps 16-20
+characters or 32-40 hex digits). The characteristics report `maxLimit` 40 and
+`supportsMonitoring` false, and `SetVariableMonitoring` on it answers
+`UnsupportedMonitorType` (a monitor could leak the value through `NotifyEvent`
+`actualValue`). GetVariables answers
+`Rejected` (B06.FR.09), the reports omit its value (B07.FR.03), and the
+station log line of a `SetVariables` shows `[REDACTED]` instead of the value
+(A01.FR.12). The Security-log event of A01.FR.11 stays the gap tracked in #839.
+The network-profile variables (`NetworkConfigurationPriority`,
+`ActiveNetworkProfile`, `NetworkProfileConnectionAttempts`) are not registered:
+#569.
 
 ## Reports: GetBaseReport and NotifyReport
 
@@ -204,6 +259,17 @@ are `ReadOnly` (the appendix words them as limits on the CSMS's request; the
 simulator reuses them as its part size, so there is one number to read; it does not enforce them on an inbound GetBaseReport / GetReport, B08.FR.17). They are registry constants (`constant: true`), published at start-up with the other constants, and `deviceDataCtrlrKeys.ts` names their keys. The
 parts are sent back to back, the way `NotifyMonitoringReport` is.
 
+**GetReport `componentCriteria`** (B08.FR.05, FR.07-FR.10, FR.13, FR.15; #701;
+`v201/reportCriteria.ts`). The criteria narrow the report to components: a
+component satisfies `Active`, `Available` or `Enabled` when it has no variable of
+that name or the variable is `true`, and satisfies `Problem` only when its
+`Problem` variable is `true`. Several criteria are ORed, and the result is ANDed
+with `componentVariable`. Today only `LocalAuthListCtrlr` and `AuthCacheCtrlr`
+have an `Enabled` variable (`AuthCacheCtrlr` is `false` by default, so `Enabled`
+leaves it out), no component has `Active`, `Available` or `Problem`, so `Active` /
+`Available` report everything and `Problem` answers `EmptyResultSet`. Both
+2.0.1 and 2.1 use the same handler.
+
 ## GetVariables and SetVariables results
 
 Both handlers answer from the entry (#606). Every element of a request gets a
@@ -217,6 +283,7 @@ wins, in this order:
 | More elements than `ItemsPerMessage[<message>]`: every element                                                        | `Rejected`                             | `TooManyElements`     | B05.FR.11, B06.FR.05               |
 | Request payload longer than `BytesPerMessage[<message>]` (JSON, UTF-8): every element                                 | `Rejected`                             | `TooLargeElement`     | B05.FR.11, B06.FR.05               |
 | Unknown component / variable                                                                                          | `UnknownComponent` / `UnknownVariable` | none                  | B05.FR.04, FR.05, B06.FR.06, FR.07 |
+| Set: `attributeValue` longer than `ConfigurationValueSize` characters                                                 | `Rejected`                             | `TooLargeElement`     | Part 2 DeviceDataCtrlr             |
 | `attributeType` the variable lacks                                                                                    | `NotSupportedAttributeType`            | none                  | B05.FR.06, B06.FR.08               |
 | Set: value not of the variable's `dataType` (not an integer, decimal or `true` / `false`), or not in its `valuesList` | `Rejected`                             | `InvalidValue`        | B05.FR.07                          |
 | Set: number below `min` or above `max`                                                                                | `Rejected`                             | `ValueOutOfRange`     | B05.FR.08                          |
@@ -232,7 +299,16 @@ constants of 100 and 65536. Over the limit the spec allows a CALLERROR for
 `FormatViolation`) but requires nothing for `SetVariables`; the simulator
 answers both with per-element results so the response keeps one result per
 element, and applies nothing. The byte count is that of the request payload, not
-of the OCPP-J frame around it. An integer is `-?digits` only: `1e2`, `1.5`,
+of the OCPP-J frame around it.
+
+`ConfigurationValueSize` (1000) and `ReportingValueSize` (2500) are read-only
+constants at the schema's `maxLength` of `SetVariableData.attributeValue` and
+`GetVariableResult.attributeValue` / `VariableAttribute.value`. They count
+characters (code points), as `maxLength` does. A `GetVariables` value and a
+`NotifyReport` value longer than `ReportingValueSize` are truncated, not
+refused. At the default sizes the frame's schema validation already refuses a
+longer `SetVariables` value with a CALLERROR; the per-element
+`TooLargeElement` shows when an operator or scenario lowers the runtime key. An integer is `-?digits` only: `1e2`, `1.5`,
 `+5` and padded values are `InvalidValue`.
 
 ### MinSet and MaxSet
@@ -259,8 +335,9 @@ like a `Target`:
 
 ## Adding a variable
 
-Add the value to the store first (a configuration key in `Configuration.ts`,
-or a runtime key a service publishes), then one entry to `VARIABLES` in the
-registry. Give a writable entry its `effect` and make sure the behavior
+Add the value to the store first (a configuration key in `Configuration.ts`
+or its `configurationKeysCore.ts` / `configurationKeysCustom.ts` groups,
+or a runtime key a service publishes), then one entry to the variable table
+file of its component (the `VARIABLES` of the registry spreads them). Give a writable entry its `effect` and make sure the behavior
 exists; otherwise register it `ReadOnly`. The registry test then checks the
 entry against the store.

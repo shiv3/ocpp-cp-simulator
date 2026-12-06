@@ -7,7 +7,7 @@ sources:
   - packages/core/src/cp/application/services/ChargingSessionRecorder.ts
   - packages/core/src/cp/domain/persistence/ChargingSessionRepository.ts
   - packages/core/src/cp/infrastructure/persistence/SqliteChargingSessionRepository.ts
-  - packages/contracts/src/methods.ts (sessions.list)
+  - packages/contracts/src/methods/daemonMethods.ts (sessions.list)
   - "issue #447"
   - "issue #491"
   - "issue #490"
@@ -15,8 +15,10 @@ sources:
   - "issue #528"
   - "issue #549"
   - "issue #527"
-  - packages/core/src/cp/domain/charge-point/ChargePoint.ts (evDisconnected)
+  - packages/core/src/cp/domain/charge-point/ChargePoint.ts (evDisconnected delegate)
+  - packages/core/src/cp/domain/charge-point/PlugInFlow.ts (evDisconnected, evPlugIn, evSetReady)
   - packages/core/src/cp/domain/connector/EvConnection.ts
+  - packages/core/src/cp/domain/charge-point/resumeAfterEvseSuspension.ts
   - "issue #453"
 related:
   - operational-timeline.md
@@ -30,7 +32,7 @@ related:
   - local-authorization.md
   - power-loss.md
   - smart-charging.md
-updated: 2026-11-09
+updated: 2026-11-15
 ---
 
 # Charging sessions
@@ -269,7 +271,7 @@ handlers already own. They are reached by the `ev_plug_in`, `ev_ready` and
 
 | Operation                            | Idle `Available` connector                                                                                      | Running transaction                                                                                                                                                                                                                   | Other states (`Unavailable`, `Faulted`, `Reserved`, no power) |
 | ------------------------------------ | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `evPlugIn` (`ev_plug_in`)            | `Preparing` (1.6 §4.9 A2; 2.x `Occupied`), ConnectionTimeOut starts                                             | 1.x: cable already recorded, nothing sent. 2.x idToken first (E03, the transaction began before the cable): `TransactionEvent(Updated)` `CablePluggedIn` / `EVConnected`, the EVConnectionTimeOut ends, the offer starts (`Charging`) | Cable recorded, the status stays                              |
+| `evPlugIn` (`ev_plug_in`)            | `Preparing` (1.6 §4.9 A2; 2.x `Occupied`), ConnectionTimeOut starts                                             | 1.x: `Charging` again after an EV-side disconnect (§4.10), else nothing sent. 2.x: `TransactionEvent(Updated)` `CablePluggedIn` / `EVConnected`, the EVConnectionTimeOut ends, the offer starts (`Charging`; E03, idToken first; E10) | Cable recorded, the status stays                              |
 | `evSetReady(false)` (`ev_ready`)     | Recorded                                                                                                        | `Charging` → `SuspendedEV` (1.6 §4.9 C4), the energy offer stops (2.x: `TransactionEvent(Updated)`, `chargingState` `SuspendedEV`, `triggerReason` `ChargingStateChanged`, E01.FR.19)                                                 | Recorded                                                      |
 | `evSetReady(true)`                   | Recorded                                                                                                        | `SuspendedEV` → `Charging` (1.6 §4.9 D3; 2.x: `Updated`, `chargingState` `Charging`, `ChargingStateChanged`)                                                                                                                          | Recorded                                                      |
 | `evDisconnected` (`ev_disconnected`) | `Preparing`, `Finishing`, `SuspendedEV`, `SuspendedEVSE` → `Available` (1.6 §4.9 B1); `Available` sends nothing | [EV-side disconnect](#ev-side-disconnect-and-connection-loss)                                                                                                                                                                         | Status stays                                                  |
@@ -282,6 +284,18 @@ Rules:
   a transaction restored after a restart, show `connected-ready`. On 2.x a start
   without a prior plug-in records no cable (idToken first, E03); only a restored
   transaction infers one.
+- On 2.x a start that names no `chargingState` takes it from the cable (#846):
+  `Started` reports `Idle` without one (ChargingStateEnumType: "no connection
+  between EV and EVSE"; E02.FR.13 gives every `Started` a state), `Charging`
+  with one in, `SuspendedEV` when the EV is not ready (#871, also on 1.6:
+  `Preparing` to `SuspendedEV`, §4.9 B4). The plug-in that follows an `Idle`
+  start reports `EVConnected`, then `Charging`.
+- `ev_ready(false)` during `SuspendedEVSE` is only recorded: "SuspendedEVSE
+  SHALL have precedence over status SuspendedEV" (1.6 §4.9). When the charging
+  limit then lifts from 0 (a schedule period crossing, or Set/Clear
+  ChargingProfile on 1.6 and 2.x) the connector goes to `SuspendedEV`, not
+  `Charging`, with the offer held so that `ev_ready(true)` resumes `Charging`
+  (#871).
 - The cable goes with the EV: the auto-reset to `Available` after a stop clears it,
   and whatever frees a connector with a cable in (ChangeAvailability back to
   Operative, a reservation that ends, the firmware hold) shows `Preparing` (2.x
@@ -293,6 +307,31 @@ Rules:
   proves one, and never sends a status for it. A reset of an idle plugged-in
   connector keeps `Preparing`.
 - The connector lock and a partial plug are not modelled.
+
+## Transaction start and stop points (#697)
+
+On OCPP 2.x `TxCtrlr.TxStartPoint` and `TxStopPoint` (ReadWrite, 2.x only; the
+accepted member sets are in [the device model](../entities/device-model.md))
+time the TransactionEvents. The defaults reproduce the timing before they were
+writable, so no existing transcript changes.
+
+| Setting                                                   | Behavior                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TxStartPoint` `Authorized` (default)                     | `Started` follows the authorization (local start or RequestStartTransaction).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `TxStartPoint` `EVConnected`, or `Authorized,EVConnected` | A plug-in of an idle, Operative `Available` connector (`evPlugIn`) sends `Started` (triggerReason `CablePluggedIn`, chargingState `EVConnected`, no `idToken`; the earlier of the two start points wins, which is the plug-in). The transaction is `awaitingAuthorization`. A later tag (after its Authorize when `AuthorizeBeforeLocalStart` is on) or RequestStartTransaction is an `Updated` event (triggerReason `Authorized` / `RemoteStart` with the `idToken`, the `remoteStartId`, chargingState `Charging`) and the energy starts. A denied Authorize keeps the transaction waiting. With `EVConnected` alone, a tag or RequestStartTransaction that comes **before** the plug-in does not start the transaction: a local tag is authorized (Authorize when `AuthorizeBeforeLocalStart` is on; a denial refuses it) and held, and the plug-in then sends `Started` followed by the `Updated` carrying the held idToken (no second Authorize). The held token is dropped when the cable is unplugged first. The RequestStartTransaction answer names the `transactionId` of a transaction the cable already started. With `Authorized,EVConnected` the authorization before the plug-in still starts it (the earlier wins). |
+| `TxStopPoint` `Authorized,EVConnected` (default)          | A tag stop, RequestStopTransaction, a deauthorization and the cable unplug each end the transaction (`Ended`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `TxStopPoint` `EVConnected`                               | An authorization ending (a tag stop, RequestStopTransaction, a deauthorization: triggerReasons `StopAuthorized`, `RemoteStop`, `Deauthorized`; F03.FR.02, C15.FR.03) sends `Updated` with that triggerReason and chargingState `SuspendedEVSE`, and the energy stops; the transaction stays open and the cable unplug sends `Ended` (`EVCommunicationLost`, `EVDisconnected`). A second authorization ending while it waits sends nothing. A stop is an authorization ending only when its stop reason is `Local`, `Remote` or `DeAuthorized` (or absent) and its triggerReason is one of those; a stop with another reason (for example `EnergyLimitReached`, `EVDisconnected`) ends the transaction. Every other stop cause (timeout, power loss, EV disconnect, reset) still ends the transaction.                                                                                                                                                                                                                                                                                                                                                                                                                               |
+
+Decisions: `EVConnectionTimeOut` also bounds the wait for an idToken after a
+cable start (the timer runs while the connector is in `Preparing`; on expiry the
+transaction ends with `EVConnectTimeout` / `Timeout`). An `Updated` event for an
+authorization ending carries no `stoppedReason` (the transaction has not
+stopped), and the `Ended` at the unplug carries the unplug's own. With
+`StopTxOnEVSideDisconnect=false` an unplug does not end the transaction
+whatever the stop point (it goes `SuspendedEV`, as before). `TxStartPoint` /
+`TxStopPoint` sets that need a power-path, energy-transfer or parking-bay
+signal the simulator does not model are not accepted. 1.6 has no start or stop
+points.
 
 ## EV-side disconnect and connection loss
 
@@ -314,7 +353,11 @@ WebSocket closes ([#488](https://github.com/shiv3/ocpp-cp-simulator/issues/488))
   With `false` the session stays `active` and the energy offer stops: the
   energy register no longer rises, while the periodic MeterValues keep going
   out, and the derived power is zero outside `Charging`. A second unplug
-  while so suspended sends nothing. The connector lock is not
+  while so suspended sends nothing. Plugging the cable back in resumes the
+  transaction: the connector goes `Charging` again (1.6 §4.10, "If the EV is
+  reconnected, energy transfer is allowed again"; 2.x E10, after the
+  `Updated` with `triggerReason` `CablePluggedIn`, then `chargingState`
+  `Charging` with `ChargingStateChanged`, #846). The connector lock is not
   modelled. Without a running transaction an unplug (the console's
   **Unplug**, a scenario plug-out) returns a `Preparing` or `Finishing`
   connector to `Available`; a connector in another state keeps its status (#453).
@@ -356,10 +399,6 @@ WebSocket closes ([#488](https://github.com/shiv3/ocpp-cp-simulator/issues/488))
 
 ## Limits
 
-- The E10 resume is not modelled: plugging the cable back in during a
-  transaction suspended by an EV-side disconnect records the cable and sends
-  nothing (the transaction stays `SuspendedEV`), instead of a TransactionEvent
-  `Updated` with `triggerReason` `CablePluggedIn` followed by `Charging`.
 - On 1.6, an Unplug while StartTransaction.conf is still pending stops the
   transaction; the StopTransaction.req takes the id of that conf when it is
   written (`-1` if the request is discarded, #565). This predates #488

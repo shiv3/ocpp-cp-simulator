@@ -73,7 +73,9 @@ export class GetConfigurationHandler implements CallHandler<
     return config.map((c) => ({
       key: c.key.name,
       // #924: read-only where the host cannot rename the station.
-      readonly: c.key.readonly || store.isReadOnlyOnThisHost(c.key.name),
+      readonly:
+        c.key.readonly ||
+        store.changeInterceptors.isReadOnlyOnThisHost(c.key.name),
       value: this.mapValue(c),
     }));
   }

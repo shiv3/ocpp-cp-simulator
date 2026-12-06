@@ -86,5 +86,27 @@
       "source": "transaction-stop",
       "target": "end-1"
     }
-  ]
+  ],
+  "ocppVersions": ["1.6"],
+  "csmsExpectations": {
+    "calls": [],
+    "note": "No CSMS action; the tag USER001 must be authorized (the default answer). Its Auto MeterValue node is configured to meter up to 25 kWh or 300 s (500 Wh per 5 s) before the transaction stops; maxDurationSeconds 330 is the safety bound. Use --time-scale to run it faster."
+  },
+  "assertions": [
+    {
+      "id": "started",
+      "type": "payload_match",
+      "action": "StartTransaction",
+      "payload": { "idTag": "USER001" },
+      "description": "StartTransaction carries idTag USER001"
+    },
+    {
+      "id": "stop-after-start",
+      "type": "message_after",
+      "before": { "action": "StartTransaction" },
+      "after": { "action": "StopTransaction" },
+      "description": "StopTransaction after StartTransaction"
+    }
+  ],
+  "maxDurationSeconds": 330
 }

@@ -1,26 +1,49 @@
-import type { Behavior } from "@ocpp-cp-simulator/contracts/behavior";
 import type {
-  ChargePoint,
-  StartTransactionOptions,
-  StartTransactionOutcome,
-  StopTransactionOptions,
-} from "../../../domain/charge-point/ChargePoint";
-import type { Connector } from "../../../domain/connector/Connector";
-import type {
-  StopTransactionReason,
-  IdTokenTypeName,
-  Transaction,
-} from "../../../domain/connector/Transaction";
-import {
-  ChargingProfilePurposeType,
-  OCPPStatus,
-} from "../../../domain/types/OcppTypes";
+  Behavior,
+  BehaviorParams,
+} from "@ocpp-cp-simulator/contracts/behavior";
+import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
+import type { IdTokenTypeName } from "../../../domain/connector/Transaction";
+import { OCPPStatus } from "../../../domain/types/OcppTypes";
 import { isOcpp2Version } from "../../../domain/types/OcppVersion";
-import type { TransactionPorts } from "../../../domain/engine/ChargePointEngine";
 import { LogType } from "../../../shared/Logger";
 import { startRefusalByReservation } from "../../../domain/reservation/reservationModel";
-import { reservationAdmits } from "../../../domain/reservation/Reservation";
 import { decideRemoteStart } from "./remoteStartValidation";
+import { mayMatchThroughParent } from "./transactionStart";
+
+export { startTransaction } from "./transactionStart";
+export { cleanTransaction, stopTransaction } from "./transactionStop";
+
+/**
+ * The knob of a remote start (#1135). `start` is what the behavior always
+ * did. `acceptOnly` runs the same checks and gives the same answer, then does
+ * nothing: no Authorize, no StartTransaction / TransactionEvent, no status
+ * change, and no hand-over to a scenario parked on the connector. It models a
+ * station that accepts a remote start and never begins the transaction, so a
+ * CSMS can test its remote start timeout.
+ */
+const PARAMS: BehaviorParams = {
+  schema: {
+    type: "object",
+    properties: {
+      remoteStart: {
+        type: "string",
+        enum: ["start", "acceptOnly"],
+        title: "Remote start",
+        description:
+          "start: start the transaction after an accepted RemoteStartTransaction / RequestStartTransaction. acceptOnly: answer as usual (invalid requests are still rejected), then never start it",
+      },
+    },
+  },
+  defaults: { remoteStart: "start" },
+};
+
+function acceptOnlyLog(cp: ChargePoint, action: string, connectorId: number) {
+  cp.logger.info(
+    `${action} accepted on connector ${connectorId}; remoteStart=acceptOnly: not starting the transaction`,
+    LogType.TRANSACTION,
+  );
+}
 
 /**
  * The default behavior of a transaction (docs/concepts/charger-engine.md,
@@ -47,10 +70,11 @@ export function transactionBehavior(cp: ChargePoint): Behavior {
   return {
     api: 1,
     id: "default.transaction",
+    params: PARAMS,
     onCall: {
       RemoteStartTransaction: {
         mode: "replace",
-        handle: (request) => {
+        handle: (request, ctx) => {
           const { idTag, connectorId } = request as {
             idTag: string;
             connectorId?: number;
@@ -59,12 +83,16 @@ export function transactionBehavior(cp: ChargePoint): Behavior {
           // attempted. A named connector must be able to start; without one
           // the lowest connector that can start is used.
           const resolved = connectorId
-            ? remoteStartable(cp, connectorId, idTag)
+            ? remoteStartable(cp, connectorId, idTag) !== false
               ? connectorId
               : undefined
             : pickRemoteStartConnector(cp, idTag);
           if (resolved === undefined) {
             return { response: { status: "Rejected" } };
+          }
+          if (ctx.params.remoteStart === "acceptOnly") {
+            acceptOnlyLog(cp, "RemoteStartTransaction", resolved);
+            return { response: { status: "Accepted" } };
           }
           // 1.6 §5.11: with AuthorizeRemoteTxRequests the request is answered,
           // then authorized like a local action (#921; the order the OCA
@@ -111,7 +139,7 @@ export function transactionBehavior(cp: ChargePoint): Behavior {
       },
       RequestStartTransaction: {
         mode: "replace",
-        handle: (request) => {
+        handle: (request, ctx) => {
           const req = request as {
             evseId?: number;
             remoteStartId: number;
@@ -121,8 +149,23 @@ export function transactionBehavior(cp: ChargePoint): Behavior {
           const decision = decideRemoteStart(cp, req);
           if (!decision.ok) return { response: decision.rejection };
           const connectorId = decision.connectorId;
+          // F01.FR.xx / #697: a transaction the cable already started is the
+          // one this request authorizes; the response names it.
+          const awaiting = cp.getConnector(connectorId)?.transaction;
+          const startedId =
+            awaiting?.awaitingAuthorization && awaiting.stopTime === null
+              ? awaiting.cpTransactionId
+              : undefined;
+          const response = {
+            status: "Accepted",
+            ...(startedId !== undefined ? { transactionId: startedId } : {}),
+          };
+          if (ctx.params.remoteStart === "acceptOnly") {
+            acceptOnlyLog(cp, "RequestStartTransaction", connectorId);
+            return { response };
+          }
           return {
-            response: { status: "Accepted" },
+            response,
             after: async () => {
               await remoteStart(
                 cp,
@@ -166,17 +209,12 @@ export function transactionBehavior(cp: ChargePoint): Behavior {
 }
 
 /**
- * Whether a remote start for `idTag` can be attempted on the connector (1.6
- * §5.11, errata 3.32): known, Operative, not Faulted, no running transaction,
- * not reserved for another tag (§5.13, H03.FR.09: the tag or its parent id /
- * groupIdToken, as the station knows it) and not the last connector a
- * reservation without a connector keeps for its owner (§5.13, H01.FR.07).
- */
-/**
  * 1.6 RemoteStartTransaction without a `connectorId` (#839): the connector
  * reserved for this tag (or its parent) comes first, as on 2.x
  * (`decideRemoteStart`), so the reservation is used up instead of staying and
- * blocking others; otherwise the lowest connector that can start.
+ * blocking others; then the lowest connector that can start; last a
+ * connector whose reservation the tag may still match through a parent the
+ * station has yet to learn.
  */
 export function pickRemoteStartConnector(
   cp: ChargePoint,
@@ -190,28 +228,54 @@ export function pickRemoteStartConnector(
     ids.find(
       (id) =>
         cp.reservationManager.reservationFor(id, idTag, parent) !== undefined &&
-        remoteStartable(cp, id, idTag),
-    ) ?? ids.find((id) => remoteStartable(cp, id, idTag))
+        remoteStartable(cp, id, idTag) === "yes",
+    ) ??
+    ids.find((id) => remoteStartable(cp, id, idTag) === "yes") ??
+    ids.find((id) => remoteStartable(cp, id, idTag) === "ifParentMatches")
   );
 }
 
+/**
+ * Whether a remote start for `idTag` can be attempted on the connector (1.6
+ * §5.11, errata 3.32): known, Operative, not Faulted, no running transaction,
+ * not reserved for another tag (§5.13, H03.FR.09: the tag or its parent id /
+ * groupIdToken, as the station knows it) and not the last connector a
+ * reservation without a connector keeps for its owner (§5.13, H01.FR.07).
+ *
+ * `ifParentMatches` (#839): a reservation names a parent idTag and the
+ * station knows none for `idTag` (neither Local Authorization List nor
+ * Authorization Cache). §5.13 then has it "send an Authorize.req for the
+ * incoming idTag", so the request is Accepted (errata 3.32: "will attempt to
+ * start") and {@link remoteStart} decides once the Authorize.conf is in.
+ */
 function remoteStartable(
   cp: ChargePoint,
   connectorId: number,
   idTag: string,
-): boolean {
+): "yes" | "ifParentMatches" | false {
   const connector = cp.getConnector(connectorId);
   if (!connector || connector.availability !== "Operative") return false;
   if (connector.status === OCPPStatus.Faulted) return false;
-  if (connector.hasRunningTransaction) return false;
-  return (
+  // #697: a transaction the cable started waits for its idToken.
+  if (
+    connector.hasRunningTransaction &&
+    !connector.transaction?.awaitingAuthorization
+  ) {
+    return false;
+  }
+  if (
     startRefusalByReservation(
       cp,
       connectorId,
       idTag,
       cp.knownParentIdOf(idTag),
     ) === null
-  );
+  ) {
+    return "yes";
+  }
+  return mayMatchThroughParent(cp, connectorId, idTag)
+    ? "ifParentMatches"
+    : false;
 }
 
 /**
@@ -241,6 +305,12 @@ async function remoteStart(
   const ocpp2 = isOcpp2Version(cp.ocppVersion);
   const centrallyAuthorized =
     idTokenType === "Central" || idTokenType === "NoAuthorization";
+  // 1.6 §5.13 (#839): the reservation names a parent idTag the station does
+  // not know for this tag, so it asks the CSMS and waits for the answer, also
+  // before handing the request to a scenario. The start goes ahead only when
+  // the Authorize.conf names the reservation's parent; otherwise
+  // `startTransaction` refuses it and logs why.
+  const learnParent = !ocpp2 && mayMatchThroughParent(cp, connectorId, idTag);
   if (cp.configuration.authorizeRemoteTxRequests() && !centrallyAuthorized) {
     if (!ocpp2) {
       cp.logger.info(
@@ -264,9 +334,17 @@ async function remoteStart(
         });
         return;
       }
+    } else if (learnParent) {
+      await cp.authorizeAndWait(idTag, undefined, idTokenType);
     } else {
       cp.authorize(idTag, idTokenType);
     }
+  } else if (learnParent) {
+    cp.logger.info(
+      `Connector ${connectorId} is reserved for a parent idTag; authorizing ${idTag} to learn its parent (§5.13)`,
+      LogType.OCPP,
+    );
+    await cp.authorizeAndWait(idTag);
   }
   if (cp.isScenarioHandled(connectorId)) {
     cp.notifyRemoteStartReceived(
@@ -274,6 +352,7 @@ async function remoteStart(
       idTag,
       remoteStartId,
       idTokenType,
+      groupIdToken,
     );
     return;
   }
@@ -299,389 +378,4 @@ function requestIdTokenType(
   type: string | undefined,
 ): IdTokenTypeName | undefined {
   return type ? (type as IdTokenTypeName) : undefined;
-}
-
-const nowDate = (cp: ChargePoint): Date => new Date(cp.clock.now());
-
-/**
- * Whether `tagId` is a stranger to a reservation that concerns `connectorId`
- * but could still belong to its group: the reservation names a parent idTag /
- * groupIdToken and the station does not know the tag's own (H03.FR.07/08).
- */
-function mayMatchThroughParent(
-  cp: ChargePoint,
-  connectorId: number,
-  tagId: string,
-): boolean {
-  if (cp.knownParentIdOf(tagId) !== undefined) return false;
-  return cp.reservationManager
-    .getAllReservations()
-    .some(
-      (r) =>
-        (r.connectorId === connectorId || r.connectorId === 0) &&
-        r.parentIdTag !== undefined &&
-        !reservationAdmits(r, tagId),
-    );
-}
-
-export async function startTransaction(
-  cp: ChargePoint,
-  ports: TransactionPorts,
-  tagId: string,
-  connectorId: number,
-  batteryCapacityKwh?: number,
-  initialSoc?: number,
-  options: StartTransactionOptions = {},
-): Promise<StartTransactionOutcome> {
-  const logger = cp.logger;
-  const connector = cp.getConnector(connectorId);
-  if (!connector) {
-    logger.error(`Connector ${connectorId} not found`, LogType.TRANSACTION);
-    return { started: false };
-  }
-
-  if (connector.transaction && connector.transaction.stopTime === null) {
-    // Only a NOT-yet-stopped transaction blocks a new start. A closed one
-    // still attached (cleanTransaction sets stopTime without detaching; a
-    // snapshot persisted before #491 restores one) must NOT block a retry.
-    logger.warn(
-      `Connector ${connectorId} already has an active transaction; ignoring duplicate start`,
-      LogType.TRANSACTION,
-    );
-    return { started: false };
-  }
-
-  if (connector.availability !== "Operative") {
-    logger.warn(
-      `Connector ${connectorId} is ${connector.availability}; refusing to start transaction`,
-      LogType.TRANSACTION,
-    );
-    return { started: false };
-  }
-
-  // Issue #181: gate LOCAL (non-remote-start) starts on Authorize.conf.
-  // "RemoteStart" means either the remote start default (which already
-  // applies AuthorizeRemoteTxRequests semantics) or a scenario that captured
-  // a RemoteStartTrigger node: both already went through CSMS-driven
-  // authorization, so they're excluded here.
-  const isLocalStart = options.triggerReason !== "RemoteStart";
-  // NoAuthorization has no token to authorize (IdTokenEnumType, #599).
-  const authorizedBeforeStart =
-    isLocalStart &&
-    options.idTokenType !== "NoAuthorization" &&
-    cp.configuration.authorizeBeforeLocalStart();
-  if (authorizedBeforeStart) {
-    const status = await cp.authorizeAndWait(
-      tagId,
-      undefined,
-      options.idTokenType,
-    );
-    // Any non-"Accepted" status denies the local start. Deliberately NOT an
-    // allowlist of denial strings: 2.x has more denial values than 1.6.
-    if (status !== "Accepted") {
-      logger.warn(
-        `Authorize.conf ${status} for ${tagId}; refusing local transaction start on connector ${connectorId}`,
-        LogType.TRANSACTION,
-      );
-      cp.events.emit("authorizeDenied", { connectorId, tagId, status });
-      return { started: false, denialStatus: status };
-    }
-  }
-
-  // A reservation holds its connector for its own tag (1.6 §5.13: the station
-  // "SHALL refuse charging for all incoming idTags on the reserved connector"
-  // but the reserved one, or one with the same parent idTag; 2.0.1 H03.FR.01/04:
-  // the idToken or its groupIdToken). The parent is what the station knows
-  // (Local Authorization List, Authorization Cache, a previous Authorize.conf);
-  // a local start whose tag may still match through a parent asks the CSMS for
-  // it (H03.FR.08). Checked after the Authorize gate, where an expired
-  // reservation is dropped as before. A refused start sends nothing and leaves
-  // the reservation and the connector's Reserved status alone (#721, #711).
-  // A connector-0 reservation of another tag keeps one connector free for its
-  // whole validity (the capacity rule); that session is refused the same way.
-  if (
-    isLocalStart &&
-    !authorizedBeforeStart &&
-    mayMatchThroughParent(cp, connectorId, tagId)
-  ) {
-    await cp.authorizeAndWait(tagId);
-  }
-  // The group the request named is what decided to accept it (F01.FR.21/22);
-  // the station may not know the token's own.
-  const parentOfTag = options.groupIdToken ?? cp.knownParentIdOf(tagId);
-  const refusal = startRefusalByReservation(
-    cp,
-    connectorId,
-    tagId,
-    parentOfTag,
-  );
-  if (refusal !== null) {
-    logger.warn(
-      refusal === "reservedForOther"
-        ? `Refusing transaction start for ${tagId} on connector ${connectorId}: it is reserved for another idTag (OCPP 1.6 §5.13, 2.0.1 H03.FR.09)`
-        : `Refusing transaction start for ${tagId} on connector ${connectorId}: it would leave no connector for a reservation (OCPP 1.6 §5.13, 2.0.1 H01.FR.07)`,
-      LogType.TRANSACTION,
-    );
-    return { started: false };
-  }
-
-  // §5.13: if the connector was Reserved for this tag (or the reservation is
-  // for connectorId=0 with this idTag), consume that reservation and carry
-  // its id into StartTransaction.req / TransactionEvent(Started) so CSMS can
-  // close it out. A connector-0 reservation belongs to its idTag /
-  // parentIdTag only (#595).
-  const reservation = cp.reservationManager.reservationFor(
-    connectorId,
-    tagId,
-    parentOfTag,
-  );
-  const reservationId = reservation?.reservationId;
-
-  const transaction: Transaction = {
-    id: 0,
-    connectorId,
-    tagId,
-    meterStart: connector.meterValue,
-    meterStop: null,
-    startTime: isOcpp2Version(cp.ocppVersion)
-      ? nowDate(cp)
-      : connector.nextStartTime(nowDate(cp)),
-    stopTime: null,
-    meterSent: false,
-    reservationId,
-    remoteStartId: options.remoteStartId,
-    ...(options.idTokenType !== undefined
-      ? { idTokenType: options.idTokenType }
-      : {}),
-    startTriggerReason: options.triggerReason,
-    startChargingState: options.chargingState,
-    // #727: the `0` id is a placeholder until StartTransaction.conf (1.x).
-    ...(isOcpp2Version(cp.ocppVersion) ? {} : { startUnanswered: true }),
-    batteryCapacityKwh,
-    initialSoc,
-    ...(options.targetSoc !== undefined
-      ? { targetSoc: options.targetSoc }
-      : {}),
-    ...(options.stopAtTarget !== undefined
-      ? { stopAtTarget: options.stopAtTarget }
-      : {}),
-  };
-
-  if (initialSoc !== undefined) {
-    connector.soc = initialSoc;
-  }
-
-  if (reservation) {
-    // The reservation is fulfilled the moment we send StartTransaction
-    // (§5.13).
-    cp.reservationManager.cancelReservation(reservation.reservationId);
-  }
-
-  const cablePluggedBefore = connector.evConnection !== "disconnected";
-  connector.beginTransaction(transaction);
-  // 2.x idToken-first (E03): a transaction started before the cable is in does
-  // not put one there. The plug-in that follows is a cable event of its own
-  // (Updated CablePluggedIn / EVConnected) and stops EVConnectionTimeOut.
-  if (isOcpp2Version(cp.ocppVersion) && !cablePluggedBefore) {
-    connector.markEvUnplugged();
-  }
-  // From here on the transaction is the connector's live view, so that what
-  // the outbox stamps on it (2.x ids, seqNo) lands in the engine state.
-  const live = connector.transaction ?? transaction;
-  // Drive Preparing before enqueueing StartTransaction.req: the outbound CALL
-  // queue is strictly serial, so whichever is queued first is what the wire
-  // sees first (#176). A connector already in Preparing has sent it: a second
-  // StatusNotification(Preparing) is a transition OCPP 1.6 does not have
-  // (#496); its ConnectionTimeOut restarts (#527).
-  // #727, 1.6 Part 2 §3.7: a stop requested by a listener of the Preparing
-  // status (before this function queued the StartTransaction.req) waits for
-  // the start, so that the StopTransaction.req follows it with the id its
-  // conf assigns, in the order the messages came about.
-  const deferredStops: Array<() => void> = [];
-  const deferStops = !isOcpp2Version(cp.ocppVersion);
-  if (deferStops) startsInProgress.set(connector, deferredStops);
-  let queued = false;
-  try {
-    if (connector.status === OCPPStatus.Preparing) {
-      ports.startConnectionTimeout(connectorId);
-    } else {
-      cp.updateConnectorStatus(connectorId, OCPPStatus.Preparing);
-    }
-    ports.sendTransactionEvent({
-      phase: "started",
-      transaction: live,
-      connectorId,
-    });
-    queued = true;
-  } finally {
-    if (deferStops) startsInProgress.delete(connector);
-    // A listener or the send threw: the stops requested meanwhile are not
-    // lost with the exception. They run now, on the transaction as it is
-    // (the original error still propagates).
-    if (!queued) {
-      for (const stop of deferredStops) {
-        try {
-          stop();
-        } catch (error) {
-          cp.logger.error(
-            `Deferred stop of connector ${connectorId} failed: ${String(error)}`,
-            LogType.TRANSACTION,
-          );
-        }
-      }
-    }
-  }
-
-  cp.events.emit("transactionStarted", {
-    connectorId,
-    transactionId: 0,
-    tagId,
-  });
-  for (const stop of deferredStops) stop();
-
-  return { started: true };
-}
-
-/** #727: connectors whose StartTransaction.req (1.x) is not queued yet, with
- *  the stops requested meanwhile. */
-const startsInProgress = new WeakMap<Connector, Array<() => void>>();
-
-export function stopTransaction(
-  cp: ChargePoint,
-  ports: TransactionPorts,
-  connectorOrId: number | Connector,
-  reason?: StopTransactionReason,
-  options: StopTransactionOptions = {},
-): void {
-  const logger = cp.logger;
-  const connector =
-    typeof connectorOrId === "number"
-      ? cp.getConnector(connectorOrId)
-      : connectorOrId;
-  if (!connector) {
-    const connId =
-      typeof connectorOrId === "number" ? connectorOrId : connectorOrId.id;
-    logger.error(`Connector ${connId} not found`, LogType.TRANSACTION);
-    return;
-  }
-
-  const waitingForStart = startsInProgress.get(connector);
-  if (waitingForStart) {
-    waitingForStart.push(() =>
-      stopTransaction(cp, ports, connector, reason, options),
-    );
-    return;
-  }
-
-  const transaction = connector.transaction;
-  // A closed transaction (`stopTime` set) is no transaction: stopping it again
-  // would send a second StopTransaction.req for it (#491).
-  if (!transaction || !connector.hasRunningTransaction) {
-    logger.warn(
-      `No active transaction for connector ${connector.id} when stopping`,
-      LogType.TRANSACTION,
-    );
-    return;
-  }
-
-  // #607: the Transaction.End sample describes the last charging instant;
-  // power reads 0 once the status below leaves Charging.
-  const endPoint = connector.operatingPoint();
-  connector.stopAutoMeterValue();
-  connector.patchTransaction({
-    stopTime: options.stoppedAt ?? nowDate(cp),
-    meterStop: connector.meterValue,
-    ...(reason ? { stopReason: reason } : {}),
-    ...(options.triggerReason
-      ? { stopTriggerReason: options.triggerReason }
-      : {}),
-    ...(options.stoppedReason ? { stoppedReason: options.stoppedReason } : {}),
-  });
-
-  ports.sendTransactionEvent({
-    phase: "ended",
-    transaction,
-    connectorId: connector.id,
-    endPoint,
-  });
-
-  cp.events.emit("transactionStopped", {
-    connectorId: connector.id,
-    transactionId: transaction.id,
-    reason: transaction.stoppedReason ?? transaction.stopReason,
-  });
-
-  // Clear TxProfile charging profiles when the transaction ends (OCPP 1.6).
-  // Only TxProfile: TxDefaultProfile and ChargePointMaxProfile persist.
-  const [cleared] = cp.clearChargingProfiles(
-    connector.id,
-    { purpose: ChargingProfilePurposeType.TxProfile },
-    "TransactionEnded",
-  );
-  if (cleared) {
-    logger.info(
-      `Cleared ${cleared.profiles.length} TxProfile(s) after transaction end on connector ${connector.id}`,
-      LogType.TRANSACTION,
-    );
-  }
-
-  cleanTransaction(cp, connector);
-  connector.stopTransaction();
-  if (connector.autoResetToAvailable) {
-    // The reset models the EV driving away: the cable goes with it, so the
-    // next plug-in reports Preparing again (#830 review).
-    connector.markEvUnplugged();
-    cp.updateConnectorStatus(connector.id, OCPPStatus.Available);
-  }
-
-  // §5.2: if ChangeAvailability arrived while this transaction was running we
-  // returned `Scheduled`; now that it stopped, finalize the deferred
-  // availability flip and fire the follow-up StatusNotification.
-  const scheduled = connector.scheduledAvailability;
-  if (scheduled && scheduled !== connector.availability) {
-    cp.engine.dispatch({
-      type: "connector.write",
-      connectorId: connector.id,
-      write: { kind: "availability", availability: scheduled },
-    });
-    cp.updateConnectorStatus(
-      connector.id,
-      scheduled === "Operative"
-        ? cp.statusWhenFree(connector.id)
-        : OCPPStatus.Unavailable,
-    );
-    cp.persistAvailability();
-  }
-  cp.engine.dispatch({
-    type: "connector.write",
-    connectorId: connector.id,
-    write: { kind: "scheduledAvailability", value: null },
-  });
-
-  // #597: a Reset OnIdle answered `Scheduled` boots once its last targeted
-  // transaction ends.
-  cp.runPendingResetOnIdle();
-}
-
-export function cleanTransaction(
-  cp: ChargePoint,
-  connectorOrId: Connector | number,
-): void {
-  const connector =
-    typeof connectorOrId === "number"
-      ? cp.getConnector(connectorOrId)
-      : connectorOrId;
-  if (!connector) return;
-
-  if (connector.transaction) {
-    connector.patchTransaction({
-      meterSent: false,
-      stopTime: nowDate(cp),
-      meterStop: connector.meterValue,
-    });
-    // Emit Finishing state for scenarios that rely on the transitional status.
-    cp.updateConnectorStatus(connector.id, OCPPStatus.Finishing);
-  }
-
-  connector.stopAutoMeterValue();
 }

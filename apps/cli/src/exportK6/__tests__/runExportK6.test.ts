@@ -259,6 +259,30 @@ describe("runExportK6", () => {
       expect(message).toContain("onBusy");
     });
 
+    it("a responseOverride in another mode (#1095)", async () => {
+      const message = await refuse(
+        withNode("responseOverride", {
+          action: "Reset",
+          mode: "callError",
+          errorCode: "NotSupported",
+        }),
+      );
+      expect(message).toContain("responseOverride modes");
+      expect(message).toContain("node x");
+    });
+
+    it("an ocppCall that sends an OCPP 2.1 SEND (#1096)", async () => {
+      const message = await refuse(
+        withNode("ocppCall", {
+          action: "NotifyPeriodicEventStream",
+          payload: {},
+          messageType: "send",
+        }),
+      );
+      expect(message).toContain('messageType "send"');
+      expect(message).toContain("node x");
+    });
+
     it("an ocppCall payload that reads $from", async () => {
       const message = await refuse(
         withNode("ocppCall", {
@@ -267,6 +291,25 @@ describe("runExportK6", () => {
         }),
       );
       expect(message).toContain('"$from"');
+    });
+
+    it("names every $from root, not only the replaced CALL", async () => {
+      const message = await refuse(
+        withNode("ocppCall", {
+          action: "DataTransfer",
+          payload: { vendorId: { $from: "state.vendor" } },
+        }),
+      );
+      for (const root of [
+        "call",
+        "response",
+        "charger",
+        "connector",
+        "state",
+      ]) {
+        expect(message).toContain(`"${root}."`);
+      }
+      expect(message).toContain("node x");
     });
 
     it.each([

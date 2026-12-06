@@ -53,7 +53,7 @@ async function station(version: "1.6" | "2.0.1", sources?: DiagnosticsSources) {
     version,
     connectors: 2,
     beforeConnect: (cp) => {
-      if (sources) cp.setDiagnosticsSources(sources);
+      if (sources) cp.diagnostics.setSources(sources);
     },
   });
 }

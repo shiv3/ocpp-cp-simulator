@@ -51,6 +51,7 @@ function runParseArgs(args: string[]) {
     "  securityProfile: options.securityProfile ?? null,",
     "  authorizationKey: options.authorizationKey ?? null,",
     "  cpoName: options.cpoName ?? null,",
+    "  timeScale: options.timeScale ?? null,",
     "  tls: options.tls ?? null,",
     "  tlsCaPath: options.tlsCaPath ?? null,",
     "  tlsCertPath: options.tlsCertPath ?? null,",
@@ -286,6 +287,30 @@ describe("parseArgs OCPP 1.6 security flags", () => {
     ]);
     expect(bad.status).toBe(1);
     expect(bad.stderr).toContain("--inbound-validation must be");
+  });
+
+  const TIME_SCALE_BASE = [
+    "--cp-id",
+    "CP-TS",
+    "--ws-url",
+    "ws://csms.example.test/ocpp/",
+  ];
+
+  it("--time-scale carries the clock speed-up", () => {
+    const fast = runParseArgs([...TIME_SCALE_BASE, "--time-scale", "20"]);
+    expect(fast.status).toBe(0);
+    expect(JSON.parse(fast.stdout)).toMatchObject({ timeScale: 20 });
+  });
+
+  it("leaves --time-scale unset by default", () => {
+    const unset = runParseArgs(TIME_SCALE_BASE);
+    expect(JSON.parse(unset.stdout)).toMatchObject({ timeScale: null });
+  });
+
+  it("refuses a --time-scale that is not a number above 0", () => {
+    const bad = runParseArgs([...TIME_SCALE_BASE, "--time-scale", "0"]);
+    expect(bad.status).toBe(1);
+    expect(bad.stderr).toContain("--time-scale must be");
   });
 
   // One runParseArgs per test (#783): an "on" and an "off" case in one test
@@ -546,6 +571,39 @@ describe("parseArgs OCPP 1.6 security flags", () => {
         bootRetryLimit: -1,
       },
     });
+  });
+
+  it("--no-reconnect is --reconnect-max-attempts 0 (#1089)", () => {
+    const result = runParseArgs([...WS_BASE, "--no-reconnect"]);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout).transport.reconnect.maxAttempts).toBe(0);
+  });
+
+  it("collects the handshake and ping flags into transport.ws (#1092, #1093)", () => {
+    const result = runParseArgs([
+      ...WS_BASE,
+      "--ws-offer-subprotocol",
+      "OCPP1.6",
+      "--ws-offer-subprotocol",
+      "ocpp2.0.1",
+      "--ws-path-suffix",
+      "/extra?t=1",
+      "--ws-cp-id-raw",
+      "--ws-ping-interval",
+      "20",
+    ]);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout).transport.ws).toEqual({
+      subprotocols: ["OCPP1.6", "ocpp2.0.1"],
+      pathSuffix: "/extra?t=1",
+      chargePointIdEncoding: "raw",
+      pingIntervalSeconds: 20,
+    });
+  });
+
+  it("--ws-no-subprotocol offers none (#1092)", () => {
+    const none = runParseArgs([...WS_BASE, "--ws-no-subprotocol"]);
+    expect(JSON.parse(none.stdout).transport.ws).toEqual({ subprotocols: [] });
   });
 
   it("collects --ws-* flags into transport.ws (#611)", () => {

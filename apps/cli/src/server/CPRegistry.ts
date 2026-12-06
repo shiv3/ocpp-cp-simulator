@@ -1,10 +1,3 @@
-import * as fs from "fs";
-
-import type { ChargePointCapabilityProfile } from "@ocpp-cp-simulator/core/cp/domain/charge-point/CapabilityProfile";
-import {
-  chargerCapabilitiesProblem,
-  type ChargerCapabilities,
-} from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargerCapabilities";
 import { CLIChargePointService } from "../service";
 import type { SessionSettledInfo } from "../service";
 import type {
@@ -12,12 +5,7 @@ import type {
   JsonObject,
 } from "@ocpp-cp-simulator/contracts/behavior";
 import {
-  behaviorFitProblem,
-  behaviorShapeProblem,
-} from "@ocpp-cp-simulator/core/cp/application/engine/behaviorFit";
-import {
   BehaviorLibrary,
-  BehaviorNotLoadableError,
   type ReplaceOutcome,
 } from "../behavior/BehaviorLibrary";
 import type { ChargePointInitOptions } from "../types";
@@ -26,24 +14,10 @@ import type { EventBus } from "./eventBus";
 import { SqliteModemRepository } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/SqliteModemRepository";
 import type { Database } from "@ocpp-cp-simulator/core/cp/domain/persistence/Database";
 import type { NetworkSimManager } from "./NetworkSimManager";
-import { OcppSecurityProfileConfigError } from "@ocpp-cp-simulator/core/cp/infrastructure/transport/wsUrlWithBasic";
-import type {
-  OcppSecurityProfile,
-  OcppTlsOptions,
-} from "@ocpp-cp-simulator/core/cp/infrastructure/transport/wsUrlWithBasic";
-import { tlsKeyPermissionWarning } from "../tlsKeyPermissions";
-import { buildSoapCallbackUrl } from "../soapCallbackUrl";
-import { DEFAULT_SOAP_PATH } from "../soapPath";
-import { isSoapVersion } from "@ocpp-cp-simulator/core/cp/domain/types/OcppVersion";
-import { perChargePointTables } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/schema";
-import { buildUpsert } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/upsert";
 import {
-  labelsSchema,
   matchesLabelSelector,
-  normalizeLabels,
   type Labels,
 } from "@ocpp-cp-simulator/contracts/labels";
-import { transportConfigSchema } from "@ocpp-cp-simulator/contracts/transportConfig";
 import type { ScenarioRunRepository } from "@ocpp-cp-simulator/core/cp/application/verification/ScenarioRunRepository";
 import { createScenarioRunRepository } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/createScenarioRunRepository";
 import type { ChargingSessionRepository } from "@ocpp-cp-simulator/core/cp/domain/persistence/ChargingSessionRepository";
@@ -53,6 +27,25 @@ import {
   type ScenarioRepository,
 } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioRepository";
 import { createScenarioRepository } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/createScenarioRepository";
+import { replaceBehaviorsEverywhere } from "./registry/behaviors";
+import {
+  notifyInitChange,
+  notifyRegistryMembership,
+  notifySessionSettled,
+} from "./registry/notify";
+import {
+  checkFit,
+  prepareInit,
+  withDerivedSoapCallback,
+} from "./registry/initPrep";
+import {
+  persistBootNotification,
+  persistCreate,
+  persistRemove,
+  persistSecurityCredentials,
+} from "./registry/persistence";
+import { restoreFromDatabase, type RestoreContext } from "./registry/restore";
+import { labelsColumn, preserveOmittedInit } from "./registry/rowMapping";
 
 /**
  * `updated`: a registered charge point's config changed — rebuilt by
@@ -76,41 +69,6 @@ export type SessionSettledSink = (
   cpId: string,
   info: SessionSettledInfo,
 ) => void;
-
-interface ChargePointRow {
-  cp_id: string;
-  ws_url: string;
-  supervision_urls: string | null;
-  url_distribution: string | null;
-  id_tags: string | null;
-  id_tag_distribution: string | null;
-  id_tag_file: string | null;
-  connectors: number;
-  vendor: string;
-  model: string;
-  ocpp_version: string | null;
-  central_system_url: string | null;
-  soap_callback_url: string | null;
-  soap_path: string | null;
-  security_profile: number | null;
-  authorization_key: string | null;
-  cpo_name: string | null;
-  tls_ca_path: string | null;
-  tls_cert_path: string | null;
-  tls_key_path: string | null;
-  basic_auth: string | null;
-  boot_notif: string | null;
-  created_at: string;
-  labels: string | null;
-  behaviors: string | null;
-  behavior_params: string | null;
-  tx_updated_meter_values: number | null;
-  inbound_validation: string | null;
-  reservation_authorize_id_tag: number | null;
-  capability_profile: string | null;
-  charger_capabilities: string | null;
-  transport_options: string | null;
-}
 
 interface CPRegistryOptions {
   readonly allowInsecureTlsKeyPerms?: boolean;
@@ -175,7 +133,7 @@ export class CPRegistry {
     /** Shared daemon DB threaded into every CLIChargePointService we
      *  create. `null` keeps everything in-memory (no `--state-db`). */
     private readonly database: Database | null = null,
-    private readonly options: CPRegistryOptions = {},
+    readonly options: CPRegistryOptions = {},
     /**
      * Optional so every existing caller keeps working; when present, a
      * restored charge point resumes the background traffic it was configured
@@ -259,224 +217,28 @@ export class CPRegistry {
    * just started (#314).
    */
   restoreFromDatabase(opts: { connect?: boolean } = {}): string[] {
-    if (!this.database) return [];
-    const rows = this.database.all<ChargePointRow>(
-      "SELECT cp_id, ws_url, supervision_urls, url_distribution, " +
-        "id_tags, id_tag_distribution, id_tag_file, " +
-        "connectors, vendor, model, ocpp_version, " +
-        "central_system_url, soap_callback_url, soap_path, " +
-        "security_profile, authorization_key, cpo_name, " +
-        "tls_ca_path, tls_cert_path, tls_key_path, " +
-        "basic_auth, boot_notif, created_at, labels, behaviors, behavior_params, tx_updated_meter_values, " +
-        "inbound_validation, capability_profile, charger_capabilities, " +
-        "transport_options, reservation_authorize_id_tag " +
-        "FROM charge_points ORDER BY created_at ASC",
-    );
-    const restored: string[] = [];
-    for (const row of rows) {
-      if (this.services.has(row.cp_id)) continue;
-      const securityProfile = parsePersistedSecurityProfile(row);
-      // #296: without these the charge point comes back with failover
-      // silently disabled — the one thing a URL list exists to provide.
-      const supervisionUrls = safeJsonParse<string[]>(row.supervision_urls);
-      // #299: without these a charge point created with an idTag pool came
-      // back drawing nothing, silently falling back to the hard-coded literal.
-      const idTags = safeJsonParse<string[]>(row.id_tags);
-      const restored_behaviors = restoreBehaviors(
-        row,
-        this.library,
-        row.ocpp_version ?? "OCPP-1.6J",
-      );
-      const init: ChargePointInitOptions = {
-        cpId: row.cp_id,
-        wsUrl: row.ws_url,
-        ...(supervisionUrls && supervisionUrls.length > 1
-          ? { supervisionUrls }
-          : {}),
-        ...(row.url_distribution
-          ? {
-              urlDistribution: row.url_distribution as NonNullable<
-                ChargePointInitOptions["urlDistribution"]
-              >,
-            }
-          : {}),
-        ...(idTags && idTags.length > 0 ? { idTags } : {}),
-        // #314: the source path comes back too, so a daemon restarted with
-        // --watch re-watches the file instead of holding a snapshot of it.
-        ...(row.id_tag_file ? { idTagFile: row.id_tag_file } : {}),
-        ...(row.id_tag_distribution
-          ? {
-              idTagDistribution: row.id_tag_distribution as NonNullable<
-                ChargePointInitOptions["idTagDistribution"]
-              >,
-            }
-          : {}),
-        connectors: row.connectors,
-        vendor: row.vendor,
-        model: row.model,
-        ocppVersion: row.ocpp_version ?? "OCPP-1.6J",
-        centralSystemUrl: row.central_system_url ?? row.ws_url,
-        soapCallbackUrl: row.soap_callback_url ?? undefined,
-        soapPath: row.soap_path ?? undefined,
-        securityProfile,
-        authorizationKey: row.authorization_key ?? undefined,
-        cpoName: row.cpo_name ?? undefined,
-        tls: this.restoreTlsFromPaths(row, securityProfile),
-        tlsCaPath: row.tls_ca_path ?? undefined,
-        tlsCertPath: row.tls_cert_path ?? undefined,
-        tlsKeyPath: row.tls_key_path ?? undefined,
-        basicAuth: safeJsonParse<ChargePointInitOptions["basicAuth"]>(
-          row.basic_auth,
-        ),
-        bootNotification:
-          safeJsonParse<ChargePointInitOptions["bootNotification"]>(
-            row.boot_notif,
-          ) ?? undefined,
-        labels: restoreLabels(row),
-        ...restored_behaviors.init,
-        ...restoreBehaviorParams(
-          row,
-          this.library,
-          restored_behaviors.init.behaviors,
-        ),
-        // #551: 0 restores the opt-out; NULL (a row older than the default
-        // flip, or one never set) and 1 restore as the default (on).
-        ...(row.tx_updated_meter_values === 0
-          ? { txUpdatedMeterValues: false }
-          : row.tx_updated_meter_values === 1
-            ? { txUpdatedMeterValues: true }
-            : {}),
-        // #593: NULL, or a value this build does not know, restores as the
-        // default (warn).
-        ...(row.inbound_validation === "off" ||
-        row.inbound_validation === "warn" ||
-        row.inbound_validation === "enforce"
-          ? { inboundValidation: row.inbound_validation }
-          : {}),
-        // #595: NULL — off, or a row older than the column — restores as off.
-        ...(row.reservation_authorize_id_tag === 1
-          ? { reservationAuthorizeIdTag: true }
-          : {}),
-        // #609: NULL restores the built-in behaviour.
-        ...restoreTransport(row),
-        // #618: NULL, or JSON this build cannot read, restores as no profile.
-        ...restoreCapabilityProfile(row.capability_profile),
-        // #327: NULL, or JSON this build cannot read, restores as no cap.
-        ...restoreChargerCapabilities(row.charger_capabilities),
-      };
-      // #354 follow-up: a SOAP charge point whose callback URL was derived
-      // from a base the daemon no longer has — the tunnel was not opened this
-      // run, or --soap-public-base-url was dropped — cannot be constructed:
-      // CLIChargePointService refuses a SOAP init with no callback URL. Left
-      // to throw, that one row took the whole restore down and the daemon
-      // with it, healthy WebSocket rows included. Skip the row and say why;
-      // it stays in the table, so it comes back the moment the daemon is
-      // started with a base again (or is updated with an explicit URL).
-      if (
-        isSoapVersion(init.ocppVersion) &&
-        !init.soapCallbackUrl &&
-        !this.canDeriveSoapCallbackUrl()
-      ) {
-        console.warn(
-          `[CPRegistry] Skipping restore of SOAP charge point "${row.cp_id}": ` +
-            "it has no callback URL and the daemon has no SOAP public base to " +
-            "derive one from. Start with --soap-tunnel ngrok or " +
-            "--soap-public-base-url <url> to bring it back, or give it an " +
-            "explicit soapCallbackUrl with cp.update.",
-        );
-        continue;
-      }
-      // Use the internal create path WITHOUT re-inserting into the DB —
-      // these rows already exist.
-      try {
-        const svc = this.instantiate(init, { reconcileSessions: false });
-        if (restored_behaviors.column !== undefined) {
-          this.storedSelection.set(row.cp_id, restored_behaviors.column);
-          this.storedParams.set(row.cp_id, row.behavior_params ?? null);
-        }
-        // Restore per-connector runtime state (OCPP status, in-flight
-        // transaction, meter, soc) BEFORE wiring the WebSocket so the
-        // first StatusNotification we send carries the resumed status
-        // rather than a fresh Available. The snapshot is applied via
-        // Connector.restoreRuntimeSnapshot, which writes private fields
-        // without emitting statusChange — so the listeners on the new
-        // service won't trigger a duplicate persist or notification.
-        const restoredConnectors = svc.restoreConnectorRuntimeFromDatabase();
-        // #447: after the restore, so a restored transaction keeps its session.
-        svc.reconcileChargingSessions();
-        // After the reconcile, which only reads the connectors: `onResume` may
-        // start a transaction, and it must see the restored sessions settled.
-        svc.resumeEngine();
-        if (restoredConnectors > 0) {
-          console.log(
-            `[CPRegistry] Restored ${restoredConnectors} connector runtime ` +
-              `snapshot(s) for CP "${row.cp_id}"`,
-          );
-        }
-        // #300: the traffic config lives in `connector_settings`, not the
-        // connector row, so it needs its own restore. Without it an enabled
-        // configuration survived the restart as a row and came back idle.
-        if (this.connectorSettingsRepository) {
-          void svc
-            .restoreAutoTrafficFromDatabase(this.connectorSettingsRepository)
-            .then((started) => {
-              if (started > 0) {
-                console.log(
-                  `[CPRegistry] Resumed background traffic on ${started} ` +
-                    `connector(s) for CP "${row.cp_id}"`,
-                );
-              }
-            })
-            .catch(() => undefined);
-        }
-        // Rehydrate every scenario the operator had loaded against this CP
-        // before the restart. statusChange-trigger scenarios re-arm via the
-        // connector subscription set up in CLIChargePointService — nothing
-        // to do here beyond loading them.
-        const restoredScenarios = svc.restoreScenariosFromDatabase();
-        if (restoredScenarios > 0) {
-          console.log(
-            `[CPRegistry] Restored ${restoredScenarios} scenario(s) for CP "${row.cp_id}"`,
-          );
-        }
-        // Attach network simulation config BEFORE connecting so the CP
-        // starts with its faults applied.
-        if (this.networkSimManager) {
-          this.networkSimManager.onCpCreated(row.cp_id);
-        }
-        restored.push(row.cp_id);
-      } catch (error) {
-        // One row that cannot be rebuilt is not the daemon's end: the others
-        // come back, and this one stays in the table for a start that can.
-        this.storedSelection.delete(row.cp_id);
-        this.storedParams.delete(row.cp_id);
-        // A step after `instantiate` failed: the service is registered but was
-        // never wired. Take it out, or it sits in list() and never connects.
-        const partial = this.services.get(row.cp_id);
-        if (partial) {
-          this.unsubscribes.get(row.cp_id)?.();
-          this.unsubscribes.delete(row.cp_id);
-          this.services.delete(row.cp_id);
-          try {
-            partial.cleanup(true);
-          } catch {
-            // The restore of this row is being given up anyway.
-          }
-        }
-        console.warn(
-          `[CPRegistry] Skipping restore of charge point "${row.cp_id}": ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-        );
-      }
-    }
-    // Kick the WebSockets open so BootNotification + StatusNotification fly to
-    // the CSMS automatically. Fire-and-forget — connect() returns immediately
-    // and opens in the background, and we don't want one slow CSMS to block the
-    // others. Deferred entirely when the caller says so, so it can put work
-    // between rebuilding the fleet and letting it dial.
-    if (opts.connect !== false) this.connectRestored(restored);
-    return restored;
+    return restoreFromDatabase(this.restoreContext(), opts);
+  }
+
+  private restoreContext(): RestoreContext {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const registry = this;
+    return {
+      database: this.database,
+      library: this.library,
+      services: this.services,
+      unsubscribes: this.unsubscribes,
+      storedSelection: this.storedSelection,
+      storedParams: this.storedParams,
+      options: this.options,
+      connectorSettingsRepository: this.connectorSettingsRepository,
+      get networkSimManager() {
+        return registry.networkSimManager;
+      },
+      canDeriveSoapCallbackUrl: () => this.canDeriveSoapCallbackUrl(),
+      instantiate: (init, opts) => this.instantiate(init, opts),
+      connectRestored: (cpIds) => this.connectRestored(cpIds),
+    };
   }
 
   /**
@@ -562,16 +324,7 @@ export class CPRegistry {
   }
 
   private notifySessionSettled(cpId: string, info: SessionSettledInfo): void {
-    for (const sink of this.runSettledSinks) {
-      try {
-        sink(cpId, info);
-      } catch (err) {
-        console.error(
-          `[CPRegistry] session-settled sink error for "${cpId}":`,
-          err,
-        );
-      }
-    }
+    notifySessionSettled(this.runSettledSinks, cpId, info);
   }
 
   /**
@@ -671,12 +424,7 @@ export class CPRegistry {
     ocppVersion: string | undefined,
     behaviors: readonly Behavior[],
   ): void {
-    for (const behavior of behaviors) {
-      const problem = behaviorFitProblem(behavior, {
-        ocppVersion: ocppVersion ?? "OCPP-1.6J",
-      });
-      if (problem) throw new BehaviorNotLoadableError(problem);
-    }
+    checkFit(ocppVersion, behaviors);
   }
 
   /**
@@ -687,22 +435,7 @@ export class CPRegistry {
   private replaceBehaviorsEverywhere(
     behaviors: readonly Behavior[],
   ): ReplaceOutcome {
-    let applied = 0;
-    const failures: string[] = [];
-    for (const [cpId, svc] of this.services) {
-      const running = svc.behaviorIds();
-      const mine = behaviors.filter((b) => running.includes(b.id));
-      if (mine.length === 0) continue;
-      try {
-        svc.replaceBehaviors(mine);
-        applied++;
-      } catch (error) {
-        failures.push(
-          `${cpId} keeps the old version of ${mine.map((b) => b.id).join(", ")}: ${error instanceof Error ? error.message : String(error)}`,
-        );
-      }
-    }
-    return { applied, failures };
+    return replaceBehaviorsEverywhere(this.services, behaviors);
   }
 
   /**
@@ -937,11 +670,17 @@ export class CPRegistry {
     const unsubCredentials = svc.onSecurityCredentialsChange((change) =>
       this.persistSecurityCredentials(init.cpId, change),
     );
+    // A firmware update with `bumpVersion` installed a new version: the
+    // row's boot data follows, so a restart boots with it.
+    const unsubFirmware = svc.onFirmwareVersionChange((bootNotification) =>
+      this.persistBootNotification(init.cpId, bootNotification),
+    );
     this.services.set(init.cpId, svc);
     this.unsubscribes.set(init.cpId, () => {
       unsub();
       unsubSettled();
       unsubCredentials();
+      unsubFirmware();
     });
     if (engineState) svc.restoreEngineState(engineState);
     try {
@@ -965,101 +704,28 @@ export class CPRegistry {
     return svc;
   }
 
+  private persistBootNotification(
+    cpId: string,
+    bootNotification: NonNullable<ChargePointInitOptions["bootNotification"]>,
+  ): void {
+    persistBootNotification(this.database, cpId, bootNotification);
+  }
+
   private persistSecurityCredentials(
     cpId: string,
     change: { securityProfile?: number; authorizationKey?: string },
   ): void {
-    if (!this.database) return;
-    if (change.authorizationKey !== undefined) {
-      this.database.run(
-        "UPDATE charge_points SET authorization_key = ? WHERE cp_id = ?",
-        [change.authorizationKey, cpId],
-      );
-    }
-    if (change.securityProfile !== undefined) {
-      this.database.run(
-        "UPDATE charge_points SET security_profile = ? WHERE cp_id = ?",
-        [change.securityProfile, cpId],
-      );
-    }
+    persistSecurityCredentials(this.database, cpId, change);
   }
 
-  /**
-   * Fill in the SOAP callback URL from the daemon's public base when the
-   * charge point has none. Done at instantiation — after create()/update()
-   * have persisted the operator's own init — so the derived value never
-   * reaches the DB row (a free-tier tunnel URL changes between runs) and a
-   * restore re-derives it from whatever base the daemon has *now*.
-   */
   private withDerivedSoapCallback(
     init: ChargePointInitOptions,
   ): ChargePointInitOptions {
-    if (init.soapCallbackUrl) return init;
-    const base = this.options.soapPublicBaseUrl;
-    if (!base || !isSoapVersion(init.ocppVersion)) return init;
-    return {
-      ...init,
-      soapCallbackUrl: buildSoapCallbackUrl(
-        base,
-        init.cpId,
-        init.soapPath ?? this.options.soapPath ?? DEFAULT_SOAP_PATH,
-      ),
-      soapCallbackUrlDerived: true,
-    };
+    return withDerivedSoapCallback(this.options, init);
   }
 
-  /**
-   * Validate config-dependent security-profile requirements eagerly, before
-   * create()/update() persist or mutate anything, so a bad request fails
-   * atomically. Thrown as OcppSecurityProfileConfigError (rather than a
-   * plain Error) so the RPC layer (socketServer.ts runFacadeOperation) can
-   * map it to `invalid_params` with the human-readable message intact,
-   * instead of it falling through to an opaque, unlogged "internal error".
-   */
   private prepareInit(init: ChargePointInitOptions): ChargePointInitOptions {
-    // Ids only: an id that names no loaded behavior is refused here, before
-    // anything is persisted, with the loaded ids in the message.
-    if (init.behaviors !== undefined) this.library.check(init.behaviors);
-    const selected = this.library.select(init.behaviors);
-    this.checkFit(init.ocppVersion, selected);
-    this.library.checkParams(selected, init.behaviorParams);
-    if (
-      (init.securityProfile === 1 || init.securityProfile === 2) &&
-      !init.authorizationKey
-    ) {
-      throw new OcppSecurityProfileConfigError(
-        `securityProfile ${init.securityProfile} requires authorizationKey.`,
-      );
-    }
-    if (
-      init.securityProfile === 3 &&
-      !(init.tls?.cert && init.tls?.key) &&
-      !(init.tlsCertPath && init.tlsKeyPath)
-    ) {
-      throw new OcppSecurityProfileConfigError(
-        "securityProfile 3 requires client certificate and key TLS material.",
-      );
-    }
-    const tlsFromPaths = this.readTlsFromInitPaths(init);
-    if (!tlsFromPaths) return init;
-    return {
-      ...init,
-      tls: init.tls ? mergeTlsOptions(init.tls, tlsFromPaths) : tlsFromPaths,
-    };
-  }
-
-  private readTlsFromInitPaths(
-    init: ChargePointInitOptions,
-  ): OcppTlsOptions | undefined {
-    if (!init.tlsCaPath && !init.tlsCertPath && !init.tlsKeyPath) {
-      return undefined;
-    }
-    return this.readTlsFromPaths({
-      cpId: init.cpId,
-      tlsCaPath: init.tlsCaPath ?? null,
-      tlsCertPath: init.tlsCertPath ?? null,
-      tlsKeyPath: init.tlsKeyPath ?? null,
-    });
+    return prepareInit({ library: this.library, options: this.options }, init);
   }
 
   /**
@@ -1072,177 +738,11 @@ export class CPRegistry {
     behaviorsColumn?: string | null,
     paramsColumn?: string | null,
   ): void {
-    if (!this.database) return;
-    const { sql, params } = buildUpsert(
-      "charge_points",
-      [
-        ["cp_id", init.cpId],
-        ["ws_url", init.wsUrl],
-        [
-          "supervision_urls",
-          init.supervisionUrls ? JSON.stringify(init.supervisionUrls) : null,
-        ],
-        ["url_distribution", init.urlDistribution ?? null],
-        ["id_tags", init.idTags ? JSON.stringify(init.idTags) : null],
-        ["id_tag_distribution", init.idTagDistribution ?? null],
-        ["id_tag_file", init.idTagFile ?? null],
-        ["connectors", init.connectors],
-        ["vendor", init.vendor],
-        ["model", init.model],
-        ["ocpp_version", init.ocppVersion ?? "OCPP-1.6J"],
-        ["central_system_url", init.centralSystemUrl ?? init.wsUrl],
-        ["soap_callback_url", init.soapCallbackUrl ?? null],
-        ["soap_path", init.soapPath ?? null],
-        ["security_profile", init.securityProfile ?? null],
-        ["authorization_key", init.authorizationKey ?? null],
-        ["cpo_name", init.cpoName ?? null],
-        ["tls_ca_path", init.tlsCaPath ?? null],
-        ["tls_cert_path", init.tlsCertPath ?? null],
-        ["tls_key_path", init.tlsKeyPath ?? null],
-        ["basic_auth", init.basicAuth ? JSON.stringify(init.basicAuth) : null],
-        [
-          "boot_notif",
-          init.bootNotification ? JSON.stringify(init.bootNotification) : null,
-        ],
-        ["created_at", new Date().toISOString()],
-        ["labels", labelsColumn(init.labels)],
-        [
-          "behaviors",
-          behaviorsColumn !== undefined
-            ? behaviorsColumn
-            : init.behaviors
-              ? JSON.stringify(init.behaviors)
-              : null,
-        ],
-        [
-          "behavior_params",
-          paramsColumn !== undefined
-            ? paramsColumn
-            : init.behaviorParams && Object.keys(init.behaviorParams).length > 0
-              ? JSON.stringify(init.behaviorParams)
-              : null,
-        ],
-        [
-          "tx_updated_meter_values",
-          init.txUpdatedMeterValues === undefined
-            ? null
-            : init.txUpdatedMeterValues
-              ? 1
-              : 0,
-        ],
-        ["inbound_validation", init.inboundValidation ?? null],
-        [
-          "capability_profile",
-          init.capabilityProfile
-            ? JSON.stringify(init.capabilityProfile)
-            : null,
-        ],
-        [
-          "charger_capabilities",
-          init.chargerCapabilities
-            ? JSON.stringify(init.chargerCapabilities)
-            : null,
-        ],
-        [
-          "transport_options",
-          init.transport ? JSON.stringify(init.transport) : null,
-        ],
-        [
-          "reservation_authorize_id_tag",
-          init.reservationAuthorizeIdTag ? 1 : null,
-        ],
-      ],
-      ["cp_id"],
-      // The row keeps the time it was first created.
-      ["created_at"],
-    );
-    this.database.run(sql, params);
-  }
-
-  private restoreTlsFromPaths(
-    row: ChargePointRow,
-    securityProfile: OcppSecurityProfile | undefined,
-  ): OcppTlsOptions | undefined {
-    if (
-      (securityProfile === 1 || securityProfile === 2) &&
-      !row.authorization_key
-    ) {
-      throw new Error(
-        `Refusing to restore CP "${row.cp_id}" with securityProfile ` +
-          `${securityProfile}: authorizationKey is required.`,
-      );
-    }
-    if (securityProfile === 3 && (!row.tls_cert_path || !row.tls_key_path)) {
-      throw new Error(
-        `Refusing to restore CP "${row.cp_id}" with securityProfile 3: ` +
-          "tlsCertPath and tlsKeyPath are required for mTLS.",
-      );
-    }
-
-    return this.readTlsFromPaths({
-      cpId: row.cp_id,
-      tlsCaPath: row.tls_ca_path,
-      tlsCertPath: row.tls_cert_path,
-      tlsKeyPath: row.tls_key_path,
-    });
-  }
-
-  private readTlsFromPaths(paths: {
-    readonly cpId: string;
-    readonly tlsCaPath: string | null;
-    readonly tlsCertPath: string | null;
-    readonly tlsKeyPath: string | null;
-  }): OcppTlsOptions | undefined {
-    const tls: {
-      ca?: string;
-      cert?: string;
-      key?: string;
-    } = {};
-    if (paths.tlsCaPath) {
-      tls.ca = readRestoredPem(paths.cpId, "--tls-ca", paths.tlsCaPath);
-    }
-    if (paths.tlsCertPath) {
-      tls.cert = readRestoredPem(paths.cpId, "--tls-cert", paths.tlsCertPath);
-    }
-    if (paths.tlsKeyPath) {
-      const warning = tlsKeyPermissionWarning(paths.tlsKeyPath);
-      if (warning && !this.options.allowInsecureTlsKeyPerms) {
-        throw new Error(
-          `Refusing to restore CP "${paths.cpId}": ${warning}. ` +
-            "Restart the daemon with --insecure-tls-key-perms to override.",
-        );
-      }
-      if (warning) {
-        process.stderr.write(
-          `[CPRegistry] Warning: ${warning}; proceeding because ` +
-            "--insecure-tls-key-perms was passed.\n",
-        );
-      }
-      tls.key = readRestoredPem(paths.cpId, "--tls-key", paths.tlsKeyPath);
-    }
-    return Object.keys(tls).length > 0 ? tls : undefined;
+    persistCreate(this.database, init, behaviorsColumn, paramsColumn);
   }
 
   private persistRemove(cpId: string): void {
-    if (!this.database) return;
-    // Cascade to every `cp_id`-keyed table. There is no FK in the schema, so
-    // the cleanup is explicit — and the list is the schema's own (#326):
-    // hand-maintained here it covered three of the eight, and the rows left
-    // behind (settings, profiles, configuration, queued CALLs, logs, the
-    // desired-connected flag) came back when the same cpId was re-created.
-    // #314's watch rows ride the same list, whether or not this daemon runs
-    // with `--watch`.
-    for (const table of perChargePointTables()) {
-      try {
-        this.database.run(`DELETE FROM ${table} WHERE cp_id = ?`, [cpId]);
-      } catch (err) {
-        // A DB from before a table existed: keep deleting the rest.
-        console.warn(
-          `[CPRegistry] could not delete ${cpId} rows from ${table}:`,
-          err,
-        );
-      }
-    }
+    persistRemove(this.database, cpId);
   }
 
   remove(cpId: string, opts: { notify?: boolean } = {}): boolean {
@@ -1298,282 +798,10 @@ export class CPRegistry {
   }
 
   private notifyInitChange(): void {
-    for (const sink of this.initChangeSinks) {
-      try {
-        sink();
-      } catch {
-        process.stderr.write("[CPRegistry] init change sink error\n");
-      }
-    }
+    notifyInitChange(this.initChangeSinks);
   }
 
   private notifyRegistryMembership(event: RegistryMembershipEvent): void {
-    for (const sink of this.registrySinks) {
-      try {
-        sink(event);
-      } catch {
-        process.stderr.write("[CPRegistry] registry membership sink error\n");
-      }
-    }
+    notifyRegistryMembership(this.registrySinks, event);
   }
-}
-
-/** NULL for "no labels", the empty map included (see `normalizeLabels`). */
-function labelsColumn(labels: Labels | undefined): string | null {
-  const normalized = normalizeLabels(labels);
-  return normalized ? JSON.stringify(normalized) : null;
-}
-
-/**
- * Read back through the wire schema rather than trusted: every list item and
- * registry push is validated against it, so one hand-edited or corrupted row
- * would otherwise fail every `cp.list` instead of losing its own labels.
- */
-function restoreLabels(row: ChargePointRow): Labels | undefined {
-  const raw = safeJsonParse<unknown>(row.labels);
-  if (raw === null) return undefined;
-  const parsed = labelsSchema.safeParse(raw);
-  if (!parsed.success) {
-    console.warn(
-      `[CPRegistry] ignoring invalid stored labels for ${row.cp_id}`,
-    );
-    return undefined;
-  }
-  return parsed.data;
-}
-
-/**
- * #609: the stored transport settings, or nothing. A value that is not JSON or
- * fails the schema is dropped with a warning, so one damaged row does not stop
- * the restore: the charge point comes back with the built-in behaviour.
- */
-function restoreTransport(
-  row: ChargePointRow,
-): Pick<ChargePointInitOptions, "transport"> {
-  const raw = safeJsonParse<unknown>(row.transport_options);
-  if (raw === null) return {};
-  const parsed = transportConfigSchema.safeParse(raw);
-  if (!parsed.success) {
-    console.warn(
-      `[CPRegistry] ignoring invalid stored transport options for ${row.cp_id}`,
-    );
-    return {};
-  }
-  return { transport: parsed.data };
-}
-
-/**
- * Read the stored selection back, for a station that speaks `ocppVersion`.
- *
- * What this run cannot honor is left out of memory only: an id the library
- * does not have (the daemon was started with fewer `--behavior` files) and a
- * behavior the station cannot run are dropped with a warning, and the charge
- * point comes back without them. `column` is then the stored value as it is,
- * so a rebuild that does not name a selection writes it back instead of the
- * shorter list. A stored value that cannot be read selects nothing (and
- * says so): a station never runs every behavior because its row is damaged.
- */
-function restoreBehaviors(
-  row: ChargePointRow,
-  library: BehaviorLibrary,
-  ocppVersion: string,
-): { init: { behaviors?: string[] }; column?: string | null } {
-  const fits = (id: string): string | null => {
-    const behavior = library.get(id);
-    if (!behavior) return "is not loaded in this run";
-    return (
-      behaviorShapeProblem(behavior) ??
-      behaviorFitProblem(behavior, { ocppVersion })
-    );
-  };
-  const parsed = safeJsonParse<unknown>(row.behaviors);
-  if (
-    row.behaviors &&
-    (!Array.isArray(parsed) || !parsed.every((x) => typeof x === "string"))
-  ) {
-    console.warn(
-      `[CPRegistry] ${row.cp_id}: the stored behaviors cannot be read; the charge point runs none until a selection is set`,
-    );
-    return { init: { behaviors: [] }, column: row.behaviors };
-  }
-  const stored = parsed as string[] | null;
-  const wanted = stored ?? library.ids();
-  const kept: string[] = [];
-  for (const id of wanted) {
-    const problem = fits(id);
-    if (problem === null) {
-      kept.push(id);
-    } else if (stored !== null || library.get(id) !== undefined) {
-      console.warn(
-        `[CPRegistry] ${row.cp_id}: behavior ${id} is left out: ${problem} (loaded: ${library.ids().join(", ") || "none"})`,
-      );
-    }
-  }
-  if (stored === null && kept.length === wanted.length) return { init: {} };
-  if (stored !== null && kept.length === stored.length) {
-    return { init: { behaviors: kept } };
-  }
-  return { init: { behaviors: kept }, column: row.behaviors };
-}
-
-/**
- * Read the stored behavior params back. Like the selection, what this run
- * cannot honor is left out of memory with a warning: an entry for a behavior
- * the station does not run, or one that no longer fits the schema of the
- * behavior (a reloaded file changed it). The station comes back with that
- * behavior on its defaults rather than not at all.
- */
-function restoreBehaviorParams(
-  row: ChargePointRow,
-  library: BehaviorLibrary,
-  selection: readonly string[] | undefined,
-): { behaviorParams?: Record<string, JsonObject> } {
-  const parsed = safeJsonParse<unknown>(row.behavior_params);
-  if (parsed === null) {
-    if (row.behavior_params) {
-      console.warn(
-        `[CPRegistry] ${row.cp_id}: the stored behavior params cannot be read; every behavior runs with its defaults`,
-      );
-    }
-    return {};
-  }
-  if (typeof parsed !== "object" || Array.isArray(parsed)) {
-    console.warn(
-      `[CPRegistry] ${row.cp_id}: the stored behavior params cannot be read; every behavior runs with its defaults`,
-    );
-    return {};
-  }
-  const kept: Record<string, JsonObject> = {};
-  const running = library.select(selection);
-  for (const [id, set] of Object.entries(parsed as Record<string, unknown>)) {
-    try {
-      library.checkParams(running, { [id]: set as JsonObject });
-      kept[id] = set as JsonObject;
-    } catch (error) {
-      console.warn(
-        `[CPRegistry] ${row.cp_id}: the stored params of ${id} are left out: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
-  }
-  return Object.keys(kept).length > 0 ? { behaviorParams: kept } : {};
-}
-
-function restoreChargerCapabilities(
-  raw: string | null,
-): { chargerCapabilities: ChargerCapabilities } | Record<string, never> {
-  const parsed = safeJsonParse<unknown>(raw);
-  if (parsed === null || chargerCapabilitiesProblem(parsed) !== null) {
-    return {};
-  }
-  return { chargerCapabilities: parsed as ChargerCapabilities };
-}
-
-function restoreCapabilityProfile(
-  raw: string | null,
-): { capabilityProfile: ChargePointCapabilityProfile } | Record<string, never> {
-  const parsed = safeJsonParse<unknown>(raw);
-  if (typeof parsed !== "object" || parsed === null) return {};
-  const { disabledActions, triggerMessageTargets } = parsed as Record<
-    string,
-    unknown
-  >;
-  const names = (value: unknown): string[] | undefined =>
-    Array.isArray(value) && value.every((v) => typeof v === "string")
-      ? (value as string[])
-      : undefined;
-  const profile: {
-    -readonly [
-      K in keyof ChargePointCapabilityProfile
-    ]: ChargePointCapabilityProfile[K];
-  } = {};
-  const disabled = names(disabledActions);
-  const targets = names(triggerMessageTargets);
-  if (disabled) profile.disabledActions = disabled;
-  if (targets) profile.triggerMessageTargets = targets;
-  return { capabilityProfile: profile };
-}
-
-function safeJsonParse<T>(raw: string | null): T | null {
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw) as T;
-  } catch {
-    return null;
-  }
-}
-
-function parsePersistedSecurityProfile(
-  row: ChargePointRow,
-): OcppSecurityProfile | undefined {
-  if (row.security_profile === null) return undefined;
-  if (
-    row.security_profile === 0 ||
-    row.security_profile === 1 ||
-    row.security_profile === 2 ||
-    row.security_profile === 3
-  ) {
-    return row.security_profile;
-  }
-  throw new Error(
-    `Refusing to restore CP "${row.cp_id}": invalid securityProfile ` +
-      `${row.security_profile}.`,
-  );
-}
-
-function readRestoredPem(cpId: string, flag: string, filePath: string): string {
-  try {
-    return fs.readFileSync(filePath, "utf8");
-  } catch (err) {
-    throw new Error(
-      `Refusing to restore CP "${cpId}": failed to read ${flag} file ` +
-        `'${filePath}': ${err instanceof Error ? err.message : String(err)}`,
-      { cause: err },
-    );
-  }
-}
-
-/**
- * The fields an update keeps when it omits them: the security-sensitive ones a
- * redacted snapshot cannot send back, and the labels (#446) — an update that
- * does not mention them keeps them, `{}` clears them.
- */
-function preserveOmittedInit(
-  existing: ChargePointInitOptions,
-  next: ChargePointInitOptions,
-): ChargePointInitOptions {
-  return {
-    ...next,
-    securityProfile: next.securityProfile ?? existing.securityProfile,
-    authorizationKey: next.authorizationKey ?? existing.authorizationKey,
-    cpoName: next.cpoName ?? existing.cpoName,
-    tls:
-      next.tls === undefined
-        ? existing.tls
-        : mergeTlsOptions(existing.tls, next.tls),
-    tlsCaPath: next.tlsCaPath ?? existing.tlsCaPath,
-    tlsCertPath: next.tlsCertPath ?? existing.tlsCertPath,
-    tlsKeyPath: next.tlsKeyPath ?? existing.tlsKeyPath,
-    labels: next.labels ?? existing.labels,
-    behaviors: next.behaviors ?? existing.behaviors,
-    behaviorParams: next.behaviorParams ?? existing.behaviorParams,
-    txUpdatedMeterValues:
-      next.txUpdatedMeterValues ?? existing.txUpdatedMeterValues,
-    inboundValidation: next.inboundValidation ?? existing.inboundValidation,
-    reservationAuthorizeIdTag:
-      next.reservationAuthorizeIdTag ?? existing.reservationAuthorizeIdTag,
-    transport: next.transport ?? existing.transport,
-    capabilityProfile: next.capabilityProfile ?? existing.capabilityProfile,
-    chargerCapabilities:
-      next.chargerCapabilities ?? existing.chargerCapabilities,
-  };
-}
-
-function mergeTlsOptions(
-  existing: OcppTlsOptions | undefined,
-  next: OcppTlsOptions,
-): OcppTlsOptions {
-  return {
-    ...(existing ?? {}),
-    ...next,
-  };
 }

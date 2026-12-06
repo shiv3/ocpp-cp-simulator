@@ -6,7 +6,9 @@
  */
 export type OcppCallRequest = {
   readonly action: string;
-  readonly payload: Record<string, unknown>;
+  /** Left out, the station sends the schema-valid default payload of the
+   *  action (the catalog's `defaultPayload`). */
+  readonly payload?: Record<string, unknown>;
   /** Send even when the payload fails the outgoing schema check. Applies to
    *  this CALL only; normal traffic keeps its own check. */
   readonly skipValidation?: boolean;
@@ -14,6 +16,31 @@ export type OcppCallRequest = {
    *  (boot, transaction, authorize…). Off by default: the answer is only
    *  logged and returned. */
   readonly applyResponse?: boolean;
+};
+
+/** An {@link OcppCallRequest} whose payload is settled: what the transport
+ *  sends. */
+export type ResolvedOcppCallRequest = OcppCallRequest & {
+  readonly payload: Record<string, unknown>;
+};
+
+/**
+ * An OCPP 2.1 SEND (RPC message type 6, Part 2 FR.07): an unconfirmed
+ * station-initiated message, e.g. NotifyPeriodicEventStream. The CSMS never
+ * answers it, so there is nothing to wait for.
+ */
+export type OcppSendRequest = {
+  readonly action: string;
+  /** Left out, the schema-valid default payload of the action. */
+  readonly payload?: Record<string, unknown>;
+  /** Send even when the payload fails the schema check. */
+  readonly skipValidation?: boolean;
+};
+
+/** What a SEND went out as. */
+export type OcppSendOutcome = {
+  readonly messageId: string;
+  readonly sentFrame: string;
 };
 
 /** The CSMS's answer. A CALLERROR is an answer too, not a failure: provoking
@@ -44,7 +71,7 @@ export type OcppCallRejection =
   | "invalid_payload"
   /** OCPP 1.6 §4.2: BootNotification not yet Accepted. */
   | "boot_gate"
-  /** #393: a raw frame needs an open socket. */
+  /** #393: a raw frame (or a SEND) needs an open socket. */
   | "not_connected";
 
 /** How long an expert call waits for the answer. Kept under the Socket.IO
@@ -64,6 +91,10 @@ export type RawFrameRequest = {
    *  {@link RAW_FRAME_DEFAULT_WAIT_MS}, at most
    *  {@link OCPP_CALL_RESPONSE_TIMEOUT_MS}. */
   readonly waitMs?: number;
+  /** After the first reply keep listening this many more milliseconds (within
+   *  `waitMs`) so duplicate replies to the same id are returned too (#1094).
+   *  Default 0: return at the first reply. */
+  readonly collectMs?: number;
 };
 
 /**
@@ -78,7 +109,33 @@ export type RawFrameOutcome = {
   readonly sentFrame: string;
   readonly messageId: string | null;
   readonly reply: unknown[] | null;
+  /** Every reply matching the frame's id (or an unreadable-frame CALLERROR)
+   *  that arrived before the call returned, in order: duplicates show here
+   *  when `collectMs` allowed them (#1094). `reply` is the first. */
+  readonly replies: unknown[][];
+  /** Unique per command on this charge point, so a result can be tied to the
+   *  command that produced it (#1094). */
+  readonly correlationToken: string;
   readonly closed: string | null;
+};
+
+/**
+ * An OCPP 2.1 CALLRESULTERROR (RPC framework message type 5, Part 2 §3
+ * FR.06): the station's answer to a CALLRESULT it cannot accept, e.g. one that
+ * fails the response schema. `messageId` is the id of the CALL the CSMS
+ * answered. `errorCode` defaults to `FormatViolation`.
+ */
+export type CallResultErrorRequest = {
+  readonly messageId: string;
+  readonly errorCode?: string;
+  readonly errorDescription?: string;
+  readonly errorDetails?: Record<string, unknown>;
+};
+
+/** The frame a CALLRESULTERROR was sent as. */
+export type CallResultErrorOutcome = {
+  readonly sentFrame: string;
+  readonly messageId: string;
 };
 
 export const RAW_FRAME_DEFAULT_WAIT_MS = 5_000;

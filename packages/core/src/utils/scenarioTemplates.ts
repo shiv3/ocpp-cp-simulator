@@ -1,4 +1,8 @@
-import type { ScenarioDefinition } from "../cp/application/scenario/ScenarioTypes";
+import type {
+  AssertionType,
+  CsmsExpectations,
+  ScenarioDefinition,
+} from "../cp/application/scenario/ScenarioTypes";
 
 import essentialCpBehaviorJson from "./scenarios/essential-cp-behavior.json";
 import fullChargingCycleJson from "./scenarios/full-charging-cycle.json";
@@ -102,10 +106,86 @@ export interface ScenarioTemplate {
   name: string;
   description: string;
   targetType: "chargePoint" | "connector";
+  /** OCPP versions the template's wire shapes are written for (schema 1.12). */
+  ocppVersions: string[];
+  /** What the template needs from the CSMS to take its intended path (schema 1.12). */
+  csmsExpectations?: CsmsExpectations;
+  /** One line per assertion the template's run is judged by. */
+  assertions: ScenarioTemplateAssertionInfo[];
   createScenario: (
     chargePointId: string,
     connectorId: number | null,
   ) => ScenarioDefinition;
+}
+
+// OCPP 2.0.1 / 2.1 variants of the core flows, the OCA-style CP-side cases and the
+// resilience scenarios: the graph of the 1.6 template with 2.x payloads, expectations and assertions.
+import cert201AuthorizeBlockedJson from "./scenarios/cert201-authorize-blocked.json";
+import cert201AuthorizeExpiredJson from "./scenarios/cert201-authorize-expired.json";
+import cert201AuthorizeInvalidJson from "./scenarios/cert201-authorize-invalid.json";
+import cert201CancelReservationJson from "./scenarios/cert201-cancel-reservation.json";
+import cert201CancelReservationRejectedJson from "./scenarios/cert201-cancel-reservation-rejected.json";
+import cert201ChargingIdFirstJson from "./scenarios/cert201-charging-id-first.json";
+import cert201ChargingPluginFirstJson from "./scenarios/cert201-charging-plugin-first.json";
+import cert201ClearCacheJson from "./scenarios/cert201-clear-cache.json";
+import cert201ColdBootJson from "./scenarios/cert201-cold-boot.json";
+import cert201DataTransferJson from "./scenarios/cert201-data-transfer.json";
+import cert201EvSideDisconnectJson from "./scenarios/cert201-ev-side-disconnect.json";
+import cert201RemoteStartJson from "./scenarios/cert201-remote-start.json";
+import cert201RemoteStartRejectedJson from "./scenarios/cert201-remote-start-rejected.json";
+import cert201RemoteStartStopJson from "./scenarios/cert201-remote-start-stop.json";
+import cert201RemoteStopJson from "./scenarios/cert201-remote-stop.json";
+import cert201RemoteStopRejectedJson from "./scenarios/cert201-remote-stop-rejected.json";
+import cert201ReserveNowFaultedJson from "./scenarios/cert201-reserve-now-faulted.json";
+import cert201ReserveNowOccupiedJson from "./scenarios/cert201-reserve-now-occupied.json";
+import cert201ReserveNowRejectedJson from "./scenarios/cert201-reserve-now-rejected.json";
+import cert201ReserveNowUnavailableJson from "./scenarios/cert201-reserve-now-unavailable.json";
+import cert201ResetImmediateJson from "./scenarios/cert201-reset-immediate.json";
+import cert201ResetOnidleJson from "./scenarios/cert201-reset-onidle.json";
+import cert201TriggerMessageJson from "./scenarios/cert201-trigger-message.json";
+import cert201TriggerMessageRejectedJson from "./scenarios/cert201-trigger-message-rejected.json";
+import cert201UnlockOngoingTransactionJson from "./scenarios/cert201-unlock-ongoing-transaction.json";
+import essentialCpBehavior201Json from "./scenarios/essential-cp-behavior-201.json";
+import fullChargingCycle201Json from "./scenarios/full-charging-cycle-201.json";
+import remoteStartAutoMeter201Json from "./scenarios/remote-start-auto-meter-201.json";
+import resilienceAuthorizationRejected201Json from "./scenarios/resilience-authorization-rejected-201.json";
+import resilienceConnectorFaultRecovery201Json from "./scenarios/resilience-connector-fault-recovery-201.json";
+import resilienceEvDisconnectRecovery201Json from "./scenarios/resilience-ev-disconnect-recovery-201.json";
+import resilienceTemporaryUnavailableRecovery201Json from "./scenarios/resilience-temporary-unavailable-recovery-201.json";
+
+export interface ScenarioTemplateAssertionInfo {
+  id: string;
+  type: AssertionType;
+  description: string;
+}
+
+/**
+ * What the template catalogue (`list_scenario_templates`, `scenario.templates`,
+ * the MCP `scenario_templates` tool, the web console) reports for one template.
+ */
+export interface ScenarioTemplateSummary {
+  id: string;
+  name: string;
+  description: string;
+  targetType: "chargePoint" | "connector";
+  ocppVersions: string[];
+  csmsExpectations?: CsmsExpectations;
+  assertions: ScenarioTemplateAssertionInfo[];
+}
+
+/** The catalogue entry of a template (see {@link ScenarioTemplateSummary}). */
+export function summarizeTemplate(
+  t: ScenarioTemplate,
+): ScenarioTemplateSummary {
+  return {
+    id: t.id,
+    name: t.name,
+    description: t.description,
+    targetType: t.targetType,
+    ocppVersions: t.ocppVersions,
+    ...(t.csmsExpectations ? { csmsExpectations: t.csmsExpectations } : {}),
+    assertions: t.assertions,
+  };
 }
 
 /**
@@ -129,6 +209,13 @@ function templateFromJson(json: ScenarioDefinition): ScenarioTemplate {
     name: json.name,
     description: json.description ?? "",
     targetType: json.targetType,
+    ocppVersions: json.ocppVersions ?? ["1.6"],
+    csmsExpectations: json.csmsExpectations,
+    assertions: (json.assertions ?? []).map((a) => ({
+      id: a.id,
+      type: a.type,
+      description: a.description ?? a.id,
+    })),
     createScenario: (chargePointId, connectorId) => {
       const now = new Date().toISOString();
       const suffix = Math.random().toString(36).slice(2, 8);
@@ -162,126 +249,282 @@ function templateFromJson(json: ScenarioDefinition): ScenarioTemplate {
  * the template picker and as the seed in CPRegistry.create.
  */
 export const scenarioTemplates: ScenarioTemplate[] = [
-  templateFromJson(essentialCpBehaviorJson as ScenarioDefinition),
-  templateFromJson(fullChargingCycleJson as ScenarioDefinition),
-  templateFromJson(smartChargingJson as ScenarioDefinition),
-  templateFromJson(multiStatusMonitorJson as ScenarioDefinition),
-  templateFromJson(statusTriggeredActionsJson as ScenarioDefinition),
-  templateFromJson(remoteStartAutoMeterJson as ScenarioDefinition),
-  templateFromJson(remoteStartTimeoutFallbackJson as ScenarioDefinition),
-  templateFromJson(parallelHeartbeatSessionJson as ScenarioDefinition),
+  templateFromJson(essentialCpBehaviorJson as unknown as ScenarioDefinition),
+  templateFromJson(fullChargingCycleJson as unknown as ScenarioDefinition),
+  templateFromJson(smartChargingJson as unknown as ScenarioDefinition),
+  templateFromJson(multiStatusMonitorJson as unknown as ScenarioDefinition),
+  templateFromJson(statusTriggeredActionsJson as unknown as ScenarioDefinition),
+  templateFromJson(remoteStartAutoMeterJson as unknown as ScenarioDefinition),
+  templateFromJson(
+    remoteStartTimeoutFallbackJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    parallelHeartbeatSessionJson as unknown as ScenarioDefinition,
+  ),
 
   // OCPP 1.6 Core certification scenarios (issue #110, first slice) —
   // grouped together so they surface as a block in the template picker.
-  templateFromJson(cert16Tc001ColdBootJson as ScenarioDefinition),
-  templateFromJson(cert16Tc003ChargingPluginFirstJson as ScenarioDefinition),
-  templateFromJson(cert16Tc004ChargingIdFirstJson as ScenarioDefinition),
-  templateFromJson(cert16Tc005EvSideDisconnectJson as ScenarioDefinition),
-  templateFromJson(cert16Tc010RemoteStartJson as ScenarioDefinition),
-  templateFromJson(cert16Tc011RemoteStartStopJson as ScenarioDefinition),
-  templateFromJson(cert16Tc012RemoteStopJson as ScenarioDefinition),
-  templateFromJson(cert16Tc013HardResetJson as ScenarioDefinition),
-  templateFromJson(cert16Tc014SoftResetJson as ScenarioDefinition),
-  templateFromJson(cert16Tc017UnlockOccupiedJson as ScenarioDefinition),
-  templateFromJson(cert16Tc018UnlockFailureJson as ScenarioDefinition),
-  templateFromJson(cert16Tc019GetConfigAllJson as ScenarioDefinition),
-  templateFromJson(cert16Tc019GetConfigKeyJson as ScenarioDefinition),
-  templateFromJson(cert16Tc021ChangeConfigJson as ScenarioDefinition),
-  templateFromJson(cert16Tc024LockFailureJson as ScenarioDefinition),
-  templateFromJson(cert16Tc026RemoteStartRejectedJson as ScenarioDefinition),
-  templateFromJson(cert16Tc028RemoteStopRejectedJson as ScenarioDefinition),
-  templateFromJson(cert16Tc031UnlockUnknownJson as ScenarioDefinition),
-  templateFromJson(cert16Tc061ClearCacheJson as ScenarioDefinition),
-  templateFromJson(cert16Tc064DataTransferJson as ScenarioDefinition),
-  templateFromJson(cert16ReservationBasicJson as ScenarioDefinition),
+  templateFromJson(cert16Tc001ColdBootJson as unknown as ScenarioDefinition),
+  templateFromJson(
+    cert16Tc003ChargingPluginFirstJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert16Tc004ChargingIdFirstJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert16Tc005EvSideDisconnectJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(cert16Tc010RemoteStartJson as unknown as ScenarioDefinition),
+  templateFromJson(
+    cert16Tc011RemoteStartStopJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(cert16Tc012RemoteStopJson as unknown as ScenarioDefinition),
+  templateFromJson(cert16Tc013HardResetJson as unknown as ScenarioDefinition),
+  templateFromJson(cert16Tc014SoftResetJson as unknown as ScenarioDefinition),
+  templateFromJson(
+    cert16Tc017UnlockOccupiedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert16Tc018UnlockFailureJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert16Tc019GetConfigAllJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert16Tc019GetConfigKeyJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert16Tc021ChangeConfigJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(cert16Tc024LockFailureJson as unknown as ScenarioDefinition),
+  templateFromJson(
+    cert16Tc026RemoteStartRejectedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert16Tc028RemoteStopRejectedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert16Tc031UnlockUnknownJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(cert16Tc061ClearCacheJson as unknown as ScenarioDefinition),
+  templateFromJson(
+    cert16Tc064DataTransferJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(cert16ReservationBasicJson as unknown as ScenarioDefinition),
 
   // OCPP 1.6 LocalList certification scenarios (issue #110, PR 3) —
   // grouped together so they surface as a block in the template picker.
   templateFromJson(
-    cert16Tc042_1GetLocalListVersionNotSupportedJson as ScenarioDefinition,
+    cert16Tc042_1GetLocalListVersionNotSupportedJson as unknown as ScenarioDefinition,
   ),
   templateFromJson(
-    cert16Tc042_2GetLocalListVersionEmptyJson as ScenarioDefinition,
+    cert16Tc042_2GetLocalListVersionEmptyJson as unknown as ScenarioDefinition,
   ),
   templateFromJson(
-    cert16Tc043_1SendLocalListNotSupportedJson as ScenarioDefinition,
+    cert16Tc043_1SendLocalListNotSupportedJson as unknown as ScenarioDefinition,
   ),
-  templateFromJson(cert16Tc043_3SendLocalListFailedJson as ScenarioDefinition),
-  templateFromJson(cert16Tc043_4SendLocalListFullJson as ScenarioDefinition),
   templateFromJson(
-    cert16Tc043_5SendLocalListDifferentialJson as ScenarioDefinition,
+    cert16Tc043_3SendLocalListFailedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert16Tc043_4SendLocalListFullJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert16Tc043_5SendLocalListDifferentialJson as unknown as ScenarioDefinition,
   ),
 
   // OCPP 1.6 Reservation certification scenarios (issue #110, PR 3) —
   // grouped together so they surface as a block in the template picker.
-  templateFromJson(cert16Tc048_1ReserveNowFaultedJson as ScenarioDefinition),
-  templateFromJson(cert16Tc048_2ReserveNowOccupiedJson as ScenarioDefinition),
   templateFromJson(
-    cert16Tc048_3ReserveNowUnavailableJson as ScenarioDefinition,
+    cert16Tc048_1ReserveNowFaultedJson as unknown as ScenarioDefinition,
   ),
-  templateFromJson(cert16Tc048_4ReserveNowRejectedJson as ScenarioDefinition),
-  templateFromJson(cert16Tc051CancelReservationJson as ScenarioDefinition),
   templateFromJson(
-    cert16Tc052CancelReservationRejectedJson as ScenarioDefinition,
+    cert16Tc048_2ReserveNowOccupiedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert16Tc048_3ReserveNowUnavailableJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert16Tc048_4ReserveNowRejectedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert16Tc051CancelReservationJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert16Tc052CancelReservationRejectedJson as unknown as ScenarioDefinition,
   ),
 
   // OCPP 1.6 RemoteTrigger certification scenarios (issue #110, PR 4) —
   // grouped together so they surface as a block in the template picker.
-  templateFromJson(cert16Tc054TriggerMessageJson as ScenarioDefinition),
-  templateFromJson(cert16Tc055TriggerMessageRejectedJson as ScenarioDefinition),
+  templateFromJson(
+    cert16Tc054TriggerMessageJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert16Tc055TriggerMessageRejectedJson as unknown as ScenarioDefinition,
+  ),
 
   // OCPP 1.6 SmartCharging certification scenarios (issue #110, PR 4) —
   // grouped together so they surface as a block in the template picker.
   templateFromJson(
-    cert16Tc056CentralSmartChargingTxDefaultJson as ScenarioDefinition,
+    cert16Tc056CentralSmartChargingTxDefaultJson as unknown as ScenarioDefinition,
   ),
   templateFromJson(
-    cert16Tc057CentralSmartChargingTxProfileJson as ScenarioDefinition,
+    cert16Tc057CentralSmartChargingTxProfileJson as unknown as ScenarioDefinition,
   ),
-  templateFromJson(cert16Tc059RemoteStartWithProfileJson as ScenarioDefinition),
-  templateFromJson(cert16Tc066GetCompositeScheduleJson as ScenarioDefinition),
-  templateFromJson(cert16Tc067ClearChargingProfileJson as ScenarioDefinition),
+  templateFromJson(
+    cert16Tc059RemoteStartWithProfileJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert16Tc066GetCompositeScheduleJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert16Tc067ClearChargingProfileJson as unknown as ScenarioDefinition,
+  ),
 
   // OCPP 1.6 Firmware certification scenarios (issue #110, PR 5) —
   // grouped together so they surface as a block in the template picker.
-  templateFromJson(cert16Tc044_1FirmwareUpdateJson as ScenarioDefinition),
   templateFromJson(
-    cert16Tc044_2FirmwareDownloadFailedJson as ScenarioDefinition,
+    cert16Tc044_1FirmwareUpdateJson as unknown as ScenarioDefinition,
   ),
   templateFromJson(
-    cert16Tc044_3FirmwareInstallFailedJson as ScenarioDefinition,
+    cert16Tc044_2FirmwareDownloadFailedJson as unknown as ScenarioDefinition,
   ),
-  templateFromJson(cert16Tc045_1GetDiagnosticsJson as ScenarioDefinition),
+  templateFromJson(
+    cert16Tc044_3FirmwareInstallFailedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert16Tc045_1GetDiagnosticsJson as unknown as ScenarioDefinition,
+  ),
 
   // OCPP 1.6 Authorize outcome certification scenarios (issue #181) —
   // grouped together so they surface as a block in the template picker.
-  templateFromJson(cert16Tc023_1AuthorizeInvalidJson as ScenarioDefinition),
-  templateFromJson(cert16Tc023_2AuthorizeExpiredJson as ScenarioDefinition),
-  templateFromJson(cert16Tc023_3AuthorizeBlockedJson as ScenarioDefinition),
+  templateFromJson(
+    cert16Tc023_1AuthorizeInvalidJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert16Tc023_2AuthorizeExpiredJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert16Tc023_3AuthorizeBlockedJson as unknown as ScenarioDefinition,
+  ),
 
   // OCPP 1.6 Certificate quirks scenarios (issue #247 Phase 3) —
   // emulate certification-tool behaviors.
-  templateFromJson(cert16OcttStrictnessProbeJson as ScenarioDefinition),
+  templateFromJson(
+    cert16OcttStrictnessProbeJson as unknown as ScenarioDefinition,
+  ),
 
   // Operational failure / recovery scenarios (issue #444).
   templateFromJson(
-    resilienceCommunicationLossRecoveryJson as ScenarioDefinition,
+    resilienceCommunicationLossRecoveryJson as unknown as ScenarioDefinition,
   ),
-  templateFromJson(resilienceConnectorFaultRecoveryJson as ScenarioDefinition),
-  templateFromJson(resilienceEvDisconnectRecoveryJson as ScenarioDefinition),
   templateFromJson(
-    resilienceTemporaryUnavailableRecoveryJson as ScenarioDefinition,
+    resilienceConnectorFaultRecoveryJson as unknown as ScenarioDefinition,
   ),
-  templateFromJson(resilienceAuthorizationRejectedJson as ScenarioDefinition),
-  templateFromJson(resiliencePowerLossRecoveryJson as ScenarioDefinition),
+  templateFromJson(
+    resilienceEvDisconnectRecoveryJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    resilienceTemporaryUnavailableRecoveryJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    resilienceAuthorizationRejectedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    resiliencePowerLossRecoveryJson as unknown as ScenarioDefinition,
+  ),
 
   // Data-flow showcase templates (schema 1.7).
-  templateFromJson(dataflowAuthorizeBranch16Json as ScenarioDefinition),
-  templateFromJson(dataflowAuthorizeBranch201Json as ScenarioDefinition),
-  templateFromJson(dataflowRemoteStartReauthorize16Json as ScenarioDefinition),
-  templateFromJson(dataflowRemoteStartReauthorize201Json as ScenarioDefinition),
-  templateFromJson(dataflowCallErrorHandlingJson as ScenarioDefinition),
-  templateFromJson(dataflowChargeToSocJson as ScenarioDefinition),
+  templateFromJson(
+    dataflowAuthorizeBranch16Json as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    dataflowAuthorizeBranch201Json as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    dataflowRemoteStartReauthorize16Json as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    dataflowRemoteStartReauthorize201Json as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    dataflowCallErrorHandlingJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(dataflowChargeToSocJson as unknown as ScenarioDefinition),
+
+  // OCPP 2.0.1 / 2.1 variants.
+  templateFromJson(
+    cert201AuthorizeBlockedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201AuthorizeExpiredJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201AuthorizeInvalidJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201CancelReservationJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201CancelReservationRejectedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(cert201ChargingIdFirstJson as unknown as ScenarioDefinition),
+  templateFromJson(
+    cert201ChargingPluginFirstJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(cert201ClearCacheJson as unknown as ScenarioDefinition),
+  templateFromJson(cert201ColdBootJson as unknown as ScenarioDefinition),
+  templateFromJson(cert201DataTransferJson as unknown as ScenarioDefinition),
+  templateFromJson(
+    cert201EvSideDisconnectJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(cert201RemoteStartJson as unknown as ScenarioDefinition),
+  templateFromJson(
+    cert201RemoteStartRejectedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(cert201RemoteStartStopJson as unknown as ScenarioDefinition),
+  templateFromJson(cert201RemoteStopJson as unknown as ScenarioDefinition),
+  templateFromJson(
+    cert201RemoteStopRejectedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201ReserveNowFaultedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201ReserveNowOccupiedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201ReserveNowRejectedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201ReserveNowUnavailableJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(cert201ResetImmediateJson as unknown as ScenarioDefinition),
+  templateFromJson(cert201ResetOnidleJson as unknown as ScenarioDefinition),
+  templateFromJson(cert201TriggerMessageJson as unknown as ScenarioDefinition),
+  templateFromJson(
+    cert201TriggerMessageRejectedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201UnlockOngoingTransactionJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(essentialCpBehavior201Json as unknown as ScenarioDefinition),
+  templateFromJson(fullChargingCycle201Json as unknown as ScenarioDefinition),
+  templateFromJson(
+    remoteStartAutoMeter201Json as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    resilienceAuthorizationRejected201Json as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    resilienceConnectorFaultRecovery201Json as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    resilienceEvDisconnectRecovery201Json as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    resilienceTemporaryUnavailableRecovery201Json as unknown as ScenarioDefinition,
+  ),
 ];
 
 export function getTemplateById(

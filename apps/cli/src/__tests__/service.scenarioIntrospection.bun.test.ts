@@ -77,21 +77,21 @@ const settle = async (): Promise<void> => {
 describe("daemon scenario introspection", () => {
   it("is idle with nothing installed", () => {
     const { cp } = newService();
-    const s = summarizeScenarios(cp.diagnosticsSources.scenarios);
+    const s = summarizeScenarios(cp.diagnostics.sources.scenarios);
     expect(s).toMatchObject({
       status: "idle",
       installedCount: 0,
       lastRun: null,
     });
     expect(s.runs).toEqual([]);
-    expect(cp.diagnosticsSources.simulatorVersion).toBeTruthy();
+    expect(cp.diagnostics.sources.simulatorVersion).toBeTruthy();
   });
 
   it("one running scenario, then two on two connectors (multiple), then idle with a last run", async () => {
     const { service, cp } = newService();
     const a = service.loadScenario(1, scenario("a", 1, 600));
     const b = service.loadScenario(2, scenario("b", 2, 600));
-    const read = () => summarizeScenarios(cp.diagnosticsSources.scenarios);
+    const read = () => summarizeScenarios(cp.diagnostics.sources.scenarios);
     expect(read()).toMatchObject({ status: "idle", installedCount: 2 });
 
     service.runScenario(1, a);
@@ -145,7 +145,7 @@ describe("daemon scenario introspection", () => {
     const id = service.loadScenario(1, scenario("quick", 1));
     service.runScenario(1, id);
     await settle();
-    const s = summarizeScenarios(cp.diagnosticsSources.scenarios);
+    const s = summarizeScenarios(cp.diagnostics.sources.scenarios);
     expect(s.status).toBe("idle");
     expect(s.lastRun).toMatchObject({ scenarioId: id, connectorId: 1 });
     expect(["passed", "failed", "error"]).toContain(s.lastRun!.outcome);

@@ -4,23 +4,35 @@ type: analysis
 summary: How the charger engine was built, stage by stage — the decisions each stage took where the design left a choice, the verification numbers and the two reviews; the current contract is in concepts/charger-engine.md.
 sources:
   - packages/core/src/cp/domain/charge-point/ChargePoint.ts
+  - packages/core/src/cp/domain/charge-point/ConnectorStatusControl.ts (updateConnectorStatus, afterConnectorStatus)
   - packages/core/src/cp/infrastructure/transport/OCPPMessageHandler.ts
   - packages/core/src/cp/infrastructure/transport/OCPPMessageHandlerV201.ts
   - packages/core/src/cp/infrastructure/transport/network-sim/ResponseEffectQueue.ts
   - packages/core/src/cp/application/scenario/ScenarioExecutor.ts
+  - packages/core/src/cp/application/scenario/waits.ts
+  - packages/core/src/cp/application/scenario/nodes/context.ts
+  - packages/core/src/cp/application/scenario/nodes/policies.ts
+  - packages/core/src/cp/application/scenario/nodes/meterValue.ts
+  - packages/core/src/cp/application/scenario/nodes/branching.ts
+  - packages/core/src/cp/application/scenario/nodes/calls.ts
+  - packages/core/src/cp/application/scenario/nodes/transaction.ts
+  - packages/core/src/cp/application/scenario/nodes/triggers.ts
   - packages/k6-runtime/src/interpreter.ts
   - packages/k6-runtime/src/behaviorHost.ts
   - apps/cli/src/exportK6/runExportK6Behavior.ts
   - scripts/verify/browser/run.ts
   - scripts/bench/engineScale.ts
   - "issues #566, #569, #575, #600, #618"
+  - packages/core/src/cp/application/engine/behaviors/transactionStart.ts
+  - packages/core/src/cp/application/engine/behaviors/transactionStop.ts
+  - packages/core/src/cp/application/scenario/csmsCallWaits.ts
 related:
   - ../concepts/charger-engine.md
   - ../entities/default-behaviors.md
   - ../concepts/scenario-format.md
   - ../entities/cli.md
   - ../sources/bench-readme.md
-updated: 2026-11-09
+updated: 2026-11-15
 ---
 
 # Charger engine: migration history
@@ -139,7 +151,7 @@ Status (stage B): all of the above is implemented, and the schema is 1.5
 Decisions the design left open:
 
 - **Where the rule lives.** A `csmsCallTrigger` with `behavior: "replace"` registers a scenario rule with the
-  station's `BehaviorRegistry` when the node arms (`ScenarioRuntime.waitForCsmsCallReplacing`). The rule's
+  station's `BehaviorRegistry` when the node arms (`waitForCsmsCallReplacing` in `application/scenario/csmsCallWaits.ts`, called from `ScenarioRuntime`). The rule's
   `connectorId` is the run's connector and only **ranks** (exact connector first, then oldest registration);
   filtering is `match`, i.e. the node's `payload` condition. A CALL that names no connector matches every
   rule. The rule ends when the exchange it took is answered (or abandoned), when the wait is withdrawn
@@ -304,7 +316,8 @@ transactions, persistence and resume. Decisions the design left open:
   does the same for a `Transaction` that may be detached.
 - **`default.transaction`** (`application/engine/behaviors/transaction.ts`) holds `startTransaction`,
   `stopTransaction` and `cleanTransaction` (moved out of `ChargePoint`, which keeps one-line facades with
-  its public API), and answers `RemoteStartTransaction`, `RemoteStopTransaction` (1.6) and
+  its public API; since #877 their bodies live in `behaviors/transactionStart.ts` and
+  `behaviors/transactionStop.ts`, re-exported by `transaction.ts`), and answers `RemoteStartTransaction`, `RemoteStopTransaction` (1.6) and
   `RequestStartTransaction`, `RequestStopTransaction` (2.x) with the `AuthorizeRemoteTxRequests` and scenario
   delegation behavior of before. The handlers translate. `ChargePoint` hands the module a `TransactionPorts`
   (`sendTransactionEvent`, `startConnectionTimeout`) for the two things it keeps private; since #575 the type
@@ -321,7 +334,7 @@ transactions, persistence and resume. Decisions the design left open:
   transaction default; `ctx.unplug` calls `evDisconnected` (a running transaction is stopped or suspended per
   `StopTransactionOnEVSideDisconnect`) instead of forcing `Available`. Test: `physical.bun.test.ts`.
 - **Persistence.** The `connector_runtime` row format is unchanged (`transaction_json` is the record shape,
-  so earlier rows load). `snapshotRuntime` reads the connector's record; the restore write carries the
+  so earlier rows load). `snapshotRuntime` (`connectorRuntimeSnapshot.ts`) reads the connector's record; the restore write carries the
   transaction into the engine state; `restoreConnectorRuntimeFromDatabase` ends with `engine.resume()`, so
   `onResume` runs once, after the state is back. Only connector rows persist; the `ctx.state` of behaviors and
   the notification statuses do not (a new table is needed; stage D).
@@ -557,8 +570,11 @@ Decisions the design left open:
 - **Spelling.** On a 1.6 station the 2.x spelling of a one-to-one pair (`RequestStartTransaction`,
   `RequestStopTransaction`, `SetVariables`, `GetVariables`) names the 1.6 action in an `onCall` key. The folded
   pairs (`GetLog`, `UpdateFirmware`, `TriggerMessage`) are distinct messages on 1.6 and are not translated.
-- **Connector of a 2.x CALL.** The gate ranks rules by `evseId`, then `evse.id`, then `connectorId`: this
-  simulator maps an EVSE to a connector one to one.
+- **Connector of a 2.x CALL.** The gate ranks rules by the domain connector the CALL names. On 2.x the
+  station topology (`StationTopology`, #628) resolves `evseId` or `evse.id` with the index beside it
+  (`connectorId`, `evse.connectorId`): an EVSE alone stands for its first connector, and a pair the EVSE
+  does not have names no connector. Every EVSE has one connector today (the 1:1 topology), so EVSE N is
+  connector N.
 - **Hook payloads.** `transactionStarted` is built when it is delivered, so a 2.x transaction carries its
   UUID; `ctx.connector(id).transactionId` is the UUID on 2.x; `transactionStopped.reason` is the reason on the
   wire (`stoppedReason` before `stopReason`). `transactionStarted` also fires when a new transaction replaces a
@@ -773,7 +789,7 @@ What remains: the accepted limits of the two source checks; a partial reload is 
   `connector.hasRunningTransaction` (a closed transaction object does not count) and, once the answer
   settled, calls `ChargePoint.scheduleResetOnIdle(evseId)`. An `Immediate` or `OnIdle`-now reset that stops
   transactions first calls `cancelPendingResetsOnIdle(evseId)`. The default `stopTransaction`
-  (`behaviors/transaction.ts`) ends with `ChargePoint.runPendingResetOnIdle()`, as does `removeConnector`;
+  (`behaviors/transactionStop.ts`) ends with `ChargePoint.runPendingResetOnIdle()`, as does `removeConnector`;
   the pending list is `ChargePoint._pendingResetsOnIdle`.
 - **Decision:** the pending list stays on `ChargePoint`, not in `ChargerState`. It is not persisted (as on
   main: a restart forgets a `Scheduled` reset), and a behavior that replaces `Reset` simply never fills it.

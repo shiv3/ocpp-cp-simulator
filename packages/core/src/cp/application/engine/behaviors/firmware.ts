@@ -9,6 +9,7 @@ import { isOcpp2Version } from "../../../domain/types/OcppVersion";
 import { checkFirmwareSigningCertificate } from "../../../domain/security/signingCertificate";
 import { OCPPStatus } from "../../../domain/types/OcppTypes";
 import { LogType } from "../../../shared/Logger";
+import { deriveFirmwareVersion } from "./firmwareVersion";
 
 /**
  * The knobs of the 1.6 simulated update (docs/entities/default-behaviors.md).
@@ -79,6 +80,12 @@ const PARAMS: BehaviorParams = {
         description:
           "Add a seeded random 0..jitterMs to every step: the same seed gives the same timing. 0 draws nothing",
       },
+      bumpVersion: {
+        type: "boolean",
+        title: "Bump version",
+        description:
+          "When the update ends in Installed, the station runs the new firmware: the firmwareVersion of the next BootNotification (the reboot's, or the next boot when reboot is none) is the version in the file name of the request's location, else the current version incremented (docs/entities/default-behaviors.md). Never on a failure. OCPP 2.x applies it with train only",
+      },
     },
   },
   defaults: {
@@ -90,10 +97,12 @@ const PARAMS: BehaviorParams = {
     connectorsUnavailable: false,
     reboot: "none",
     jitterMs: 0,
+    bumpVersion: false,
   },
 };
 
 interface UpdateFirmwareRequest {
+  /** OCPP 1.6 */
   location?: string;
   retrieveDate?: string;
   retries?: number | null;
@@ -101,6 +110,7 @@ interface UpdateFirmwareRequest {
   requestId?: number;
   /** OCPP 2.x */
   firmware?: {
+    location?: string;
     retrieveDateTime?: string;
     installDateTime?: string;
     signature?: string;
@@ -134,40 +144,72 @@ function heldIds(ctx: BehaviorContext): number[] {
     : [];
 }
 
+/** Holds idle connectors Unavailable during an update, and gives them back. */
+interface ConnectorHold {
+  hold(ctx: BehaviorContext): void;
+  release(ctx: BehaviorContext): void;
+}
+
 /**
  * OCPP 1.6 §5.19 / 2.x L01.FR.07: connectors that are not in use are set
  * Unavailable while the station waits for the sessions to end, and one that
  * becomes available meanwhile follows. Neither the availability nor the status
- * is persisted by the hold itself; {@link releaseConnectors} undoes it.
+ * is persisted by the hold itself; `release` undoes it.
+ *
+ * An availability written on a held connector after the hold took it (a
+ * ChangeAvailability, even to the same Inoperative) is not the hold's any
+ * more: the connector leaves the held list and `release` leaves it alone
+ * (#846). The watches live with the behavior instance, so a train that
+ * replaces another keeps the connectors the first one held.
  */
-function holdIdleConnectors(cp: ChargePoint, ctx: BehaviorContext): void {
-  const held = heldIds(ctx);
-  for (const connector of cp.connectors.values()) {
-    if (
-      held.includes(connector.id) ||
-      connector.transaction ||
-      connector.availability !== "Operative" ||
-      connector.status !== OCPPStatus.Available
-    ) {
-      continue;
-    }
-    connector.availability = "Inoperative";
-    cp.updateConnectorStatus(connector.id, OCPPStatus.Unavailable);
-    held.push(connector.id);
-  }
-  ctx.state[HELD] = held;
-}
-
-function releaseConnectors(cp: ChargePoint, ctx: BehaviorContext): void {
-  for (const id of heldIds(ctx)) {
-    const connector = cp.getConnector(id);
-    if (!connector) continue;
-    connector.availability = "Operative";
-    if (connector.status === OCPPStatus.Unavailable) {
-      cp.updateConnectorStatus(id, cp.statusWhenFree(id));
-    }
-  }
-  ctx.state[HELD] = [];
+function connectorHold(cp: ChargePoint): ConnectorHold {
+  const watches = new Map<number, () => void>();
+  const unwatch = (id: number): void => {
+    watches.get(id)?.();
+    watches.delete(id);
+  };
+  return {
+    hold(ctx) {
+      const held = heldIds(ctx);
+      for (const connector of cp.connectors.values()) {
+        if (
+          held.includes(connector.id) ||
+          connector.transaction ||
+          connector.availability !== "Operative" ||
+          connector.status !== OCPPStatus.Available
+        ) {
+          continue;
+        }
+        connector.availability = "Inoperative";
+        cp.updateConnectorStatus(connector.id, OCPPStatus.Unavailable);
+        held.push(connector.id);
+        const id = connector.id;
+        unwatch(id);
+        watches.set(
+          id,
+          connector.events.on("availabilityChange", () => {
+            unwatch(id);
+            ctx.state[HELD] = heldIds(ctx).filter((other) => other !== id);
+          }),
+        );
+      }
+      ctx.state[HELD] = held;
+    },
+    release(ctx) {
+      const held = heldIds(ctx);
+      // Before the writes below, or the release would hear itself.
+      for (const id of [...watches.keys()]) unwatch(id);
+      for (const id of held) {
+        const connector = cp.getConnector(id);
+        if (!connector) continue;
+        connector.availability = "Operative";
+        if (connector.status === OCPPStatus.Unavailable) {
+          cp.updateConnectorStatus(id, cp.statusWhenFree(id));
+        }
+      }
+      ctx.state[HELD] = [];
+    },
+  };
 }
 
 /**
@@ -178,6 +220,7 @@ function releaseConnectors(cp: ChargePoint, ctx: BehaviorContext): void {
  */
 async function transactionsEndedBeforeReboot(
   cp: ChargePoint,
+  connectors: ConnectorHold,
   ctx: BehaviorContext,
   cancelled: () => boolean,
 ): Promise<boolean> {
@@ -185,11 +228,11 @@ async function transactionsEndedBeforeReboot(
   // Unavailable while waiting, or a new session could postpone the reboot
   // indefinitely.
   const hold = ctx.params.connectorsUnavailable === true;
-  if (hold) holdIdleConnectors(cp, ctx);
+  if (hold) connectors.hold(ctx);
   while (hasTransaction(cp)) {
     await ctx.sleep(POLL_MS);
     if (cancelled()) return false;
-    if (hold) holdIdleConnectors(cp, ctx);
+    if (hold) connectors.hold(ctx);
   }
   return !cancelled();
 }
@@ -205,21 +248,22 @@ const hasTransaction = (cp: ChargePoint): boolean =>
  */
 async function prepareInstall(
   cp: ChargePoint,
+  connectors: ConnectorHold,
   ctx: BehaviorContext,
   cancelled: () => boolean,
   onWait?: () => void,
 ): Promise<boolean> {
   const hold = ctx.params.connectorsUnavailable === true;
   if (ctx.params.waitForTransactions === true) {
-    if (hold) holdIdleConnectors(cp, ctx);
+    if (hold) connectors.hold(ctx);
     if (hasTransaction(cp)) onWait?.();
     while (hasTransaction(cp)) {
       await ctx.sleep(POLL_MS);
       if (cancelled()) return false;
-      if (hold) holdIdleConnectors(cp, ctx);
+      if (hold) connectors.hold(ctx);
     }
   } else if (hold) {
-    holdIdleConnectors(cp, ctx);
+    connectors.hold(ctx);
   }
   return !cancelled();
 }
@@ -246,6 +290,24 @@ function resolveFailure(
     return configured;
   }
   return failAt === "none" ? configured : failAt;
+}
+
+/**
+ * `bumpVersion`: the update ended in Installed, so the station now runs the
+ * firmware from `location` (OCPP 1.6 §5.19, §4.7 Installed; 2.0.1 L01.FR.28).
+ * Called before the reboot's BootNotification, so that boot (2.x reason
+ * FirmwareUpdate, B01.FR.09) carries the new `firmwareVersion`; never on a
+ * failure path.
+ */
+function installVersion(
+  cp: ChargePoint,
+  ctx: BehaviorContext,
+  location: string | undefined,
+): void {
+  if (ctx.params.bumpVersion !== true) return;
+  cp.setFirmwareVersion(
+    deriveFirmwareVersion(location, cp.bootPayload().firmwareVersion),
+  );
 }
 
 function startTime(ctx: BehaviorContext, date: string | undefined): number {
@@ -280,8 +342,10 @@ function startTime(ctx: BehaviorContext, date: string | undefined): number {
  * replaces one in progress is answered `AcceptedCanceled` (L01.FR.24).
  *
  * Params: `stepMs`, `failAt`, `startAt` (#654); `train`,
- * `waitForTransactions`, `connectorsUnavailable`, `reboot`, `jitterMs` (#600),
- * all off by default so the default wire output is unchanged. `failAt` set to
+ * `waitForTransactions`, `connectorsUnavailable`, `reboot`, `jitterMs` (#600);
+ * `bumpVersion` (the firmwareVersion after Installed, see
+ * {@link installVersion}), all off by default so the default wire output is
+ * unchanged. `failAt` set to
  * a failure wins over the one-shot configuration key, which is still read and
  * cleared.
  *
@@ -297,6 +361,7 @@ function startTime(ctx: BehaviorContext, date: string | undefined): number {
  * FirmwareUpdated security event (FR.31).
  */
 export function firmwareBehavior(cp: ChargePoint): Behavior {
+  const connectors = connectorHold(cp);
   return {
     api: 1,
     id: "default.firmware",
@@ -343,7 +408,7 @@ export function firmwareBehavior(cp: ChargePoint): Behavior {
             const replaces = ctx.state.inFlight === true;
             return {
               response: { status: replaces ? "AcceptedCanceled" : "Accepted" },
-              after: () => train2(cp, ctx, req),
+              after: () => train2(cp, connectors, ctx, req),
             };
           }
 
@@ -396,7 +461,12 @@ export function firmwareBehavior(cp: ChargePoint): Behavior {
                     // Nothing asked: no extra turn, the former timing.
                     (ctx.params.waitForTransactions === true ||
                       ctx.params.connectorsUnavailable === true) &&
-                    !(await prepareInstall(cp, ctx, () => ctx.stopping))
+                    !(await prepareInstall(
+                      cp,
+                      connectors,
+                      ctx,
+                      () => ctx.stopping,
+                    ))
                   ) {
                     return;
                   }
@@ -412,22 +482,26 @@ export function firmwareBehavior(cp: ChargePoint): Behavior {
                     ctx.params.reboot === "beforeInstalled"
                   ) {
                     // §5.19 "automatic reboot": Installed follows the boot.
-                    releaseConnectors(cp, ctx);
+                    connectors.release(ctx);
+                    installVersion(cp, ctx, req.location);
                     if (!(await rebootAndWait(cp, ctx))) return;
                     ctx.notify.firmwareStatus("Installed");
                     await stepPause(ctx);
                     return;
                   }
                   ctx.notify.firmwareStatus(step);
+                  if (step === "Installed") {
+                    installVersion(cp, ctx, req.location);
+                  }
                   await stepPause(ctx);
                 }
                 if (ctx.params.reboot === "afterInstalled") {
-                  releaseConnectors(cp, ctx);
+                  connectors.release(ctx);
                   cp.boot("FirmwareUpdate");
                 }
               } finally {
                 ctx.state.inFlight = false;
-                if (heldIds(ctx).length > 0) releaseConnectors(cp, ctx);
+                if (heldIds(ctx).length > 0) connectors.release(ctx);
               }
             },
           };
@@ -495,6 +569,7 @@ function reportSecurityEvent(cp: ChargePoint, type: string): void {
  */
 async function train2(
   cp: ChargePoint,
+  connectors: ConnectorHold,
   ctx: BehaviorContext,
   req: UpdateFirmwareRequest,
 ): Promise<void> {
@@ -553,7 +628,7 @@ async function train2(
     if (!Number.isNaN(installAt) && installAt > ctx.now()) {
       status("InstallScheduled");
       if (ctx.params.connectorsUnavailable === true) {
-        holdIdleConnectors(cp, ctx);
+        connectors.hold(ctx);
       }
       await ctx.sleep(installAt - ctx.now());
       if (cancelled()) return;
@@ -563,6 +638,7 @@ async function train2(
     if (
       !(await prepareInstall(
         cp,
+        connectors,
         ctx,
         cancelled,
         !Number.isNaN(installAt) ? undefined : wait,
@@ -585,27 +661,35 @@ async function train2(
       // L01.FR.15, FR.32 a: the new firmware reports Installed after the boot.
       status("InstallRebooting");
       // L01.FR.33: not while a transaction runs.
-      if (!(await transactionsEndedBeforeReboot(cp, ctx, cancelled))) return;
-      releaseConnectors(cp, ctx);
+      if (
+        !(await transactionsEndedBeforeReboot(cp, connectors, ctx, cancelled))
+      )
+        return;
+      connectors.release(ctx);
+      installVersion(cp, ctx, firmware.location);
       if (!(await rebootAndWait(cp, ctx)) || cancelled()) return;
       status("Installed");
       reportFirmwareUpdated(cp);
       return;
     }
     status("Installed"); // L01.FR.28
+    installVersion(cp, ctx, firmware.location);
     reportFirmwareUpdated(cp); // L01.FR.31
     if (ctx.params.reboot === "afterInstalled") {
       await stepPause(ctx);
       if (cancelled()) return;
       // L01.FR.33: not while a transaction runs.
-      if (!(await transactionsEndedBeforeReboot(cp, ctx, cancelled))) return;
-      releaseConnectors(cp, ctx);
+      if (
+        !(await transactionsEndedBeforeReboot(cp, connectors, ctx, cancelled))
+      )
+        return;
+      connectors.release(ctx);
       cp.boot("FirmwareUpdate"); // L01.FR.32 b, B01.FR.09
     }
   } finally {
     if (ctx.state.generation === generation) {
       ctx.state.inFlight = false;
-      if (heldIds(ctx).length > 0) releaseConnectors(cp, ctx);
+      if (heldIds(ctx).length > 0) connectors.release(ctx);
     }
   }
 }

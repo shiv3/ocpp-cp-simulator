@@ -8,14 +8,16 @@ sources:
   - packages/core/src/cp/infrastructure/persistence/SqliteAuthorizationCacheRepository.ts (`authorization_cache` table, issue #878)
   - packages/core/src/cp/domain/auth/StationAuthorization.ts
   - packages/core/src/cp/domain/auth/LocalAuthList.ts
-  - packages/core/src/cp/domain/charge-point/ChargePoint.ts (authorizeAndWait, startTransaction)
+  - packages/core/src/cp/domain/charge-point/ChargePoint.ts (authorizeAndWait delegate, startTransaction)
+  - packages/core/src/cp/domain/charge-point/AuthorizationFlow.ts (authorizeAndWait, recordAuthorizationResult)
+  - packages/core/src/cp/domain/charge-point/ChargePointSetup.ts (createStationAuthorization)
   - packages/core/src/cp/infrastructure/transport/handlers/callresult/TransactionResultHandlers.ts
   - packages/core/src/cp/infrastructure/transport/handlers/call/OtherCallHandlers.ts (ClearCacheHandler)
   - packages/core/src/cp/infrastructure/transport/v201/deviceModelMap.ts
   - packages/core/src/cp/infrastructure/transport/v201/authorizationCacheV201.ts
   - packages/core/src/cp/infrastructure/transport/v201/coreControlV201.ts (handleClearCacheV201)
   - packages/core/src/cp/domain/auth/AuthorizationCacheSeed.ts
-  - packages/contracts/src/methods.ts (get/seed/clear_auth_cache)
+  - packages/contracts/src/methods/cpCommandMethods.ts (get/seed/clear_auth_cache)
   - packages/contracts/src/idTokenKey.ts
   - "issue #181"
   - "issue #452"
@@ -27,7 +29,7 @@ related:
   - control-plane.md
   - ../entities/mcp-endpoint.md
   - operational-timeline.md
-updated: 2026-11-14
+updated: 2026-11-15
 ---
 
 # Local authorization
@@ -269,7 +271,7 @@ with ISO `expiresAt`, `insertedAt` and `updatedAt`.
   expiry and the parent id, and drops `IdTokenType.type`, `evseId` and
   the other `idTokenInfo` fields that 2.1 C10.FR.14 asks to store.
 - The local list always honours its entries' expiry dates
-  (`localListChecksExpiry` is fixed to `true` in `ChargePoint.ts`):
+  (`localListChecksExpiry` is fixed to `true` in `ChargePointSetup.ts`):
   `LocalAuthListCtrlr.SupportsExpiryDateTime` (C13.FR.02/.05) is not
   modelled.
 - A local or offline refusal, a timeout fallback included, emits

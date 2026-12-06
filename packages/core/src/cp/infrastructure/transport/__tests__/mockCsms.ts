@@ -36,6 +36,14 @@ export interface MockCsms {
   /** The `Authorization` header of every WebSocket upgrade request, in
    *  order (#724: the Basic credentials a station presents). */
   upgradeAuthorizations: Array<string | null>;
+  /** Every WebSocket upgrade request as the CSMS saw it (#1092): the raw
+   *  request target (path and query), the `Sec-WebSocket-Protocol` header and
+   *  all headers, lower-cased. */
+  upgradeRequests: Array<{
+    target: string;
+    protocols: string | null;
+    headers: Record<string, string>;
+  }>;
   waitForConnection: (timeoutMs?: number) => Promise<void>;
   waitForFrame: (
     pred: (f: OcppFrame) => boolean,
@@ -47,6 +55,8 @@ export interface MockCsms {
   ) => Promise<{ messageId: string; payload: unknown }>;
   replyCallResult: (messageId: string, payload: unknown) => void;
   send: (frame: OcppFrame) => void;
+  /** Writes one text frame as given, JSON or not (#1060). */
+  sendText: (raw: string) => void;
   stop: () => Promise<void>;
   closeCurrentConnection: (code?: number) => void;
   connections: () => MockCsmsConnection[];
@@ -84,6 +94,7 @@ export interface MockCsmsOptions {
 export function startMockCsms(options: MockCsmsOptions = {}): MockCsms {
   const received: OcppFrame[] = [];
   const upgradeAuthorizations: Array<string | null> = [];
+  const upgradeRequests: MockCsms["upgradeRequests"] = [];
   const waiters = new Set<FrameWaiter>();
   const connectionWaiters = new Set<ConnectionWaiter>();
   const connectionsList: MockCsmsConnection[] = [];
@@ -113,6 +124,12 @@ export function startMockCsms(options: MockCsmsOptions = {}): MockCsms {
       : {}),
     fetch(req, srv) {
       upgradeAuthorizations.push(req.headers.get("authorization"));
+      const requestUrl = new URL(req.url);
+      upgradeRequests.push({
+        target: requestUrl.pathname + requestUrl.search,
+        protocols: req.headers.get("sec-websocket-protocol"),
+        headers: Object.fromEntries(req.headers.entries()),
+      });
       if (srv.upgrade(req)) {
         return undefined;
       }
@@ -234,6 +251,7 @@ export function startMockCsms(options: MockCsmsOptions = {}): MockCsms {
     port,
     received,
     upgradeAuthorizations,
+    upgradeRequests,
     waitForConnection(timeoutMs = 2000) {
       if (socket) {
         return Promise.resolve();
@@ -271,6 +289,9 @@ export function startMockCsms(options: MockCsmsOptions = {}): MockCsms {
     },
     send(frame) {
       socket?.send(JSON.stringify(frame));
+    },
+    sendText(raw) {
+      socket?.send(raw);
     },
     closeCurrentConnection(code?: number) {
       if (socket) {
@@ -343,11 +364,12 @@ export function normalizeTranscript(frames: OcppFrame[]): OcppFrame[] {
   return frames.map((frame) => normalizeValue(frame) as OcppFrame);
 }
 
-/** A 2.0.1 charge point connected to `csms`, booted and past its first
- *  StatusNotification. */
+/** A 2.0.1 (or, with `version`, 2.1) charge point connected to `csms`, booted
+ *  and past its first StatusNotification. */
 export async function bootedV201ChargePoint(
   csms: MockCsms,
   id: string,
+  version: "OCPP-2.0.1" | "OCPP-2.1" = "OCPP-2.0.1",
 ): Promise<ChargePoint> {
   const cp = createChargePoint(
     id,
@@ -359,7 +381,7 @@ export async function bootedV201ChargePoint(
     null,
     {},
     [],
-    "OCPP-2.0.1",
+    version,
     {},
   );
   cp.events.on("error", () => undefined);

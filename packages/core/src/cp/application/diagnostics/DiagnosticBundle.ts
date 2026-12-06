@@ -175,7 +175,7 @@ function scenarioParts(
   cp: ChargePoint,
   limits: DiagnosticBundleLimits,
 ): { scenario: Record<string, unknown>; run: Record<string, unknown> } {
-  const src = cp.diagnosticsSources.scenarios;
+  const src = cp.diagnostics.sources.scenarios;
   const summary = summarizeScenarios(src);
   if (!src) {
     const reason = "no scenario runtime is attached to this station";
@@ -241,7 +241,7 @@ export function buildDiagnosticBundle(
   limits: DiagnosticBundleLimits = DEFAULT_BUNDLE_LIMITS,
 ): DiagnosticBundle {
   const now = new Date(cp.clock.now());
-  const sources = cp.diagnosticsSources;
+  const sources = cp.diagnostics.sources;
   const configuration = json(configurationPart(cp));
   const state = json(stationStatePart(cp));
   const { scenario, run } = scenarioParts(cp, limits);

@@ -10,11 +10,13 @@ sources:
   - packages/core/src/cp/infrastructure/transport/certificateUseMapping.ts (certificate-use mapping, issue #456)
   - packages/core/src/cp/infrastructure/transport/v201/certificatesV201.ts (2.x certificate handlers, issue #456)
   - packages/core/src/cp/domain/security/SignCertificateBackoff.ts (A02.FR.17-19 resend back-off, issue #537)
+  - packages/core/src/cp/domain/security/networkProfiles.ts (2.x SetNetworkProfile checks and slots, B09)
   - packages/core/src/cp/infrastructure/transport/v201/certificateSigningV201.ts (2.x SignCertificate, GetCertificateStatus, issue #537)
   - packages/core/src/cp/infrastructure/transport/v201/eventQueuesV201.ts (2.x SecurityEventNotification, issues #537, #552)
   - packages/core/src/cp/infrastructure/transport/handlers/call/CertificateManagementHandlers.ts (1.6 DeleteCertificate M04.FR.06, issue #537)
   - packages/core/src/cp/domain/security/get15118EVCertificate.ts (Get15118EVCertificate relay, issue #537)
   - packages/core/src/cp/infrastructure/transport/OCPPWebSocket.ts (renewed client certificate, A02.FR.08 / A02.FR.28, issue #537)
+  - packages/core/src/cp/infrastructure/transport/ws/clientCertificateState.ts (renewed client certificate state, A02.FR.08 / A02.FR.28)
   - packages/core/src/cp/infrastructure/transport/wsUrlWithBasic.ts (scheme rule, issue #277; TLS options, issue #289)
   - https://gist.github.com/juherr/2c5ca12a562a07f7a0da7ccbbb46b160 (profile 2 behind a TLS-terminating edge, measured on 0.7.8; issue #289)
 related:
@@ -23,7 +25,7 @@ related:
   - access-control.md
   - scenario-format.md
   - state-persistence.md
-updated: 2026-11-14
+updated: 2026-11-15
 ---
 
 # OCPP 1.6 security profiles
@@ -122,7 +124,9 @@ The common case is a CSMS behind a TLS-terminating proxy: the edge decrypts,
 so the CSMS itself sees a cleartext connection. A CSMS that enforces the
 security profile then considers the connection insecure and rejects the
 station — typically `401` on the WebSocket upgrade, which surfaces as
-`code=1002, Expected 101 status code` and looks like a station-side fault.
+`Expected 101 status code` (in the close reason, code 1002, on Bun 1.4.3; in
+the error message, followed by the status, on Bun 1.4.4) and looks like a
+station-side fault.
 Making it accept means configuring the CSMS to read the original protocol
 from a forwarded header; the setting is CSMS-specific (SteVe, for one, has a
 protocol-header-from-proxy setting that is empty by default). Check the CSMS
@@ -240,8 +244,8 @@ password, after `Rejected`/`NotSupported` it keeps it).
 - **`SecurityProfile`**: the value is checked first and answered `Rejected`,
   leaving the profile unchanged, when
   - it is greater than 1 and lower than or equal to the current one
-    (A05.FR.01; `AllowSecurityProfileDowngrade` is not implemented, so a 3 → 2
-    downgrade is refused too);
+    (A05.FR.01; 1.6 has no `AllowSecurityProfileDowngrade`, so a 3 → 2
+    downgrade is refused too; the 2.x variable only governs `SetNetworkProfile`);
   - it is lower than the current one and 0 or 1 (A00.FR.005 and §7.8: the
     profile is never lowered to 1 or below over OCPP). An unchanged 0 or 1
     matches neither rule and is `Accepted`;
@@ -723,10 +727,15 @@ connected.
   An attempt that reached no server (connection refused or unreachable, a
   DNS failure) does not count: it presented no certificate, so the next one
   presents the same certificate as it did, and a CSMS that is only down
-  during the switch costs no renewal. Everything else counts, including a
-  dropped connection and an upgrade refused with any HTTP status: Bun does
-  not report the status, and a proxy that terminates TLS can refuse a client
-  certificate with one.
+  during the switch costs no renewal. Such an attempt is recognised by the
+  error event that precedes the close on Bun 1.4.4 (`error.code`
+  ECONNREFUSED, ENOTFOUND, EAI_AGAIN, EHOSTUNREACH or ENETUNREACH), by the
+  close `1006 Failed to connect` on Bun 1.4.3, and by a `connect` or
+  `getaddrinfo` syscall under Node (#1034). Everything else counts: a TLS
+  failure, a dropped connection (ECONNRESET, which is how Bun 1.4.4 reports
+  a CSMS refusing the client certificate), an attempt that carries no
+  detail at all, and an upgrade refused with any HTTP status, since a proxy
+  that terminates TLS can refuse a client certificate with one.
   The other certificate is the one in use before the renewal: a renewed
   certificate confirmed earlier, else `--tls-cert`. A02.FR.28 alternates
   once every `NetworkConfigurationPriority` entry has failed; the
@@ -759,12 +768,13 @@ neither certificate is presented to an EV.
 2.x-only keys (#537), read and written through `GetVariables`,
 `SetVariables` and `GetBaseReport`; a 1.6 station has none of them.
 
-| Variable                  | Access | Default | Meaning                                                                     |
-| ------------------------- | ------ | ------- | --------------------------------------------------------------------------- |
-| `CertificateEntries`      | R      | `0`     | Installed trust anchors, the set M05.FR.06 limits (signed chains excluded)  |
-| `MaxCertificateChainSize` | R      | `10000` | Longest `CertificateSigned` `certificateChain` accepted, in characters      |
-| `CertSigningWaitMinimum`  | RW     | `60`    | Seconds before the first SignCertificate resend (min 1); doubled every time |
-| `CertSigningRepeatTimes`  | RW     | `3`     | Resends before waiting for a `TriggerMessage`; `0` = never resend           |
+| Variable                        | Access | Default | Meaning                                                                      |
+| ------------------------------- | ------ | ------- | ---------------------------------------------------------------------------- |
+| `CertificateEntries`            | R      | `0`     | Installed trust anchors, the set M05.FR.06 limits (signed chains excluded)   |
+| `MaxCertificateChainSize`       | R      | `10000` | Longest `CertificateSigned` `certificateChain` accepted, in characters       |
+| `CertSigningWaitMinimum`        | RW     | `60`    | Seconds before the first SignCertificate resend (min 1); doubled every time  |
+| `CertSigningRepeatTimes`        | RW     | `3`     | Resends before waiting for a `TriggerMessage`; `0` = never resend            |
+| `AllowSecurityProfileDowngrade` | RW     | `false` | `SetNetworkProfile` may lower the profile from 3 to 2 (B09.FR.04); see below |
 
 `CertificateEntries` follows the certificate store: the charge point
 copies the count into the configuration on every store change, so a
@@ -774,6 +784,35 @@ a valid frame holds. Both are ReadOnly, so a CSMS cannot change them.
 `SecurityProfile` (ReadOnly), `OrganizationName` (ReadOnly) and
 `BasicAuthPassword` (WriteOnly, the 1.6 `AuthorizationKey`, A01.FR.01/02) are
 registered too (#704, see [Device Model registry](../entities/device-model.md#required-variables-704)).
+
+#### SetNetworkProfile (B09)
+
+`SetNetworkProfile` validates the profile and stores it in its
+`configurationSlot`
+([`networkProfiles.ts`](../../packages/core/src/cp/domain/security/networkProfiles.ts)).
+It never changes the connection: no reconnect, and `SecurityProfile`,
+`MessageTimeout` and the CSMS URL stay as they are. Switching to a stored
+profile belongs to a later Reset / `NetworkConfigurationPriority` change,
+which the simulator does not implement yet (#569). The slots live in memory
+only (a profile can carry passwords), so a restart empties them.
+
+A refusal is `Rejected` with
+`statusInfo.reasonCode` (codes from the 2.1 appendix list; 2.0.1 accepts any
+string) and an `additionalInfo` naming the problem (B09.FR.01):
+
+| Condition                                                                                                                                                       | `reasonCode`          |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| `configurationSlot` outside 0-9                                                                                                                                 | `InvalidConfSlot`     |
+| `ocppTransport` is not `JSON`, or `ocppVersion` is not `OCPP20` / `OCPP201` / `OCPP21` (absent is fine on 2.1)                                                  | `UnsupportedParam`    |
+| `securityProfile` outside 0-3, `messageTimeout` below 1, profile 2 or 3 with a `ws://` URL, or a 2.1 `basicAuthPassword` that is not 16-40 printable characters | `InvalidNetworkConf`  |
+| `ocppCsmsUrl` is not a `ws://` / `wss://` URL, or has a query or fragment                                                                                       | `InvalidURL`          |
+| `securityProfile` lower than the current `SecurityProfile`, unless `AllowSecurityProfileDowngrade` is `true` and the change is 3 → 2 (B09.FR.04)                | `NoSecurityDowngrade` |
+
+Otherwise the answer is `Accepted` and the slot's previous profile, if any,
+is replaced (B09.FR.02). `apn` and `vpn` are stored as received; the
+simulator has no modem or VPN to check them against. The CA and client
+certificates that profiles 2 and 3 need are not checked here: they matter
+when the profile is used.
 
 The dispatcher of 2.x inbound CALLs awaits a handler only when it returns a
 promise. A synchronous handler still answers in the same tick, so a

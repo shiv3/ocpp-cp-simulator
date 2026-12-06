@@ -52,13 +52,11 @@
     "test:bun:cli": "bun test apps/cli/src/__tests__",
     "test:bench-slow": "bun test ./scripts/bench/fleetBench.slowpath.test-bun.ts",
     "test:e2e": "bun run e2e/support/buildCsms.ts && bun test --timeout 60000 ./e2e/ocpp16.gocpp.e2e.ts ./e2e/chargingProfile.gocpp.e2e.ts ./e2e/ocpp201.gocpp.e2e.ts ./e2e/ocpp21.gocpp.e2e.ts ./e2e/scenario.gocpp.e2e.ts ./e2e/comprehensive.gocpp.e2e.ts ./e2e/behavior.gocpp.e2e.ts ./e2e/daemonShutdown.gocpp.e2e.ts",
-    "lint:e2e-csms": "test -z \"$(gofmt -l e2e/csms)\" && go -C e2e/csms vet ./...",
-    "test:e2e-csms": "go -C e2e/csms test -race -count=1 ./...",
     "test:coverage": "vitest run --coverage",
     "test:coverage:bun": "bun test --isolate --coverage --coverage-reporter=text --coverage-reporter=lcov --coverage-dir=./coverage/bun bun.test",
     "lint": "eslint . --report-unused-disable-directives --max-warnings 0",
     "typecheck": "tsc -b",
-    "check:boundaries": "bun run scripts/check-package-boundaries.ts && bun run scripts/check-direct-time.ts && bun run scripts/check-single-writer.ts",
+    "check:boundaries": "bun run scripts/check-package-boundaries.ts && bun run scripts/check-direct-time.ts && bun run scripts/check-single-writer.ts && bun run scripts/check-file-size.ts",
     "preview": "vite preview",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -73,7 +71,7 @@
     "gen:k6-runtime": "bun run scripts/generate-k6-runtime.ts"
   },
   "dependencies": {
-    "@evicons/react": "0.8.0",
+    "@evicons/react": "0.11.0",
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "@fontsource/ibm-plex-sans": "^5.3.0",
     "@noble/curves": "2.4.0",
@@ -122,10 +120,14 @@
     "zod": "^4.6.7",
     "zustand": "^5.1.0"
   },
-  "devDependencies": {
-    "@eslint/js": "^10.0.1",
+  "optionalDependencies": {
     "@open-ocpp-trace/core": "0.1.0",
     "@open-ocpp-trace/jsonl": "0.1.0",
+    "@open-ocpp-trace/viewer-core": "0.1.0",
+    "@open-ocpp-trace/viewer-react": "0.1.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@tauri-apps/cli": "^2.12.4",
     "@testing-library/jest-dom": "^7.0.1",
@@ -153,8 +155,8 @@
     "json-schema-to-typescript": "^16.0.0",
     "lint-staged": "^17.6.0",
     "postcss": "^8.5.32",
-    "prettier": "3.9.10",
-    "rolldown": "~1.2.16",
+    "prettier": "3.10.1",
+    "rolldown": "~1.3.2",
     "rollup-plugin-license": "^3.7.1",
     "tailwind-merge": "^3.7.0",
     "tailwindcss": "^4.3.5",

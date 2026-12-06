@@ -57,7 +57,9 @@ async function station(
     version,
     beforeConnect: (cp: ChargePoint) => {
       if (uploads.log) {
-        Object.defineProperty(cp, "logUploader", { get: () => uploads.log });
+        Object.defineProperty(cp.diagnostics, "logUploader", {
+          get: () => uploads.log,
+        });
       }
       if (uploads.diag) {
         Object.defineProperty(cp, "fileUploader", { get: () => uploads.diag });
@@ -68,7 +70,7 @@ async function station(
           operator: true,
         });
       }
-      if (options.sources) cp.setDiagnosticsSources(options.sources);
+      if (options.sources) cp.diagnostics.setSources(options.sources);
     },
   });
 }
@@ -336,7 +338,7 @@ describe("bundle content", () => {
 
   test("two concurrent runs are both listed, with no choice made between them", async () => {
     run = await runBehavior({ version: "2.0.1" });
-    run.cp.setDiagnosticsSources(twoRuns);
+    run.cp.diagnostics.setSources(twoRuns);
     const b = build(run);
     const r = JSON.parse(b.parts["scenario-run.json"]!);
     expect(r.status).toBe("multiple");
@@ -356,7 +358,7 @@ describe("bundle content", () => {
 
   test("no run in progress: explicit idle, the last run is not mixed in", async () => {
     run = await runBehavior({ version: "2.0.1" });
-    run.cp.setDiagnosticsSources({
+    run.cp.diagnostics.setSources({
       scenarios: { ...twoRuns.scenarios!, activeRuns: () => [] },
     });
     const r = JSON.parse(build(run).parts["scenario-run.json"]!);
@@ -385,7 +387,7 @@ describe("bundle content", () => {
 
   test("the request window limits logs and trace; the size bound is reported", async () => {
     run = await runBehavior({ version: "2.0.1" });
-    run.cp.setDiagnosticsSources(twoRuns);
+    run.cp.diagnostics.setSources(twoRuns);
     run.cp.logger.enableTypes(LogType.GENERAL);
     run.cp.logger.info("inside the window");
     const windowed = build(run, { latestTimestamp: "2001-01-01T00:00:00Z" });

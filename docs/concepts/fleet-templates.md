@@ -3,8 +3,8 @@ title: Fleet templates
 type: concept
 summary: One persisted definition of a heterogeneous fleet — groups of charge points, each line naming a blueprint, scenario template, EV settings, network simulation, labels and field overrides — shared by `--fleet-template` files and the state database, instantiated by `fleet.create`.
 sources:
-  - packages/contracts/src/methods.ts (fleetTemplateSchema, fleetCreateParamsSchema)
-  - apps/cli/src/server/socketServer.ts (planFleet, createFleet)
+  - packages/contracts/src/schemas/fleet.ts (fleetTemplateSchema, fleetCreateParamsSchema)
+  - apps/cli/src/server/rpc/cpProvisioning.ts (planFleet, createFleet)
   - apps/cli/src/server/fleetTemplateFiles.ts
   - apps/web/src/console/pages/FleetTemplatesPage.tsx
   - apps/web/src/console/pages/FleetTemplatesPage.dom.test.tsx
@@ -22,7 +22,7 @@ related:
   - ../entities/mcp-endpoint.md
   - ../entities/web-console.md
   - ../analyses/fleet-load-and-observability-roadmap.md
-updated: 2026-11-09
+updated: 2026-11-15
 ---
 
 # Fleet templates
@@ -123,7 +123,9 @@ The **Fleet templates** page (`/fleets`, sidebar entry between Run History and M
 - **New / Edit.** A JSON editor holding exactly what a `--fleet-template` file holds. The text is checked
   with `fleetTemplateSchema` before anything is sent; what the daemon still refuses (the id of a file
   template, which cannot be replaced) is shown under the editor and nothing is closed. Saving under an
-  existing stored id replaces it (`fleet.template.save`).
+  existing stored id replaces it (`fleet.template.save`). **Edit** keeps the template's id: a text whose
+  id was changed is refused under the editor and nothing is sent, so an edit never leaves a copy behind
+  (a copy under another id is a **New** template).
 - **Delete.** Asks inline first (`fleet.template.delete`); a file template answers the daemon's refusal.
 - **Create fleet.** A dialog with the optional `wsUrl`, `idPrefix` and `autoConnect` of `fleet.create`.
   Partial success is the result: the dialog lists the created ids, then each failed charge point with its

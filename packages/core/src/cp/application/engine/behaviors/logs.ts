@@ -181,7 +181,7 @@ export function logsBehavior(cp: ChargePoint): Behavior {
           const done = await uploadWithRetries({
             cp,
             ctx,
-            upload: cp.logUploader,
+            upload: cp.diagnostics.logUploader,
             location,
             file,
             retries: req.retries,

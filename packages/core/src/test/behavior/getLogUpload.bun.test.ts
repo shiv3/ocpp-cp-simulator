@@ -27,7 +27,9 @@ async function station(
   return runBehavior({
     version,
     beforeConnect: (cp: ChargePoint) => {
-      Object.defineProperty(cp, "logUploader", { get: () => uploader });
+      Object.defineProperty(cp.diagnostics, "logUploader", {
+        get: () => uploader,
+      });
       cp.configuration.applyChange("RealLogUpload", "true", { operator: true });
       for (const [k, v] of Object.entries(config)) {
         cp.configuration.applyChange(k, v, { operator: true });
@@ -256,7 +258,7 @@ describe("GetLog without the opt-in is unchanged (#926)", () => {
       run = await runBehavior({
         version,
         beforeConnect: (cp) => {
-          Object.defineProperty(cp, "logUploader", {
+          Object.defineProperty(cp.diagnostics, "logUploader", {
             get: () => okUploader(uploads),
           });
         },

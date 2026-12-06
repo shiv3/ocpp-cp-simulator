@@ -23,7 +23,7 @@ related:
   - ../entities/default-behaviors.md
   - ocpp-versions-and-transports.md
   - charger-engine.md
-updated: 2026-11-15
+updated: 2026-12-06
 ---
 
 # Diagnostics and log upload
@@ -165,7 +165,7 @@ diagnostics.zip
   definition over 256 KiB is omitted with a reason. `log.oldestTimestamp` /
   `latestTimestamp` (or `startTime` / `stopTime`) limit logs and trace.
 - **Scenarios**: the core does not own scenario runs; the daemon attaches a
-  read model (`ChargePoint.setDiagnosticsSources`, `DiagnosticsSources.ts`).
+  read model (`ChargePoint.diagnostics.setSources`, `StationDiagnostics.ts`, `DiagnosticsSources.ts`).
   `selected` is always `null`: the simulator has no scenario selection yet
   (#569), and none is invented. `status` is `idle` when no run is in progress:
   a finished run is only ever `lastRun`. Runs on several connectors are all

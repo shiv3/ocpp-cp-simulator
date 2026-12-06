@@ -1,8 +1,13 @@
+import { encodeCallResultError } from "@ocpp-cp-simulator/ocpp-rpc/index";
 import type { ChargePointBehaviorRegistry } from "../../../domain/engine/behaviorRules";
 import { BehaviorRegistry as DefaultBehaviorRegistry } from "../../../application/behavior/BehaviorRegistry";
-import type { InboundCallPolicy } from "../../../domain/charge-point/ChargePoint";
+import type {
+  InboundCallPolicy,
+  ResponseOverrideSpec,
+} from "../../../domain/charge-point/ChargePoint";
 import { csmsActionAliases } from "../../../domain/types/csmsActionNames";
 import type { CallExchange } from "./CallExchange";
+import type { StationTopology } from "../../../domain/topology/StationTopology";
 
 /**
  * The ordered checks an inbound CSMS CALL passes before the default path
@@ -11,10 +16,13 @@ import type { CallExchange } from "./CallExchange";
  *
  * 1. `incomingCallReceived`, announced to the scenario layer and the control plane
  * 2. `inboundPolicy` (sticky): reply with a CALLERROR, or stay silent
- * 3. `responseOverride` (one-shot): reply `{ status }`
+ * 3. `responseOverride` (one-shot, or repeated / persistent from the control
+ *    plane): reply `{ status }`, or whatever else its mode says (a CALLERROR, a
+ *    raw payload or frame, a CALLRESULTERROR, a delay, silence)
  * 3b. the static capability profile (#618): reply CALLERROR `NotImplemented`
- *    for a disabled action, and `{ status: "NotImplemented" }` to a
- *    TriggerMessage / ExtendedTriggerMessage whose target it leaves out
+ *    (or the profile's `disabledActionErrorCode`) for a disabled action, and
+ *    `{ status: "NotImplemented" }` to a TriggerMessage /
+ *    ExtendedTriggerMessage whose target it leaves out
  * 4. `BehaviorRegistry.resolve()`, synchronous
  * 5. otherwise: the default path, which the caller runs
  *
@@ -45,9 +53,12 @@ export interface InboundCallGatePorts {
    * `unhonoured`: one was armed (and is consumed) but the action's answer is
    * not a `{ status }`, so the real handler answers.
    */
-  takeOverride(action: string): { status: string } | "unhonoured" | null;
+  takeOverride(action: string): ResponseOverrideSpec | "unhonoured" | null;
   /** Step 3b: does the station's capability profile disable `action`? */
   isDisabled?(action: string): boolean;
+  /** Step 3b: the CALLERROR code for a disabled action. Absent:
+   *  `NotImplemented`. */
+  disabledErrorCode?(): string;
   /** Step 3b: may TriggerMessage / ExtendedTriggerMessage request `target`
    *  under the capability profile? */
   isTriggerTargetSupported?(target: string): boolean;
@@ -62,6 +73,12 @@ export interface InboundCallGateOptions {
    * no effect (1.6 §4.2, while BootNotification is Rejected).
    */
   readonly silenced?: () => boolean;
+  /**
+   * How a 2.x `(evseId, connectorId)` maps to a domain connector (#628), to
+   * pick the rules bound to that connector. Absent on 1.6, whose CALLs name
+   * the domain connector directly.
+   */
+  readonly topology?: Pick<StationTopology, "connectorAt" | "connectorsOf">;
   /** Prefix of the gate's log lines, e.g. `"[v2.0.1] "`. */
   readonly logPrefix?: string;
   info(message: string): void;
@@ -133,23 +150,29 @@ export class InboundCallGate {
         `${this.prefix}Response override armed for ${action} cannot be honoured (its response is not { status }); answering normally`,
       );
     } else if (override !== null) {
-      this.options.info(
-        `${this.prefix}Response override: ${action} → { status: "${override.status}" }`,
-      );
-      // The caller chose the status, and every other action the
-      // responseOverride node lists answers `{ status }` too.
-      exchange.reply({ status: override.status });
-      return { kind: "settled" };
+      if (override.mode === "delay") {
+        // The handler answers as it would; only the write is held back.
+        this.options.info(
+          `${this.prefix}Response override: ${action} answer delayed ${override.delayMs} ms`,
+        );
+        exchange.delayAnswer(override.delayMs);
+      } else {
+        this.answerWithOverride(exchange, action, override);
+        return { kind: "settled" };
+      }
     }
 
     if (ports.isDisabled?.(action)) {
       // #618: the station is declared as lacking this feature. Below the
       // sticky policy and the one-shot override (a scenario keeps
       // precedence), above rules and handlers, which never see the CALL.
+      // The code is the profile's choice of the two OCPP-J §4.2.3 codes
+      // (`NotImplemented` unless `disabledActionErrorCode` says otherwise).
+      const errorCode = ports.disabledErrorCode?.() ?? "NotImplemented";
       this.options.warn(
-        `${this.prefix}Capability profile: ${action} is not implemented, replied CallError(NotImplemented)`,
+        `${this.prefix}Capability profile: ${action} is not implemented, replied CallError(${errorCode})`,
       );
-      exchange.replyError("NotImplemented", "This action is not supported");
+      exchange.replyError(errorCode, "This action is not supported");
       return { kind: "settled" };
     }
 
@@ -172,7 +195,7 @@ export class InboundCallGate {
       }
     }
 
-    const connectorId = connectorIdOf(payload);
+    const connectorId = connectorIdOf(payload, this.options.topology);
     const resolution = this.registry.resolve(
       {
         action,
@@ -186,24 +209,105 @@ export class InboundCallGate {
     }
     return { kind: "default" };
   }
+
+  /** Answer `exchange` the way a non-`delay` override says. */
+  private answerWithOverride(
+    exchange: CallExchange,
+    action: string,
+    override: Exclude<ResponseOverrideSpec, { mode: "delay" }>,
+  ): void {
+    const { info, warn } = this.options;
+    const prefix = `${this.prefix}Response override: ${action} → `;
+    if (override.mode === "noAnswer") {
+      warn(`${prefix}no answer`);
+      exchange.suppress();
+      return;
+    }
+    if (override.delayMs !== undefined && override.delayMs > 0) {
+      exchange.delayAnswer(override.delayMs);
+    }
+    switch (override.mode) {
+      case "status":
+        // The caller chose the status, and every other action the
+        // responseOverride node lists answers `{ status }` too.
+        info(`${prefix}{ status: "${override.status}" }`);
+        exchange.reply({ status: override.status });
+        return;
+      case "callError":
+        warn(`${prefix}CallError(${override.errorCode})`);
+        exchange.replyError(
+          override.errorCode,
+          override.errorDescription ?? "",
+          override.errorDetails === undefined
+            ? {}
+            : { errorDetails: override.errorDetails },
+        );
+        return;
+      case "callResult":
+        warn(`${prefix}CALLRESULT with the given payload (not validated)`);
+        exchange.reply(override.payload);
+        return;
+      case "raw":
+        warn(`${prefix}raw frame (not validated)`);
+        exchange.replyRaw(override.frame);
+        return;
+      case "callResultError":
+        warn(`${prefix}CALLRESULTERROR(${override.errorCode})`);
+        exchange.replyRaw(
+          encodeCallResultError(
+            exchange.messageId,
+            override.errorCode,
+            override.errorDescription ?? "",
+            override.errorDetails,
+          ),
+          { outcome: "CallResult" },
+        );
+        return;
+    }
+  }
 }
 
 function isTriggerAction(action: string): boolean {
   return action === "TriggerMessage" || action === "ExtendedTriggerMessage";
 }
 
-function connectorIdOf(payload: unknown): number | undefined {
+/**
+ * The domain connector a CALL names, for the rules bound to one connector.
+ * 1.6 names it (`connectorId`). 2.x names an EVSE (`evseId` or `evse.id`) and
+ * optionally the connector's index within it (`connectorId` beside `evseId`,
+ * as in UnlockConnector, or `evse.connectorId`); the station topology
+ * resolves the pair, and an EVSE alone stands for its first connector (its
+ * only one on the 1:1 station). A pair the topology does not resolve names no
+ * connector. Without a topology (1.6) and for a CALL that names no EVSE, the
+ * plain `connectorId` / `evse.connectorId` is taken as is.
+ */
+function connectorIdOf(
+  payload: unknown,
+  topology: InboundCallGateOptions["topology"],
+): number | undefined {
   if (typeof payload !== "object" || payload === null) return undefined;
   const body = payload as {
     connectorId?: unknown;
     evseId?: unknown;
     evse?: { id?: unknown; connectorId?: unknown };
   };
-  // This simulator maps an EVSE to a connector one to one, so on 2.x the EVSE
-  // names the connector; `evse.connectorId` and `connectorId` are the index
-  // within the EVSE, and only a CALL that names no EVSE falls back to them.
-  if (typeof body.evseId === "number") return body.evseId;
-  if (typeof body.evse?.id === "number") return body.evse.id;
+  const evseId =
+    typeof body.evseId === "number"
+      ? body.evseId
+      : typeof body.evse?.id === "number"
+        ? body.evse.id
+        : undefined;
+  if (evseId !== undefined) {
+    if (topology === undefined) return evseId;
+    const index =
+      typeof body.evseId === "number"
+        ? body.connectorId
+        : body.evse?.connectorId;
+    if (typeof index === "number") return topology.connectorAt(evseId, index);
+    // An EVSE the topology does not know keeps its id: it matches no
+    // connector's rules, as before.
+    return topology.connectorsOf(evseId)[0] ?? evseId;
+  }
   if (typeof body.connectorId === "number") return body.connectorId;
   return typeof body.evse?.connectorId === "number"
     ? body.evse.connectorId
@@ -218,21 +322,21 @@ export function ports16(chargePoint: {
     messageId?: string,
   ): void;
   getInboundCallPolicy(action: string): InboundCallPolicy | undefined;
-  consumeResponseOverride(action: string): string | null;
+  consumeResponse(action: string): ResponseOverrideSpec | null;
   isActionDisabled?(action: string): boolean;
   isTriggerTargetSupported?(target: string): boolean;
+  disabledActionErrorCode?(): string;
 }): InboundCallGatePorts {
   return {
     isDisabled: (action) => chargePoint.isActionDisabled?.(action) ?? false,
+    disabledErrorCode: () =>
+      chargePoint.disabledActionErrorCode?.() ?? "NotImplemented",
     isTriggerTargetSupported: (target) =>
       chargePoint.isTriggerTargetSupported?.(target) ?? true,
     notifyReceived: (action, payload, messageId) =>
       chargePoint.notifyIncomingCall(action, payload, messageId),
     policyFor: (action) => chargePoint.getInboundCallPolicy(action),
-    takeOverride: (action) => {
-      const status = chargePoint.consumeResponseOverride(action);
-      return status === null ? null : { status };
-    },
+    takeOverride: (action) => chargePoint.consumeResponse(action),
   };
 }
 
@@ -250,15 +354,18 @@ export function portsAliased(
     ): void;
     getInboundCallPolicy(action: string): InboundCallPolicy | undefined;
     hasResponseOverride(action: string): boolean;
-    consumeResponseOverride(action: string): string | null;
+    consumeResponse(action: string): ResponseOverrideSpec | null;
     clearResponseOverride(action: string): void;
     isActionDisabled?(action: string): boolean;
     isTriggerTargetSupported?(target: string): boolean;
+    disabledActionErrorCode?(): string;
   },
   statusless: ReadonlySet<string>,
 ): InboundCallGatePorts {
   return {
     isDisabled: (action) => chargePoint.isActionDisabled?.(action) ?? false,
+    disabledErrorCode: () =>
+      chargePoint.disabledActionErrorCode?.() ?? "NotImplemented",
     isTriggerTargetSupported: (target) =>
       chargePoint.isTriggerTargetSupported?.(target) ?? true,
     notifyReceived: (action, payload, messageId) =>
@@ -281,10 +388,18 @@ export function portsAliased(
       // One CALL consumes the one-shot under every spelling it was armed
       // with, so a copy left under the other name cannot fire on a later,
       // unrelated call.
-      const status = chargePoint.consumeResponseOverride(armedUnder);
-      for (const name of aliases) chargePoint.clearResponseOverride(name);
-      if (statusless.has(action)) return "unhonoured";
-      return status === null ? null : { status };
+      const spec = chargePoint.consumeResponse(armedUnder);
+      // A one-shot arm is spent by the consume above; the copy under the
+      // other spelling goes too. A repeated or persistent arm stays, with the
+      // one spelling it was armed under.
+      if (!chargePoint.hasResponseOverride(armedUnder)) {
+        for (const name of aliases) chargePoint.clearResponseOverride(name);
+      }
+      if (spec === null) return null;
+      // `{ status }` is not the answer of these actions; every other mode
+      // names its own answer.
+      if (spec.mode === "status" && statusless.has(action)) return "unhonoured";
+      return spec;
     },
   };
 }

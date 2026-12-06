@@ -1,7 +1,6 @@
 import {
   DIAGNOSTICS_STATUSES,
   FIRMWARE_STATUSES,
-  isOneOf,
   UPLOAD_LOG_STATUSES,
 } from "@ocpp-cp-simulator/core/cp/domain/types/FirmwareLogStatus";
 import type { DataTransferData } from "@ocpp-cp-simulator/core/cp/domain/types/DataTransfer";
@@ -21,7 +20,21 @@ import {
   type Params,
   type RpcMethod,
 } from "@ocpp-cp-simulator/contracts/index";
+import {
+  requirePositiveInt,
+  requireNonNegativeInt,
+  optionalNonNegativeNumber,
+  requireNumber,
+  optionalString,
+  requireString,
+  optionalEnum,
+  requireEnum,
+  optionalBoolean,
+  requireBoolean,
+  requireObject,
+} from "./jsonModeParams";
 import { toJsonResponse, toJsonEvent } from "./output";
+import { writeLine } from "./jsonLines";
 import type { JsonCommand } from "./types";
 import type {
   ScenarioDefinition,
@@ -51,10 +64,6 @@ const VALID_SCENARIO_MODES: ReadonlyArray<ScenarioMode> = SCENARIO_MODES;
 
 const VALID_STATUSES = new Set(Object.values(OCPPStatus));
 
-function writeLine(obj: unknown): void {
-  process.stdout.write(`${JSON.stringify(obj)}\n`);
-}
-
 export async function startJsonMode(
   service: SingleCpProcessTarget,
 ): Promise<void> {
@@ -65,7 +74,6 @@ export async function startJsonMode(
 
   const rl = readline.createInterface({
     input: process.stdin,
-    output: process.stdout,
     terminal: false,
   });
 
@@ -312,9 +320,35 @@ export async function handleJsonCommand(
       // admits exactly what the control plane admits.
       return ops.sendOcppCall(methodParams("send_ocpp_call", params));
 
+    case "send_ocpp_send":
+      // #1096: OCPP 2.1 SEND (message type 6); same schema as the control
+      // plane's.
+      return ops.sendOcppSend(methodParams("send_ocpp_send", params));
+
+    case "wait_for": // #1090: blocks this command only
+      return ops.waitFor(methodParams("wait_for", params));
+    case "wait_quiet": // #1091
+      return ops.waitQuiet(methodParams("wait_quiet", params));
+
     case "send_raw_frame":
       // #393: same schema as the control plane's.
       return ops.sendRawFrame(methodParams("send_raw_frame", params));
+
+    case "set_response_override":
+      // #1090: same schema as the control plane's.
+      return ops.setResponseOverride(
+        methodParams("set_response_override", params),
+      );
+
+    case "clear_response_overrides": {
+      const { action } = methodParams("clear_response_overrides", params);
+      return { cleared: await ops.clearResponseOverrides(action) };
+    }
+
+    case "send_call_result_error":
+      return ops.sendCallResultError(
+        methodParams("send_call_result_error", params),
+      );
 
     case "get_15118_ev_certificate":
       // #537: the station relays the EXI request as the EV would; the
@@ -487,9 +521,14 @@ export async function handleJsonCommand(
       // declares them; before, this surface silently dropped `strict`.
       const strict = optionalBoolean(params, "strict");
       const once = optionalBoolean(params, "once");
+      const maxDurationSeconds = optionalNonNegativeNumber(
+        params,
+        "maxDurationSeconds",
+      );
       return ops.runScenarioTemplate(connectorId, templateId, evSettings, {
         ...(strict === undefined ? {} : { strict }),
         ...(once === undefined ? {} : { once }),
+        ...(maxDurationSeconds === undefined ? {} : { maxDurationSeconds }),
       });
     }
 
@@ -600,105 +639,6 @@ export async function handleJsonCommand(
   }
 }
 
-export function requirePositiveInt(
-  params: Record<string, unknown>,
-  key: string,
-): number {
-  const val = params[key];
-  if (typeof val !== "number" || !Number.isInteger(val) || val < 1) {
-    throw new Error(
-      `Missing or invalid parameter: ${key} (expected positive integer)`,
-    );
-  }
-  return val;
-}
-
-export function requireNonNegativeInt(
-  params: Record<string, unknown>,
-  key: string,
-): number {
-  const val = params[key];
-  if (typeof val !== "number" || !Number.isInteger(val) || val < 0) {
-    throw new Error(
-      `Missing or invalid parameter: ${key} (expected non-negative integer)`,
-    );
-  }
-  return val;
-}
-
-export function requireNumber(
-  params: Record<string, unknown>,
-  key: string,
-): number {
-  const val = params[key];
-  if (typeof val !== "number" || isNaN(val)) {
-    throw new Error(`Missing or invalid parameter: ${key} (expected number)`);
-  }
-  return val;
-}
-
-/**
- * A string parameter that may be absent, but must be a non-empty string when
- * present. Used where the domain has its own fallback — `tagId`, which a
- * charge point with an idTag pool fills in itself (#299).
- */
-export function optionalString(
-  params: Record<string, unknown>,
-  key: string,
-): string | undefined {
-  const val = params[key];
-  if (val === undefined || val === null) return undefined;
-  if (typeof val !== "string" || val.length === 0) {
-    throw new Error(`Invalid parameter: ${key} (expected non-empty string)`);
-  }
-  return val;
-}
-
-export function requireString(
-  params: Record<string, unknown>,
-  key: string,
-): string {
-  const val = params[key];
-  if (typeof val !== "string" || val.length === 0) {
-    throw new Error(`Missing or invalid parameter: ${key} (expected string)`);
-  }
-  return val;
-}
-
-/**
- * A string parameter that must be one of `allowed` when present. The error
- * names the vocabulary so a caller who misspelt an OCPP enum value sees the
- * spelling that would have worked (#335).
- */
-export function optionalEnum<T extends string>(
-  params: Record<string, unknown>,
-  key: string,
-  allowed: readonly T[],
-): T | undefined {
-  const val = params[key];
-  if (val === undefined || val === null) return undefined;
-  if (!isOneOf(val, allowed)) {
-    throw new Error(
-      `Invalid parameter: ${key} (expected one of ${allowed.join(", ")})`,
-    );
-  }
-  return val;
-}
-
-export function requireEnum<T extends string>(
-  params: Record<string, unknown>,
-  key: string,
-  allowed: readonly T[],
-): T {
-  const val = optionalEnum(params, key, allowed);
-  if (val === undefined) {
-    throw new Error(
-      `Missing or invalid parameter: ${key} (expected one of ${allowed.join(", ")})`,
-    );
-  }
-  return val;
-}
-
 /**
  * `data_transfer`'s `data` (#348): validated against the daemon's own schema
  * (`dataTransferDataSchema`), so standalone JSON mode admits exactly what the
@@ -769,40 +709,6 @@ export function requireWaitExtensionSeconds(
   return parsed.data;
 }
 
-export function optionalBoolean(
-  params: Record<string, unknown>,
-  key: string,
-): boolean | undefined {
-  const val = params[key];
-  if (val === undefined || val === null) return undefined;
-  if (typeof val !== "boolean") {
-    throw new Error(`Invalid parameter: ${key} (expected boolean)`);
-  }
-  return val;
-}
-
-export function requireBoolean(
-  params: Record<string, unknown>,
-  key: string,
-): boolean {
-  const val = params[key];
-  if (typeof val !== "boolean") {
-    throw new Error(`Missing or invalid parameter: ${key} (expected boolean)`);
-  }
-  return val;
-}
-
-export function requireObject(
-  params: Record<string, unknown>,
-  key: string,
-): Record<string, unknown> {
-  const val = params[key];
-  if (typeof val !== "object" || val === null || Array.isArray(val)) {
-    throw new Error(`Missing or invalid parameter: ${key} (expected object)`);
-  }
-  return val as Record<string, unknown>;
-}
-
 function readStatusNotificationOptions(
   params: Record<string, unknown>,
 ): StatusNotificationOptions | undefined {
@@ -813,7 +719,10 @@ function readStatusNotificationOptions(
   readOptionalString(params, "vendorId", opts);
   readOptionalTimestamp(params, "timestamp", opts);
   readOptionalBoolean(params, "suppressChargingStateTransactionEvent", opts);
-  return hasStatusNotificationOptions(opts) ? opts : undefined;
+  readOptionalBoolean(params, "allowInvalidTransition", opts);
+  return opts.allowInvalidTransition || hasStatusNotificationOptions(opts)
+    ? opts
+    : undefined;
 }
 
 function readOptionalString(
@@ -848,7 +757,7 @@ function readOptionalTimestamp(
 
 function readOptionalBoolean(
   params: Record<string, unknown>,
-  key: "suppressChargingStateTransactionEvent",
+  key: "suppressChargingStateTransactionEvent" | "allowInvalidTransition",
   target: StatusNotificationOptions,
 ): void {
   const val = params[key];

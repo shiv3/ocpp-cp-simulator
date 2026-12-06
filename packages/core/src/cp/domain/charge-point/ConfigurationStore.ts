@@ -23,6 +23,7 @@ import {
   NoopConfigurationOverrideRepository,
   type ConfigurationOverrideRepository,
 } from "../persistence/ConfigurationOverrideRepository";
+import { ACCESS_KEYS, ACCESS_KEY_NAMES } from "./configurationAccessKeys";
 
 /**
  * Status returned from a ChangeConfiguration.req attempt. Mirrors
@@ -49,27 +50,6 @@ const REBOOT_REQUIRED_KEYS = new Set<string>([
   // `Accepted` instead. One without (OCPP-S) keeps answering RebootRequired.
   "SecurityProfile",
   // (Extend as additional reboot-sensitive keys are wired in.)
-]);
-
-/**
- * Keys whose accessibility is chosen per station by a boolean custom key
- * (#922): `AuthorizeRemoteTxRequests` is read-only while
- * `AuthorizeRemoteTxRequestsReadOnly` is true. The store swaps the `readonly`
- * flag on its own entry, so every reader of `entry.key.readonly`
- * (ChangeConfiguration, GetConfiguration, the operator's key list, and on 2.x
- * SetVariables / GetBaseReport through `effectiveMutability`) sees it.
- */
-const ACCESS_KEYS: ReadonlyMap<string, string> = new Map([
-  ["AuthorizeRemoteTxRequests", "AuthorizeRemoteTxRequestsReadOnly"],
-]);
-
-/** The access keys themselves: read-only for the CSMS, operator-writable. */
-const ACCESS_KEY_NAMES: ReadonlySet<string> = new Set([
-  ...ACCESS_KEYS.values(),
-  // #926: operator-only simulator switches (read-only for the CSMS).
-  "RealLogUpload",
-  "DiagnosticBundle",
-  "LogUploadAllowPrivateHosts",
 ]);
 
 /**
@@ -564,6 +544,12 @@ export class ConfigurationStore {
    *  `3`. */
   certSigningRepeatTimes(): number {
     return this.getInteger("CertSigningRepeatTimes") ?? 3;
+  }
+
+  /** 2.x `SecurityCtrlr.AllowSecurityProfileDowngrade` (B09.FR.04); default
+   *  `false`. */
+  allowSecurityProfileDowngrade(): boolean {
+    return this.getBoolean("AllowSecurityProfileDowngrade") ?? false;
   }
 
   /**

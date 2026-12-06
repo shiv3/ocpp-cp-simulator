@@ -213,6 +213,8 @@ import {
   type ScenarioCatalogHost,
   type ScenarioTemplateLoadOptions,
 } from "./service/scenarioCatalog";
+import { scenarioIntrospection } from "./service/scenarioIntrospection";
+import { LastRunStatuses } from "./service/lastRunStatuses";
 import type { ScenarioTemplateSummary } from "@ocpp-cp-simulator/core/utils/scenarioTemplates";
 import {
   scenarioPositionIsOwnedBy,
@@ -338,23 +340,8 @@ export class CLIChargePointService {
   // #447: charging-session history, shared the same way as `_runs`.
   private readonly _sessions: ChargingSessionRepository;
   private readonly _sessionRecorder: ChargingSessionRecorder;
-  /**
-   * Terminal execution context of the last finished run, per scenarioId.
-   *
-   * `getScenarioStatus` used to read only `_executors`, which runScenario's
-   * finally() deletes from — so status went null the instant a run ended. A
-   * client polling for `state === "completed"` never succeeded, and could not
-   * distinguish "unknown scenarioId" (still null) from "already finished",
-   * even though the run was sitting in the run history the whole time.
-   *
-   * Entries live until the scenario is removed or its run discarded, and are
-   * overwritten by the next run. Bounded by the number of loaded scenarios, so
-   * unlike the run history this needs no eviction cap.
-   */
-  private readonly _lastRunStatusByScenario: Map<
-    string,
-    ScenarioExecutionContext
-  > = new Map();
+  /** Terminal context of the last finished run, per scenarioId. */
+  private readonly _lastRunStatusByScenario = new LastRunStatuses();
   private readonly _scenarioRepo: ScenarioRepository;
   private readonly _runtimeRepo: ConnectorRuntimeRepository;
   /**
@@ -505,6 +492,12 @@ export class CLIChargePointService {
       init.tls,
       processSimulationOptions(),
     );
+    // #925 / #927: what the diagnostic bundle and the OCPP scenario read
+    // model name that the core does not own.
+    this._chargePoint.diagnostics.setSources({
+      simulatorVersion: appVersion(),
+      scenarios: scenarioIntrospection(this.scenarioRunHost()),
+    });
     this._chargePoint.txUpdatedMeterValues =
       init.txUpdatedMeterValues !== false;
     if (database) this.persistEngineState(database, init.cpId);

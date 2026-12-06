@@ -19,6 +19,7 @@ import type {
   SessionSettledInfo,
 } from "./cliEvents";
 import type { CLIChargePointService } from "../service";
+import type { LastRunStatuses } from "./lastRunStatuses";
 
 /** What the scenario run / stop / wait functions need from `CLIChargePointService`. */
 export interface ScenarioRunHost extends Pick<
@@ -37,7 +38,7 @@ export interface ScenarioRunHost extends Pick<
   readonly pendingScenarioResumes: Map<number, ScenarioPositionSnapshot>;
   readonly executorConnectorIds: Map<string, number>;
   readonly evSettingsOwnerByConnector: Map<number, string>;
-  readonly lastRunStatusByScenario: Map<string, ScenarioExecutionContext>;
+  readonly lastRunStatusByScenario: LastRunStatuses;
   readonly sessionSettledHandlers: Set<SessionSettledHandler>;
   readonly recorder: ScenarioRunRecorder;
   readonly runs: ScenarioRunRepository;

@@ -69,7 +69,7 @@ import type {
   ChargePointDeps,
   ChargePointTransactions,
 } from "./ChargePointDeps";
-import type { FileUploader } from "./FileUploader";
+import { StationDiagnostics } from "./StationDiagnostics";
 import type { ResolvedNetworkSimConfig } from "../transport/networkSim";
 import type { OcppSecurityProfile } from "@ocpp-cp-simulator/contracts/securityProfile";
 import type { OcppTlsOptions } from "../transport/ConnectionSecurity";
@@ -325,7 +325,7 @@ export class ChargePoint {
   private readonly _logSink: LogSink;
   /** #878: the stores this charge point persists its own state through. */
   private readonly _repositories: ChargePointRepositories;
-  private readonly _fileUploader: FileUploader;
+  readonly diagnostics: StationDiagnostics; // #925-#927: uploaders, sources
   private readonly _reservationManager: ReservationManager;
   private readonly _localAuthListManager: LocalAuthListManager;
   private readonly _authorization: StationAuthorization;
@@ -476,7 +476,7 @@ export class ChargePoint {
     this._logger.setCpId(this._id);
     this._logSink = deps.logSink;
     this._repositories = deps.repositories;
-    this._fileUploader = deps.fileUploader;
+    this.diagnostics = new StationDiagnostics(deps, () => this._configuration);
     // #456: installed certificates survive a restart when state persists.
     // #928: the initial config, or (without one) the state a restart finds.
     this._cellular.attachModem(
@@ -881,8 +881,8 @@ export class ChargePoint {
   }
 
   /** Uploads the GetDiagnostics file (#575: injected through deps). */
-  get fileUploader(): FileUploader {
-    return this._fileUploader;
+  get fileUploader() {
+    return this.diagnostics.fileUploader;
   }
 
   get logger(): Logger {

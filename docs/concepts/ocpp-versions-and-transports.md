@@ -41,7 +41,7 @@ related:
   - operational-timeline.md
   - expert-ocpp-calls.md
   - variable-monitoring.md
-updated: 2026-11-21
+updated: 2026-11-25
 ---
 
 # OCPP versions and transports
@@ -227,6 +227,33 @@ including a canary for the two options Bun ignores: if a Bun release starts
 honouring one, that test fails and the matrix in
 [`WsClientOptions.ts`](../../packages/core/src/cp/shared/WsClientOptions.ts)
 is corrected.
+
+## Subprotocol the CSMS selected (#1061)
+
+The station offers `Sec-WebSocket-Protocol` (`ocpp1.6`, `ocpp2.0.1` or `ocpp2.1` for the configured version, plus any `--ws-subprotocol` extras; `transport.ws.subprotocols` replaces the list). When the WebSocket opens, the simulator compares the subprotocol the server selected (`ws.protocol`) with that offered list, exactly and case-sensitively, before it reports the connection open.
+
+The check runs only on a socket that reaches `onopen`. The table below is that post-open behaviour; a client that fails the handshake itself never gets there (see [Handshake failures before `onopen`](#handshake-failures-before-onopen)).
+
+| Selected (socket reached `onopen`)           | Offered list                  | Behavior                                                                                                                                                                                                                                                                                                                       |
+| -------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| one of the offered names                     | non-empty                     | Unchanged: the connection opens.                                                                                                                                                                                                                                                                                               |
+| nothing (no `Sec-WebSocket-Protocol` header) | non-empty                     | An `[ERROR]` line `The CSMS selected no WebSocket subprotocol (offered: …); closing the connection`, then the socket is closed with code 1002 and reason `No matching WebSocket subprotocol`. `onopen` never fires and the attempt is a failed one, so the [reconnect policy](#reconnect-policy-and-retrybackoff-609) applies. |
+| a name that was not offered                  | non-empty                     | The same, with `The CSMS selected the WebSocket subprotocol "…", which was not offered (offered: …); closing the connection`.                                                                                                                                                                                                  |
+| anything                                     | empty (`ws.subprotocols: []`) | Not checked: nothing was offered, so there is nothing to select.                                                                                                                                                                                                                                                               |
+
+**What the specification says.** OCPP-J Part 4 §3.1.2 (OCPP-J 1.6 §3.1.2 and Part 4 of 2.0.1 / 2.1) governs the `Sec-WebSocket-Protocol` negotiation. The Part 4 text is not in the offline specification set used for this wiki, so it is not quoted here; what the set does contain is the CSMS conformance test TC_B_58 (Part 6, 2.0.1 and 2.1): "OCPP-J imposes extra constraints on the WebSocket subprotocol, detailed in the following section 3.1.2", and the upgrade response "must contain the header Sec-Websocket-Protocol", formatted as `Sec-WebSocket-Protocol: ocpp<Selected OCPP version>`. The station-side rule is not spelled out in that set, so the simulator takes the conservative reading: a connection with no agreed OCPP version is not used, it is closed with the WebSocket protocol-error code (1002).
+
+### Handshake failures before `onopen`
+
+Some clients refuse a bad selection during the opening handshake, before `onopen`. The post-open check never runs there, so none of the `[ERROR]` lines above is written and the simulator does not close with 1002 itself; the attempt still ends as a failed connection and the [reconnect policy](#reconnect-policy-and-retrybackoff-609) applies.
+
+| Client                   | No selection (offered non-empty)                                                                                                                                                                                                                                          | A name that was not offered                           |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Browser (Local mode)     | Fails the handshake natively ([WHATWG WebSocket](https://websockets.spec.whatwg.org/) / Fetch "establish a WebSocket connection": an offered list and no `Sec-WebSocket-Protocol` in the response fails the connection); `onerror` + `onclose` 1006, `onopen` never fires | Fails the handshake natively, same way                |
+| Bun 1.3.14 (CLI, daemon) | **Accepted**: opens with `protocol` `""`; the post-open check closes it                                                                                                                                                                                                   | Refused by Bun: close 1002 `Mismatch client protocol` |
+| Node 22 + `ws`           | Refused by `ws` with an error before open                                                                                                                                                                                                                                 | Refused by `ws` with an error before open             |
+
+So the check is what catches a missing selection on Bun, and it is a second line of defence for clients and test doubles that open anyway. It does not make the diagnostics identical across runtimes: on a native handshake failure the log shows the client's own error, not the simulator's. Source: `ws/connectionOpener.ts`, `checkSelectedSubprotocol` in `profile/subprotocols.ts`.
 
 ## WebSocket ping (`WebSocketPingInterval`)
 
@@ -754,6 +781,15 @@ the gate while `Pending`. Anything not triggered (transaction messages, status
 changes, heartbeats) stays suppressed, and a `Rejected` station sends nothing
 even when triggered.
 
+Inbound CALLs are gated too (#726). §4.2: "While Rejected, the Charge Point
+SHALL NOT respond to any Central System initiated message", so from a
+`Rejected` answer until the retry interval has passed the station sends no
+CALLRESULT or CALLERROR for a CSMS CALL and runs nothing (a `Reset` does not
+reboot). The CALL is announced, logged (`Boot Rejected (§4.2): ignored …`) and
+shown on the timeline as unanswered. When the retry BootNotification is due the
+station answers again. Pending and Accepted answer as usual. There is no
+opt-out.
+
 Known gap (#839): while the boot is `Pending` or `Rejected` a MeterValues.req is
 dropped, not queued (§3.7 asks for transaction-related messages to be queued),
 so a restored transaction loses one sample per interval until the boot is
@@ -766,22 +802,6 @@ logged, and a write to `AuthorizationKey` / `SecurityProfile` does not
 reconnect or apply the A05.FR.08 fallback. Chosen over `bypassGuard: true`
 (#839) because a scenario that skips the guard could leave the station with
 credentials it cannot connect with.
-
-## OCPP-J 1.6 boot gate (§4.2)
-
-Outgoing CALLs follow the status of the last `BootNotification.conf`
-(`BootGate`): `Accepted` lets everything out; before the first answer and while
-`Pending` only `BootNotification` goes out, and while `Rejected` nothing does
-until the retry interval has passed.
-
-Inbound CALLs are gated too (#726). §4.2: "While Rejected, the Charge Point
-SHALL NOT respond to any Central System initiated message", so from a
-`Rejected` answer until the retry interval has passed the station sends no
-CALLRESULT or CALLERROR for a CSMS CALL and runs nothing (a `Reset` does not
-reboot). The CALL is announced, logged (`Boot Rejected (§4.2): ignored …`) and
-shown on the timeline as unanswered. When the retry BootNotification is due the
-station answers again. Pending and Accepted answer as usual. There is no
-opt-out.
 
 ## OCPP 2.x Reset OnIdle
 
@@ -887,7 +907,11 @@ Instead the station resumes what an accepted boot starts (B04, E11):
   station scope is never reported on 2.x
   ([connectors only](#ocpp-2x-statusnotification-reports-connectors-only)).
 - **Reservations** survive the loss with their expiry (a link loss is not a
-  reboot, and B01.FR.13 even keeps `Reserved` across a reboot). A `Reset` still
+  reboot, and B01.FR.13 even keeps `Reserved` across a reboot). One whose
+  expiry passed during the outage ends at the resume through the expiry path:
+  the connector is reported `Available` with the status reports, then
+  `ReservationStatusUpdate(Expired)` goes out (H04.FR.01, steps 4-6, #839).
+  A `Reset` still
   drops them, as before: persisting a reservation across a reboot is not
   modeled. Station-level charging profiles (connectorId 0) are cleared by the
   teardown (`ConnectionClosed`) but restored by the resume, minus those whose
@@ -1088,11 +1112,21 @@ one operating point per sample, so a sample describes one instant (#327).
   the last periodic sample when the stop falls on a tick instead of reading 0
   from a connector already in `Finishing`.
 - **The history is kept as formatted samples** on the transaction
-  (`txEndedSamples`, at most 1,000, oldest dropped), persisted with the
-  transaction (`transaction_json`, no schema change). A later change of a
-  measurand list cannot reformat what was already taken.
+  (`txEndedSamples`), persisted with the transaction (`transaction_json`, no
+  schema change). A later change of a measurand list cannot reformat what was
+  already taken. Each entry also stores what took it (begin, periodic or
+  clock, never sent), so the `TxEndedInterval` spacing holds when a
+  `meter.sampledValues` override rewrites a value's `context` (#846).
+- **At 1,000 entries, every other intermediate entry is dropped** (the 2nd,
+  4th, …), never the first (the `Transaction.Begin` sample) nor the newest:
+  the history keeps its whole span at half the density (E06.FR.13,
+  J02.FR.20; #846).
+- **1.6 reads the two lists when `StopTransaction` is sent**: with both
+  `StopTxnSampledData` and `StopTxnAlignedData` emptied during the
+  transaction, the history taken before stays out of `transactionData`
+  (§3.16.5; #846). Signed OCMF entries are not affected.
 - Not covered: SOAP (1.2 / 1.5 / 1.6S) keeps its `StopTransaction` without
-  `transactionData` samples.
+  `transactionData` samples, and records no history (#846).
 
 ## Signed meter values (OCMF, #315)
 

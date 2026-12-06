@@ -12,6 +12,10 @@ import { labelsSchema } from "../labels";
 import { modemConfigSchema } from "../modem";
 import { transportConfigSchema } from "../transportConfig";
 import {
+  CONNECTION_PROBE_DEFAULT_TIMEOUT_MS,
+  CONNECTION_PROBE_MAX_TIMEOUT_MS,
+} from "../connectionProbe";
+import {
   CONN_POS,
   NON_EMPTY_STR,
   OBJ,
@@ -121,6 +125,18 @@ export const cpParamsBaseSchema = z.object({
     .optional()
     .describe(
       "OCPP 1.6 only: authorize the idTag of a ReserveNow (local rules, then Authorize.req) before accepting it; a tag that is not Accepted answers Rejected. Defaults to false",
+    ),
+  meterValueDecimalSeparator: z
+    .enum([".", ","])
+    .optional()
+    .describe(
+      'OCPP 1.6 only (JSON and SOAP): the decimal separator of every SampledValue.value the station sends (MeterValues, StopTransaction.transactionData). "." (default) is the wire as before; "," sends "112,5" instead of "112.5", as some field charge points do (#1133). Refused (invalid_params) for OCPP 2.x, where the value is a JSON number, and for OCPP 1.2 / 1.5. cp.update without it keeps the current value',
+    ),
+  emptyMeterValues: z
+    .boolean()
+    .optional()
+    .describe(
+      "Negative testing (#1134): the periodic and clock-aligned meter samples of a running transaction go out with an empty sampledValue list (1.6 MeterValues; 2.x MeterValues or TransactionEvent.meterValue). Deliberately non-conformant (sampledValue has minItems 1): the frame is sent and the outbound schema warning logged. Refused for OCPP 1.2 / 1.5. Defaults to false; cp.update without it keeps the current value",
     ),
   capabilityProfile: z
     .object({
@@ -276,6 +292,24 @@ export const createParamsSchema = cpParamsBaseSchema.extend({
     .optional()
     .describe(
       "Basic auth credentials for the CSMS link. Prefer securityProfile + authorizationKey for OCPP 1.6 security profiles",
+    ),
+});
+
+/**
+ * `cp.probe` (#1132): everything `cp.create` accepts, so a caller can probe
+ * with the very body it is about to create. Only the connection fields are
+ * read (URL, id, version, Basic Auth, security profile, TLS, `transport.ws`);
+ * the rest is accepted and ignored. Nothing is created.
+ */
+export const cpProbeParamsSchema = createParamsSchema.extend({
+  timeoutMs: z
+    .number()
+    .int()
+    .min(100)
+    .max(CONNECTION_PROBE_MAX_TIMEOUT_MS)
+    .optional()
+    .describe(
+      `Handshake budget in ms (default ${CONNECTION_PROBE_DEFAULT_TIMEOUT_MS}, at most ${CONNECTION_PROBE_MAX_TIMEOUT_MS}); transport.ws.handshakeTimeoutMs is used when this is omitted`,
     ),
 });
 

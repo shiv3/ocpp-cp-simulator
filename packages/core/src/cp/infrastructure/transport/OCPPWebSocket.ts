@@ -273,8 +273,11 @@ export class OCPPWebSocket implements ChargePointSocket {
         this.observers.emit("frameReceived", { raw });
         dispatchIncomingFrame(raw, {
           logger: this._logger,
+          ocppVersion: this._ocppVersion,
           intercept: (frame) => this._incomingInterceptor?.(frame) ?? false,
           handler: () => this._messageHandler,
+          reply: (frame) =>
+            this._sender.sendRaw(frame, this._currentGeneration),
         });
       },
       requestSimulatedDisconnect: (reconnectDelayMs, ruleId, ruleType) =>

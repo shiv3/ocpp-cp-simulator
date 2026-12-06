@@ -43,7 +43,7 @@ related:
   - ../concepts/log-format.md
   - ../concepts/local-authorization.md
   - ../concepts/charger-engine.md
-updated: 2026-11-24
+updated: 2026-11-25
 ---
 
 # CLI (`ocpp-cp-sim`)
@@ -833,6 +833,38 @@ detection over a [trace file](../concepts/trace-format.md) or a running
 daemon's stored logs and writes a Markdown / HTML report. It has its own page:
 [analyze](analyze.md).
 
+### cp probe
+
+`ocpp-cp-sim cp probe` checks whether a charge point with the given settings
+would get into the CSMS, before anything is created (#1132). It takes the
+connection flags of a local charge point — `--cp-id`, `--ws-url`,
+`--ocpp-version`, `--basic-auth-user` / `--basic-auth-pass`,
+`--security-profile`, `--authorization-key`, `--tls-ca` / `--tls-cert` /
+`--tls-key`, `--header`, `--ws-subprotocol` and the `--ws-*` handshake flags —
+opens one WebSocket handshake exactly as that charge point would, and closes
+it. No OCPP message is sent and nothing is created.
+
+```shell
+ocpp-cp-sim cp probe --cp-id CP001 --ws-url wss://csms.example.com/ocpp \
+  --security-profile 2 --authorization-key 0011…ff --json
+# {"ok":false,"code":"credentials_refused","stage":"upgrade","httpStatus":401,
+#  "url":"wss://csms.example.com/ocpp/CP001","message":"…","hint":"…",…}
+```
+
+- Without `--json` it prints `ok: <url> (subprotocol …)`, or `failed: <code> at
+<stage>` with the URL, message and hint, then any warnings (e.g. a URL that
+  already ends with the charge point id).
+- Exit status: **0** when the verdict is `ok`, **1** otherwise, including a
+  probe that could not run (bad flags, an unreachable daemon).
+- The budget is `--ws-handshake-timeout-ms` (default 8000).
+- `--http-url <url>` (with `--http-basic-auth-*`) runs the check on that daemon
+  instead, from its network, through the `cp.probe` RPC; TLS files are then
+  read on the daemon's host.
+- The SOAP versions have no WebSocket and are refused.
+
+The verdict fields and every `code` / `stage` are listed under
+[cp.probe](../concepts/control-plane.md#cpprobe--connection-check-before-creating-1132).
+
 ### Behavior code: `--behavior` and `behavior build`
 
 > Needs Bun: on Node, `--behavior` and `behavior build` fail with a "needs Bun" message (see [Runtimes](#runtimes)).
@@ -1230,6 +1262,8 @@ the OCPP answer are unchanged.
 | `--oed-base-url <url\|none>`                | No       | `OED_BASE_URL`, else public             | Server mode: the [Open EV Directory](open-ev-directory.md) API the console imports [vehicle profiles](../concepts/vehicle-profiles.md) through (#458). Default `https://evdb.juherr.dev`, called only on import. `none` turns import off (`vehicle_catalog.*` answers `unavailable`). Anything else not http(s) is exit 1, a malformed `OED_BASE_URL` too.                                                                                                                                    |
 | `--oed-api-key-file <path>`                 | No       | `OED_API_KEY_FILE`, else `OED_API_KEY`  | Server mode: file holding your personal Open EV Directory API key (e.g. a Docker secret); optional, the catalog is anonymous too. An unreadable or empty file is exit 1. No flag takes the key itself (a command line shows in `ps`); a key with import off only warns.                                                                                                                                                                                                                       |
 | `--reservation-authorize-id-tag`            | No       | off                                     | OCPP 1.6: authorize the `idTag` of a ReserveNow (local rules, then Authorize.req) before accepting it; a tag that is not `Accepted` answers `Rejected`. The station's own checks run first (#595). See [Default behaviors](default-behaviors.md).                                                                                                                                                                                                                                             |
+| `--meter-value-decimal-separator <.\|,>`    | No       | `.`                                     | OCPP 1.6 (JSON and SOAP): decimal separator of every `SampledValue.value` sent (`"112,5"` with `,`, #1133). Exits 1 with `,` on any other `--ocpp-version`. See [Meter realism](../concepts/meter-realism.md#wire-quirks-1133-1134).                                                                                                                                                                                                                                                          |
+| `--empty-meter-values`                      | No       | off                                     | Negative testing: the periodic and clock-aligned samples of a running transaction go out with an empty `sampledValue` list (non-conformant; on 2.x the outbound schema warning is logged, #1134). See [Meter realism](../concepts/meter-realism.md#wire-quirks-1133-1134).                                                                                                                                                                                                                    |
 | `--reconnect-max-attempts <n>`              | No       | `-1`                                    | Reconnect attempts after a connection loss before giving up (`-1` unlimited, `0` never). See [Reconnect policy](../concepts/ocpp-versions-and-transports.md#reconnect-policy-and-retrybackoff-609).                                                                                                                                                                                                                                                                                           |
 | `--no-reconnect`                            | No       | off                                     | Never reconnect after a connection loss; the same as `--reconnect-max-attempts 0` (#1089).                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `--reconnect-mode <m>`                      | No       | `exponential`                           | `exponential` or `fixed`. OCPP 2.x follows `OCPPCommCtrlr.RetryBackOff*` instead of the base delay and the jitter.                                                                                                                                                                                                                                                                                                                                                                            |

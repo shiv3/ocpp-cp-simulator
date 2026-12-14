@@ -9,6 +9,6 @@
 {"d":"CSMS>","k":"call","id":"id-5","a":"UnlockConnector","p":{"evseId":1,"connectorId":1,"extra":true}}
 {"d":"CP>","k":"error","id":"id-5","p":{"code":"FormatViolation","description":"Invalid UnlockConnector payload: must NOT have additional properties","details":{}}}
 {"d":"CSMS>","k":"call","id":"id-6","a":"ClearCache","p":"nope"}
-{"d":"CP>","k":"error","id":"id-6","p":{"code":"FormatViolation","description":"Invalid ClearCache payload: must be object","details":{}}}
+{"d":"CP>","k":"error","id":"id-6","p":{"code":"ProtocolError","description":"Payload is not a JSON object or null","details":{}}}
 {"d":"CSMS>","k":"call","id":"id-7","a":"SetVariables","p":{"setVariableData":[]}}
 {"d":"CP>","k":"error","id":"id-7","p":{"code":"OccurrenceConstraintViolation","description":"Invalid SetVariables payload: /setVariableData must NOT have fewer than 1 items","details":{}}}

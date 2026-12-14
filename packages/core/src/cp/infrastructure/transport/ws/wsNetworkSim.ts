@@ -18,6 +18,7 @@ import {
 } from "@ocpp-cp-simulator/ocpp-rpc/index";
 import type { OcppSocket } from "../wsUrlWithBasic";
 import type { MessageHandler, OcppMessagePayload } from "../OCPPWebSocket";
+import { decodeIncoming } from "../codec/ocppWire";
 
 /**
  * Physical send (the actual websocket.send call).
@@ -66,9 +67,10 @@ export function rpcDialectOf(ocppVersion: string): RpcDialect {
  * Dispatch incoming message through the normal parse/validate path.
  * This is what the ControllerHost.dispatchDownstream calls after any delay.
  *
- * A frame that is not OCPP-J for the connection's version is logged and
- * answered with the CALLERROR OCPP-J asks for, if any (#1060,
- * docs/analyses/ocpp-protocol-stack.md#malformed-frames); it never reaches
+ * Frames are decoded by the SDK (open-ocpp-stack/ocpp-ts#34). A frame that is
+ * not OCPP-J for the connection's version is logged and answered with the
+ * CALLERROR (or, on 2.1, CALLRESULTERROR) the SDK says it is owed, if any
+ * (docs/analyses/ocpp-protocol-stack.md#malformed-frames); it never reaches
  * the message handler. The interceptor still sees every array of 3 to 5
  * elements first, malformed or not.
  */
@@ -81,7 +83,7 @@ export function dispatchIncomingFrame(
   try {
     messageArray = JSON.parse(raw);
   } catch {
-    rejectFrame({ kind: "invalid", reason: "not-json", raw }, ctx);
+    rejectWireFrame(raw, ctx);
     return;
   }
   if (
@@ -100,15 +102,23 @@ export function dispatchIncomingFrame(
     if (consumed) return;
   }
 
-  const dialect = rpcDialectOf(ctx.ocppVersion);
-  const decoded = decodeParsedFrame(messageArray, raw, {
-    ocpp21: dialect.ocpp21MessageTypes,
-  });
-  if (decoded.kind === "invalid") {
-    rejectFrame(decoded, ctx);
+  const incoming = decodeIncoming(ctx.ocppVersion, raw);
+  if (!incoming.ok) {
+    rejectWireFrame(raw, ctx, incoming);
     return;
   }
-  // A valid frame is an array of 3 to 5 elements.
+  // A signed CALL (2.x, five elements) is valid OCPP-J, but the station has
+  // no signed messages (open-ocpp-stack/ocpp-ts#54): it keeps the answer it
+  // gave before the SDK codec, its own decoder's.
+  if (incoming.frame[0] === 2 && incoming.frame.length === 5) {
+    const dialect = rpcDialectOf(ctx.ocppVersion);
+    const decoded = decodeParsedFrame(messageArray, raw, {
+      ocpp21: dialect.ocpp21MessageTypes,
+    });
+    if (decoded.kind === "invalid") rejectFrame(decoded, ctx);
+    return;
+  }
+  // A valid unsigned frame is an array of 3 to 5 elements.
   const frame = messageArray as unknown[];
 
   try {
@@ -154,7 +164,21 @@ export function dispatchIncomingFrame(
   }
 }
 
-/** Log a malformed frame and send the CALLERROR it is due, if any. */
+/** Log a frame the SDK refused and send the answer it is owed, if any. */
+function rejectWireFrame(
+  raw: string,
+  ctx: IncomingDispatchContext,
+  refused = decodeIncoming(ctx.ocppVersion, raw),
+): void {
+  if (refused.ok) return;
+  ctx.logger.error(
+    `Invalid message format: ${refused.reason}`,
+    LogType.WEBSOCKET,
+  );
+  if (refused.reply !== null) ctx.reply(refused.reply);
+}
+
+/** Log a malformed frame and send the CALLERROR the legacy decoder gives. */
 function rejectFrame(
   error: RpcDecodeError,
   ctx: IncomingDispatchContext,

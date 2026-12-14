@@ -21,6 +21,8 @@ sources:
   - "OCPP-J 1.6 specification §4.1.3, §4.2.3 and errata sheet §3.3"
   - "OCPP 2.0.1 Edition 4 and OCPP 2.1 Edition 2 Part 4 §4.1.3, §4.2.3, §4.2.4, §4.3, §4.4, errata 2026-09"
   - packages/trace/src/logEntryToTrace.ts
+  - packages/core/src/cp/infrastructure/transport/codec/ocppWire.ts
+  - "open-ocpp-stack/ocpp-ts#34"
 related:
   - ../concepts/ocpp-versions-and-transports.md
   - ../sources/vendored-ocpp-schemas.md
@@ -28,7 +30,7 @@ related:
   - ../concepts/network-simulation.md
   - ../concepts/trace-format.md
   - ../concepts/charger-engine.md
-updated: 2026-11-24
+updated: 2026-12-14
 ---
 
 # Reusable OCPP protocol stack
@@ -233,11 +235,13 @@ isolated in `platformClock.ts`.
 ## Malformed frames
 
 [#1060](https://github.com/shiv3/ocpp-cp-simulator/issues/1060): what a peer
-answers to an incoming text frame that is not OCPP-J for its version. Both
-`RpcEndpoint.receive` and the simulator's inbound path
-(`transport/ws/wsNetworkSim.ts`, `dispatchIncomingFrame`) apply the same rule,
-`malformedFrameReply` in `packages/ocpp-rpc/src/malformedFrames.ts`, with the
-version's dialect.
+answers to an incoming text frame that is not OCPP-J for its version.
+`RpcEndpoint.receive` applies `malformedFrameReply` in
+`packages/ocpp-rpc/src/malformedFrames.ts`, with the version's dialect, as
+described below. The simulator's inbound path no longer does: since
+[ocpp-ts#34](https://github.com/open-ocpp-stack/ocpp-ts/issues/34) it takes
+the SDK codec's verdicts, which differ on four rows ([The SDK
+codec](#the-sdk-codec)).
 
 ### What the specifications say
 
@@ -347,6 +351,56 @@ every array of 3 to 5 elements reached the message handler, which ignored an
 unknown type and took a three-element CALL for a CALL of the action
 `CallResult`; the rest was logged and dropped. No golden wire fixture sends a
 malformed frame, so none changed.
+
+## The SDK codec
+
+[ocpp-ts#34](https://github.com/open-ocpp-stack/ocpp-ts/issues/34), lot 1 of
+the migration to `@open-ocpp-stack/ocpp-ts`: the station's production wire
+path encodes and decodes OCPP-J frames with the SDK's `/wire` entry point
+(`encodeFrame`, `decodeFrame`) through one adapter,
+`packages/core/src/cp/infrastructure/transport/codec/ocppWire.ts`. The rest of
+the stack (validation, model types, sessions, transport) is untouched by this
+lot.
+
+- **Outbound** (`ws/frameSender.ts`). Accepted frames are byte for byte what
+  `JSON.stringify` produced before: measured over the whole bun suite, no
+  golden wire fixture changed because of the encoder. Members whose value is
+  `undefined` are dropped before encoding, as `JSON.stringify` did, because the
+  SDK refuses them. A frame the SDK still refuses (a message id longer than 36
+  characters, a non-plain value, a 2.x error description longer than 255
+  characters) is not sent: the station logs `Frame not sent: <message>
+(<reason>)`, `sendAction` returns `false`, and a refused CALLRESULT or
+  CALLERROR settles as `write_failed`.
+- **Error codes outside the version's table.** A scenario or a behavior may ask
+  for a code the version does not define (`FormatViolation` on 1.6, for
+  example). Such a CALLERROR is sent as a raw frame through `ocpp-rpc`'s
+  encoder rather than refused, so expert and negative-test scenarios keep
+  working.
+- **Inbound** (`ws/wsNetworkSim.ts`, `dispatchIncomingFrame`). The #393
+  interceptor still sees every frame first. `decodeFrame` then decides, and its
+  diagnostic says whether a reply is due; the reply is encoded by the SDK and
+  goes out through `FrameSender.sendRaw` as before. Signed 2.x CALLs (five
+  elements) keep the `ocpp-rpc` path until the SDK decodes them.
+
+Where the SDK's verdicts differ from the [decision table](#decision-table)
+above (the SDK's reasoning is its `docs/ocpp-j-codec.md`):
+
+| Frame received                           | Before (#1060)                              | Now (SDK)                                                              |
+| ---------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------- |
+| 1.6, not JSON                            | `[4,"-1","GenericError",…,{}]`              | ignored                                                                |
+| 1.6, CALL not of 4 elements              | `[4,"<id>","GenericError",…,{}]`            | `[4,"<id>","FormationViolation",…,{}]`                                 |
+| 2.1, CALLRESULT not of 3 elements        | not answered                                | `[5,"<id>","RpcFrameworkError",…,{}]` (CALLRESULTERROR)                |
+| 2.x, CALL whose payload is not an object | `FormatViolation` (schema validation, #715) | `[4,"<id>","ProtocolError","Payload is not a JSON object or null",{}]` |
+
+The descriptions are the SDK's (`Frame is not valid JSON`, `Message type 2
+expects 4 elements, got 3`, …). The golden fixture
+`201-violation-codes.jsonl` was re-recorded for the last row, and its only
+change is that line. `malformedFrames.bun.test.ts` and
+`v2xInboundViolation.bun.test.ts` assert the new verdicts.
+
+**Rollback.** The lot is one commit: reverting it restores the `ocpp-rpc`
+codec on the production path, the #1060 verdicts and the old fixture line.
+Nothing is persisted in the new format.
 
 ## What the proof proves
 

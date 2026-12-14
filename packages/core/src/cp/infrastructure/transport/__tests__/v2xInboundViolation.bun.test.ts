@@ -41,10 +41,12 @@ const CASES: ReadonlyArray<{
     code: "FormatViolation",
   },
   {
+    // A payload that is not an object is a framing fault before it is a
+    // schema one: the SDK wire codec answers ProtocolError (#34).
     name: "payload that is not an object",
     action: "ClearCache",
     payload: "nope",
-    code: "FormatViolation",
+    code: "ProtocolError",
   },
 ];
 

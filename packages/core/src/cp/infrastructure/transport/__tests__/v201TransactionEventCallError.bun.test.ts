@@ -33,7 +33,11 @@ async function setVariables(
   csms: MockCsms,
   values: Record<string, string>,
 ): Promise<void> {
-  const id = `sv-${Object.keys(values).join("-")}`;
+  // OCPP-J message ids are at most 36 characters (J16/P4 §4.1.4): the
+  // initials of the variables keep the id readable and within the limit.
+  const id = `sv-${Object.keys(values)
+    .map((name) => name.replace(/[a-z]/g, ""))
+    .join("-")}`;
   csms.send([
     2,
     id,

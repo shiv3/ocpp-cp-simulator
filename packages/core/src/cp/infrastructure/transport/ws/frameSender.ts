@@ -1,15 +1,34 @@
 // Split out of OCPPWebSocket (#877): reaches the socket only through `host`.
-import { encodeCallFrame } from "../callFrame";
 import {
+  WireEncodeError,
+  encodeCall,
   encodeCallError,
   encodeCallResult,
-} from "@ocpp-cp-simulator/ocpp-rpc/index";
+} from "../codec/ocppWire";
+import { LogType } from "../../../shared/Logger";
 import { type GenerationToken, type Settlement } from "../network-sim";
 import { type OcppMessageErrorPayload } from "../OCPPWebSocket";
 import type { OcppWebSocketHost } from "./socketHost";
 
 export class FrameSender {
   constructor(private readonly host: OcppWebSocketHost) {}
+
+  /**
+   * The text of a nominal frame, encoded by the SDK (open-ocpp-stack/ocpp-ts#34),
+   * or null when the SDK refused it: the refusal is logged and nothing is sent.
+   */
+  private encode(build: () => string): string | null {
+    try {
+      return build();
+    } catch (error) {
+      if (!(error instanceof WireEncodeError)) throw error;
+      this.host.logger.error(
+        `Frame not sent: ${error.message} (${error.reason})`,
+        LogType.WEBSOCKET,
+      );
+      return null;
+    }
+  }
 
   public sendAction(
     messageId: string,
@@ -29,10 +48,12 @@ export class FrameSender {
       return false;
     }
 
-    return this.host.controller.sendUpstream(
-      encodeCallFrame(messageId, action, payload),
-      onSettled,
+    const raw = this.encode(() =>
+      encodeCall(this.host.ocppVersion, messageId, action, payload),
     );
+    // A refused CALL never went out: send-false, as for a closed socket.
+    if (raw === null) return false;
+    return this.host.controller.sendUpstream(raw, onSettled);
   }
 
   public sendResult(
@@ -61,7 +82,13 @@ export class FrameSender {
       return;
     }
 
-    const message = encodeCallResult(messageId, payload);
+    const message = this.encode(() =>
+      encodeCallResult(this.host.ocppVersion, messageId, payload),
+    );
+    if (message === null) {
+      onSettled?.({ outcome: "write_failed" });
+      return;
+    }
     const accepted = this.host.controller.sendUpstream(message, onSettled);
 
     // If sendUpstream returns false (overflow/stopped), settle immediately with queue_overflow
@@ -102,12 +129,19 @@ export class FrameSender {
     }
 
     // OCPP 1.6J CALLERROR: [4, messageId, errorCode, errorDescription, errorDetails]
-    const message = encodeCallError(
-      messageId,
-      payload.errorCode,
-      payload.errorDescription,
-      payload.errorDetails,
+    const message = this.encode(() =>
+      encodeCallError(
+        this.host.ocppVersion,
+        messageId,
+        payload.errorCode,
+        payload.errorDescription,
+        payload.errorDetails,
+      ),
     );
+    if (message === null) {
+      onSettled?.({ outcome: "write_failed" });
+      return;
+    }
     const accepted = this.host.controller.sendUpstream(message, onSettled);
 
     // If sendUpstream returns false (overflow/stopped), settle immediately with queue_overflow

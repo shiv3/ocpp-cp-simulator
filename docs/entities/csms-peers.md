@@ -103,17 +103,11 @@ How the peer is wired, and why:
   ISO14443 with the status the role needs (an expired token is stored as status
   `Expired`: CitrineOS returns the stored status). No template or token type is
   changed.
-- **EVSE 1 and a concurrent-transaction token.** `ReserveNow` stores the reservation
-  first and looks up EVSE 1 in the station's device model; the simulator's
-  StatusNotification does not create it, so without the row CitrineOS logs "Could not
-  find evse with id 1" and sends nothing. The valid token also has
-  `concurrentTransaction = true`: every template uses the same station and the same
-  valid token, and CitrineOS answers a TransactionEvent with `ConcurrentTx` for a token
-  that still has an open transaction. The templates before leave them behind
-  (`cert201-remote-start` and `cert201-reset-onidle` end with a running transaction
-  and the suite closes the socket without an Ended event, which OCPP does not ask
-  for): that is ours, not the CSMS's; the seed only lets the next transaction start
-  (details in the peer's README).
+- **EVSE 1.** `ReserveNow` stores the reservation first and looks up EVSE 1 in the
+  station's device model; the simulator's StatusNotification does not create it, so
+  without the row CitrineOS logs "Could not find evse with id 1" and sends nothing.
+  The valid token needs no `concurrentTransaction` flag: the suite ends what a template
+  leaves running (see [`suite run`](cli.md#suite-run)).
 - **Reservation 999.** `cert201-cancel-reservation-rejected` cancels a reservation
   that does not exist; CitrineOS sends no CancelReservation for an id it does not
   hold, so the row is seeded.

@@ -32,35 +32,11 @@ docker compose -f e2e/csms-peers/citrineos/compose.yaml down --volumes
   "Could not find evse with id 1" and sends nothing to the station.
 - Reservation 999 for the station: CancelReservation is refused when the
   reservation id is not in the database.
-- `concurrentTransaction = true` on the valid token. See the next section.
-
-## The `concurrentTransaction` seed hides a behaviour of ours
-
-Without this flag `cert201-unlock-ongoing-transaction` fails: CitrineOS answers
-the TransactionEvent (Started) of the valid token with `idTokenInfo.status =
-ConcurrentTx`, because another transaction of that token is still open, and the
-simulator stops its transaction (`StopTxOnInvalidId`), so UnlockConnector is
-answered `Unlocked` instead of `OngoingAuthorizedTransaction`.
-
-The open transactions come from two templates of the same run (CI run
-50820141273, CitrineOS log):
-
-| Transaction                            | Template that left it open | Frames                                                                                                                                                                                    |
-| -------------------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `568e2877-7354-457a-8267-93c7c0229dc4` | `cert201-remote-start`     | Started 14:20:15.165 (answered Accepted), 5 x Updated until 14:20:40, then the template ends and the suite closes the socket (14:20:45). No Ended.                                        |
-| `287a6218-b956-452f-af9e-b7ae1b157115` | `cert201-reset-onidle`     | Started 14:21:01.373 (answered Accepted); Reset OnIdle is answered `Scheduled` at 14:21:01.386 (the transaction is running); the template ends and the suite closes the socket. No Ended. |
-
-The other eight transactions of the run each have exactly one Ended event, and
-the CSMS answered each of them `Accepted`. So this is ours, not the CSMS's: both
-templates end while their transaction is running (their graphs have no stop
-node), and the suite closes the connection without ending it. No Ended is
-missing where the spec demands one: nothing stopped these transactions, and OCPP
-2.0.1 does not ask a station to end a transaction when its connection closes (it
-reports the transaction when it connects again). CitrineOS does what a CSMS
-should when a second transaction starts on a token that has one open. The seed
-only lets the valid token start a second transaction; it is the right setting
-for this peer as long as the templates leave transactions open. A template that
-stops its transaction at the end would make it unnecessary.
+- `concurrentTransaction` stays `false`: the suite ends the transactions a template
+  leaves running when it closes the station (#1202), so CitrineOS's one open
+  transaction per token holds. Two templates (`cert201-remote-start`,
+  `cert201-reset-onidle`) end with a transaction running; it was visible in a
+  measured run (#1172) as `ConcurrentTx` for the next template.
 
 ## Measured
 

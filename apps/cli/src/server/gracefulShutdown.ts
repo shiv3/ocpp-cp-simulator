@@ -27,6 +27,8 @@ export interface ShutdownStopReport {
   readonly delivered: number;
   /** True when the time limit ended the wait with stops still unanswered. */
   readonly timedOut: boolean;
+  /** Of the answers, how many were a CALLERROR (present only when any was). */
+  readonly refused?: number;
 }
 
 /** The action names whose answer settles a stopped transaction: OCPP 1.6
@@ -92,6 +94,7 @@ export async function stopTransactionsAndWait(
   // Stops of charge points that are online: the only ones that can be answered.
   let expected = 0;
   let delivered = 0;
+  let refused = 0;
   let wake: (() => void) | null = null;
   const notify = () => wake?.();
 
@@ -142,6 +145,7 @@ export async function stopTransactionsAndWait(
               if (mine && mine.get(key) === false) {
                 mine.set(key, true);
                 delivered++;
+                if (frame.type === 4) refused++;
                 notify();
               }
             }
@@ -179,6 +183,8 @@ export async function stopTransactionsAndWait(
   stopPass();
 
   if (stopped === 0) return { stopped, delivered, timedOut: false };
+  const refusedPart = (): { refused?: number } =>
+    refused > 0 ? { refused } : {};
   log(
     expected > 0
       ? `Stopped ${stopped} transaction(s); waiting up to ${waitMs} ms for ${expected} answer(s)`
@@ -233,7 +239,7 @@ export async function stopTransactionsAndWait(
       `${expected - delivered} stop(s) not answered within ${waitMs} ms; they are queued and replayed on the next start (kept across restarts only with --state-db)`,
     );
   }
-  return { stopped, delivered, timedOut };
+  return { stopped, delivered, timedOut, ...refusedPart() };
 }
 
 /**

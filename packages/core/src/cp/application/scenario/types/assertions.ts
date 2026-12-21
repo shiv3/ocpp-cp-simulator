@@ -100,6 +100,15 @@ export interface CsmsExpectations {
   simulatorSteps?: CsmsSimulatorStep[];
   /** Free text: what is optional, what the run does when nothing is sent. */
   note?: string;
+  /**
+   * The id tokens the scenario uses (`tagId`, `idTag`, `idToken`), each with
+   * the role it plays: `valid`, `invalid`, `expired`, `blocked`, or
+   * `list_a` / `list_b` / `list_c` (the entries of a local authorization
+   * list). A run that has a token for a role (the suite's profile, under
+   * `id_tokens`) replaces the scenario's token by it, wherever it stands;
+   * without one the scenario's own token stays.
+   */
+  tokens?: Record<string, string>;
 }
 
 export interface CsmsExpectedCall {

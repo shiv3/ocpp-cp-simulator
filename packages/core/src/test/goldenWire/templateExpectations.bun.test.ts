@@ -70,9 +70,17 @@ describe("template metadata", () => {
         if (c.node)
           expect(ids.has(c.node), `${t.id} node ${c.node}`).toBe(true);
       }
+      const unlockWaits = def.nodes.some(
+        (n) =>
+          n.type === "csmsCallTrigger" &&
+          (n.data as Record<string, unknown>).action === "UnlockConnector",
+      );
       const triggers = def.nodes.flatMap((n) => {
         const data = n.data as Record<string, unknown>;
         if (n.type === "csmsCallTrigger") return [canon(String(data.action))];
+        // An unlockOutcome only arms the answer when a csmsCallTrigger waits
+        // for the call itself.
+        if (n.type === "unlockOutcome" && unlockWaits) return [];
         const dedicated = CSMS_TRIGGER_ACTIONS[String(n.type)];
         return dedicated ? [dedicated] : [];
       });

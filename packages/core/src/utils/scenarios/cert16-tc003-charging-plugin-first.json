@@ -88,6 +88,9 @@
   ],
   "ocppVersions": ["1.6"],
   "csmsExpectations": {
+    "tokens": {
+      "CERT003": "valid"
+    },
     "calls": [],
     "note": "No CSMS action; the tag CERT003 must be authorized (the default answer)."
   },

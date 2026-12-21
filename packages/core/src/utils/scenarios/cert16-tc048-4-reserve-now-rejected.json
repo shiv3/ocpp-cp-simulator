@@ -53,6 +53,10 @@
   ],
   "ocppVersions": ["1.6"],
   "csmsExpectations": {
+    "tokens": {
+      "CERT-RES01": "valid"
+    },
+
     "calls": [
       {
         "action": "ReserveNow",

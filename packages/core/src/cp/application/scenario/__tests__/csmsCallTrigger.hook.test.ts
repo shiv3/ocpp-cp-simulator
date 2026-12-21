@@ -164,6 +164,10 @@ describe("csmsCallTrigger hook (#1166)", () => {
       evseId: 1,
       idToken: "",
       transactionId: "",
+      // The node that waits, and the milliseconds spent waiting for a
+      // transaction id first (none here).
+      nodeId: "w",
+      waitedMs: 0,
     });
 
     // The CSMS reacts to the hook; the REST request is still being answered.
@@ -427,6 +431,58 @@ describe("csmsCallTrigger hook (#1166)", () => {
     expect(logsWith.length).toBeGreaterThan(0);
   });
 
+  it("waits, within a bound, for the id of a 1.6 transaction whose start is unanswered", async () => {
+    const cp = newChargePoint("CP-HOOK-WAIT");
+    const connector = cp.getConnector(1)!;
+    const base = {
+      id: 4711,
+      connectorId: 1,
+      tagId: "TOKEN-OK",
+      meterStart: 0,
+      meterStop: null,
+      startTime: new Date(),
+      stopTime: null,
+      meterSent: false,
+    };
+    const ready = (limit: number) =>
+      createScenarioExecutorCallbacks({
+        chargePoint: cp,
+        connector,
+        scenarioHooks: { transactionIdWaitMs: limit, run: async () => ok },
+      }).onHookReady!;
+
+    // No transaction: the hook starts at once.
+    connector.transaction = undefined as never;
+    expect(ready(500)(new AbortController().signal)).toBeUndefined();
+    // A transaction with its id: at once.
+    connector.transaction = base as never;
+    expect(ready(500)(new AbortController().signal)).toBeUndefined();
+    // No wait asked for: at once, with the empty id as before.
+    connector.transaction = { ...base, startUnanswered: true } as never;
+    expect(ready(0)(new AbortController().signal)).toBeUndefined();
+
+    // The conf arrives while the run waits.
+    const waiting = ready(2000)(new AbortController().signal)!;
+    setTimeout(() => {
+      connector.transaction = { ...base, startUnanswered: false } as never;
+    }, 100);
+    const waited = await waiting;
+    expect(waited).toBeGreaterThanOrEqual(80);
+    expect(waited).toBeLessThan(1500);
+
+    // It never arrives: the wait ends at the bound.
+    connector.transaction = { ...base, startUnanswered: true } as never;
+    const bounded = await ready(150)(new AbortController().signal)!;
+    expect(bounded).toBeGreaterThanOrEqual(140);
+    expect(bounded).toBeLessThan(1000);
+
+    // The wait is aborted with the node.
+    const abort = new AbortController();
+    const aborted = ready(5000)(abort.signal)!;
+    setTimeout(() => abort.abort(), 50);
+    await expect(aborted).rejects.toThrow("withdrawn");
+  });
+
   it("reads the transaction id in the form the CSMS knows", async () => {
     const cp = newChargePoint("CP-HOOK-CTX");
     const connector = cp.getConnector(1)!;
@@ -452,11 +508,26 @@ describe("csmsCallTrigger hook (#1166)", () => {
         },
       },
     });
-    await callbacks.onRunHook!("remote_stop", new AbortController().signal);
+    await callbacks.onRunHook!(
+      "remote_stop",
+      new AbortController().signal,
+      "n1",
+      0,
+    );
     connector.transaction = { ...base, cpTransactionId: "7b0f-uuid" } as never;
-    await callbacks.onRunHook!("remote_stop", new AbortController().signal);
+    await callbacks.onRunHook!(
+      "remote_stop",
+      new AbortController().signal,
+      "n1",
+      0,
+    );
     connector.transaction = { ...base, startUnanswered: true } as never;
-    await callbacks.onRunHook!("remote_stop", new AbortController().signal);
+    await callbacks.onRunHook!(
+      "remote_stop",
+      new AbortController().signal,
+      "n1",
+      0,
+    );
 
     expect(seen.map((c) => [c.idToken, c.transactionId])).toEqual([
       ["TOKEN-OK", "4711"],

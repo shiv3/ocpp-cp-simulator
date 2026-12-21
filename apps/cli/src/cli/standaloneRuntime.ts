@@ -70,13 +70,18 @@ export function createStandaloneChargePointRuntime(
       standalone.chargePoint.boot();
     },
     runTemplateWith: (connectorId, templateId, runOptions) => {
+      const { transformScenario, ...scenarioRunOptions } = runOptions;
       const scenarioId = standalone.loadScenarioTemplate(
         templateId,
         connectorId,
         undefined,
-        { autoStart: false, enabled: false },
+        {
+          autoStart: false,
+          enabled: false,
+          ...(transformScenario ? { transform: transformScenario } : {}),
+        },
       );
-      standalone.runScenario(connectorId, scenarioId, runOptions);
+      standalone.runScenario(connectorId, scenarioId, scenarioRunOptions);
       return { scenarioId };
     },
     cleanup: () => {

@@ -167,4 +167,122 @@ hooks:
     );
     expect(text).not.toMatch(/Bearer |password:\s|pass=|token=/i);
   });
+
+  describe("what a hook's environment adds to the secrets (#1166 review)", () => {
+    const secretsFor = (
+      command: string,
+      env: Record<string, string>,
+      extra: Record<string, unknown> = {},
+    ) => {
+      const { profile } = ok(
+        JSON.stringify({ hooks: { h: command }, ...extra }),
+      );
+      return profileSecrets(profile, env);
+    };
+
+    it("does not remove a short, ordinary value: connector 1 stays readable", () => {
+      const s = secretsFor('echo "$SHORTV"', { SHORTV: "1" });
+      expect(s).not.toContain("1");
+    });
+    it("does not remove a plain URL, so the CSMS address stays readable", () => {
+      const s = secretsFor('curl "$CSMS_API/x"', {
+        CSMS_API: "https://csms.example.com/api/v1",
+      });
+      expect(s).not.toContain("https://csms.example.com/api/v1");
+    });
+    it("removes a plain value of 8 characters or more", () => {
+      expect(secretsFor("echo $OTHER", { OTHER: "value-123456" })).toContain(
+        "value-123456",
+      );
+    });
+    it("removes a URL with userinfo or a query, whatever the variable is called", () => {
+      const s = secretsFor("echo $A $B", {
+        A: "https://u:pw@host.example/x",
+        B: "https://host.example/x?sig=abc",
+      });
+      expect(s).toContain("https://u:pw@host.example/x");
+      expect(s).toContain("https://host.example/x?sig=abc");
+    });
+    it("always removes the value of a variable named like a credential, however short", () => {
+      const s = secretsFor(
+        'curl -u "$API_USER:$CSMS_API_PASSWORD" "$MY_SECRET"',
+        {
+          CSMS_API_PASSWORD: "ab",
+          MY_SECRET: "7",
+          API_USER: "u",
+        },
+      );
+      expect(s).toContain("ab");
+      expect(s).toContain("7");
+      expect(s).not.toContain("u");
+    });
+    it("reads -u as an option of curl only", () => {
+      const s = secretsFor(
+        "curl -d \"$(date -u -d '+1 hour' +%FT%TZ)\" -u admin:pass1 http://h/x",
+        {},
+      );
+      expect(s).toContain("admin:pass1");
+      expect(s).not.toContain("-d");
+      const none = secretsFor("date -u -d '+1 hour'; tar -u file", {});
+      expect(none).not.toContain("-d");
+      expect(none).not.toContain("file");
+    });
+    it("removes the userinfo and the query values of upload_url and firmware_url, and keeps host and path", () => {
+      const { profile } = ok(
+        JSON.stringify({
+          upload_url:
+            "https://up:ld9@files.example/up/load?sig=SIGVALUE1&exp=1700000000",
+          firmware_url: "https://files.example/fw.bin?X-Amz-Signature=AWSSIG77",
+        }),
+      );
+      const s = profileSecrets(profile, {});
+      for (const v of [
+        "up:ld9",
+        "ld9",
+        "SIGVALUE1",
+        "1700000000",
+        "AWSSIG77",
+      ]) {
+        expect(s).toContain(v);
+      }
+      for (const v of ["files.example", "/up/load", "/fw.bin"]) {
+        expect(s.some((x) => x === v || x.includes(v))).toBe(false);
+      }
+    });
+  });
+
+  describe("limits and hostile input (#1166 review)", () => {
+    it("a YAML alias bomb is an error, not a throw", () => {
+      const lines = [
+        'a: &a ["lol","lol","lol","lol","lol","lol","lol","lol","lol"]',
+      ];
+      let prev = "a";
+      for (const n of "bcdefghi") {
+        lines.push(
+          `${n}: &${n} [${Array.from({ length: 9 }, () => `*${prev}`).join(",")}]`,
+        );
+        prev = n;
+      }
+      const r = parseProfile(lines.join("\n"));
+      expect(r.ok).toBe(false);
+    });
+    it("timeouts above what setTimeout can carry are refused", () => {
+      expect(errors("default_timeout: 3000000")[0]).toContain(
+        "default_timeout",
+      );
+      expect(errors("hooks_timeout: 3000000")[0]).toContain("hooks_timeout");
+      ok("hooks_timeout: 2000000");
+    });
+    it("a file above 1 MiB is refused before it is parsed", () => {
+      const big = `id_tokens:\n${"  a: b\n".repeat(1)}# ${"x".repeat(1_100_000)}\n`;
+      expect(errors(big)[0]).toContain("1 MiB");
+    });
+    it("more than 100 hooks or 100 id tokens are refused", () => {
+      const many = (key: string, n: number) =>
+        `${key}:\n${Array.from({ length: n }, (_, i) => `  k${i}: v${i}`).join("\n")}\n`;
+      expect(errors(many("hooks", 101)).join(" ")).toContain("hooks");
+      expect(errors(many("id_tokens", 101)).join(" ")).toContain("id_tokens");
+      ok(many("id_tokens", 100));
+    });
+  });
 });

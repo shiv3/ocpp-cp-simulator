@@ -318,7 +318,33 @@ export const createScenarioExecutorCallbacks = (
     },
     ...(scenarioHooks
       ? {
-          onRunHook: (name: string, signal: AbortSignal) => {
+          onHookReady: (signal: AbortSignal) => {
+            const limit = scenarioHooks.transactionIdWaitMs ?? 0;
+            const pending = (): boolean =>
+              connector.transaction?.startUnanswered === true &&
+              connector.transaction.cpTransactionId === undefined;
+            if (limit <= 0 || !pending()) return undefined;
+            const clock = clockOf(chargePoint);
+            const began = clock.now();
+            return new Promise<number>((resolve, reject) => {
+              const tick = (): void => {
+                if (signal.aborted) {
+                  reject(new Error("the wait was withdrawn"));
+                } else if (!pending() || clock.now() - began >= limit) {
+                  resolve(clock.now() - began);
+                } else {
+                  clock.setTimeout(tick, 20);
+                }
+              };
+              tick();
+            });
+          },
+          onRunHook: (
+            name: string,
+            signal: AbortSignal,
+            nodeId: string,
+            waitedMs: number,
+          ) => {
             const own = new AbortController();
             const abort = () => own.abort();
             if (signal.aborted) own.abort();
@@ -341,6 +367,8 @@ export const createScenarioExecutorCallbacks = (
                     (transaction.startUnanswered
                       ? ""
                       : String(transaction.id))),
+                nodeId,
+                waitedMs,
               },
               own.signal,
             );

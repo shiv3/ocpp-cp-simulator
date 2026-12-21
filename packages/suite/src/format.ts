@@ -1,5 +1,6 @@
 import {
   problemAssertions,
+  failOnSkipReason,
   skipReport,
   type SuiteResult,
   type TemplateResult,
@@ -61,6 +62,8 @@ export function formatSummary(
       lines.push(`  and ${skips.reasons.length - 5} more reasons`);
     }
   }
+  const gated = failOnSkipReason(result);
+  if (gated !== undefined) lines.push(`FAILED by ${esc(gated)}.`);
   if (result.setupError !== undefined) {
     lines.push(
       `Setup error: ${esc(result.setupError)}`,
@@ -116,6 +119,9 @@ export function toJsonReport(
     ...(result.setupError === undefined
       ? {}
       : { setupError: result.setupError }),
+    ...(result.failOnSkip === true
+      ? { failOnSkip: true, exitReason: failOnSkipReason(result) }
+      : {}),
   };
 }
 

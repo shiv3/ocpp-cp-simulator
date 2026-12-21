@@ -23,6 +23,10 @@ export interface ScriptedCsms {
   callStation(action: string, payload: unknown): void;
   /** Hook requests received (`/hook/<name>`), in order. */
   readonly hookRequests: string[];
+  /** Bodies posted to `/call`, in order. */
+  readonly callRequests: Array<{ action: string; payload: unknown }>;
+  /** Payloads of the StartTransaction and TransactionEvent CALLs received. */
+  readonly transactionCalls: unknown[];
   stop(): void;
 }
 
@@ -48,10 +52,20 @@ export function startScriptedCsms(options: {
    * profile's hook would call.
    */
   hooks?: Record<string, { action: string; payload: unknown }>;
+  /**
+   * `POST /call` with `{action, payload}` makes this CSMS send that CALL: the
+   * one generic REST endpoint a profile's `default` hook posts to. The bodies
+   * are kept in `callRequests`.
+   */
+  callEndpoint?: boolean;
+  /** StartTransaction is answered this long after it arrived. */
+  startTransactionDelayMs?: number;
   /** Sent to the station right after it has been answered BootNotification. */
   sendAfterBoot?: { action: string; payload: unknown };
 }): ScriptedCsms {
   const hookRequests: string[] = [];
+  const callRequests: Array<{ action: string; payload: unknown }> = [];
+  const transactionCalls: unknown[] = [];
   let latest: ServerWebSocket<unknown> | undefined;
   let nextCall = 1;
   const callStation = (action: string, payload: unknown): void => {
@@ -67,8 +81,14 @@ export function startScriptedCsms(options: {
   let connections = 0;
   const server = Bun.serve({
     port: 0,
-    fetch(req, srv) {
+    async fetch(req, srv) {
       const path = new URL(req.url).pathname;
+      if (path === "/call" && options.callEndpoint) {
+        const body = (await req.json()) as { action: string; payload: unknown };
+        callRequests.push(body);
+        callStation(body.action, body.payload);
+        return new Response("ok");
+      }
       if (path.startsWith("/hook/")) {
         const name = decodeURIComponent(path.slice("/hook/".length));
         hookRequests.push(name);
@@ -166,7 +186,23 @@ export function startScriptedCsms(options: {
             return;
           }
           case "StartTransaction":
+            transactionCalls.push(payload);
+            if (options.startTransactionDelayMs) {
+              setTimeout(
+                () =>
+                  reply({
+                    transactionId: 1,
+                    idTagInfo: { status: "Accepted" },
+                  }),
+                options.startTransactionDelayMs,
+              );
+              return;
+            }
             reply({ transactionId: 1, idTagInfo: { status: "Accepted" } });
+            return;
+          case "TransactionEvent":
+            transactionCalls.push(payload);
+            reply({});
             return;
           default:
             reply({});
@@ -182,6 +218,8 @@ export function startScriptedCsms(options: {
     echoed: echoedLog,
     callStation,
     hookRequests,
+    callRequests,
+    transactionCalls,
     stop: () => void server.stop(true),
   };
 }

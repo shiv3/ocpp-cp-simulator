@@ -888,7 +888,7 @@ no OCA conformance claim. It takes the connection flags of a local charge point
 | `--junit <file>`           | Write a JUnit XML report (#1165)                                                                                                                                                                     |
 | `--html <file>`            | Write one self-contained HTML report (#1165)                                                                                                                                                         |
 | `--profile <file>`         | Run profile, YAML or JSON (#1166, below)                                                                                                                                                             |
-| `--lenient`                | A CSMS answer that breaks the protocol is a WARN instead of a FAIL (#1167)                                                                                                                           |
+| `--fail-on-skip`           | Exit 1 when any selected template was skipped; the summary, `--json` (`failOnSkip`, `exitReason`), JUnit and HTML say so. Recommended for CI (#1166)                                                 |
 | `--log-level <level>`      | Station log lines go to stderr from this level up (default `warn`), so stdout holds only the result                                                                                                  |
 
 Without `--select` and `--tag` the set is the `cert16-*` templates for 1.6 and
@@ -925,7 +925,8 @@ Outcome per template:
 | `FAIL`  | the verdict is FAIL; **or BLOCKED** (the run errored, or the CSMS never sent what the template waits for), with the reason; the cap was hit; the connection was lost; the run was stopped; or the result is incomplete or unknown (no verdict, no passed assertion) |
 | `SKIP`  | the template has no assertions                                                                                                                                                                                                                                      |
 
-Exit status: **0** no template failed (WARN and SKIP do not fail), **1** at
+Exit status: **0** no template failed (WARN and SKIP do not fail; a CI job that
+must cover every template adds `--fail-on-skip`, which makes a skip exit **1**), **1** at
 least one failed, **2** the run could not be completed: setup error, bad
 arguments, nothing selected or every selected template skipped, interrupted. The results gathered before a setup error are
 printed (and are in the `--json` object) all the same. A bad flag exits 2, not
@@ -1030,7 +1031,10 @@ A complete example for a REST-driven CSMS, covering the calls of
 string`), a YAML syntax error names the line; no value is ever printed, since
   a profile holds tokens and commands. `id_tokens` and `hooks` have free-form
   names; a hook name that is not in [the documented list](scenario-templates.md#hook-names)
-  is a warning on stderr, because no bundled template calls it.
+  is a warning on stderr, because no bundled template calls it. A profile file
+  is at most 1 MiB, with at most 100 `hooks` and 100 `id_tokens`; `default_timeout`
+  and `hooks_timeout` are at most 2147483 seconds (a longer timer would fire at
+  once); a YAML alias bomb is exit 2. Every problem is one line of the message.
 - **Precedence.** A flag on the command line wins over the profile, the
   profile wins over the defaults. `station.vendor` / `station.model` give way
   to `--vendor` / `--model`; `station.serial` is the BootNotification
@@ -1050,7 +1054,9 @@ string`), a YAML syntax error names the line; no value is ever printed, since
 them.` and the reasons grouped with counts, `--json` has `coverage:
 {selected, evaluated, skipped}`, the HTML report has a banner and the JUnit
   `<properties>` a `skipped-templates` entry. A run in which every template is
-  skipped is exit 2.
+  skipped is exit 2. A skip alone is not a failure, so the exit status stays 0;
+  **use `--fail-on-skip` in CI**: any skipped template then exits 1, with the
+  reason in every output.
 - **Shell hooks.** A `hook` on a CSMS-waiting node makes the driver run the
   profile's command, then wait for the call it should cause; only calls that
   arrive after the hook started count. The command is run as `sh -c`, in its own
@@ -1069,12 +1075,65 @@ them.` and the reasons grouped with counts, `--json` has `coverage:
   `"$OCPP_TRANSACTION_ID"`). **Hooks inherit the whole environment of the
   process that runs `suite run`**; the simulator adds no variable of its own
   (not the Basic Auth password, not the authorization key).
+- **One generic hook (#1166).** The driver also tells a hook which call the
+  template waits for, so one command can serve every hook name:
+  `OCPP_TEMPLATE_ID`, `OCPP_CALL_ACTION` (e.g. `RemoteStopTransaction`) and
+  `OCPP_CALL_PAYLOAD` (the JSON of the template's example for that node, whole:
+  never cut at a length limit; a payload over 100,000 bytes is an error instead).
+  `<transactionId>` is filled with the running transaction (a number on 1.6, a
+  string on 2.x), `<now+Ns>` with a time N seconds ahead, `<uploadUrl>` and
+  `<firmwareUrl>` with the profile keys `upload_url` and `firmware_url`. What
+  cannot be filled is never sent as a literal: `OCPP_CALL_PAYLOAD` is empty and
+  `OCPP_CALL_ERROR` says why (no transaction, no example for the node). A template
+  whose call needs `upload_url` or `firmware_url` that the profile lacks is SKIP,
+  naming the key. A hook named `default` runs for every hook name that has no
+  command of its own, so no template is SKIP for a missing hook name.
+  On OCPP 1.6, when the station has sent StartTransaction and the CSMS has not
+  answered yet, the driver waits for the transaction id before it starts the
+  hook (at most half of `hooks_timeout`, counted within it, ended with the node);
+  with no transaction the hook starts at once with an empty id. Calls that
+  arrive during that wait do not count.
+
+  ```yaml
+  hooks:
+    default: >-
+      curl -fsS -X POST -H 'Content-Type: application/json'
+      -d "{\"cpId\":\"$OCPP_CP_ID\",\"action\":\"$OCPP_CALL_ACTION\",\"payload\":$OCPP_CALL_PAYLOAD}"
+      "$CSMS_API/command"
+  ```
+
+- **Never build JSON around a variable.** A 2.x transaction id and an id token
+  are free strings, and a 1.6 id is whatever the CSMS answered. Shell quoting
+  keeps them from becoming shell syntax but not from changing a JSON body written
+  as `"{\"transactionId\":$OCPP_TRANSACTION_ID}"`. On 1.6 `OCPP_TRANSACTION_ID`
+  is set only when the id is a whole number; otherwise it is empty and
+  `OCPP_CALL_ERROR` says why. Post `$OCPP_CALL_PAYLOAD` as it is, or build a
+  different body with `jq -n --arg k "$OCPP_ID_TOKEN" '{idTag:$k}'`
+  (`docs/examples/suite-profile-rest.yaml` does).
+
+- **Connector and EVSE.** `connectorId` in a call example that equals the
+  template's own `1` becomes the run's `connector_id`, and on 2.x `evseId` /
+  `evse.id` the profile's `evse_id`. Other values (`0`, the unknown connector of
+  a probe, a reservation id) are left alone.
+- **Id token roles.** A cert template names the role of each id token it uses in
+  `csmsExpectations.tokens` (`valid`, `invalid`, `expired`, `blocked`, `list_a`,
+  `list_b`, `list_c`). When the profile has that name under `id_tokens`, the
+  driver replaces the template's token, whole-token, by the profile's in the
+  scenario, its assertions and the example payload, and `OCPP_ID_TOKEN` is the
+  token the template uses. A role the profile lacks leaves the template's token.
+  Without `--profile` nothing changes.
 - **Redaction.** The hook command lines are never printed. They, the
-  credential-looking parts of them (`token=…`, `Bearer …`, `-u user:pass`,
-  `user:pass@host`) and the value of every environment variable they refer to
-  (`$CSMS_API_PASSWORD`) are added to the secrets that are removed from every
+  credential-looking parts of them (`token=…`, `Bearer …`, `user:pass@host`,
+  and `-u user:pass` as an option of `curl` only), the userinfo and the query
+  values of `upload_url` / `firmware_url` (host and path stay), and the value of
+  an environment variable they refer to are added to the secrets that are removed from every
   output, so a hook that echoes its command (`set -x`) or a variable on stderr
-  does not leak it. This is best effort: keep the secret itself in the
+  does not leak it. A variable whose name looks like a credential (`TOKEN`,
+  `KEY`, `SECRET`, `PASS`, `AUTH`, ...) is always removed, however short; any
+  other only when its value has 8 characters or more and is not a plain URL
+  without userinfo or query, so `connector 1` and the CSMS address stay
+  readable. The stderr tail of a hook is redacted on a longer stretch and cut
+  afterwards, so a secret is not left as the rest of itself. This is best effort: keep the secret itself in the
   environment, not in the file. **Id tokens are not redacted**: they are the
   identifiers a report is about (a refused token appears in an assertion's
   detail), and the transcript carries them as the CSMS saw them; do not use a

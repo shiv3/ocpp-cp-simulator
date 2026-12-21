@@ -105,7 +105,12 @@ export interface SingleCpRuntimeTarget extends FacadeSingleCpTarget {
   runTemplateWith(
     connectorId: number,
     templateId: string,
-    options: ScenarioRunOptions,
+    options: ScenarioRunOptions & {
+      /** Rewrites the template's definition before it loads. */
+      readonly transformScenario?: (
+        definition: ScenarioDefinition,
+      ) => ScenarioDefinition;
+    },
   ): { scenarioId: string };
   cleanup(): void;
 }

@@ -103,9 +103,27 @@ How the peer is wired, and why:
   ISO14443 with the status the role needs (an expired token is stored as status
   `Expired`: CitrineOS returns the stored status). No template or token type is
   changed.
+- **EVSE 1 and a concurrent-transaction token.** `ReserveNow` stores the reservation
+  first and looks up EVSE 1 in the station's device model; the simulator's
+  StatusNotification does not create it, so without the row CitrineOS logs "Could not
+  find evse with id 1" and sends nothing. The valid token also has
+  `concurrentTransaction = true`: every template uses the same station and the same
+  valid token, and CitrineOS answers a TransactionEvent with `ConcurrentTx` for a token
+  that still has an open transaction (which the templates before leave behind).
 - **Reservation 999.** `cert201-cancel-reservation-rejected` cancels a reservation
   that does not exist; CitrineOS sends no CancelReservation for an id it does not
   hold, so the row is seeded.
+
+Measured on 2026-12-21 (three runs of the job from the branch of #1172, one run per
+template with a pause between them): startup to a ready, seeded peer about 40 s on a
+GitHub-hosted runner (image pulls included). With the seed above, 24 of the 25
+templates pass; `cert201-data-transfer` is the one deviation (CitrineOS answers every
+station DataTransfer Rejected / NotImplemented, a limit of CitrineOS). One thing is
+not solved by the profile or the seed: the suite opens the next template's station
+right after closing the previous one, with the same station id, and CitrineOS
+refuses the upgrade (HTTP 401, "already connected") for the few milliseconds it
+needs to process the close, so the second template of a run fails to connect
+(CitrineOS issue 243 describes a longer lock after an unclean close).
 
 ## The known-deviations ledger
 

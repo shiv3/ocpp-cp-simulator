@@ -120,15 +120,20 @@ export function createShellHookRunner(
         let timedOut = false;
         let aborted = false;
         let settled = false;
+        // Once the shell has exited its process group id may be given to
+        // another process: it is signalled for the last time at that moment.
+        let exited = false;
         child.stderr?.setEncoding("utf8");
         child.stderr?.on("data", (chunk: string) => {
           tail = (tail + chunk).slice(-tailChars);
         });
         const timer = setTimeout(() => {
+          if (exited) return;
           timedOut = true;
           killGroup(pid);
         }, options.timeoutMs);
         const onAbort = (): void => {
+          if (exited) return;
           aborted = true;
           killGroup(pid);
         };
@@ -138,7 +143,7 @@ export function createShellHookRunner(
           settled = true;
           clearTimeout(timer);
           signal.removeEventListener("abort", onAbort);
-          killGroup(pid);
+          if (!exited) killGroup(pid);
           live.delete(pid);
         };
         child.once("error", (err) => {
@@ -149,7 +154,11 @@ export function createShellHookRunner(
         // `exit` is the shell's end. `close` would wait for stderr to end,
         // which a child left in the background holds open.
         child.once("exit", (code) => {
-          killGroup(pid);
+          if (!exited) {
+            exited = true;
+            killGroup(pid);
+            live.delete(pid);
+          }
           // Give the pipe a moment to hand over the last bytes.
           setTimeout(() => {
             if (settled) return;

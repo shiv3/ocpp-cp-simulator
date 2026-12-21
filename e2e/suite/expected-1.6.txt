@@ -1,0 +1,53 @@
+# Expected outcome of every bundled template against gocpp-csms (serve mode, pinned in
+# e2e/suite/gocpp-csms.version), with e2e/suite/profile.yaml. A template that changes outcome, in
+# either direction, fails the job: fix the simulator, or change this file and say why.
+# The three FAILs are the Authorize refusals: serve mode answers every Authorize Accepted,
+# so the CSMS cannot give the answer these templates test (gocpp, not the simulator).
+cert16-tc001-cold-boot PASS
+cert16-tc003-charging-plugin-first PASS
+cert16-tc004-charging-id-first PASS
+cert16-tc005-ev-side-disconnect PASS
+cert16-tc010-remote-start PASS
+cert16-tc011-remote-start-stop PASS
+cert16-tc012-remote-stop PASS
+cert16-tc013-hard-reset PASS
+cert16-tc014-soft-reset PASS
+cert16-tc017-unlock-occupied PASS
+cert16-tc018-unlock-failure PASS
+cert16-tc019-get-configuration-all PASS
+cert16-tc019-get-configuration-key PASS
+cert16-tc021-change-configuration PASS
+cert16-tc024-lock-failure PASS
+cert16-tc026-remote-start-rejected PASS
+cert16-tc028-remote-stop-rejected PASS
+cert16-tc031-unlock-unknown-connector PASS
+cert16-tc061-clear-cache PASS
+cert16-tc064-data-transfer PASS
+cert16-reservation-basic PASS
+cert16-tc042-1-get-local-list-version-not-supported PASS
+cert16-tc042-2-get-local-list-version-empty PASS
+cert16-tc043-1-send-local-list-not-supported PASS
+cert16-tc043-3-send-local-list-failed PASS
+cert16-tc043-4-send-local-list-full PASS
+cert16-tc043-5-send-local-list-differential PASS
+cert16-tc048-1-reserve-now-faulted PASS
+cert16-tc048-2-reserve-now-occupied PASS
+cert16-tc048-3-reserve-now-unavailable PASS
+cert16-tc048-4-reserve-now-rejected PASS
+cert16-tc051-cancel-reservation PASS
+cert16-tc052-cancel-reservation-rejected PASS
+cert16-tc054-trigger-message PASS
+cert16-tc055-trigger-message-rejected PASS
+cert16-tc056-central-smart-charging-txdefault PASS
+cert16-tc057-central-smart-charging-txprofile PASS
+cert16-tc059-remote-start-with-profile PASS
+cert16-tc066-get-composite-schedule PASS
+cert16-tc067-clear-charging-profile PASS
+cert16-tc044-1-firmware-update PASS
+cert16-tc044-2-firmware-download-failed PASS
+cert16-tc044-3-firmware-install-failed PASS
+cert16-tc045-1-get-diagnostics PASS
+cert16-tc023-1-authorize-invalid FAIL
+cert16-tc023-2-authorize-expired FAIL
+cert16-tc023-3-authorize-blocked FAIL
+cert16-octt-strictness-probe PASS

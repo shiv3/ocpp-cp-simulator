@@ -10,6 +10,7 @@ import {
 } from "@ocpp-cp-simulator/suite/format";
 import { toHtml } from "@ocpp-cp-simulator/suite/html";
 import { toJunit } from "@ocpp-cp-simulator/suite/junit";
+import { toMarkdown } from "@ocpp-cp-simulator/suite/markdown";
 import {
   createRedactor,
   scrubUrlCredentials,
@@ -127,6 +128,7 @@ export async function runSuiteCommand(
   for (const [file, render] of [
     [args.junitFile, () => toJunit(unfinished, redact)],
     [args.htmlFile, () => toHtml(unfinished, redact)],
+    [args.summaryFile, () => toMarkdown(unfinished, redact)],
   ] as const) {
     if (file === undefined) continue;
     try {
@@ -195,6 +197,7 @@ export async function runSuiteCommand(
     for (const [file, render] of [
       [args.junitFile, () => toJunit(result, redact)],
       [args.htmlFile, () => toHtml(result, redact)],
+      [args.summaryFile, () => toMarkdown(result, redact)],
     ] as const) {
       if (file === undefined) continue;
       try {

@@ -1,0 +1,487 @@
+name: Action test
+
+# Self-test of the composite action in action.yml (#1171): the image is built from
+# this checkout, the e2e CSMS (gocpp-csms, pinned in e2e/suite/gocpp-csms.version, built
+# the way e2e.yml builds it) runs on the runner's loopback, and the action is used
+# from `./` for OCPP 1.6 and 2.0.1, with cases that must fail and a bad argument,
+# the exit statuses checked. The second job runs the full cert16-* / cert201-* sets
+# and checks every template's outcome against e2e/suite/expected-<version>.txt (#1164).
+#
+# Read-only permissions and no secrets, so it also runs on pull requests from forks:
+# the one write permission (a check run for the JUnit viewer) is in a separate job
+# that is skipped for a fork.
+on:
+  pull_request:
+    paths:
+      - "action.yml"
+      - "scripts/suite-action.sh"
+      - "scripts/check-suite-expected.ts"
+      - "docker/**"
+      - "Dockerfile"
+      - "apps/cli/src/suite/**"
+      - "packages/suite/**"
+      - "packages/core/src/utils/scenarios/**"
+      - "e2e/suite/**"
+      - "e2e/support/uploadReceiver.ts"
+      - ".github/workflows/action-test.yml"
+  # The engine and the protocol packages change what the cert sets report, so main is
+  # compared with the expected lists after every such change; pull requests keep the
+  # narrower list above to stay fast.
+  push:
+    branches: [main]
+    paths:
+      - "action.yml"
+      - "scripts/suite-action.sh"
+      - "scripts/check-suite-expected.ts"
+      - "docker/**"
+      - "Dockerfile"
+      - "apps/cli/src/suite/**"
+      - "packages/suite/**"
+      - "packages/core/src/**"
+      - "packages/ocpp/**"
+      - "packages/ocpp-rpc/**"
+      - "e2e/suite/**"
+      - "e2e/support/uploadReceiver.ts"
+      - ".github/workflows/action-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: action-test-${{ github.ref }}
+  # A newer push to a pull request replaces its run; a run on main always finishes.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The image the action runs: built from this checkout, never pulled.
+  IMAGE: ocpp-cp-sim:action-test
+
+jobs:
+  action:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .tool-versions
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26.0"
+          cache-dependency-path: e2e/suite/gocpp-csms.version
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Read the Bun version
+        id: bun-version
+        run: |
+          version="$(awk '$1=="bun"{print $2}' .tool-versions)"
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build the image from this checkout
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: ${{ env.IMAGE }}
+          build-args: |
+            APP_COMMIT=${{ github.sha }}
+            BUN_VERSION=${{ steps.bun-version.outputs.version }}
+          secrets: |
+            github_token=${{ github.token }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: What the image has for a hook
+        run: |
+          docker run --rm --entrypoint sh "$IMAGE" -c 'for t in sh wget curl jq bun; do if command -v "$t" >/dev/null; then echo "have    $t"; else echo "missing $t"; fi; done'
+
+      - name: Build the e2e CSMS
+        env:
+          # gocpp's serve mode: newer than the pin of the browser e2e suite.
+          E2E_CSMS_VERSION_FILE: e2e/suite/gocpp-csms.version
+        run: bun e2e/support/buildCsms.ts
+
+      # One CSMS per OCPP version (the pinned one serves a single version), on free
+      # loopback ports; the action's container shares the host network, so 127.0.0.1
+      # is the same machine for the station, the hooks and the CSMS.
+      - name: Start the CSMSs and the upload receiver
+        run: |
+          printf '%s:%s\n' ACTIONAUTH01 'test-only-password' > "$RUNNER_TEMP/chargers.txt"
+          e2e/suite/start-csms.sh main
+          e2e/suite/start-csms.sh auth --basic-auth-file "$RUNNER_TEMP/chargers.txt"
+          bun e2e/support/uploadReceiver.ts 9102 > "$RUNNER_TEMP/receiver.log" 2>&1 &
+
+      # --- OCPP 1.6 and 2.0.1: must pass, nothing skipped ------------------------
+      - name: OCPP 1.6
+        id: v16
+        uses: ./
+        env:
+          CSMS_COMMAND_URL: ${{ env.CSMS_MAIN_CMD }}
+        with:
+          ws-url: ${{ env.CSMS_MAIN_WS }}
+          cp-id: ACTION16
+          ocpp: "1.6"
+          hook-env: CSMS_COMMAND_URL
+          profile: e2e/suite/profile.yaml
+          select: |
+            cert16-tc010-remote-start
+            cert16-tc011-remote-start-stop
+            cert16-tc012-remote-stop
+          fail-on-skip: "true"
+          results-dir: ocpp-cp-sim-results/v16
+          image: ${{ env.IMAGE }}
+
+      - name: OCPP 2.0.1
+        id: v201
+        uses: ./
+        env:
+          CSMS_COMMAND_URL: ${{ env.CSMS_MAIN_CMD }}
+        with:
+          ws-url: ${{ env.CSMS_MAIN_WS }}
+          cp-id: ACTION201
+          ocpp: "2.0.1"
+          hook-env: CSMS_COMMAND_URL
+          profile: e2e/suite/profile.yaml
+          select: cert201-cold-boot, cert201-remote-start
+          fail-on-skip: "true"
+          results-dir: ocpp-cp-sim-results/v201
+          image: ${{ env.IMAGE }}
+
+      # --- a template that fails: the step fails with exit status 1 --------------
+      - name: Case that must fail (Authorize refusal, which this CSMS never gives)
+        id: must-fail
+        continue-on-error: true
+        uses: ./
+        env:
+          CSMS_COMMAND_URL: ${{ env.CSMS_MAIN_CMD }}
+        with:
+          ws-url: ${{ env.CSMS_MAIN_WS }}
+          cp-id: ACTIONFAIL
+          ocpp: "1.6"
+          hook-env: CSMS_COMMAND_URL
+          profile: e2e/suite/profile.yaml
+          select: cert16-tc023-1
+          results-dir: ocpp-cp-sim-results/must-fail
+          image: ${{ env.IMAGE }}
+
+      # --- a skipped template: exit 0 by default, exit 1 with fail-on-skip -------
+      - name: Skip without fail-on-skip
+        id: skip-default
+        uses: ./
+        env:
+          CSMS_COMMAND_URL: ${{ env.CSMS_MAIN_CMD }}
+        with:
+          ws-url: ${{ env.CSMS_MAIN_WS }}
+          cp-id: ACTIONSKIP1
+          ocpp: "1.6"
+          hook-env: CSMS_COMMAND_URL
+          profile: e2e/suite/profile-minimal.yaml
+          select: cert16-tc010-remote-start, cert16-tc044-1-firmware-update
+          results-dir: ocpp-cp-sim-results/skip-default
+          image: ${{ env.IMAGE }}
+
+      - name: Skip with fail-on-skip
+        id: skip-gated
+        continue-on-error: true
+        uses: ./
+        env:
+          CSMS_COMMAND_URL: ${{ env.CSMS_MAIN_CMD }}
+        with:
+          ws-url: ${{ env.CSMS_MAIN_WS }}
+          cp-id: ACTIONSKIP2
+          ocpp: "1.6"
+          hook-env: CSMS_COMMAND_URL
+          profile: e2e/suite/profile-minimal.yaml
+          select: cert16-tc010-remote-start, cert16-tc044-1-firmware-update
+          fail-on-skip: "true"
+          results-dir: ocpp-cp-sim-results/skip-gated
+          image: ${{ env.IMAGE }}
+
+      # --- bad arguments: exit status 2 ------------------------------------------
+      - name: Bad argument caught by the action (unknown OCPP version)
+        id: bad-input
+        continue-on-error: true
+        uses: ./
+        with:
+          ws-url: ${{ env.CSMS_MAIN_WS }}
+          cp-id: ACTIONBAD1
+          ocpp: "9"
+          results-dir: ocpp-cp-sim-results/bad-input
+          image: ${{ env.IMAGE }}
+
+      - name: Bad argument caught by the suite (no template matches)
+        id: bad-select
+        continue-on-error: true
+        uses: ./
+        with:
+          ws-url: ${{ env.CSMS_MAIN_WS }}
+          cp-id: ACTIONBAD2
+          ocpp: "1.6"
+          select: no-such-template-id
+          results-dir: ocpp-cp-sim-results/bad-select
+          image: ${{ env.IMAGE }}
+
+      # An input is data: this one would run a command if it reached a shell.
+      - name: Hostile input
+        id: hostile
+        continue-on-error: true
+        uses: ./
+        with:
+          ws-url: ${{ env.CSMS_MAIN_WS }}
+          cp-id: ACTIONBAD3
+          ocpp: "1.6"
+          select: 'x $(touch /tmp/action-test-pwned) `touch /tmp/action-test-pwned` "y"''z'''
+          results-dir: ocpp-cp-sim-results/hostile
+          image: ${{ env.IMAGE }}
+
+      # --- a secret from the environment, by name -----------------------------------
+      - name: Basic Auth password from the environment
+        id: auth
+        uses: ./
+        env:
+          OCPP_CP_BASIC_AUTH_PASSWORD: test-only-password
+        with:
+          ws-url: ${{ env.CSMS_AUTH_WS }}
+          cp-id: ACTIONAUTH01
+          ocpp: "1.6"
+          basic-auth-user: ACTIONAUTH01
+          select: cert16-tc001-cold-boot
+          results-dir: ocpp-cp-sim-results/auth
+          image: ${{ env.IMAGE }}
+
+      - name: Check the exit statuses, the reports and the outputs
+        env:
+          V16: ${{ steps.v16.outputs.exit-code }}
+          V201: ${{ steps.v201.outputs.exit-code }}
+          MUST_FAIL: ${{ steps.must-fail.outputs.exit-code }}
+          MUST_FAIL_OUTCOME: ${{ steps.must-fail.outcome }}
+          SKIP_DEFAULT: ${{ steps.skip-default.outputs.exit-code }}
+          SKIP_GATED: ${{ steps.skip-gated.outputs.exit-code }}
+          SKIP_GATED_OUTCOME: ${{ steps.skip-gated.outcome }}
+          BAD_INPUT: ${{ steps.bad-input.outputs.exit-code }}
+          BAD_INPUT_OUTCOME: ${{ steps.bad-input.outcome }}
+          BAD_SELECT: ${{ steps.bad-select.outputs.exit-code }}
+          BAD_SELECT_OUTCOME: ${{ steps.bad-select.outcome }}
+          HOSTILE: ${{ steps.hostile.outputs.exit-code }}
+          AUTH: ${{ steps.auth.outputs.exit-code }}
+        run: |
+          set -u
+          fail=0
+          expect() { # label actual expected
+            if [ "$2" = "$3" ]; then echo "ok      $1 = $3"; else echo "::error::$1: expected $3, got '$2'"; fail=1; fi
+          }
+          expect "1.6 exit code" "$V16" 0
+          expect "2.0.1 exit code" "$V201" 0
+          expect "failing template: exit code" "$MUST_FAIL" 1
+          expect "failing template: step" "$MUST_FAIL_OUTCOME" failure
+          expect "skip without fail-on-skip: exit code" "$SKIP_DEFAULT" 0
+          expect "skip with fail-on-skip: exit code" "$SKIP_GATED" 1
+          expect "skip with fail-on-skip: step" "$SKIP_GATED_OUTCOME" failure
+          expect "bad input: exit code" "$BAD_INPUT" 2
+          expect "bad input: step" "$BAD_INPUT_OUTCOME" failure
+          expect "no matching template: exit code" "$BAD_SELECT" 2
+          expect "no matching template: step" "$BAD_SELECT_OUTCOME" failure
+          expect "hostile input: exit code" "$HOSTILE" 2
+          expect "basic auth from the environment: exit code" "$AUTH" 0
+          if [ -e /tmp/action-test-pwned ]; then echo "::error::a hostile input was executed"; fail=1; fi
+          # Reports: written, readable by this step's user, also for a failing run.
+          for dir in v16 v201 must-fail skip-default skip-gated auth; do
+            for f in junit.xml report.html summary.md; do
+              p="ocpp-cp-sim-results/$dir/$f"
+              if [ ! -s "$p" ]; then echo "::error::$p is missing or empty"; fail=1; continue; fi
+              if [ "$(stat -c %u "$p")" != "$(id -u)" ]; then echo "::error::$p is not owned by the runner user"; fail=1; fi
+            done
+          done
+          grep -q '<failure' ocpp-cp-sim-results/must-fail/junit.xml || { echo "::error::the failing run's JUnit has no failure"; fail=1; }
+          grep -q 'skipped' ocpp-cp-sim-results/skip-default/junit.xml || { echo "::error::the skipping run's JUnit has no skipped"; fail=1; }
+          # The password is in no output.
+          if grep -rq 'test-only-password' ocpp-cp-sim-results; then echo "::error::the password is in a report"; fail=1; fi
+          grep -q 'FAILED by' ocpp-cp-sim-results/skip-gated/summary.md || { echo "::error::the summary does not say the skip failed the run"; fail=1; }
+          exit "$fail"
+
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: action-test-results
+          path: ocpp-cp-sim-results/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Keep the CSMS logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: action-test-csms-logs
+          path: |
+            ${{ runner.temp }}/csms-*.out
+            ${{ runner.temp }}/csms-*.err
+            ${{ runner.temp }}/receiver.log
+          if-no-files-found: warn
+          retention-days: 14
+
+  # The full default sets, with the expected outcome of every template (#1164).
+  cert-sets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ["1.6", "2.0.1"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .tool-versions
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26.0"
+          cache-dependency-path: e2e/suite/gocpp-csms.version
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Read the Bun version
+        id: bun-version
+        run: |
+          version="$(awk '$1=="bun"{print $2}' .tool-versions)"
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build the image from this checkout
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: ${{ env.IMAGE }}
+          build-args: |
+            APP_COMMIT=${{ github.sha }}
+            BUN_VERSION=${{ steps.bun-version.outputs.version }}
+          secrets: |
+            github_token=${{ github.token }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Install dependencies (for the outcome check)
+        run: bun install --frozen-lockfile
+        env:
+          # @open-ocpp-trace/* is on GitHub Packages (bunfig.toml).
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Build the e2e CSMS
+        env:
+          # gocpp's serve mode: newer than the pin of the browser e2e suite.
+          E2E_CSMS_VERSION_FILE: e2e/suite/gocpp-csms.version
+        run: bun e2e/support/buildCsms.ts
+
+      - name: Start the CSMS and the upload receiver
+        run: |
+          e2e/suite/start-csms.sh main
+          bun e2e/support/uploadReceiver.ts 9102 > "$RUNNER_TEMP/receiver.log" 2>&1 &
+
+      # The expected outcomes include FAILs (the Authorize refusals this CSMS cannot
+      # give), so the suite exits 1: the step may fail, but not with 2, and the list
+      # below is the real check.
+      - name: Run the default set
+        id: suite
+        continue-on-error: true
+        uses: ./
+        env:
+          CSMS_COMMAND_URL: ${{ env.CSMS_MAIN_CMD }}
+        with:
+          ws-url: ${{ env.CSMS_MAIN_WS }}
+          cp-id: CERTSET
+          ocpp: ${{ matrix.version }}
+          hook-env: CSMS_COMMAND_URL
+          profile: e2e/suite/profile.yaml
+          results-dir: ocpp-cp-sim-results/${{ matrix.version }}
+          image: ${{ env.IMAGE }}
+
+      - name: Check every template against the expected outcomes
+        env:
+          VERSION: ${{ matrix.version }}
+          EXIT_CODE: ${{ steps.suite.outputs.exit-code }}
+        run: |
+          if [ "$EXIT_CODE" != 0 ] && [ "$EXIT_CODE" != 1 ]; then
+            echo "::error::the suite was not completed (exit status '$EXIT_CODE')"
+            exit 1
+          fi
+          bun scripts/check-suite-expected.ts \
+            "ocpp-cp-sim-results/$VERSION/junit.xml" "e2e/suite/expected-$VERSION.txt"
+
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cert-set-${{ matrix.version }}
+          path: ocpp-cp-sim-results/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Keep the CSMS logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cert-set-${{ matrix.version }}-csms-logs
+          path: |
+            ${{ runner.temp }}/csms-*.out
+            ${{ runner.temp }}/csms-*.err
+            ${{ runner.temp }}/receiver.log
+          if-no-files-found: warn
+          retention-days: 14
+
+  # The JUnit files in a test-report viewer (#1165). It needs a check run, which
+  # takes `checks: write`; a pull request from a fork gets a read-only token, so
+  # this job is skipped there (the step summary and the artifacts are still made).
+  report:
+    needs: cert-sets
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - name: Download the JUnit files
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: cert-set-*
+          path: reports
+          # The CSMS logs are artifacts of the same pattern family, and are not reports.
+          merge-multiple: false
+
+      - name: Show them in the job summary
+        uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
+        with:
+          report_paths: reports/cert-set-*/*/junit.xml
+          check_name: suite JUnit (cert sets)
+          # Failures are expected (see e2e/suite/expected-*.txt): the outcome check
+          # in the cert-sets job is the gate, this is the viewer. A separate check
+          # run would be red by design, so the report goes to the job summary and
+          # to annotations only.
+          annotate_only: true
+          fail_on_failure: false
+          require_tests: true
+          include_passed: false

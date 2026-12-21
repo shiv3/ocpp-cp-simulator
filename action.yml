@@ -1,0 +1,133 @@
+name: "OCPP CSMS suite"
+description: >-
+  Runs the ocpp-cp-simulator test suite (the bundled cert16-* / cert201-*
+  templates) against a CSMS, in the published Docker image, and writes a JUnit
+  report, an HTML report and a step summary.
+author: shiv3
+branding:
+  icon: check-circle
+  color: blue
+
+inputs:
+  ws-url:
+    description: "WebSocket URL of the CSMS (no credentials in it; see the secrets in the docs)."
+    required: true
+  cp-id:
+    description: "Charge point id the station connects as."
+    required: true
+  ocpp:
+    description: "OCPP version: 1.6, 2.0.1 or 2.1. Empty: 1.6."
+    required: false
+    default: ""
+  profile:
+    description: "Run profile (YAML or JSON), a path relative to the workspace."
+    required: false
+    default: ""
+  select:
+    description: "Template ids to run (substring match). Several: separate with commas or line breaks."
+    required: false
+    default: ""
+  tag:
+    description: "Run the templates carrying every one of these tags. Commas or line breaks."
+    required: false
+    default: ""
+  lenient:
+    description: "true: a CSMS answer that breaks the protocol is a WARN, not a FAIL."
+    required: false
+    default: "false"
+  fail-on-skip:
+    description: "true: a skipped template makes the step fail (recommended in CI)."
+    required: false
+    default: "false"
+  security-profile:
+    description: "OCPP security profile 0-3. Secrets come from the environment, see the docs."
+    required: false
+    default: ""
+  basic-auth-user:
+    description: "Basic Auth user name (the password is read from OCPP_CP_BASIC_AUTH_PASSWORD)."
+    required: false
+    default: ""
+  tls-ca:
+    description: "CA certificate file (PEM), a path relative to the workspace; mounted read-only."
+    required: false
+    default: ""
+  tls-cert:
+    description: "Client certificate file (PEM), relative to the workspace; mounted read-only."
+    required: false
+    default: ""
+  tls-key:
+    description: "Client key file (PEM, mode 0600), relative to the workspace; mounted read-only."
+    required: false
+    default: ""
+  template-timeout:
+    description: "Seconds a template may take. Empty: the suite's default (120)."
+    required: false
+    default: ""
+  hook-env:
+    description: >-
+      Names of environment variables the profile's hooks need, separated by
+      commas or line breaks. Their values come from the env of this step and
+      reach the container by name.
+    required: false
+    default: ""
+  results-dir:
+    description: "Directory for the reports, relative to the workspace."
+    required: false
+    default: "ocpp-cp-sim-results"
+  junit:
+    description: "JUnit file name inside results-dir. Empty: no JUnit report."
+    required: false
+    default: "junit.xml"
+  html:
+    description: "HTML report file name inside results-dir. Empty: no HTML report."
+    required: false
+    default: "report.html"
+  docker-network:
+    description: "Docker network of the container. host (default) reaches localhost of the runner and published service-container ports."
+    required: false
+    default: "host"
+  image:
+    description: "Image to run. Default: the published image of this action's release tag; a branch or commit ref needs this."
+    required: false
+    default: ""
+
+outputs:
+  exit-code:
+    description: "Exit status of the suite: 0 ok, 1 a template failed (or was skipped with fail-on-skip), 2 the run was not completed."
+    value: ${{ steps.run.outputs.exit-code }}
+  results-dir:
+    description: "Absolute path of the directory the reports were written to."
+    value: ${{ steps.run.outputs.results-dir }}
+
+runs:
+  using: composite
+  steps:
+    # Inputs reach the script only through env: never inside the script text,
+    # since an input can come from a pull request. The secrets are not inputs:
+    # the calling step's env is inherited and handed to the container by name.
+    - id: run
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/scripts/suite-action.sh"
+      env:
+        SUITE_IN_WS_URL: ${{ inputs.ws-url }}
+        SUITE_IN_CP_ID: ${{ inputs.cp-id }}
+        SUITE_IN_OCPP: ${{ inputs.ocpp }}
+        SUITE_IN_PROFILE: ${{ inputs.profile }}
+        SUITE_IN_SELECT: ${{ inputs.select }}
+        SUITE_IN_TAG: ${{ inputs.tag }}
+        SUITE_IN_LENIENT: ${{ inputs.lenient }}
+        SUITE_IN_FAIL_ON_SKIP: ${{ inputs.fail-on-skip }}
+        SUITE_IN_SECURITY_PROFILE: ${{ inputs.security-profile }}
+        SUITE_IN_BASIC_AUTH_USER: ${{ inputs.basic-auth-user }}
+        SUITE_IN_TLS_CA: ${{ inputs.tls-ca }}
+        SUITE_IN_TLS_CERT: ${{ inputs.tls-cert }}
+        SUITE_IN_TLS_KEY: ${{ inputs.tls-key }}
+        SUITE_IN_TEMPLATE_TIMEOUT: ${{ inputs.template-timeout }}
+        SUITE_IN_HOOK_ENV: ${{ inputs.hook-env }}
+        SUITE_IN_RESULTS_DIR: ${{ inputs.results-dir }}
+        SUITE_IN_JUNIT: ${{ inputs.junit }}
+        SUITE_IN_HTML: ${{ inputs.html }}
+        SUITE_IN_DOCKER_NETWORK: ${{ inputs.docker-network }}
+        SUITE_IN_IMAGE: ${{ inputs.image }}
+        ACTION_REF: ${{ github.action_ref }}
+        ACTION_REPOSITORY: ${{ github.action_repository }}

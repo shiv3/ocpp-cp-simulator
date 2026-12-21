@@ -12,6 +12,8 @@ export interface SuiteArgs {
   readonly json: boolean;
   /** `--junit <file>` and `--html <file>` (#1165). */
   readonly junitFile?: string;
+  /** `--summary <file>`: a Markdown summary for a GitHub step (#1171). */
+  readonly summaryFile?: string;
   readonly htmlFile?: string;
   /** `--profile <file>` (#1166). */
   readonly profileFile?: string;
@@ -30,7 +32,7 @@ export type ParsedSuiteArgs =
 export const SUITE_USAGE = `Usage: ocpp-cp-sim suite run --ws-url <url> --cp-id <id> [--ocpp 1.6|2.0.1|2.1]
                             [--select <text>]... [--tag <tag>]...
                             [--template-timeout <seconds>] [--json]
-                            [--junit <file>] [--html <file>]
+                            [--junit <file>] [--html <file>] [--summary <file>]
                             [--profile <file>] [--lenient] [--fail-on-skip]
                             [connection flags of a charge point]
 
@@ -45,6 +47,7 @@ one CSMS, each on a fresh station, and prints one outcome per template.
   --profile <file>          run profile (YAML or JSON): station, id tokens, hooks
   --lenient                 a CSMS answer that breaks the protocol is a WARN, not a FAIL
   --fail-on-skip            exit 1 when any selected template was skipped (use it in CI)
+  --summary <file>          write a Markdown summary (counts, FAIL, WARN, SKIP) for a CI step
   --junit <file>            write a JUnit XML report
   --html <file>             write one self-contained HTML report
   --log-level <level>       station log lines on stderr, default warn
@@ -59,12 +62,19 @@ const SUITE_FLAGS: ReadonlySet<string> = new Set([
   "--tag",
   "--ocpp",
   "--junit",
+  "--summary",
   "--html",
   "--profile",
   "--lenient",
   "--fail-on-skip",
   "--template-timeout",
 ]);
+
+/** Flag to the environment variable `suite run` falls back to for it. */
+export const ENV_SECRET_FLAGS: ReadonlyArray<readonly [string, string]> = [
+  ["--basic-auth-pass", "OCPP_CP_BASIC_AUTH_PASSWORD"],
+  ["--authorization-key", "OCPP_CP_AUTHORIZATION_KEY"],
+];
 
 const OCPP_ALIASES: Readonly<Record<string, SuiteOcppVersion>> = {
   "1.6": "OCPP-1.6J",
@@ -143,12 +153,16 @@ class ParserExit extends Error {
  * are taken out here; the rest goes to the same parser a charge point uses, so
  * Basic Auth, TLS, security profile and headers come for free.
  */
-export function parseSuiteArgs(argv: readonly string[]): ParsedSuiteArgs {
+export function parseSuiteArgs(
+  argv: readonly string[],
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): ParsedSuiteArgs {
   const select: string[] = [];
   const tags: string[] = [];
   let ocpp: string | undefined;
   let timeoutSeconds: number | undefined;
   let junitFile: string | undefined;
+  let summaryFile: string | undefined;
   let htmlFile: string | undefined;
   let profileFile: string | undefined;
   let lenient = false;
@@ -210,6 +224,7 @@ export function parseSuiteArgs(argv: readonly string[]): ParsedSuiteArgs {
       flag === "--tag" ||
       flag === "--ocpp" ||
       flag === "--junit" ||
+      flag === "--summary" ||
       flag === "--html" ||
       flag === "--profile" ||
       flag === "--template-timeout";
@@ -228,6 +243,7 @@ export function parseSuiteArgs(argv: readonly string[]): ParsedSuiteArgs {
     else if (flag === "--tag") tags.push(value);
     else if (flag === "--ocpp") ocpp = value;
     else if (flag === "--junit") junitFile = value;
+    else if (flag === "--summary") summaryFile = value;
     else if (flag === "--html") htmlFile = value;
     else if (flag === "--profile") profileFile = value;
     else {
@@ -272,6 +288,23 @@ export function parseSuiteArgs(argv: readonly string[]): ParsedSuiteArgs {
       }
     } else {
       rest.push("--ocpp-version", aliasVersion);
+    }
+  }
+
+  // Secrets for a CI run come from the environment, never from a flag on a
+  // command line (#1171). Only `suite run` reads these; a flag wins. The
+  // values reach `options`, so the redactor of the run covers them.
+  // Which flags were given is decided before any value is pushed: a value that
+  // looks like a flag (a password `--authorization-key`) must not count as one.
+  const givenFlags = new Set(
+    ENV_SECRET_FLAGS.filter(([flag]) =>
+      rest.some((a) => a === flag || a.startsWith(`${flag}=`)),
+    ).map(([flag]) => flag),
+  );
+  for (const [flag, name] of ENV_SECRET_FLAGS) {
+    const value = env[name];
+    if (!givenFlags.has(flag) && value !== undefined && value !== "") {
+      rest.push(flag, value);
     }
   }
 
@@ -352,6 +385,7 @@ export function parseSuiteArgs(argv: readonly string[]): ParsedSuiteArgs {
         (timeoutSeconds ?? DEFAULT_TEMPLATE_TIMEOUT_MS / 1000) * 1000,
       json: options.jsonMode,
       ...(junitFile === undefined ? {} : { junitFile }),
+      ...(summaryFile === undefined ? {} : { summaryFile }),
       ...(htmlFile === undefined ? {} : { htmlFile }),
       ...(profileFile === undefined ? {} : { profileFile }),
       lenient,

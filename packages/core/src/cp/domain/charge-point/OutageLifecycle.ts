@@ -516,9 +516,7 @@ export class OutageLifecycle {
     drivers.clear();
     host.power().clearRestoreTimer();
     host.certSwitch().release();
-    for (const connectorId of [...host.sampling().samplers.keys()]) {
-      host.sampling().stopPeriodicSampling(connectorId);
-    }
+    host.sampling().stopAllSampling();
     host.webSocket()?.dispose(); // terminal: shuts controller down, clears reservation, closes socket
     this.teardownAfterClose(); // final CP-side teardown
     host.engine().dispose();

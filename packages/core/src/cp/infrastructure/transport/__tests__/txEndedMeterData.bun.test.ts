@@ -367,24 +367,22 @@ describe("OCPP 2.x transaction-end meter data (#607)", () => {
 
   // #846: the TxEndedInterval spacing reads the entry kind, not the context
   // of the first value, which a `meter.sampledValues` override may change.
-  it("TxEndedInterval spacing holds when an override rewrites the context", async () => {
+  it("the history timer records the context an override rewrites it to, and the tick adds nothing (#1046)", async () => {
     const csms = startMockCsms();
     const stop = answerEverythingElse(csms, []);
     try {
       const cp = await start2(csms, "CP846-v2-kind");
       cp.configuration.applyChange("StopTxnSampledData", POWER);
-      cp.configuration.applyChange("TxEndedInterval", "60");
+      cp.configuration.applyChange("TxEndedInterval", "1");
       const connector = cp.getConnector(1)!;
       connector.setMeterRealism({
         sampledValues: [{ measurand: POWER, set: { context: "Other" } }],
       });
       cp.startTransaction("TAG-846", 1);
       await csms.waitForFrame((f) => callOf("TransactionEvent")(f));
-      connector.patchTransaction({
-        startTime: new Date(Date.now() - 61_000),
-      });
-      cp.sendScheduledMeterValue(1);
-      // Within the interval of the sample just taken: nothing more.
+      // The history timer (#1046), not a meter tick, takes the sample; the
+      // meter tick adds none on 2.x.
+      await new Promise((resolve) => setTimeout(resolve, 1300));
       cp.sendScheduledMeterValue(1);
       const history = connector.transaction!.txEndedSamples!;
       expect(history.map((e) => e.kind)).toEqual(["begin", "periodic"]);
@@ -537,15 +535,12 @@ describe("OCPP 2.x transaction-end meter data (#607)", () => {
       const cp = await start2(csms, "CP607-v2-history");
       cp.configuration.applyChange("StopTxnSampledData", REGISTER);
       cp.configuration.applyChange("StopTxnAlignedData", REGISTER);
-      cp.configuration.applyChange("TxEndedInterval", "60");
+      cp.configuration.applyChange("TxEndedInterval", "1");
       cp.startTransaction("TAG-607", 1);
       await csms.waitForFrame((f) => callOf("TransactionEvent")(f));
-      // Two minutes into the transaction the 60 s interval has passed.
-      cp.getConnector(1)!.transaction!.startTime = new Date(
-        Date.now() - 120_000,
-      );
-      cp.sendScheduledMeterValue(1);
-      // An immediate second tick is inside the interval: no second entry.
+      // One interval into the transaction the history timer has sampled once
+      // (#1046); a meter tick adds no second entry.
+      await new Promise((resolve) => setTimeout(resolve, 1300));
       cp.sendScheduledMeterValue(1);
       (
         cp as unknown as {

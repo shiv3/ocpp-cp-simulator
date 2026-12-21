@@ -41,7 +41,7 @@ related:
   - operational-timeline.md
   - expert-ocpp-calls.md
   - variable-monitoring.md
-updated: 2026-11-25
+updated: 2026-12-21
 ---
 
 # OCPP versions and transports
@@ -1099,12 +1099,19 @@ one operating point per sample, so a sample describes one instant (#327).
 | `StopTxnSampledData` / `SampledDataCtrlr.TxEndedMeasurands`                           | 1.6: `Transaction.Begin` sample at start, `Sample.Periodic` samples on each scheduler tick, `Transaction.End` sample at stop, all in `StopTransaction.transactionData` (1.6 §3.16.1). 2.x: the `Transaction.Begin` reading taken at the start, the periodic samples and the `Transaction.End` sample in `TransactionEvent(Ended).meterValue` (so `TxEndedInterval` `0` gives Begin + End, E06.FR.11). Names outside `MeasurandEnumType` are refused by SetVariables (B05.FR.07) and never recorded. |
 | `StopTxnAlignedData` / `AlignedDataCtrlr.TxEndedMeasurands`                           | `Sample.Clock` samples at clock-aligned boundaries during the transaction (1.6 §3.16.2), same carriers.                                                                                                                                                                                                                                                                                                                                                                                             |
 | `TxStartedMeasurands` / `SampledDataCtrlr.TxStartedMeasurands` (2.x only)             | Extra samples with `Transaction.Begin` in `TransactionEvent(Started).meterValue`, beside the register.                                                                                                                                                                                                                                                                                                                                                                                              |
-| `TxEndedInterval` / `SampledDataCtrlr.TxEndedInterval` (2.x only, seconds)            | Spacing of the periodic samples in `Ended`; `0` (default) keeps none. Judged at the scheduler tick, so it cannot be finer than the tick.                                                                                                                                                                                                                                                                                                                                                            |
+| `TxEndedInterval` / `SampledDataCtrlr.TxEndedInterval` (2.x only, seconds)            | Spacing of the periodic samples in `Ended`; `0` (default) keeps none. A timer of its own per running transaction takes them, independent of the meter tick, `MeterValueSampleInterval` and `sendMeterValues` (#1046).                                                                                                                                                                                                                                                                               |
 | `AlignedDataTxEndedInterval` / `AlignedDataCtrlr.TxEndedInterval` (2.x only, seconds) | The clock-aligned grid of the `Ended` history; `0` (default) keeps none. 1.6 uses `ClockAlignedDataInterval`.                                                                                                                                                                                                                                                                                                                                                                                       |
 
 - The 1.6 periodic samples are taken at every scheduler tick, the cadence of
   the MeterValues they accompany; a connector without a running scheduler
   records none.
+- **The 2.x history timer (#1046)** starts with the transaction, fires on a
+  grid of `TxEndedInterval` seconds anchored at the start (E06.FR.11, TC_J_10:
+  equal spacing), and stops when the transaction ends or the connector is
+  removed. After a daemon restart it carries on the grid of the last periodic
+  entry; instants missed while the daemon was down are not back-filled. A
+  `TxEndedInterval` change starts the grid over from the change; at `0` no
+  timer runs. 1.6 is unchanged.
 - The 2.x `Started` / `Ended` register stays in kWh and is always sent first;
   a listed `Energy.Active.Import.Register` is not repeated.
 - **`Transaction.End` is read at the stop instant**, from the operating point

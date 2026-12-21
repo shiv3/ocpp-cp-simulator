@@ -47,6 +47,7 @@ export interface ConfigurationWiringHost {
   readonly nowDate: () => Date;
   readonly ocppVersion: () => string;
   readonly rearmPeriodicSampling: () => void;
+  readonly rearmTxEndedSampling: () => void;
   readonly txEndedAligned: () => ClockAlignedMeterScheduler;
   readonly webSocket: () => ChargePointSocket | null;
 }
@@ -374,6 +375,10 @@ export class ConfigurationWiring {
               }`,
               LogType.CONFIGURATION,
             );
+          break;
+        case "TxEndedInterval":
+          // #1046: the 2.x per-transaction history timer starts over.
+          this.host.rearmTxEndedSampling();
           break;
         case "AlignedDataTxEndedInterval":
           // #607: the grid of the 2.x transaction-end history.

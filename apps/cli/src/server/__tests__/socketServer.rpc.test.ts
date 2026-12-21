@@ -541,12 +541,15 @@ describe("socket.io rpc dispatch", () => {
   });
 
   /** Wires the handlers around a bare facade stub and connects one socket. */
-  function connectFacade(facade: Record<string, unknown>): FakeSocket {
+  function connectFacade(
+    facade: Record<string, unknown>,
+    registry: unknown = new CPRegistry(new EventBus(), null),
+  ): FakeSocket {
     const bus = new EventBus();
     const io = new FakeIo();
     const socket = new FakeSocket();
     registerSocketHandlers(io as never, {
-      registry: new CPRegistry(bus, null),
+      registry: registry as never,
       bus,
       database: null,
       chargePointService: facade as never,
@@ -720,6 +723,96 @@ describe("socket.io rpc dispatch", () => {
 
     expect(ack).toMatchObject({ ok: false, error: { code: "invalid_params" } });
     expect(facade.runScenarioTemplate).not.toHaveBeenCalled();
+  });
+
+  // A registry that knows the given charge points (true: SOAP) and nothing else.
+  const registryOf = (cps: Record<string, boolean>) => ({
+    get: (cpId: string) =>
+      cpId in cps ? { isSoapChargePoint: () => cps[cpId] } : undefined,
+  });
+
+  it("cp.network_sim.save saves the layer per match and reports a SOAP or removed charge point as failed (#487)", async () => {
+    const config = { enabled: true, rules: {} };
+    const facade = {
+      selectChargePointIds: vi.fn(() => ["WS1", "SOAP", "GONE", "WS2"]),
+      saveNetworkSimCp: vi.fn(async () => undefined),
+    };
+    const socket = connectFacade(
+      facade,
+      registryOf({ WS1: false, WS2: false, SOAP: true }),
+    );
+
+    const ack = await socket.emitRpc({
+      method: "cp.network_sim.save",
+      params: { labels: { site: "s1" }, config },
+    });
+
+    expect(ack.ok).toBe(true);
+    if (!ack.ok) return;
+    const result = ack.result as {
+      matched: string[];
+      succeeded: string[];
+      failed: Array<{ cpId: string; reason: string }>;
+    };
+    expect(facade.selectChargePointIds).toHaveBeenCalledWith({ site: "s1" });
+    expect(facade.saveNetworkSimCp.mock.calls).toEqual([
+      ["WS1", config],
+      ["WS2", config],
+    ]);
+    expect(result.matched).toEqual(["WS1", "SOAP", "GONE", "WS2"]);
+    expect(result.succeeded).toEqual(["WS1", "WS2"]);
+    expect(result.failed.map((f) => f.cpId)).toEqual(["SOAP", "GONE"]);
+    expect(result.failed[0].reason).toContain("soap_unsupported");
+  });
+
+  it("cp.network_sim.save clears the layers with config null (#487)", async () => {
+    const facade = {
+      selectChargePointIds: vi.fn(() => ["A"]),
+      saveNetworkSimCp: vi.fn(async () => undefined),
+    };
+    const socket = connectFacade(facade, registryOf({ A: false }));
+
+    const ack = await socket.emitRpc({
+      method: "cp.network_sim.save",
+      params: { labels: { site: "s1" }, config: null },
+    });
+
+    expect(ack.ok).toBe(true);
+    expect(facade.saveNetworkSimCp).toHaveBeenCalledWith("A", null);
+  });
+
+  it("cp.network_sim.save refuses an invalid config before touching any charge point (#487)", async () => {
+    const facade = {
+      selectChargePointIds: vi.fn(() => ["A"]),
+      saveNetworkSimCp: vi.fn(),
+    };
+    const socket = connectFacade(facade, registryOf({ A: false }));
+
+    const ack = await socket.emitRpc({
+      method: "cp.network_sim.save",
+      params: { labels: { site: "s1" }, config: { enabled: "yes" } },
+    });
+
+    expect(ack).toMatchObject({ ok: false, error: { code: "invalid_params" } });
+    expect(facade.saveNetworkSimCp).not.toHaveBeenCalled();
+  });
+
+  it("cp.network_sim.save refuses a match past the result cap before acting (#487)", async () => {
+    const facade = {
+      selectChargePointIds: vi.fn(() =>
+        Array.from({ length: ARRAY_MAX_ITEMS + 1 }, (_, i) => `CP${i}`),
+      ),
+      saveNetworkSimCp: vi.fn(),
+    };
+    const socket = connectFacade(facade);
+
+    const ack = await socket.emitRpc({
+      method: "cp.network_sim.save",
+      params: { labels: { site: "s1" }, config: null },
+    });
+
+    expect(ack).toMatchObject({ ok: false, error: { code: "invalid_params" } });
+    expect(facade.saveNetworkSimCp).not.toHaveBeenCalled();
   });
 
   it("data_transfer refuses a string past the cap with invalid_params (#382)", async () => {

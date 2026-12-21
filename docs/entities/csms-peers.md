@@ -109,21 +109,26 @@ How the peer is wired, and why:
   find evse with id 1" and sends nothing. The valid token also has
   `concurrentTransaction = true`: every template uses the same station and the same
   valid token, and CitrineOS answers a TransactionEvent with `ConcurrentTx` for a token
-  that still has an open transaction (which the templates before leave behind).
+  that still has an open transaction. The templates before leave them behind
+  (`cert201-remote-start` and `cert201-reset-onidle` end with a running transaction
+  and the suite closes the socket without an Ended event, which OCPP does not ask
+  for): that is ours, not the CSMS's; the seed only lets the next transaction start
+  (details in the peer's README).
 - **Reservation 999.** `cert201-cancel-reservation-rejected` cancels a reservation
   that does not exist; CitrineOS sends no CancelReservation for an id it does not
   hold, so the row is seeded.
 
-Measured on 2026-12-21 (three runs of the job from the branch of #1172, one run per
-template with a pause between them): startup to a ready, seeded peer about 40 s on a
-GitHub-hosted runner (image pulls included). With the seed above, 24 of the 25
-templates pass; `cert201-data-transfer` is the one deviation (CitrineOS answers every
-station DataTransfer Rejected / NotImplemented, a limit of CitrineOS). One thing is
-not solved by the profile or the seed: the suite opens the next template's station
-right after closing the previous one, with the same station id, and CitrineOS
-refuses the upgrade (HTTP 401, "already connected") for the few milliseconds it
-needs to process the close, so the second template of a run fails to connect
-(CitrineOS issue 243 describes a longer lock after an unclean close).
+Measured on 2026-12-21 (three runs of the job in a row from the branch of #1172,
+runs 50820141273, 50821281394 and 50822268814, all green with the same outcomes):
+start-up to a ready, seeded peer 35 to 39 s on a GitHub-hosted runner (image pulls
+included), the cert201 set 2 min 52 s to 2 min 54 s, the whole job 4 min 19 s to
+4 min 48 s. 24 of the 25 templates pass; `cert201-data-transfer` is the one deviation
+(see the ledger). The suite opens the next template's station right after closing the
+previous one, with the same station id, and CitrineOS refuses the upgrade (HTTP 401,
+"already connected") for the few tens of milliseconds it needs to process the close:
+even with `close()` waiting for the close handshake, every one of the 24 reconnects
+needed exactly one retry (2 attempts, about 112 ms), so the suite's retry stays
+necessary for this peer. Each retry prints one stderr line and changes no verdict.
 
 ## The known-deviations ledger
 

@@ -1,0 +1,72 @@
+# CitrineOS v2.1.0 as a second OCPP 2.0.1 peer of the suite (#1172). Based on the
+# project's own docker-compose.yml, reduced to what the suite needs: the server, its
+# database and its broker, with no UI, no OCPI and no Hasura. Every image is pinned by
+# digest, every port is on loopback, the credentials are throwaway and local.
+#
+#   docker compose -f e2e/csms-peers/citrineos/compose.yaml up -d --wait
+#   e2e/csms-peers/citrineos/seed.sh CITRINE01
+#
+# OCPP-J (plain ws, no auth, unknown stations are accepted): ws://127.0.0.1:8081/<id>
+# REST API (no authentication, see CITRINEOS_AUTH_MODE): http://127.0.0.1:8080
+name: citrineos-peer
+services:
+  citrine:
+    # v2.1.0 (2026-10-21), the multi-arch index digest.
+    image: ghcr.io/citrineos/citrineos-server:v2.1.0@sha256:45aedf1e5908ea9aeea29028790bfaeb51a6baf5d7c5fefb94d00e549a7aeece
+    environment:
+      # Which process this container runs: the router, every module and the APIs.
+      APP_NAME: "all"
+      # Read by the image's entrypoint: run the migrations at start.
+      DB_STRATEGY: "migrate"
+      CITRINEOS_HOST: "0.0.0.0"
+      CITRINEOS_DATABASE_HOST: "ocpp-db"
+      CITRINEOS_MESSAGEBROKER_AMQP_URL: "amqp://guest:guest@amqp-broker:5672"
+      CITRINEOS_TIMEOUTS_MAXCALLLENGTHSECONDS: "20"
+      CITRINEOS_FILEACCESS_LOCAL_DEFAULTFILEPATH: "/usr/local/apps/citrineos/apps/ocpp-server/dist/assets"
+      CITRINEOS_SWAGGER_LOGOPATH: "/usr/local/apps/citrineos/apps/ocpp-server/dist/assets/logo.png"
+      # The REST API accepts every request: the hook posts without a token. This stack
+      # listens on loopback only and lives for one CI job.
+      CITRINEOS_AUTH_MODE: "localBypass"
+    depends_on:
+      ocpp-db:
+        condition: service_healthy
+      amqp-broker:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:8081:8081"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          node -e "const net = require('net'); const c = net.createConnection(8080, '127.0.0.1', () => { c.end(); process.exit(0); }); c.on('error', () => process.exit(1)); c.setTimeout(5000, () => { c.destroy(); process.exit(1); });"
+      interval: 5s
+      timeout: 10s
+      retries: 60
+      start_period: 20s
+
+  amqp-broker:
+    # rabbitmq:3-management
+    image: rabbitmq:3-management@sha256:e582c0bc7766f3342496d8485efb5a1df782b5ce3886ad017e2eaae442311f69
+    environment:
+      RABBITMQ_DEFAULT_USER: "guest"
+      RABBITMQ_DEFAULT_PASS: "guest"
+    healthcheck:
+      test: rabbitmq-diagnostics -q check_port_connectivity
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  ocpp-db:
+    # postgis/postgis:16-3.5
+    image: postgis/postgis:16-3.5@sha256:94146ac37bc61e2322f88016056c5920729cb8c64c8542ed590af8fc2abdac07
+    environment:
+      POSTGRES_DB: citrine
+      POSTGRES_USER: citrine
+      POSTGRES_PASSWORD: "citrine"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U citrine -d citrine"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 10s

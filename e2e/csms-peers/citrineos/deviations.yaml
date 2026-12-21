@@ -1,0 +1,5 @@
+# Known deviations of CitrineOS v2.1.0 (pinned in compose.yaml) against the cert201
+# templates, run with profile.yaml and the seed of seed.sql. Format and rules:
+# docs/entities/csms-peers.md#the-known-deviations-ledger. Only deviations are listed;
+# every other template must PASS. Filled from the first measured runs.
+deviations: []

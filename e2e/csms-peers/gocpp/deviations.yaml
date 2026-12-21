@@ -1,0 +1,41 @@
+# Known deviations of gocpp-csms in serve mode (pinned in e2e/suite/gocpp-csms.version)
+# against the bundled templates, run with e2e/suite/profile.yaml. Format and rules:
+# docs/entities/csms-peers.md#the-known-deviations-ledger. Only deviations are listed;
+# every other template must PASS.
+deviations:
+  - template: cert16-tc023-1-authorize-invalid
+    ocpp: "1.6"
+    expected: FAIL
+    reason: >-
+      serve mode answers every Authorize with Accepted, so the CSMS cannot give the
+      refusal this template waits for (gocpp, not the simulator).
+  - template: cert16-tc023-2-authorize-expired
+    ocpp: "1.6"
+    expected: FAIL
+    reason: >-
+      serve mode answers every Authorize with Accepted, so the CSMS cannot give the
+      refusal this template waits for (gocpp, not the simulator).
+  - template: cert16-tc023-3-authorize-blocked
+    ocpp: "1.6"
+    expected: FAIL
+    reason: >-
+      serve mode answers every Authorize with Accepted, so the CSMS cannot give the
+      refusal this template waits for (gocpp, not the simulator).
+  - template: cert201-authorize-invalid
+    ocpp: "2.0.1"
+    expected: FAIL
+    reason: >-
+      serve mode answers every Authorize with Accepted, so the CSMS cannot give the
+      refusal this template waits for (gocpp, not the simulator).
+  - template: cert201-authorize-expired
+    ocpp: "2.0.1"
+    expected: FAIL
+    reason: >-
+      serve mode answers every Authorize with Accepted, so the CSMS cannot give the
+      refusal this template waits for (gocpp, not the simulator).
+  - template: cert201-authorize-blocked
+    ocpp: "2.0.1"
+    expected: FAIL
+    reason: >-
+      serve mode answers every Authorize with Accepted, so the CSMS cannot give the
+      refusal this template waits for (gocpp, not the simulator).

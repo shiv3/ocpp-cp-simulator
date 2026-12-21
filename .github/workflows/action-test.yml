@@ -5,7 +5,7 @@ name: Action test
 # the way e2e.yml builds it) runs on the runner's loopback, and the action is used
 # from `./` for OCPP 1.6 and 2.0.1, with cases that must fail and a bad argument,
 # the exit statuses checked. The second job runs the full cert16-* / cert201-* sets
-# and checks every template's outcome against e2e/suite/expected-<version>.txt (#1164).
+# and checks every template's outcome against the known-deviations ledger e2e/csms-peers/gocpp/deviations.yaml (#1164, #1172).
 #
 # Read-only permissions and no secrets, so it also runs on pull requests from forks:
 # the one write permission (a check run for the JUnit viewer) is in a separate job
@@ -15,24 +15,25 @@ on:
     paths:
       - "action.yml"
       - "scripts/suite-action.sh"
-      - "scripts/check-suite-expected.ts"
+      - "scripts/check-suite-deviations.ts"
       - "docker/**"
       - "Dockerfile"
       - "apps/cli/src/suite/**"
       - "packages/suite/**"
       - "packages/core/src/utils/scenarios/**"
       - "e2e/suite/**"
+      - "e2e/csms-peers/gocpp/**"
       - "e2e/support/uploadReceiver.ts"
       - ".github/workflows/action-test.yml"
   # The engine and the protocol packages change what the cert sets report, so main is
-  # compared with the expected lists after every such change; pull requests keep the
+  # compared with the ledger after every such change; pull requests keep the
   # narrower list above to stay fast.
   push:
     branches: [main]
     paths:
       - "action.yml"
       - "scripts/suite-action.sh"
-      - "scripts/check-suite-expected.ts"
+      - "scripts/check-suite-deviations.ts"
       - "docker/**"
       - "Dockerfile"
       - "apps/cli/src/suite/**"
@@ -41,6 +42,7 @@ on:
       - "packages/ocpp/**"
       - "packages/ocpp-rpc/**"
       - "e2e/suite/**"
+      - "e2e/csms-peers/gocpp/**"
       - "e2e/support/uploadReceiver.ts"
       - ".github/workflows/action-test.yml"
   workflow_dispatch:
@@ -334,7 +336,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  # The full default sets, with the expected outcome of every template (#1164).
+  # The full default sets, checked against the ledger of known deviations (#1164).
   cert-sets:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -402,7 +404,7 @@ jobs:
           e2e/suite/start-csms.sh main
           bun e2e/support/uploadReceiver.ts 9102 > "$RUNNER_TEMP/receiver.log" 2>&1 &
 
-      # The expected outcomes include FAILs (the Authorize refusals this CSMS cannot
+      # The ledger lists FAILs (the Authorize refusals this CSMS cannot
       # give), so the suite exits 1: the step may fail, but not with 2, and the list
       # below is the real check.
       - name: Run the default set
@@ -420,7 +422,7 @@ jobs:
           results-dir: ocpp-cp-sim-results/${{ matrix.version }}
           image: ${{ env.IMAGE }}
 
-      - name: Check every template against the expected outcomes
+      - name: Check every template against the ledger
         env:
           VERSION: ${{ matrix.version }}
           EXIT_CODE: ${{ steps.suite.outputs.exit-code }}
@@ -429,7 +431,7 @@ jobs:
             echo "::error::the suite was not completed (exit status '$EXIT_CODE')"
             exit 1
           fi
-          bun scripts/check-suite-expected.ts \
+          bun scripts/check-suite-deviations.ts \
             "ocpp-cp-sim-results/$VERSION/junit.xml" "e2e/suite/expected-$VERSION.txt"
 
       - name: Keep the reports
@@ -477,7 +479,7 @@ jobs:
         with:
           report_paths: reports/cert-set-*/*/junit.xml
           check_name: suite JUnit (cert sets)
-          # Failures are expected (see e2e/suite/expected-*.txt): the outcome check
+          # Failures are expected (see e2e/csms-peers/gocpp/deviations.yaml): the outcome check
           # in the cert-sets job is the gate, this is the viewer. A separate check
           # run would be red by design, so the report goes to the job summary and
           # to annotations only.

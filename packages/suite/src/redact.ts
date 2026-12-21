@@ -37,8 +37,7 @@ export type Redactor = (text: string) => string;
  * is about to be printed. Connection errors echo the URL they used.
  */
 export function scrubUrlCredentials(text: string): string {
-  return text
-    .replace(/([a-zA-Z][a-zA-Z0-9+.-]*:\/\/)[^/\s@]*@/g, `$1${REDACTED}@`)
+  return scrubUserinfo(text)
     .replace(
       /([?&;](?:token|access_token|auth|authorization|key|apikey|api_key|password|pass|secret)=)[^&\s"'<>]*/gi,
       `$1${REDACTED}`,
@@ -47,6 +46,55 @@ export function scrubUrlCredentials(text: string): string {
       /(authorization(?:\\?["'])?\s*[:=]\s*(?:\\?["'])?)(?:(?:Basic|Bearer)\s+)?[^\s"',;\\<]+/gi,
       `$1${REDACTED}`,
     );
+}
+
+const SCHEME_CHAR = /[A-Za-z0-9+.-]/;
+/** Ends the authority of a URL inside running text. */
+const AUTHORITY_END = new Set([
+  "/",
+  "?",
+  "#",
+  '"',
+  "'",
+  "<",
+  ">",
+  "\\",
+  " ",
+  "\t",
+  "\n",
+  "\r",
+]);
+
+/**
+ * Replaces the userinfo of every `scheme://userinfo@host` in the text. The
+ * userinfo ends at the LAST `@` of the authority (a password may contain `@`),
+ * and the authority ends at the first `/`, `?`, `#`, quote, bracket or
+ * whitespace. One forward pass, each character looked at a bounded number of
+ * times, so CSMS text of any size costs time linear in its length (a regex
+ * that scans back for the scheme is quadratic on a long run of letters).
+ */
+function scrubUserinfo(text: string): string {
+  let out = "";
+  let copied = 0;
+  let from = 0;
+  for (;;) {
+    const at = text.indexOf("://", from);
+    if (at < 0) break;
+    const start = at + 3;
+    from = start;
+    if (at === 0 || !SCHEME_CHAR.test(text[at - 1])) continue;
+    let end = start;
+    let lastAt = -1;
+    while (end < text.length && !AUTHORITY_END.has(text[end])) {
+      if (text[end] === "@") lastAt = end;
+      end++;
+    }
+    from = end;
+    if (lastAt < 0) continue;
+    out += text.slice(copied, start) + REDACTED;
+    copied = lastAt;
+  }
+  return copied === 0 && out === "" ? text : out + text.slice(copied);
 }
 
 /** The forms a secret can take once it has been quoted, escaped or encoded. */

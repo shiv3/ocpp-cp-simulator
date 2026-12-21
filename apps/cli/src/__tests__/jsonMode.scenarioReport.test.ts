@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { handleJsonCommand } from "../jsonMode";
-import { noteStationSecrets } from "../suite/secrets";
+import { forgetStationSecrets, noteStationSecrets } from "../suite/secrets";
 import type { ChargePointService } from "@ocpp-cp-simulator/client/interfaces/ChargePointService";
 
 // #1165: `scenario_report` gains format "junit"; without it the answer is the
@@ -111,10 +111,11 @@ describe("JSON-Lines scenario_report format", () => {
   });
 
   it("removes the secrets of the stations this process runs", async () => {
-    noteStationSecrets({
+    const owner = {};
+    noteStationSecrets(owner, () => ({
       cpId: "cp",
       basicAuth: { username: "svc", password: "Station-Pw-77" },
-    });
+    }));
     const xml = await handleJsonCommand(
       targetFor({
         ...report,
@@ -132,5 +133,26 @@ describe("JSON-Lines scenario_report format", () => {
     );
     expect(xml).toContain("denied [redacted] or [redacted]");
     expect(xml).not.toContain("Station-Pw-77");
+    forgetStationSecrets(owner);
+  });
+
+  it("does not remove the secrets of another station", async () => {
+    const owner = {};
+    noteStationSecrets(owner, () => ({
+      cpId: "another-cp",
+      basicAuth: { username: "svc", password: "Other-Pw-4242" },
+    }));
+    const xml = await handleJsonCommand(
+      targetFor({
+        ...report,
+        assertions: [{ ...report.assertions[0], detail: "see Other-Pw-4242" }],
+      }),
+      {
+        command: "scenario_report",
+        params: { connector: 1, scenarioId: "s1", format: "junit" },
+      },
+    );
+    expect(xml).toContain("see Other-Pw-4242");
+    forgetStationSecrets(owner);
   });
 });

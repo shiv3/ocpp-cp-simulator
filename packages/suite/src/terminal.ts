@@ -4,8 +4,9 @@
  * visible escapes, so a CSMS cannot repaint the screen, forge a `PASS` line or
  * start a line with a workflow command such as `::error::`.
  */
-// eslint-disable-next-line no-control-regex
-const CONTROL = /[\u0000-\u001F\u007F-\u009F\u2028\u2029]/g;
+const CONTROL =
+  // eslint-disable-next-line no-control-regex
+  /[\u0000-\u001F\u007F-\u009F\u2028\u2029\u202A-\u202E\u2066-\u2069\uFFFE\uFFFF]/g;
 
 const NAMED: Readonly<Record<string, string>> = {
   "\n": "\\n",

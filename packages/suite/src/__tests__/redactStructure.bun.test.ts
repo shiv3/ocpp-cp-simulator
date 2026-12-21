@@ -89,11 +89,13 @@ describe("redaction never changes outcome, counts, exit code or markup (#1165)",
         ignoreAttributes: false,
         attributeNamePrefix: "@_",
       }).parse(xml) as {
-        testsuites: Record<string, string>;
+        testsuites: Record<string, string> & {
+          testsuite: Record<string, string>;
+        };
       };
       expect(doc.testsuites["@_tests"]).toBe("3");
       expect(doc.testsuites["@_failures"]).toBe("1");
-      expect(doc.testsuites["@_skipped"]).toBe("1");
+      expect(doc.testsuites.testsuite["@_skipped"]).toBe("1");
       expect(xml).toContain('type="AssertionFailed"');
 
       // HTML: the outcome labels and classes are still there.

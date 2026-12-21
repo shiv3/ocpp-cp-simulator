@@ -80,11 +80,12 @@ export function toJunit(
   const s = result.summary;
   const tests = result.results.length + errors;
   const time = seconds(result.results.reduce((t, r) => t + r.durationMs, 0));
-  const counts = `tests="${tests}" failures="${s.fail}" errors="${errors}" skipped="${s.skip}" time="${time}"`;
+  const counts = `tests="${tests}" failures="${s.fail}" errors="${errors}" time="${time}"`;
   const xml = [
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<testsuites name="ocpp-cp-sim suite" ${counts}>`,
-    `<testsuite name="${escapeXmlAttr(label)}" ${counts}>`,
+    // `skipped` is an attribute of <testsuite> only; <testsuites> may not carry it.
+    `<testsuite name="${escapeXmlAttr(label)}" ${counts} skipped="${s.skip}">`,
     `<properties><property name="csms" value="${escapeXmlAttr(result.csms)}"/><property name="ocpp-version" value="${escapeXmlAttr(result.version)}"/></properties>`,
     ...cases,
     `</testsuite>`,

@@ -377,6 +377,8 @@ export interface ScenarioTemplateInfo {
   targetType?: "chargePoint" | "connector";
   /** OCPP versions the template's wire shapes are written for (`"1.6"`, `"2.0.1"`, `"2.1"`). */
   ocppVersions?: string[];
+  /** Labels the template declares for selection (scenario schema 1.14). */
+  tags?: string[];
   /**
    * What the template needs from the CSMS to take its intended path: the
    * CSMS-initiated calls it waits for (with example payloads), the answers it

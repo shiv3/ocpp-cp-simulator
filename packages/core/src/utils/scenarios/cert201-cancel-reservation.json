@@ -31,6 +31,7 @@
       },
       "data": {
         "label": "Wait for ReserveNow",
+        "hook": "reserve_now",
         "timeout": 0
       }
     },
@@ -44,6 +45,7 @@
       "data": {
         "label": "Wait for CancelReservation",
         "action": "CancelReservation",
+        "hook": "cancel_reservation",
         "timeout": 0
       }
     },

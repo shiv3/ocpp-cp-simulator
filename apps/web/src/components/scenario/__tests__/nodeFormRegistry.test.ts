@@ -163,6 +163,51 @@ describe("NODE_FORM_REGISTRY", () => {
     );
   });
 
+  it("keeps and edits withinMs on an ocppCall node (schema 1.14)", () => {
+    const entry = NODE_FORM_REGISTRY[ScenarioNodeType.OCPP_CALL];
+    const authored = {
+      label: "Heartbeat",
+      action: "Heartbeat",
+      payload: {},
+      withinMs: 250,
+    } as unknown as ScenarioNodeData;
+    // Opening and saving the node unchanged keeps the bound...
+    expect(entry.formToNodeData(entry.nodeDataToForm(authored))).toEqual(
+      authored,
+    );
+    // ...editing it changes it, and clearing the field removes it.
+    const form = entry.nodeDataToForm(authored);
+    expect(
+      (entry.formToNodeData({ ...form, withinMs: 0 }) as { withinMs?: number })
+        .withinMs,
+    ).toBe(0);
+    expect(
+      entry.formToNodeData({ ...form, withinMs: undefined }),
+    ).not.toHaveProperty("withinMs");
+    expectFormRoundTrip(ScenarioNodeType.OCPP_CALL, {
+      label: "Heartbeat",
+      action: "Heartbeat",
+      payload: {},
+      withinMs: 250,
+    });
+  });
+
+  it.each([["fast"], [-5], [true]])(
+    "keeps an invalid withinMs %j through the form instead of dropping it",
+    (withinMs) => {
+      const entry = NODE_FORM_REGISTRY[ScenarioNodeType.OCPP_CALL];
+      const authored = {
+        label: "Heartbeat",
+        action: "Heartbeat",
+        payload: {},
+        withinMs,
+      } as unknown as ScenarioNodeData;
+      expect(entry.formToNodeData(entry.nodeDataToForm(authored))).toEqual(
+        authored,
+      );
+    },
+  );
+
   it.each([
     ["an array", [], "[]"],
     ["null", null, "null"],
@@ -289,6 +334,34 @@ describe("NODE_FORM_REGISTRY", () => {
       });
       expect(bare).toHaveProperty("behavior", "replace");
       expect(bare).not.toHaveProperty("onBusy");
+    });
+  });
+
+  describe("csmsCallTrigger hook (#1166)", () => {
+    const entry = NODE_FORM_REGISTRY[ScenarioNodeType.CSMS_CALL_TRIGGER];
+    const authored = {
+      label: "w",
+      action: "Reset",
+      hook: "reset_soft",
+    } as unknown as ScenarioNodeData;
+
+    it("keeps the hook when a node is opened and saved unchanged", () => {
+      expect(entry.formToNodeData(entry.nodeDataToForm(authored))).toEqual(
+        authored,
+      );
+    });
+
+    it("edits the hook, and an emptied field removes it", () => {
+      const form = entry.nodeDataToForm(authored);
+      expect(
+        entry.formToNodeData({ ...form, hook: "reset_hard" }),
+      ).toHaveProperty("hook", "reset_hard");
+      expect(entry.formToNodeData({ ...form, hook: "" })).not.toHaveProperty(
+        "hook",
+      );
+      expect(
+        entry.formToNodeData({ label: "w", action: "Reset" }),
+      ).not.toHaveProperty("hook");
     });
   });
 

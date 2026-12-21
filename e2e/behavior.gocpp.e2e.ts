@@ -190,6 +190,10 @@ for (const version of VERSIONS) {
       try {
         await cp.connect();
         await waitUntil(() => cp.isOnline(), "connection");
+        await waitUntil(
+          () => bootsRecorded(handle, cpId) > 0,
+          "the first BootNotification",
+        );
         const boots = bootsRecorded(handle, cpId);
 
         await handle.setBehavior({ mode: "offline" });
@@ -202,11 +206,19 @@ for (const version of VERSIONS) {
         expect(gone.ok).toBe(false);
 
         await handle.setBehavior({ mode: "accept-all" });
-        await waitUntil(
-          () => cp.isOnline() && bootsRecorded(handle, cpId) > boots,
-          "reconnect and a new BootNotification",
-          20_000,
-        );
+        if (version === "OCPP-1.6J") {
+          await waitUntil(
+            () => cp.isOnline() && bootsRecorded(handle, cpId) > boots,
+            "reconnect and a new BootNotification",
+            20_000,
+          );
+        } else {
+          // OCPP-J 2.0.1 §5.4: an automatic reconnect with unchanged boot
+          // data and an Accepted last boot sends no BootNotification (#702).
+          await waitUntil(() => cp.isOnline(), "reconnect", 20_000);
+          await new Promise((resolve) => setTimeout(resolve, 1_500));
+          expect(bootsRecorded(handle, cpId)).toBe(boots);
+        }
       } finally {
         await cp.disconnect();
       }

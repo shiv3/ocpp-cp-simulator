@@ -2,8 +2,6 @@ import {
   type BaseNodeData,
   CERT_SIGNATURE_ALGORITHMS,
   type ConnectorPlugNodeData,
-  CSMS_CALL_TRIGGER_ACTIONS,
-  INBOUND_POLICY_ACTIONS,
   INBOUND_POLICY_ERROR_CODES,
   type MeterValueNodeData,
   RESPONSE_OVERRIDE_ACTIONS,
@@ -33,6 +31,15 @@ export function optionalString(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
+/** The `hook` of a trigger node as authored: a name is kept, an empty
+ *  field removes it, and a value that is not a string is kept untouched so the
+ *  author sees it (the runner refuses it) instead of losing it. */
+export function keepHook(value: unknown): string | undefined {
+  return value === undefined || value === null || value === ""
+    ? undefined
+    : (value as string);
+}
+
 export function numberValue(value: unknown, fallback = 0): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }
@@ -57,16 +64,17 @@ export function asOcppStatus(value: unknown, fallback: OCPPStatus): OCPPStatus {
     : fallback;
 }
 
-const CSMS_CALL_TRIGGER_ACTIONS_SET = new Set<string>(
-  CSMS_CALL_TRIGGER_ACTIONS,
-);
+/**
+ * An authored action is kept as written, also when it is not one the form's
+ * list offers (the 2.x `RequestStartTransaction`, say): saving a node must not
+ * rewrite it into another action. Only a missing action gets the default.
+ */
+function keepActionOrDefault(value: unknown, fallback: string): string {
+  return typeof value === "string" && value !== "" ? value : fallback;
+}
 
-export function asCsmsCallTriggerAction(
-  value: unknown,
-): (typeof CSMS_CALL_TRIGGER_ACTIONS)[number] {
-  return typeof value === "string" && CSMS_CALL_TRIGGER_ACTIONS_SET.has(value)
-    ? (value as (typeof CSMS_CALL_TRIGGER_ACTIONS)[number])
-    : "Reset";
+export function asCsmsCallTriggerAction(value: unknown): string {
+  return keepActionOrDefault(value, "Reset");
 }
 
 /** #240: keep only a plain-object payload condition; anything else
@@ -83,25 +91,27 @@ const RESPONSE_OVERRIDE_ACTIONS_SET = new Set<string>(
   RESPONSE_OVERRIDE_ACTIONS,
 );
 
-export function asResponseOverrideAction(
-  value: unknown,
-): (typeof RESPONSE_OVERRIDE_ACTIONS)[number] {
-  return typeof value === "string" && RESPONSE_OVERRIDE_ACTIONS_SET.has(value)
-    ? (value as (typeof RESPONSE_OVERRIDE_ACTIONS)[number])
-    : "RemoteStartTransaction";
+export function asResponseOverrideAction(value: unknown): string {
+  return keepActionOrDefault(value, "RemoteStartTransaction");
 }
 
 export function asResponseOverrideStatus(
   value: unknown,
-  action: (typeof RESPONSE_OVERRIDE_ACTIONS)[number],
+  action: string,
 ): string {
-  const validStatuses = RESPONSE_OVERRIDE_STATUSES[action];
+  if (!RESPONSE_OVERRIDE_ACTIONS_SET.has(action)) {
+    // An action the form has no status list for: keep the authored status.
+    return typeof value === "string" && value !== "" ? value : "Accepted";
+  }
+  const validStatuses =
+    RESPONSE_OVERRIDE_STATUSES[
+      action as (typeof RESPONSE_OVERRIDE_ACTIONS)[number]
+    ];
   return typeof value === "string" && validStatuses.includes(value)
     ? value
     : validStatuses[0];
 }
 
-const INBOUND_POLICY_ACTIONS_SET = new Set<string>(INBOUND_POLICY_ACTIONS);
 export const CERT_SIGNATURE_ALGORITHMS_SET = new Set<string>(
   CERT_SIGNATURE_ALGORITHMS,
 );
@@ -109,12 +119,8 @@ const INBOUND_POLICY_ERROR_CODES_SET = new Set<string>(
   INBOUND_POLICY_ERROR_CODES,
 );
 
-export function asInboundPolicyAction(
-  value: unknown,
-): (typeof INBOUND_POLICY_ACTIONS)[number] {
-  return typeof value === "string" && INBOUND_POLICY_ACTIONS_SET.has(value)
-    ? (value as (typeof INBOUND_POLICY_ACTIONS)[number])
-    : "Reset";
+export function asInboundPolicyAction(value: unknown): string {
+  return keepActionOrDefault(value, "Reset");
 }
 
 export function asInboundPolicyMode(

@@ -21,6 +21,7 @@
       "data": {
         "label": "Wait for UpdateFirmware",
         "action": "UpdateFirmware",
+        "hook": "update_firmware",
         "timeout": 0
       }
     },

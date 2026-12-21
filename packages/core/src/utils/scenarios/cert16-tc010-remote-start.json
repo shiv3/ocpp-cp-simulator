@@ -24,7 +24,11 @@
       "id": "trigger-remote-start",
       "type": "remoteStartTrigger",
       "position": { "x": 400, "y": 350 },
-      "data": { "label": "Wait for RemoteStartTransaction", "timeout": 0 }
+      "data": {
+        "label": "Wait for RemoteStartTransaction",
+        "hook": "remote_start",
+        "timeout": 0
+      }
     },
     {
       "id": "tx-start",

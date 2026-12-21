@@ -94,6 +94,7 @@ function createRuntimeMocks(connectorIds = [1]) {
       info: vi.fn(),
       warn: vi.fn(),
       error: vi.fn(),
+      on: vi.fn(() => () => undefined),
     },
     updateConnectorStatus: vi.fn((connectorId: number, status: OCPPStatus) => {
       const connector = connectorsById.get(connectorId);

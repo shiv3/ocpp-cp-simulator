@@ -222,6 +222,7 @@ import {
   notifySessionSettled,
   runScenario,
   type ScenarioRunHost,
+  type ScenarioRunOptions,
 } from "./service/scenarioRun";
 import {
   continueScenarioWait,
@@ -1343,7 +1344,7 @@ export class CLIChargePointService {
   runScenario(
     connectorId: number,
     scenarioId: string,
-    options?: { strict?: boolean },
+    options?: ScenarioRunOptions,
   ): void {
     return runScenario(
       this.scenarioRunHost(),

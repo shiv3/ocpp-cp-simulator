@@ -52,6 +52,7 @@
       "data": {
         "label": "Wait for Reset (Hard)",
         "action": "Reset",
+        "hook": "reset_hard",
         "timeout": 0
       }
     },

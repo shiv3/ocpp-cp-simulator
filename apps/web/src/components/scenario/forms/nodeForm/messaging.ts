@@ -21,6 +21,7 @@ import {
   compactDefined,
   stringValue,
   optionalString,
+  keepHook,
   optionalNumber,
   optionalBoolean,
   asCsmsCallTriggerAction,
@@ -43,6 +44,20 @@ function ocppCallPayload(value: unknown): Record<string, unknown> | string {
   return JSON.stringify(value) ?? "";
 }
 
+/** A value an author wrote that the editor cannot show as valid (a string, a
+ *  negative number) is kept as written, not silently dropped: the form shows an
+ *  error and the author decides. Only an absent or empty value is removed. */
+function keepAuthored(value: unknown): number | undefined {
+  return value === undefined || value === null || value === ""
+    ? undefined
+    : (value as number);
+}
+
+/** `call` or `send` as authored; anything else is left out (default `call`). */
+function ocppCallMessageType(value: unknown): "call" | "send" | undefined {
+  return value === "call" || value === "send" ? value : undefined;
+}
+
 export function ocppCallNodeDataToForm(
   nodeData: ScenarioNodeData,
 ): NodeFormData {
@@ -53,6 +68,8 @@ export function ocppCallNodeDataToForm(
     payload: ocppCallPayload(data.payload),
     skipValidation: optionalBoolean(data.skipValidation),
     applyResponse: optionalBoolean(data.applyResponse),
+    withinMs: keepAuthored(data.withinMs),
+    messageType: ocppCallMessageType(data.messageType),
   });
 }
 
@@ -65,6 +82,8 @@ export function ocppCallFormToNodeData(
     payload: ocppCallPayload(formData.payload) as Record<string, unknown>,
     skipValidation: optionalBoolean(formData.skipValidation),
     applyResponse: optionalBoolean(formData.applyResponse),
+    withinMs: keepAuthored(formData.withinMs),
+    messageType: ocppCallMessageType(formData.messageType),
   }) as OcppCallNodeData;
 }
 
@@ -315,6 +334,7 @@ export function csmsCallTriggerNodeDataToForm(
       (nodeData as Partial<CsmsCallTriggerNodeData>).timeout,
     ),
     payload: (nodeData as Partial<CsmsCallTriggerNodeData>).payload,
+    hook: keepHook((nodeData as Partial<CsmsCallTriggerNodeData>).hook),
     behavior:
       (nodeData as Partial<CsmsCallTriggerNodeData>).behavior === "replace"
         ? "replace"
@@ -336,6 +356,7 @@ export function csmsCallTriggerFormToNodeData(
     action: asCsmsCallTriggerAction(formData.action),
     timeout: optionalNumber(formData.timeout),
     payload: asPayloadCondition(formData.payload),
+    hook: keepHook(formData.hook),
     // `observe` is the default and stays absent from saved scenarios.
     behavior: formData.behavior === "replace" ? "replace" : undefined,
     onBusy:
@@ -343,6 +364,32 @@ export function csmsCallTriggerFormToNodeData(
         ? asCallResponseSpec(formData.onBusy)
         : undefined,
   }) as CsmsCallTriggerNodeData;
+}
+
+/**
+ * The fields of a responseOverride the form has no control for. They travel
+ * through the form untouched, so opening and saving the node keeps them.
+ */
+const RESPONSE_OVERRIDE_PASSTHROUGH = [
+  "mode",
+  "errorCode",
+  "errorDescription",
+  "errorDetails",
+  "payload",
+  "frame",
+  "delayMs",
+  "times",
+  "persistent",
+] as const satisfies ReadonlyArray<keyof ResponseOverrideNodeData>;
+
+function responseOverridePassthrough(
+  source: Record<string, unknown>,
+): Record<string, unknown> {
+  return compactDefined(
+    Object.fromEntries(
+      RESPONSE_OVERRIDE_PASSTHROUGH.map((key) => [key, source[key]]),
+    ),
+  );
 }
 
 export function responseOverrideNodeDataToForm(
@@ -358,6 +405,7 @@ export function responseOverrideNodeDataToForm(
       (nodeData as Partial<ResponseOverrideNodeData>).status,
       action,
     ),
+    ...responseOverridePassthrough(nodeData as Record<string, unknown>),
   });
 }
 
@@ -369,6 +417,7 @@ export function responseOverrideFormToNodeData(
     ...baseFromForm(formData),
     action,
     status: asResponseOverrideStatus(formData.status, action),
+    ...responseOverridePassthrough(formData),
   };
 }
 

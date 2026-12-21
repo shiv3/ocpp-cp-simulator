@@ -33,13 +33,19 @@ export interface TemplateInfo {
   readonly csmsCalls?: readonly string[];
 }
 
-export type BootStatus = "Accepted" | "Pending" | "Rejected";
+/**
+ * "Error" is a CALLERROR to the BootNotification (with its RPC error code in
+ * `errorCode`): the registration cannot proceed, and waiting would not help.
+ */
+export type BootStatus = "Accepted" | "Pending" | "Rejected" | "Error";
 
 /** The CSMS's answer to one BootNotification. */
 export interface BootAnswer {
   readonly status: BootStatus;
   /** The `interval` the CSMS gave, in seconds; 0 when it gave none. */
   readonly intervalSeconds: number;
+  /** The RPC error code, for status "Error". */
+  readonly errorCode?: string;
 }
 
 export type AssertionStatus = "passed" | "failed" | "skipped" | "blocked";
@@ -82,8 +88,24 @@ export interface RunResult {
   readonly assertions: readonly AssertionRecord[];
   readonly transcript: readonly FrameRecord[];
   readonly errors: readonly string[];
-  /** True when the driver had to stop the run because it hit the cap. */
+  /**
+   * True when the run was stopped because it hit the cap the runner gave it
+   * (`RunTemplateOptions.timeoutMs`). A `maxDurationSeconds` the template
+   * declares itself is a normal end and does not set this.
+   */
   readonly timedOut?: boolean;
+  /**
+   * The connection to the CSMS dropped during the run, and the template does
+   * not cause or expect that (a reboot, a network simulation, a connection
+   * trigger). The driver decides; absent when the connection held.
+   */
+  readonly connectionLoss?: {
+    readonly count: number;
+    readonly code: number;
+    readonly reason: string;
+  };
+  /** True when someone stopped the run before it reached its end. */
+  readonly stopped?: boolean;
 }
 
 export interface RunTemplateOptions {

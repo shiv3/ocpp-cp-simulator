@@ -876,14 +876,14 @@ no OCA conformance claim. It takes the connection flags of a local charge point
 (`--cp-id`, `--ws-url`, `--basic-auth-*`, `--security-profile`,
 `--authorization-key`, `--tls-*`, `--header`, ...) and these of its own:
 
-| Flag                       | Meaning                                                                                                                                  |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `--ocpp <1.6\|2.0.1\|2.1>` | The OCPP-J version; an alias of `--ocpp-version OCPP-1.6J\|OCPP-2.0.1\|OCPP-2.1` (suite only; naming two different versions is an error) |
-| `--select <text>`          | Keep templates whose id contains the text; repeatable, any of them matches                                                               |
-| `--tag <tag>`              | Keep templates carrying every given tag; repeatable. Tags are optional template metadata                                                 |
-| `--template-timeout <s>`   | Cap per template, default 120. A template that hits it FAILs with "timed out"; its station is still closed                               |
-| `--json`                   | One JSON object on stdout instead of the table                                                                                           |
-| `--log-level <level>`      | Station log lines go to stderr from this level up (default `warn`), so stdout holds only the result                                      |
+| Flag                       | Meaning                                                                                                                                   |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `--ocpp <1.6\|2.0.1\|2.1>` | The OCPP-J version; an alias of `--ocpp-version OCPP-1.6J\|OCPP-2.0.1\|OCPP-2.1` (suite only; naming two different versions is an error)  |
+| `--select <text>`          | Keep templates whose id contains the text; repeatable, any of them matches. A value that matches no template (or is empty) exits 2        |
+| `--tag <tag>`              | Keep templates carrying every given tag; repeatable. Tags are optional template metadata. A tag nothing carries (or an empty one) exits 2 |
+| `--template-timeout <s>`   | Cap per template, default 120. The suite stops the template at the cap and it FAILs with "timed out after N s"; its station is closed     |
+| `--json`                   | One JSON object on stdout instead of the table                                                                                            |
+| `--log-level <level>`      | Station log lines go to stderr from this level up (default `warn`), so stdout holds only the result                                       |
 
 Without `--select` and `--tag` the set is the `cert16-*` templates for 1.6 and
 the `cert201-*` templates for 2.0.1; 2.1 has no default set, so it needs
@@ -893,22 +893,35 @@ written for the version.
 Each template runs on a **fresh station** (same charge point id, new
 connection). Registration is a setup step: BootNotification `Accepted`
 continues; `Pending` is retried up to 3 times after the interval the CSMS gave
-(clamped to 1-30 s); `Rejected`, no answer within 30 s, an unreachable CSMS or a
-refused upgrade stops the whole run as a setup error (the message comes from the
-same classification as `cp probe`).
+(clamped to 1-30 s; a Pending without an interval, or with 0, waits a default
+of 10 s). The retry sends the station's own, unchanged BootNotification.
+`Rejected`, a CALLERROR answer to it (the error code is in the message), no
+answer within 30 s, an unreachable CSMS or a refused upgrade stops the whole run
+as a setup error (the message comes from the same classification as `cp probe`).
+
+Only the flags above and the connection/identity flags are accepted; a flag
+that would do nothing here (`--trace-output`, `--log-file`,
+`--scenario-template`, `--time-scale`, ...) exits 2 instead of being ignored.
+
+A template whose connection to the CSMS drops during the run FAILs ("connection
+lost"), unless the template causes or expects it (a Reset call, a
+`connectionTrigger` node). SIGINT/SIGTERM stops the running template, closes the
+station, prints the results gathered so far and exits 2; a second signal exits
+at once. Text that came from the CSMS is printed with control characters
+escaped (`\n`, `\x1b`), so it cannot forge lines or colours.
 
 Outcome per template:
 
-| Outcome | When                                                                                                                                           |
-| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PASS`  | the verdict is PASS                                                                                                                            |
-| `WARN`  | the verdict is PASS and a warning-severity assertion failed                                                                                    |
-| `FAIL`  | the verdict is FAIL; **or BLOCKED** (the run errored, or the CSMS never sent what the template waits for), with the reason; or the cap was hit |
-| `SKIP`  | the template has no assertions                                                                                                                 |
+| Outcome | When                                                                                                                                                                                                                                                                |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PASS`  | the verdict is PASS, the run completed and at least one assertion passed                                                                                                                                                                                            |
+| `WARN`  | the verdict is PASS and a warning-severity assertion failed                                                                                                                                                                                                         |
+| `FAIL`  | the verdict is FAIL; **or BLOCKED** (the run errored, or the CSMS never sent what the template waits for), with the reason; the cap was hit; the connection was lost; the run was stopped; or the result is incomplete or unknown (no verdict, no passed assertion) |
+| `SKIP`  | the template has no assertions                                                                                                                                                                                                                                      |
 
 Exit status: **0** no template failed (WARN and SKIP do not fail), **1** at
 least one failed, **2** the run could not be completed: setup error, bad
-arguments, nothing selected. The results gathered before a setup error are
+arguments, nothing selected or every selected template skipped, interrupted. The results gathered before a setup error are
 printed (and are in the `--json` object) all the same. A bad flag exits 2, not
 the 1 the flag parser of a charge point uses.
 

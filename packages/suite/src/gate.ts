@@ -3,6 +3,12 @@ import { SetupError, type Station } from "./driver";
 export interface GateOptions {
   /** Pending answers retried before giving up. Default 3. */
   readonly maxPendingRetries?: number;
+  /**
+   * The wait after a Pending answer that gave no interval, seconds. Default
+   * 10: OCPP leaves the interval to the CSMS, and a station that is not told
+   * one asks again at a modest pace.
+   */
+  readonly defaultIntervalSeconds?: number;
   /** Bounds of the wait between two BootNotifications, seconds. Default 1-30. */
   readonly minIntervalSeconds?: number;
   readonly maxIntervalSeconds?: number;
@@ -12,6 +18,9 @@ export interface GateOptions {
   readonly sleep?: (ms: number) => Promise<void>;
 }
 
+/** The wait after a Pending answer without an interval (seconds). */
+export const DEFAULT_PENDING_INTERVAL_SECONDS = 10;
+
 const realSleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -20,8 +29,12 @@ export function pendingWaitSeconds(
   intervalSeconds: number,
   min: number,
   max: number,
+  fallback = DEFAULT_PENDING_INTERVAL_SECONDS,
 ): number {
-  const given = Number.isFinite(intervalSeconds) ? intervalSeconds : 0;
+  const given =
+    Number.isFinite(intervalSeconds) && intervalSeconds > 0
+      ? intervalSeconds
+      : fallback;
   return Math.min(max, Math.max(min, given));
 }
 
@@ -49,6 +62,11 @@ export async function awaitRegistration(
       );
     }
     if (answer.status === "Accepted") return;
+    if (answer.status === "Error") {
+      throw new SetupError(
+        `the CSMS answered BootNotification with the error ${answer.errorCode ?? "(no code)"}`,
+      );
+    }
     if (answer.status === "Rejected") {
       throw new SetupError(
         "the CSMS rejected the station (BootNotification Rejected)",
@@ -60,7 +78,14 @@ export async function awaitRegistration(
       );
     }
     retries++;
-    await sleep(pendingWaitSeconds(answer.intervalSeconds, min, max) * 1000);
+    await sleep(
+      pendingWaitSeconds(
+        answer.intervalSeconds,
+        min,
+        max,
+        options.defaultIntervalSeconds,
+      ) * 1000,
+    );
     await station.resendBoot();
   }
 }

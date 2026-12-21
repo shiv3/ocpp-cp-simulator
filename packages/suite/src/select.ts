@@ -56,3 +56,28 @@ export function selectTemplates(
     return tags.every((tag) => t.tags?.includes(tag) === true);
   });
 }
+
+/**
+ * The filter values that match nothing among the templates written for the
+ * version: a typo in `--select` or `--tag` must not turn into an empty or
+ * smaller run that ends green.
+ */
+export function unmatchedFilters(
+  templates: readonly TemplateInfo[],
+  options: SelectionOptions,
+): string[] {
+  const label = versionLabel(options.version);
+  const ofVersion = templates.filter((t) => t.ocppVersions.includes(label));
+  const out: string[] = [];
+  for (const s of options.select ?? []) {
+    if (s === "" || !ofVersion.some((t) => t.id.includes(s))) {
+      out.push(`--select ${JSON.stringify(s)}`);
+    }
+  }
+  for (const tag of options.tags ?? []) {
+    if (tag === "" || !ofVersion.some((t) => t.tags?.includes(tag) === true)) {
+      out.push(`--tag ${JSON.stringify(tag)}`);
+    }
+  }
+  return out;
+}

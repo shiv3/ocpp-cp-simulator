@@ -1,6 +1,7 @@
 import {
   SetupError,
   type RunResult,
+  type Station,
   type StationDriver,
   type SuiteOcppVersion,
   type TemplateInfo,
@@ -8,7 +9,7 @@ import {
 import { awaitRegistration, type GateOptions } from "./gate";
 import { isNotPassed, outcomeOf, type Outcome } from "./outcome";
 import { scrubUrlCredentials } from "./redact";
-import { selectTemplates } from "./select";
+import { selectTemplates, unmatchedFilters } from "./select";
 
 /** The record of one template in a suite run. */
 export interface TemplateResult {
@@ -59,6 +60,8 @@ export interface RunSuiteOptions {
   /** Time the driver gets beyond the cap to answer on its own. Default 5 000. */
   readonly driverGraceMs?: number;
   readonly gate?: GateOptions;
+  /** Aborting it stops the run: the template running is stopped, its station closed, the results so far kept, exit code 2. */
+  readonly signal?: AbortSignal;
   readonly prerequisite?: Prerequisite;
   /** Called after each template, for progress output. */
   readonly onResult?: (result: TemplateResult) => void;
@@ -70,7 +73,7 @@ const DRIVER_GRACE_MS = 5_000;
 
 /** 0 no template failed, 1 at least one failed, 2 the run was not completed. */
 export function exitCodeOf(result: SuiteResult): 0 | 1 | 2 {
-  if (result.setupError !== undefined) return 2;
+  if (result.setupError !== undefined || result.results.length === 0) return 2;
   return result.summary.fail > 0 ? 1 : 0;
 }
 
@@ -132,7 +135,14 @@ export async function runSuite(options: RunSuiteOptions): Promise<SuiteResult> {
 
   let selected: TemplateInfo[];
   try {
-    selected = selectTemplates(await options.driver.listTemplates(), options);
+    const all = await options.driver.listTemplates();
+    const unmatched = unmatchedFilters(all, options);
+    if (unmatched.length > 0) {
+      return finish(
+        `${unmatched.join(", ")} matches no template written for ${options.version}`,
+      );
+    }
+    selected = selectTemplates(all, options);
   } catch (err) {
     return finish(`cannot list the templates: ${messageOf(err)}`);
   }
@@ -142,8 +152,20 @@ export async function runSuite(options: RunSuiteOptions): Promise<SuiteResult> {
 
   const timeoutMs = options.templateTimeoutMs ?? DEFAULT_TEMPLATE_TIMEOUT_MS;
   const closeTimeoutMs = options.closeTimeoutMs ?? 10_000;
+  const interrupted = new Promise<"interrupted">((resolve) => {
+    const signal = options.signal;
+    if (!signal) return;
+    if (signal.aborted) resolve("interrupted");
+    else
+      signal.addEventListener("abort", () => resolve("interrupted"), {
+        once: true,
+      });
+  });
+  const interruptMessage = (id?: string): string =>
+    `interrupted${id === undefined ? "" : ` while running ${id}`}; the results so far are kept`;
 
   for (const template of selected) {
+    if (options.signal?.aborted) return finish(interruptMessage());
     const skipReason =
       template.assertionCount === 0
         ? "no assertions"
@@ -158,56 +180,82 @@ export async function runSuite(options: RunSuiteOptions): Promise<SuiteResult> {
       continue;
     }
 
-    let station;
-    try {
-      station = await options.driver.open();
-    } catch (err) {
-      return finish(`cannot reach the CSMS: ${messageOf(err)}`);
-    }
-    try {
-      await awaitRegistration(station, options.gate);
-      const started = Date.now();
-      try {
-        const run = await withCap(
-          station.runTemplate(template.id, { timeoutMs }),
-          timeoutMs + (options.driverGraceMs ?? DRIVER_GRACE_MS),
-          () => null,
+    let station: Station | undefined;
+    const closeStation = async (): Promise<void> => {
+      const s = station;
+      station = undefined;
+      if (s) {
+        await withCap(
+          s.close().catch(() => undefined),
+          closeTimeoutMs,
+          () => undefined,
         );
-        if (run === null) {
+      }
+    };
+    const work = async (): Promise<string | undefined> => {
+      try {
+        station = await options.driver.open();
+      } catch (err) {
+        return `cannot reach the CSMS: ${messageOf(err)}`;
+      }
+      try {
+        await awaitRegistration(station, options.gate);
+        const started = Date.now();
+        try {
+          const run = await withCap(
+            station.runTemplate(template.id, { timeoutMs }),
+            timeoutMs + (options.driverGraceMs ?? DRIVER_GRACE_MS),
+            () => null,
+          );
+          if (run === null) {
+            record({
+              templateId: template.id,
+              outcome: "FAIL",
+              reason: `timed out after ${Math.round(timeoutMs / 1000)} s`,
+              durationMs: Date.now() - started,
+            });
+          } else {
+            const { outcome, reason } = outcomeOf(run, { timeoutMs });
+            record({
+              templateId: template.id,
+              outcome,
+              ...(reason === undefined ? {} : { reason }),
+              durationMs: run.durationMs,
+              run,
+            });
+          }
+        } catch (err) {
           record({
             templateId: template.id,
             outcome: "FAIL",
-            reason: `timed out after ${Math.round(timeoutMs / 1000)} s`,
+            reason: `the run failed: ${messageOf(err)}`,
             durationMs: Date.now() - started,
           });
-        } else {
-          const { outcome, reason } = outcomeOf(run);
-          record({
-            templateId: template.id,
-            outcome,
-            ...(reason === undefined ? {} : { reason }),
-            durationMs: run.durationMs,
-            run,
-          });
         }
+        return undefined;
       } catch (err) {
-        record({
-          templateId: template.id,
-          outcome: "FAIL",
-          reason: `the run failed: ${messageOf(err)}`,
-          durationMs: Date.now() - started,
-        });
+        return err instanceof SetupError
+          ? messageOf(err)
+          : `setup failed: ${messageOf(err)}`;
+      } finally {
+        await closeStation();
       }
-    } catch (err) {
-      if (err instanceof SetupError) return finish(messageOf(err));
-      return finish(`setup failed: ${messageOf(err)}`);
-    } finally {
-      await withCap(
-        station.close().catch(() => undefined),
-        closeTimeoutMs,
-        () => undefined,
-      );
+    };
+    const pending = work();
+    const first = await Promise.race([pending, interrupted]);
+    if (first === "interrupted") {
+      // Stop what is running and drop the station; the unfinished template
+      // leaves no result, the run is reported as not completed.
+      pending.catch(() => undefined);
+      await closeStation();
+      return finish(interruptMessage(template.id));
     }
+    if (first !== undefined) return finish(first);
+  }
+  if (results.every((r) => r.outcome === "SKIP")) {
+    return finish(
+      "no template was evaluated: every selected template was skipped",
+    );
   }
   return finish();
 }

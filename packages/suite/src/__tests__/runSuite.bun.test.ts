@@ -77,6 +77,68 @@ describe("runSuite outcomes and exit codes", () => {
     expect(log.opened).toBe(0);
   });
 
+  it("exit 2: a --select or --tag value that matches nothing is named", async () => {
+    const { driver, log } = fakeDriver({
+      templates: [template("cert16-a", { tags: ["x"] })],
+    });
+    const typo = await runSuite({
+      ...base,
+      driver,
+      select: ["cert16-a", "cert16-typo"],
+    });
+    expect(typo.setupError).toContain('--select "cert16-typo"');
+    expect(exitCodeOf(typo)).toBe(2);
+    const tag = await runSuite({ ...base, driver, tags: ["x", "nope"] });
+    expect(tag.setupError).toContain('--tag "nope"');
+    expect(exitCodeOf(tag)).toBe(2);
+    const empty = await runSuite({ ...base, driver, select: [""] });
+    expect(exitCodeOf(empty)).toBe(2);
+    expect(log.opened).toBe(0);
+    const fine = await runSuite({
+      ...base,
+      driver,
+      ...fast,
+      select: ["cert16-a"],
+      tags: ["x"],
+    });
+    expect(exitCodeOf(fine)).toBe(0);
+  });
+
+  it("exit 2: a run in which every template was skipped verified nothing", async () => {
+    const { driver } = fakeDriver({
+      templates: [template("cert16-a", { assertionCount: 0 })],
+    });
+    const result = await runSuite({ ...base, driver });
+    expect(result.setupError).toContain("every selected template was skipped");
+    expect(exitCodeOf(result)).toBe(2);
+  });
+
+  it("an abort stops the running template, closes its station, keeps the results", async () => {
+    const { driver, log } = fakeDriver({
+      templates: [
+        template("cert16-a"),
+        template("cert16-hang"),
+        template("cert16-c"),
+      ],
+      runs: { "cert16-hang": "hang" },
+    });
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 100);
+    const result = await runSuite({
+      ...base,
+      driver,
+      ...fast,
+      signal: controller.signal,
+    });
+    expect(result.results.map((r) => r.templateId)).toEqual(["cert16-a"]);
+    expect(result.setupError).toContain(
+      "interrupted while running cert16-hang",
+    );
+    expect(exitCodeOf(result)).toBe(2);
+    expect(log.opened).toBe(2);
+    expect(log.closed).toBe(2);
+  });
+
   it("exit 2: Rejected stops the whole run, the station is closed", async () => {
     const { driver, log } = fakeDriver({
       templates: [template("cert16-a"), template("cert16-b")],
@@ -177,17 +239,21 @@ describe("runSuite outcomes and exit codes", () => {
   });
 
   it("a prerequisite hook SKIPs without opening a station (#1166 extension point)", async () => {
-    const { driver, log } = fakeDriver({ templates: [template("cert16-a")] });
+    const { driver, log } = fakeDriver({
+      templates: [template("cert16-a"), template("cert16-b")],
+    });
     const result = await runSuite({
       ...base,
       driver,
-      prerequisite: () => "hook remote_start not in profile",
+      ...fast,
+      prerequisite: (t) =>
+        t.id === "cert16-a" ? "hook remote_start not in profile" : undefined,
     });
     expect(result.results[0]).toMatchObject({
       outcome: "SKIP",
       reason: "hook remote_start not in profile",
     });
-    expect(log.opened).toBe(0);
+    expect(log.opened).toBe(1);
     expect(exitCodeOf(result)).toBe(0);
   });
 

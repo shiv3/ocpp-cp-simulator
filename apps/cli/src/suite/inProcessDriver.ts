@@ -18,6 +18,8 @@ import {
 import type { CLIOptions } from "../types";
 
 const CONNECTOR_ID = 1;
+const BOOT_CALLERROR =
+  /^Received CALLERROR for message \S+ \(action=BootNotification\): (\{.*\})$/s;
 /** How long the run may take to wind up after it was told to stop. */
 const STOP_GRACE_MS = 3_000;
 
@@ -69,8 +71,31 @@ async function openStation(options: CLIOptions): Promise<Station> {
   const wake = (list: Array<() => void>): void => {
     for (const w of list.splice(0)) w();
   };
+  const losses: Array<{ code: number; reason: string }> = [];
+  let closing = false;
   const unsubscribe = events.onEvent((evt) => {
-    if (evt.event === "boot_notification") {
+    if (evt.event === "disconnected") {
+      if (!closing) {
+        const d = evt.data as { code?: number; reason?: string };
+        losses.push({ code: d.code ?? 0, reason: String(d.reason ?? "") });
+      }
+    } else if (evt.event === "log") {
+      // A CALLERROR to BootNotification raises no boot_notification event; the
+      // station logs it with the action. Registration cannot go on from it.
+      const m = BOOT_CALLERROR.exec(String(evt.data.message));
+      if (m) {
+        let errorCode = "";
+        try {
+          errorCode = String(
+            (JSON.parse(m[1]) as { errorCode?: unknown }).errorCode ?? "",
+          );
+        } catch {
+          // keep the empty code
+        }
+        bootAnswers.push({ status: "Error", intervalSeconds: 0, errorCode });
+        wake(bootWaiters);
+      }
+    } else if (evt.event === "boot_notification") {
       const d = evt.data as { status: BootAnswer["status"]; interval?: number };
       bootAnswers.push({
         status: d.status,
@@ -84,6 +109,7 @@ async function openStation(options: CLIOptions): Promise<Station> {
   });
 
   const dispose = async (): Promise<void> => {
+    closing = true;
     unsubscribe();
     try {
       await ops.disconnect();
@@ -131,14 +157,13 @@ async function openStation(options: CLIOptions): Promise<Station> {
       return got ? (bootAnswers.shift() ?? null) : null;
     },
     async resendBoot() {
-      await ops.sendOcppCall({
-        action: "BootNotification",
-        payload: bootPayload(options),
-        applyResponse: true,
-      });
+      // The station's own BootNotification: the same payload and reason it
+      // sent at connect, built by core.
+      runtime.resendBoot();
     },
     async runTemplate(templateId, runOptions) {
       const started = Date.now();
+      const lossesBefore = losses.length;
       const { scenarioId } = await ops.runScenarioTemplate(
         CONNECTOR_ID,
         templateId,
@@ -146,24 +171,17 @@ async function openStation(options: CLIOptions): Promise<Station> {
         {
           strict: false,
           once: true,
-          maxDurationSeconds: Math.max(
-            1,
-            Math.ceil(runOptions.timeoutMs / 1000),
-          ),
+          // No maxDurationSeconds: the engine treats that as a normal end of
+          // the run, which would let a capped run pass. The cap is ours, and
+          // a template's own maxDurationSeconds stays a normal end.
         },
       );
       const done = (): boolean =>
         recorded.some((r) => r.scenarioId === scenarioId);
       let timedOut = false;
-      if (
-        !(await waitFor(
-          done,
-          recordedWaiters,
-          runOptions.timeoutMs + STOP_GRACE_MS,
-        ))
-      ) {
-        // The engine cap did not end it: stop it, and give it a moment to
-        // write its record.
+      if (!(await waitFor(done, recordedWaiters, runOptions.timeoutMs))) {
+        // The cap is reached: stop the run, and give it a moment to write
+        // its record.
         timedOut = true;
         await ops.stopScenario(CONNECTOR_ID, scenarioId).catch(() => undefined);
         await waitFor(done, recordedWaiters, STOP_GRACE_MS);
@@ -185,7 +203,23 @@ async function openStation(options: CLIOptions): Promise<Station> {
           timedOut,
         };
       }
-      return { ...toRunResult(report), ...(timedOut ? { timedOut } : {}) };
+      const lost = expectsDisconnect(templateId)
+        ? []
+        : losses.slice(lossesBefore);
+      const last = lost[lost.length - 1];
+      return {
+        ...toRunResult(report),
+        ...(timedOut ? { timedOut } : {}),
+        ...(last
+          ? {
+              connectionLoss: {
+                count: lost.length,
+                code: last.code,
+                reason: last.reason,
+              },
+            }
+          : {}),
+      };
     },
     close: dispose,
   };
@@ -201,22 +235,30 @@ function toRunResult(report: ScenarioRunResult): RunResult {
     assertions: report.assertions,
     transcript: report.transcript,
     errors: report.errors,
+    ...(report.stopped ? { stopped: true } : {}),
   };
 }
 
-/** The BootNotification payload of the station's own identity (for a resend). */
-function bootPayload(options: CLIOptions): Record<string, unknown> {
-  const version = options.ocppVersion ?? "OCPP-1.6J";
-  if (version === "OCPP-1.6J") {
-    return {
-      chargePointVendor: options.vendor,
-      chargePointModel: options.model,
-    };
+/**
+ * Whether the template itself causes or expects the connection to drop: a
+ * connection trigger, a Reset it waits for (the station reboots), so a drop is
+ * part of its story and not a failure of the CSMS.
+ */
+export function expectsDisconnect(templateId: string): boolean {
+  const template = scenarioTemplates.find((t) => t.id === templateId);
+  if (!template) return false;
+  if (template.csmsExpectations?.calls?.some((c) => c.action === "Reset")) {
+    return true;
   }
-  return {
-    reason: "PowerUp",
-    chargingStation: { vendorName: options.vendor, model: options.model },
-  };
+  const nodes = template.createScenario("suite", 1).nodes as ReadonlyArray<{
+    type?: string;
+    data?: { action?: string };
+  }>;
+  return nodes.some(
+    (n) =>
+      n.type === "connectionTrigger" ||
+      (n.type === "csmsCallTrigger" && n.data?.action === "Reset"),
+  );
 }
 
 /**

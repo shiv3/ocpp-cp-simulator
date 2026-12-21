@@ -66,6 +66,9 @@ export function createStandaloneChargePointRuntime(
     chargePointService,
     cpId: bootstrap.cpId,
     eventSource,
+    resendBoot: () => {
+      standalone.chargePoint.boot();
+    },
     cleanup: () => {
       registry.shutdownAll();
     },

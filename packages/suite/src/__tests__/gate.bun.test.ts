@@ -35,16 +35,16 @@ describe("awaitRegistration", () => {
     expect(waits).toEqual([]);
   });
 
-  it("retries Pending with the CSMS interval clamped to 1-30 s", async () => {
+  it("retries Pending with the CSMS interval clamped to 1-30 s, 10 s when it gave none", async () => {
     const { s, resent } = station([
-      pending(0),
       pending(7),
       pending(900),
+      pending(0),
       accepted,
     ]);
     const waits: number[] = [];
     await awaitRegistration(s, { sleep: async (ms) => void waits.push(ms) });
-    expect(waits).toEqual([1000, 7000, 30_000]);
+    expect(waits).toEqual([7000, 30_000, 10_000]);
     expect(resent()).toBe(3);
   });
 
@@ -75,9 +75,24 @@ describe("awaitRegistration", () => {
     );
   });
 
-  it("clamps non-finite intervals to the minimum", () => {
-    expect(pendingWaitSeconds(Number.NaN, 1, 30)).toBe(1);
-    expect(pendingWaitSeconds(-4, 1, 30)).toBe(1);
+  it("a missing, zero, negative or non-finite interval means the 10 s default", () => {
+    expect(pendingWaitSeconds(Number.NaN, 1, 30)).toBe(10);
+    expect(pendingWaitSeconds(0, 1, 30)).toBe(10);
+    expect(pendingWaitSeconds(-4, 1, 30)).toBe(10);
     expect(pendingWaitSeconds(31, 1, 30)).toBe(30);
+    expect(pendingWaitSeconds(0.2, 1, 30)).toBe(1);
+    expect(pendingWaitSeconds(0, 1, 30, 50)).toBe(30);
+  });
+
+  it("a CALLERROR to BootNotification is a setup error with its code, without waiting", async () => {
+    const { s, resent } = station([
+      { status: "Error", intervalSeconds: 0, errorCode: "InternalError" },
+    ]);
+    const started = Date.now();
+    await expect(
+      awaitRegistration(s, { bootTimeoutMs: 30_000 }),
+    ).rejects.toThrow("InternalError");
+    expect(Date.now() - started).toBeLessThan(500);
+    expect(resent()).toBe(0);
   });
 });

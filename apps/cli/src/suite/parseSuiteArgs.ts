@@ -35,11 +35,65 @@ Exit status: 0 no template failed, 1 at least one failed, 2 the run could not
 be completed (setup error, bad arguments, nothing selected).
 `;
 
+const SUITE_FLAGS: ReadonlySet<string> = new Set([
+  "--select",
+  "--tag",
+  "--ocpp",
+  "--template-timeout",
+]);
+
 const OCPP_ALIASES: Readonly<Record<string, SuiteOcppVersion>> = {
   "1.6": "OCPP-1.6J",
   "2.0.1": "OCPP-2.0.1",
   "2.1": "OCPP-2.1",
 };
+
+/**
+ * The flags a suite run uses: what makes a station connect and identify
+ * itself, how it reconnects, and how the output looks. Every other flag of the
+ * CLI does nothing here (a trace file, a scenario to start, a time scale, a
+ * server mode...) and is refused rather than silently ignored.
+ */
+const ALLOWED_FLAGS: ReadonlySet<string> = new Set([
+  "--cp-id",
+  "--ws-url",
+  "--ocpp-version",
+  "--vendor",
+  "--model",
+  "--connectors",
+  "--cpo-name",
+  "--basic-auth-user",
+  "--basic-auth-pass",
+  "--security-profile",
+  "--authorization-key",
+  "--tls-ca",
+  "--tls-cert",
+  "--tls-key",
+  "--insecure-tls-key-perms",
+  "--header",
+  "--ws-subprotocol",
+  "--ws-cp-id-raw",
+  "--ws-handshake-timeout-ms",
+  "--ws-local-address",
+  "--ws-max-payload",
+  "--ws-no-compression",
+  "--ws-no-subprotocol",
+  "--ws-offer-subprotocol",
+  "--ws-path-suffix",
+  "--ws-ping-interval",
+  "--ws-proxy",
+  "--no-reconnect",
+  "--reconnect-mode",
+  "--reconnect-base-delay-ms",
+  "--reconnect-jitter-ms",
+  "--reconnect-max-attempts",
+  "--reconnect-max-delay-ms",
+  "--boot-retry-limit",
+  "--inbound-validation",
+  "--json",
+  "--log-level",
+  "--log-format",
+]);
 
 class ParserExit extends Error {
   constructor(readonly code: number) {
@@ -65,6 +119,16 @@ export function parseSuiteArgs(argv: readonly string[]): ParsedSuiteArgs {
       return { ok: false, message: SUITE_USAGE, help: true };
     }
     const [flag, inline] = splitFlag(arg);
+    if (
+      arg.startsWith("--") &&
+      !SUITE_FLAGS.has(flag) &&
+      !ALLOWED_FLAGS.has(flag)
+    ) {
+      return {
+        ok: false,
+        message: `Error: ${flag} does nothing in suite run and is not accepted`,
+      };
+    }
     const takesValue =
       flag === "--select" ||
       flag === "--tag" ||
@@ -75,8 +139,8 @@ export function parseSuiteArgs(argv: readonly string[]): ParsedSuiteArgs {
       continue;
     }
     const value = inline ?? argv[++i];
-    if (value === undefined || value.startsWith("--")) {
-      return { ok: false, message: `Error: ${flag} needs a value` };
+    if (value === undefined || value.startsWith("--") || value === "") {
+      return { ok: false, message: `Error: ${flag} needs a non-empty value` };
     }
     if (flag === "--select") select.push(value);
     else if (flag === "--tag") tags.push(value);

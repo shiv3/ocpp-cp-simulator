@@ -110,9 +110,15 @@ describe("suite run against a scripted CSMS", () => {
 
   it("exit 2: nothing selected", async () => {
     const server = csms({ boot: accepted });
-    const { code, out } = await suite(
-      connect(server, ["--select", "no-such-template"]),
-    );
+    // 2.1 has no default set: without --select or --tag nothing is selected.
+    const { code, out } = await suite([
+      "--ws-url",
+      server.url,
+      "--cp-id",
+      "SUITE01",
+      "--ocpp",
+      "2.1",
+    ]);
     expect(code).toBe(2);
     expect(out).toContain("no template selected");
   }, 30_000);

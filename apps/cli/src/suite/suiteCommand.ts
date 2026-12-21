@@ -5,6 +5,7 @@ import {
   formatSummary,
 } from "@ocpp-cp-simulator/suite/format";
 import { scrubUrlCredentials } from "@ocpp-cp-simulator/suite/redact";
+import { escapeControl } from "@ocpp-cp-simulator/suite/terminal";
 import type { StationDriver } from "@ocpp-cp-simulator/suite/driver";
 import type { GateOptions } from "@ocpp-cp-simulator/suite/gate";
 import { createInProcessDriver } from "./inProcessDriver";
@@ -16,8 +17,24 @@ export interface SuiteCommandDeps {
     options: import("../types").CLIOptions,
   ) => StationDriver;
   readonly gate?: GateOptions;
+  /** Where SIGINT / SIGTERM come from; `process` by default. */
+  readonly signals?: SignalSource;
+  /** What a second signal calls; `process.exit` by default. */
+  readonly exit?: (code: number) => void;
   readonly stdout?: (text: string) => void;
   readonly stderr?: (text: string) => void;
+}
+
+export interface SignalSource {
+  on(signal: "SIGINT" | "SIGTERM", handler: () => void): unknown;
+  off(signal: "SIGINT" | "SIGTERM", handler: () => void): unknown;
+}
+
+/** Resolves once what was written to the stream has left the process. */
+function drained(stream: NodeJS.WriteStream): Promise<void> {
+  return new Promise((resolve) => {
+    stream.write("", () => resolve());
+  });
 }
 
 /**
@@ -36,9 +53,9 @@ export async function runSuiteCommand(
     err(
       argv[0] === undefined
         ? SUITE_USAGE
-        : `Unknown suite command: ${argv[0]}\n${SUITE_USAGE}`,
+        : `Unknown suite command: ${escapeControl(argv[0])}\n${SUITE_USAGE}`,
     );
-    return argv[0] === undefined ? 2 : 2;
+    return 2;
   }
   const parsed = parseSuiteArgs(argv.slice(1));
   if (!parsed.ok) {
@@ -46,11 +63,25 @@ export async function runSuiteCommand(
       out(parsed.message);
       return 0;
     }
-    err(`${scrubUrlCredentials(parsed.message)}\n`);
+    err(`${escapeControl(scrubUrlCredentials(parsed.message))}\n`);
     return 2;
   }
   const { args } = parsed;
   const restoreLogs = routeStationLogs(args.options.logLevel ?? "warn");
+  // SIGINT / SIGTERM stop the template that is running, close its station,
+  // keep the results so far and end the run with exit 2; a second signal ends
+  // the process at once.
+  const abort = new AbortController();
+  const signals = deps.signals ?? process;
+  const exit = deps.exit ?? ((code: number) => process.exit(code));
+  const onSignal = (name: "SIGINT" | "SIGTERM") => (): void => {
+    if (abort.signal.aborted) exit(name === "SIGINT" ? 130 : 143);
+    else abort.abort();
+  };
+  const onInt = onSignal("SIGINT");
+  const onTerm = onSignal("SIGTERM");
+  signals.on("SIGINT", onInt);
+  signals.on("SIGTERM", onTerm);
   try {
     const driver = (deps.driverFor ?? createInProcessDriver)(args.options);
     const result = await runSuite({
@@ -60,14 +91,21 @@ export async function runSuiteCommand(
       select: args.select,
       tags: args.tags,
       templateTimeoutMs: args.templateTimeoutMs,
+      signal: abort.signal,
       ...(deps.gate ? { gate: deps.gate } : {}),
       ...(args.json
         ? {}
         : { onResult: (r) => out(`${formatResultLine(r)}\n`) }),
     });
     out(args.json ? formatJson(result) : `${formatSummary(result)}\n`);
+    // The caller ends the process right after: wait until a pipe has taken
+    // everything, or a large --json object is cut off.
+    if (!deps.stdout) await drained(process.stdout);
+    if (!deps.stderr) await drained(process.stderr);
     return exitCodeOf(result);
   } finally {
+    signals.off("SIGINT", onInt);
+    signals.off("SIGTERM", onTerm);
     restoreLogs();
   }
 }
@@ -87,7 +125,13 @@ function routeStationLogs(level: Level): () => void {
     warn: console.warn,
     error: console.error,
   };
-  const toStderr = saved.error.bind(console);
+  const rawStderr = saved.error.bind(console);
+  // Log lines carry CSMS text: control characters and line breaks are made
+  // visible, so a line cannot forge output or a workflow command.
+  const toStderr = (...args: unknown[]): void =>
+    rawStderr(
+      ...args.map((a) => (typeof a === "string" ? escapeControl(a) : a)),
+    );
   const threshold = LEVELS.indexOf(level);
   const gated =
     (rank: number) =>

@@ -4,6 +4,7 @@ import {
   type TemplateResult,
 } from "./runSuite";
 import { scrubUrlCredentials } from "./redact";
+import { escapeControl as esc } from "./terminal";
 
 const LABEL = {
   PASS: "PASS",
@@ -16,13 +17,13 @@ const LABEL = {
 export function formatResultLine(result: TemplateResult): string {
   const seconds = (result.durationMs / 1000).toFixed(1);
   const lines = [
-    `${LABEL[result.outcome]}  ${result.templateId}  (${seconds} s)${
-      result.reason ? `  ${result.reason}` : ""
+    `${LABEL[result.outcome]}  ${esc(result.templateId)}  (${seconds} s)${
+      result.reason ? `  ${esc(result.reason)}` : ""
     }`,
   ];
   for (const a of problemAssertions(result)) {
     lines.push(
-      `      - ${a.id} [${a.severity}]${a.detail ? `: ${a.detail}` : ""}`,
+      `      - ${esc(a.id)} [${a.severity}]${a.detail ? `: ${esc(a.detail)}` : ""}`,
     );
   }
   return lines.join("\n");
@@ -32,11 +33,11 @@ export function formatResultLine(result: TemplateResult): string {
 export function formatSummary(result: SuiteResult): string {
   const s = result.summary;
   const lines = [
-    `${result.version} against ${result.csms}: ${s.pass} passed, ${s.fail} failed, ${s.warn} warned, ${s.skip} skipped`,
+    `${result.version} against ${esc(result.csms)}: ${s.pass} passed, ${s.fail} failed, ${s.warn} warned, ${s.skip} skipped`,
   ];
   if (result.setupError !== undefined) {
     lines.push(
-      `Setup error: ${result.setupError}`,
+      `Setup error: ${esc(result.setupError)}`,
       "The run was not completed.",
     );
   }

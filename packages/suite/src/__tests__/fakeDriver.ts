@@ -24,12 +24,20 @@ export function run(
     compatibilityVerdict: "PASS",
     executionState: "completed",
     durationMs: 10,
-    assertions: [],
+    assertions: [passedAssertion],
     transcript: [],
     errors: [],
     ...extra,
   };
 }
+
+export const passedAssertion: AssertionRecord = {
+  id: "ok",
+  type: "ocpp_present",
+  status: "passed",
+  description: "ok",
+  severity: "failure",
+};
 
 export function failed(id: string, detail = "nope"): AssertionRecord {
   return {
@@ -83,7 +91,7 @@ export function fakeDriver(script: FakeScript): {
           log.resent++;
         },
         async runTemplate(id) {
-          const r = script.runs?.[id] ?? run("PASS", { assertions: [] });
+          const r = script.runs?.[id] ?? run("PASS");
           if (r === "hang") return new Promise<RunResult>(() => undefined);
           if (r instanceof Error) throw r;
           return r;

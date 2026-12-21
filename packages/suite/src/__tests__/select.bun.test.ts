@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { selectTemplates } from "../select";
+import { selectTemplates, unmatchedFilters } from "../select";
 import { template } from "./fakeDriver";
 
 const all = [
@@ -45,5 +45,19 @@ describe("selectTemplates", () => {
     expect(
       ids(selectTemplates(all, { version: "OCPP-1.6J", tags: ["x", "y"] })),
     ).toEqual(["cert16-multi"]);
+  });
+
+  it("names the filter values that match nothing of the version", () => {
+    expect(
+      unmatchedFilters(all, {
+        version: "OCPP-1.6J",
+        select: ["cert16-a", "nope", ""],
+        tags: ["rpc", "ghost"],
+      }),
+    ).toEqual(['--select "nope"', '--select ""', '--tag "ghost"']);
+    // A template of another version does not count as a match.
+    expect(
+      unmatchedFilters(all, { version: "OCPP-1.6J", select: ["cert201-a"] }),
+    ).toEqual(['--select "cert201-a"']);
   });
 });

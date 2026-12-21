@@ -2,7 +2,11 @@ import type { ServerWebSocket } from "bun";
 
 /** What the scripted CSMS answers to BootNotification on one connection. */
 export interface BootScript {
-  readonly status: "Accepted" | "Pending" | "Rejected";
+  readonly status: "Accepted" | "Pending" | "Rejected" | "Error";
+  /** Answer without an interval. */
+  readonly noInterval?: boolean;
+  /** Close this connection this long after the answer (the CSMS dies). */
+  readonly dropAfterMs?: number;
   readonly interval?: number;
 }
 
@@ -11,6 +15,8 @@ export interface ScriptedCsms {
   /** Actions received, per connection (0-based). */
   readonly actions: string[][];
   readonly closed: number[];
+  /** The payload of every BootNotification received, in order. */
+  readonly bootPayloads: unknown[];
   stop(): void;
 }
 
@@ -26,6 +32,7 @@ export function startScriptedCsms(options: {
   ocpp201?: boolean;
 }): ScriptedCsms {
   const actions: string[][] = [];
+  const bootPayloads: unknown[] = [];
   const closed: number[] = [];
   const attempts: number[] = [];
   const index = new WeakMap<ServerWebSocket<unknown>, number>();
@@ -55,7 +62,12 @@ export function startScriptedCsms(options: {
         const n = index.get(ws) ?? 0;
         const frame = JSON.parse(String(raw)) as unknown[];
         if (frame[0] !== 2) return;
-        const [, id, action] = frame as [number, string, string];
+        const [, id, action, payload] = frame as [
+          number,
+          string,
+          string,
+          unknown,
+        ];
         actions[n].push(action);
         const reply = (payload: unknown): void => {
           ws.send(JSON.stringify([3, id, payload]));
@@ -63,12 +75,22 @@ export function startScriptedCsms(options: {
         const now = new Date().toISOString();
         switch (action) {
           case "BootNotification": {
+            bootPayloads.push(payload);
             const script = options.boot(n, attempts[n]++);
+            if (script.status === "Error") {
+              ws.send(JSON.stringify([4, id, "InternalError", "boom", {}]));
+              return;
+            }
             reply({
               status: script.status,
-              interval: script.interval ?? 300,
+              ...(script.noInterval
+                ? {}
+                : { interval: script.interval ?? 300 }),
               currentTime: now,
             });
+            if (script.dropAfterMs !== undefined) {
+              setTimeout(() => ws.close(1011, "csms down"), script.dropAfterMs);
+            }
             return;
           }
           case "Heartbeat":
@@ -96,6 +118,7 @@ export function startScriptedCsms(options: {
     url: server.url.toString().replace(/^http/, "ws"),
     actions,
     closed,
+    bootPayloads,
     stop: () => void server.stop(true),
   };
 }

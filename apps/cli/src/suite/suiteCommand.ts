@@ -1,0 +1,149 @@
+import { runSuite, exitCodeOf } from "@ocpp-cp-simulator/suite/runSuite";
+import {
+  formatJson,
+  formatResultLine,
+  formatSummary,
+} from "@ocpp-cp-simulator/suite/format";
+import { scrubUrlCredentials } from "@ocpp-cp-simulator/suite/redact";
+import { escapeControl } from "@ocpp-cp-simulator/suite/terminal";
+import type { StationDriver } from "@ocpp-cp-simulator/suite/driver";
+import type { GateOptions } from "@ocpp-cp-simulator/suite/gate";
+import { createInProcessDriver } from "./inProcessDriver";
+import { parseSuiteArgs, SUITE_USAGE } from "./parseSuiteArgs";
+
+export interface SuiteCommandDeps {
+  /** Replaceable for tests; the in-process driver by default. */
+  readonly driverFor?: (
+    options: import("../types").CLIOptions,
+  ) => StationDriver;
+  readonly gate?: GateOptions;
+  /** Where SIGINT / SIGTERM come from; `process` by default. */
+  readonly signals?: SignalSource;
+  /** What a second signal calls; `process.exit` by default. */
+  readonly exit?: (code: number) => void;
+  readonly stdout?: (text: string) => void;
+  readonly stderr?: (text: string) => void;
+}
+
+export interface SignalSource {
+  on(signal: "SIGINT" | "SIGTERM", handler: () => void): unknown;
+  off(signal: "SIGINT" | "SIGTERM", handler: () => void): unknown;
+}
+
+/** Resolves once what was written to the stream has left the process. */
+function drained(stream: NodeJS.WriteStream): Promise<void> {
+  return new Promise((resolve) => {
+    stream.write("", () => resolve());
+  });
+}
+
+/**
+ * `ocpp-cp-sim suite run` (#1164): the bundled templates against one CSMS.
+ * Exit status: 0 no template failed, 1 at least one failed, 2 the run could
+ * not be completed (setup error, bad arguments, nothing selected). Partial
+ * results are printed even then.
+ */
+export async function runSuiteCommand(
+  argv: readonly string[],
+  deps: SuiteCommandDeps = {},
+): Promise<number> {
+  const out = deps.stdout ?? ((t: string) => void process.stdout.write(t));
+  const err = deps.stderr ?? ((t: string) => void process.stderr.write(t));
+  if (argv[0] !== "run") {
+    err(
+      argv[0] === undefined
+        ? SUITE_USAGE
+        : `Unknown suite command: ${escapeControl(argv[0])}\n${SUITE_USAGE}`,
+    );
+    return 2;
+  }
+  const parsed = parseSuiteArgs(argv.slice(1));
+  if (!parsed.ok) {
+    if (parsed.help) {
+      out(parsed.message);
+      return 0;
+    }
+    err(`${escapeControl(scrubUrlCredentials(parsed.message))}\n`);
+    return 2;
+  }
+  const { args } = parsed;
+  const restoreLogs = routeStationLogs(args.options.logLevel ?? "warn");
+  // SIGINT / SIGTERM stop the template that is running, close its station,
+  // keep the results so far and end the run with exit 2; a second signal ends
+  // the process at once.
+  const abort = new AbortController();
+  const signals = deps.signals ?? process;
+  const exit = deps.exit ?? ((code: number) => process.exit(code));
+  const onSignal = (name: "SIGINT" | "SIGTERM") => (): void => {
+    if (abort.signal.aborted) exit(name === "SIGINT" ? 130 : 143);
+    else abort.abort();
+  };
+  const onInt = onSignal("SIGINT");
+  const onTerm = onSignal("SIGTERM");
+  signals.on("SIGINT", onInt);
+  signals.on("SIGTERM", onTerm);
+  try {
+    const driver = (deps.driverFor ?? createInProcessDriver)(args.options);
+    const result = await runSuite({
+      driver,
+      version: args.version,
+      csms: args.options.wsUrl,
+      select: args.select,
+      tags: args.tags,
+      templateTimeoutMs: args.templateTimeoutMs,
+      signal: abort.signal,
+      ...(deps.gate ? { gate: deps.gate } : {}),
+      ...(args.json
+        ? {}
+        : { onResult: (r) => out(`${formatResultLine(r)}\n`) }),
+    });
+    out(args.json ? formatJson(result) : `${formatSummary(result)}\n`);
+    // The caller ends the process right after: wait until a pipe has taken
+    // everything, or a large --json object is cut off.
+    if (!deps.stdout) await drained(process.stdout);
+    if (!deps.stderr) await drained(process.stderr);
+    return exitCodeOf(result);
+  } finally {
+    signals.off("SIGINT", onInt);
+    signals.off("SIGTERM", onTerm);
+    restoreLogs();
+  }
+}
+
+type Level = "debug" | "info" | "warn" | "error";
+const LEVELS: readonly Level[] = ["debug", "info", "warn", "error"];
+
+/**
+ * Station log lines go to stderr, from `level` up, so stdout carries only the
+ * result. Restores the console when the run is over.
+ */
+function routeStationLogs(level: Level): () => void {
+  const saved = {
+    log: console.log,
+    debug: console.debug,
+    info: console.info,
+    warn: console.warn,
+    error: console.error,
+  };
+  const rawStderr = saved.error.bind(console);
+  // Log lines carry CSMS text: control characters and line breaks are made
+  // visible, so a line cannot forge output or a workflow command.
+  const toStderr = (...args: unknown[]): void =>
+    rawStderr(
+      ...args.map((a) => (typeof a === "string" ? escapeControl(a) : a)),
+    );
+  const threshold = LEVELS.indexOf(level);
+  const gated =
+    (rank: number) =>
+    (...args: unknown[]): void => {
+      if (rank >= threshold) toStderr(...args);
+    };
+  console.log = gated(LEVELS.indexOf("info"));
+  console.debug = gated(0);
+  console.info = gated(1);
+  console.warn = gated(2);
+  console.error = gated(3);
+  return () => {
+    Object.assign(console, saved);
+  };
+}

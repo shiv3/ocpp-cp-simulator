@@ -11,6 +11,7 @@ sources:
   - "issue #346"
   - "issue #1166"
 related:
+  - suite-driver.md
   - ../concepts/scenario-format.md
   - ../concepts/power-loss.md
   - ../concepts/network-simulation.md
@@ -98,6 +99,18 @@ Five general-purpose templates have no end of their own that an unattended run c
 | `remote-start-auto-meter`  | the transaction is stopped (RemoteStopTransaction or locally): the Auto MeterValue node has no limit of its own | 120 s |
 
 `run_scenario_template { "maxDurationSeconds": N }` overrides the bound per run (`0` removes it).
+
+## Running a set: `suite run`
+
+`ocpp-cp-sim suite run` runs the `cert16-*` (1.6) or `cert201-*` (2.0.1)
+templates, or the ones picked with `--select` / `--tag`, against one CSMS and
+reports PASS / FAIL / WARN / SKIP per template ([CLI: suite run](cli.md#suite-run)).
+A template is selected by its id (substring) and by the versions it lists in
+`ocppVersions`. `tags` are optional template metadata; a template without them
+is reachable by id only. A template without assertions is SKIP, and a template
+that waits for a CSMS-initiated call the CSMS never sends ends BLOCKED, which
+the suite counts as FAIL. The runner and its seam to the simulator:
+[Suite runner and the StationDriver seam](suite-driver.md).
 
 ## Instance ids
 

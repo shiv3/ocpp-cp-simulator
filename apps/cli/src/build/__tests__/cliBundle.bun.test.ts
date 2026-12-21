@@ -116,6 +116,12 @@ describe("the CLI bundle runs away from the source tree (#578)", () => {
     expect(exitCode).toBe(0);
   });
 
+  it("carries packages/suite: `suite run --help` prints its usage", () => {
+    const { exitCode, out } = run(["suite", "run", "--help"]);
+    expect(out).toContain("Usage: ocpp-cp-sim suite run");
+    expect(exitCode).toBe(0);
+  });
+
   it("export-k6 writes the embedded k6 engine", () => {
     const scenario = join(
       repoRoot,

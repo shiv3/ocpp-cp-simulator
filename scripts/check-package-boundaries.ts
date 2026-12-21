@@ -50,6 +50,7 @@ export const PACKAGE_NAMES = [
   "contracts",
   "trace",
   "vehicle",
+  "suite",
   "core",
   "k6-host",
   "client",
@@ -76,6 +77,7 @@ export const PACKAGE_DIRS: Readonly<Record<PackageName, string>> = {
   contracts: "packages/contracts",
   trace: "packages/trace",
   vehicle: "packages/vehicle",
+  suite: "packages/suite",
   core: "packages/core",
   "k6-host": "packages/k6-host",
   client: "packages/client",
@@ -104,6 +106,10 @@ export function packageNameOf(pkg: PackageName): string {
  * - packages/trace: the trace format reader/writer.
  * - packages/vehicle: the vehicle behavior domain (#835): what the vehicle
  *   wants and when. Imports nothing, so it can leave the repository unchanged.
+ * - packages/suite: the CSMS suite runner (#1164): template selection, setup
+ *   gate, outcomes, exit codes, reports and redaction of what it prints. It
+ *   talks to a simulator only through the `StationDriver` port, imports no
+ *   other workspace package and is meant to move to open-ocpp-tck unchanged.
  * - packages/core: the charge point engine, the scenario engine and what they
  *   need (scenario templates and their JSON, blueprints, the WebCrypto
  *   ambient types, the test helpers every package's tests share).
@@ -123,6 +129,7 @@ export const PACKAGE_MAP: readonly MapEntry[] = [
   { match: "packages/contracts/", pkg: "contracts" },
   { match: "packages/trace/", pkg: "trace" },
   { match: "packages/vehicle/", pkg: "vehicle" },
+  { match: "packages/suite/", pkg: "suite" },
   { match: "packages/core/", pkg: "core" },
   { match: "packages/k6-host/", pkg: "k6-host" },
   { match: "packages/client/", pkg: "client" },
@@ -139,10 +146,19 @@ export const ALLOWED_DEPENDENCIES: Readonly<
   contracts: [],
   trace: [],
   vehicle: [],
+  suite: [],
   core: ["ocpp", "ocpp-rpc", "contracts", "trace", "vehicle"],
   "k6-host": ["contracts", "core"],
   client: ["core", "contracts", "ocpp", "trace"],
-  "apps/cli": ["ocpp", "contracts", "trace", "core", "k6-host", "client"],
+  "apps/cli": [
+    "ocpp",
+    "contracts",
+    "trace",
+    "core",
+    "k6-host",
+    "client",
+    "suite",
+  ],
   "apps/web": ["ocpp", "contracts", "trace", "core", "client"],
 };
 
@@ -157,6 +173,7 @@ export const PORTABLE_PACKAGES: ReadonlySet<PackageName> = new Set([
   "contracts",
   "trace",
   "vehicle",
+  "suite",
   "core",
   "client",
 ]);

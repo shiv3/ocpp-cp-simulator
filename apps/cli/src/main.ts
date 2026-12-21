@@ -27,6 +27,7 @@ import { loadFleetTemplateFiles } from "./server/fleetTemplateFiles";
 import type { FleetTemplate } from "@ocpp-cp-simulator/contracts/index";
 import { parseArgs } from "./cli/parseArgs";
 import { runCpProbeCommand } from "./cli/cpProbeCommand";
+import { runSuiteCommand } from "./suite/suiteCommand";
 import {
   vehicleCatalogConfigOrExit,
   resolveCorsPolicy,
@@ -99,6 +100,12 @@ async function main(): Promise<void> {
   // charge point, no server.
   if (process.argv[2] === "cp" && process.argv[3] === "probe") {
     process.exit(await runCpProbeCommand(process.argv.slice(4)));
+  }
+
+  // `suite run` (#1164): the bundled templates against one CSMS, one outcome
+  // per template, exit 0 / 1 / 2.
+  if (process.argv[2] === "suite") {
+    process.exit(await runSuiteCommand(process.argv.slice(3)));
   }
 
   const options = parseArgs(process.argv);

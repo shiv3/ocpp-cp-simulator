@@ -94,6 +94,8 @@ export interface FacadeSingleCpTarget {
 
 export interface SingleCpRuntimeTarget extends FacadeSingleCpTarget {
   readonly eventSource: Pick<CLIChargePointService, "onEvent">;
+  /** Sends the station's BootNotification again (core's own payload). */
+  resendBoot(): void;
   cleanup(): void;
 }
 

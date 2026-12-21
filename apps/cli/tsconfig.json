@@ -29,6 +29,9 @@
       "path": "../../packages/ocpp"
     },
     {
+      "path": "../../packages/suite"
+    },
+    {
       "path": "../../packages/trace"
     }
   ]

@@ -31,6 +31,28 @@ export interface ScriptedCsms {
 }
 
 /**
+ * What the scripted CSMS does with one deliberately bad message (the `rpc-*`
+ * templates, #1169): answer with a CALLERROR (`id` "same" echoes the message
+ * id, anything else is sent as written), answer with a CALLRESULT, close the
+ * socket, or say nothing.
+ */
+export type BadAnswer =
+  | { readonly kind: "callerror"; readonly code: string; readonly id?: string }
+  | { readonly kind: "callresult" }
+  | { readonly kind: "close" }
+  | { readonly kind: "silence" };
+
+/** The bad messages the `rpc-*` templates send, and how this CSMS reacts. */
+export interface BadMessageScript {
+  /** A CALL for an action that does not exist. */
+  readonly unknownAction?: BadAnswer;
+  /** A frame that is not valid JSON. */
+  readonly malformed?: BadAnswer;
+  /** An Authorize CALL with an empty payload. */
+  readonly invalidPayload?: BadAnswer;
+}
+
+/**
  * A small CSMS for the suite tests: answers BootNotification as scripted,
  * per connection (the last entry repeats), Authorize with `authorize`
  * (default Accepted) and everything else with a plain valid answer. It never
@@ -62,6 +84,9 @@ export function startScriptedCsms(options: {
   startTransactionDelayMs?: number;
   /** Sent to the station right after it has been answered BootNotification. */
   sendAfterBoot?: { action: string; payload: unknown };
+  /** How it reacts to the bad messages of the rpc templates (#1169). The
+   *  default is the lenient answer: a CALLRESULT to everything. */
+  badMessages?: BadMessageScript;
 }): ScriptedCsms {
   const hookRequests: string[] = [];
   const callRequests: Array<{ action: string; payload: unknown }> = [];
@@ -124,7 +149,42 @@ export function startScriptedCsms(options: {
       },
       message(ws, raw) {
         const n = index.get(ws) ?? 0;
-        const frame = JSON.parse(String(raw)) as unknown[];
+        const badAnswer = (
+          script: BadAnswer | undefined,
+          id: string,
+        ): boolean => {
+          if (!script) return false;
+          switch (script.kind) {
+            case "callerror":
+              ws.send(
+                JSON.stringify([
+                  4,
+                  script.id ?? id,
+                  script.code,
+                  "scripted",
+                  {},
+                ]),
+              );
+              break;
+            case "callresult":
+              ws.send(JSON.stringify([3, id, {}]));
+              break;
+            case "close":
+              ws.close(1008, "bad message");
+              break;
+            case "silence":
+              break;
+          }
+          return true;
+        };
+        let frame: unknown[];
+        try {
+          frame = JSON.parse(String(raw)) as unknown[];
+        } catch {
+          // A frame that is not JSON: only a scripted CSMS can read its id.
+          badAnswer(options.badMessages?.malformed, "rpc-malformed-1");
+          return;
+        }
         if (frame[0] !== 2) return;
         const [, id, action, payload] = frame as [
           number,
@@ -133,6 +193,20 @@ export function startScriptedCsms(options: {
           unknown,
         ];
         actions[n].push(action);
+        if (
+          action === "NoSuchAction" &&
+          badAnswer(options.badMessages?.unknownAction, id)
+        ) {
+          return;
+        }
+        if (
+          action === "Authorize" &&
+          (payload === null ||
+            Object.keys(payload as Record<string, unknown>).length === 0) &&
+          badAnswer(options.badMessages?.invalidPayload, id)
+        ) {
+          return;
+        }
         const reply = (payload: unknown): void => {
           ws.send(JSON.stringify([3, id, payload]));
         };

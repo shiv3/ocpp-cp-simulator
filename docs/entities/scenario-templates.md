@@ -1,15 +1,17 @@
 ---
 title: Built-in scenario templates
 type: entity
-summary: The scenario JSON files shipped inside the package — six general-purpose flows, six `dataflow-*` showcases of the schema 1.7 data-flow features and the 1.10 loop edge, six `resilience-*` failure / recovery scenarios, 32 OCPP 2.0.1 / 2.1 variants of the core flows, the CP-side certification-style cases and the resilience scenarios, the 47 `cert16-*` OCPP 1.6 certification test-case templates and the OCTT strictness probe — and how template instances behave.
+summary: The scenario JSON files shipped inside the package — six general-purpose flows, six `dataflow-*` showcases of the schema 1.7 data-flow features and the 1.10 loop edge, six `resilience-*` failure / recovery scenarios, 32 OCPP 2.0.1 / 2.1 variants of the core flows, the CP-side certification-style cases and the resilience scenarios, the 47 `cert16-*` OCPP 1.6 certification test-case templates and the OCTT strictness probe — plus eight opt-in `rpc-*` RPC robustness templates, and how template instances behave.
 sources:
   - packages/core/src/utils/scenarioTemplates.ts
   - packages/core/src/utils/scenarios/*.json
+  - packages/core/src/cp/application/verification/callErrorCodeAssertion.ts
   - packages/core/src/utils/scenarios/README.md
   - packages/core/src/test/goldenWire/templateExpectations.bun.test.ts
   - packages/core/src/utils/tckContract.templateIds.test.ts
   - "issue #346"
   - "issue #1166"
+  - "issue #1169"
 related:
   - suite-driver.md
   - ../concepts/scenario-format.md
@@ -314,6 +316,39 @@ through `packages/core/src/test/goldenWire/resilienceTemplates.bun.test.ts`
 (each template against the fake CSMS, with the injection the table names,
 passing, and failing on an empty transcript) next to the usual per-template
 golden frames.
+
+## RPC robustness templates (`rpc-*`)
+
+Eight templates that check how the **CSMS** handles a bad message (#1169), tagged
+`rpc` and left out of the default set: `suite run --tag rpc` runs them
+(`--ocpp-version OCPP-1.6J` or `OCPP-2.0.1`). They need no CSMS action and no hook. Each sends
+the bad message with a [`rawFrame`](../concepts/scenario-format.md#rawframe-and-stationreboot-notes) node and judges the
+outcome with a `callerror_code` assertion. A second assertion checks that the station is still usable: the template waits
+until the station is connected and Available again (after a reconnect, when the CSMS closed the socket) and sends a Heartbeat that
+must be answered with a CALLRESULT.
+
+| Case (`rpc-<case>-16` / `-201`) | Sends                                          | Version | Passes (CALLERROR)                                                    | Warns                                                                    | Socket closed / silence | Clause                                                                                                                                              |
+| ------------------------------- | ---------------------------------------------- | ------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------ | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `unknown-action`                | `[2,"rpc-unknown-1","NoSuchAction",{}]`        | 1.6     | `NotImplemented`                                                      | `NotSupported`                                                           | fail / fail             | OCPP-J 1.6 §4.2.3 Table 7 (NotImplemented); errata sheet 3.3 (a failure to process is reported with a CallError)                                    |
+|                                 |                                                | 2.0.1   | `NotImplemented`                                                      | `NotSupported`                                                           | fail / fail             | OCPP 2.0.1 Part 4 §4.1.7 (a message with an unknown action is not valid, the server SHALL answer a CALLERROR); §4.3 Table 8                         |
+| `malformed-frame`               | `[2,"rpc-malformed-1","Heartbeat",{` (cut off) | 1.6     | `FormationViolation`, `ProtocolError`, `GenericError`                 | none                                                                     | warn / warn             | OCPP-J 1.6 §4.2.3 Table 7 and errata 3.3; the specification does not say how a corrupt frame is answered, so closing and silence only warn          |
+|                                 |                                                | 2.0.1   | `RpcFrameworkError`, `FormatViolation`, `ProtocolError`               | `GenericError`                                                           | warn / warn             | OCPP 2.0.1 Part 4 §4.2.3 (a corrupt message: no invalid JSON in the answer, id `-1` when unreadable; invalid messages may be dropped); §4.3 Table 8 |
+| `invalid-payload`               | `[2,"rpc-invalid-1","Authorize",{}]`           | 1.6     | `OccurenceConstraintViolation`, `FormationViolation`, `ProtocolError` | `TypeConstraintViolation`, `PropertyConstraintViolation`, `GenericError` | fail / fail             | OCPP-J 1.6 §4.2.3 (a missing mandatory field is a reason for a CallError) and Table 7; errata 3.3                                                   |
+|                                 |                                                | 2.0.1   | `OccurrenceConstraintViolation`, `FormatViolation`, `ProtocolError`   | `TypeConstraintViolation`, `PropertyConstraintViolation`, `GenericError` | warn / warn             | OCPP 2.0.1 Part 4 §4.1.7 (SHALL answer a CALLERROR) against §4.2.3 (may drop a non-conforming message); §4.3 Table 8                                |
+| `reconnect-after-reboot`        | the station reboots itself (`stationReboot`)   | both    | BootNotification `Accepted`, Heartbeat answered with a CALLRESULT     | none                                                                     | not applicable          | OCPP-J 1.6 §5.4; OCPP 2.0.1 Part 4 §5.4 and Part 2 B01                                                                                              |
+
+In every case a CALLRESULT fails, and so does any code outside both lists. A CALLERROR whose message id is neither the frame's
+id nor `-1` (what Part 4 §4.2.3 asks for when the id cannot be read) passes only as a warning. The code sets are data
+(`errorCodes`, `warnCodes`, `onClosed`, `onNoAnswer` in each template's `callerror_code` assertion), so a reviewer changes a row by editing the
+JSON. The codes are spelled as each version spells them: 1.6 `FormationViolation` and `OccurenceConstraintViolation` (OCPP-J 1.6 Table 7,
+kept by errata 5.1 and 5.2), 2.0.1 `FormatViolation` and `OccurrenceConstraintViolation` (Part 4 Table 8); they match
+`packages/ocpp-rpc/src/dialects.ts`. (Part 2 writes `OccurenceConstraintViolation` in B06.FR.16, B08.FR.17 and N06.FR.06; Table 8 has the
+double r.)
+
+The templates provoke a lost connection on purpose (the CSMS may close the socket, the reboot template closes it itself). `suite run`
+allows that for a template that declares it with a `connectionTrigger` node (`expectsDisconnect`) and keeps failing every other template on
+a lost connection. The CSMS answers are still [validated](../concepts/scenario-format.md#assertions--verdicts) (#1167); a CALLRESULT to a
+call with no known response schema is not judged.
 
 ## Template instances
 

@@ -23,6 +23,7 @@ import InboundPolicyForm from "./InboundPolicyForm";
 import MeterValueForm from "./MeterValueForm";
 import NotificationForm from "./NotificationForm";
 import OcppCallForm from "./OcppCallForm";
+import RawFrameForm from "./RawFrameForm";
 import CallResponseForm from "./CallResponseForm";
 import UseBehaviorForm from "./UseBehaviorForm";
 import RemoteStartTriggerForm from "./RemoteStartTriggerForm";
@@ -81,6 +82,8 @@ import {
 import {
   ocppCallNodeDataToForm,
   ocppCallFormToNodeData,
+  rawFrameNodeDataToForm,
+  rawFrameFormToNodeData,
   callResponseNodeDataToForm,
   callResponseFormToNodeData,
   notifyNodeDataToForm,
@@ -253,6 +256,18 @@ export const NODE_FORM_REGISTRY = {
     Component: OcppCallForm,
     nodeDataToForm: ocppCallNodeDataToForm,
     formToNodeData: ocppCallFormToNodeData,
+  },
+  [ScenarioNodeType.RAW_FRAME]: {
+    title: "scenarioEditor.node.rawFrame",
+    Component: RawFrameForm,
+    nodeDataToForm: rawFrameNodeDataToForm,
+    formToNodeData: rawFrameFormToNodeData,
+  },
+  [ScenarioNodeType.STATION_REBOOT]: {
+    title: "scenarioEditor.node.stationReboot",
+    Component: EndForm,
+    nodeDataToForm: endNodeDataToForm,
+    formToNodeData: endFormToNodeData,
   },
   [ScenarioNodeType.CALL_RESPONSE]: {
     title: "scenarioEditor.node.callResponse",

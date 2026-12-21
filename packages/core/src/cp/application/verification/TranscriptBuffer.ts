@@ -10,6 +10,10 @@ import { LogType } from "../../shared/Logger";
 import type { Logger, LogEntry } from "../../shared/Logger";
 import { RealClock, ScaledClock, type SimClock } from "../../shared/clock";
 import { parseFrameMessage, type Frame } from "./ocpp";
+import {
+  parseRawFrameOutcome,
+  type RawFrameOutcomeRecord,
+} from "./rawFrameOutcome";
 
 /**
  * A captured {@link Frame} plus its position in this buffer's capture
@@ -29,8 +33,10 @@ export type TranscriptFrame = Frame & { seq: number };
 export class TranscriptBuffer {
   private readonly _logger: Logger;
   private readonly _frames: TranscriptFrame[] = [];
+  private readonly _rawOutcomes: RawFrameOutcomeRecord[] = [];
   private _seq = 0;
   private _unsubscribe: (() => void) | null = null;
+  private _unsubscribeScenario: (() => void) | null = null;
 
   /**
    * `clock` is the charge point's clock. When it is neither the platform
@@ -74,6 +80,15 @@ export class TranscriptBuffer {
         }
       },
     );
+    // #1169: what `rawFrame` nodes saw leaves no frame (a closed socket,
+    // silence), so each writes its outcome as a scenario log line.
+    this._unsubscribeScenario = this._logger.on(
+      `log.${LogType.SCENARIO}`,
+      (entry: LogEntry) => {
+        const record = parseRawFrameOutcome(entry.message);
+        if (record) this._rawOutcomes.push(record);
+      },
+    );
   }
 
   /** The station-clock time to stamp a frame with, or undefined on wall time. */
@@ -92,6 +107,15 @@ export class TranscriptBuffer {
       this._unsubscribe();
       this._unsubscribe = null;
     }
+    if (this._unsubscribeScenario) {
+      this._unsubscribeScenario();
+      this._unsubscribeScenario = null;
+    }
+  }
+
+  /** The outcomes `rawFrame` nodes recorded during the run, in order. */
+  get rawFrameOutcomes(): readonly RawFrameOutcomeRecord[] {
+    return this._rawOutcomes;
   }
 
   /** Captured frames, in capture order. */

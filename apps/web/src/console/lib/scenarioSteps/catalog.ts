@@ -73,6 +73,7 @@ export const STEP_CATEGORIES: ReadonlyArray<{
     labelKey: "scenarios.category.ocppMessages",
     types: [
       ScenarioNodeType.OCPP_CALL,
+      ScenarioNodeType.RAW_FRAME,
       ScenarioNodeType.CALL_RESPONSE,
       ScenarioNodeType.NOTIFICATION,
       ScenarioNodeType.NOTIFY,
@@ -84,6 +85,7 @@ export const STEP_CATEGORIES: ReadonlyArray<{
     labelKey: "scenarios.category.stationConfig",
     types: [
       ScenarioNodeType.CONFIG_SET,
+      ScenarioNodeType.STATION_REBOOT,
       ScenarioNodeType.USE_BEHAVIOR,
       ScenarioNodeType.UNLOCK_OUTCOME,
       ScenarioNodeType.RESPONSE_OVERRIDE,
@@ -125,6 +127,8 @@ export const STEP_HELP: Readonly<
   [ScenarioFlowNodeType.PARALLEL]: "scenarios.stepHelp.parallel",
   [ScenarioFlowNodeType.JOIN]: "scenarios.stepHelp.join",
   [ScenarioNodeType.OCPP_CALL]: "scenarios.stepHelp.ocppCall",
+  [ScenarioNodeType.RAW_FRAME]: "scenarios.stepHelp.rawFrame",
+  [ScenarioNodeType.STATION_REBOOT]: "scenarios.stepHelp.stationReboot",
   [ScenarioNodeType.CALL_RESPONSE]: "scenarios.stepHelp.callResponse",
   [ScenarioNodeType.NOTIFICATION]: "scenarios.stepHelp.notification",
   [ScenarioNodeType.NOTIFY]: "scenarios.stepHelp.notify",

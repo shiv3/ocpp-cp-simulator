@@ -101,6 +101,18 @@ import dataflowRemoteStartReauthorize201Json from "./scenarios/dataflow-remote-s
 import dataflowCallErrorHandlingJson from "./scenarios/dataflow-call-error-handling.json";
 import dataflowChargeToSocJson from "./scenarios/dataflow-charge-to-soc.json";
 
+// RPC robustness templates (#1169): how the CSMS handles an unknown action, a
+// malformed frame, a schema-invalid payload and a reconnect after a reboot.
+// Tagged `rpc` and left out of the default suite set.
+import rpcUnknownAction16Json from "./scenarios/rpc-unknown-action-16.json";
+import rpcUnknownAction201Json from "./scenarios/rpc-unknown-action-201.json";
+import rpcMalformedFrame16Json from "./scenarios/rpc-malformed-frame-16.json";
+import rpcMalformedFrame201Json from "./scenarios/rpc-malformed-frame-201.json";
+import rpcInvalidPayload16Json from "./scenarios/rpc-invalid-payload-16.json";
+import rpcInvalidPayload201Json from "./scenarios/rpc-invalid-payload-201.json";
+import rpcReconnectAfterReboot16Json from "./scenarios/rpc-reconnect-after-reboot-16.json";
+import rpcReconnectAfterReboot201Json from "./scenarios/rpc-reconnect-after-reboot-201.json";
+
 export interface ScenarioTemplate {
   id: string;
   name: string;
@@ -529,6 +541,20 @@ export const scenarioTemplates: ScenarioTemplate[] = [
   ),
   templateFromJson(
     resilienceTemporaryUnavailableRecovery201Json as unknown as ScenarioDefinition,
+  ),
+
+  // RPC robustness (#1169): opt-in, `--tag rpc`.
+  templateFromJson(rpcUnknownAction16Json as unknown as ScenarioDefinition),
+  templateFromJson(rpcUnknownAction201Json as unknown as ScenarioDefinition),
+  templateFromJson(rpcMalformedFrame16Json as unknown as ScenarioDefinition),
+  templateFromJson(rpcMalformedFrame201Json as unknown as ScenarioDefinition),
+  templateFromJson(rpcInvalidPayload16Json as unknown as ScenarioDefinition),
+  templateFromJson(rpcInvalidPayload201Json as unknown as ScenarioDefinition),
+  templateFromJson(
+    rpcReconnectAfterReboot16Json as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    rpcReconnectAfterReboot201Json as unknown as ScenarioDefinition,
   ),
 ];
 

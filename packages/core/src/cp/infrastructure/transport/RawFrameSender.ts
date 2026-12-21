@@ -3,6 +3,7 @@ import type { SimClock } from "../../shared/clock";
 import {
   OCPP_CALL_RESPONSE_TIMEOUT_MS,
   RAW_FRAME_DEFAULT_WAIT_MS,
+  looseMessageIdOf,
   type RawFrameOutcome,
   type RawFrameRequest,
 } from "../../domain/types/OcppCall";
@@ -14,6 +15,8 @@ import { OCPPMessageType } from "../../domain/types/OcppTypes";
 import type { OCPPWebSocket } from "./OCPPWebSocket";
 
 type Waiter = {
+  /** The id a reply is matched by: the frame's `messageId`, or for a frame that
+   *  is not valid JSON the id read from its text (see `looseMessageIdOf`). */
   readonly messageId: string | null;
   /** Set once the frame is on the wire; only then can a reply answer it. */
   armed: boolean;
@@ -78,6 +81,7 @@ export class RawFrameSender {
       OCPP_CALL_RESPONSE_TIMEOUT_MS,
     );
     const messageId = messageIdOf(frame);
+    const matchId = messageId ?? looseMessageIdOf(frame);
     // #1094: how long to keep listening for duplicate replies after the first.
     const collectMs = Math.min(Math.max(0, request.collectMs ?? 0), waitMs);
     // Ties the result to this command, whatever else is on the wire.
@@ -91,7 +95,7 @@ export class RawFrameSender {
         return true;
       };
       const waiter: Waiter = {
-        messageId,
+        messageId: matchId,
         armed: false,
         settle: (reply, closed) => {
           if (finish()) {

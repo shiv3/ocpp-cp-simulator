@@ -139,3 +139,20 @@ export type CallResultErrorOutcome = {
 };
 
 export const RAW_FRAME_DEFAULT_WAIT_MS = 5_000;
+
+/**
+ * The id of a frame that is cut off or otherwise not valid JSON, read from its
+ * text: `[2,"id",...`. A CSMS that can read that much may answer with it, so a
+ * raw frame's reply is matched by it (#1169). `null` when the text does not
+ * start like a frame with a string id.
+ */
+export function looseMessageIdOf(frame: string): string | null {
+  const m = /^\s*\[\s*\d+\s*,\s*("(?:[^"\\]|\\.)*")/.exec(frame);
+  if (!m) return null;
+  try {
+    const id: unknown = JSON.parse(m[1]);
+    return typeof id === "string" ? id : null;
+  } catch {
+    return null;
+  }
+}

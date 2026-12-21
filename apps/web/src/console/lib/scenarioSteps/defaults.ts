@@ -16,6 +16,7 @@ import {
   type NotificationNodeData,
   type CallResponseNodeData,
   type OcppCallNodeData,
+  type RawFrameNodeData,
   type UseBehaviorNodeData,
   type RemoteStartTriggerNodeData,
   type RemoteStopTriggerNodeData,
@@ -224,6 +225,23 @@ export function createDefaultNode(type: AnyScenarioNodeType): ScenarioNode {
           action: "Heartbeat",
           payload: {},
         } satisfies OcppCallNodeData,
+      };
+    case ScenarioNodeType.RAW_FRAME:
+      return {
+        id,
+        type,
+        position,
+        data: {
+          label: "Raw frame",
+          frame: '[2,"raw-1","Heartbeat",{}]',
+        } satisfies RawFrameNodeData,
+      };
+    case ScenarioNodeType.STATION_REBOOT:
+      return {
+        id,
+        type,
+        position,
+        data: { label: "Reboot the station" },
       };
     case ScenarioNodeType.CALL_RESPONSE:
       return {

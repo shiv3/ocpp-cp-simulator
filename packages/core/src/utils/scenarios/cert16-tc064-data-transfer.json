@@ -51,10 +51,10 @@
       {
         "action": "DataTransfer",
         "when": { "vendorId": "com.example.cert16" },
-        "respond": { "status": "Accepted" }
+        "respond": { "status": "UnknownVendorId" }
       }
     ],
-    "note": "No CSMS call; the CSMS answers the charge point's DataTransfer with a status. The vendor id is made up, so UnknownVendorId is the status the specification names; Rejected, UnknownMessageId and Accepted (a CSMS that takes any vendor) passes with a warning; a CALLERROR or no answer fails."
+    "note": "No CSMS call; the CSMS answers the charge point's DataTransfer with a status. The vendor id is made up, so UnknownVendorId is the answer the declared expectation gives and the status the specification names; Rejected and UnknownMessageId pass, Accepted (a CSMS that takes any vendor) passes with a warning; a CALLERROR or no answer fails."
   },
   "assertions": [
     {

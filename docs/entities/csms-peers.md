@@ -122,8 +122,9 @@ Measured on 2026-12-21 (three runs of the job in a row from the branch of #1172,
 runs 50820141273, 50821281394 and 50822268814, all green with the same outcomes):
 start-up to a ready, seeded peer 35 to 39 s on a GitHub-hosted runner (image pulls
 included), the cert201 set 2 min 52 s to 2 min 54 s, the whole job 4 min 19 s to
-4 min 48 s. 24 of the 25 templates pass; `cert201-data-transfer` is the one deviation
-(see the ledger). The suite opens the next template's station right after closing the
+4 min 48 s. 24 of the 25 templates passed; `cert201-data-transfer` was the one deviation, until
+the template accepted every status the specification allows (#1201): all 25 pass now
+(run 50833929729) and the ledger of CitrineOS is empty. The suite opens the next template's station right after closing the
 previous one, with the same station id, and CitrineOS refuses the upgrade (HTTP 401,
 "already connected") for the few tens of milliseconds it needs to process the close:
 even with `close()` waiting for the close handshake, every one of the 24 reconnects

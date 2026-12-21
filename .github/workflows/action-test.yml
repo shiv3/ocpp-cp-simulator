@@ -16,6 +16,7 @@ on:
       - "action.yml"
       - "scripts/suite-action.sh"
       - "scripts/check-suite-deviations.ts"
+      - "e2e/csms-peers/gocpp/**"
       - "docker/**"
       - "Dockerfile"
       - "apps/cli/src/suite/**"
@@ -34,6 +35,7 @@ on:
       - "action.yml"
       - "scripts/suite-action.sh"
       - "scripts/check-suite-deviations.ts"
+      - "e2e/csms-peers/gocpp/**"
       - "docker/**"
       - "Dockerfile"
       - "apps/cli/src/suite/**"
@@ -432,7 +434,7 @@ jobs:
             exit 1
           fi
           bun scripts/check-suite-deviations.ts \
-            "ocpp-cp-sim-results/$VERSION/junit.xml" "e2e/suite/expected-$VERSION.txt"
+            "ocpp-cp-sim-results/$VERSION/junit.xml" e2e/csms-peers/gocpp/deviations.yaml "$VERSION"
 
       - name: Keep the reports
         if: always()

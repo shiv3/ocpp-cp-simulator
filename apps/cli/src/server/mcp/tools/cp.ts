@@ -192,7 +192,7 @@ export function registerCpBulkTools(
   // from `cp.network_sim.save`'s.
   mcp.tool("cp_network_sim_save", {
     description:
-      "Save a network-simulation layer config as the own layer of every charge point carrying all the given label pairs (exact match; at least one pair, {} is refused), or delete those layers with config null. One-shot: charge points that gain the label later are not affected. Returns the matched ids, the ones that succeeded and the ones that failed with the reason (a SOAP charge point fails with soap_unsupported) -- a partial result is normal, not an error. An invalid config is refused before any charge point is touched.",
+      "Save a network-simulation layer config as the own layer of every charge point carrying all the given label pairs (exact match; at least one pair, {} is refused), or delete those layers with config null. One-shot: charge points that gain the label later are not affected. Returns the matched ids, the ones that succeeded (the layer was stored; a live charge point that cannot take it up is only logged) and the ones that failed with the reason (a SOAP charge point fails with soap_unsupported) -- a partial result is normal, not an error. An invalid config is refused before any charge point is touched.",
     inputSchema: cpNetworkSimSaveParamsSchema,
     handler: async (args) => {
       try {

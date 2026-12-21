@@ -675,7 +675,10 @@ refused with `invalid_params` for the whole call before any layer is written.
 A SOAP charge point is not network-simulated: it is in `failed` with
 `soap_unsupported` and no layer is stored for it, while the WebSocket charge
 points of the same selector still succeed. A charge point removed between
-selection and action is in `failed` as well. The call writes the per-CP layer
+selection and action is in `failed` as well. `succeeded` means the layer was **stored** (validated and persisted): a
+live charge point that fails to take the new layer up is only logged by the
+simulator, not reported in `failed`; read `network_sim.cp.get` for what a charge
+point resolves to. The call writes the per-CP layer
 only; SIM-scoped cellular policies
 ([network simulation](network-simulation.md#sim-scoped-service-and-throttling-930))
 are a separate persistent layer that it does not touch or override.

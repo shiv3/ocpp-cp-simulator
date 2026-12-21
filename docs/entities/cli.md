@@ -888,6 +888,7 @@ no OCA conformance claim. It takes the connection flags of a local charge point
 | `--junit <file>`           | Write a JUnit XML report (#1165)                                                                                                                                                                     |
 | `--html <file>`            | Write one self-contained HTML report (#1165)                                                                                                                                                         |
 | `--profile <file>`         | Run profile, YAML or JSON (#1166, below)                                                                                                                                                             |
+| `--summary <file>`         | Write a Markdown summary (counts, then FAIL, WARN and SKIP with reasons), escaped for Markdown; the [GitHub Action](github-action.md) appends it to the step summary (#1171)                         |
 | `--fail-on-skip`           | Exit 1 when any selected template was skipped; the summary, `--json` (`failOnSkip`, `exitReason`), JUnit and HTML say so. Recommended for CI (#1166)                                                 |
 | `--log-level <level>`      | Station log lines go to stderr from this level up (default `warn`), so stdout holds only the result                                                                                                  |
 
@@ -1115,6 +1116,12 @@ them.` and the reasons grouped with counts, `--json` has `coverage:
   template's own `1` becomes the run's `connector_id`, and on 2.x `evseId` /
   `evse.id` the profile's `evse_id`. Other values (`0`, the unknown connector of
   a probe, a reservation id) are left alone.
+- **Secrets from the environment (#1171).** `suite run` reads
+  `OCPP_CP_BASIC_AUTH_PASSWORD` as `--basic-auth-pass` and
+  `OCPP_CP_AUTHORIZATION_KEY` as `--authorization-key` when the flag is not
+  given (a flag wins). No other command reads them. The values are redacted like
+  the flags' (they are in the run's options), and keep a secret off the command
+  line, which the [GitHub Action](github-action.md) relies on.
 - **Id token roles.** A cert template names the role of each id token it uses in
   `csmsExpectations.tokens` (`valid`, `invalid`, `expired`, `blocked`, `list_a`,
   `list_b`, `list_c`). When the profile has that name under `id_tokens`, the

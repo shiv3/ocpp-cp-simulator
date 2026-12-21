@@ -7,6 +7,7 @@ sources:
   - docker-compose.yml
   - .github/workflows/docker-publish.yml
   - .github/workflows/ci.yml
+  - action.yml
   - .tool-versions
   - docker/
   - bunfig.toml
@@ -51,6 +52,7 @@ merge (#302 is the case that slipped through before this guard).
 | `X.Y.Z` (e.g. `1.2.3`)   | immutable | **Reproducible release pin** — recommended for IaC / production.                                            |
 | `X.Y` (e.g. `1.2`) / `X` | mutable   | Auto-track patch / minor releases within a version line.                                                    |
 
+The `X` tag is published from major 1 on: a `v0.Y.Z` release has `0.Y.Z` and `0.Y`, and no `0`.
 Semver tags are published when a `vX.Y.Z` git tag is pushed (the same tag that
 cuts the [desktop-app release](../../.github/workflows/release.yml)). For
 production, pin to a full `X.Y.Z` (or a digest) rather than `latest`/`main`:
@@ -266,6 +268,13 @@ Behaviour change: before CLI mode, `--json` anywhere on the command line was
 ignored by the image, because the daemon wins in `main.ts`, and the container
 started the daemon. It now starts JSON mode, which exits 0 as soon as stdin is
 closed, so `docker run -d <image> --json …` without `-i` ends immediately.
+
+### What is in the image for a hook
+
+The runtime stage is `oven/bun` on Alpine plus `su-exec`: `sh` and the busybox
+tools (including `wget`, which the `HEALTHCHECK` uses) and `bun`. **`curl` and `jq`
+are not installed**, and the image is not grown for them; a [suite hook](github-action.md#hooks)
+uses `wget` or `bun -e`. The GitHub Action's self-test lists what the image has.
 
 The container exits 0 when stdin reaches EOF. This is the supported way to
 drive the simulator from a test runner such as

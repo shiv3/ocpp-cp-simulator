@@ -101,6 +101,7 @@ import {
   type BootNotification,
   type BootReason,
   type ChargePointStatus,
+  type OCPPAvailability,
 } from "../types/OcppTypes";
 import { isSoapVersion } from "../types/OcppVersion";
 import { DeviceModelTargets } from "./DeviceModelTargets";
@@ -749,6 +750,11 @@ export class ChargePoint {
    *  @see ConnectorWiring.persistAvailability */
   persistAvailability(): void {
     this._parts.connectorWiring.persistAvailability();
+  }
+
+  /** @see ConnectorWiring.persistAvailabilityAs (the firmware hold, #1069) */
+  persistAvailabilityAs(id: number, as: OCPPAvailability | null): void {
+    this._parts.connectorWiring.persistAvailabilityAs(id, as);
   }
 
   get status(): ChargePointStatus {

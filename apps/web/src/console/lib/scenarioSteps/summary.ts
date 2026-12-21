@@ -160,7 +160,10 @@ export function stepSummary(node: ScenarioNode): string {
     }
     case ScenarioNodeType.OCPP_CALL: {
       const d = node.data as OcppCallNodeData;
-      return d.skipValidation ? `${d.action} (unvalidated)` : d.action;
+      const call = d.skipValidation ? `${d.action} (unvalidated)` : d.action;
+      return typeof d.withinMs === "number"
+        ? `${call} (within ${d.withinMs} ms)`
+        : call;
     }
     case ScenarioNodeType.CALL_RESPONSE: {
       const d = node.data as CallResponseNodeData;

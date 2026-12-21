@@ -81,6 +81,7 @@ export const waitForConnection = (
 export const waitForReservation = (
   chargePoint: ChargePoint,
   connector: Connector,
+  options?: { ignoreExisting?: boolean },
 ): CancellableWait<number> => {
   // §4.9 S3: fail-fast if the charge point cannot receive ReserveNow
   if (!chargePoint.canReceiveCsmsCall("ReserveNow")) {
@@ -102,7 +103,9 @@ export const waitForReservation = (
     return reservation?.reservationId ?? null;
   };
 
-  const existing = getReservationId();
+  // #1166: with a hook, the reservation must be the one the hook causes.
+  const baseline = options?.ignoreExisting ? getReservationId() : null;
+  const existing = options?.ignoreExisting ? null : getReservationId();
   if (existing !== null) {
     return { promise: Promise.resolve(existing), cancel: () => {} };
   }
@@ -118,7 +121,7 @@ export const waitForReservation = (
 
     const tryResolve = () => {
       const reservationId = getReservationId();
-      if (reservationId !== null) {
+      if (reservationId !== null && reservationId !== baseline) {
         cleanup();
         resolve(reservationId);
       }

@@ -12,7 +12,7 @@ related:
   - ../concepts/ocpp-versions-and-transports.md
   - ../entities/mcp-endpoint.md
   - ../analyses/ocpp-protocol-stack.md
-updated: 2026-11-15
+updated: 2026-12-21
 ---
 
 # Source: `packages/ocpp/vendor/ocpp-schemas/`
@@ -43,7 +43,15 @@ enumeration adds `Celsius` beside the `Celcius` typo.
   reformat or "fix" them** (`.prettierignore` excludes the directory).
 - Refresh only through `bun run fetch:ocpp` (`scripts/fetch-ocpp-schemas.sh`;
   override the pin with `OCPP_SCHEMAS_REF=<sha>`), which rewrites `NOTICE` with
-  the new commit, then `bun run gen:ocpp`.
+  the new commit, then `bun run gen:ocpp`. On a clean tree `gen:ocpp` leaves
+  no diff in `packages/ocpp/src/` (the hand-written 2.x error codes and
+  `strictValidationIssues` are generator templates; `--out <dir>` writes the
+  tree elsewhere, and `scripts/__tests__/generateOcpp.bun.test.ts` compares it
+  with the committed one, #1073).
+- The web console's and the CLI's `THIRD-PARTY-LICENSES.txt` end with the
+  `NOTICE` text verbatim (`scripts/licenseNotices.ts`), and
+  `scripts/verify-cli-tarball.sh` checks both files for the attribution and the
+  CC BY-ND 4.0 link (#1052).
 - Generated TypeScript types / validators derived from them live under
   `packages/ocpp/src/` (`scripts/generate-ocpp.ts`) and are this project's own work.
 - The MCP endpoint redistributes the files unmodified as resources: `scripts/generate-ocpp.ts`

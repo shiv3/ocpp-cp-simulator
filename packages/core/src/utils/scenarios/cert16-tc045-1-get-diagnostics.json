@@ -21,6 +21,7 @@
       "data": {
         "label": "Wait for GetDiagnostics",
         "action": "GetDiagnostics",
+        "hook": "get_diagnostics",
         "timeout": 0
       }
     },

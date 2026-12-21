@@ -18,7 +18,11 @@
       "id": "trigger-remote-start",
       "type": "remoteStartTrigger",
       "position": { "x": 400, "y": 150 },
-      "data": { "label": "Wait for RemoteStartTransaction", "timeout": 0 }
+      "data": {
+        "label": "Wait for RemoteStartTransaction",
+        "hook": "remote_start",
+        "timeout": 0
+      }
     },
     {
       "id": "tx-start",
@@ -49,7 +53,11 @@
       "id": "trigger-remote-stop",
       "type": "remoteStopTrigger",
       "position": { "x": 400, "y": 650 },
-      "data": { "label": "Wait for RemoteStopTransaction", "timeout": 0 }
+      "data": {
+        "label": "Wait for RemoteStopTransaction",
+        "hook": "remote_stop",
+        "timeout": 0
+      }
     },
     {
       "id": "tx-stop",

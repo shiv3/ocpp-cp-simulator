@@ -31,6 +31,7 @@
       "data": {
         "label": "Wait for TriggerMessage (will be Rejected)",
         "action": "TriggerMessage",
+        "hook": "trigger_message",
         "timeout": 0
       }
     },

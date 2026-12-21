@@ -250,6 +250,9 @@ export type ConnectorPlugNodeData = BaseNodeData & {
  */
 export type RemoteStartTriggerNodeData = BaseNodeData & {
   timeout?: number; // Optional timeout in seconds (0 = no timeout)
+  /** Schema 1.14 (#1166): the name of the hook that makes the CSMS send the
+   *  awaited call; same rules as on `csmsCallTrigger`. */
+  hook?: string;
 };
 
 /**
@@ -267,6 +270,9 @@ export type RemoteStartTriggerNodeData = BaseNodeData & {
 export type RemoteStopTriggerNodeData = BaseNodeData & {
   /** Optional timeout in seconds. 0 (default) = wait forever. */
   timeout?: number;
+  /** Schema 1.14 (#1166): the name of the hook that makes the CSMS send the
+   *  awaited call; same rules as on `csmsCallTrigger`. */
+  hook?: string;
 };
 
 /**
@@ -297,6 +303,13 @@ export type CsmsCallTriggerNodeData = BaseNodeData & {
    *  unanswered (only with `behavior: "replace"`). Default: CALLERROR
    *  `GenericError`. */
   onBusy?: CallResponseSpec;
+  /** Schema 1.14 (#1166). The name of the hook that makes the CSMS send this
+   *  call (see "Hook names" in docs/entities/scenario-templates.md). A run with
+   *  a hook runner arms the wait, starts the hook, and counts only calls that
+   *  arrive after it started; a hook that fails or times out fails the node.
+   *  A run without a runner (console, daemon, RPC, JSON-Lines) ignores it: the
+   *  node only waits, as without the field. */
+  hook?: string;
 };
 
 /**
@@ -442,6 +455,9 @@ export type CancelReservationNodeData = BaseNodeData & {
  */
 export type ReservationTriggerNodeData = BaseNodeData & {
   timeout?: number; // Optional timeout in seconds (0 = no timeout)
+  /** Schema 1.14 (#1166): the name of the hook that makes the CSMS send the
+   *  awaited call; same rules as on `csmsCallTrigger`. */
+  hook?: string;
 };
 
 /**
@@ -611,6 +627,13 @@ export type OcppCallNodeData = BaseNodeData &
      *  NotifyPeriodicEventStream), unconfirmed: nothing is awaited and no
      *  answer is recorded for `$from: "response"`. Default `call`. */
     messageType?: "call" | "send";
+    /**
+     * Longest accepted time in milliseconds from the CALL to its answer
+     * (schema 1.14). An answer that comes later fails the run, naming the
+     * measured time; the bound itself passes. Measured on the station clock
+     * (real time under `--time-scale`). Does not apply to a `send`.
+     */
+    withinMs?: number;
   };
 
 /**

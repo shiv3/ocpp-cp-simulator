@@ -21,6 +21,7 @@
       "data": {
         "label": "Wait for TriggerMessage",
         "action": "TriggerMessage",
+        "hook": "trigger_status_notification",
         "timeout": 0
       }
     },

@@ -75,6 +75,7 @@
       "data": {
         "label": "Wait for Reset (Hard)",
         "action": "Reset",
+        "hook": "reset_immediate",
         "timeout": 0
       }
     },

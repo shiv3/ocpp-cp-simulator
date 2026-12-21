@@ -62,6 +62,7 @@
       "data": {
         "label": "Wait for RemoteStopTransaction (will be Rejected)",
         "action": "RemoteStopTransaction",
+        "hook": "remote_stop",
         "timeout": 0
       }
     },

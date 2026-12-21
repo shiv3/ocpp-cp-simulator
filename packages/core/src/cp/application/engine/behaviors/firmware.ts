@@ -154,7 +154,8 @@ interface ConnectorHold {
  * OCPP 1.6 §5.19 / 2.x L01.FR.07: connectors that are not in use are set
  * Unavailable while the station waits for the sessions to end, and one that
  * becomes available meanwhile follows. Neither the availability nor the status
- * is persisted by the hold itself; `release` undoes it.
+ * is persisted by the hold itself (a ChangeAvailability meanwhile saves
+ * Operative for a held connector, #1069); `release` undoes it.
  *
  * An availability written on a held connector after the hold took it (a
  * ChangeAvailability, even to the same Inoperative) is not the hold's any
@@ -184,11 +185,15 @@ function connectorHold(cp: ChargePoint): ConnectorHold {
         cp.updateConnectorStatus(connector.id, OCPPStatus.Unavailable);
         held.push(connector.id);
         const id = connector.id;
+        // #1069: only the CSMS's availability is saved (Operative here, the
+        // hold takes only those), never the hold's.
+        cp.persistAvailabilityAs(id, "Operative");
         unwatch(id);
         watches.set(
           id,
           connector.events.on("availabilityChange", () => {
             unwatch(id);
+            cp.persistAvailabilityAs(id, null);
             ctx.state[HELD] = heldIds(ctx).filter((other) => other !== id);
           }),
         );
@@ -200,6 +205,7 @@ function connectorHold(cp: ChargePoint): ConnectorHold {
       // Before the writes below, or the release would hear itself.
       for (const id of [...watches.keys()]) unwatch(id);
       for (const id of held) {
+        cp.persistAvailabilityAs(id, null);
         const connector = cp.getConnector(id);
         if (!connector) continue;
         connector.availability = "Operative";

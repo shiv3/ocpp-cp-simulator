@@ -369,7 +369,7 @@ describe("$from roots", () => {
     });
   });
 
-  test("an unknown root names the four", async () => {
+  test("an unknown root names the roots", async () => {
     run = await runBehavior({ version: "1.6" });
     const scenario = startScenario(
       run,
@@ -379,7 +379,7 @@ describe("$from roots", () => {
     );
     await run.settle();
     expect(scenario.error()).toMatch(
-      /must start with "call\.", "response\.", "charger\.", "connector\." or "state\."/,
+      /must start with "call\.", "response\.", "charger\.", "connector\.", "state\." or "profile\."/,
     );
   });
 

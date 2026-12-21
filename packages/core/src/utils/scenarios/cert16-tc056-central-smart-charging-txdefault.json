@@ -52,6 +52,7 @@
       "data": {
         "label": "Wait for SetChargingProfile (TxDefaultProfile)",
         "action": "SetChargingProfile",
+        "hook": "set_charging_profile",
         "timeout": 0
       }
     },

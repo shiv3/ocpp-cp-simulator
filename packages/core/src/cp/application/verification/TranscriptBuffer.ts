@@ -8,6 +8,7 @@
 
 import { LogType } from "../../shared/Logger";
 import type { Logger, LogEntry } from "../../shared/Logger";
+import { RealClock, ScaledClock, type SimClock } from "../../shared/clock";
 import { parseFrameMessage, type Frame } from "./ocpp";
 
 /**
@@ -31,7 +32,16 @@ export class TranscriptBuffer {
   private _seq = 0;
   private _unsubscribe: (() => void) | null = null;
 
-  constructor(logger: Logger) {
+  /**
+   * `clock` is the charge point's clock. When it is neither the platform
+   * clock nor a scaled one (a virtual clock, or a view of one), each frame
+   * also carries its station-clock capture time (`at`), because the log
+   * timestamp is wall time there; assertions on timing read it.
+   */
+  constructor(
+    logger: Logger,
+    private readonly _clock?: SimClock,
+  ) {
     this._logger = logger;
   }
 
@@ -54,11 +64,25 @@ export class TranscriptBuffer {
           entry.timestamp.toISOString(),
         );
         if (frame) {
-          this._frames.push({ ...frame, seq: this._seq });
+          const at = this.stationTime();
+          this._frames.push({
+            ...frame,
+            ...(at === undefined ? {} : { at }),
+            seq: this._seq,
+          });
           this._seq += 1;
         }
       },
     );
+  }
+
+  /** The station-clock time to stamp a frame with, or undefined on wall time. */
+  private stationTime(): number | undefined {
+    const clock = this._clock;
+    if (!clock || clock instanceof RealClock || clock instanceof ScaledClock) {
+      return undefined;
+    }
+    return clock.now();
   }
 
   /** Unsubscribes from the logger. Safe to call multiple times, or before

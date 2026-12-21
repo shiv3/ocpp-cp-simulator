@@ -16,6 +16,12 @@ import {
   type ScenarioRunResult,
   type ScenarioStateSnapshot,
 } from "./ScenarioAssertions";
+import {
+  responseViolationAssertion,
+  validateCsmsResponses,
+  type ResponseValidationMode,
+  type ResponseValidationReport,
+} from "./csmsResponseValidation";
 import { transactionIdsOf } from "./ocpp";
 import { TranscriptBuffer } from "./TranscriptBuffer";
 
@@ -92,6 +98,7 @@ interface OpenRun {
   readonly initialState: ScenarioStateSnapshot;
   readonly strict: boolean | undefined;
   readonly interventions: ScenarioWaitIntervention[];
+  readonly responseValidation: ResponseValidationMode;
 }
 
 export class ScenarioRunRecorder {
@@ -120,10 +127,18 @@ export class ScenarioRunRecorder {
   begin(
     scenarioId: string,
     connector: Connector,
-    options?: { strict?: boolean },
+    options?: {
+      strict?: boolean;
+      /** #1167: what a CSMS answer that breaks the protocol does to the
+       *  verdict. Default `report`: listed, verdict untouched. */
+      validateResponses?: ResponseValidationMode;
+    },
   ): void {
     this.discard(scenarioId, connector.id);
-    const transcript = new TranscriptBuffer(this.deps.chargePoint.logger);
+    const transcript = new TranscriptBuffer(
+      this.deps.chargePoint.logger,
+      clockOf(this.deps.chargePoint),
+    );
     transcript.start();
     this.open.set(openKey(connector.id, scenarioId), {
       transcript,
@@ -131,6 +146,7 @@ export class ScenarioRunRecorder {
       initialState: connectorStateSnapshot(connector),
       strict: options?.strict,
       interventions: [],
+      responseValidation: options?.validateResponses ?? "report",
     });
   }
 
@@ -198,6 +214,16 @@ export class ScenarioRunRecorder {
       definition?.assertions ?? [],
       run.transcript.frames,
     );
+    // #1167: judge the CSMS's answers from the frames already captured.
+    const responseValidation = this.judgeResponses(
+      run,
+      definition,
+      run.transcript.frames,
+    );
+    const violationResult = responseValidation
+      ? responseViolationAssertion(responseValidation)
+      : null;
+    if (violationResult) assertions.push(violationResult);
     // Effective strict: per-run option, then the scenario definition, then off.
     const effectiveStrict =
       run.strict !== undefined
@@ -256,6 +282,7 @@ export class ScenarioRunRecorder {
       compatibilityVerdict: verdictSummary.compatibilityVerdict,
       strict: verdictSummary.strict,
       assertions,
+      ...(responseValidation ? { responseValidation } : {}),
       transcript,
       errors: finish.errors,
       timeout: finish.timeout,
@@ -264,6 +291,22 @@ export class ScenarioRunRecorder {
       finalState,
     };
     return this.record(result) ? result : null;
+  }
+
+  /** The report of the CSMS answers of a run, or undefined when the scenario
+   *  opted out, the version has no JSON frames, or the check failed. */
+  private judgeResponses(
+    run: OpenRun,
+    definition: ScenarioDefinition | undefined,
+    frames: Parameters<typeof validateCsmsResponses>[0],
+  ): ResponseValidationReport | undefined {
+    if (definition?.validateCsmsResponses === false) return undefined;
+    try {
+      const found = validateCsmsResponses(frames, this.deps.ocppVersion());
+      return found ? { mode: run.responseValidation, ...found } : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   /** Stores a run result in the run history (which applies retention), then

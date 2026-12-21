@@ -1,0 +1,275 @@
+import { parseDocument } from "yaml";
+import type { TemplateInfo } from "./driver";
+import type { Prerequisite } from "./runSuite";
+
+/**
+ * The run profile of `suite run --profile <file>` (#1166): what belongs to the
+ * CSMS under test and not to a template. YAML or JSON.
+ */
+export interface Profile {
+  readonly station?: {
+    readonly vendor?: string;
+    readonly model?: string;
+    readonly serial?: string;
+  };
+  /** Free-form names (`valid`, `invalid`, ...) to id tokens. */
+  readonly id_tokens?: Readonly<Record<string, string>>;
+  readonly connector_id?: number;
+  readonly evse_id?: number;
+  /** Seconds a template may take (the cap per template). */
+  readonly default_timeout?: number;
+  /** Seconds a hook may take. */
+  readonly hooks_timeout?: number;
+  /** Free-form hook names to shell commands. */
+  readonly hooks?: Readonly<Record<string, string>>;
+}
+
+/**
+ * The hook names the bundled templates use (docs: scenario-templates.md, "Hook
+ * names"). A profile may name others; they get a warning, because no bundled
+ * template will ever call them.
+ */
+export const HOOK_NAMES: readonly string[] = [
+  "remote_start",
+  "remote_stop",
+  "reset_soft",
+  "reset_hard",
+  "reset_on_idle",
+  "reset_immediate",
+  "get_configuration",
+  "change_configuration",
+  "get_variables",
+  "set_variables",
+  "trigger_status_notification",
+  "trigger_message",
+  "unlock_connector",
+  "clear_cache",
+  "reserve_now",
+  "cancel_reservation",
+  "send_local_list",
+  "send_local_list_full",
+  "send_local_list_differential",
+  "get_local_list_version",
+  "update_firmware",
+  "get_diagnostics",
+  "set_charging_profile",
+  "clear_charging_profile",
+  "get_composite_schedule",
+];
+
+export const DEFAULT_HOOKS_TIMEOUT_SECONDS = 30;
+
+export type ProfileParse =
+  | {
+      readonly ok: true;
+      readonly profile: Profile;
+      readonly warnings: readonly string[];
+    }
+  | { readonly ok: false; readonly errors: readonly string[] };
+
+const TOP_KEYS: ReadonlySet<string> = new Set([
+  "station",
+  "id_tokens",
+  "connector_id",
+  "evse_id",
+  "default_timeout",
+  "hooks_timeout",
+  "hooks",
+]);
+const STATION_KEYS: ReadonlySet<string> = new Set([
+  "vendor",
+  "model",
+  "serial",
+]);
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * Reads and checks a profile. Every problem names the key (a dotted path) and
+ * what is wrong with it, never the value: a profile holds tokens and
+ * commands. A YAML syntax error names the line only.
+ */
+export function parseProfile(text: string): ProfileParse {
+  const doc = parseDocument(text, { uniqueKeys: true, prettyErrors: false });
+  if (doc.errors.length > 0) {
+    const e = doc.errors[0];
+    const at = e.pos?.[0];
+    const line =
+      at === undefined ? undefined : text.slice(0, at).split("\n").length;
+    return {
+      ok: false,
+      errors: [
+        `the profile is not valid YAML or JSON (${e.code}${line === undefined ? "" : `, line ${line}`})`,
+      ],
+    };
+  }
+  const root: unknown = doc.toJS();
+  if (!isRecord(root)) {
+    return {
+      ok: false,
+      errors: ["the profile must be a mapping of keys to values"],
+    };
+  }
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  const unknownKeys = (
+    obj: Record<string, unknown>,
+    allowed: ReadonlySet<string>,
+    path: string,
+  ): void => {
+    for (const key of Object.keys(obj)) {
+      if (!allowed.has(key)) {
+        errors.push(`${path === "" ? "" : `${path}.`}${key}: unknown key`);
+      }
+    }
+  };
+  const text1 = (v: unknown, path: string): void => {
+    if (typeof v !== "string" || v.trim() === "") {
+      errors.push(
+        `${path}: must be a non-empty string${typeof v === "number" || typeof v === "boolean" ? " (quote it, so it is not read as a number or a boolean)" : ""}`,
+      );
+    }
+  };
+  const positiveInt = (v: unknown, path: string): void => {
+    if (typeof v !== "number" || !Number.isInteger(v) || v < 1) {
+      errors.push(`${path}: must be a whole number of at least 1`);
+    }
+  };
+  const positiveNumber = (v: unknown, path: string): void => {
+    if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) {
+      errors.push(`${path}: must be a number of seconds above 0`);
+    }
+  };
+  const mapOfStrings = (v: unknown, path: string): void => {
+    if (!isRecord(v)) {
+      errors.push(`${path}: must be a mapping of names to strings`);
+      return;
+    }
+    for (const [name, value] of Object.entries(v)) {
+      if (name.trim() === "") errors.push(`${path}: a name is empty`);
+      text1(value, `${path}.${name}`);
+    }
+  };
+
+  unknownKeys(root, TOP_KEYS, "");
+  if ("station" in root) {
+    const station = root.station;
+    if (!isRecord(station)) {
+      errors.push("station: must be a mapping");
+    } else {
+      unknownKeys(station, STATION_KEYS, "station");
+      for (const key of STATION_KEYS) {
+        if (key in station) text1(station[key], `station.${key}`);
+      }
+    }
+  }
+  if ("id_tokens" in root) mapOfStrings(root.id_tokens, "id_tokens");
+  if ("connector_id" in root) positiveInt(root.connector_id, "connector_id");
+  if ("evse_id" in root) positiveInt(root.evse_id, "evse_id");
+  if ("default_timeout" in root) {
+    positiveNumber(root.default_timeout, "default_timeout");
+  }
+  if ("hooks_timeout" in root) {
+    positiveNumber(root.hooks_timeout, "hooks_timeout");
+  }
+  if ("hooks" in root) {
+    mapOfStrings(root.hooks, "hooks");
+    if (isRecord(root.hooks)) {
+      for (const name of Object.keys(root.hooks)) {
+        if (!HOOK_NAMES.includes(name)) {
+          warnings.push(
+            `hooks.${name}: not a documented hook name; no bundled template calls it`,
+          );
+        }
+      }
+    }
+  }
+  if (errors.length > 0) return { ok: false, errors };
+  return { ok: true, profile: root as Profile, warnings };
+}
+
+/**
+ * The part of the profile templates may read through `$from: "profile.…"`.
+ * The hook commands are left out: they may hold a token, and a template could
+ * put what it reads into a frame it sends to the CSMS.
+ */
+export function templateProfile(profile: Profile): Record<string, unknown> {
+  const exposed: Record<string, unknown> = { ...profile };
+  delete exposed.hooks;
+  return exposed;
+}
+
+function hasPath(root: unknown, path: string): boolean {
+  let at: unknown = root;
+  for (const key of path.split(".")) {
+    if (!isRecord(at) || !Object.hasOwn(at, key)) return false;
+    at = at[key];
+  }
+  return true;
+}
+
+/** What the profile lacks for a template: the hook names and profile keys. */
+export function missingForTemplate(
+  template: TemplateInfo,
+  profile: Profile,
+): string[] {
+  if (!template.needs) return [];
+  const exposed = templateProfile(profile);
+  return [
+    ...template.needs.hooks
+      .filter((h) => !Object.hasOwn(profile.hooks ?? {}, h))
+      .map((h) => `hook ${h}`),
+    ...template.needs.profileKeys
+      .filter((k) => !hasPath(exposed, k))
+      .map((k) => `profile key ${k}`),
+  ];
+}
+
+/**
+ * The SKIP rule of #1166: a template whose hooks or profile keys the profile
+ * does not have is skipped, naming each missing one.
+ */
+export function profilePrerequisite(profile: Profile): Prerequisite {
+  return (template) => {
+    const missing = missingForTemplate(template, profile);
+    return missing.length === 0
+      ? undefined
+      : `needs ${missing.join(", ")}, which the profile does not have`;
+  };
+}
+
+const SECRET_PATTERNS: readonly RegExp[] = [
+  /(?:token|key|secret|password|passwd|pass|auth|apikey|api_key)=([^&\s"'`;|)]+)/gi,
+  /bearer\s+([^\s"'`;|)]+)/gi,
+  /(?:-u|--user)[ =]['"]?([^\s'"`]+)/g,
+  /[a-z][a-z0-9+.-]*:\/\/([^/\s@'"]+)@/gi,
+];
+
+/**
+ * Strings to remove from every output because they came with the hooks: each
+ * command as a whole, the credential-looking parts of it, and the value of
+ * every environment variable it refers to (`$NAME`, `${NAME}`), since a hook
+ * that fails may print one of them on stderr. Best effort: keep tokens out of
+ * the command line and in the caller's environment.
+ */
+export function profileSecrets(
+  profile: Profile,
+  env: Readonly<Record<string, string | undefined>>,
+): string[] {
+  const out: string[] = [];
+  for (const command of Object.values(profile.hooks ?? {})) {
+    out.push(command);
+    for (const re of SECRET_PATTERNS) {
+      for (const m of command.matchAll(re)) out.push(m[1]);
+    }
+    for (const m of command.matchAll(/\$\{?([A-Za-z_][A-Za-z0-9_]*)/g)) {
+      const name = m[1];
+      if (/^OCPP_/.test(name)) continue;
+      const value = env[name];
+      if (value) out.push(value);
+    }
+  }
+  return out;
+}

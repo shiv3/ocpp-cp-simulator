@@ -595,6 +595,7 @@ export class CLIChargePointService {
           ? { inboundValidation: options.inboundValidation }
           : {}),
         ...stationOptionsOf(options),
+        bootNotification: options.bootNotification ?? {},
         ...(options.capabilityProfile
           ? { capabilityProfile: options.capabilityProfile }
           : {}),

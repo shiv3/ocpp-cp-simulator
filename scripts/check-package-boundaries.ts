@@ -254,6 +254,10 @@ export const SPECIFIER_ALLOW_LIST: Readonly<
     specifiers: ["node:path", "node:fs"],
     why: "The Bun-only Database implementation behind the daemon's state file (`bun:sqlite` is loaded through process.getBuiltinModule since #916). Never reached from the browser bundle (browserBundleNoDaemonXml.bun.test.ts guards that); the web console uses SqlJsDatabase instead.",
   },
+  "packages/suite/src/hookRunner.ts": {
+    specifiers: ["node:child_process"],
+    why: "The shell hook runner of `suite run` (#1166) starts `sh -c` in its own process group, so it needs child_process. The suite layer runs in Bun (the CLI, later open-ocpp-tck), never in the browser, and nothing but the CLI's suite command imports this file; every other file of the package stays free of Node built-ins.",
+  },
   "packages/core/src/cp/infrastructure/persistence/NodeSqliteDatabase.ts": {
     specifiers: ["node:path", "node:fs"],
     why: "The Node twin of BunSqliteDatabase (#916; `node:sqlite` itself is loaded through process.getBuiltinModule). Daemon-only for the same reason; openSqliteDatabase picks one of the two by runtime.",

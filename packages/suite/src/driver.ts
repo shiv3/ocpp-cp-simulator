@@ -31,6 +31,16 @@ export interface TemplateInfo {
    * Reserved for the SKIP rules of #1166; the runner does not read it yet.
    */
   readonly csmsCalls?: readonly string[];
+  /**
+   * What the template needs from outside the simulator (#1166): the hook names
+   * of its CSMS-waiting nodes and the profile keys its `$from` references read
+   * (`id_tokens.valid`). Absent when the driver cannot tell; the runner then
+   * has nothing to SKIP on.
+   */
+  readonly needs?: {
+    readonly hooks: readonly string[];
+    readonly profileKeys: readonly string[];
+  };
 }
 
 /**
@@ -106,9 +116,36 @@ export interface RunResult {
   };
   /** True when someone stopped the run before it reached its end. */
   readonly stopped?: boolean;
+  /** The judgement of the CSMS answers (#1167); absent when none was made. */
+  readonly responseValidation?: ResponseValidationRecord;
+}
+
+/**
+ * What a CSMS answer that breaks the protocol does to the verdict (#1167):
+ * `warning` is a WARN, `failing` a FAIL. `suite run` uses `failing`, and
+ * `warning` with `--lenient`.
+ */
+export type SuiteValidationMode = "warning" | "failing";
+
+/** The CSMS answers of a run that broke the protocol (#1167). */
+export interface ResponseValidationRecord {
+  readonly mode: string;
+  /** Answers that were matched to a call and judged. */
+  readonly checked: number;
+  readonly violations: ReadonlyArray<{
+    readonly kind: string;
+    readonly action: string;
+    readonly uniqueId: string;
+    /** Transcript `seq` of the answer; -1 for the BootNotification answer of
+     *  the setup gate, which came before the run's transcript starts. */
+    readonly frameRef: number;
+    readonly issues: readonly string[];
+  }>;
 }
 
 export interface RunTemplateOptions {
+  /** How response violations count; absent: they are listed only. */
+  readonly validateResponses?: SuiteValidationMode;
   /**
    * The cap for this template: the driver must end the run, or give up on it,
    * after this many milliseconds. The runner enforces the cap on its side too.

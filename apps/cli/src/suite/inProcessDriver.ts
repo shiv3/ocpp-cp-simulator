@@ -1,5 +1,6 @@
 import type {
   BootAnswer,
+  RunResult,
   Station,
   StationDriver,
   TemplateInfo,
@@ -7,7 +8,19 @@ import type {
 import { isOcppVersion } from "@ocpp-cp-simulator/core/cp/domain/types/OcppVersion";
 import { probeConnection } from "@ocpp-cp-simulator/core/cp/infrastructure/transport/ws/connectionProbe";
 import { scenarioTemplates } from "@ocpp-cp-simulator/core/utils/scenarioTemplates";
+import { scenarioNeeds } from "@ocpp-cp-simulator/core/scenario/scenarioNeeds";
+import type { Frame } from "@ocpp-cp-simulator/core/cp/application/verification/ocpp";
+import type { HookRunner } from "@ocpp-cp-simulator/suite/hookRunner";
+import {
+  templateProfile,
+  type Profile,
+} from "@ocpp-cp-simulator/suite/profile";
 import { toRunResult } from "./runResult";
+import {
+  frameOfLog,
+  judgeBootAnswers,
+  withBootValidation,
+} from "./responseJudge";
 import { createStandaloneChargePointRuntime } from "../cli/standaloneRuntime";
 import { lookupHost } from "../server/rpc/cpProbe";
 import {
@@ -16,24 +29,39 @@ import {
 } from "../singleCpTarget";
 import type { CLIOptions } from "../types";
 
-const CONNECTOR_ID = 1;
 const BOOT_CALLERROR =
   /^Received CALLERROR for message \S+ \(action=BootNotification\): (\{.*\})$/s;
 /** How long the run may take to wind up after it was told to stop. */
 const STOP_GRACE_MS = 3_000;
 
 /**
+ * What only the process that starts `suite run` can give a station (#1166):
+ * the hook runner and the profile. They are not part of the `StationDriver`
+ * port, which carries serialisable data only; a driver over another transport
+ * would receive hook requests as messages (docs/entities/suite-driver.md).
+ */
+export interface DriverExtras {
+  readonly profile?: Profile;
+  readonly hookRunner?: HookRunner;
+  /** The connector the templates run on. Default 1. */
+  readonly connectorId?: number;
+}
+
+/**
  * The in-process `StationDriver` (#1164): a fresh `CLIChargePointService` per
  * station, driven through the same command table JSON-Lines mode uses. It
  * leaves no state behind; there is no daemon and no database.
  */
-export function createInProcessDriver(options: CLIOptions): StationDriver {
+export function createInProcessDriver(
+  options: CLIOptions,
+  extras: DriverExtras = {},
+): StationDriver {
   return {
     async listTemplates() {
       return scenarioTemplates.map(toTemplateInfo);
     },
     async open() {
-      return openStation(options);
+      return openStation(options, extras);
     },
   };
 }
@@ -50,13 +78,18 @@ function toTemplateInfo(t: (typeof scenarioTemplates)[number]): TemplateInfo {
     ...(Array.isArray(tags)
       ? { tags: tags.filter((x): x is string => typeof x === "string") }
       : {}),
+    needs: scenarioNeeds(t.createScenario("suite", 1)),
     ...(t.csmsExpectations?.calls
       ? { csmsCalls: t.csmsExpectations.calls.map((c) => c.action) }
       : {}),
   };
 }
 
-async function openStation(options: CLIOptions): Promise<Station> {
+async function openStation(
+  options: CLIOptions,
+  extras: DriverExtras,
+): Promise<Station> {
+  const CONNECTOR_ID = extras.connectorId ?? 1;
   const runtime = createStandaloneChargePointRuntime(options, null);
   const ops = getSingleCpCommandOps(runtime);
   const events = getSingleCpEventSource(runtime);
@@ -71,6 +104,9 @@ async function openStation(options: CLIOptions): Promise<Station> {
     for (const w of list.splice(0)) w();
   };
   const losses: Array<{ code: number; reason: string }> = [];
+  // Every frame of this connection, for judging the BootNotification answer
+  // that came before the run (#1167).
+  const connectionFrames: Frame[] = [];
   let closing = false;
   const unsubscribe = events.onEvent((evt) => {
     if (evt.event === "disconnected") {
@@ -79,6 +115,8 @@ async function openStation(options: CLIOptions): Promise<Station> {
         losses.push({ code: d.code ?? 0, reason: String(d.reason ?? "") });
       }
     } else if (evt.event === "log") {
+      const frame = frameOfLog(String(evt.data.message));
+      if (frame) connectionFrames.push(frame);
       // A CALLERROR to BootNotification raises no boot_notification event; the
       // station logs it with the action. Registration cannot go on from it.
       const m = BOOT_CALLERROR.exec(String(evt.data.message));
@@ -163,18 +201,21 @@ async function openStation(options: CLIOptions): Promise<Station> {
     async runTemplate(templateId, runOptions) {
       const started = Date.now();
       const lossesBefore = losses.length;
-      const { scenarioId } = await ops.runScenarioTemplate(
-        CONNECTOR_ID,
-        templateId,
-        undefined,
-        {
-          strict: false,
-          once: true,
-          // No maxDurationSeconds: the engine treats that as a normal end of
-          // the run, which would let a capped run pass. The cap is ours, and
-          // a template's own maxDurationSeconds stays a normal end.
-        },
+      const bootViolations = judgeBootAnswers(
+        connectionFrames.slice(),
+        options.ocppVersion ?? "OCPP-1.6J",
       );
+      // No maxDurationSeconds: the engine treats that as a normal end of the
+      // run, which would let a capped run pass. The cap is ours, and a
+      // template's own maxDurationSeconds stays a normal end.
+      const { scenarioId } = runtime.runTemplateWith(CONNECTOR_ID, templateId, {
+        strict: false,
+        ...(runOptions.validateResponses
+          ? { validateResponses: runOptions.validateResponses }
+          : {}),
+        ...(extras.hookRunner ? { hooks: extras.hookRunner } : {}),
+        ...(extras.profile ? { profile: templateProfile(extras.profile) } : {}),
+      });
       const done = (): boolean =>
         recorded.some((r) => r.scenarioId === scenarioId);
       let timedOut = false;
@@ -206,7 +247,7 @@ async function openStation(options: CLIOptions): Promise<Station> {
         ? []
         : losses.slice(lossesBefore);
       const last = lost[lost.length - 1];
-      return {
+      const result: RunResult = {
         ...toRunResult(report),
         ...(timedOut ? { timedOut } : {}),
         ...(last
@@ -219,6 +260,12 @@ async function openStation(options: CLIOptions): Promise<Station> {
             }
           : {}),
       };
+      return withBootValidation(
+        result,
+        report.responseValidation,
+        bootViolations,
+        runOptions.validateResponses,
+      );
     },
     close: dispose,
   };

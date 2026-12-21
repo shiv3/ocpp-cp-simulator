@@ -140,7 +140,11 @@ describe("a run that did not really complete is not green (#1164)", () => {
           : { status: "Accepted" },
     });
     const started = Date.now();
-    const { code } = await suite(connect(server, ["--select", "cert16-tc001"]));
+    // A Pending answer without `interval` also breaks the BootNotification
+    // schema; --lenient keeps this test about the wait only.
+    const { code } = await suite(
+      connect(server, ["--select", "cert16-tc001", "--lenient"]),
+    );
     expect(code).toBe(0);
     expect(Date.now() - started).toBeGreaterThanOrEqual(9_500);
   }, 60_000);

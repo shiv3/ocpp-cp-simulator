@@ -13,6 +13,12 @@ export interface SuiteArgs {
   /** `--junit <file>` and `--html <file>` (#1165). */
   readonly junitFile?: string;
   readonly htmlFile?: string;
+  /** `--profile <file>` (#1166). */
+  readonly profileFile?: string;
+  /** `--lenient` (#1167): response violations are warnings, not failures. */
+  readonly lenient: boolean;
+  /** The flags the command line named, so a profile never overrides one. */
+  readonly explicit: ReadonlySet<string>;
 }
 
 export type ParsedSuiteArgs =
@@ -23,6 +29,7 @@ export const SUITE_USAGE = `Usage: ocpp-cp-sim suite run --ws-url <url> --cp-id 
                             [--select <text>]... [--tag <tag>]...
                             [--template-timeout <seconds>] [--json]
                             [--junit <file>] [--html <file>]
+                            [--profile <file>] [--lenient]
                             [connection flags of a charge point]
 
 Runs the bundled cert16-* / cert201-* templates (or the ones selected) against
@@ -33,6 +40,8 @@ one CSMS, each on a fresh station, and prints one outcome per template.
   --ocpp <1.6|2.0.1|2.1>    OCPP version; same as --ocpp-version OCPP-1.6J|...
   --template-timeout <s>    cap per template, default ${DEFAULT_TEMPLATE_TIMEOUT_MS / 1000}
   --json                    print one JSON object instead of the table
+  --profile <file>          run profile (YAML or JSON): station, id tokens, hooks
+  --lenient                 a CSMS answer that breaks the protocol is a WARN, not a FAIL
   --junit <file>            write a JUnit XML report
   --html <file>             write one self-contained HTML report
   --log-level <level>       station log lines on stderr, default warn
@@ -47,6 +56,8 @@ const SUITE_FLAGS: ReadonlySet<string> = new Set([
   "--ocpp",
   "--junit",
   "--html",
+  "--profile",
+  "--lenient",
   "--template-timeout",
 ]);
 
@@ -134,6 +145,9 @@ export function parseSuiteArgs(argv: readonly string[]): ParsedSuiteArgs {
   let timeoutSeconds: number | undefined;
   let junitFile: string | undefined;
   let htmlFile: string | undefined;
+  let profileFile: string | undefined;
+  let lenient = false;
+  const explicit = new Set<string>();
   const rest: string[] = [];
   // The flag whose value is the next token, if that token is not a flag.
   let awaitingValue: string | undefined;
@@ -170,12 +184,21 @@ export function parseSuiteArgs(argv: readonly string[]): ParsedSuiteArgs {
         message: `Error: ${flag} does nothing in suite run and is not accepted`,
       };
     }
+    if (arg.startsWith("--")) explicit.add(flag);
+    if (flag === "--lenient") {
+      if (inline !== undefined) {
+        return { ok: false, message: "Error: --lenient takes no value" };
+      }
+      lenient = true;
+      continue;
+    }
     const takesValue =
       flag === "--select" ||
       flag === "--tag" ||
       flag === "--ocpp" ||
       flag === "--junit" ||
       flag === "--html" ||
+      flag === "--profile" ||
       flag === "--template-timeout";
     if (!takesValue) {
       rest.push(arg);
@@ -193,6 +216,7 @@ export function parseSuiteArgs(argv: readonly string[]): ParsedSuiteArgs {
     else if (flag === "--ocpp") ocpp = value;
     else if (flag === "--junit") junitFile = value;
     else if (flag === "--html") htmlFile = value;
+    else if (flag === "--profile") profileFile = value;
     else {
       const n = Number(value);
       if (!Number.isFinite(n) || n <= 0) {
@@ -316,6 +340,9 @@ export function parseSuiteArgs(argv: readonly string[]): ParsedSuiteArgs {
       json: options.jsonMode,
       ...(junitFile === undefined ? {} : { junitFile }),
       ...(htmlFile === undefined ? {} : { htmlFile }),
+      ...(profileFile === undefined ? {} : { profileFile }),
+      lenient,
+      explicit,
     },
   };
 }

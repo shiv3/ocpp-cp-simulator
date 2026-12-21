@@ -86,7 +86,7 @@ export function toJunit(
     `<testsuites name="ocpp-cp-sim suite" ${counts}>`,
     // `skipped` is an attribute of <testsuite> only; <testsuites> may not carry it.
     `<testsuite name="${escapeXmlAttr(label)}" ${counts} skipped="${s.skip}">`,
-    `<properties><property name="csms" value="${escapeXmlAttr(result.csms)}"/><property name="ocpp-version" value="${escapeXmlAttr(result.version)}"/></properties>`,
+    `<properties><property name="csms" value="${escapeXmlAttr(result.csms)}"/><property name="ocpp-version" value="${escapeXmlAttr(result.version)}"/><property name="skipped-templates" value="${s.skip} of ${result.results.length}"/></properties>`,
     ...cases,
     `</testsuite>`,
     `</testsuites>`,

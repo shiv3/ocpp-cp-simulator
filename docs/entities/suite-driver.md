@@ -72,17 +72,51 @@ commands, wire log lines, `cert16-*` ids, the image entrypoint for `--json`)
 is not touched by `suite run`: the subcommand is dispatched before the
 charge-point flags are parsed, like `cp probe`, and adds no JSON-Lines command.
 
+## Profile, hooks and response validation (#1166, #1167)
+
+`packages/suite` holds the profile (`profile.ts`: parsing, the documented hook
+names, the SKIP rule, the secrets a profile brings) and the shell hook runner
+(`hookRunner.ts`: `sh -c`, own process group, no stdin, bounded stderr tail,
+group kill on timeout, abort, `killAll` and shell exit). It has one dependency,
+`yaml` (ISC licence, no dependencies of its own, about 840 KB of distributed
+files; it was already in the lockfile through the lint tooling).
+
+The port stays serialisable. What was added to it is data:
+
+| Where                | Field                                        | Meaning                                                                                           |
+| -------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `TemplateInfo`       | `needs: {hooks, profileKeys}`                | what the template asks of a profile (`scenarioNeeds`); the runner SKIPs on it                     |
+| `RunTemplateOptions` | `validateResponses?: "warning" \| "failing"` | how a CSMS answer that breaks the protocol counts (`--lenient` is `warning`)                      |
+| `RunResult`          | `responseValidation?`                        | mode, checked count and the violations (action, id, issues, `frameRef`, `-1` for the boot answer) |
+
+A hook runner is a function, which a serialisable port cannot carry. The
+in-process driver receives it, with the profile, as a second argument of
+`createInProcessDriver(options, {profile, hookRunner, connectorId})`, outside
+the `StationDriver` interface, and the CLI process hands it to the run through
+`SingleCpRuntimeTarget.runTemplateWith`, which is not in the command table. An
+adapter over a remote simulator would turn the same thing into messages: the
+simulator side sends a hook request `{name, cpId, connectorId, evseId, idToken,
+transactionId}` and waits for `{exitCode | timedOut, stderrTail}`, the suite
+side runs `createShellHookRunner` locally and answers; an abort is a second
+message. Nothing in `packages/suite` would change, and the commands would stay
+on the machine that started the run.
+
+The BootNotification answer is judged by the driver (`responseJudge.ts`), not
+by the runner, because only the driver sees the frames: it keeps every frame of
+the connection, judges those before the run with `validateCsmsResponses` and
+merges the BootNotification violations into the run's `responseValidation` and
+verdict with the same rule.
+
 ## Extension points
 
 These are left open on purpose and are not implemented here:
 
 - `runSuite({ prerequisite })`: a function from a template to a skip reason,
-  called before a station is opened. #1166 uses it to SKIP a template whose
-  profile key or trigger hook is missing; `TemplateInfo.csmsCalls` already
-  lists the CSMS-initiated calls a template waits for.
-- `RunTemplateOptions` and the `RunResult`: new optional fields (such as the
-  lenient flag of #1167) are added there and are ignored by drivers that do not
-  know them.
+  called before a station is opened. `suite run --profile` uses it
+  (`profilePrerequisite`) to SKIP a template whose profile key or trigger hook
+  is missing.
+- `RunTemplateOptions` and the `RunResult`: new optional fields are added
+  there and are ignored by drivers that do not know them.
 - Reports (#1165) are pure functions of a `SuiteResult`, which keeps each
   template's `RunResult` (assertions with `frameRefs`, transcript):
   `toJunit`, `toHtml`, `formatJson`, `formatTerminal` and the `Redactor`
@@ -90,7 +124,8 @@ These are left open on purpose and are not implemented here:
   free-text values of the result first (`redactResult`) and builds and escapes
   the document after, so redaction never changes an outcome, a count or the
   markup. The secrets are collected by the
-  adapter (`apps/cli/src/suite/secrets.ts`); #1166 adds the profile's.
+  adapter (`apps/cli/src/suite/secrets.ts`) and, with a profile,
+  `profileSecrets`.
   `fixtures/junit.xsd` is the JUnit schema of the Jenkins xunit plugin
   (`junit-10.xsd`, MIT licence, notice kept in the file, not modified), which
   the output is validated against with `xmllint --schema` (CI installs xmllint

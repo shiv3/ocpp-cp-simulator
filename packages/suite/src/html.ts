@@ -3,7 +3,7 @@ import { frameLine, framesAroundFailure } from "./frames";
 import { isNotPassed, type Outcome } from "./outcome";
 import { defaultRedactor, redactResult, type Redactor } from "./redact";
 import { versionLabel } from "./select";
-import type { SuiteResult, TemplateResult } from "./runSuite";
+import { skipReport, type SuiteResult, type TemplateResult } from "./runSuite";
 
 const CSS = `
 body{font:14px/1.45 system-ui,sans-serif;margin:2rem;color:#1b1f24;background:#fff}
@@ -91,6 +91,14 @@ export function toHtml(
     `<title>${e(title)}</title><style>${CSS}</style></head><body>`,
     `<h1>${e(title)}</h1>`,
     `<div class="meta">CSMS <code>${e(result.csms)}</code>: ${OUTCOMES.map((o) => `<span class="${o}">${s[o.toLowerCase() as "pass" | "fail" | "warn" | "skip"]} ${o}</span>`).join(", ")}</div>`,
+    skipReport(result).skipped === 0
+      ? ""
+      : `<div class="setup"><strong>${skipReport(result).skipped} of ${skipReport(result).total} templates were skipped</strong>, so this run does not cover them: ${skipReport(
+          result,
+        )
+          .reasons.slice(0, 5)
+          .map((g) => `${g.count} &times; ${e(g.reason)}`)
+          .join("; ")}</div>`,
     result.setupError === undefined
       ? ""
       : `<div class="setup"><strong>The run was not completed.</strong> Setup error: ${e(result.setupError)}</div>`,

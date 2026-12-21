@@ -1,3 +1,4 @@
+import type { ScenarioRunOptions } from "./service/scenarioRun";
 import type { ResponseOverrideRequest } from "@ocpp-cp-simulator/core/cp/domain/charge-point/responseOverrideRequest";
 import type { StartTransactionOutcome } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
 import * as fs from "fs";
@@ -96,6 +97,16 @@ export interface SingleCpRuntimeTarget extends FacadeSingleCpTarget {
   readonly eventSource: Pick<CLIChargePointService, "onEvent">;
   /** Sends the station's BootNotification again (core's own payload). */
   resendBoot(): void;
+  /**
+   * Starts a bundled template with run options only the process that owns the
+   * station may give: a hook runner and a profile (#1166). It is not in the
+   * command table, so JSON-Lines, RPC and the daemon cannot reach it.
+   */
+  runTemplateWith(
+    connectorId: number,
+    templateId: string,
+    options: ScenarioRunOptions,
+  ): { scenarioId: string };
   cleanup(): void;
 }
 

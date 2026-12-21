@@ -17,17 +17,24 @@ import {
 } from "@ocpp-cp-simulator/suite/redact";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import {
+  profilePrerequisite,
+  profileSecrets,
+} from "@ocpp-cp-simulator/suite/profile";
+import { applyProfile, hookRunnerFor, loadProfileFile } from "./profileSetup";
 import { secretsOf } from "./secrets";
 import { escapeControl } from "@ocpp-cp-simulator/suite/terminal";
+import type { Profile } from "@ocpp-cp-simulator/suite/profile";
 import type { StationDriver } from "@ocpp-cp-simulator/suite/driver";
 import type { GateOptions } from "@ocpp-cp-simulator/suite/gate";
-import { createInProcessDriver } from "./inProcessDriver";
+import { createInProcessDriver, type DriverExtras } from "./inProcessDriver";
 import { parseSuiteArgs, SUITE_USAGE } from "./parseSuiteArgs";
 
 export interface SuiteCommandDeps {
   /** Replaceable for tests; the in-process driver by default. */
   readonly driverFor?: (
     options: import("../types").CLIOptions,
+    extras: DriverExtras,
   ) => StationDriver;
   readonly gate?: GateOptions;
   /** Where SIGINT / SIGTERM come from; `process` by default. */
@@ -79,8 +86,32 @@ export async function runSuiteCommand(
     err(`${escapeControl(createRedactor()(parsed.message))}\n`);
     return 2;
   }
-  const { args } = parsed;
-  const redact = createRedactor(secretsOf(args.options));
+  let { args } = parsed;
+  // The profile is read and checked before anything connects.
+  let profile: Profile | undefined;
+  if (args.profileFile !== undefined) {
+    const loaded = loadProfileFile(args.profileFile);
+    if (!loaded.ok) {
+      err(`${escapeControl(loaded.message)}\n`);
+      return 2;
+    }
+    const applied = applyProfile(args, loaded.profile);
+    if (!applied.ok) {
+      err(`${escapeControl(applied.message)}\n`);
+      return 2;
+    }
+    profile = loaded.profile;
+    args = {
+      ...args,
+      options: applied.options,
+      templateTimeoutMs: applied.templateTimeoutMs,
+    };
+    for (const w of loaded.warnings) err(`Warning: ${escapeControl(w)}\n`);
+  }
+  const redact = createRedactor([
+    ...secretsOf(args.options),
+    ...(profile ? profileSecrets(profile, process.env) : []),
+  ]);
   // A report that cannot be written is found out now, not after the run. The
   // file is replaced at once by a valid report that says the run did not
   // finish, so a run that is killed leaves that and never the green report of
@@ -120,10 +151,20 @@ export async function runSuiteCommand(
   };
   const onInt = onSignal("SIGINT");
   const onTerm = onSignal("SIGTERM");
+  // Hooks run in this process only, and end with it: whatever is still running
+  // when the run is stopped or finished is killed with its process group.
+  const hooks = profile ? hookRunnerFor(profile) : undefined;
+  if (hooks) abort.signal.addEventListener("abort", () => hooks.killAll());
   signals.on("SIGINT", onInt);
   signals.on("SIGTERM", onTerm);
   try {
-    const driver = (deps.driverFor ?? createInProcessDriver)(args.options);
+    const driver = (deps.driverFor ?? createInProcessDriver)(args.options, {
+      ...(profile ? { profile } : {}),
+      ...(hooks ? { hookRunner: hooks } : {}),
+      ...(profile?.connector_id === undefined
+        ? {}
+        : { connectorId: profile.connector_id }),
+    });
     const result = await runSuite({
       driver,
       version: args.version,
@@ -132,6 +173,8 @@ export async function runSuiteCommand(
       tags: args.tags,
       templateTimeoutMs: args.templateTimeoutMs,
       signal: abort.signal,
+      validateResponses: args.lenient ? "warning" : "failing",
+      ...(profile ? { prerequisite: profilePrerequisite(profile) } : {}),
       ...(deps.gate ? { gate: deps.gate } : {}),
       ...(args.json
         ? {}
@@ -167,6 +210,7 @@ export async function runSuiteCommand(
     if (!deps.stderr) await drained(process.stderr);
     return code;
   } finally {
+    hooks?.killAll();
     signals.off("SIGINT", onInt);
     signals.off("SIGTERM", onTerm);
     restoreLogs();

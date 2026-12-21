@@ -249,7 +249,18 @@ export interface ScenarioExecutorCallbacks {
   onRunHook?: (
     name: string,
     signal: AbortSignal,
+    nodeId: string,
+    waitedMs: number,
   ) => Promise<ScenarioHookResult>;
+  /**
+   * #1166: called before a hooked node arms its wait. Returns undefined when
+   * the hook can start at once, else a promise that resolves with the
+   * milliseconds waited when it can: the station has a 1.6 transaction whose
+   * id has not arrived yet, and the run waits for it (bounded by the hook
+   * runner's `transactionIdWaitMs`, aborted by `signal`). Absent without a
+   * hook runner.
+   */
+  onHookReady?: (signal: AbortSignal) => Promise<number> | undefined;
   /**
    * #1166: the run's profile for the `$from` root `profile`: free-form JSON,
    * read-only. Absent when the run has none.

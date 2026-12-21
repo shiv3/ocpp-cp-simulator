@@ -22,8 +22,14 @@ export interface ScenarioHookContext {
   readonly idToken: string;
   /** The running transaction's id in the form the CSMS knows: the number the
    *  CSMS assigned (1.6), the UUID the station sent (2.x); "" when none, or
-   *  while a 1.6 StartTransaction.conf has not assigned one yet. */
+   *  when a 1.6 StartTransaction.conf had not assigned one before the wait
+   *  ({@link ScenarioHooks.transactionIdWaitMs}) was over. */
   readonly transactionId: string;
+  /** The id of the node that waits for the call the hook causes. */
+  readonly nodeId: string;
+  /** Milliseconds the run waited for the transaction id before starting the
+   *  hook; the embedder counts them within the hook's own time limit. */
+  readonly waitedMs: number;
 }
 
 /** How a hook ended. `exitCode` is null when it was killed (timeout). */
@@ -35,6 +41,12 @@ export interface ScenarioHookResult {
 }
 
 export interface ScenarioHooks {
+  /**
+   * How long (ms) the run may wait, before it starts a hook, for the id of a
+   * transaction whose 1.6 StartTransaction.conf has not arrived yet. Absent
+   * or 0: the hook starts at once with an empty id. No transaction: no wait.
+   */
+  readonly transactionIdWaitMs?: number;
   /**
    * Run the hook `name`. `signal` aborts it (the run was stopped, the node's
    * timeout expired, the wait was withdrawn): the implementation must stop

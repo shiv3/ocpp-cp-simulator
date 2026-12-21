@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { ChargePoint } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
 import type { WireSimulatorConfig } from "@ocpp-cp-simulator/contracts/events";
 import type { LocalChargePointService } from "../local/LocalChargePointService";
+import type { useChargePoints as UseChargePoints } from "./useChargePoints";
 
 /**
  * #550: in browser local mode the shared config's `txUpdatedMeterValues`
@@ -28,13 +29,24 @@ function localConfig(
   };
 }
 
-// The hook checks `instanceof`, so the service must come from the same module
-// instance as the hook's (vi.resetModules gives every test a fresh one).
-async function newService(): Promise<LocalChargePointService> {
-  const { LocalChargePointService: Service } =
-    await import("../local/LocalChargePointService");
-  return new Service();
-}
+// The hook is driven by hand: react is mocked, no renderer exists. The mocks
+// read the current test's service and collect its effects through this holder
+// (hoisted, as vi.mock is), so no state outlives a test.
+const driver = vi.hoisted(() => ({
+  service: undefined as unknown,
+  effects: [] as Array<() => void | (() => void)>,
+}));
+
+vi.mock("react", () => ({
+  useState: (initial: unknown) => [initial, () => {}],
+  useCallback: (fn: unknown) => fn,
+  useEffect: (effect: () => void | (() => void)) => {
+    driver.effects.push(effect);
+  },
+}));
+vi.mock("../providers/DataProvider", () => ({
+  useDataContext: () => ({ chargePointService: driver.service, mode: "local" }),
+}));
 
 function chargePointOf(service: LocalChargePointService, id: string) {
   return (
@@ -45,55 +57,48 @@ function chargePointOf(service: LocalChargePointService, id: string) {
 }
 
 describe("useChargePoints local mode txUpdatedMeterValues (#550)", () => {
-  beforeEach(() => {
-    vi.resetModules();
-    mocked = false;
-  });
+  // The modules are loaded once. The hook checks `instanceof`, so the service
+  // class must come from the module instance the hook imports. The cold load
+  // of the whole core graph can exceed the default 5 s under a parallel run
+  // (#1141), hence the generous hook timeout.
+  let Service: typeof LocalChargePointService;
+  let useChargePoints: typeof UseChargePoints;
 
-  // The mocks (and the hook module cached under them) are set up once per
-  // test; later runs only clear the recorded effects and render again.
-  let mocked = false;
-  const effects: Array<() => void | (() => void)> = [];
+  beforeAll(async () => {
+    ({ LocalChargePointService: Service } =
+      await import("../local/LocalChargePointService"));
+    ({ useChargePoints } = await import("./useChargePoints"));
+  }, 60_000);
 
-  async function runEffect(
+  function runEffect(
     service: LocalChargePointService,
     config: WireSimulatorConfig,
   ) {
-    effects.length = 0;
-    if (!mocked) {
-      mocked = true;
-      vi.doMock("react", () => ({
-        useState: (initial: unknown) => [initial, () => {}],
-        useCallback: (fn: unknown) => fn,
-        useEffect: (effect: () => void | (() => void)) => {
-          effects.push(effect);
-        },
-      }));
-      vi.doMock("../providers/DataProvider", () => ({
-        useDataContext: () => ({ chargePointService: service, mode: "local" }),
-      }));
-    }
-    const { useChargePoints } = await import("./useChargePoints");
-    // The hook is driven by hand here: react is mocked, no renderer exists.
+    driver.service = service;
+    driver.effects = [];
     // eslint-disable-next-line react-hooks/rules-of-hooks
     useChargePoints(config);
-    effects[0]();
-    // syncLocalChargePoints resolves on a microtask.
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    driver.effects[0]();
   }
 
   it("passes the option to the charge points and applies a later change", async () => {
-    const service = await newService();
-    await runEffect(service, localConfig({ txUpdatedMeterValues: true }));
-    expect(chargePointOf(service, "CP-550").txUpdatedMeterValues).toBe(true);
+    const service = new Service();
+    runEffect(service, localConfig({ txUpdatedMeterValues: true }));
+    await vi.waitFor(() =>
+      expect(chargePointOf(service, "CP-550").txUpdatedMeterValues).toBe(true),
+    );
 
-    await runEffect(service, localConfig({ txUpdatedMeterValues: false }));
-    expect(chargePointOf(service, "CP-550").txUpdatedMeterValues).toBe(false);
+    runEffect(service, localConfig({ txUpdatedMeterValues: false }));
+    await vi.waitFor(() =>
+      expect(chargePointOf(service, "CP-550").txUpdatedMeterValues).toBe(false),
+    );
   });
 
   it("leaves it on (#551 default) when the config does not carry it", async () => {
-    const service = await newService();
-    await runEffect(service, localConfig());
-    expect(chargePointOf(service, "CP-550").txUpdatedMeterValues).toBe(true);
+    const service = new Service();
+    runEffect(service, localConfig());
+    await vi.waitFor(() =>
+      expect(chargePointOf(service, "CP-550").txUpdatedMeterValues).toBe(true),
+    );
   });
 });

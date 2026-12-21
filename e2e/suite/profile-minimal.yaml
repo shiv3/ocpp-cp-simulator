@@ -15,4 +15,4 @@ hooks:
     wget -q -O /dev/null
     --header 'Content-Type: application/json'
     --post-data "{\"cpId\":\"$OCPP_CP_ID\",\"action\":\"$OCPP_CALL_ACTION\",\"payload\":$OCPP_CALL_PAYLOAD}"
-    http://127.0.0.1:9101/command
+    "$CSMS_COMMAND_URL"

@@ -144,7 +144,7 @@ hooks:
   default: >-
     wget -q -O /dev/null --header 'Content-Type: application/json'
     --post-data "{\"cpId\":\"$OCPP_CP_ID\",\"action\":\"$OCPP_CALL_ACTION\",\"payload\":$OCPP_CALL_PAYLOAD}"
-    http://127.0.0.1:9101/command
+    "$CSMS_COMMAND_URL"
 ```
 
 `wget` here has no TLS support unless the image gets it: reach an HTTPS API with
@@ -203,8 +203,8 @@ full tag.
 (`gocpp-csms`, pinned in `e2e/gocpp-csms.version`, built as `e2e.yml` builds it) and
 runs the action from `./` for 1.6 and 2.0.1, with a case that must fail (exit 1), a
 skipped template with and without `fail-on-skip`, a bad argument caught by the
-action and one caught by the suite (exit 2), a hostile input, and a Basic Auth
-password from the environment, checking each exit status and the reports. A second
+action and one caught by the suite (exit 2) and a hostile input,
+checking each exit status and the reports. A second
 job runs the full `cert16-*` and `cert201-*` sets and compares every template with
 `e2e/suite/expected-<version>.txt` (`scripts/check-suite-expected.ts`): a template
 whose outcome changes, either way, fails the job. It has read-only permissions and

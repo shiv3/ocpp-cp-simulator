@@ -1,4 +1,4 @@
-# Profile of the suite self-test against gocpp-csms in serve mode (action-test.yml,
+# Profile of the suite self-test against gocpp-csms (action-test.yml,
 # e2e.yml). The CSMS listens on loopback and the container shares the host network,
 # so every address here is the runner's 127.0.0.1. No secret in this file.
 station:
@@ -24,4 +24,4 @@ hooks:
     wget -q -O /dev/null
     --header 'Content-Type: application/json'
     --post-data "{\"cpId\":\"$OCPP_CP_ID\",\"action\":\"$OCPP_CALL_ACTION\",\"payload\":$OCPP_CALL_PAYLOAD}"
-    http://127.0.0.1:9101/command
+    "$CSMS_COMMAND_URL"

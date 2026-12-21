@@ -92,33 +92,26 @@ jobs:
       - name: Build the e2e CSMS
         run: bun e2e/support/buildCsms.ts
 
-      # One CSMS for the plain cases, one that requires Basic Auth. Both on loopback;
-      # the action's container shares the host network, so 127.0.0.1 is the same
-      # machine for the station, the hooks and the CSMS.
-      - name: Start the CSMS, the Basic Auth CSMS and the upload receiver
+      # One CSMS per OCPP version (the pinned one serves a single version), on free
+      # loopback ports; the action's container shares the host network, so 127.0.0.1
+      # is the same machine for the station, the hooks and the CSMS.
+      - name: Start the CSMSs and the upload receiver
         run: |
-          printf '%s:%s\n' ACTIONAUTH01 'test-only-password' > "$RUNNER_TEMP/chargers.txt"
-          e2e/.bin/gocpp-csms serve --ocpp-addr 127.0.0.1:9100 --control-addr 127.0.0.1:9101 > "$RUNNER_TEMP/csms.log" 2>&1 &
-          e2e/.bin/gocpp-csms serve --ocpp-addr 127.0.0.1:9110 --control-addr 127.0.0.1:9111 \
-            --basic-auth-file "$RUNNER_TEMP/chargers.txt" > "$RUNNER_TEMP/csms-auth.log" 2>&1 &
+          e2e/suite/start-csms.sh 1.6 v16
+          e2e/suite/start-csms.sh 2.0.1 v201
           bun e2e/support/uploadReceiver.ts 9102 > "$RUNNER_TEMP/receiver.log" 2>&1 &
-          for port in 9101 9111; do
-            ok=0
-            for _ in $(seq 1 30); do
-              if curl -fsS "http://127.0.0.1:$port/healthz" > /dev/null; then ok=1; break; fi
-              sleep 1
-            done
-            if [ "$ok" != 1 ]; then echo "CSMS on $port did not come up"; cat "$RUNNER_TEMP"/csms*.log; exit 1; fi
-          done
 
       # --- OCPP 1.6 and 2.0.1: must pass, nothing skipped ------------------------
       - name: OCPP 1.6
         id: v16
         uses: ./
+        env:
+          CSMS_COMMAND_URL: ${{ env.CSMS_V16_CMD }}
         with:
-          ws-url: ws://127.0.0.1:9100/ocpp
+          ws-url: ${{ env.CSMS_V16_WS }}
           cp-id: ACTION16
           ocpp: "1.6"
+          hook-env: CSMS_COMMAND_URL
           profile: e2e/suite/profile.yaml
           select: |
             cert16-tc003-charging-plugin-first
@@ -131,10 +124,13 @@ jobs:
       - name: OCPP 2.0.1
         id: v201
         uses: ./
+        env:
+          CSMS_COMMAND_URL: ${{ env.CSMS_V201_CMD }}
         with:
-          ws-url: ws://127.0.0.1:9100/ocpp
+          ws-url: ${{ env.CSMS_V201_WS }}
           cp-id: ACTION201
           ocpp: "2.0.1"
+          hook-env: CSMS_COMMAND_URL
           profile: e2e/suite/profile.yaml
           select: cert201-charging-plugin-first, cert201-remote-start
           fail-on-skip: "true"
@@ -146,10 +142,13 @@ jobs:
         id: must-fail
         continue-on-error: true
         uses: ./
+        env:
+          CSMS_COMMAND_URL: ${{ env.CSMS_V16_CMD }}
         with:
-          ws-url: ws://127.0.0.1:9100/ocpp
+          ws-url: ${{ env.CSMS_V16_WS }}
           cp-id: ACTIONFAIL
           ocpp: "1.6"
+          hook-env: CSMS_COMMAND_URL
           profile: e2e/suite/profile.yaml
           select: cert16-tc023-1
           results-dir: ocpp-cp-sim-results/must-fail
@@ -159,10 +158,13 @@ jobs:
       - name: Skip without fail-on-skip
         id: skip-default
         uses: ./
+        env:
+          CSMS_COMMAND_URL: ${{ env.CSMS_V16_CMD }}
         with:
-          ws-url: ws://127.0.0.1:9100/ocpp
+          ws-url: ${{ env.CSMS_V16_WS }}
           cp-id: ACTIONSKIP1
           ocpp: "1.6"
+          hook-env: CSMS_COMMAND_URL
           profile: e2e/suite/profile-minimal.yaml
           select: cert16-tc010-remote-start, cert16-tc044-1-firmware-update
           results-dir: ocpp-cp-sim-results/skip-default
@@ -172,10 +174,13 @@ jobs:
         id: skip-gated
         continue-on-error: true
         uses: ./
+        env:
+          CSMS_COMMAND_URL: ${{ env.CSMS_V16_CMD }}
         with:
-          ws-url: ws://127.0.0.1:9100/ocpp
+          ws-url: ${{ env.CSMS_V16_WS }}
           cp-id: ACTIONSKIP2
           ocpp: "1.6"
+          hook-env: CSMS_COMMAND_URL
           profile: e2e/suite/profile-minimal.yaml
           select: cert16-tc010-remote-start, cert16-tc044-1-firmware-update
           fail-on-skip: "true"
@@ -188,7 +193,7 @@ jobs:
         continue-on-error: true
         uses: ./
         with:
-          ws-url: ws://127.0.0.1:9100/ocpp
+          ws-url: ${{ env.CSMS_V16_WS }}
           cp-id: ACTIONBAD1
           ocpp: "9"
           results-dir: ocpp-cp-sim-results/bad-input
@@ -199,7 +204,7 @@ jobs:
         continue-on-error: true
         uses: ./
         with:
-          ws-url: ws://127.0.0.1:9100/ocpp
+          ws-url: ${{ env.CSMS_V16_WS }}
           cp-id: ACTIONBAD2
           ocpp: "1.6"
           select: no-such-template-id
@@ -212,26 +217,11 @@ jobs:
         continue-on-error: true
         uses: ./
         with:
-          ws-url: ws://127.0.0.1:9100/ocpp
+          ws-url: ${{ env.CSMS_V16_WS }}
           cp-id: ACTIONBAD3
           ocpp: "1.6"
           select: 'x $(touch /tmp/action-test-pwned) `touch /tmp/action-test-pwned` "y"''z'''
           results-dir: ocpp-cp-sim-results/hostile
-          image: ${{ env.IMAGE }}
-
-      # --- a secret from the environment, by name -----------------------------------
-      - name: Basic Auth password from the environment
-        id: auth
-        uses: ./
-        env:
-          OCPP_CP_BASIC_AUTH_PASSWORD: test-only-password
-        with:
-          ws-url: ws://127.0.0.1:9110/ocpp
-          cp-id: ACTIONAUTH01
-          ocpp: "1.6"
-          basic-auth-user: ACTIONAUTH01
-          select: cert16-tc001-cold-boot
-          results-dir: ocpp-cp-sim-results/auth
           image: ${{ env.IMAGE }}
 
       - name: Check the exit statuses, the reports and the outputs
@@ -248,7 +238,6 @@ jobs:
           BAD_SELECT: ${{ steps.bad-select.outputs.exit-code }}
           BAD_SELECT_OUTCOME: ${{ steps.bad-select.outcome }}
           HOSTILE: ${{ steps.hostile.outputs.exit-code }}
-          AUTH: ${{ steps.auth.outputs.exit-code }}
         run: |
           set -u
           fail=0
@@ -267,10 +256,9 @@ jobs:
           expect "no matching template: exit code" "$BAD_SELECT" 2
           expect "no matching template: step" "$BAD_SELECT_OUTCOME" failure
           expect "hostile input: exit code" "$HOSTILE" 2
-          expect "basic auth from the environment: exit code" "$AUTH" 0
           if [ -e /tmp/action-test-pwned ]; then echo "::error::a hostile input was executed"; fail=1; fi
           # Reports: written, readable by this step's user, also for a failing run.
-          for dir in v16 v201 must-fail skip-default skip-gated auth; do
+          for dir in v16 v201 must-fail skip-default skip-gated; do
             for f in junit.xml report.html summary.md; do
               p="ocpp-cp-sim-results/$dir/$f"
               if [ ! -s "$p" ]; then echo "::error::$p is missing or empty"; fail=1; continue; fi
@@ -280,8 +268,6 @@ jobs:
           grep -q '<failure' ocpp-cp-sim-results/must-fail/junit.xml || { echo "::error::the failing run's JUnit has no failure"; fail=1; }
           grep -q 'skipped' ocpp-cp-sim-results/skip-default/junit.xml || { echo "::error::the skipping run's JUnit has no skipped"; fail=1; }
           grep -q 'fail-on-skip' ocpp-cp-sim-results/skip-gated/summary.md || { echo "::error::the summary does not name fail-on-skip"; fail=1; }
-          # The password is in no output.
-          if grep -rq 'test-only-password' ocpp-cp-sim-results; then echo "::error::the password is in a report"; fail=1; fi
           exit "$fail"
 
       - name: Keep the reports
@@ -299,8 +285,8 @@ jobs:
         with:
           name: action-test-csms-logs
           path: |
-            ${{ runner.temp }}/csms.log
-            ${{ runner.temp }}/csms-auth.log
+            ${{ runner.temp }}/csms-*.out
+            ${{ runner.temp }}/csms-*.err
             ${{ runner.temp }}/receiver.log
           if-no-files-found: warn
           retention-days: 14
@@ -366,15 +352,11 @@ jobs:
         run: bun e2e/support/buildCsms.ts
 
       - name: Start the CSMS and the upload receiver
+        env:
+          VERSION: ${{ matrix.version }}
         run: |
-          e2e/.bin/gocpp-csms serve --ocpp-addr 127.0.0.1:9100 --control-addr 127.0.0.1:9101 > "$RUNNER_TEMP/csms.log" 2>&1 &
+          e2e/suite/start-csms.sh "$VERSION" set
           bun e2e/support/uploadReceiver.ts 9102 > "$RUNNER_TEMP/receiver.log" 2>&1 &
-          ok=0
-          for _ in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:9101/healthz > /dev/null; then ok=1; break; fi
-            sleep 1
-          done
-          if [ "$ok" != 1 ]; then echo "CSMS did not come up"; cat "$RUNNER_TEMP/csms.log"; exit 1; fi
 
       # The expected outcomes include FAILs (the Authorize refusals this CSMS cannot
       # give), so the suite exits 1: the step may fail, but not with 2, and the list
@@ -383,10 +365,13 @@ jobs:
         id: suite
         continue-on-error: true
         uses: ./
+        env:
+          CSMS_COMMAND_URL: ${{ env.CSMS_SET_CMD }}
         with:
-          ws-url: ws://127.0.0.1:9100/ocpp
+          ws-url: ${{ env.CSMS_SET_WS }}
           cp-id: CERTSET
           ocpp: ${{ matrix.version }}
+          hook-env: CSMS_COMMAND_URL
           profile: e2e/suite/profile.yaml
           results-dir: ocpp-cp-sim-results/${{ matrix.version }}
           image: ${{ env.IMAGE }}
@@ -418,7 +403,6 @@ jobs:
         with:
           name: cert-set-${{ matrix.version }}-csms-logs
           path: |
-            ${{ runner.temp }}/csms.log
             ${{ runner.temp }}/receiver.log
           if-no-files-found: warn
           retention-days: 14

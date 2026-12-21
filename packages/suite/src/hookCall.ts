@@ -40,7 +40,14 @@ export interface ResolveInput {
   readonly tokens: ReadonlyMap<string, string>;
   /** Epoch ms of now, for `<now+Ns>`. */
   readonly now: number;
+  /** The connector the run uses (profile `connector_id`); an example's own 1 follows it. */
+  readonly connectorId?: number;
+  /** The EVSE the run uses (profile `evse_id`), for 2.x. */
+  readonly evseId?: number;
 }
+
+/** The connector and EVSE every bundled template uses; a call example that names them follows the run's. */
+const TEMPLATE_OWN = 1;
 
 const NOW = /<now\+(\d+)s>/g;
 const ANY_PLACEHOLDER = /<[A-Za-z][A-Za-z0-9+]*>/;
@@ -124,12 +131,28 @@ export function resolveCall(input: ResolveInput): HookCall {
     }
     return out;
   };
-  const walk = (v: unknown): unknown => {
+  // `connectorId` (any version) and `evseId` / `evse.id` (2.x) equal to the
+  // template's own 1 become the run's; 0, the unknown connector of a probe
+  // and ids of other things (a reservation id) are left alone.
+  const own = (key: string, parent: string): number | undefined => {
+    if (key === "connectorId") return input.connectorId;
+    if (!is16 && (key === "evseId" || (key === "id" && parent === "evse"))) {
+      return input.evseId;
+    }
+    return undefined;
+  };
+  const walk = (v: unknown, parent = ""): unknown => {
     if (typeof v === "string") return resolveString(v);
-    if (Array.isArray(v)) return v.map(walk);
+    if (Array.isArray(v)) return v.map((item) => walk(item, parent));
     if (v !== null && typeof v === "object") {
       return Object.fromEntries(
-        Object.entries(v).map(([k, item]) => [k, walk(item)]),
+        Object.entries(v).map(([k, item]) => {
+          const mine = own(k, parent);
+          return [
+            k,
+            item === TEMPLATE_OWN && mine !== undefined ? mine : walk(item, k),
+          ];
+        }),
       );
     }
     return v;

@@ -3,7 +3,11 @@ import { frameLine, referencedFrames } from "./frames";
 import { isNotPassed } from "./outcome";
 import { defaultRedactor, redactResult, type Redactor } from "./redact";
 import { versionLabel } from "./select";
-import type { SuiteResult, TemplateResult } from "./runSuite";
+import {
+  failOnSkipReason,
+  type SuiteResult,
+  type TemplateResult,
+} from "./runSuite";
 
 const seconds = (ms: number): string => (ms / 1000).toFixed(3);
 
@@ -72,15 +76,21 @@ export function toJunit(
   const label = `OCPP ${versionLabel(result.version)}`;
   const cases = result.results.map((r) => testcase(r, label));
   const errors = result.setupError === undefined ? 0 : 1;
+  const gated = failOnSkipReason(result);
+  if (gated !== undefined) {
+    cases.push(
+      `<testcase classname="${escapeXmlAttr(label)}" name="skipped templates" time="0.000"><failure message="${escapeXmlAttr(gated)}" type="FailOnSkip">${escapeXmlText(gated)}</failure></testcase>`,
+    );
+  }
   if (result.setupError !== undefined) {
     cases.push(
       `<testcase classname="${escapeXmlAttr(label)}" name="suite setup" time="0.000"><error message="${escapeXmlAttr(result.setupError)}" type="SetupError">${escapeXmlText(result.setupError)}</error></testcase>`,
     );
   }
   const s = result.summary;
-  const tests = result.results.length + errors;
+  const tests = result.results.length + errors + (gated === undefined ? 0 : 1);
   const time = seconds(result.results.reduce((t, r) => t + r.durationMs, 0));
-  const counts = `tests="${tests}" failures="${s.fail}" errors="${errors}" time="${time}"`;
+  const counts = `tests="${tests}" failures="${s.fail + (gated === undefined ? 0 : 1)}" errors="${errors}" time="${time}"`;
   const xml = [
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<testsuites name="ocpp-cp-sim suite" ${counts}>`,

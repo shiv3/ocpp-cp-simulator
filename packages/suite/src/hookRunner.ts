@@ -51,7 +51,16 @@ export interface ShellHookRunnerOptions {
   readonly evseId?: number;
   /** Longest stderr tail kept, characters. Default 2000. */
   readonly stderrTailChars?: number;
+  /**
+   * Removes secrets from the stderr tail. It runs on a longer stretch than the
+   * tail, and the tail is cut afterwards, so a secret that straddles the cut
+   * is removed whole and not left as the rest of itself.
+   */
+  readonly redact?: (text: string) => string;
 }
+
+/** Extra characters of stderr kept, beyond the tail, so redaction sees whole secrets. */
+const TAIL_MARGIN_CHARS = 8192;
 
 const OWN_VARIABLES =
   /^OCPP_(CP_ID|CONNECTOR_ID|EVSE_ID|ID_TOKEN|TRANSACTION_ID|TEMPLATE_ID|CALL_ACTION|CALL_PAYLOAD|CALL_ERROR)$/;
@@ -151,7 +160,7 @@ export function createShellHookRunner(
         let exited = false;
         child.stderr?.setEncoding("utf8");
         child.stderr?.on("data", (chunk: string) => {
-          tail = (tail + chunk).slice(-tailChars);
+          tail = (tail + chunk).slice(-(tailChars + TAIL_MARGIN_CHARS));
         });
         const timer = setTimeout(
           () => {
@@ -195,7 +204,9 @@ export function createShellHookRunner(
             resolve({
               exitCode: timedOut || aborted ? null : code,
               timedOut,
-              stderrTail: tail,
+              stderrTail: (options.redact ? options.redact(tail) : tail).slice(
+                -tailChars,
+              ),
             });
           }, 20);
         });

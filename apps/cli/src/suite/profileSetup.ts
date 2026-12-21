@@ -1,11 +1,13 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import {
   DEFAULT_HOOKS_TIMEOUT_SECONDS,
+  MAX_PROFILE_BYTES,
   parseProfile,
   type Profile,
 } from "@ocpp-cp-simulator/suite/profile";
 import { createShellHookRunner } from "@ocpp-cp-simulator/suite/hookRunner";
 import type { HookRunner } from "@ocpp-cp-simulator/suite/hookRunner";
+import { escapeControl } from "@ocpp-cp-simulator/suite/terminal";
 import type { CLIOptions } from "../types";
 import type { SuiteArgs } from "./parseSuiteArgs";
 
@@ -19,11 +21,20 @@ export type LoadedProfile =
 
 /**
  * Reads a profile file. Every problem is one message that names the key and
- * what is wrong, never a value: the file may hold tokens and commands.
+ * what is wrong, never a value: the file may hold tokens and commands. The
+ * message is made of lines, each escaped on its own (the profile is the user's,
+ * but a key name in an error is text from a file), then joined.
  */
 export function loadProfileFile(file: string): LoadedProfile {
   let text: string;
   try {
+    if (statSync(file).size > MAX_PROFILE_BYTES) {
+      return {
+        ok: false,
+        message:
+          "Error: invalid profile:\n  the profile is larger than 1 MiB, which is not read",
+      };
+    }
     text = readFileSync(file, "utf8");
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code ?? "error";
@@ -33,7 +44,12 @@ export function loadProfileFile(file: string): LoadedProfile {
   if (!parsed.ok) {
     return {
       ok: false,
-      message: `Error: invalid profile:\n${parsed.errors.map((e) => `  ${e}`).join("\n")}`,
+      message: [
+        "Error: invalid profile:",
+        ...parsed.errors.map((e) => `  ${e}`),
+      ]
+        .map(escapeControl)
+        .join("\n"),
     };
   }
   return { ok: true, profile: parsed.profile, warnings: parsed.warnings };
@@ -97,7 +113,10 @@ export function applyProfile(
 }
 
 /** The runner for the profile's hooks; none when it has no hook. */
-export function hookRunnerFor(profile: Profile): HookRunner | undefined {
+export function hookRunnerFor(
+  profile: Profile,
+  redact?: (text: string) => string,
+): HookRunner | undefined {
   const commands = profile.hooks ?? {};
   if (Object.keys(commands).length === 0) return undefined;
   return createShellHookRunner({
@@ -107,5 +126,6 @@ export function hookRunnerFor(profile: Profile): HookRunner | undefined {
       ? {}
       : { fallbackIdToken: profile.id_tokens.valid }),
     ...(profile.evse_id === undefined ? {} : { evseId: profile.evse_id }),
+    ...(redact ? { redact } : {}),
   });
 }

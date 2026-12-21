@@ -9,6 +9,7 @@ import {
   resolveCall,
   type ExpectedCall,
 } from "@ocpp-cp-simulator/suite/hookCall";
+import { createCallHooks } from "../hookCalls";
 import { runSuiteCommand } from "../suiteCommand";
 import { startScriptedCsms, type ScriptedCsms } from "./scriptedCsms";
 
@@ -208,4 +209,116 @@ describe("one generic hook serves the templates (#1166)", () => {
     });
     expect(JSON.stringify(call.payload)).not.toContain("<");
   }, 90_000);
+});
+
+describe("what a hook is told about the transaction id (#1166 review)", () => {
+  const seen: Array<{ transactionId: string; error?: string }> = [];
+  const runner = {
+    run: async (
+      _name: string,
+      ctx: { transactionId: string; call?: { error?: string } },
+    ) => {
+      seen.push({
+        transactionId: ctx.transactionId,
+        ...(ctx.call?.error === undefined ? {} : { error: ctx.call.error }),
+      });
+      return { exitCode: 0, timedOut: false, stderrTail: "" };
+    },
+    killAll: () => undefined,
+  };
+  const run = async (version: string, transactionId: string) => {
+    seen.length = 0;
+    const hooks = createCallHooks({
+      runner,
+      profile: {},
+      templateId: version.includes("1.6")
+        ? "cert16-tc012-remote-stop"
+        : "cert201-remote-stop",
+      ocppVersion: version,
+    });
+    const node = (
+      version.includes("1.6")
+        ? scenarioTemplates.find((t) => t.id === "cert16-tc012-remote-stop")
+        : scenarioTemplates.find((t) => t.id === "cert201-remote-stop")
+    )!.csmsExpectations!.calls![0]!.node!;
+    await hooks.run(
+      "remote_stop",
+      {
+        cpId: "P",
+        connectorId: 1,
+        evseId: 1,
+        idToken: "",
+        transactionId,
+        nodeId: node,
+        waitedMs: 0,
+      } as never,
+      new AbortController().signal,
+    );
+    return seen[0]!;
+  };
+
+  it("1.6: an id that is not a whole number is empty, with the reason", async () => {
+    const got = await run("OCPP-1.6J", '1,"chargeBoxIdList":["VICTIM"]');
+    expect(got.transactionId).toBe("");
+    expect(got.error).toContain("whole number");
+  });
+  it("1.6: a whole number reaches the hook as it is", async () => {
+    expect((await run("OCPP-1.6J", "17")).transactionId).toBe("17");
+  });
+  it("2.x: the id is a free string and stays as it is", async () => {
+    expect((await run("OCPP-2.0.1", 'a"b,c')).transactionId).toBe('a"b,c');
+  });
+});
+
+describe("--fail-on-skip on the command line (#1166 review)", () => {
+  const select = "cert16-tc010-remote-start";
+  const skipped = "cert16-tc044-1-firmware-update";
+  const both = async (extra: string[]) => {
+    const server = csms();
+    return suite(server, {}, select, ["--select", skipped, ...extra]);
+  };
+  it("a run with a PASS and a SKIP exits 0 by default", async () => {
+    const r = await both([]);
+    expect(JSON.parse(r.out).summary).toMatchObject({ pass: 1, skip: 1 });
+    expect(r.code).toBe(0);
+  }, 90_000);
+  it("exits 1 with --fail-on-skip and says why", async () => {
+    const r = await both(["--fail-on-skip"]);
+    expect(r.code).toBe(1);
+    expect(JSON.parse(r.out).exitReason).toContain("--fail-on-skip");
+  }, 90_000);
+});
+
+describe("the call follows the profile's connector (#1166 review)", () => {
+  it("connector_id 2 and evse_id 2 reach the payload of the template's call", async () => {
+    let payload = "";
+    const runner = {
+      run: async (_n: string, ctx: { call?: { payload?: string } }) => {
+        payload = ctx.call?.payload ?? "";
+        return { exitCode: 0, timedOut: false, stderrTail: "" };
+      },
+      killAll: () => undefined,
+    };
+    const t = scenarioTemplates.find((x) => x.id === "cert201-remote-start")!;
+    const hooks = createCallHooks({
+      runner,
+      profile: { connector_id: 2, evse_id: 2 },
+      templateId: t.id,
+      ocppVersion: "OCPP-2.0.1",
+    });
+    await hooks.run(
+      "remote_start",
+      {
+        cpId: "P",
+        connectorId: 2,
+        evseId: 2,
+        idToken: "",
+        transactionId: "",
+        nodeId: t.csmsExpectations!.calls![0]!.node!,
+        waitedMs: 0,
+      } as never,
+      new AbortController().signal,
+    );
+    expect(JSON.parse(payload).evseId).toBe(2);
+  });
 });

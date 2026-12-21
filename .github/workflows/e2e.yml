@@ -222,3 +222,80 @@ jobs:
       - name: Tear down CitrineOS
         if: always() && matrix.peer == 'citrineos'
         run: docker compose -f e2e/csms-peers/citrineos/compose.yaml down --volumes --remove-orphans
+
+  # TEMPORARY diagnostic of #1172, removed before merge.
+  peer-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      IMAGE: ocpp-cp-sim:probe
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .tool-versions
+      - name: Read the Bun version
+        id: bun-version
+        run: |
+          version="$(awk '$1=="bun"{print $2}' .tool-versions)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: ${{ env.IMAGE }}
+          build-args: |
+            APP_COMMIT=${{ github.sha }}
+            BUN_VERSION=${{ steps.bun-version.outputs.version }}
+          secrets: |
+            github_token=${{ github.token }}
+          cache-from: type=gha
+      - name: Start CitrineOS
+        run: |
+          docker compose -f e2e/csms-peers/citrineos/compose.yaml up -d --wait --wait-timeout 300
+          for _ in $(seq 1 60); do (exec 3<>/dev/tcp/127.0.0.1/8081) 2>/dev/null && break; sleep 2; done
+          e2e/csms-peers/citrineos/seed.sh PROBE01
+      - name: One template at a time
+        run: |
+          mkdir -p probe
+          for id in authorize-blocked authorize-expired authorize-invalid cancel-reservation cancel-reservation-rejected charging-id-first charging-plugin-first clear-cache cold-boot data-transfer ev-side-disconnect remote-start remote-start-rejected remote-start-stop remote-stop remote-stop-rejected reserve-now-faulted reserve-now-occupied reserve-now-rejected reserve-now-unavailable reset-immediate reset-onidle trigger-message trigger-message-rejected unlock-ongoing-transaction; do
+            echo "=== cert201-$id"
+            docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp \
+              -v "$PWD/e2e/csms-peers/citrineos/profile.yaml:/run/profile.yaml:ro" -v "$PWD/probe:/results" \
+              "$IMAGE" suite run --ws-url ws://127.0.0.1:8081 --cp-id PROBE01 --ocpp=2.0.1 --profile=/run/profile.yaml \
+              --select="cert201-$id" --json --junit="/results/$id.xml" > "probe/$id.json" 2> "probe/$id.err" || true
+            python3 - "$id" <<'PY'
+          import json,sys
+          i=sys.argv[1]
+          try:
+              d=json.load(open(f"probe/{i}.json"))
+              for r in d["results"]:
+                  print(r["outcome"], r["templateId"], (r.get("reason") or "")[:300])
+                  for a in r.get("assertions", []) or []:
+                      if a.get("outcome") not in ("PASS",None): print("   ", json.dumps(a)[:400])
+              if d.get("setupError"): print("SETUP", d["setupError"])
+          except Exception as e:
+              print("NOJSON", e)
+          PY
+            sleep 5
+          done
+      - name: Logs
+        if: always()
+        run: docker compose -f e2e/csms-peers/citrineos/compose.yaml logs --no-color --timestamps > "$RUNNER_TEMP/citrine-compose.log" 2>&1 || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: probe
+          path: |
+            probe/
+            ${{ runner.temp }}/citrine-compose.log
+          retention-days: 7
+      - name: Tear down
+        if: always()
+        run: docker compose -f e2e/csms-peers/citrineos/compose.yaml down --volumes --remove-orphans

@@ -56,12 +56,12 @@ export function toMarkdown(
     out.push(
       `### ${outcome} (${rows.length})`,
       ``,
-      `| Template | Reason |`,
-      `| --- | --- |`,
+      `| Template | Reason | Requirements |`,
+      `| --- | --- | --- |`,
     );
     for (const r of rows.slice(0, MAX_ROWS)) {
       out.push(
-        `| ${escapeMarkdown(r.templateId)} | ${escapeMarkdown(r.reason ?? "")} |`,
+        `| ${escapeMarkdown(r.templateId)} | ${escapeMarkdown(r.reason ?? "")} | ${escapeMarkdown((r.specRefs ?? []).join(", "))} |`,
       );
     }
     if (rows.length > MAX_ROWS) {

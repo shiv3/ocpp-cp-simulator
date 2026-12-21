@@ -19,6 +19,8 @@ export interface TemplateResult {
   /** Why FAIL / WARN / SKIP; absent on PASS. */
   readonly reason?: string;
   readonly durationMs: number;
+  /** Specification requirement ids the template checks; absent when none. */
+  readonly specRefs?: readonly string[];
   /** The run record; absent for a template that never ran (SKIP before run). */
   readonly run?: RunResult;
 }
@@ -147,7 +149,13 @@ export async function runSuite(options: RunSuiteOptions): Promise<SuiteResult> {
     ...(setupError === undefined ? {} : { setupError }),
     ...(options.failOnSkip === true ? { failOnSkip: true } : {}),
   });
-  const record = (result: TemplateResult): void => {
+  const specRefsById = new Map<string, readonly string[]>();
+  const record = (raw: TemplateResult): void => {
+    const refs = specRefsById.get(raw.templateId);
+    const result =
+      refs === undefined || refs.length === 0
+        ? raw
+        : { ...raw, specRefs: refs };
     results.push(result);
     options.onResult?.(result);
   };
@@ -155,6 +163,9 @@ export async function runSuite(options: RunSuiteOptions): Promise<SuiteResult> {
   let selected: TemplateInfo[];
   try {
     const all = await options.driver.listTemplates();
+    for (const t of all) {
+      if (t.specRefs !== undefined) specRefsById.set(t.id, t.specRefs);
+    }
     const unmatched = unmatchedFilters(all, options);
     if (unmatched.length > 0) {
       return finish(

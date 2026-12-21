@@ -379,6 +379,8 @@ export interface ScenarioTemplateInfo {
   ocppVersions?: string[];
   /** Labels the template declares for selection (scenario schema 1.14). */
   tags?: string[];
+  /** Specification requirement ids the template checks (scenario schema 1.14). */
+  specRefs?: string[];
   /**
    * What the template needs from the CSMS to take its intended path: the
    * CSMS-initiated calls it waits for (with example payloads), the answers it

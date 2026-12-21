@@ -57,6 +57,7 @@
     { "id": "e5", "source": "plug-out", "target": "end-1" }
   ],
   "ocppVersions": ["1.6"],
+  "specRefs": ["1.6:4.1"],
   "csmsExpectations": {
     "tokens": {
       "CERT023-BLK": "blocked"

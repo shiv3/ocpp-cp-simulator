@@ -45,6 +45,11 @@ function details(result: TemplateResult): string {
   for (const err of result.run?.errors ?? []) {
     parts.push(`<p>error: ${e(err)}</p>`);
   }
+  if (result.specRefs !== undefined) {
+    parts.push(
+      `<p>Requirements: ${result.specRefs.map((r) => `<code>${e(r)}</code>`).join(", ")}</p>`,
+    );
+  }
   if (frames.length > 0) {
     parts.push(
       `<p>Frames around the failure (the ones the assertions point at are highlighted):</p>`,

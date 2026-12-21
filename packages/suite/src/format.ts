@@ -32,6 +32,9 @@ export function formatResultLine(
       result.reason ? `  ${esc(result.reason)}` : ""
     }`,
   ];
+  if (result.outcome !== "PASS" && result.specRefs !== undefined) {
+    lines.push(`      requirements: ${result.specRefs.map(esc).join(", ")}`);
+  }
   for (const a of problemAssertions(result)) {
     lines.push(
       `      - ${esc(a.id)} [${a.severity}]${a.detail ? `: ${esc(a.detail)}` : ""}`,
@@ -108,6 +111,7 @@ export function toJsonReport(
         ? { skipReason: r.reason }
         : {}),
       durationMs: r.durationMs,
+      ...(r.specRefs === undefined ? {} : { specRefs: r.specRefs }),
       assertions: problemAssertions(r).map((a) => ({
         id: a.id,
         type: a.type,

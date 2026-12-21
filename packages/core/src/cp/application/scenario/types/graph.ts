@@ -161,6 +161,14 @@ export interface ScenarioDefinition {
    * `["core", "smoke"]`. Informational: the runtime ignores them. Absent: none.
    */
   tags?: string[];
+  /**
+   * Specification requirement ids the scenario checks (schema 1.14), e.g.
+   * `["F03.FR.01"]` for OCPP 2.0.1 or `["1.6:4.2"]` for 1.6. Only ids from
+   * `docs/spec-requirements`; a scenario lists a requirement only when its run
+   * would fail or warn if the CSMS broke it. Informational: the runtime
+   * ignores them. Absent: none.
+   */
+  specRefs?: string[];
 
   /**
    * Promotes warning-severity assertion failures to run failures (strict

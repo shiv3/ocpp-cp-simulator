@@ -113,6 +113,7 @@ function toTemplateInfo(t: (typeof scenarioTemplates)[number]): TemplateInfo {
     ...(Array.isArray(tags)
       ? { tags: tags.filter((x): x is string => typeof x === "string") }
       : {}),
+    ...(t.specRefs && t.specRefs.length > 0 ? { specRefs: t.specRefs } : {}),
     needs: needsOf(t),
     ...(t.csmsExpectations?.calls
       ? { csmsCalls: t.csmsExpectations.calls.map((c) => c.action) }

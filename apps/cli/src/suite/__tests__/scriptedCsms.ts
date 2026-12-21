@@ -68,6 +68,8 @@ export interface BadMessageScript {
 export function startScriptedCsms(options: {
   boot: (connection: number, attempt: number) => BootScript;
   authorizeStatus?: string;
+  /** Authorize answer per token (idTag / idToken); other tokens get `authorizeStatus`. */
+  authorizeByToken?: Record<string, string>;
   ocpp201?: boolean;
   /**
    * A hostile CSMS: answers Authorize with a CALLERROR whose description
@@ -283,7 +285,13 @@ export function startScriptedCsms(options: {
               );
               return;
             }
-            const status = options.authorizeStatus ?? "Accepted";
+            const token = ((payload as { idTag?: string } | undefined)?.idTag ??
+              (payload as { idToken?: { idToken?: string } } | undefined)
+                ?.idToken?.idToken) as string;
+            const status =
+              options.authorizeByToken?.[token] ??
+              options.authorizeStatus ??
+              "Accepted";
             reply(
               options.ocpp201
                 ? { idTokenInfo: { status } }

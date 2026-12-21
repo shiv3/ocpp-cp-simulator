@@ -43,7 +43,7 @@ call, the raw frame node, the templates themselves.
 
 | Member                                 | Meaning                                                                                          |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `StationDriver.listTemplates()`        | `TemplateInfo[]`: id, versions, optional tags, number of assertions                              |
+| `StationDriver.listTemplates()`        | `TemplateInfo[]`: id, versions, optional tags and specRefs, number of assertions                 |
 | `StationDriver.open()`                 | a new `Station`, connected; rejects when the CSMS is unreachable or refuses the upgrade          |
 | `Station.nextBootAnswer(ms)`           | the next BootNotification answer (`status`, `intervalSeconds`), or `null` when none came in time |
 | `Station.resendBoot()`                 | sends BootNotification again, after a Pending answer                                             |

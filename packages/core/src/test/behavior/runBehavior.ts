@@ -5,6 +5,7 @@
 import { createHash } from "node:crypto";
 import type { Behavior } from "@ocpp-cp-simulator/contracts/behavior";
 import type { ChargerEngine } from "../../cp/application/engine/ChargerEngine";
+import type { Database } from "../../cp/domain/persistence/Database";
 import type { ChargePoint } from "../../cp/domain/charge-point/ChargePoint";
 import { drainMicrotasks, VirtualClock } from "../../cp/shared/clock";
 import type {
@@ -24,6 +25,8 @@ export interface RunBehaviorOptions {
   readonly seed?: string | number;
   readonly connectors?: number;
   readonly responders?: Readonly<Record<string, CsmsResponder>>;
+  /** The station's database; reuse one to restart a station on its state. */
+  readonly database?: Database | null;
   /** Run before the station connects (policies, configuration). */
   readonly beforeConnect?: (cp: ChargePoint) => void;
   /**
@@ -79,6 +82,7 @@ export async function runBehavior(
     ...(options.responders === undefined
       ? {}
       : { responders: options.responders }),
+    ...(options.database === undefined ? {} : { database: options.database }),
     ...(options.beforeConnect === undefined
       ? {}
       : { beforeConnect: options.beforeConnect }),

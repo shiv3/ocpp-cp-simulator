@@ -51,6 +51,18 @@ deviations:
     reason: not this version
 `;
 
+describe("the ledgers in the repository (#1172)", () => {
+  const peersDir = join(import.meta.dir, "..", "..", "e2e", "csms-peers");
+  for (const peer of ["gocpp", "citrineos", "steve"]) {
+    it(`${peer}/deviations.yaml is a valid ledger`, () => {
+      const entries = parseLedger(
+        readFileSync(join(peersDir, peer, "deviations.yaml"), "utf8"),
+      );
+      for (const e of entries) expect(e.reason.length).toBeGreaterThan(20);
+    });
+  }
+});
+
 describe("the ledger of known deviations (#1172)", () => {
   it("reads the outcomes the suite's own JUnit writer makes", () => {
     expect([

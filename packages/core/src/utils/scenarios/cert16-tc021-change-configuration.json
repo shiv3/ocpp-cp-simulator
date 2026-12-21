@@ -21,6 +21,7 @@
       "data": {
         "label": "Wait for ChangeConfiguration",
         "action": "ChangeConfiguration",
+        "hook": "change_configuration",
         "timeout": 0
       }
     },

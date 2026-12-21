@@ -37,6 +37,7 @@
       "data": {
         "label": "Wait for SendLocalList (Full)",
         "action": "SendLocalList",
+        "hook": "send_local_list_full",
         "timeout": 0
       }
     },
@@ -47,6 +48,7 @@
       "data": {
         "label": "Wait for SendLocalList (Differential)",
         "action": "SendLocalList",
+        "hook": "send_local_list_differential",
         "timeout": 0
       }
     },

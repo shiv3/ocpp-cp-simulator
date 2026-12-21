@@ -20,6 +20,8 @@
   "scenarioEditor.connectorPlug.plugin": "插入 (连接)",
   "scenarioEditor.connectorPlug.plugout": "拔出 (断开)",
   "scenarioEditor.csmsCallTrigger.behavior": "行为",
+  "scenarioEditor.csmsCallTrigger.hook": "钩子(可选)",
+  "scenarioEditor.csmsCallTrigger.hookHelp": "让 CSMS 发送此调用的钩子名称。套件运行器会在开始等待后启动它;没有运行器时节点只等待。",
   "scenarioEditor.csmsCallTrigger.observe": "observe(默认)",
   "scenarioEditor.csmsCallTrigger.onBusy": "忙碌时(首个 CALL 尚未应答时收到第二个 CALL 的应答)",
   "scenarioEditor.csmsCallTrigger.payloadCondition": "载荷条件 (JSON，可选)",

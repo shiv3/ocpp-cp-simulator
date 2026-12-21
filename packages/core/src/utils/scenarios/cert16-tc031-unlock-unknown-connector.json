@@ -21,6 +21,7 @@
       "data": {
         "label": "Wait for UnlockConnector (unknown id)",
         "action": "UnlockConnector",
+        "hook": "unlock_connector",
         "timeout": 0
       }
     },

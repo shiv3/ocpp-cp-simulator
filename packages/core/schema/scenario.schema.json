@@ -705,7 +705,11 @@
             "properties": {
               "data": {
                 "properties": {
-                  "timeout": { "type": "number" }
+                  "timeout": { "type": "number" },
+                  "hook": {
+                    "$comment": "v1.14 (#1166). As on csmsCallTrigger: the name of the hook that makes the CSMS send the awaited call; ignored by a run without a hook runner.",
+                    "type": "string"
+                  }
                 }
               }
             }
@@ -728,6 +732,10 @@
                   "onBusy": {
                     "$comment": "v1.5 (#566). What a second matching CALL gets while the first is unanswered; only meaningful with behavior \"replace\". Default: CALLERROR GenericError.",
                     "$ref": "#/$defs/callResponseSpec"
+                  },
+                  "hook": {
+                    "$comment": "v1.14 (#1166). The name of the hook that makes the CSMS send this call. A run with a hook runner arms the wait, starts the hook and counts only calls that arrive after it started; a hook that exits non-zero or times out fails the node (unless the call has already arrived). A run without a runner ignores the field: the node only waits.",
+                    "type": "string"
                   }
                 }
               }

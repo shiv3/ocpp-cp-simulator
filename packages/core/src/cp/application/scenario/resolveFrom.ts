@@ -15,6 +15,9 @@ export interface FromScope {
   readonly state: Readonly<Record<string, unknown>>;
   /** The station, for the roots `charger` and `connector` (schema 1.6). */
   readonly station?: (root: "charger" | "connector") => unknown;
+  /** The run's profile, for the root `profile` (#1166): free-form JSON the
+   *  embedder passed with the run; absent when the run has none. */
+  readonly profile?: Readonly<Record<string, unknown>>;
 }
 
 /**
@@ -72,7 +75,7 @@ export function containsCallReference(value: unknown): boolean {
 /**
  * Replace every `{ "$from": "<path>" }` that stands for a whole value in
  * `value` with what the path names (schema 1.5, #566; roots 1.6, #654; 1.7). A
- * path starts at one of five roots:
+ * path starts at one of six roots:
  *
  * - `response`: `response.kind` (`"result"` / `"error"`), `.action`,
  *   `.messageId`, `.payload.<key>…` (result) or `.errorCode`,
@@ -85,7 +88,12 @@ export function containsCallReference(value: unknown): boolean {
  * - `connector`: `id`, `status`, `availability`, `transactionId`, `idTag`,
  *   `power.acceptedW|offeredW|soc|limitedBy` of the connector the scenario is
  *   bound to, as `ctx.connector()` reports them;
- * - `state`: a key a `setState` node stored in this run.
+ * - `state`: a key a `setState` node stored in this run;
+ * - `profile` (#1166): `profile.<key>[.<key>…]` of the free-form JSON the
+ *   embedder passed with the run (the CLI suite's profile file); read-only,
+ *   own properties only, an error when the run has no profile. There is no
+ *   default value syntax: a key the profile lacks is an error, or `MISSING`
+ *   in a `switch`, whose `exists: false` case can then supply a fallback.
  *
  * A path that names nothing, or a root that has nothing to read, throws: a
  * missing value must fail the run, not become `undefined` on the wire.
@@ -134,7 +142,8 @@ export function resolveFromExchange(
   return resolveFrom(value, { exchange, state: {} }, where);
 }
 
-const ROOTS = '"call.", "response.", "charger.", "connector." or "state."';
+const ROOTS =
+  '"call.", "response.", "charger.", "connector.", "state." or "profile."';
 
 function readPath(
   path: string,
@@ -148,7 +157,8 @@ function readPath(
       root !== "response" &&
       root !== "charger" &&
       root !== "connector" &&
-      root !== "state") ||
+      root !== "state" &&
+      root !== "profile") ||
     rest.length === 0
   ) {
     throw new Error(
@@ -182,6 +192,14 @@ function readPath(
   } else if (root === "state") {
     current = scope.state;
     owner = "the state of this run";
+  } else if (root === "profile") {
+    if (!scope.profile) {
+      throw new Error(
+        `${where}: $from "${path}" needs a profile; this run has none (the CLI suite takes one with --profile)`,
+      );
+    }
+    current = scope.profile;
+    owner = "the profile";
   } else {
     current = scope.station?.(root);
     if (current === undefined || current === null) {
@@ -205,6 +223,11 @@ function readPath(
   if (current === undefined) {
     if (orMissing) return MISSING;
     throw new Error(`${where}: $from "${path}" names nothing in ${owner}`);
+  }
+  // The profile is read-only: a node that gets an object out of it gets a copy.
+  if (root === "profile" && typeof current === "object" && current !== null) {
+    // JSON copy: this file also runs where `structuredClone` is missing (k6).
+    return JSON.parse(JSON.stringify(current));
   }
   return current;
 }

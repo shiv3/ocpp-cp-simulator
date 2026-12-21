@@ -731,6 +731,7 @@ export class ScenarioExecutor {
 
   /** What a `$from` of this branch can read (schema 1.5, 1.6). */
   private fromScope(flow: Flow): FromScope {
+    const profile = this.callbacks.onReadProfile?.();
     return {
       exchange: flow.exchange,
       response: flow.response,
@@ -738,6 +739,7 @@ export class ScenarioExecutor {
       ...(this.callbacks.onReadStation
         ? { station: this.callbacks.onReadStation }
         : {}),
+      ...(profile ? { profile } : {}),
     };
   }
 }

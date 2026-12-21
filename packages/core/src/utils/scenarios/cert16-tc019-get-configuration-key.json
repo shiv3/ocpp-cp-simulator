@@ -21,6 +21,7 @@
       "data": {
         "label": "Wait for GetConfiguration (specific key)",
         "action": "GetConfiguration",
+        "hook": "get_configuration",
         "timeout": 0
       }
     },

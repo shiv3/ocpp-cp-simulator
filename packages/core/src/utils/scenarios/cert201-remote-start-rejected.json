@@ -45,6 +45,7 @@
       "data": {
         "label": "Wait for RemoteStartTransaction (will be Rejected)",
         "action": "RequestStartTransaction",
+        "hook": "remote_start",
         "timeout": 0
       }
     },

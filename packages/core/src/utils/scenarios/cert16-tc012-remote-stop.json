@@ -55,7 +55,11 @@
       "id": "trigger-remote-stop",
       "type": "remoteStopTrigger",
       "position": { "x": 400, "y": 750 },
-      "data": { "label": "Wait for RemoteStopTransaction", "timeout": 0 }
+      "data": {
+        "label": "Wait for RemoteStopTransaction",
+        "hook": "remote_stop",
+        "timeout": 0
+      }
     },
     {
       "id": "tx-stop",

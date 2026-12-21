@@ -337,6 +337,34 @@ describe("NODE_FORM_REGISTRY", () => {
     });
   });
 
+  describe("csmsCallTrigger hook (#1166)", () => {
+    const entry = NODE_FORM_REGISTRY[ScenarioNodeType.CSMS_CALL_TRIGGER];
+    const authored = {
+      label: "w",
+      action: "Reset",
+      hook: "reset_soft",
+    } as unknown as ScenarioNodeData;
+
+    it("keeps the hook when a node is opened and saved unchanged", () => {
+      expect(entry.formToNodeData(entry.nodeDataToForm(authored))).toEqual(
+        authored,
+      );
+    });
+
+    it("edits the hook, and an emptied field removes it", () => {
+      const form = entry.nodeDataToForm(authored);
+      expect(
+        entry.formToNodeData({ ...form, hook: "reset_hard" }),
+      ).toHaveProperty("hook", "reset_hard");
+      expect(entry.formToNodeData({ ...form, hook: "" })).not.toHaveProperty(
+        "hook",
+      );
+      expect(
+        entry.formToNodeData({ label: "w", action: "Reset" }),
+      ).not.toHaveProperty("hook");
+    });
+  });
+
   it("round-trips the lifecycle nodes and drops runtime fields (#654)", () => {
     const forms: Array<[ScenarioNodeType, NodeFormData]> = [
       [

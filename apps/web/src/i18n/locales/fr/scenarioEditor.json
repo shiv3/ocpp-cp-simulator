@@ -20,6 +20,8 @@
   "scenarioEditor.connectorPlug.plugin": "Brancher (connexion)",
   "scenarioEditor.connectorPlug.plugout": "Débrancher (déconnexion)",
   "scenarioEditor.csmsCallTrigger.behavior": "Comportement",
+  "scenarioEditor.csmsCallTrigger.hook": "Hook (facultatif)",
+  "scenarioEditor.csmsCallTrigger.hookHelp": "Nom du hook qui fait envoyer cet appel par le CSMS. Le runner de la suite le lance une fois l’attente armée ; sans runner, le nœud se contente d’attendre.",
   "scenarioEditor.csmsCallTrigger.observe": "observe (par défaut)",
   "scenarioEditor.csmsCallTrigger.onBusy": "Si occupé (réponse à un second CALL tant que le premier est sans réponse)",
   "scenarioEditor.csmsCallTrigger.payloadCondition": "Condition sur le payload (JSON, facultatif)",

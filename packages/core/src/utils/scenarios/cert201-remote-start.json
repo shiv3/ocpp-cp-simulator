@@ -43,6 +43,7 @@
       },
       "data": {
         "label": "Wait for RemoteStartTransaction",
+        "hook": "remote_start",
         "timeout": 0
       }
     },

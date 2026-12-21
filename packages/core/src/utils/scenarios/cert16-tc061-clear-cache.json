@@ -21,6 +21,7 @@
       "data": {
         "label": "Wait for ClearCache",
         "action": "ClearCache",
+        "hook": "clear_cache",
         "timeout": 0
       }
     },

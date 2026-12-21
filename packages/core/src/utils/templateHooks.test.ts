@@ -1,0 +1,121 @@
+/**
+ * #1166: every bundled certification template that waits for a call only the
+ * CSMS can cause names the hook that causes it, and the name is in the table
+ * the docs publish for the template's OCPP version. A new template cannot miss
+ * it.
+ */
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { HOOKED_NODE_TYPES, scenarioNeeds } from "../scenario/scenarioNeeds";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const scenariosDir = join(here, "scenarios");
+const docPath = join(here, "../../../../docs/entities/scenario-templates.md");
+
+interface Node {
+  id: string;
+  type: string;
+  data?: { hook?: unknown; label?: string };
+}
+interface Template {
+  nodes: Node[];
+  edges: Array<{ source: string; target: string }>;
+}
+
+const templates = readdirSync(scenariosDir)
+  .filter((f) => /^cert(16|201)-.*\.json$/.test(f))
+  .map((f) => ({
+    file: f,
+    version: f.startsWith("cert16-") ? ("1.6" as const) : ("2.x" as const),
+    template: JSON.parse(
+      readFileSync(join(scenariosDir, f), "utf8"),
+    ) as Template,
+  }));
+
+/** Hook name -> the versions whose column of the "Hook names" table is filled. */
+function documentedHooks(): Map<string, Set<"1.6" | "2.x">> {
+  const doc = readFileSync(docPath, "utf8");
+  const section = doc.slice(doc.indexOf("## Hook names"));
+  const end = section.indexOf("\n## ", 5);
+  const table = (end < 0 ? section : section.slice(0, end))
+    .split("\n")
+    .filter((line) => line.startsWith("|"))
+    .slice(2); // header and separator
+  const out = new Map<string, Set<"1.6" | "2.x">>();
+  for (const line of table) {
+    const cells = line
+      .split("|")
+      .slice(1, -1)
+      .map((c) => c.trim());
+    const versions = new Set<"1.6" | "2.x">();
+    if (cells[1]) versions.add("1.6");
+    if (cells[2]) versions.add("2.x");
+    for (const [, name] of cells[0]!.matchAll(/`([a-z_]+)`/g)) {
+      out.set(name!, versions);
+    }
+  }
+  return out;
+}
+
+describe("bundled templates and hooks (#1166)", () => {
+  it("finds the cert templates and the documented table", () => {
+    expect(templates.length).toBeGreaterThan(40);
+    expect(documentedHooks().size).toBeGreaterThan(15);
+  });
+
+  it.each(templates)(
+    "$file: every node waiting for a CSMS-initiated call has a documented hook for its version",
+    ({ template, version }) => {
+      const documented = documentedHooks();
+      for (const node of template.nodes) {
+        if (!HOOKED_NODE_TYPES.has(node.type)) continue;
+        const hook = node.data?.hook;
+        expect(typeof hook, `${node.id} (${node.type}) has no hook`).toBe(
+          "string",
+        );
+        const versions = documented.get(hook as string);
+        expect(versions, `hook ${hook} is not in the docs table`).toBeDefined();
+        expect(
+          versions!.has(version),
+          `hook ${hook} is not documented for ${version}`,
+        ).toBe(true);
+      }
+    },
+  );
+
+  it.each(templates)(
+    "$file: a statusTrigger follows a hooked node",
+    ({ template }) => {
+      const hooked = new Set(
+        template.nodes
+          .filter((n) => HOOKED_NODE_TYPES.has(n.type))
+          .map((n) => n.id),
+      );
+      const parents = (id: string) =>
+        template.edges.filter((e) => e.target === id).map((e) => e.source);
+      const hasHookedAncestor = (id: string, seen = new Set<string>()) => {
+        for (const p of parents(id)) {
+          if (seen.has(p)) continue;
+          seen.add(p);
+          if (hooked.has(p) || hasHookedAncestor(p, seen)) return true;
+        }
+        return false;
+      };
+      for (const node of template.nodes) {
+        if (node.type === "statusTrigger") {
+          expect(hasHookedAncestor(node.id), node.id).toBe(true);
+        }
+      }
+    },
+  );
+
+  it("scenarioNeeds lists the hooks of every node type", () => {
+    const tc011 = templates.find((t) => t.file.startsWith("cert16-tc011"))!;
+    expect(scenarioNeeds(tc011.template).hooks).toEqual([
+      "remote_start",
+      "remote_stop",
+    ]);
+  });
+});

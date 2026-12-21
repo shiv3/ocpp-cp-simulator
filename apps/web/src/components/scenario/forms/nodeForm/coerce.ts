@@ -31,6 +31,15 @@ export function optionalString(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
+/** The `hook` of a trigger node as authored: a name is kept, an empty
+ *  field removes it, and a value that is not a string is kept untouched so the
+ *  author sees it (the runner refuses it) instead of losing it. */
+export function keepHook(value: unknown): string | undefined {
+  return value === undefined || value === null || value === ""
+    ? undefined
+    : (value as string);
+}
+
 export function numberValue(value: unknown, fallback = 0): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }

@@ -21,6 +21,7 @@ import {
   compactDefined,
   stringValue,
   optionalString,
+  keepHook,
   optionalNumber,
   optionalBoolean,
   asCsmsCallTriggerAction,
@@ -333,6 +334,7 @@ export function csmsCallTriggerNodeDataToForm(
       (nodeData as Partial<CsmsCallTriggerNodeData>).timeout,
     ),
     payload: (nodeData as Partial<CsmsCallTriggerNodeData>).payload,
+    hook: keepHook((nodeData as Partial<CsmsCallTriggerNodeData>).hook),
     behavior:
       (nodeData as Partial<CsmsCallTriggerNodeData>).behavior === "replace"
         ? "replace"
@@ -354,6 +356,7 @@ export function csmsCallTriggerFormToNodeData(
     action: asCsmsCallTriggerAction(formData.action),
     timeout: optionalNumber(formData.timeout),
     payload: asPayloadCondition(formData.payload),
+    hook: keepHook(formData.hook),
     // `observe` is the default and stays absent from saved scenarios.
     behavior: formData.behavior === "replace" ? "replace" : undefined,
     onBusy:

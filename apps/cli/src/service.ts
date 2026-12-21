@@ -145,7 +145,6 @@ import type {
 } from "@ocpp-cp-simulator/core/cp/application/services/OperationalTimeline";
 import { ScenarioRunRecorder } from "@ocpp-cp-simulator/core/cp/application/verification/ScenarioRunRecorder";
 import type { ScenarioRunResult } from "@ocpp-cp-simulator/core/cp/application/verification/ScenarioAssertions";
-import type { ResponseValidationMode } from "@ocpp-cp-simulator/core/cp/application/verification/csmsResponseValidation";
 import { appVersion } from "./appVersion";
 
 import type {
@@ -223,6 +222,7 @@ import {
   notifySessionSettled,
   runScenario,
   type ScenarioRunHost,
+  type ScenarioRunOptions,
 } from "./service/scenarioRun";
 import {
   continueScenarioWait,
@@ -1344,7 +1344,7 @@ export class CLIChargePointService {
   runScenario(
     connectorId: number,
     scenarioId: string,
-    options?: { strict?: boolean; validateResponses?: ResponseValidationMode },
+    options?: ScenarioRunOptions,
   ): void {
     return runScenario(
       this.scenarioRunHost(),

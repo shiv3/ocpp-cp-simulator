@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 
 import { BunSqliteDatabase } from "../BunSqliteDatabase";
 import { SqliteConnectorRuntimeRepository } from "../SqliteConnectorRuntimeRepository";
+import { runMigrations } from "../schema";
 import { createChargePoint } from "../../charge-point/createChargePoint";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import type {
@@ -257,6 +258,110 @@ describe("transaction-end history storage (#1049)", () => {
     expect(rows(db)).toHaveLength(1);
     repo.deleteByCpId(CP);
     expect(rows(db)).toHaveLength(0);
+    cp.dispose();
+  });
+
+  it("save is atomic: an insert failing halfway leaves the previous state restorable", () => {
+    const db = openDb();
+    const repo = new SqliteConnectorRuntimeRepository(db);
+    const cp = station();
+    const old = [sample(0), sample(1)];
+    const connector = startTransaction(cp, old);
+    persist(repo, cp);
+
+    // A new history that is not an extension (rewrite) and fails on its 3rd row.
+    connector.patchTransaction({
+      txEndedSamples: [0, 1, 2, 3].map((i) => sample(i, { value: "x" })),
+    });
+    const run = db.run.bind(db);
+    let inserts = 0;
+    db.run = (sql: string, params?: never) => {
+      if (sql.startsWith("INSERT INTO tx_ended_samples") && ++inserts === 3) {
+        throw new Error("disk full");
+      }
+      return run(sql, params);
+    };
+    expect(() => persist(repo, cp)).toThrow("disk full");
+    db.run = run;
+
+    expect(rows(db)).toHaveLength(2);
+    expect(repo.load(CP, 1)!.transaction?.txEndedSamples).toEqual(old);
+    cp.dispose();
+  });
+
+  it("a failed move of a pre-v33 row keeps the history in transaction_json", () => {
+    const db = openDb();
+    const repo = new SqliteConnectorRuntimeRepository(db);
+    const cp = station();
+    const history = [sample(0), sample(1), sample(2)];
+    startTransaction(cp, history);
+    const snapshot = cp.getConnector(1)!.snapshotRuntime();
+    db.run(
+      "INSERT INTO connector_runtime (cp_id, connector_id, status, availability, transaction_json, meter_value_wh, updated_at) VALUES (?, 1, ?, ?, ?, 0, ?)",
+      [
+        CP,
+        snapshot.status,
+        snapshot.availability,
+        JSON.stringify({ ...snapshot.transaction, txEndedSamples: history }),
+        new Date().toISOString(),
+      ],
+    );
+    const loaded = repo.load(CP, 1)!;
+    const run = db.run.bind(db);
+    let inserts = 0;
+    db.run = (sql: string, params?: never) => {
+      if (sql.startsWith("INSERT INTO tx_ended_samples") && ++inserts === 2) {
+        throw new Error("killed");
+      }
+      return run(sql, params);
+    };
+    expect(() => repo.save(CP, 1, loaded)).toThrow("killed");
+    db.run = run;
+    // Nothing was stripped from transaction_json, nothing half written.
+    expect(txJson(db)).toContain("txEndedSamples");
+    expect(rows(db)).toHaveLength(0);
+    expect(repo.load(CP, 1)!.transaction?.txEndedSamples).toEqual(history);
+    cp.dispose();
+  });
+
+  it("restores a row of a schema v32 database after the migration", () => {
+    const db = openDb();
+    const cp = station();
+    const history = [sample(0), sample(1)];
+    startTransaction(cp, history);
+    const snapshot = cp.getConnector(1)!.snapshotRuntime();
+    // A v32 database: no tx_ended_samples table, the history in transaction_json.
+    db.exec("DROP TABLE tx_ended_samples");
+    db.run("UPDATE schema_meta SET value = '32' WHERE key = 'version'");
+    db.run(
+      "INSERT INTO connector_runtime (cp_id, connector_id, status, availability, transaction_json, meter_value_wh, updated_at) VALUES (?, 1, ?, ?, ?, 0, ?)",
+      [
+        CP,
+        snapshot.status,
+        snapshot.availability,
+        JSON.stringify({ ...snapshot.transaction, txEndedSamples: history }),
+        new Date().toISOString(),
+      ],
+    );
+    runMigrations(db);
+    const repo = new SqliteConnectorRuntimeRepository(db);
+    expect(repo.load(CP, 1)!.transaction?.txEndedSamples).toEqual(history);
+    repo.save(CP, 1, repo.load(CP, 1)!);
+    expect(rows(db)).toHaveLength(2);
+    cp.dispose();
+  });
+
+  it("nests inside a caller's transaction", () => {
+    const db = openDb();
+    const repo = new SqliteConnectorRuntimeRepository(db);
+    const cp = station();
+    startTransaction(cp, [sample(0)]);
+    db.exec("BEGIN IMMEDIATE TRANSACTION");
+    persist(repo, cp);
+    db.exec("ROLLBACK");
+    expect(rows(db)).toHaveLength(0);
+    persist(repo, cp);
+    expect(rows(db)).toHaveLength(1);
     cp.dispose();
   });
 });

@@ -4,6 +4,7 @@ import type {
 } from "../../domain/connector/Transaction";
 import type { Database } from "../../domain/persistence/Database";
 import { buildUpsert } from "./upsert";
+import { withTransaction } from "./transaction";
 import type {
   OCPPAvailability,
   OCPPStatus,
@@ -95,21 +96,31 @@ export class SqliteConnectorRuntimeRepository implements ConnectorRuntimeReposit
       ],
       ["cp_id", "connector_id"],
     );
-    this.database.run(sql, params);
-    this.saveHistory(cpId, connectorId, snapshot.transaction);
+    // One transaction: the row without the history and the history rows
+    // commit together, so a crash never leaves one without the other.
+    withTransaction(this.database, () => {
+      this.database.run(sql, params);
+      this.saveHistory(cpId, connectorId, snapshot.transaction);
+    });
   }
 
   delete(cpId: string, connectorId: number): void {
-    this.database.run(
-      "DELETE FROM connector_runtime WHERE cp_id = ? AND connector_id = ?",
-      [cpId, connectorId],
-    );
-    this.clearHistory(cpId, connectorId);
+    withTransaction(this.database, () => {
+      this.database.run(
+        "DELETE FROM connector_runtime WHERE cp_id = ? AND connector_id = ?",
+        [cpId, connectorId],
+      );
+      this.clearHistory(cpId, connectorId);
+    });
   }
 
   deleteByCpId(cpId: string): void {
-    this.database.run("DELETE FROM connector_runtime WHERE cp_id = ?", [cpId]);
-    this.database.run("DELETE FROM tx_ended_samples WHERE cp_id = ?", [cpId]);
+    withTransaction(this.database, () => {
+      this.database.run("DELETE FROM connector_runtime WHERE cp_id = ?", [
+        cpId,
+      ]);
+      this.database.run("DELETE FROM tx_ended_samples WHERE cp_id = ?", [cpId]);
+    });
   }
 
   /**

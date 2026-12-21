@@ -26,6 +26,7 @@ exports[`OCPP 2.0.1 GetBaseReport answers Accepted and sends one NotifyReport wi
           "variableCharacteristics": {
             "dataType": "integer",
             "supportsMonitoring": true,
+            "unit": "s",
           },
         },
         {
@@ -47,6 +48,7 @@ exports[`OCPP 2.0.1 GetBaseReport answers Accepted and sends one NotifyReport wi
             "maxLimit": 2147483,
             "minLimit": 0,
             "supportsMonitoring": true,
+            "unit": "s",
           },
         },
         {
@@ -106,6 +108,7 @@ exports[`OCPP 2.0.1 GetBaseReport answers Accepted and sends one NotifyReport wi
           "variableCharacteristics": {
             "dataType": "integer",
             "supportsMonitoring": true,
+            "unit": "s",
           },
         },
         {
@@ -127,6 +130,7 @@ exports[`OCPP 2.0.1 GetBaseReport answers Accepted and sends one NotifyReport wi
             "dataType": "integer",
             "minLimit": 1,
             "supportsMonitoring": true,
+            "unit": "s",
           },
         },
         {
@@ -147,6 +151,7 @@ exports[`OCPP 2.0.1 GetBaseReport answers Accepted and sends one NotifyReport wi
             "dataType": "integer",
             "minLimit": 0,
             "supportsMonitoring": true,
+            "unit": "s",
           },
         },
         {
@@ -168,6 +173,7 @@ exports[`OCPP 2.0.1 GetBaseReport answers Accepted and sends one NotifyReport wi
             "maxLimit": 2147483,
             "minLimit": 1,
             "supportsMonitoring": true,
+            "unit": "s",
           },
         },
         {
@@ -189,6 +195,7 @@ exports[`OCPP 2.0.1 GetBaseReport answers Accepted and sends one NotifyReport wi
             "maxLimit": 2147483,
             "minLimit": 0,
             "supportsMonitoring": true,
+            "unit": "s",
           },
         },
         {
@@ -229,6 +236,7 @@ exports[`OCPP 2.0.1 GetBaseReport answers Accepted and sends one NotifyReport wi
           "variableCharacteristics": {
             "dataType": "integer",
             "supportsMonitoring": true,
+            "unit": "s",
           },
         },
         {
@@ -248,6 +256,7 @@ exports[`OCPP 2.0.1 GetBaseReport answers Accepted and sends one NotifyReport wi
           "variableCharacteristics": {
             "dataType": "integer",
             "supportsMonitoring": true,
+            "unit": "s",
           },
         },
         {
@@ -431,6 +440,7 @@ exports[`OCPP 2.0.1 GetBaseReport answers Accepted and sends one NotifyReport wi
             "maxLimit": 86400,
             "minLimit": 0,
             "supportsMonitoring": true,
+            "unit": "s",
           },
         },
         {
@@ -642,6 +652,7 @@ exports[`OCPP 2.0.1 GetBaseReport answers Accepted and sends one NotifyReport wi
             "dataType": "integer",
             "minLimit": 0,
             "supportsMonitoring": true,
+            "unit": "s",
           },
         },
         {
@@ -1303,6 +1314,7 @@ exports[`OCPP 2.0.1 GetBaseReport answers Accepted and sends one NotifyReport wi
             "dataType": "integer",
             "minLimit": 1,
             "supportsMonitoring": true,
+            "unit": "s",
           },
         },
         {

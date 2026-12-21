@@ -6,13 +6,29 @@
 -- that type). profile.yaml maps the roles to these values. CitrineOS answers
 -- Authorize with the stored status, so Expired is a status, not a date in the past.
 -- Tenant 1 is the default tenant the migrations create.
-INSERT INTO "Authorizations" ("idToken", "idTokenType", "status", "isPrepaid", "tenantId", "createdAt", "updatedAt")
+--
+-- The valid token has concurrentTransaction = true. The suite runs every template on
+-- the same station with the same valid token and a template does not always end its
+-- transaction on the CSMS side; without the flag CitrineOS answers the next
+-- TransactionEvent with ConcurrentTx for a token that "already has a transaction", and
+-- the station (rightly) stops it.
+INSERT INTO "Authorizations" ("idToken", "idTokenType", "status", "concurrentTransaction", "isPrepaid", "tenantId", "createdAt", "updatedAt")
 VALUES
-  ('A0B1C2D3', 'ISO14443', 'Accepted', false, 1, now(), now()),
-  ('A0B1C2D4', 'ISO14443', 'Invalid',  false, 1, now(), now()),
-  ('A0B1C2D5', 'ISO14443', 'Expired',  false, 1, now(), now()),
-  ('A0B1C2D6', 'ISO14443', 'Blocked',  false, 1, now(), now())
-ON CONFLICT ("idToken", "idTokenType", "tenantId") DO UPDATE SET "status" = EXCLUDED."status", "updatedAt" = now();
+  ('A0B1C2D3', 'ISO14443', 'Accepted', true,  false, 1, now(), now()),
+  ('A0B1C2D4', 'ISO14443', 'Invalid',  false, false, 1, now(), now()),
+  ('A0B1C2D5', 'ISO14443', 'Expired',  false, false, 1, now(), now()),
+  ('A0B1C2D6', 'ISO14443', 'Blocked',  false, false, 1, now(), now())
+ON CONFLICT ("idToken", "idTokenType", "tenantId") DO UPDATE
+  SET "status" = EXCLUDED."status", "concurrentTransaction" = EXCLUDED."concurrentTransaction", "updatedAt" = now();
+
+-- EVSE 1, as the device model of the station would hold it after a base report.
+-- ReserveNow stores the reservation first and looks this row up (EvseTypes with the
+-- OCPP evse id and no connector); without it CitrineOS logs "Could not find evse with
+-- id 1", sends nothing and the station never gets the ReserveNow. The simulator's
+-- StatusNotification does not create it.
+INSERT INTO "EvseTypes" ("id", "connectorId", "tenantId", "createdAt", "updatedAt")
+VALUES (1, NULL, 1, now(), now())
+ON CONFLICT DO NOTHING;
 
 -- Reservation 999 of the station: cert201-cancel-reservation-rejected cancels an id
 -- that "does not exist" and expects the station's Rejected; CitrineOS sends no

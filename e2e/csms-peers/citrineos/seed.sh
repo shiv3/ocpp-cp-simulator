@@ -10,7 +10,7 @@ psql=("${compose[@]}" exec -T ocpp-db psql -U citrine -d citrine -v ON_ERROR_STO
 for _ in $(seq 1 60); do
   if "${psql[@]}" -tAc "SELECT to_regclass('\"Authorizations\"') IS NOT NULL AND to_regclass('\"Reservations\"') IS NOT NULL AND EXISTS (SELECT 1 FROM \"Tenants\" WHERE id = 1)" 2>/dev/null | grep -q '^t$'; then
     "${psql[@]}" < "$here/seed.sql"
-    echo "seeded: 4 tokens and reservation 999 for $cp_id"
+    echo "seeded: 4 tokens, EVSE 1 and reservation 999 for $cp_id"
     exit 0
   fi
   sleep 2

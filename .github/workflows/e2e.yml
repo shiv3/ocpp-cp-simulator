@@ -264,7 +264,7 @@ jobs:
       - name: One template at a time
         run: |
           mkdir -p probe
-          for id in authorize-blocked authorize-expired authorize-invalid cancel-reservation cancel-reservation-rejected charging-id-first charging-plugin-first clear-cache cold-boot data-transfer ev-side-disconnect remote-start remote-start-rejected remote-start-stop remote-stop remote-stop-rejected reserve-now-faulted reserve-now-occupied reserve-now-rejected reserve-now-unavailable reset-immediate reset-onidle trigger-message trigger-message-rejected unlock-ongoing-transaction; do
+          for id in cancel-reservation reserve-now-faulted reserve-now-occupied reserve-now-rejected reserve-now-unavailable unlock-ongoing-transaction data-transfer cold-boot; do
             echo "=== cert201-$id"
             docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp \
               -v "$PWD/e2e/csms-peers/citrineos/profile.yaml:/run/profile.yaml:ro" -v "$PWD/probe:/results" \

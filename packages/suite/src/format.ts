@@ -1,0 +1,82 @@
+import {
+  problemAssertions,
+  type SuiteResult,
+  type TemplateResult,
+} from "./runSuite";
+import { scrubUrlCredentials } from "./redact";
+
+const LABEL = {
+  PASS: "PASS",
+  FAIL: "FAIL",
+  WARN: "WARN",
+  SKIP: "SKIP",
+} as const;
+
+/** One line (plus problem lines) for a finished template. */
+export function formatResultLine(result: TemplateResult): string {
+  const seconds = (result.durationMs / 1000).toFixed(1);
+  const lines = [
+    `${LABEL[result.outcome]}  ${result.templateId}  (${seconds} s)${
+      result.reason ? `  ${result.reason}` : ""
+    }`,
+  ];
+  for (const a of problemAssertions(result)) {
+    lines.push(
+      `      - ${a.id} [${a.severity}]${a.detail ? `: ${a.detail}` : ""}`,
+    );
+  }
+  return lines.join("\n");
+}
+
+/** The totals and the setup error, printed once at the end. */
+export function formatSummary(result: SuiteResult): string {
+  const s = result.summary;
+  const lines = [
+    `${result.version} against ${result.csms}: ${s.pass} passed, ${s.fail} failed, ${s.warn} warned, ${s.skip} skipped`,
+  ];
+  if (result.setupError !== undefined) {
+    lines.push(
+      `Setup error: ${result.setupError}`,
+      "The run was not completed.",
+    );
+  }
+  return lines.join("\n");
+}
+
+/** The whole terminal output, for callers that did not stream. */
+export function formatTerminal(result: SuiteResult): string {
+  return `${[...result.results.map(formatResultLine), formatSummary(result)].join("\n")}\n`;
+}
+
+/** The `--json` object: one per run, without transcripts. */
+export function toJsonReport(result: SuiteResult): Record<string, unknown> {
+  return {
+    version: result.version,
+    csms: result.csms,
+    summary: result.summary,
+    results: result.results.map((r) => ({
+      templateId: r.templateId,
+      outcome: r.outcome,
+      ...(r.run ? { verdict: r.run.verdict, runId: r.run.runId } : {}),
+      ...(r.reason === undefined ? {} : { reason: r.reason }),
+      ...(r.outcome === "SKIP" && r.reason !== undefined
+        ? { skipReason: r.reason }
+        : {}),
+      durationMs: r.durationMs,
+      assertions: problemAssertions(r).map((a) => ({
+        id: a.id,
+        type: a.type,
+        severity: a.severity,
+        status: a.status,
+        ...(a.detail === undefined ? {} : { detail: a.detail }),
+      })),
+    })),
+    ...(result.setupError === undefined
+      ? {}
+      : { setupError: result.setupError }),
+  };
+}
+
+export function formatJson(result: SuiteResult): string {
+  return scrubUrlCredentials(`${JSON.stringify(toJsonReport(result))}\n`);
+}

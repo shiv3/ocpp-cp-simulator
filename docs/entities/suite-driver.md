@@ -1,0 +1,87 @@
+---
+title: Suite runner and the StationDriver seam
+type: entity
+summary: `ocpp-cp-sim suite run` (#1164) runs the bundled templates against one CSMS; the runner lives in `packages/suite` and reaches a simulator only through the `StationDriver` port, so it can move to open-ocpp-tck with a new driver.
+sources:
+  - packages/suite/src/
+  - apps/cli/src/suite/
+  - scripts/check-package-boundaries.ts
+  - "issue #1164"
+  - "issue #346"
+related:
+  - cli.md
+  - scenario-templates.md
+  - docker-image.md
+  - ../concepts/scenario-format.md
+updated: 2026-12-21
+---
+
+# Suite runner and the StationDriver seam
+
+`ocpp-cp-sim suite run` runs a set of the simulator's own scenario templates
+against one CSMS and exits with a code a CI job can act on. It is a self-test
+of the bundled templates for CSMS developers: it makes no claim of OCA
+conformance and carries no OCA test-case semantics. Flags, outcomes and exit
+codes are in [CLI: suite run](cli.md#suite-run).
+
+## Two layers
+
+| Layer                                         | Holds                                                                                                                                       |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/suite` (the movable layer)          | template selection, the setup gate (registration policy), the four outcomes, exit codes, terminal and `--json` output, the per-template cap |
+| `apps/cli/src/suite` (the in-process adapter) | argument parsing, the in-process `StationDriver`, the log routing, the dispatch from `main.ts`                                              |
+
+`packages/suite` imports no other workspace package; `scripts/check-package-boundaries.ts`
+enforces it (`suite: []` in `ALLOWED_DEPENDENCIES`) and `apps/cli` may import
+it. What stays in the simulator is everything about running a template:
+template fields, `response_time`, CALLRESULT validation, waiting for a CSMS
+call, the raw frame node, the templates themselves.
+
+## The seam
+
+`packages/suite/src/driver.ts` defines one small port:
+
+| Member                                 | Meaning                                                                                          |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `StationDriver.listTemplates()`        | `TemplateInfo[]`: id, versions, optional tags, number of assertions                              |
+| `StationDriver.open()`                 | a new `Station`, connected; rejects when the CSMS is unreachable or refuses the upgrade          |
+| `Station.nextBootAnswer(ms)`           | the next BootNotification answer (`status`, `intervalSeconds`), or `null` when none came in time |
+| `Station.resendBoot()`                 | sends BootNotification again, after a Pending answer                                             |
+| `Station.runTemplate(id, {timeoutMs})` | runs one template and returns its `RunResult`: verdicts, assertions, transcript, errors          |
+| `Station.close()`                      | stops anything still running and drops the connection                                            |
+
+The port carries only strings, numbers and plain objects, and no type of the
+simulator core, so an adapter can be written over the documented JSON-Lines /
+daemon contract (`run_scenario_template`, `scenario_report`, the
+`boot_notification` event) without a line of `packages/suite` changing. The
+`RunResult` and `FrameRecord` types are structural copies of the fields the
+reports need; the in-process driver assigns the core's report to them.
+
+The runner opens one station per template, runs the setup gate on it, runs the
+template under a cap, and always closes the station, whatever happened (the
+close has a time limit of its own).
+
+## The planned move
+
+The owner decision of 2026-12-21 is to build the whole series (#1164-#1172) in
+this repository first and then move the runner layer to open-ocpp-tck (#346).
+The move is: copy `packages/suite` (it has no dependencies), write a driver
+over the TCK's JSON-Lines connection to the simulator image, and replace
+`apps/cli/src/suite` with that driver. The TCK contract itself (JSON-Lines
+commands, wire log lines, `cert16-*` ids, the image entrypoint for `--json`)
+is not touched by `suite run`: the subcommand is dispatched before the
+charge-point flags are parsed, like `cp probe`, and adds no JSON-Lines command.
+
+## Extension points
+
+These are left open on purpose and are not implemented here:
+
+- `runSuite({ prerequisite })`: a function from a template to a skip reason,
+  called before a station is opened. #1166 uses it to SKIP a template whose
+  profile key or trigger hook is missing; `TemplateInfo.csmsCalls` already
+  lists the CSMS-initiated calls a template waits for.
+- `RunTemplateOptions` and the `RunResult`: new optional fields (such as the
+  lenient flag of #1167) are added there and are ignored by drivers that do not
+  know them.
+- Reports (#1165) are pure functions of a `SuiteResult`, which keeps each
+  template's `RunResult` (assertions with `frameRefs`, transcript).

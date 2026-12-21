@@ -82,6 +82,8 @@ export function transactionNodeDataToForm(
     tagId: optionalString(data.tagId),
     batteryCapacityKwh: optionalNumber(data.batteryCapacityKwh),
     initialSoc: optionalNumber(data.initialSoc),
+    stopReason: optionalString(data.stopReason),
+    idTokenType: optionalString(data.idTokenType),
   });
 }
 
@@ -94,6 +96,8 @@ export function transactionFormToNodeData(
     tagId: optionalString(formData.tagId),
     batteryCapacityKwh: optionalNumber(formData.batteryCapacityKwh),
     initialSoc: optionalNumber(formData.initialSoc),
+    stopReason: optionalString(formData.stopReason),
+    idTokenType: optionalString(formData.idTokenType),
   }) as TransactionNodeData;
 }
 

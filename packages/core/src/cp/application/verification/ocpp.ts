@@ -30,6 +30,12 @@ export interface CallFrame {
   action: string;
   payload: unknown;
   timestamp: string;
+  /**
+   * Station-clock epoch ms of the capture, set only when the charge point runs
+   * on a virtual clock: the log timestamp is then wall time, which says
+   * nothing about the simulated run. Absent otherwise (schema 1.14).
+   */
+  at?: number;
   raw: string;
 }
 
@@ -39,6 +45,12 @@ export interface CallResultFrame {
   uniqueId: string;
   payload: unknown;
   timestamp: string;
+  /**
+   * Station-clock epoch ms of the capture, set only when the charge point runs
+   * on a virtual clock: the log timestamp is then wall time, which says
+   * nothing about the simulated run. Absent otherwise (schema 1.14).
+   */
+  at?: number;
   raw: string;
 }
 
@@ -50,6 +62,12 @@ export interface CallErrorFrame {
   errorDescription: string;
   errorDetails: unknown;
   timestamp: string;
+  /**
+   * Station-clock epoch ms of the capture, set only when the charge point runs
+   * on a virtual clock: the log timestamp is then wall time, which says
+   * nothing about the simulated run. Absent otherwise (schema 1.14).
+   */
+  at?: number;
   raw: string;
 }
 

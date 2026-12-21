@@ -123,7 +123,10 @@ export class ScenarioRunRecorder {
     options?: { strict?: boolean },
   ): void {
     this.discard(scenarioId, connector.id);
-    const transcript = new TranscriptBuffer(this.deps.chargePoint.logger);
+    const transcript = new TranscriptBuffer(
+      this.deps.chargePoint.logger,
+      clockOf(this.deps.chargePoint),
+    );
     transcript.start();
     this.open.set(openKey(connector.id, scenarioId), {
       transcript,

@@ -378,7 +378,7 @@ export class ScenarioExecutor {
           // A run ended by its bound still lets the frames of its last nodes
           // reach the transcript; only an operator stop cuts the wait short.
           await Promise.race([
-            this.callbacks.onRunEnding(),
+            this.callbacks.onRunEnding(this.answerWait()),
             ...(this.endedByMaxDuration ? [] : [this.abortPromise]),
           ]);
         } catch {
@@ -457,6 +457,22 @@ export class ScenarioExecutor {
 
       this.notifyStateChange();
     }
+  }
+
+  /**
+   * What the end-of-run wait owes the `response_time` assertions: the longest
+   * `maxMs` among them, so an answer still inside its bound reaches the
+   * transcript. Undefined without such an assertion: the wait is unchanged.
+   */
+  private answerWait(): { answerWithinMs: number } | undefined {
+    let longest: number | undefined;
+    for (const spec of this.scenario.assertions ?? []) {
+      if (spec.type !== "response_time") continue;
+      const ms = spec.maxMs;
+      if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0) continue;
+      longest = Math.max(longest ?? 0, ms);
+    }
+    return longest === undefined ? undefined : { answerWithinMs: longest };
   }
 
   /**

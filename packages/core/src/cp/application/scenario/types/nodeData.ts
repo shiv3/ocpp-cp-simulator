@@ -611,6 +611,13 @@ export type OcppCallNodeData = BaseNodeData &
      *  NotifyPeriodicEventStream), unconfirmed: nothing is awaited and no
      *  answer is recorded for `$from: "response"`. Default `call`. */
     messageType?: "call" | "send";
+    /**
+     * Longest accepted time in milliseconds from the CALL to its answer
+     * (schema 1.14). An answer that comes later fails the run, naming the
+     * measured time; the bound itself passes. Measured on the station clock
+     * (real time under `--time-scale`). Does not apply to a `send`.
+     */
+    withinMs?: number;
   };
 
 /**

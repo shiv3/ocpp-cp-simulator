@@ -43,6 +43,15 @@ function ocppCallPayload(value: unknown): Record<string, unknown> | string {
   return JSON.stringify(value) ?? "";
 }
 
+/** A value an author wrote that the editor cannot show as valid (a string, a
+ *  negative number) is kept as written, not silently dropped: the form shows an
+ *  error and the author decides. Only an absent or empty value is removed. */
+function keepAuthored(value: unknown): number | undefined {
+  return value === undefined || value === null || value === ""
+    ? undefined
+    : (value as number);
+}
+
 export function ocppCallNodeDataToForm(
   nodeData: ScenarioNodeData,
 ): NodeFormData {
@@ -53,6 +62,7 @@ export function ocppCallNodeDataToForm(
     payload: ocppCallPayload(data.payload),
     skipValidation: optionalBoolean(data.skipValidation),
     applyResponse: optionalBoolean(data.applyResponse),
+    withinMs: keepAuthored(data.withinMs),
   });
 }
 
@@ -65,6 +75,7 @@ export function ocppCallFormToNodeData(
     payload: ocppCallPayload(formData.payload) as Record<string, unknown>,
     skipValidation: optionalBoolean(formData.skipValidation),
     applyResponse: optionalBoolean(formData.applyResponse),
+    withinMs: keepAuthored(formData.withinMs),
   }) as OcppCallNodeData;
 }
 

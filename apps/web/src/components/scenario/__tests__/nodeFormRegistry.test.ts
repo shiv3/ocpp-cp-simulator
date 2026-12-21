@@ -163,6 +163,51 @@ describe("NODE_FORM_REGISTRY", () => {
     );
   });
 
+  it("keeps and edits withinMs on an ocppCall node (schema 1.14)", () => {
+    const entry = NODE_FORM_REGISTRY[ScenarioNodeType.OCPP_CALL];
+    const authored = {
+      label: "Heartbeat",
+      action: "Heartbeat",
+      payload: {},
+      withinMs: 250,
+    } as unknown as ScenarioNodeData;
+    // Opening and saving the node unchanged keeps the bound...
+    expect(entry.formToNodeData(entry.nodeDataToForm(authored))).toEqual(
+      authored,
+    );
+    // ...editing it changes it, and clearing the field removes it.
+    const form = entry.nodeDataToForm(authored);
+    expect(
+      (entry.formToNodeData({ ...form, withinMs: 0 }) as { withinMs?: number })
+        .withinMs,
+    ).toBe(0);
+    expect(
+      entry.formToNodeData({ ...form, withinMs: undefined }),
+    ).not.toHaveProperty("withinMs");
+    expectFormRoundTrip(ScenarioNodeType.OCPP_CALL, {
+      label: "Heartbeat",
+      action: "Heartbeat",
+      payload: {},
+      withinMs: 250,
+    });
+  });
+
+  it.each([["fast"], [-5], [true]])(
+    "keeps an invalid withinMs %j through the form instead of dropping it",
+    (withinMs) => {
+      const entry = NODE_FORM_REGISTRY[ScenarioNodeType.OCPP_CALL];
+      const authored = {
+        label: "Heartbeat",
+        action: "Heartbeat",
+        payload: {},
+        withinMs,
+      } as unknown as ScenarioNodeData;
+      expect(entry.formToNodeData(entry.nodeDataToForm(authored))).toEqual(
+        authored,
+      );
+    },
+  );
+
   it.each([
     ["an array", [], "[]"],
     ["null", null, "null"],

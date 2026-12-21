@@ -1,5 +1,5 @@
 ---
-title: Scenario file format (v1.13)
+title: Scenario file format (v1.14)
 type: concept
 summary: The node-graph JSON format for scripted charge-point behavior — 32 node types, edges, triggers, EV settings, assertions with a two-axis verdict, `useBehavior` params and disable, the 1.6 decision and notify nodes with the read-only `$from` roots, the 1.8 timeout edges, the 1.9 parallel and join nodes, the 1.10 loop edges, the 1.11 `statusChange` `allowInvalidTransition`, the 1.12 `ocppVersions` / `csmsExpectations` template metadata, the 1.13 `maxDurationSeconds` bound, and the limits of the format — as exported by the editor and accepted by the CLI, daemon and MCP; JSON Schema is the source of truth.
 sources:
@@ -58,7 +58,7 @@ related:
 updated: 2026-11-21
 ---
 
-# Scenario File Format (v1.13)
+# Scenario File Format (v1.14)
 
 A **node-graph JSON file** describing a scripted charge-point behavior: a
 directed graph of typed nodes (status changes, transactions, meter values,
@@ -76,7 +76,7 @@ that schema, not a replacement for it.
 
 ## Status & scope
 
-- **Version `1.13`** (`schemaVersion`). Files stamped `1.0` to `1.12` remain valid — 1.x
+- **Version `1.14`** (`schemaVersion`). Files stamped `1.0` to `1.13` remain valid — 1.x
   is purely additive (see [Versioning](#versioning)).
 - Covers the full 32-node discriminated union the scenario engine supports
   (see [Node types](#node-types) below).
@@ -106,7 +106,7 @@ Mirrors the [OCPP trace format](./trace-format.md#versioning)'s rules:
 
 | Field                   | Type                                                                            | Required | Notes                                                                                                                                                                                                                                                                                                                                        |
 | ----------------------- | ------------------------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `schemaVersion`         | string                                                                          | No       | e.g. `"1.13"` (current); `"1.12"`, `"1.11"`, `"1.10"`, `"1.9"`, `"1.8"`, `"1.7"`, `"1.6"`, `"1.5"`, `"1.4"`, `"1.3"`, `"1.2"`, `"1.1"` and `"1.0"` remain valid — additive. Absent on files predating issue #214 — still valid.                                                                                                              |
+| `schemaVersion`         | string                                                                          | No       | e.g. `"1.14"` (current); `"1.13"`, `"1.12"`, `"1.11"`, `"1.10"`, `"1.9"`, `"1.8"`, `"1.7"`, `"1.6"`, `"1.5"`, `"1.4"`, `"1.3"`, `"1.2"`, `"1.1"` and `"1.0"` remain valid — additive. Absent on files predating issue #214 — still valid.                                                                                                    |
 | `id`                    | string                                                                          | Yes      | Stable scenario identifier.                                                                                                                                                                                                                                                                                                                  |
 | `templateId`            | string                                                                          | No       | Set automatically when a built-in template is instantiated; absent on hand-authored scenarios. See [Template instances](#template-instances).                                                                                                                                                                                                |
 | `libraryId`             | string                                                                          | No       | Set by the web console on a connector's copy of a [Library](../entities/web-console.md#scenario-library) scenario: that scenario's `id` (v1.4). Absent on Library entries and on scenarios loaded by hand.                                                                                                                                   |
@@ -126,6 +126,7 @@ Mirrors the [OCPP trace format](./trace-format.md#versioning)'s rules:
 | `assertions`            | [Assertion](#assertions--verdicts)`[]`                                          | No       | Declarative pass/fail checks against the run's OCPP transcript.                                                                                                                                                                                                                                                                              |
 | `ocppVersions`          | `("1.6" \| "2.0.1" \| "2.1")[]`                                                 | No       | v1.12. OCPP versions the scenario's wire shapes are written for. Informational: loading a built-in template on a charge point speaking another version logs a warning and still loads.                                                                                                                                                       |
 | `csmsExpectations`      | [CsmsExpectations](#csms-expectations-schema-112)                               | No       | v1.12. What the scenario needs from the CSMS to take its intended path. Informational; the runtime ignores it.                                                                                                                                                                                                                               |
+| `tags`                  | string[]                                                                        | No       | v1.14. Free-form labels for selecting scenarios. Informational: the runtime ignores them. The template catalogue reports a template's `tags`.                                                                                                                                                                                                |
 | `maxDurationSeconds`    | number                                                                          | No       | v1.13. Upper bound on the run in seconds of the station clock. When it has passed the run **ends normally** (not stopped): the flow is cut short, assertions are evaluated, `scenario_status` and the report carry `endedBy: "maxDuration"`. Absent or `0`: no bound. `run_scenario_template { "maxDurationSeconds" }` overrides it per run. |
 
 ## Node shape
@@ -171,7 +172,7 @@ shape depends on `type`).
 | `inboundPolicy`      | `action`, `policy` (`"answer"` \| `"callerror"` \| `"ignore"`)               | `errorCode`, `errorDescription`. See [note](#inboundpolicy-and-certificate-quirks-notes) below.                                                                                                                                         |
 | `certQuirks`         | `mode` (`"set"` \| `"clear"`)                                                | `preset`, `csrKeyAlgorithm`, `csrPemLineEndings`, `requiredCertificateSignatureAlgorithms`, `hiddenConfigurationKeys`. See [note](#inboundpolicy-and-certificate-quirks-notes) below.                                                   |
 | `connectionTrigger`  | `event` (`"connected"` \| `"disconnected"`)                                  | `timeout`. See [note](#connectiontrigger-notes) below.                                                                                                                                                                                  |
-| `ocppCall`           | `action`, `payload`                                                          | `skipValidation`, `applyResponse`, `messageType` (`"call"` \| `"send"`). See [note](#ocppcall-notes) below.                                                                                                                             |
+| `ocppCall`           | `action`, `payload`                                                          | `skipValidation`, `applyResponse`, `messageType` (`"call"` \| `"send"`), `withinMs` (v1.14). See [note](#ocppcall-notes) below.                                                                                                         |
 | `callResponse`       | `kind` (`"result"` \| `"error"` \| `"none"` \| `"accepted"` \| `"rejected"`) | `payload`, `errorCode`, `errorDescription`, `skipValidation`. See [note](#csmscalltrigger-replace-callresponse-from-and-usebehavior-schema-15).                                                                                         |
 | `useBehavior`        | `behaviorId`                                                                 | `mode` (`"use"` \| `"disable"`), `params` (1.6). See [note](#usebehavior-params-and-disable-schema-16).                                                                                                                                 |
 | `notify`             | `kind`, `status`                                                             | `requestId` (a number or a `$from`). 1.6. See [note](#the-schema-16-nodes).                                                                                                                                                             |
@@ -352,7 +353,7 @@ behavior?](../analyses/scenario-or-behavior.md).
 
 **The scenario editor.** The browser Scenario Editor authors all of schema 1.5 and 1.6 (the 1.6 nodes of [this section](#the-schema-16-nodes) included): a `csmsCallTrigger` form
 with `behavior` (`observe` / `replace`) and `onBusy`, a `callResponse` node and a `useBehavior` node (with its
-mode and a params form), and it exports `schemaVersion: "1.13"`. A `switch` `value`, a `notify` `requestId` and a
+mode and a params form), and it exports `schemaVersion: "1.14"`. A `switch` `value`, a `notify` `requestId` and a
 `setState` `value` are edited as a typed constant or **Read from…** a `$from` root and path (the inspector's value
 field, [web console](../entities/web-console.md#the-switch-and-choice-inspectors)); in an `ocppCall` / `callResponse`
 payload a `$from` is typed in the payload JSON. The `useBehavior` id is free text.
@@ -516,6 +517,14 @@ any station-initiated CALL of the station's OCPP-J version (`action`), with
 - `skipValidation: true` sends a schema-invalid `payload` for this node only;
   `applyResponse: true` lets the answer change the station's state (boot,
   transaction, authorization), which by default it does not.
+- `withinMs` (v1.14) is the longest accepted time from the moment the CALL is written to the socket to the moment its answer
+  arrives, in milliseconds. Time the call spends waiting in the station's queue behind an earlier CALL (the 1.6 one-CALL-in-flight
+  rule) does not count. It is the longest accepted time: a later answer
+  **fails the run** with the measured time, exactly `withinMs` passes, and a CALLERROR answer counts as an answer. Use it
+  when lateness must stop the scenario; use a `response_time` assertion to judge it afterwards (with a severity). It is
+  measured on the station clock — simulated time under a virtual clock, and real time under `--time-scale`. A `withinMs`
+  that is not a non-negative number, or on a `messageType: "send"` (which is never answered), fails the run before
+  anything is sent. No answer within 25 s still fails the run as before.
 - Stopping the run while the call waits for its answer ends the run at once;
   the answer, or the call's failure, is then ignored.
 - The action is checked when the node runs, not by the schema: the same file
@@ -802,10 +811,25 @@ cut short by a stop), so the frames that node caused (a fire-and-forget `dataTra
 StopTransaction.conf and status changes after a stop) are in the transcript the assertions read (#1077).
 Each entry has `id` and `type` (one of `ocpp_sent`, `ocpp_received`,
 `ocpp_absent`, `response_status`, `idtag_info_status`, `payload_match`,
-`message_order`, `message_after`, `state_transition`, `no_unexpected`), plus
+`message_order`, `message_after`, `state_transition`, `no_unexpected`, `response_time`), plus
 type-dependent fields (`action`, `direction`, `status`, `occurrence`,
-`payload`, `targetStatus`, `actions`, `before`, `after`). `occurrence` is a 0-based index; on
+`payload`, `targetStatus`, `actions`, `before`, `after`, `maxMs`). `occurrence` is a 0-based index; on
 `payload_match` it may also be `"any"` (v1.12): the assertion passes when any CALL of the action matches.
+`occurrence: "all"` is only valid on `response_time` (the schema flags it elsewhere): on any other assertion type the assertion
+fails with a reason saying so, instead of silently checking the first CALL.
+`response_time` (v1.14) says how fast the CSMS answered: it takes `action`, `maxMs` and optionally `direction`
+(default `sent`, the CALLs the station made) and `occurrence` (an index, `"any"` or `"all"`). It reads the capture times of
+the CALL and of its answer (matched by `uniqueId`; if the same id is used by a later CALL in the same direction, an answer after
+that later CALL belongs to it, and the earlier CALL counts as unanswered) in the transcript — not the time the assertion runs — and passes when
+the answer came within `maxMs`; exactly `maxMs` passes. `"any"` passes when some CALL of the action was answered in time,
+`"all"` when every one was. A CALLERROR is an answer and has a response time. A CALL nobody answered, an `action` that was
+never called, a missing or negative `maxMs`, or a negative measured time (the answer stamped before its CALL: "cannot measure") fails.
+A run with a `response_time` spec waits at its end for an outstanding CALL to be answered for up to the largest `maxMs` (plus a
+quiet period), capped at 30 s, on real and `--time-scale` clocks, so a slow answer still within `maxMs` is not reported as missing; a
+virtual clock cannot be waited on and keeps ending the run at once. Runs without such a spec wait exactly as before (at most 2 s). The result carries the measured time (`measuredMs`, and in `detail`: the
+fastest answer for `"any"`, the slowest otherwise) and `frameRefs` of the CALL and answer frames. The times are wall time, as
+the transcript's `ts`; on a run with a virtual clock they are the simulated time, so a scenario with a delayed fake CSMS
+measures that delay. Combine with `severity: "warning"` to record a slow answer without failing the run.
 `idtag_info_status` reads `idTagInfo.status` (1.6) or `idTokenInfo.status` (2.x), and `state_transition` reads
 the `status` (1.6) or `connectorStatus` (2.x) of the StatusNotification, so those two assertions hold on either version.
 
@@ -1921,6 +1945,11 @@ event handlers between branches (the run's `setState` state was already shared).
 [Scenario or behavior?](../analyses/scenario-or-behavior.md#node--ctx-parity).
 
 ## Changelog
+
+- **v1.14**: A scenario may carry `tags` (an array of strings, for selecting scenarios; the runtime ignores them), and the
+  template catalogue reports them. An assertion may be of type `response_time` (`action`, `maxMs`, `occurrence` an index, `"any"` or `"all"`): the CSMS
+  answered within `maxMs`. An `ocppCall` node may carry `withinMs`: a later answer fails the run. The assertion result
+  gains `measuredMs`. Purely additive — absent means what it always meant, and `1.13` and older files remain valid.
 
 - **v1.13**: A scenario may carry `maxDurationSeconds`: the run ends normally after that much station-clock time
   (`endedBy: "maxDuration"` on the status and the report). The open-ended built-in templates

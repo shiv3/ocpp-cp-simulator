@@ -74,7 +74,7 @@ needs no knowledge of the graph and ends in a verdict (schema 1.12):
   answering differently and then fail the primary assertions on purpose.
 
 `list_scenario_templates` (and the daemon-level `scenario.templates`, the MCP `scenario_templates` tool) returns all of it
-per template: `id`, `name`, `description`, `targetType`, `ocppVersions`, `csmsExpectations` and `assertions` (id, type,
+per template: `id`, `name`, `description`, `targetType`, `ocppVersions`, `tags` (when the template declares them, schema 1.14), `csmsExpectations` and `assertions` (id, type,
 description). The test `templateExpectations.bun.test.ts` runs every template against the fake CSMS driven by its
 declaration alone and requires every assertion to pass, so the metadata cannot drift from the graph.
 

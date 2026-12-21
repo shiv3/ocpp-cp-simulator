@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { Logger, LogType } from "../../../shared/Logger";
-import { whenWireQuiet } from "../wireQuiet";
+import { ScaledClock } from "../../../shared/clock";
+import {
+  WIRE_QUIET_ANSWER_CAP_MS,
+  waitForWireQuiet,
+  whenWireQuiet,
+} from "../wireQuiet";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 
 function fakeChargePoint(online = true): { cp: ChargePoint; logger: Logger } {
@@ -66,6 +71,81 @@ describe("whenWireQuiet", () => {
       );
       await vi.advanceTimersByTimeAsync(0);
       expect(offlineDone).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("answerWithinMs keeps waiting past the default 2 s for a pending CALL", async () => {
+    vi.useFakeTimers();
+    try {
+      const { cp, logger } = fakeChargePoint();
+      let settled = false;
+      void whenWireQuiet(cp, { answerWithinMs: 5_000 }).then(() => {
+        settled = true;
+      });
+      sent(logger, "h", "Heartbeat");
+      await vi.advanceTimersByTimeAsync(2_500);
+      expect(settled).toBe(false); // the default maxMs (2 s) would have ended it
+      received(logger, "h");
+      await vi.advanceTimersByTimeAsync(300);
+      expect(settled).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("without answerWithinMs the wait still ends at 2 s", async () => {
+    vi.useFakeTimers();
+    try {
+      const { cp, logger } = fakeChargePoint();
+      let settled = false;
+      void whenWireQuiet(cp).then(() => {
+        settled = true;
+      });
+      sent(logger, "h", "Heartbeat");
+      await vi.advanceTimersByTimeAsync(2_001);
+      expect(settled).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("answerWithinMs is capped", async () => {
+    vi.useFakeTimers();
+    try {
+      const { cp, logger } = fakeChargePoint();
+      let settled = false;
+      void whenWireQuiet(cp, { answerWithinMs: 10 * 60_000 }).then(() => {
+        settled = true;
+      });
+      sent(logger, "h", "Heartbeat");
+      await vi.advanceTimersByTimeAsync(WIRE_QUIET_ANSWER_CAP_MS + 1);
+      expect(settled).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("on a scaled clock: skipped without answerWithinMs, waits in wall time with it", async () => {
+    vi.useFakeTimers();
+    try {
+      const { cp, logger } = fakeChargePoint();
+      (cp as unknown as { clock: ScaledClock }).clock = new ScaledClock(10);
+      expect(await waitForWireQuiet(cp)).toMatchObject({
+        reason: "virtual_clock",
+      });
+
+      let settled = false;
+      void whenWireQuiet(cp, { answerWithinMs: 5_000 }).then(() => {
+        settled = true;
+      });
+      sent(logger, "h", "Heartbeat");
+      await vi.advanceTimersByTimeAsync(2_500);
+      expect(settled).toBe(false);
+      received(logger, "h");
+      await vi.advanceTimersByTimeAsync(300);
+      expect(settled).toBe(true);
     } finally {
       vi.useRealTimers();
     }

@@ -14,7 +14,8 @@ export type AssertionType =
   | "message_order"
   | "message_after"
   | "state_transition"
-  | "no_unexpected";
+  | "no_unexpected"
+  | "response_time";
 
 /**
  * How an assertion failure affects the run verdict (#247). "failure"
@@ -44,8 +45,15 @@ export interface AssertionSpec {
   /**
    * Nth (0-indexed) occurrence of `action`. Default 0. `payload_match` also
    * takes `"any"` (schema 1.12): it passes when any CALL of `action` matches.
+   * `response_time` takes `"any"` and `"all"` (schema 1.14): it passes when
+   * any, or every, CALL of `action` was answered within `maxMs`.
    */
-  occurrence?: number | "any";
+  occurrence?: number | "any" | "all";
+  /**
+   * Longest accepted time, in milliseconds, between a CALL and its answer
+   * (response_time, schema 1.14). The bound itself passes.
+   */
+  maxMs?: number;
   /** Partial subset match against the matched CALL's payload (payload_match). */
   payload?: Record<string, unknown>;
   /** Expected connector status for state_transition. */
@@ -136,6 +144,13 @@ export interface AssertionResult {
   detail?: string;
   /** How this assertion failure affects the verdict. */
   severity: AssertionSeverity;
+  /**
+   * response_time (schema 1.14): the measured CALL-to-answer time in
+   * milliseconds, also on a failure. With `occurrence: "any"` the fastest
+   * answer, with `"all"` the slowest. Absent when nothing was measured (no
+   * such CALL, no answer).
+   */
+  measuredMs?: number;
   /**
    * #240: transcript frames this result is about — the `seq` (capture-order
    * index) of each frame that satisfied the check (on pass) or triggered the

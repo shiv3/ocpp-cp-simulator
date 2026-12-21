@@ -290,7 +290,7 @@ jobs:
           grep -q 'skipped' ocpp-cp-sim-results/skip-default/junit.xml || { echo "::error::the skipping run's JUnit has no skipped"; fail=1; }
           # The password is in no output.
           if grep -rq 'test-only-password' ocpp-cp-sim-results; then echo "::error::the password is in a report"; fail=1; fi
-          grep -q 'fail-on-skip' ocpp-cp-sim-results/skip-gated/summary.md || { echo "::error::the summary does not name fail-on-skip"; fail=1; }
+          grep -q 'FAILED by' ocpp-cp-sim-results/skip-gated/summary.md || { echo "::error::the summary does not say the skip failed the run"; fail=1; }
           exit "$fail"
 
       - name: Keep the reports

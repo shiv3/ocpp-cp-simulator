@@ -127,6 +127,9 @@ jobs:
           printf '%s:%s\n' ACTIONAUTH01 'test-only-password' > "$RUNNER_TEMP/chargers.txt"
           e2e/suite/start-csms.sh main
           e2e/suite/start-csms.sh auth --basic-auth-file "$RUNNER_TEMP/chargers.txt"
+          # Accepts every token, also the invalid one: the must-fail case below needs a
+          # CSMS that never gives the refusal its template waits for.
+          e2e/suite/start-csms.sh lax --id-token-statuses=
           bun e2e/support/uploadReceiver.ts 9102 > "$RUNNER_TEMP/receiver.log" 2>&1 &
 
       # --- OCPP 1.6 and 2.0.1: must pass, nothing skipped ------------------------
@@ -171,9 +174,9 @@ jobs:
         continue-on-error: true
         uses: ./
         env:
-          CSMS_COMMAND_URL: ${{ env.CSMS_MAIN_CMD }}
+          CSMS_COMMAND_URL: ${{ env.CSMS_LAX_CMD }}
         with:
-          ws-url: ${{ env.CSMS_MAIN_WS }}
+          ws-url: ${{ env.CSMS_LAX_WS }}
           cp-id: ACTIONFAIL
           ocpp: "1.6"
           hook-env: CSMS_COMMAND_URL
@@ -481,9 +484,9 @@ jobs:
         with:
           report_paths: reports/cert-set-*/*/junit.xml
           check_name: suite JUnit (cert sets)
-          # Failures are expected (see e2e/csms-peers/gocpp/deviations.yaml): the outcome check
-          # in the cert-sets job is the gate, this is the viewer. A separate check
-          # run would be red by design, so the report goes to the job summary and
+          # A deviation listed in e2e/csms-peers/gocpp/deviations.yaml may fail: the outcome
+          # check in the cert-sets job is the gate, this is the viewer. A separate check
+          # run would be red then, so the report goes to the job summary and
           # to annotations only.
           annotate_only: true
           fail_on_failure: false

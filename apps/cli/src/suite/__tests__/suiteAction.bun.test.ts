@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { toMarkdown, escapeMarkdown } from "@ocpp-cp-simulator/suite/markdown";
 import type { SuiteResult } from "@ocpp-cp-simulator/suite/runSuite";
+import { parseSuiteArgs } from "../parseSuiteArgs";
 import { runSuiteCommand } from "../suiteCommand";
 import { startScriptedCsms, type ScriptedCsms } from "./scriptedCsms";
 
@@ -169,4 +170,31 @@ describe("secrets from the environment, for suite run only (#1171)", () => {
     expect(sent).toContain("flag-pass-123");
     expect(sent).not.toContain(PASSWORD);
   }, 60_000);
+});
+
+describe("environment secrets that look like flags (#1171)", () => {
+  const base = ["--ws-url", "ws://127.0.0.1:1/ocpp", "--cp-id", "E1"];
+  const parse = (env: Record<string, string>, extra: string[] = []) => {
+    const r = parseSuiteArgs([...base, ...extra], env);
+    if (!r.ok) throw new Error(r.message);
+    return r.args.options;
+  };
+  it("a password equal to a secret flag does not hide the other secret", () => {
+    const o = parse(
+      {
+        OCPP_CP_BASIC_AUTH_PASSWORD: "--authorization-key",
+        OCPP_CP_AUTHORIZATION_KEY: "abcdef0123456789",
+      },
+      ["--basic-auth-user", "svc"],
+    );
+    expect(o.basicAuth?.password).toBe("--authorization-key");
+    expect(o.authorizationKey).toBe("abcdef0123456789");
+  });
+  it("a password that starts with a dash is the password", () => {
+    const o = parse({ OCPP_CP_BASIC_AUTH_PASSWORD: "-pw-with-dash" }, [
+      "--basic-auth-user",
+      "svc",
+    ]);
+    expect(o.basicAuth?.password).toBe("-pw-with-dash");
+  });
 });

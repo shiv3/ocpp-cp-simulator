@@ -294,10 +294,16 @@ export function parseSuiteArgs(
   // Secrets for a CI run come from the environment, never from a flag on a
   // command line (#1171). Only `suite run` reads these; a flag wins. The
   // values reach `options`, so the redactor of the run covers them.
+  // Which flags were given is decided before any value is pushed: a value that
+  // looks like a flag (a password `--authorization-key`) must not count as one.
+  const givenFlags = new Set(
+    ENV_SECRET_FLAGS.filter(([flag]) =>
+      rest.some((a) => a === flag || a.startsWith(`${flag}=`)),
+    ).map(([flag]) => flag),
+  );
   for (const [flag, name] of ENV_SECRET_FLAGS) {
-    const given = rest.some((a) => a === flag || a.startsWith(`${flag}=`));
     const value = env[name];
-    if (!given && value !== undefined && value !== "") {
+    if (!givenFlags.has(flag) && value !== undefined && value !== "") {
       rest.push(flag, value);
     }
   }

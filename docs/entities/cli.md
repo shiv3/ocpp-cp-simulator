@@ -938,6 +938,21 @@ the 1 the flag parser of a charge point uses.
 assertions: [not-passed assertions]}], setupError?}`. The URL in `csms` and in
 every message has its credentials removed.
 
+**Transactions a template leaves running (#1202).** Some templates end while
+their transaction is still running (`cert201-remote-start`, `cert201-reset-onidle`).
+Closing the station, after the template's report was read (also after a FAIL, a cap
+timeout and an interrupted run), ends every such transaction with the station's own
+stop path: StopTransaction in 1.6, TransactionEvent Ended in 2.x, reason `Other` (and
+trigger reason `AbnormalCondition` in 2.x): the stop is neither the EV driver's
+(`Local`) nor the CSMS's (`Remote`), the reason the daemon uses for the same stop.
+The connector state is not touched. The wait for the CSMS's answer is bounded
+(`OPEN_TRANSACTIONS_WAIT_MS`, 4 s) and comes after the report: the end is in no
+report, assertion or verdict of the template. A CALLERROR to the end, no answer in
+time, or a connection that is gone each print one stderr note and the run goes on
+(exit code unchanged). A transaction that cannot be sent because the connection is
+down is not queued for later: the station is discarded. A template without a running
+transaction sends nothing extra.
+
 **Connecting the next template (#1172).** Every template opens a fresh station
 with the same id, right after the previous one closed. A CSMS may still be
 closing the previous connection and refuse the new one for a moment (CitrineOS

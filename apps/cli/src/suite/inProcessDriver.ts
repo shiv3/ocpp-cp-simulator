@@ -52,6 +52,12 @@ export const DISCONNECT_WAIT_MS = 2_000;
  */
 export const RECONNECT_FIRST_PAUSE_MS = 100;
 export const RECONNECT_BUDGET_MS = 5_000;
+/**
+ * How long closing a station waits for the CSMS to answer the stop of a
+ * transaction the template left running (#1202). It comes before the close
+ * handshake wait and stays inside the suite's own `closeTimeoutMs` (10 s).
+ */
+export const OPEN_TRANSACTIONS_WAIT_MS = 4_000;
 
 /**
  * What only the process that starts `suite run` can give a station (#1166):
@@ -282,8 +288,40 @@ async function openStation(
     return true;
   };
 
+  // After the run record exists and the report is read (or the run was capped,
+  // failed or interrupted): end what the template left running, with the
+  // station's own stop path, so the next station of the run does not meet it
+  // as a concurrent transaction. Reason Other / trigger AbnormalCondition: the
+  // stop is neither the driver's (Local) nor the CSMS's (Remote), see
+  // DAEMON_STOP_REASON. Nothing here reaches a report; a failure is one note.
+  const endOpenTransactions = async (): Promise<void> => {
+    const note =
+      extras.note ?? ((line: string) => process.stderr.write(`${line}\n`));
+    try {
+      const report = await runtime.stopOpenTransactions(
+        OPEN_TRANSACTIONS_WAIT_MS,
+      );
+      if (report.stopped === 0) return;
+      const who = options.cpId ?? "the station";
+      if (report.delivered < report.stopped) {
+        note(
+          `suite: ${report.stopped - report.delivered} transaction(s) of ${who} could not be ended before the next template (no answer within ${OPEN_TRANSACTIONS_WAIT_MS} ms or the connection is gone)`,
+        );
+      } else if (report.refused) {
+        note(
+          `suite: the CSMS refused the end of ${report.refused} transaction(s) of ${who} (CALLERROR)`,
+        );
+      }
+    } catch (err) {
+      note(
+        `suite: could not end the open transactions of ${options.cpId ?? "the station"}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  };
+
   const dispose = async (): Promise<void> => {
     closing = true;
+    if (connected) await endOpenTransactions();
     try {
       await ops.disconnect();
       // The next station of the run uses the same id: let the close handshake

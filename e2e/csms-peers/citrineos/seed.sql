@@ -7,14 +7,11 @@
 -- Authorize with the stored status, so Expired is a status, not a date in the past.
 -- Tenant 1 is the default tenant the migrations create.
 --
--- The valid token has concurrentTransaction = true. The suite runs every template on
--- the same station with the same valid token and a template does not always end its
--- transaction on the CSMS side; without the flag CitrineOS answers the next
--- TransactionEvent with ConcurrentTx for a token that "already has a transaction", and
--- the station (rightly) stops it.
+-- concurrentTransaction stays false: the suite ends the transactions a template leaves
+-- running before the next template starts (#1202), so one open transaction per token holds.
 INSERT INTO "Authorizations" ("idToken", "idTokenType", "status", "concurrentTransaction", "isPrepaid", "tenantId", "createdAt", "updatedAt")
 VALUES
-  ('A0B1C2D3', 'ISO14443', 'Accepted', true,  false, 1, now(), now()),
+  ('A0B1C2D3', 'ISO14443', 'Accepted', false, false, 1, now(), now()),
   ('A0B1C2D4', 'ISO14443', 'Invalid',  false, false, 1, now(), now()),
   ('A0B1C2D5', 'ISO14443', 'Expired',  false, false, 1, now(), now()),
   ('A0B1C2D6', 'ISO14443', 'Blocked',  false, false, 1, now(), now())

@@ -75,6 +75,8 @@ import type {
   TransactionUpdateOptions,
 } from "@ocpp-cp-simulator/core/cp/domain/connector/Transaction";
 
+import type { ShutdownStopReport } from "./server/gracefulShutdown";
+
 interface WaitCapableService {
   waitFor(id: string, request: WaitForRequest): Promise<WaitForResult>;
   waitQuiet(id: string, request: WaitQuietRequest): Promise<WaitQuietResult>;
@@ -112,6 +114,11 @@ export interface SingleCpRuntimeTarget extends FacadeSingleCpTarget {
       ) => ScenarioDefinition;
     },
   ): { scenarioId: string };
+  /**
+   * Ends every transaction still running on the station with the station's
+   * own stop path and waits, up to `waitMs`, for the CSMS to answer (#1202).
+   */
+  stopOpenTransactions(waitMs: number): Promise<ShutdownStopReport>;
   cleanup(): void;
 }
 

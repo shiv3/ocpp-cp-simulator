@@ -162,6 +162,8 @@ export async function runSuiteCommand(
   signals.on("SIGTERM", onTerm);
   try {
     const driver = (deps.driverFor ?? createInProcessDriver)(args.options, {
+      signal: abort.signal,
+      note: (line) => err(`${line}\n`),
       ...(profile ? { profile } : {}),
       ...(hooks ? { hookRunner: hooks } : {}),
       ...(profile?.connector_id === undefined

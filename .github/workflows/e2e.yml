@@ -6,6 +6,10 @@ name: E2E
 # schedule, and by hand from the Actions tab. The CSMS under test is gocpp's
 # cmd/gocpp-csms at the version pinned in e2e/gocpp-csms.version, so a red run
 # means the simulator changed, not the oracle.
+#
+# #1172: a second job runs the default cert201 set of the suite, through the action,
+# against both OCPP 2.0.1 peers (gocpp and CitrineOS) and checks each report against
+# the peer's known-deviations ledger (e2e/csms-peers/<peer>/deviations.yaml).
 on:
   schedule:
     # Mondays 03:17 UTC, off the hour.
@@ -65,3 +69,156 @@ jobs:
           path: e2e-traces/
           if-no-files-found: warn
           retention-days: 30
+
+  # The cert201 templates against two independent OCPP 2.0.1 CSMSs (#1172).
+  ocpp201-peers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - peer: gocpp
+            cp-id: PEERGOCPP01
+            profile: e2e/suite/profile.yaml
+          - peer: citrineos
+            cp-id: PEERCITRINE01
+            profile: e2e/csms-peers/citrineos/profile.yaml
+    env:
+      # The image the action runs: built from this checkout, never pulled.
+      IMAGE: ocpp-cp-sim:e2e-peers
+      PEER: ${{ matrix.peer }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .tool-versions
+
+      - name: Install dependencies (for the ledger check)
+        run: bun install --frozen-lockfile
+        env:
+          # @open-ocpp-trace/* is on GitHub Packages (bunfig.toml).
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Read the Bun version
+        id: bun-version
+        run: |
+          version="$(awk '$1=="bun"{print $2}' .tool-versions)"
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build the image from this checkout
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: ${{ env.IMAGE }}
+          build-args: |
+            APP_COMMIT=${{ github.sha }}
+            BUN_VERSION=${{ steps.bun-version.outputs.version }}
+          secrets: |
+            github_token=${{ github.token }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # --- gocpp: built from its pin, serve mode, on free loopback ports ------------
+      - name: Setup Go
+        if: matrix.peer == 'gocpp'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26.0"
+          cache-dependency-path: e2e/suite/gocpp-csms.version
+
+      - name: Start gocpp-csms
+        if: matrix.peer == 'gocpp'
+        env:
+          E2E_CSMS_VERSION_FILE: e2e/suite/gocpp-csms.version
+        run: |
+          bun e2e/support/buildCsms.ts
+          e2e/suite/start-csms.sh main
+          {
+            echo "SUITE_WS_URL=$(sed -n 's/^CSMS_MAIN_WS=//p' "$GITHUB_ENV")"
+            echo "SUITE_COMMAND_URL=$(sed -n 's/^CSMS_MAIN_CMD=//p' "$GITHUB_ENV")"
+          } >> "$GITHUB_ENV"
+
+      # --- CitrineOS: compose, then the seed -----------------------------------------
+      # Bounded: the stack gets 5 minutes to be healthy and the OCPP port 2 more. The
+      # time to a seeded, ready peer goes to the step summary.
+      - name: Start CitrineOS
+        if: matrix.peer == 'citrineos'
+        env:
+          CP_ID: ${{ matrix.cp-id }}
+        run: |
+          started=$(date +%s)
+          compose=(docker compose -f e2e/csms-peers/citrineos/compose.yaml)
+          "${compose[@]}" up -d --wait --wait-timeout 300
+          for _ in $(seq 1 60); do
+            if (exec 3<>/dev/tcp/127.0.0.1/8081) 2>/dev/null; then break; fi
+            sleep 2
+          done
+          (exec 3<>/dev/tcp/127.0.0.1/8081) 2>/dev/null || { echo "::error::the OCPP port 8081 did not open"; exit 1; }
+          e2e/csms-peers/citrineos/seed.sh "$CP_ID"
+          took=$(( $(date +%s) - started ))
+          echo "CitrineOS ready and seeded after ${took}s"
+          echo "CitrineOS startup: ${took}s" >> "$GITHUB_STEP_SUMMARY"
+          echo "SUITE_WS_URL=ws://127.0.0.1:8081" >> "$GITHUB_ENV"
+
+      # The ledger lists deviations, so the suite may exit 1; 2 means it did not run.
+      - name: Run the default cert201 set
+        id: suite
+        continue-on-error: true
+        uses: ./
+        env:
+          CSMS_COMMAND_URL: ${{ env.SUITE_COMMAND_URL }}
+        with:
+          ws-url: ${{ env.SUITE_WS_URL }}
+          cp-id: ${{ matrix.cp-id }}
+          ocpp: "2.0.1"
+          profile: ${{ matrix.profile }}
+          hook-env: CSMS_COMMAND_URL
+          results-dir: ocpp-cp-sim-results/${{ matrix.peer }}
+          image: ${{ env.IMAGE }}
+
+      - name: Check every template against the ledger
+        env:
+          EXIT_CODE: ${{ steps.suite.outputs.exit-code }}
+        run: |
+          if [ "$EXIT_CODE" != 0 ] && [ "$EXIT_CODE" != 1 ]; then
+            echo "::error::the suite was not completed (exit status '$EXIT_CODE')"
+            exit 1
+          fi
+          bun scripts/check-suite-deviations.ts \
+            "ocpp-cp-sim-results/$PEER/junit.xml" "e2e/csms-peers/$PEER/deviations.yaml" 2.0.1
+
+      - name: Collect the CitrineOS logs
+        if: always() && matrix.peer == 'citrineos'
+        run: |
+          docker compose -f e2e/csms-peers/citrineos/compose.yaml logs --no-color --timestamps > "$RUNNER_TEMP/citrine-compose.log" 2>&1 || true
+          if [ "${{ job.status }}" != success ]; then tail -n 200 "$RUNNER_TEMP/citrine-compose.log"; fi
+
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ocpp201-peer-${{ matrix.peer }}
+          path: |
+            ocpp-cp-sim-results/
+            ${{ runner.temp }}/citrine-compose.log
+            ${{ runner.temp }}/csms-*.out
+            ${{ runner.temp }}/csms-*.err
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Tear down CitrineOS
+        if: always() && matrix.peer == 'citrineos'
+        run: docker compose -f e2e/csms-peers/citrineos/compose.yaml down --volumes --remove-orphans

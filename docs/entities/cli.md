@@ -938,6 +938,19 @@ the 1 the flag parser of a charge point uses.
 assertions: [not-passed assertions]}], setupError?}`. The URL in `csms` and in
 every message has its credentials removed.
 
+**Connecting the next template (#1172).** Every template opens a fresh station
+with the same id, right after the previous one closed. A CSMS may still be
+closing the previous connection and refuse the new one for a moment (CitrineOS
+does for about 20 ms). `close()` therefore waits, bounded to 2 s, for the close
+handshake before the next station opens, and a connect that fails after at least
+one station of the run connected is retried: any failure counts, the pause
+starts at 100 ms and doubles, and the whole retrying takes at most 5 s (an
+interrupted run stops it at once). The diagnosis of the failure (the extra
+connections of `probeConnection`) runs once, after the last attempt. A retried
+connect prints one line to stderr, `suite: connecting <id> took N attempts in M
+ms: ...`; it changes neither a verdict nor the exit code. The first connect of a
+run is never retried: wrong credentials or a wrong URL are a setup error (exit 2) at once, and so is a CSMS that stays unreachable for the whole budget.
+
 **Reports (#1165).** `--junit <file>` writes one `<testsuite>` per OCPP version
 and one `<testcase>` per template. A FAIL has a `<failure>` with the failed
 assertions (id, severity, detail) and the transcript frames their `frameRefs`

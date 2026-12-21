@@ -211,7 +211,9 @@ runs the action from `./` for 1.6 and 2.0.1, with a case that must fail (exit 1)
 skipped template with and without `fail-on-skip`, a bad argument caught by the
 action and one caught by the suite (exit 2) a hostile input and a Basic
 Auth password from the environment, checking each exit status and the reports. A second
-job runs the full `cert16-*` and `cert201-*` sets and compares every template with
-`e2e/suite/expected-<version>.txt` (`scripts/check-suite-expected.ts`): a template
-whose outcome changes, either way, fails the job. It has read-only permissions and
+job runs the full `cert16-*` and `cert201-*` sets and checks them against the
+known-deviations ledger `e2e/csms-peers/gocpp/deviations.yaml`
+(`scripts/check-suite-deviations.ts`, see [CSMS peers](csms-peers.md#the-known-deviations-ledger)):
+a template that does not pass and is not listed, or that ends differently from its
+entry, fails the job. It has read-only permissions and
 no secrets, so it runs for pull requests from forks.

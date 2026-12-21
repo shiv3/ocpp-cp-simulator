@@ -16,7 +16,7 @@ const list: RequirementList = {
   requirements: [
     { id: "B01.FR.01", block: "B", binds: "csms", wireTestable: true },
     { id: "B01.FR.02", block: "B", binds: "both", wireTestable: true },
-    { id: "B01.FR.03", block: "B", binds: "station", wireTestable: true },
+    { id: "B01.FR.03", block: "B", binds: "station" },
     { id: "B01.FR.04", block: "B", binds: "csms", wireTestable: false },
     { id: "G02.FR.01", block: "G", binds: "csms", wireTestable: true },
   ],
@@ -71,6 +71,8 @@ describe("spec-coverage (#1170)", () => {
     const lists = [
       "docs/spec-requirements/ocpp-16.json",
       "docs/spec-requirements/ocpp-201.json",
+      "docs/spec-requirements/ocpp-j-16.json",
+      "docs/spec-requirements/ocpp-j-201.json",
     ].map((p) => JSON.parse(readFileSync(p, "utf8")) as RequirementList);
     const citations = scenarioTemplates
       .filter((t) => t.specRefs !== undefined)
@@ -81,13 +83,16 @@ describe("spec-coverage (#1170)", () => {
     for (const l of lists) {
       for (const r of l.requirements) {
         expect(["csms", "station", "both"]).toContain(r.binds);
-        expect(typeof r.wireTestable).toBe("boolean");
+        expect(typeof r.wireTestable).toBe(
+          r.binds === "station" ? "undefined" : "boolean",
+        );
       }
     }
-    // A 1.6 id is cited only by a template written for 1.6.
+    // An id is cited only by a template written for its version.
     for (const t of scenarioTemplates) {
       for (const id of t.specRefs ?? []) {
-        expect(id.startsWith("1.6:")).toBe(t.ocppVersions.includes("1.6"));
+        const version = id.startsWith("1.6") ? "1.6" : "2.0.1";
+        expect(t.ocppVersions.includes(version)).toBe(true);
       }
     }
   });

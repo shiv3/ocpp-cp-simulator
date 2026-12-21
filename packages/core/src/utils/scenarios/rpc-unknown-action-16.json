@@ -11,6 +11,7 @@
   "enabled": true,
   "ocppVersions": ["1.6"],
   "tags": ["rpc"],
+  "specRefs": ["1.6J:4.2.3", "1.6J:errata-3.3"],
   "csmsExpectations": {
     "calls": [],
     "note": "No CSMS action. The station sends a CALL the CSMS cannot know."

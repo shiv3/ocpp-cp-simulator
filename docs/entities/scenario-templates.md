@@ -15,6 +15,7 @@ sources:
   - "issue #1170"
   - scripts/spec-coverage.ts
   - docs/spec-requirements/ocpp-201.json
+  - docs/spec-requirements/ocpp-j-201.json
 related:
   - suite-driver.md
   - ../concepts/scenario-format.md
@@ -361,19 +362,26 @@ call with no known response schema is not judged.
 ## Specification coverage
 
 A template may list `specRefs`: ids of specification requirements (`"B01.FR.02"` for OCPP 2.0.1, the functional requirement ids of Part 2;
-`"1.6:4.2"` for OCPP 1.6, the section number). **A template cites a requirement only if its run would fail or warn when the CSMS breaks
-it**, through one of its own assertions or through the suite's always-on response validation. A message that merely appears in the flow is
-not coverage, and neither is a call the template's own hook makes the CSMS send: that proves the simulator can send it, not that the CSMS
-decided anything. A requirement every template would satisfy through general response validation is cited in one place only
-(the Heartbeat response content, `G02.FR.03`, in `rpc-reconnect-after-reboot-201`). Most `cert16-*` and `cert201-*` templates test the
-_station_ with the CSMS as the driver, so they cite nothing, and their `specRefs` stay empty.
+`"1.6:4.2"` for OCPP 1.6, the section number; `"2.0.1J:4.2.3"` and `"1.6J:4.2.3"` for the OCPP-J sections). **A template cites a
+requirement only if its run would fail or warn when the CSMS breaks it**, through one of its own assertions or through the suite's always-on
+response validation. A message that merely appears in the flow is not coverage, and neither is a call the template's own hook makes the CSMS
+send: that proves the simulator can send it, not that the CSMS decided anything. An answer that must follow from the state the profile sets
+up in the CSMS (a blocked token is refused) is a CSMS duty and does count. A requirement every template would satisfy through general
+response validation is cited in one place only (the Heartbeat response content, `G02.FR.03`, in `rpc-reconnect-after-reboot-201`; the
+StartTransaction response schema, `1.6:4.8`, in `cert16-tc003-charging-plugin-first`). Most `cert16-*` and `cert201-*` templates test the
+_station_ with the CSMS as the driver (what it answers to a call a hook made the CSMS send), so their `specRefs` stay empty; the ones that
+check a CSMS duty (the authorize templates, the first charging sessions) carry theirs, and so do the `rpc-*` templates.
 
-- The lists are `docs/spec-requirements/ocpp-16.json` and `ocpp-201.json`: ids, a block, which side the requirement binds (`csms`, `station`,
-  `both`) and whether it can be judged on the wire, nothing else. The flags come from a text heuristic, reviewed by hand for the blocks that
-  carry citations; they are our own judgement, not the specification's. 2.0.1 is Edition 4 with errata 2026-11. OCPP-J (RPC framework)
-  requirements are not in the lists.
+- The lists are `docs/spec-requirements/ocpp-16.json`, `ocpp-201.json`, `ocpp-j-16.json` and `ocpp-j-201.json`: ids, a block, which side the
+  requirement binds (`csms`, `station`, `both`) and, for `csms` and `both`, whether it can be judged on the wire; nothing else. Every row was
+  read twice, by two independent readers, and the disagreements were decided by the text. The flags are still our own judgement, not the
+  specification's. 2.0.1 is Edition 4 with errata 2026-11.
+- The OCPP-J lists hold **sections**, not single requirements: one citation covers a section only partly. Errata items of the OCPP-J 1.6
+  errata sheet have ids like `1.6J:errata-3.3`. The table shows each list as its own version.
 - The table counts a requirement only if it binds the CSMS (`csms`, `both`) and can be judged on the wire; the other requirements are shown
   as left out, in two columns. Citing a requirement that binds only the station, or that cannot be judged on the wire, is an error.
+- **What the table does not say:** a covered requirement is checked in one situation (one token, one message, one profile state), not proven in
+  general. A CSMS that passes the template can still break the requirement elsewhere.
 - OCPP 2.1 has no list: a template that also declares 2.1 cites the 2.0.1 ids.
 - These ids are specification requirements only. Test-case ids of the certification programme are a different catalogue (#1114) and do not
   belong in `specRefs`.
@@ -388,32 +396,53 @@ table, an unknown id, a duplicate or a bad citation.
 
 | Block     | CSMS-side, wire-testable | Covered | Left out: station only | Left out: not wire-testable |
 | --------- | -----------------------: | ------: | ---------------------: | --------------------------: |
-| 1.6:3     |                        6 |       0 |                     16 |                           1 |
-| 1.6:4     |                       11 |       2 |                      0 |                           0 |
-| 1.6:5     |                       23 |       0 |                      0 |                           0 |
-| **Total** |                   **40** |   **2** |                 **16** |                       **1** |
+| 1.6:3     |                        3 |       0 |                     20 |                           0 |
+| 1.6:4     |                        9 |       4 |                      2 |                           0 |
+| 1.6:5     |                       21 |       0 |                      0 |                           2 |
+| **Total** |                   **33** |   **4** |                 **22** |                       **2** |
 
 **OCPP 2.0.1** (1300 requirement ids)
 
 | Block     | CSMS-side, wire-testable | Covered | Left out: station only | Left out: not wire-testable |
 | --------- | -----------------------: | ------: | ---------------------: | --------------------------: |
-| A         |                       26 |       0 |                     66 |                          73 |
-| B         |                       15 |       1 |                    123 |                           1 |
-| C         |                       35 |       0 |                     73 |                          16 |
-| D         |                        2 |       0 |                     14 |                           3 |
-| E         |                        8 |       0 |                    151 |                           2 |
-| F         |                       10 |       0 |                     73 |                          11 |
+| A         |                       43 |       0 |                     81 |                          41 |
+| B         |                       13 |       1 |                    125 |                           1 |
+| C         |                       28 |       1 |                     93 |                           3 |
+| D         |                        5 |       0 |                     14 |                           0 |
+| E         |                        6 |       0 |                    155 |                           0 |
+| F         |                       12 |       0 |                     77 |                           5 |
 | G         |                        2 |       1 |                     35 |                           1 |
-| H         |                        1 |       0 |                     36 |                           0 |
-| I         |                        6 |       0 |                     10 |                           3 |
-| J         |                        7 |       0 |                     22 |                          12 |
-| K         |                       44 |       0 |                     99 |                          32 |
-| L         |                        8 |       0 |                     54 |                           4 |
-| M         |                       10 |       0 |                     22 |                           5 |
-| N         |                       26 |       0 |                     86 |                           4 |
-| O         |                        1 |       0 |                     48 |                           5 |
-| P         |                        7 |       0 |                      1 |                           7 |
-| **Total** |                  **208** |   **2** |                **913** |                     **179** |
+| H         |                        0 |       0 |                     37 |                           0 |
+| I         |                        5 |       0 |                     10 |                           4 |
+| J         |                        2 |       0 |                     39 |                           0 |
+| K         |                       45 |       0 |                    123 |                           7 |
+| L         |                        1 |       0 |                     62 |                           3 |
+| M         |                        7 |       0 |                     29 |                           1 |
+| N         |                       13 |       0 |                    100 |                           3 |
+| O         |                        3 |       0 |                     50 |                           1 |
+| P         |                        4 |       0 |                      4 |                           7 |
+| **Total** |                  **189** |   **3** |               **1034** |                      **77** |
+
+**OCPP 1.6J** (16 sections)
+
+| Block       | CSMS-side, wire-testable | Covered | Left out: station only | Left out: not wire-testable |
+| ----------- | -----------------------: | ------: | ---------------------: | --------------------------: |
+| 1.6J:3      |                        2 |       0 |                      0 |                           1 |
+| 1.6J:4      |                        7 |       2 |                      0 |                           0 |
+| 1.6J:5      |                        0 |       0 |                      0 |                           1 |
+| 1.6J:6      |                        3 |       0 |                      0 |                           0 |
+| 1.6J:errata |                        2 |       1 |                      0 |                           0 |
+| **Total**   |                   **14** |   **3** |                  **0** |                       **2** |
+
+**OCPP 2.0.1J** (21 sections)
+
+| Block     | CSMS-side, wire-testable | Covered | Left out: station only | Left out: not wire-testable |
+| --------- | -----------------------: | ------: | ---------------------: | --------------------------: |
+| 2.0.1J:3  |                        3 |       0 |                      0 |                           1 |
+| 2.0.1J:4  |                       12 |       4 |                      0 |                           0 |
+| 2.0.1J:6  |                        1 |       0 |                      0 |                           0 |
+| 2.0.1J:7  |                        4 |       0 |                      0 |                           0 |
+| **Total** |                   **20** |   **4** |                  **0** |                       **1** |
 
 <!-- spec-coverage:end -->
 

@@ -20,7 +20,8 @@ export interface Requirement {
   readonly id: string;
   readonly block: string;
   readonly binds: "csms" | "station" | "both";
-  readonly wireTestable: boolean;
+  /** Absent on station rows, where it means nothing. */
+  readonly wireTestable?: boolean;
 }
 
 export interface RequirementList {
@@ -55,10 +56,12 @@ const DOC = "docs/entities/scenario-templates.md";
 const LISTS = [
   "docs/spec-requirements/ocpp-16.json",
   "docs/spec-requirements/ocpp-201.json",
+  "docs/spec-requirements/ocpp-j-16.json",
+  "docs/spec-requirements/ocpp-j-201.json",
 ];
 
 const inDenominator = (r: Requirement): boolean =>
-  r.binds !== "station" && r.wireTestable;
+  r.binds !== "station" && r.wireTestable === true;
 
 /** Pure: coverage of one requirement list by the citations. */
 export function coverageOf(
@@ -84,7 +87,7 @@ export function coverageOf(
       if (r === undefined) continue; // another list's id, judged there
       if (r.binds === "station") {
         errors.push(`${c.templateId}: ${id} binds only the station`);
-      } else if (!r.wireTestable) {
+      } else if (r.wireTestable !== true) {
         errors.push(`${c.templateId}: ${id} cannot be judged on the wire`);
       } else cited.add(id);
     }
@@ -100,8 +103,9 @@ export function coverageOf(
       total: counted.length,
       covered: counted.filter((r) => cited.has(r.id)).length,
       stationOnly: reqs.filter((r) => r.binds === "station").length,
-      notWire: reqs.filter((r) => r.binds !== "station" && !r.wireTestable)
-        .length,
+      notWire: reqs.filter(
+        (r) => r.binds !== "station" && r.wireTestable !== true,
+      ).length,
       uncovered: counted.filter((r) => !cited.has(r.id)).map((r) => r.id),
     };
   });
@@ -165,7 +169,7 @@ export function renderTable(coverages: readonly Coverage[]): string {
       `**${sum(c.rows, (r) => r.notWire)}**`,
     ]);
     out.push(
-      `**OCPP ${c.version}** (${c.requirements} requirement ids)`,
+      `**OCPP ${c.version}** (${c.requirements} ${c.version.endsWith("J") ? "sections" : "requirement ids"})`,
       ``,
       ...table(
         [

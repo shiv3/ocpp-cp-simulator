@@ -2,146 +2,46 @@
   "version": "1.6",
   "source": "OCPP 1.6 Edition 2 (2017-09-28), sections 3 to 5 that contain a normative keyword",
   "block": "chapter of the section number (3 general behaviour, 4 operations initiated by the Charge Point, 5 operations initiated by the Central System)",
-  "note": "ids and our own flags only; OCPP-J 1.6 (RPC framework) is not in this list",
+  "note": "ids and our own flags only; every row was read twice, by two independent readers, and the disagreements were decided by the text; binds and wireTestable are still our own judgement, not the specification's. wireTestable is given for csms and both rows only",
   "requirements": [
-    {
-      "id": "1.6:3.4",
-      "block": "1.6:3",
-      "binds": "station",
-      "wireTestable": true
-    },
-    {
-      "id": "1.6:3.5",
-      "block": "1.6:3",
-      "binds": "station",
-      "wireTestable": false
-    },
-    {
-      "id": "1.6:3.5.1",
-      "block": "1.6:3",
-      "binds": "station",
-      "wireTestable": true
-    },
-    {
-      "id": "1.6:3.5.2",
-      "block": "1.6:3",
-      "binds": "station",
-      "wireTestable": true
-    },
-    {
-      "id": "1.6:3.5.3",
-      "block": "1.6:3",
-      "binds": "station",
-      "wireTestable": false
-    },
-    {
-      "id": "1.6:3.5.4",
-      "block": "1.6:3",
-      "binds": "station",
-      "wireTestable": true
-    },
-    {
-      "id": "1.6:3.6",
-      "block": "1.6:3",
-      "binds": "station",
-      "wireTestable": false
-    },
+    { "id": "1.6:3.4", "block": "1.6:3", "binds": "station" },
+    { "id": "1.6:3.5", "block": "1.6:3", "binds": "station" },
+    { "id": "1.6:3.5.1", "block": "1.6:3", "binds": "station" },
+    { "id": "1.6:3.5.2", "block": "1.6:3", "binds": "station" },
+    { "id": "1.6:3.5.3", "block": "1.6:3", "binds": "station" },
+    { "id": "1.6:3.5.4", "block": "1.6:3", "binds": "station" },
+    { "id": "1.6:3.6", "block": "1.6:3", "binds": "station" },
     {
       "id": "1.6:3.7",
       "block": "1.6:3",
       "binds": "both",
       "wireTestable": true
     },
-    {
-      "id": "1.6:3.7.1",
-      "block": "1.6:3",
-      "binds": "station",
-      "wireTestable": true
-    },
-    {
-      "id": "1.6:3.8",
-      "block": "1.6:3",
-      "binds": "station",
-      "wireTestable": false
-    },
-    {
-      "id": "1.6:3.9",
-      "block": "1.6:3",
-      "binds": "both",
-      "wireTestable": true
-    },
-    {
-      "id": "1.6:3.10",
-      "block": "1.6:3",
-      "binds": "station",
-      "wireTestable": false
-    },
-    {
-      "id": "1.6:3.12",
-      "block": "1.6:3",
-      "binds": "both",
-      "wireTestable": false
-    },
+    { "id": "1.6:3.7.1", "block": "1.6:3", "binds": "station" },
+    { "id": "1.6:3.8", "block": "1.6:3", "binds": "station" },
+    { "id": "1.6:3.9", "block": "1.6:3", "binds": "station" },
+    { "id": "1.6:3.10", "block": "1.6:3", "binds": "station" },
+    { "id": "1.6:3.12", "block": "1.6:3", "binds": "station" },
     {
       "id": "1.6:3.13.1",
       "block": "1.6:3",
       "binds": "both",
       "wireTestable": true
     },
-    {
-      "id": "1.6:3.13.2",
-      "block": "1.6:3",
-      "binds": "station",
-      "wireTestable": true
-    },
-    {
-      "id": "1.6:3.13.3",
-      "block": "1.6:3",
-      "binds": "both",
-      "wireTestable": true
-    },
-    {
-      "id": "1.6:3.13.5",
-      "block": "1.6:3",
-      "binds": "station",
-      "wireTestable": false
-    },
-    {
-      "id": "1.6:3.13.6",
-      "block": "1.6:3",
-      "binds": "station",
-      "wireTestable": false
-    },
+    { "id": "1.6:3.13.2", "block": "1.6:3", "binds": "station" },
+    { "id": "1.6:3.13.3", "block": "1.6:3", "binds": "station" },
+    { "id": "1.6:3.13.5", "block": "1.6:3", "binds": "station" },
+    { "id": "1.6:3.13.6", "block": "1.6:3", "binds": "station" },
     {
       "id": "1.6:3.15",
       "block": "1.6:3",
       "binds": "both",
       "wireTestable": true
     },
-    {
-      "id": "1.6:3.16",
-      "block": "1.6:3",
-      "binds": "station",
-      "wireTestable": false
-    },
-    {
-      "id": "1.6:3.16.3",
-      "block": "1.6:3",
-      "binds": "both",
-      "wireTestable": true
-    },
-    {
-      "id": "1.6:3.16.4",
-      "block": "1.6:3",
-      "binds": "station",
-      "wireTestable": true
-    },
-    {
-      "id": "1.6:3.16.5",
-      "block": "1.6:3",
-      "binds": "station",
-      "wireTestable": true
-    },
+    { "id": "1.6:3.16", "block": "1.6:3", "binds": "station" },
+    { "id": "1.6:3.16.3", "block": "1.6:3", "binds": "station" },
+    { "id": "1.6:3.16.4", "block": "1.6:3", "binds": "station" },
+    { "id": "1.6:3.16.5", "block": "1.6:3", "binds": "station" },
     {
       "id": "1.6:4.1",
       "block": "1.6:4",
@@ -154,12 +54,7 @@
       "binds": "both",
       "wireTestable": true
     },
-    {
-      "id": "1.6:4.2.1",
-      "block": "1.6:4",
-      "binds": "both",
-      "wireTestable": true
-    },
+    { "id": "1.6:4.2.1", "block": "1.6:4", "binds": "station" },
     {
       "id": "1.6:4.3",
       "block": "1.6:4",
@@ -196,12 +91,7 @@
       "binds": "both",
       "wireTestable": true
     },
-    {
-      "id": "1.6:4.9",
-      "block": "1.6:4",
-      "binds": "both",
-      "wireTestable": true
-    },
+    { "id": "1.6:4.9", "block": "1.6:4", "binds": "station" },
     {
       "id": "1.6:4.10",
       "block": "1.6:4",
@@ -248,7 +138,7 @@
       "id": "1.6:5.7",
       "block": "1.6:5",
       "binds": "both",
-      "wireTestable": true
+      "wireTestable": false
     },
     {
       "id": "1.6:5.8",
@@ -301,7 +191,7 @@
     {
       "id": "1.6:5.16",
       "block": "1.6:5",
-      "binds": "csms",
+      "binds": "both",
       "wireTestable": true
     },
     {
@@ -332,7 +222,7 @@
       "id": "1.6:5.17",
       "block": "1.6:5",
       "binds": "both",
-      "wireTestable": true
+      "wireTestable": false
     },
     {
       "id": "1.6:5.18",

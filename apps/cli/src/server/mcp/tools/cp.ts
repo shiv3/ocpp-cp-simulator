@@ -4,6 +4,7 @@ import {
   createManyToolSchema,
   cpBulkParamsSchema,
   cpScenarioRunParamsSchema,
+  cpNetworkSimSaveParamsSchema,
   cpBehaviorsSetParamsSchema,
   cpLabelsSetParamsSchema,
   cpListParamsSchema,
@@ -178,6 +179,25 @@ export function registerCpBulkTools(
       try {
         const result = await runRpc(deps, {
           method: "cp.scenario.run",
+          params: args,
+        });
+        return successResult(result);
+      } catch (err) {
+        return errorResult(err);
+      }
+    },
+  });
+
+  // #487: `cp_bulk`'s selector with a network-simulation layer; schema derived
+  // from `cp.network_sim.save`'s.
+  mcp.tool("cp_network_sim_save", {
+    description:
+      "Save a network-simulation layer config as the own layer of every charge point carrying all the given label pairs (exact match; at least one pair, {} is refused), or delete those layers with config null. One-shot: charge points that gain the label later are not affected. Returns the matched ids, the ones that succeeded and the ones that failed with the reason (a SOAP charge point fails with soap_unsupported) -- a partial result is normal, not an error. An invalid config is refused before any charge point is touched.",
+    inputSchema: cpNetworkSimSaveParamsSchema,
+    handler: async (args) => {
+      try {
+        const result = await runRpc(deps, {
+          method: "cp.network_sim.save",
           params: args,
         });
         return successResult(result);

@@ -586,3 +586,35 @@ describe("fleet templates (#445)", () => {
     expect(ok(template([]))).toBe(false);
   });
 });
+
+describe("cp.network_sim.save (#487)", () => {
+  const params = METHODS["cp.network_sim.save"].params;
+  const labels = { site: "s1" };
+
+  it("accepts a selector with a layer config, or null to clear", () => {
+    expect(
+      params.safeParse({ labels, config: { enabled: true, rules: {} } })
+        .success,
+    ).toBe(true);
+    expect(params.safeParse({ labels, config: null }).success).toBe(true);
+  });
+
+  it("refuses an empty or missing selector, a missing config and unknown fields", () => {
+    expect(params.safeParse({ labels: {}, config: null }).success).toBe(false);
+    expect(params.safeParse({ config: null }).success).toBe(false);
+    expect(params.safeParse({ labels }).success).toBe(false);
+    expect(params.safeParse({ labels, config: null, cpId: "A" }).success).toBe(
+      false,
+    );
+  });
+
+  it("answers with cp.bulk's result shape", () => {
+    expect(
+      METHODS["cp.network_sim.save"].result.safeParse({
+        matched: ["A", "S"],
+        succeeded: ["A"],
+        failed: [{ cpId: "S", reason: "soap_unsupported" }],
+      }).success,
+    ).toBe(true);
+  });
+});

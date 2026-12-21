@@ -107,13 +107,20 @@ The same seed always produces the same fault sequence within a rule set:
 
 ## RPC methods
 
-| Method                           | Params                                                        | Result / purpose                                                                                                                                                        |
-| -------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `network_sim.global.get`         | `{}`                                                          | Return the global network-sim layer config, or `null` if disabled.                                                                                                      |
-| `network_sim.global.save`        | `{ "config": NetworkSimLayerConfig \| null }`                 | Validate and persist the global config. `null` disables the feature. Applies to all live WebSocket CPs.                                                                 |
-| `network_sim.cp.get`             | `{ "cpId": string }`                                          | Return `{ config: NetworkSimLayerConfig \| null, resolved: ResolvedNetworkSimConfig }` for the CP.                                                                      |
-| `network_sim.cp.save`            | `{ "cpId": string, "config": NetworkSimLayerConfig \| null }` | Validate and persist per-CP config. `null` deletes the override (reverts to global layer).                                                                              |
-| `network_sim.disconnect.trigger` | `{ "cpId": string, "ruleId": string }`                        | Manually trigger a network-sim rule (must be a manual-disconnect rule). Errors: `cp_not_found`, `soap_unsupported`, `sim_disabled`, `rule_not_manual`, `not_connected`. |
+| Method                           | Params                                                          | Result / purpose                                                                                                                                                                                    |
+| -------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `network_sim.global.get`         | `{}`                                                            | Return the global network-sim layer config, or `null` if disabled.                                                                                                                                  |
+| `network_sim.global.save`        | `{ "config": NetworkSimLayerConfig \| null }`                   | Validate and persist the global config. `null` disables the feature. Applies to all live WebSocket CPs.                                                                                             |
+| `network_sim.cp.get`             | `{ "cpId": string }`                                            | Return `{ config: NetworkSimLayerConfig \| null, resolved: ResolvedNetworkSimConfig }` for the CP.                                                                                                  |
+| `network_sim.cp.save`            | `{ "cpId": string, "config": NetworkSimLayerConfig \| null }`   | Validate and persist per-CP config. `null` deletes the override (reverts to global layer).                                                                                                          |
+| `cp.network_sim.save`            | `{ "labels": object, "config": NetworkSimLayerConfig \| null }` | `{ matched, succeeded, failed }`: `network_sim.cp.save` on every CP a label selector matches (#487). One-shot: later label holders are not affected. A SOAP CP is in `failed` (`soap_unsupported`). |
+| `network_sim.disconnect.trigger` | `{ "cpId": string, "ruleId": string }`                          | Manually trigger a network-sim rule (must be a manual-disconnect rule). Errors: `cp_not_found`, `soap_unsupported`, `sim_disabled`, `rule_not_manual`, `not_connected`.                             |
+
+`cp.network_sim.save` and its MCP tool `cp_network_sim_save` apply a layer to a
+group without one call per charge point; see
+[Network simulation on a group](control-plane.md#charge-point-labels). It
+writes per-CP layers only, so it never changes a SIM-scoped policy: a charge
+point whose SIM is blocked stays offline whatever layer it is given.
 
 These are daemon-level methods of the [control plane](control-plane.md#daemon-methods)
 (no `cpId` envelope field; the CP is named in `params`).

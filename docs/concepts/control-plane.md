@@ -635,9 +635,9 @@ goes through the same call as the per-CP method of that name.
   would have given.
 - A selector matching more than 1,000 charge points (the result arrays' cap) is
   refused with `invalid_params` before acting. Narrow it.
-- Only `cp.bulk` and `cp.scenario.run` take a selector. To apply
-  network-simulation settings to a group, list it with `cp.list { labels }`
-  and call the per-CP method on each id.
+- Only `cp.bulk`, `cp.scenario.run` and `cp.network_sim.save` take a selector.
+  Other per-CP methods have no group form: list the group with
+  `cp.list { labels }` and call the method on each id.
 
 The MCP `cp_bulk` tool takes the same schema
 ([MCP endpoint](../entities/mcp-endpoint.md)).
@@ -660,6 +660,25 @@ charge point where the template cannot start (unknown template, no such
 connector, already running) is in `failed` with the reason the per-CP method
 would give; a run still being started at 10 s is reported as failed and keeps
 going. `load_scenario` has no selector form.
+
+**Network simulation on a group.** `cp.network_sim.save { labels, config }`
+(#487) is `network_sim.cp.save` on every charge point the selector matches:
+`config` becomes each one's own layer, or `null` deletes those layers (back to
+the global layer). It is a **one-shot fan-out**, like `cp.bulk`: it writes the
+layers of the charge points that match now and stores no rule, so a charge
+point that gains the label later is not affected (apply again, or set its layer
+with `network_sim.cp.save`). The rules are `cp.bulk`'s: a required non-empty
+selector, every charge point at once with a 10 s wait each, more than 1,000
+matches refused before acting, and the result
+`{ matched, succeeded, failed: [{ cpId, reason }] }`. An invalid `config` is
+refused with `invalid_params` for the whole call before any layer is written.
+A SOAP charge point is not network-simulated: it is in `failed` with
+`soap_unsupported` and no layer is stored for it, while the WebSocket charge
+points of the same selector still succeed. A charge point removed between
+selection and action is in `failed` as well. The call writes the per-CP layer
+only; SIM-scoped cellular policies
+([network simulation](network-simulation.md#sim-scoped-service-and-throttling-930))
+are a separate persistent layer that it does not touch or override.
 
 **Persistence.** Stored as JSON in `charge_points.labels` (schema v16) and
 restored with the charge point. A stored map that no longer passes the schema
@@ -947,6 +966,7 @@ Guarantees a conformance driver can rely on:
 | `behavior.list`                                                      | `{}`                                                                                                                                              | `{ behaviors: [{ id, file }], watching, defaults: [{ id, actions }] }` ([Behaviors](#behaviors)).                                                                                                                                                                                                                                                                                                         |
 | `behavior.reload`                                                    | `{}` (no other field is accepted)                                                                                                                 | `{ files: [...] }`: re-read the files given at start and apply the changed ones ([Behaviors](#behaviors)).                                                                                                                                                                                                                                                                                                |
 | `cp.scenario.run`                                                    | `{ "labels": object, "connector": number, "templateId": string, "evSettings"?: object, "strict"?: boolean, "once"?: boolean }`                    | `{ matched, started: [{ cpId, scenarioId }], failed }`: `run_scenario_template` on every CP carrying every pair; a non-empty selector is required ([Scenario on a group](#charge-point-labels)).                                                                                                                                                                                                          |
+| `cp.network_sim.save`                                                | `{ "labels": object, "config": NetworkSimLayerConfig \| null }`                                                                                   | `{ matched, succeeded, failed: [{ cpId, reason }] }`: `network_sim.cp.save` on every CP carrying every pair; a non-empty selector is required; a SOAP CP fails with `soap_unsupported` ([Network simulation on a group](#charge-point-labels)).                                                                                                                                                           |
 | `cp.bulk`                                                            | `{ "labels": object, "action": "connect" \| "disconnect" \| "reset" }`                                                                            | `{ matched, succeeded, failed }`: run the action on every CP carrying every pair; a non-empty selector is required ([Charge-point labels](#charge-point-labels)).                                                                                                                                                                                                                                         |
 | `cp.delete`                                                          | `{ "cpId": string, "stopTransactions"?: boolean, "reason"?: string }`                                                                             | Remove a CP from the registry and delete its rows from every `cp_id`-keyed table, stored logs included ([State persistence](state-persistence.md)). With `stopTransactions: true` its running transactions are stopped first ([Stopping transactions on close](#stopping-transactions-on-close)).                                                                                                         |
 | `logs.get`                                                           | `{ "cpId": string, "limit"?: number, "offset"?: number, "order"?: "asc" \| "desc" }`                                                              | Return persisted logs, or the in-memory log buffer when no state DB is configured. `limit` takes the **most recent** N; see [Log format → Log windowing](log-format.md#log-windowing).                                                                                                                                                                                                                    |

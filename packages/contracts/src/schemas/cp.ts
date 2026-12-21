@@ -5,6 +5,7 @@ import {
   CP_CREATE_MANY_MAX,
   STR_256,
   STR_1K,
+  OBJ_MAX_BYTES,
   STR_64K,
   boundedObject,
 } from "../limits";
@@ -573,6 +574,24 @@ export const cpScenarioRunResultSchema = z.object({
   failed: ARRAY_1000(z.object({ cpId: STR_64K, reason: STR_64K })),
 });
 export type CpScenarioRunResult = z.infer<typeof cpScenarioRunResultSchema>;
+
+/**
+ * `cp.network_sim.save` (#487): `network_sim.cp.save` on every charge point
+ * carrying every pair of `labels`. A one-shot fan-out like `cp.bulk`: it
+ * writes the per-CP layer of the charge points that match now, and stores no
+ * rule, so a charge point that gains the label later is not affected. The
+ * selector rule and the result shape are `cp.bulk`'s.
+ */
+export const cpNetworkSimSaveParamsSchema = z
+  .object({
+    labels: cpBulkParamsSchema.shape.labels,
+    config: boundedObject(OBJ_MAX_BYTES)
+      .nullable()
+      .describe(
+        "Network-sim layer config to save as each selected charge point's own layer, or null to delete those layers (back to the global layer)",
+      ),
+  })
+  .strict();
 
 /** update CP — redacted snapshots may omit password; server preserves it. */
 export const updateParamsSchema = cpParamsBaseSchema.extend({

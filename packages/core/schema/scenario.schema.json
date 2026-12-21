@@ -304,6 +304,16 @@
       "type": "object",
       "additionalProperties": true,
       "required": ["id", "type"],
+      "allOf": [
+        {
+          "description": "occurrence \"all\" is only meaningful for response_time (v1.14); any other type fails the assertion.",
+          "if": {
+            "required": ["occurrence"],
+            "properties": { "occurrence": { "const": "all" } }
+          },
+          "then": { "properties": { "type": { "const": "response_time" } } }
+        }
+      ],
       "properties": {
         "id": { "type": "string" },
         "description": { "type": "string" },

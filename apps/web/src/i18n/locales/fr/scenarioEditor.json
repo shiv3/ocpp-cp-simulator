@@ -130,6 +130,7 @@
   "scenarioEditor.ocppCall.skipValidation": "Ignorer la validation du schéma (envoyer volontairement un payload invalide)",
   "scenarioEditor.ocppCall.withinMs": "Faire échouer l’exécution si la réponse dépasse (ms)",
   "scenarioEditor.ocppCall.withinMsHelp": "Laisser vide pour aucune limite. Une réponse plus tardive fait échouer l’exécution et indique le temps mesuré ; exactement cette valeur passe.",
+  "scenarioEditor.ocppCall.withinMsInvalid": "La limite enregistrée {{value}} n’est pas un nombre positif ou nul : l’exécution échouera à ce nœud. Saisissez un nombre ou videz le champ ; la valeur est conservée d’ici là.",
   "scenarioEditor.palette.callResponse": "Réponse",
   "scenarioEditor.palette.connectionTrigger": "Connexion",
   "scenarioEditor.palette.connectorPlug": "Branchement",

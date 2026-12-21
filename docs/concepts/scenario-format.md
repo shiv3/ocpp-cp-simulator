@@ -517,7 +517,9 @@ any station-initiated CALL of the station's OCPP-J version (`action`), with
 - `skipValidation: true` sends a schema-invalid `payload` for this node only;
   `applyResponse: true` lets the answer change the station's state (boot,
   transaction, authorization), which by default it does not.
-- `withinMs` (v1.14) is the longest accepted time from the CALL to its answer, in milliseconds: a later answer
+- `withinMs` (v1.14) is the longest accepted time from the moment the CALL is written to the socket to the moment its answer
+  arrives, in milliseconds. Time the call spends waiting in the station's queue behind an earlier CALL (the 1.6 one-CALL-in-flight
+  rule) does not count. It is the longest accepted time: a later answer
   **fails the run** with the measured time, exactly `withinMs` passes, and a CALLERROR answer counts as an answer. Use it
   when lateness must stop the scenario; use a `response_time` assertion to judge it afterwards (with a severity). It is
   measured on the station clock — simulated time under a virtual clock, and real time under `--time-scale`. A `withinMs`
@@ -813,12 +815,18 @@ Each entry has `id` and `type` (one of `ocpp_sent`, `ocpp_received`,
 type-dependent fields (`action`, `direction`, `status`, `occurrence`,
 `payload`, `targetStatus`, `actions`, `before`, `after`, `maxMs`). `occurrence` is a 0-based index; on
 `payload_match` it may also be `"any"` (v1.12): the assertion passes when any CALL of the action matches.
+`occurrence: "all"` is only valid on `response_time` (the schema flags it elsewhere): on any other assertion type the assertion
+fails with a reason saying so, instead of silently checking the first CALL.
 `response_time` (v1.14) says how fast the CSMS answered: it takes `action`, `maxMs` and optionally `direction`
 (default `sent`, the CALLs the station made) and `occurrence` (an index, `"any"` or `"all"`). It reads the capture times of
-the CALL and of its answer (matched by `uniqueId`) in the transcript — not the time the assertion runs — and passes when
+the CALL and of its answer (matched by `uniqueId`; if the same id is used by a later CALL in the same direction, an answer after
+that later CALL belongs to it, and the earlier CALL counts as unanswered) in the transcript — not the time the assertion runs — and passes when
 the answer came within `maxMs`; exactly `maxMs` passes. `"any"` passes when some CALL of the action was answered in time,
 `"all"` when every one was. A CALLERROR is an answer and has a response time. A CALL nobody answered, an `action` that was
-never called, or a missing or negative `maxMs` fails. The result carries the measured time (`measuredMs`, and in `detail`: the
+never called, a missing or negative `maxMs`, or a negative measured time (the answer stamped before its CALL: "cannot measure") fails.
+A run with a `response_time` spec waits at its end for an outstanding CALL to be answered for up to the largest `maxMs` (plus a
+quiet period), capped at 30 s, on real and `--time-scale` clocks, so a slow answer still within `maxMs` is not reported as missing; a
+virtual clock cannot be waited on and keeps ending the run at once. Runs without such a spec wait exactly as before (at most 2 s). The result carries the measured time (`measuredMs`, and in `detail`: the
 fastest answer for `"any"`, the slowest otherwise) and `frameRefs` of the CALL and answer frames. The times are wall time, as
 the transcript's `ts`; on a run with a virtual clock they are the simulated time, so a scenario with a delayed fake CSMS
 measures that delay. Combine with `severity: "warning"` to record a slow answer without failing the run.

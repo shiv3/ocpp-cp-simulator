@@ -19,6 +19,30 @@ export function frameTimeMs(frame: Frame): number {
   return frame.at ?? Date.parse(frame.timestamp);
 }
 
+/** The answer to `call`, unless a later CALL with the same id and direction
+ *  comes first: a repeated message id is a new request, and an answer after it
+ *  belongs to that one, so this CALL went unanswered. */
+function answerOf(
+  frames: readonly Frame[],
+  call: CallFrame,
+): Frame | undefined {
+  const answer = findResponseFor(frames, call);
+  if (!answer) return undefined;
+  const from = frames.indexOf(call) + 1;
+  const to = frames.indexOf(answer);
+  for (let i = from; i < to; i++) {
+    const f = frames[i];
+    if (
+      f.kind === "call" &&
+      f.direction === call.direction &&
+      f.uniqueId === call.uniqueId
+    ) {
+      return undefined;
+    }
+  }
+  return answer;
+}
+
 /**
  * `response_time` (schema 1.14): how long the answer to a CALL took, read from
  * the capture times of the CALL and its answer in the transcript -- not from
@@ -57,18 +81,18 @@ export function evaluateResponseTime(
   const measured: Array<{ call: CallFrame; ms: number; answer: Frame }> = [];
   const unanswered: CallFrame[] = [];
   for (const call of calls) {
-    const answer = findResponseFor(frames, call);
+    const answer = answerOf(frames, call);
     if (!answer) {
       unanswered.push(call);
       continue;
     }
     const ms = frameTimeMs(answer) - frameTimeMs(call);
-    if (!Number.isFinite(ms)) {
+    if (!Number.isFinite(ms) || ms < 0) {
       return makeResult(
         spec,
         "failed",
         description,
-        `cannot measure ${action} (uniqueId=${call.uniqueId}): a frame has no usable timestamp`,
+        `cannot measure ${action} (uniqueId=${call.uniqueId}): ${Number.isFinite(ms) ? `the answer is stamped ${-ms} ms before the CALL` : "a frame has no usable timestamp"}`,
         frameIndices(frames, call, answer),
       );
     }

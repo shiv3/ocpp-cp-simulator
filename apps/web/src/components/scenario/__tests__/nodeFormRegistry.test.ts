@@ -192,6 +192,22 @@ describe("NODE_FORM_REGISTRY", () => {
     });
   });
 
+  it.each([["fast"], [-5], [true]])(
+    "keeps an invalid withinMs %j through the form instead of dropping it",
+    (withinMs) => {
+      const entry = NODE_FORM_REGISTRY[ScenarioNodeType.OCPP_CALL];
+      const authored = {
+        label: "Heartbeat",
+        action: "Heartbeat",
+        payload: {},
+        withinMs,
+      } as unknown as ScenarioNodeData;
+      expect(entry.formToNodeData(entry.nodeDataToForm(authored))).toEqual(
+        authored,
+      );
+    },
+  );
+
   it.each([
     ["an array", [], "[]"],
     ["null", null, "null"],

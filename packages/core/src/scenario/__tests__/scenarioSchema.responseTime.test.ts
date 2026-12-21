@@ -99,3 +99,39 @@ describe("schema 1.14 response_time", () => {
     }
   });
 });
+
+describe('occurrence "all" is limited to response_time', () => {
+  it("flags it on another assertion type", () => {
+    const result = validateScenarioSchema(
+      scenario({
+        assertions: [
+          {
+            id: "a",
+            type: "ocpp_sent",
+            action: "Heartbeat",
+            occurrence: "all",
+          },
+        ],
+      }),
+    );
+    expect(result.valid).toBe(false);
+  });
+
+  it('still accepts "any" on payload_match', () => {
+    expect(
+      validateScenarioSchema(
+        scenario({
+          assertions: [
+            {
+              id: "a",
+              type: "payload_match",
+              action: "Heartbeat",
+              payload: {},
+              occurrence: "any",
+            },
+          ],
+        }),
+      ).errors,
+    ).toEqual([]);
+  });
+});

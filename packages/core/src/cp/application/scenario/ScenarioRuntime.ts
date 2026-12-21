@@ -3,7 +3,8 @@ import { cancellablePromise } from "./cancellable";
 import type { ChargePoint } from "../../domain/charge-point/ChargePoint";
 import type { Connector } from "../../domain/connector/Connector";
 import { OCPPStatus, ReservationStatus } from "../../domain/types/OcppTypes";
-import { LogType } from "../../shared/Logger";
+import { LogType, type LogEntry } from "../../shared/Logger";
+import { parseFrameMessage } from "../verification/ocpp";
 import type {
   ScenarioExecutionContext,
   ScenarioExecutorCallbacks,
@@ -86,6 +87,46 @@ const buildLogger = (
     hooks?.log?.(message, level);
   };
 };
+
+/**
+ * `chargePoint.sendOcppCall`, plus when the CALL went out on the wire and when
+ * its answer came in, taken from the same `Sent:` / `Received:` log lines the
+ * transcript reads, stamped with the station clock. Listens only while the
+ * call is pending.
+ */
+async function sendOcppCallTimed(
+  chargePoint: ChargePoint,
+  request: Parameters<ChargePoint["sendOcppCall"]>[0],
+): ReturnType<NonNullable<ScenarioExecutorCallbacks["onSendOcppCall"]>> {
+  const clock = clockOf(chargePoint);
+  const seen = new Map<string, { sentAt?: number; answeredAt?: number }>();
+  const off = chargePoint.logger.on(
+    `log.${LogType.WEBSOCKET}`,
+    (entry: LogEntry) => {
+      const frame = parseFrameMessage(entry.message, "");
+      if (!frame) return;
+      const times = seen.get(frame.uniqueId) ?? {};
+      if (frame.kind === "call" && frame.direction === "sent") {
+        times.sentAt ??= clock.now();
+      } else if (frame.kind !== "call" && frame.direction === "received") {
+        times.answeredAt ??= clock.now();
+      }
+      seen.set(frame.uniqueId, times);
+    },
+  );
+  try {
+    const outcome = await chargePoint.sendOcppCall(request);
+    const times = seen.get(outcome.messageId);
+    return times?.sentAt !== undefined && times.answeredAt !== undefined
+      ? {
+          ...outcome,
+          wire: { sentAt: times.sentAt, answeredAt: times.answeredAt },
+        }
+      : outcome;
+  } finally {
+    off();
+  }
+}
 
 export const createScenarioExecutorCallbacks = (
   params: ScenarioRuntimeParams,
@@ -376,7 +417,7 @@ export const createScenarioExecutorCallbacks = (
     onConfigSet: (key, value) => {
       chargePoint.configuration.applyChange(key, value, { operator: true });
     },
-    onSendOcppCall: (request) => chargePoint.sendOcppCall(request),
+    onSendOcppCall: (request) => sendOcppCallTimed(chargePoint, request),
     onSendOcppSend: (request) => chargePoint.sendOcppSend(request),
     onNotify: (kind, status, requestId) => {
       const engineKind =
@@ -403,7 +444,7 @@ export const createScenarioExecutorCallbacks = (
         chargePoint.sendDataTransfer(vendorId, messageId, data),
       ).catch(() => undefined);
     },
-    onRunEnding: () => whenWireQuiet(chargePoint),
+    onRunEnding: (wait) => whenWireQuiet(chargePoint, wait),
   };
 
   return callbacks;

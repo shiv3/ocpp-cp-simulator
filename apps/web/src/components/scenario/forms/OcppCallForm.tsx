@@ -19,6 +19,14 @@ export default function OcppCallForm({
   onChange,
 }: NodeFormComponentProps<NodeFormData>) {
   const { t } = useTranslation();
+  const withinMs = value.withinMs;
+  // An authored bound the editor cannot show as a valid number is kept and
+  // flagged, never dropped.
+  const invalidWithin =
+    withinMs !== undefined &&
+    (typeof withinMs !== "number" ||
+      !Number.isFinite(withinMs) ||
+      withinMs < 0);
   return (
     <div className="space-y-3">
       <TextField
@@ -62,6 +70,16 @@ export default function OcppCallForm({
           onChange={(withinMs) => onChange({ ...value, withinMs })}
           min={0}
         />
+        {invalidWithin && (
+          <p
+            role="alert"
+            className="text-xs text-red-600 dark:text-red-400 mt-1"
+          >
+            {t("scenarioEditor.ocppCall.withinMsInvalid", {
+              value: JSON.stringify(value.withinMs),
+            })}
+          </p>
+        )}
         <p className="text-xs text-muted mt-1">
           {t("scenarioEditor.ocppCall.withinMsHelp")}
         </p>

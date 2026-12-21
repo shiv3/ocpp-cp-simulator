@@ -154,7 +154,11 @@ export async function executeOcppCall(
     call.catch(() => undefined);
     return;
   }
-  const tookMs = wallMsBetween(ctx.clock, sentAt, ctx.clock.now());
+  // From the CALL written to the answer received when the transport says so;
+  // else from when the node asked, which includes any time spent queued.
+  const tookMs = outcome.wire
+    ? wallMsBetween(ctx.clock, outcome.wire.sentAt, outcome.wire.answeredAt)
+    : wallMsBetween(ctx.clock, sentAt, ctx.clock.now());
   flow.response =
     outcome.kind === "callResult"
       ? {

@@ -28,6 +28,17 @@ import type { ScenarioDefinition } from "./graph";
  * runner can see *what* the scenario expects next without parsing scenario
  * JSON internals.
  */
+/**
+ * When an expert call was written to the socket and when its answer arrived,
+ * in station-clock ms, as the wire log saw them. `withinMs` measures from the
+ * first to the second: a CALL that waited in the station's queue has not been
+ * waiting for the CSMS yet. Absent when the log did not see both frames.
+ */
+export interface OcppCallWireTimes {
+  readonly sentAt: number;
+  readonly answeredAt: number;
+}
+
 export interface ScenarioExpectation {
   /** What kind of condition the parked node awaits. */
   type: "ocpp_call" | "connector_status" | "reservation" | "connection";
@@ -317,7 +328,9 @@ export interface ScenarioExecutorCallbacks {
   onConfigSet?: (key: string, value: string) => void;
   /** #389: send an expert OCPP call; resolves with the CSMS's answer and
    *  rejects when the call is refused or gets no answer. */
-  onSendOcppCall?: (request: OcppCallRequest) => Promise<OcppCallOutcome>;
+  onSendOcppCall?: (
+    request: OcppCallRequest,
+  ) => Promise<OcppCallOutcome & { readonly wire?: OcppCallWireTimes }>;
   /** #1096: send an OCPP 2.1 SEND (message type 6); resolves once written,
    *  rejects when refused. */
   onSendOcppSend?: (request: OcppSendRequest) => Promise<OcppSendOutcome>;
@@ -341,7 +354,10 @@ export interface ScenarioExecutorCallbacks {
    * answered, so the run's transcript (and its assertions) see them. Ignored
    * when the run is stopped meanwhile.
    */
-  onRunEnding?: () => Promise<void>;
+  onRunEnding?: (wait?: {
+    /** The longest a `response_time` assertion allows an answer to take, ms. */
+    readonly answerWithinMs?: number;
+  }) => Promise<void>;
 }
 
 /**

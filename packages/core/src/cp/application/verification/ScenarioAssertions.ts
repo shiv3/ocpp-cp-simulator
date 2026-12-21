@@ -132,6 +132,17 @@ function evaluateOne(
 ): AssertionResult {
   const fallbackDescription = spec.description ?? `assertion ${spec.id}`;
 
+  // `"all"` only means something to response_time; elsewhere it used to fall
+  // back to the first CALL without saying so.
+  if (spec.occurrence === "all" && spec.type !== "response_time") {
+    return makeResult(
+      spec,
+      "failed",
+      fallbackDescription,
+      `occurrence "all" is only supported by response_time, not ${spec.type}`,
+    );
+  }
+
   switch (spec.type) {
     case "ocpp_sent": {
       if (!spec.action) {

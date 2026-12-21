@@ -178,6 +178,17 @@ describe("response_time assertion", () => {
       ).toBe("passed");
     });
 
+    it("a repeated uniqueId: the answer to the later CALL is not the earlier one's", () => {
+      const frames = [call("a", 0), call("a", 50), answer("a", 60)];
+      const first = evaluate(frames);
+      expect(first.status).toBe("failed");
+      expect(first.detail).toContain("no answer for 1 Heartbeat CALL(s)");
+      expect(evaluate(frames, { occurrence: 1 })).toMatchObject({
+        status: "passed",
+        measuredMs: 10,
+      });
+    });
+
     it('"any" with nothing answered fails', () => {
       const result = evaluate([call("a", 0)], { occurrence: "any" });
       expect(result).toMatchObject({
@@ -303,5 +314,38 @@ describe("response_time on a virtual-clock transcript", () => {
     logger.info('Sent: [2,"x","Heartbeat",{}]', LogType.WEBSOCKET);
     plain.stop();
     expect(plain.frames[0]).not.toHaveProperty("at");
+  });
+
+  describe("cannot measure", () => {
+    it("an answer stamped before its CALL fails instead of passing", () => {
+      const result = evaluate([call("a", 100), answer("a", 40)]);
+      expect(result.status).toBe("failed");
+      expect(result.detail).toContain("cannot measure Heartbeat");
+      expect(result.measuredMs).toBeUndefined();
+    });
+  });
+
+  describe('occurrence "all" on other assertion types', () => {
+    it.each(["ocpp_sent", "ocpp_received", "payload_match"] as const)(
+      "%s fails with a clear reason instead of checking the first CALL",
+      (type) => {
+        const result = evaluateAssertions(
+          [
+            {
+              id: "x",
+              type,
+              action: "Heartbeat",
+              payload: {},
+              occurrence: "all",
+            },
+          ],
+          [call("a", 0), answer("a", 5)],
+        )[0]!;
+        expect(result.status).toBe("failed");
+        expect(result.detail).toContain(
+          '"all" is only supported by response_time',
+        );
+      },
+    );
   });
 });

@@ -85,6 +85,23 @@ describe("OcppCallForm (#389)", () => {
     expect(changes.at(-1)).toHaveProperty("withinMs", undefined);
   });
 
+  it.each([["fast"], [-5]])(
+    "flags an invalid withinMs %j instead of hiding it",
+    async (withinMs) => {
+      const c = await render({}, { withinMs });
+      expect(c.querySelector('[role="alert"]')?.textContent).toContain(
+        "not a non-negative number",
+      );
+    },
+  );
+
+  it("shows no withinMs error for a valid or absent bound", async () => {
+    expect(
+      (await render({}, { withinMs: 0 })).querySelector('[role="alert"]'),
+    ).toBeNull();
+    expect((await render({})).querySelector('[role="alert"]')).toBeNull();
+  });
+
   it("leaves withinMs empty when the node has none", async () => {
     const c = await render({});
     expect(

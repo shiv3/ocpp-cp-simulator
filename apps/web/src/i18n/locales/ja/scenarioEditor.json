@@ -128,6 +128,7 @@
   "scenarioEditor.ocppCall.skipValidation": "スキーマ検証をスキップ (意図的に不正なペイロードを送信)",
   "scenarioEditor.ocppCall.withinMs": "応答がこれより長くかかったら実行を失敗にする (ミリ秒)",
   "scenarioEditor.ocppCall.withinMsHelp": "空欄で制限なし。応答が遅れると、計測した時間を示して実行が失敗します。ちょうどこの値なら成功です。",
+  "scenarioEditor.ocppCall.withinMsInvalid": "保存されている上限 {{value}} は0以上の数値ではないため、実行はこのノードで失敗します。数値を入力するか、欄を空にしてください。そのときまでこの値は保持されます。",
   "scenarioEditor.palette.callResponse": "CALL 応答",
   "scenarioEditor.palette.connectionTrigger": "接続",
   "scenarioEditor.palette.connectorPlug": "プラグ",

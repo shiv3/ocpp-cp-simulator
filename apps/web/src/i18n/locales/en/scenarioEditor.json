@@ -129,6 +129,7 @@
   "scenarioEditor.ocppCall.skipValidation": "Skip schema validation (send an invalid payload on purpose)",
   "scenarioEditor.ocppCall.withinMs": "Fail the run if the answer takes longer than (ms)",
   "scenarioEditor.ocppCall.withinMsHelp": "Leave empty for no limit. A later answer fails the run and names the measured time; exactly this many ms passes.",
+  "scenarioEditor.ocppCall.withinMsInvalid": "The saved bound {{value}} is not a non-negative number, so the run fails when it reaches this node. Enter a number or clear the field; it is kept until you do.",
   "scenarioEditor.palette.callResponse": "Call Response",
   "scenarioEditor.palette.connectionTrigger": "Connection",
   "scenarioEditor.palette.connectorPlug": "Plug",

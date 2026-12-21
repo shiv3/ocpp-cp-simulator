@@ -135,7 +135,7 @@
   "scenarioEditor.ocppCall.withinMsHelp": "Leave empty for no limit. A later answer fails the run and names the measured time; exactly this many ms passes.",
   "scenarioEditor.ocppCall.withinMsInvalid": "The saved bound {{value}} is not a non-negative number, so the run fails when it reaches this node. Enter a number or clear the field; it is kept until you do.",
   "scenarioEditor.rawFrame.frame": "Frame text",
-  "scenarioEditor.rawFrame.frameHelp": "Sent as written, over the open WebSocket. It may be truncated, of an unknown action or invalid on purpose. The node does not judge the answer: an answer, a closed socket and silence are all recorded, and a \"CALLERROR code\" assertion judges them.",
+  "scenarioEditor.rawFrame.frameHelp": "Sent as written, over the open WebSocket. It may be truncated, of an unknown action or invalid on purpose. The node does not judge the answer: an answer, a closed socket and silence are all recorded, and a \"CALLERROR code\" assertion judges them. That assertion has no form in this editor: write it in the scenario JSON, under \"assertions\", with type \"callerror_code\".",
   "scenarioEditor.rawFrame.waitMs": "Wait for an answer (ms)",
   "scenarioEditor.rawFrame.waitMsHelp": "Default 5000, at most 25000. The run goes on after this time even if the CSMS said nothing.",
   "scenarioEditor.rawFrame.waitMsInvalid": "The saved wait {{value}} is not a number between 0 and {{max}}, so the run fails when it reaches this node. Enter a number or clear the field; it is kept until you do.",

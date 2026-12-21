@@ -20,12 +20,20 @@ export interface RawFrameOutcomeRecord {
   readonly frame: string;
   /** Index 1 of the frame when it is a JSON array holding a string there. */
   readonly messageId: string | null;
+  /** The id read from the text of a frame that is not valid JSON (a cut-off
+   *  frame), which a CSMS may still have read; null otherwise. */
+  readonly partialId: string | null;
+  /** The wait for an answer, in milliseconds. */
+  readonly waitMs: number | null;
   /** The first CALLRESULT / CALLERROR that answered it, or null. */
   readonly reply: unknown[] | null;
-  /** The cause when the socket was closed before an answer settled the wait. */
+  /** The cause when the socket closed during the wait: before an answer, or,
+   *  with a `reply`, within the settle window after it. */
   readonly closed: string | null;
   /** How many answers arrived before the node returned. */
   readonly replies: number;
+  /** CALLERRORs with another id that arrived during the wait (not consumed). */
+  readonly unmatched: ReadonlyArray<{ id: string; code: string }>;
 }
 
 export function formatRawFrameOutcome(record: RawFrameOutcomeRecord): string {
@@ -57,8 +65,18 @@ export function parseRawFrameOutcome(
       frame: value.frame,
       messageId: typeof value.messageId === "string" ? value.messageId : null,
       reply: Array.isArray(value.reply) ? value.reply : null,
+      partialId: typeof value.partialId === "string" ? value.partialId : null,
+      waitMs: typeof value.waitMs === "number" ? value.waitMs : null,
       closed: typeof value.closed === "string" ? value.closed : null,
       replies: typeof value.replies === "number" ? value.replies : 0,
+      unmatched: Array.isArray(value.unmatched)
+        ? value.unmatched
+            .filter(
+              (u): u is { id: string; code: string } =>
+                !!u && typeof u.id === "string" && typeof u.code === "string",
+            )
+            .map((u) => ({ id: u.id, code: u.code }))
+        : [],
     };
   } catch {
     return null;

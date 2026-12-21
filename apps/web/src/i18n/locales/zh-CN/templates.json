@@ -200,9 +200,9 @@
   "templates.resilience-temporary-unavailable-recovery-201.name": "韧性：临时不可用恢复 (OCPP 2.0.1 / 2.1)",
   "templates.resilience-temporary-unavailable-recovery-201.description": "由运营方操作。对该连接器先发送 ChangeAvailability(Inoperative)，再发送 ChangeAvailability(Operative)。当两次调用均被接受，且连接器先后报告 Unavailable 和 Available 时通过。OCPP 2.0.1 / 2.1 版本。",
   "templates.rpc-unknown-action-16.name": "RPC 健壮性 (1.6)：未知动作",
-  "templates.rpc-unknown-action-16.description": "发送一个不存在的动作 (NoSuchAction) 的 CALL，期望收到 CALLERROR NotImplemented (NotSupported 会通过但带警告)。CALLRESULT、套接字关闭和无响应均判为失败，因为规范要求给出应答。随后检查站点是否仍可用：Heartbeat 得到应答 (若 CSMS 关闭了套接字，则在重连之后)。可选启用：标签 rpc，不属于默认套件。",
+  "templates.rpc-unknown-action-16.description": "发送一个不存在的动作 (NoSuchAction) 的 CALL，期望收到 CALLERROR NotImplemented (NotSupported 会通过但带警告)。CALLRESULT 判为失败。关闭连接和无响应的判定依各版本规范而定 (1.6 判为失败，2.0.1 只给出警告，条款见模板说明)。随后检查站点是否仍可用：Heartbeat 得到应答 (若 CSMS 关闭了套接字，则在重连之后)。可选启用：标签 rpc，不属于默认套件。",
   "templates.rpc-unknown-action-201.name": "RPC 健壮性 (2.0.1)：未知动作",
-  "templates.rpc-unknown-action-201.description": "发送一个不存在的动作 (NoSuchAction) 的 CALL，期望收到 CALLERROR NotImplemented (NotSupported 会通过但带警告)。CALLRESULT、套接字关闭和无响应均判为失败，因为规范要求给出应答。随后检查站点是否仍可用：Heartbeat 得到应答 (若 CSMS 关闭了套接字，则在重连之后)。可选启用：标签 rpc，不属于默认套件。",
+  "templates.rpc-unknown-action-201.description": "发送一个不存在的动作 (NoSuchAction) 的 CALL，期望收到 CALLERROR NotImplemented (NotSupported 会通过但带警告)。CALLRESULT 判为失败。关闭连接和无响应的判定依各版本规范而定 (1.6 判为失败，2.0.1 只给出警告，条款见模板说明)。随后检查站点是否仍可用：Heartbeat 得到应答 (若 CSMS 关闭了套接字，则在重连之后)。可选启用：标签 rpc，不属于默认套件。",
   "templates.rpc-malformed-frame-16.name": "RPC 健壮性 (1.6)：格式错误的帧",
   "templates.rpc-malformed-frame-16.description": "发送被截断的 JSON 帧，期望收到 CALLERROR。CSMS 关闭套接字或不响应时只给出警告，因为规范未作规定；CALLRESULT 判为失败。CALLERROR 携带该帧的 id 或 -1 (CSMS 无法读取 id 时使用)。随后用 Heartbeat 检查站点是否仍可用 (必要时先重连)。可选启用：标签 rpc，不属于默认套件。",
   "templates.rpc-malformed-frame-201.name": "RPC 健壮性 (2.0.1)：格式错误的帧",
@@ -212,7 +212,7 @@
   "templates.rpc-invalid-payload-201.name": "RPC 健壮性 (2.0.1)：无效负载",
   "templates.rpc-invalid-payload-201.description": "发送缺少必填字段 (空负载) 的 Authorize CALL，期望收到 CALLERROR；其他违规代码通过但带警告；CALLRESULT 判为失败。关闭连接或无响应的判定依各版本规范而定 (见模板说明中的条款)。随后用 Heartbeat 检查站点是否仍可用 (必要时先重连)。可选启用：标签 rpc，不属于默认套件。",
   "templates.rpc-reconnect-after-reboot-16.name": "RPC 健壮性 (1.6)：重启后重连",
-  "templates.rpc-reconnect-after-reboot-16.description": "重启站点 (像本地重置一样关闭套接字并重连)，等待其连接并变为 Available，然后发送 Heartbeat。当 CSMS 接受新的 BootNotification 并以 CALLRESULT 应答 Heartbeat 时通过。无需 CSMS 侧操作。可选启用：标签 rpc，不属于默认套件。",
+  "templates.rpc-reconnect-after-reboot-16.description": "重启站点 (像本地重置一样关闭套接字并重连)，等待其连接并变为 Available，然后发送 Heartbeat。当 CSMS 接受新的 BootNotification 并以 CALLRESULT 应答 Heartbeat 时通过。无需 CSMS 侧操作，但需要立即接受该站点的 CSMS (Pending 或 Rejected 会判为失败)。可选启用：标签 rpc，不属于默认套件。",
   "templates.rpc-reconnect-after-reboot-201.name": "RPC 健壮性 (2.0.1)：重启后重连",
-  "templates.rpc-reconnect-after-reboot-201.description": "重启站点 (像本地重置一样关闭套接字并重连)，等待其连接并变为 Available，然后发送 Heartbeat。当 CSMS 接受新的 BootNotification 并以 CALLRESULT 应答 Heartbeat 时通过。无需 CSMS 侧操作。可选启用：标签 rpc，不属于默认套件。"
+  "templates.rpc-reconnect-after-reboot-201.description": "重启站点 (像本地重置一样关闭套接字并重连)，等待其连接并变为 Available，然后发送 Heartbeat。当 CSMS 接受新的 BootNotification 并以 CALLRESULT 应答 Heartbeat 时通过。无需 CSMS 侧操作，但需要立即接受该站点的 CSMS (Pending 或 Rejected 会判为失败)。可选启用：标签 rpc，不属于默认套件。"
 }

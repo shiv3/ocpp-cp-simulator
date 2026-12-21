@@ -105,24 +105,39 @@ export function evaluateCallErrorCode(
       reply[3] ? ` "${shown(reply[3])}"` : ""
     }`;
     const id = reply[1];
-    const idOk = id === record.messageId || id === UNREADABLE_MESSAGE_ID;
+    // "-1" answers a frame whose id cannot be read (OCPP-J 2.0.1 Part 4
+    // 4.2.3; OCPP-J 1.6 has no such rule): a frame that is not valid JSON.
+    // For a frame with a readable id it is the wrong id.
+    const idOk =
+      id === record.messageId ||
+      id === record.partialId ||
+      (id === UNREADABLE_MESSAGE_ID && record.messageId === null);
+    const frameId = record.messageId ?? record.partialId;
     const idNote = idOk
       ? ""
-      : ` with message id ${JSON.stringify(id)} (the id of the frame ${
-          record.messageId === null
-            ? "cannot be read"
-            : `is ${JSON.stringify(record.messageId)}`
-        }, an unreadable one is answered with "${UNREADABLE_MESSAGE_ID}")`;
+      : ` with message id ${JSON.stringify(id)} (${
+          frameId === null
+            ? "the id of the frame cannot be read"
+            : `the id of the frame is ${JSON.stringify(frameId)}`
+        }; "${UNREADABLE_MESSAGE_ID}" is for a frame whose id cannot be read, OCPP-J 2.0.1 Part 4 4.2.3, OCPP-J 1.6 has no such rule)`;
+    const closedAfter =
+      record.closed === null
+        ? ""
+        : `; the CSMS then closed the WebSocket (${shown(record.closed)})`;
     if (accepted.includes(code)) {
       return idOk
-        ? verdict("passed", spec.severity ?? "failure", answered)
-        : verdict("failed", "warning", `${answered}${idNote}`);
+        ? verdict(
+            "passed",
+            spec.severity ?? "failure",
+            `${answered}${closedAfter}`,
+          )
+        : verdict("failed", "warning", `${answered}${idNote}${closedAfter}`);
     }
     if (warned.includes(code)) {
       return verdict(
         "failed",
         "warning",
-        `${answered}${idNote}: allowed, but not the code the specification names (${accepted.join(", ")})`,
+        `${answered}${idNote}: allowed, but not the code the specification names (${accepted.join(", ")})${closedAfter}`,
       );
     }
     return verdict(
@@ -130,7 +145,7 @@ export function evaluateCallErrorCode(
       "failure",
       `${answered}${idNote}: expected ${accepted.join(" or ")}${
         warned.length > 0 ? ` (tolerated: ${warned.join(", ")})` : ""
-      }`,
+      }${closedAfter}`,
     );
   }
   if (record.closed !== null) {
@@ -140,10 +155,17 @@ export function evaluateCallErrorCode(
       `the CSMS closed the WebSocket (${shown(record.closed)}) instead of answering with a CALLERROR`,
     );
   }
+  const waited = record.waitMs === null ? "" : ` within ${record.waitMs} ms`;
+  const stray =
+    record.unmatched.length > 0
+      ? `; a CALLERROR with another id arrived meanwhile (${record.unmatched
+          .map((u) => `${shown(u.code)} for ${JSON.stringify(shown(u.id))}`)
+          .join(", ")}), which is not taken as the answer`
+      : "";
   return verdict(
     "failed",
     spec.onNoAnswer ?? "failure",
-    "the CSMS did not answer and kept the WebSocket open; a CALLERROR was expected",
+    `the CSMS did not answer${waited} and kept the WebSocket open; a CALLERROR was expected${stray}`,
   );
 }
 

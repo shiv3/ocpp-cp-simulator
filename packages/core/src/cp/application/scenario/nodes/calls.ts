@@ -14,6 +14,7 @@ import { jsonProblem } from "../../behavior/paramsSchema";
 import { formatRawFrameOutcome } from "../../verification/rawFrameOutcome";
 import {
   OCPP_CALL_RESPONSE_TIMEOUT_MS,
+  RAW_FRAME_DEFAULT_WAIT_MS,
   looseMessageIdOf,
 } from "../../../domain/types/OcppCall";
 import type { Flow, NodeRunContext } from "./context";
@@ -199,6 +200,13 @@ export async function executeOcppCall(
   }
 }
 /**
+ * After a reply the node keeps listening this long (or until the socket
+ * closes) before it completes, so a CSMS that answers and hangs up at once
+ * is seen to close before the next node reads the connection state.
+ */
+export const RAW_FRAME_SETTLE_MS = 300;
+
+/**
  * Schema 1.14 (#1169): send one raw frame as written and record what the CSMS
  * did with it: an answer, a closed socket or silence. None of the three fails
  * the run, because telling them apart is the point (a `callerror_code`
@@ -234,6 +242,7 @@ export async function executeRawFrame(
   const sent = ctx.callbacks.onSendRawFrame({
     frame: data.frame,
     ...(waitMs === undefined ? {} : { waitMs }),
+    collectMs: RAW_FRAME_SETTLE_MS,
   });
   const outcome = await Promise.race([sent, flow.scope.ended.then(() => null)]);
   if (outcome === null) {
@@ -246,10 +255,20 @@ export async function executeRawFrame(
       frame: outcome.sentFrame,
       // A cut-off frame has no messageId in the outcome; a CSMS that could
       // read its id may still answer with it.
-      messageId: outcome.messageId ?? looseMessageIdOf(outcome.sentFrame),
+      messageId: outcome.messageId,
+      partialId:
+        outcome.messageId === null ? looseMessageIdOf(outcome.sentFrame) : null,
+      waitMs: Math.min(
+        Math.max(0, waitMs ?? RAW_FRAME_DEFAULT_WAIT_MS),
+        OCPP_CALL_RESPONSE_TIMEOUT_MS,
+      ),
       reply: outcome.reply,
       closed: outcome.closed,
       replies: outcome.replies.length,
+      unmatched: (outcome.unmatched ?? []).map((u) => ({
+        id: typeof u.id === "string" ? u.id : String(u.id),
+        code: typeof u.code === "string" ? u.code : String(u.code),
+      })),
     }),
     "info",
   );

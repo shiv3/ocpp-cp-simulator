@@ -134,7 +134,7 @@
   "scenarioEditor.ocppCall.withinMsHelp": "空欄で制限なし。応答が遅れると、計測した時間を示して実行が失敗します。ちょうどこの値なら成功です。",
   "scenarioEditor.ocppCall.withinMsInvalid": "保存されている上限 {{value}} は0以上の数値ではないため、実行はこのノードで失敗します。数値を入力するか、欄を空にしてください。そのときまでこの値は保持されます。",
   "scenarioEditor.rawFrame.frame": "フレームのテキスト",
-  "scenarioEditor.rawFrame.frameHelp": "開いている WebSocket にそのまま送信します。途切れたフレーム、未知のアクション、わざと不正にしたものも送れます。このノードは応答を判定しません。応答・切断・無応答のどれも記録され、「CALLERROR コード」アサーションが判定します。",
+  "scenarioEditor.rawFrame.frameHelp": "開いている WebSocket にそのまま送信します。途切れたフレーム、未知のアクション、わざと不正にしたものも送れます。このノードは応答を判定しません。応答・切断・無応答のどれも記録され、「CALLERROR コード」アサーションが判定します。このアサーションにはこのエディタのフォームがありません。シナリオ JSON の \"assertions\" に type \"callerror_code\" で記述してください。",
   "scenarioEditor.rawFrame.waitMs": "応答を待つ時間 (ms)",
   "scenarioEditor.rawFrame.waitMsHelp": "既定は 5000、最大 25000。CSMS が何も返さなくても、この時間が過ぎると実行は続きます。",
   "scenarioEditor.rawFrame.waitMsInvalid": "保存されている待ち時間 {{value}} は 0 から {{max}} の数値ではないため、このノードに達すると実行が失敗します。数値を入力するか空にしてください。それまでは保持されます。",

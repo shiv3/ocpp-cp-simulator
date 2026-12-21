@@ -117,6 +117,10 @@ export type RawFrameOutcome = {
    *  command that produced it (#1094). */
   readonly correlationToken: string;
   readonly closed: string | null;
+  /** CALLERRORs that arrived during the wait with another id (they are not
+   *  consumed: they may answer a call of the station's own). Present only
+   *  when there were some (#1169). */
+  readonly unmatched?: ReadonlyArray<{ id: unknown; code: unknown }>;
 };
 
 /**

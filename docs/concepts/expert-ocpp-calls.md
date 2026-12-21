@@ -241,6 +241,7 @@ in JSON-Lines mode, and the `send_raw_frame`
   a frame still queued when the wait ends is written later, and nothing
   cancels it. The reply is consumed: it never reaches the station's own
   handlers. Pick an id no normal CALL uses; normal CALL ids are UUIDs.
+  A CALLERROR with another id is not consumed; it is listed in `unmatched` (`{ id, code }`) of the result, present only when there was one.
 - **Result.** `{ sentFrame, messageId, reply, replies, correlationToken,
 closed }`: `reply` is the frame as received, or `null` when nothing matched
   in time; `replies` is every matching reply that arrived before the call

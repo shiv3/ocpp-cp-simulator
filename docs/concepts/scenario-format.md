@@ -455,8 +455,12 @@ The k6 export runs the same engine, so a plug-out behaves as above there too.
   are all recorded (a `Raw frame outcome:` line of the scenario log, which the run's transcript reads) and a
   [`callerror_code`](#assertions--verdicts) assertion judges them. Only a station without an open socket, a `frame` that is
   not a string or a `waitMs` outside 0 to 25000 fails the run. The answer is not offered to `$from: "response"`. A CALLERROR with the id of
-  the frame, `""` or `"-1"` (how a CSMS answers a message whose id it could not read) is matched to the frame; a CALLERROR
-  with any other id is not, and counts as silence.
+  the frame, `""` or `"-1"` (how a CSMS answers a message whose id it could not read) is matched to the frame. A CALLERROR with
+  any other id is not consumed (it may belong to another call of the station): the wait goes on and ends as silence, but the
+  outcome records that such a CALLERROR arrived, and the assertion detail names its code and id. After an answer the node keeps listening
+  for a short settle window (300 ms, or until the socket closes), so a CSMS that answers and hangs up at once is seen to
+  close before the next node reads the connection state; the close after the answer is recorded and shown in the assertion detail, and does
+  not change the verdict.
 - `stationReboot` closes the socket and reconnects the way a station does after a local reset (`LocalReset`): the new
   connection starts with a BootNotification, on 1.6 and on 2.x. It returns at once, once the reconnect is under way; follow it
   with a `connectionTrigger` for `connected` and a `statusTrigger` for `Available` (the boot was accepted). Under `suite run`
@@ -900,8 +904,10 @@ CALLERROR codes that pass and the optional `warnCodes` pass with a warning. The 
 the JSON, and they are spelled as the version spells them (1.6 `FormationViolation` and `OccurenceConstraintViolation`; 2.x
 `FormatViolation` and `OccurrenceConstraintViolation`). A CALLRESULT fails. A socket closed by the CSMS instead of an answer
 (`onClosed`) and silence with the socket still open (`onNoAnswer`) are failures by default and a warning when the template says
-`"warning"`; use that only where the specification leaves it open. A CALLERROR whose message id is neither the frame's id nor `"-1"`
-passes only as a warning. The result's severity is the one of the case that happened, so a warning case shows as a compatibility WARNING
+`"warning"`; use that only where the specification leaves it open. A CALLERROR whose message id is not the frame's id passes only as a
+warning; `"-1"` counts as the right id only for a frame whose id cannot be read (not valid JSON, OCPP-J 2.0.1 Part 4 4.2.3; OCPP-J 1.6 has no
+such rule), for a frame with a readable id it is the wrong id. The detail of a case without an answer states the wait ("within 5000 ms"),
+and names a CALLERROR with another id that arrived meanwhile. The result's severity is the one of the case that happened, so a warning case shows as a compatibility WARNING
 (`WARN` in `suite run`) while a wrong code fails the run. `occurrence` is the Nth outcome of that node.
 `idtag_info_status` reads `idTagInfo.status` (1.6) or `idTokenInfo.status` (2.x), and `state_transition` reads
 the `status` (1.6) or `connectorStatus` (2.x) of the StatusNotification, so those two assertions hold on either version.

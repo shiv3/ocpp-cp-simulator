@@ -20,6 +20,8 @@ type Waiter = {
   readonly messageId: string | null;
   /** Set once the frame is on the wire; only then can a reply answer it. */
   armed: boolean;
+  /** CALLERRORs with another id that arrived while the wait was armed. */
+  readonly strays: unknown[][];
   readonly settle: (reply: unknown[] | null, closed: string | null) => void;
   /** A reply for this frame arrived (#1094): the first settles the wait unless
    *  `collectMs` keeps it open for duplicates. */
@@ -97,6 +99,7 @@ export class RawFrameSender {
       const waiter: Waiter = {
         messageId: matchId,
         armed: false,
+        strays: [],
         settle: (reply, closed) => {
           if (finish()) {
             resolve({
@@ -106,6 +109,14 @@ export class RawFrameSender {
               replies: [...replies],
               correlationToken,
               closed,
+              ...(waiter.strays.length > 0
+                ? {
+                    unmatched: waiter.strays.map((f) => ({
+                      id: f[1],
+                      code: f[2],
+                    })),
+                  }
+                : {}),
             });
           }
         },
@@ -169,6 +180,12 @@ export class RawFrameSender {
       ) {
         waiter.deliver(frame);
         return true;
+      }
+    }
+    // Not ours: left to the station, but the wait notes it (#1169).
+    if (isError) {
+      for (const waiter of this._waiters) {
+        if (waiter.armed) waiter.strays.push(frame);
       }
     }
     return false;

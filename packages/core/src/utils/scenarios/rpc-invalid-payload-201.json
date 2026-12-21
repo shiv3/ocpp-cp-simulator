@@ -143,6 +143,7 @@
       ],
       "description": "Invalid payload: the CSMS answers with CALLERROR OccurrenceConstraintViolation / FormatViolation / ProtocolError",
       "warnCodes": [
+        "OccurenceConstraintViolation",
         "TypeConstraintViolation",
         "PropertyConstraintViolation",
         "GenericError"

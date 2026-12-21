@@ -34,11 +34,13 @@ async function runTemplate(
   version: "1.6" | "2.0.1",
   select: string,
   badMessages: BadMessageScript,
+  refuseReconnect = false,
 ): Promise<{ result: Result; server: ScriptedCsms }> {
   const server = startScriptedCsms({
     boot: () => ({ status: "Accepted", interval: 300 }),
     ocpp201: version === "2.0.1",
     badMessages,
+    refuseReconnect,
   });
   servers.push(server);
   let out = "";
@@ -144,23 +146,35 @@ describe.each(VERSIONS)("unknown action ($version)", ({ version, suffix }) => {
     expect(badAssertion(result).detail).toContain("CALLRESULT");
   }, 60_000);
 
-  it("a closed socket fails (an answer is required) and the station reconnects", async () => {
-    const { result, server } = await run(close);
-    expect(result.outcome).toBe("FAIL");
-    const a = badAssertion(result);
-    expect(a.severity).toBe("failure");
-    expect(a.detail).toContain("closed the WebSocket");
-    // The station was reconnected and answered a Heartbeat on the new socket.
-    expect(server.actions.length).toBeGreaterThanOrEqual(2);
-    expect(server.actions.at(-1)).toContain("Heartbeat");
-    expect(stillUsable(result)).toBe(true);
-  }, 90_000);
+  it(
+    version === "1.6"
+      ? "a closed socket fails (an answer is required) and the station reconnects"
+      : "a closed socket is a warning (the specification allows dropping the message) and the station reconnects",
+    async () => {
+      const { result, server } = await run(close);
+      expect(result.outcome).toBe(version === "1.6" ? "FAIL" : "WARN");
+      const a = badAssertion(result);
+      expect(a.severity).toBe(version === "1.6" ? "failure" : "warning");
+      expect(a.detail).toContain("closed the WebSocket");
+      // The station was reconnected and answered a Heartbeat on the new socket.
+      expect(server.actions.length).toBeGreaterThanOrEqual(2);
+      expect(server.actions.at(-1)).toContain("Heartbeat");
+      expect(stillUsable(result)).toBe(true);
+    },
+    90_000,
+  );
 
-  it("silence fails", async () => {
-    const { result } = await run(silence);
-    expect(result.outcome).toBe("FAIL");
-    expect(badAssertion(result).detail).toContain("did not answer");
-  }, 60_000);
+  it(
+    version === "1.6" ? "silence fails" : "silence is a warning",
+    async () => {
+      const { result } = await run(silence);
+      expect(result.outcome).toBe(version === "1.6" ? "FAIL" : "WARN");
+      expect(badAssertion(result).detail).toContain(
+        "did not answer within 5000 ms",
+      );
+    },
+    60_000,
+  );
 });
 
 describe.each(VERSIONS)("malformed frame ($version)", ({ version, suffix }) => {
@@ -231,13 +245,31 @@ describe.each(VERSIONS)("invalid payload ($version)", ({ version, suffix }) => {
     expect(result.outcome).toBe("WARN");
   }, 60_000);
 
-  it("the other version's spelling of the code fails", async () => {
-    const wrong =
+  it("the other spelling of the occurrence code is a warning here; the response validation (#1167) still names it as wrong for the dialect", async () => {
+    const other =
       version === "1.6"
         ? "OccurrenceConstraintViolation"
         : "OccurenceConstraintViolation";
-    const { result } = await run(callError(wrong));
+    const { result } = await run(callError(other));
+    expect(badAssertion(result)).toMatchObject({
+      status: "failed",
+      severity: "warning",
+    });
+    const dialect = result.assertions.find(
+      (a) => a.id === "csms-response-schema",
+    );
+    expect(dialect?.detail).toContain("the other OCPP version's spelling");
     expect(result.outcome).toBe("FAIL");
+  }, 60_000);
+
+  it('the id "-1" for a frame whose id is readable is a warning, not a pass', async () => {
+    const { result } = await run(callError(right, "-1"));
+    expect(result.outcome).toBe("WARN");
+    const detail = badAssertion(result).detail ?? "";
+    expect(detail).toContain('"rpc-invalid-1"');
+    expect(detail).toContain("whose id cannot be read");
+    // The rule is from 2.0.1 Part 4 only; the note must not claim it for 1.6.
+    expect(detail).toContain("OCPP-J 1.6 has no such rule");
   }, 60_000);
 
   it("a CALLRESULT fails", async () => {
@@ -281,5 +313,76 @@ describe.each(VERSIONS)(
       expect(server.actions[1]).toContain("BootNotification");
       expect(server.actions[1]).toContain("Heartbeat");
     }, 90_000);
+  },
+);
+
+describe.each(VERSIONS)(
+  "a CSMS that answers and closes at once ($version)",
+  ({ version, suffix }) => {
+    const cases = [
+      {
+        name: "unknown action",
+        select: `rpc-unknown-action-${suffix}`,
+        script: (a: BadAnswer): BadMessageScript => ({ unknownAction: a }),
+        code: "NotImplemented",
+      },
+      {
+        name: "malformed frame",
+        select: `rpc-malformed-frame-${suffix}`,
+        script: (a: BadAnswer): BadMessageScript => ({ malformed: a }),
+        code: version === "1.6" ? "FormationViolation" : "RpcFrameworkError",
+      },
+      {
+        name: "invalid payload",
+        select: `rpc-invalid-payload-${suffix}`,
+        script: (a: BadAnswer): BadMessageScript => ({ invalidPayload: a }),
+        code:
+          version === "1.6"
+            ? "OccurenceConstraintViolation"
+            : "OccurrenceConstraintViolation",
+      },
+    ];
+    for (const c of cases) {
+      it(`${c.name}: the right CALLERROR, then a close at 0 ms, passes after the reconnect`, async () => {
+        const { result, server } = await runTemplate(
+          version,
+          c.select,
+          c.script({ ...callError(c.code), closeAfterMs: 0 } as BadAnswer),
+        );
+        expect(result.outcome).toBe("PASS");
+        expect(result.assertions).toEqual([]);
+        // The Heartbeat went to the new socket, not to the closed one.
+        expect(server.actions.length).toBeGreaterThanOrEqual(2);
+        expect(server.actions.at(-1)).toContain("Heartbeat");
+      }, 90_000);
+
+      it(`${c.name}: a CSMS that closes and refuses the reconnect still fails station-still-usable`, async () => {
+        const { result } = await runTemplate(
+          version,
+          c.select,
+          c.script({ ...callError(c.code), closeAfterMs: 0 } as BadAnswer),
+          true,
+        );
+        expect(result.outcome).toBe("FAIL");
+        expect(stillUsable(result)).toBe(false);
+      }, 120_000);
+    }
+  },
+);
+
+describe.each(VERSIONS)(
+  "a CALLERROR with another id ($version)",
+  ({ version, suffix }) => {
+    it("is not taken as the answer; the detail says so and states the wait", async () => {
+      const { result } = await runTemplate(
+        version,
+        `rpc-invalid-payload-${suffix}`,
+        { invalidPayload: callError("OccurenceConstraintViolation", "zzz") },
+      );
+      const detail = badAssertion(result).detail ?? "";
+      expect(detail).toContain("did not answer within 5000 ms");
+      expect(detail).toContain("another id");
+      expect(detail).toContain('"zzz"');
+    }, 60_000);
   },
 );

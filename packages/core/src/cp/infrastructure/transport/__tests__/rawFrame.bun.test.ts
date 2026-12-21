@@ -108,6 +108,27 @@ describe("raw frames (#393)", () => {
     }
   });
 
+  it("a CALLERROR with another id is not consumed but is reported (#1169)", async () => {
+    const csms = startMockCsms();
+    const cp = await bootedChargePoint(csms, "CP-RAW-STRAY", "OCPP-1.6J");
+    const stopAnswering = answerEverythingElse(csms, (f) => f[1] === "raw-s");
+    try {
+      const raw = '[2,"raw-s","Heartbeat",{}]';
+      const sending = cp.sendRawFrame({ frame: raw, waitMs: 400 });
+      await waitForRaw(csms, raw);
+      csms.send([4, "someone-else", "InternalError", "", {}]);
+      const outcome = await sending;
+      expect(outcome.reply).toBeNull();
+      expect(outcome.unmatched).toEqual([
+        { id: "someone-else", code: "InternalError" },
+      ]);
+    } finally {
+      stopAnswering();
+      cp.disconnect();
+      await csms.stop();
+    }
+  });
+
   it("collectMs returns duplicate replies, each command gets its own token (#1094)", async () => {
     const csms = startMockCsms();
     const cp = await bootedChargePoint(csms, "CP-RAW-DUP", "OCPP-1.6J");

@@ -24,9 +24,12 @@ const record = (
   node: "raw",
   frame: '[2,"x-1","NoSuchAction",{}]',
   messageId: "x-1",
+  partialId: null,
+  waitMs: 5000,
   reply: null,
   closed: null,
   replies: 0,
+  unmatched: [],
   ...extra,
 });
 
@@ -84,16 +87,45 @@ describe("callerror_code (#1169)", () => {
     expect(r.detail).toContain("did not answer");
   });
 
-  it('accepts the id of the frame and "-1", and only warns about another id', () => {
+  it('accepts the id of the frame, and "-1" only for a frame whose id cannot be read', () => {
     const reply = (id: string) => [4, id, "NotImplemented", "", {}];
     expect(judge(record({ reply: reply("x-1") })).status).toBe("passed");
-    expect(judge(record({ reply: reply("-1") })).status).toBe("passed");
-    const other = judge(record({ reply: reply("") }));
-    expect(other).toMatchObject({ status: "failed", severity: "warning" });
-    expect(other.detail).toContain('"-1"');
-    // An unreadable frame has no id of its own: only "-1" fits.
-    const unreadable = judge(record({ messageId: null, reply: reply("x-1") }));
-    expect(unreadable.severity).toBe("warning");
+    // A readable id: "-1" and "" are the wrong id, with a note that does not
+    // claim the "-1" rule for 1.6.
+    const minus = judge(record({ reply: reply("-1") }));
+    expect(minus).toMatchObject({ status: "failed", severity: "warning" });
+    expect(minus.detail).toContain('"x-1"');
+    expect(minus.detail).toContain("OCPP-J 1.6 has no such rule");
+    const empty = judge(record({ reply: reply("") }));
+    expect(empty).toMatchObject({ status: "failed", severity: "warning" });
+    // A frame that is not valid JSON: "-1", or the id read from its text.
+    const cut = { messageId: null, partialId: "x-1" };
+    expect(judge(record({ ...cut, reply: reply("-1") })).status).toBe("passed");
+    expect(judge(record({ ...cut, reply: reply("x-1") })).status).toBe(
+      "passed",
+    );
+    expect(judge(record({ ...cut, reply: reply("zzz") })).severity).toBe(
+      "warning",
+    );
+  });
+
+  it("shows a close after the answer without changing the verdict", () => {
+    const r = judge(
+      record({
+        reply: [4, "x-1", "NotImplemented", "", {}],
+        closed: "network",
+      }),
+    );
+    expect(r.status).toBe("passed");
+    expect(r.detail).toContain("then closed the WebSocket (network)");
+  });
+
+  it("says how long it waited, and names a CALLERROR with another id", () => {
+    const r = judge(
+      record({ unmatched: [{ id: "zzz", code: "NotImplemented" }] }),
+    );
+    expect(r.detail).toContain("did not answer within 5000 ms");
+    expect(r.detail).toContain('NotImplemented for "zzz"');
   });
 
   it("fails clearly when the node never ran or the spec is incomplete", () => {

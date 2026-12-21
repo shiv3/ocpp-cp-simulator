@@ -37,7 +37,14 @@ export interface ScriptedCsms {
  * socket, or say nothing.
  */
 export type BadAnswer =
-  | { readonly kind: "callerror"; readonly code: string; readonly id?: string }
+  | {
+      readonly kind: "callerror";
+      readonly code: string;
+      readonly id?: string;
+      /** Close the socket this many ms after the answer (0: right after
+       *  sending it, in the same turn). */
+      readonly closeAfterMs?: number;
+    }
   | { readonly kind: "callresult" }
   | { readonly kind: "close" }
   | { readonly kind: "silence" };
@@ -87,7 +94,10 @@ export function startScriptedCsms(options: {
   /** How it reacts to the bad messages of the rpc templates (#1169). The
    *  default is the lenient answer: a CALLRESULT to everything. */
   badMessages?: BadMessageScript;
+  /** Refuse every connection after the first one closed (#1169). */
+  refuseReconnect?: boolean;
 }): ScriptedCsms {
+  let refuse = false;
   const hookRequests: string[] = [];
   const callRequests: Array<{ action: string; payload: unknown }> = [];
   const transactionCalls: unknown[] = [];
@@ -128,6 +138,7 @@ export function startScriptedCsms(options: {
         : "";
       echoed = `${authorization} ${decoded} ${req.headers.get("x-api-key") ?? ""}`;
       echoedLog.push(echoed);
+      if (refuse) return new Response("refused", { status: 503 });
       const protocol = options.ocpp201 ? "ocpp2.0.1" : "ocpp1.6";
       if (
         srv.upgrade(req, { headers: { "Sec-WebSocket-Protocol": protocol } })
@@ -146,6 +157,7 @@ export function startScriptedCsms(options: {
       },
       close(ws) {
         closed.push(index.get(ws) ?? -1);
+        if (options.refuseReconnect) refuse = true;
       },
       message(ws, raw) {
         const n = index.get(ws) ?? 0;
@@ -165,6 +177,11 @@ export function startScriptedCsms(options: {
                   {},
                 ]),
               );
+              if (script.closeAfterMs !== undefined) {
+                const closeIt = () => ws.close(1008, "bad message");
+                if (script.closeAfterMs === 0) closeIt();
+                else setTimeout(closeIt, script.closeAfterMs);
+              }
               break;
             case "callresult":
               ws.send(JSON.stringify([3, id, {}]));

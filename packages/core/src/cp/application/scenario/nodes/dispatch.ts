@@ -15,6 +15,7 @@ import type {
   NotificationNodeData,
   NotifyNodeData,
   OcppCallNodeData,
+  RawFrameNodeData,
   RemoteStartTriggerNodeData,
   RemoteStopTriggerNodeData,
   ReservationTriggerNodeData,
@@ -48,6 +49,8 @@ import {
   executeConfigSet,
   executeDataTransfer,
   executeOcppCall,
+  executeRawFrame,
+  executeStationReboot,
   executeStatusNotification,
   executeUnlockOutcome,
   executeUseBehavior,
@@ -204,6 +207,14 @@ export async function executeNode(
 
     case ScenarioNodeType.OCPP_CALL:
       await executeOcppCall(ctx, node.data as OcppCallNodeData, flow);
+      break;
+
+    case ScenarioNodeType.RAW_FRAME:
+      await executeRawFrame(ctx, node.id, node.data as RawFrameNodeData, flow);
+      break;
+
+    case ScenarioNodeType.STATION_REBOOT:
+      executeStationReboot(ctx);
       break;
 
     case ScenarioNodeType.CALL_RESPONSE:

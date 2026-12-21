@@ -222,8 +222,8 @@ element, a non-string id, invalid JSON, any text. It is its own method, never
 a side effect of `skipValidation`. Surfaces: the `send_raw_frame`
 [control-plane](control-plane.md#cp-command-methods) method, the same command
 in JSON-Lines mode, and the `send_raw_frame`
-[MCP tool](../entities/mcp-endpoint.md). The console and the scenario format
-do not expose it yet.
+[MCP tool](../entities/mcp-endpoint.md). The scenario format has the
+[`rawFrame` node](scenario-format.md#rawframe-and-stationreboot-notes) (#1169), which records what came back for an assertion.
 
 - **Transport.** It goes through the same network-simulation pipeline, `Sent:`
   log line and settlement as normal traffic, but **outside** the OCPP 1.6
@@ -231,7 +231,8 @@ do not expose it yet.
   answered, and holding the slot for it would stall normal traffic. It may
   therefore overlap an in-flight CALL. No boot gate applies.
 - **Correlation, best effort.** When the frame parses as an array with a
-  string at index 1, that is its `messageId`. The reply is the first incoming
+  string at index 1, that is its `messageId`. A frame that is cut off or not JSON but starts like `[2,"id",`
+  has no `messageId` in the result, yet a reply that carries that id is matched too (#1169). The reply is the first incoming
   CALLRESULT or CALLERROR with that id, or a CALLERROR with id `""` or `"-1"`
   (how a CSMS answers a frame it cannot read), arriving after the frame is
   written, within `waitMs` (default 5000, at most 25000). The wait runs from
@@ -240,6 +241,7 @@ do not expose it yet.
   a frame still queued when the wait ends is written later, and nothing
   cancels it. The reply is consumed: it never reaches the station's own
   handlers. Pick an id no normal CALL uses; normal CALL ids are UUIDs.
+  A CALLERROR with another id is not consumed; it is listed in `unmatched` (`{ id, code }`) of the result, present only when there was one.
 - **Result.** `{ sentFrame, messageId, reply, replies, correlationToken,
 closed }`: `reply` is the frame as received, or `null` when nothing matched
   in time; `replies` is every matching reply that arrived before the call

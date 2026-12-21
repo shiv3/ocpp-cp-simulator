@@ -1,7 +1,7 @@
 ---
 title: Scenario file format (v1.14)
 type: concept
-summary: The node-graph JSON format for scripted charge-point behavior — 32 node types, edges, triggers, EV settings, assertions with a two-axis verdict, `useBehavior` params and disable, the 1.6 decision and notify nodes with the read-only `$from` roots, the 1.8 timeout edges, the 1.9 parallel and join nodes, the 1.10 loop edges, the 1.11 `statusChange` `allowInvalidTransition`, the 1.12 `ocppVersions` / `csmsExpectations` template metadata, the 1.13 `maxDurationSeconds` bound, and the limits of the format — as exported by the editor and accepted by the CLI, daemon and MCP; JSON Schema is the source of truth.
+summary: The node-graph JSON format for scripted charge-point behavior — 34 node types, edges, triggers, EV settings, assertions with a two-axis verdict, `useBehavior` params and disable, the 1.6 decision and notify nodes with the read-only `$from` roots, the 1.8 timeout edges, the 1.9 parallel and join nodes, the 1.10 loop edges, the 1.11 `statusChange` `allowInvalidTransition`, the 1.12 `ocppVersions` / `csmsExpectations` template metadata, the 1.13 `maxDurationSeconds` bound, and the limits of the format — as exported by the editor and accepted by the CLI, daemon and MCP; JSON Schema is the source of truth.
 sources:
   - packages/core/schema/scenario.schema.json
   - packages/core/src/cp/application/verification/csmsResponseValidation.ts
@@ -175,6 +175,8 @@ shape depends on `type`).
 | `certQuirks`         | `mode` (`"set"` \| `"clear"`)                                                | `preset`, `csrKeyAlgorithm`, `csrPemLineEndings`, `requiredCertificateSignatureAlgorithms`, `hiddenConfigurationKeys`. See [note](#inboundpolicy-and-certificate-quirks-notes) below.                                                                                                                                              |
 | `connectionTrigger`  | `event` (`"connected"` \| `"disconnected"`)                                  | `timeout`. See [note](#connectiontrigger-notes) below.                                                                                                                                                                                                                                                                             |
 | `ocppCall`           | `action`, `payload`                                                          | `skipValidation`, `applyResponse`, `messageType` (`"call"` \| `"send"`), `withinMs` (v1.14). See [note](#ocppcall-notes) below.                                                                                                                                                                                                    |
+| `rawFrame`           | `frame`                                                                      | `waitMs`. One text frame sent as written; records the outcome. See [note](#rawframe-and-stationreboot-notes) below.                                                                                                                                                                                                                |
+| `stationReboot`      | (none)                                                                       | Closes the socket and reconnects as after a local reset. See [note](#rawframe-and-stationreboot-notes) below.                                                                                                                                                                                                                      |
 | `callResponse`       | `kind` (`"result"` \| `"error"` \| `"none"` \| `"accepted"` \| `"rejected"`) | `payload`, `errorCode`, `errorDescription`, `skipValidation`. See [note](#csmscalltrigger-replace-callresponse-from-and-usebehavior-schema-15).                                                                                                                                                                                    |
 | `useBehavior`        | `behaviorId`                                                                 | `mode` (`"use"` \| `"disable"`), `params` (1.6). See [note](#usebehavior-params-and-disable-schema-16).                                                                                                                                                                                                                            |
 | `notify`             | `kind`, `status`                                                             | `requestId` (a number or a `$from`). 1.6. See [note](#the-schema-16-nodes).                                                                                                                                                                                                                                                        |
@@ -441,6 +443,28 @@ other status alone. The full matrix is in
 [Charging sessions](charging-sessions.md#ev-side-disconnect-and-connection-loss).
 
 The k6 export runs the same engine, so a plug-out behaves as above there too.
+
+### `rawFrame` and `stationReboot` notes
+
+**Issue #1169** (v1.14), the building blocks of the `rpc-*` templates.
+
+- `rawFrame` sends `frame` to the open WebSocket exactly as written
+  ([raw frames](expert-ocpp-calls.md#raw-frames-level-c-393): outside the 1.6 CALL queue, same network simulation and `Sent:`
+  log line), so the text may be truncated, of an unknown action or invalid on purpose. It waits up to `waitMs` (default
+  5000, at most 25000) and then goes on. **It never judges the outcome**: an answer, a socket closed by the CSMS and silence
+  are all recorded (a `Raw frame outcome:` line of the scenario log, which the run's transcript reads) and a
+  [`callerror_code`](#assertions--verdicts) assertion judges them. Only a station without an open socket, a `frame` that is
+  not a string or a `waitMs` outside 0 to 25000 fails the run. The answer is not offered to `$from: "response"`. A CALLERROR with the id of
+  the frame, `""` or `"-1"` (how a CSMS answers a message whose id it could not read) is matched to the frame. A CALLERROR with
+  any other id is not consumed (it may belong to another call of the station): the wait goes on and ends as silence, but the
+  outcome records that such a CALLERROR arrived, and the assertion detail names its code and id. After an answer the node keeps listening
+  for a short settle window (300 ms, or until the socket closes), so a CSMS that answers and hangs up at once is seen to
+  close before the next node reads the connection state; the close after the answer is recorded and shown in the assertion detail, and does
+  not change the verdict.
+- `stationReboot` closes the socket and reconnects the way a station does after a local reset (`LocalReset`): the new
+  connection starts with a BootNotification, on 1.6 and on 2.x. It returns at once, once the reconnect is under way; follow it
+  with a `connectionTrigger` for `connected` and a `statusTrigger` for `Available` (the boot was accepted). Under `suite run`
+  a template with a `connectionTrigger` is allowed to lose its connection; every other template still fails on one.
 
 ### `connectionTrigger` notes
 
@@ -854,9 +878,9 @@ cut short by a stop), so the frames that node caused (a fire-and-forget `dataTra
 StopTransaction.conf and status changes after a stop) are in the transcript the assertions read (#1077).
 Each entry has `id` and `type` (one of `ocpp_sent`, `ocpp_received`,
 `ocpp_absent`, `response_status`, `idtag_info_status`, `payload_match`,
-`message_order`, `message_after`, `state_transition`, `no_unexpected`, `response_time`), plus
+`message_order`, `message_after`, `state_transition`, `no_unexpected`, `response_time`, `callresult_received`, `callerror_code`), plus
 type-dependent fields (`action`, `direction`, `status`, `occurrence`,
-`payload`, `targetStatus`, `actions`, `before`, `after`, `maxMs`). `occurrence` is a 0-based index; on
+`payload`, `targetStatus`, `actions`, `before`, `after`, `maxMs`, `node`, `errorCodes`, `warnCodes`, `onClosed`, `onNoAnswer`). `occurrence` is a 0-based index; on
 `payload_match` it may also be `"any"` (v1.12): the assertion passes when any CALL of the action matches.
 `occurrence: "all"` is only valid on `response_time` (the schema flags it elsewhere): on any other assertion type the assertion
 fails with a reason saying so, instead of silently checking the first CALL.
@@ -873,6 +897,18 @@ virtual clock cannot be waited on and keeps ending the run at once. Runs without
 fastest answer for `"any"`, the slowest otherwise) and `frameRefs` of the CALL and answer frames. The times are wall time, as
 the transcript's `ts`; on a run with a virtual clock they are the simulated time, so a scenario with a delayed fake CSMS
 measures that delay. Combine with `severity: "warning"` to record a slow answer without failing the run.
+`callresult_received` (v1.14) passes when the `occurrence`-th CALL of `action` (direction default `sent`) was answered with a CALLRESULT; a
+CALLERROR or no answer fails. It is for answers without a status to compare, a Heartbeat.
+`callerror_code` (v1.14, #1169) judges what the CSMS did with a bad message a `rawFrame` node (`node`) sent: `errorCodes` are the
+CALLERROR codes that pass and the optional `warnCodes` pass with a warning. The sets are data of the template, so a reviewer changes them in
+the JSON, and they are spelled as the version spells them (1.6 `FormationViolation` and `OccurenceConstraintViolation`; 2.x
+`FormatViolation` and `OccurrenceConstraintViolation`). A CALLRESULT fails. A socket closed by the CSMS instead of an answer
+(`onClosed`) and silence with the socket still open (`onNoAnswer`) are failures by default and a warning when the template says
+`"warning"`; use that only where the specification leaves it open. A CALLERROR whose message id is not the frame's id passes only as a
+warning; `"-1"` counts as the right id only for a frame whose id cannot be read (not valid JSON, OCPP-J 2.0.1 Part 4 4.2.3; OCPP-J 1.6 has no
+such rule), for a frame with a readable id it is the wrong id. The detail of a case without an answer states the wait ("within 5000 ms"),
+and names a CALLERROR with another id that arrived meanwhile. The result's severity is the one of the case that happened, so a warning case shows as a compatibility WARNING
+(`WARN` in `suite run`) while a wrong code fails the run. `occurrence` is the Nth outcome of that node.
 `idtag_info_status` reads `idTagInfo.status` (1.6) or `idTokenInfo.status` (2.x), and `state_transition` reads
 the `status` (1.6) or `connectorStatus` (2.x) of the StatusNotification, so those two assertions hold on either version.
 
@@ -2023,7 +2059,7 @@ event handlers between branches (the run's `setState` state was already shared).
 - **v1.14**: A `csmsCallTrigger` may carry `hook` (#1166; a hint without a hook runner), and `$from` gains the read-only root `profile`. A scenario may carry `tags` (an array of strings, for selecting scenarios; the runtime ignores them), and the
   template catalogue reports them. An assertion may be of type `response_time` (`action`, `maxMs`, `occurrence` an index, `"any"` or `"all"`): the CSMS
   answered within `maxMs`. An `ocppCall` node may carry `withinMs`: a later answer fails the run. The assertion result
-  gains `measuredMs`. A scenario may set `validateCsmsResponses: false` to opt out of the check of the CSMS's answers (#1167). Purely additive — absent means what it always meant, and `1.13` and older files remain valid.
+  gains `measuredMs`. Two nodes, `rawFrame` and `stationReboot`, and two assertion types, `callresult_received` and `callerror_code` (`node`, `errorCodes`, `warnCodes`, `onClosed`, `onNoAnswer`), serve the `rpc-*` templates (#1169). A scenario may set `validateCsmsResponses: false` to opt out of the check of the CSMS's answers (#1167). Purely additive — absent means what it always meant, and `1.13` and older files remain valid.
 
 - **v1.13**: A scenario may carry `maxDurationSeconds`: the run ends normally after that much station-clock time
   (`endedBy: "maxDuration"` on the status and the report). The open-ended built-in templates

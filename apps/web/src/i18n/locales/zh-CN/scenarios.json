@@ -244,6 +244,8 @@
   "scenarios.stepHelp.choice": "按权重随机选择多个分支之一。抽取带种子，种子相同则路径相同。用于让运行有所变化，例如混合正常与故障会话。",
   "scenarios.stepHelp.setState": "以名称保存一个值，后续步骤可用 $from state.<名称> 读取。该状态属于本次运行，由并行分支共享，重启后不会保留。",
   "scenarios.stepHelp.ocppCall": "专家用：按充电桩的 OCPP 版本发送任意调用，载荷由你编写，然后等待应答。CALLERROR 会被记录且运行继续；被充电桩拒绝的调用会使运行失败。",
+  "scenarios.stepHelp.rawFrame": "高级：把一帧 WebSocket 文本原样发出（例如被截断的消息或未知的动作），并记录 CSMS 的反应：响应、关闭连接或无响应。该节点本身不会让运行失败，结果由 CALLERROR 错误码断言判断。该断言在此编辑器中没有表单：请在场景 JSON 的 \"assertions\" 中以 type \"callerror_code\" 编写。",
+  "scenarios.stepHelp.stationReboot": "关闭 WebSocket，并像充电桩本地复位后那样重新连接；新连接以 BootNotification 开始。之后请接一个“连接触发器”等待 connected。",
   "scenarios.stepHelp.callResponse": "对本分支持有的 CSMS 调用（在设为替换的“CSMS 调用触发”之后）作出应答：结果、错误、不应答，或简单的 Accepted / Rejected。",
   "scenarios.stepHelp.notification": "用你给出的载荷发送 Heartbeat 或 StatusNotification。其他消息请使用“OCPP 调用”。",
   "scenarios.stepHelp.notify": "发送固件、签名固件、日志或诊断状态通知，状态取自该通知的状态列表，然后不等待 CSMS 直接继续。",

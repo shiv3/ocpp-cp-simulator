@@ -198,5 +198,21 @@
   "templates.resilience-ev-disconnect-recovery-201.name": "レジリエンス: EV 切断からの復旧 (OCPP 2.0.1 / 2.1)",
   "templates.resilience-ev-disconnect-recovery-201.description": "自己完結型。セッションを開始し、充電中にケーブルを抜き、トランザクションが stoppedReason EVDisconnected (TransactionEvent Ended) で終了し、コネクタが Available に戻ったときに合格します。OCPP 2.0.1 / 2.1 版。",
   "templates.resilience-temporary-unavailable-recovery-201.name": "レジリエンス: 一時的な使用不可からの復旧 (OCPP 2.0.1 / 2.1)",
-  "templates.resilience-temporary-unavailable-recovery-201.description": "運用者が操作します。コネクタに対して ChangeAvailability(Inoperative)、続いて ChangeAvailability(Operative) を送信します。両方の呼び出しが受理され、コネクタが Unavailable、次に Available を報告したときに合格します。OCPP 2.0.1 / 2.1 版。"
+  "templates.resilience-temporary-unavailable-recovery-201.description": "運用者が操作します。コネクタに対して ChangeAvailability(Inoperative)、続いて ChangeAvailability(Operative) を送信します。両方の呼び出しが受理され、コネクタが Unavailable、次に Available を報告したときに合格します。OCPP 2.0.1 / 2.1 版。",
+  "templates.rpc-unknown-action-16.name": "RPC 堅牢性 (1.6): 存在しないアクション",
+  "templates.rpc-unknown-action-16.description": "存在しないアクション (NoSuchAction) の CALL を送り、CALLERROR NotImplemented を期待します (NotSupported は警告付きで許容)。CALLRESULT は不合格です。切断と無応答の扱いはバージョンごとの仕様に従います (1.6 は不合格、2.0.1 は警告。条項はテンプレートの説明を参照)。その後、ステーションがまだ使える状態か (Heartbeat に応答があるか、CSMS がソケットを閉じた場合は再接続後に) を確認します。オプトイン: タグ rpc、既定のスイートには含まれません。",
+  "templates.rpc-unknown-action-201.name": "RPC 堅牢性 (2.0.1): 存在しないアクション",
+  "templates.rpc-unknown-action-201.description": "存在しないアクション (NoSuchAction) の CALL を送り、CALLERROR NotImplemented を期待します (NotSupported は警告付きで許容)。CALLRESULT は不合格です。切断と無応答の扱いはバージョンごとの仕様に従います (1.6 は不合格、2.0.1 は警告。条項はテンプレートの説明を参照)。その後、ステーションがまだ使える状態か (Heartbeat に応答があるか、CSMS がソケットを閉じた場合は再接続後に) を確認します。オプトイン: タグ rpc、既定のスイートには含まれません。",
+  "templates.rpc-malformed-frame-16.name": "RPC 堅牢性 (1.6): 不正なフレーム",
+  "templates.rpc-malformed-frame-16.description": "途中で切れた JSON フレームを送り、CALLERROR を期待します。CSMS がソケットを閉じる、または無応答の場合は、仕様が決めていないため警告です。CALLRESULT は不合格です。CALLERROR にはフレームの id か -1 (id が読めない CSMS が使う値) が入ります。その後、ステーションがまだ使える状態かを Heartbeat で確認します (必要なら再接続)。オプトイン: タグ rpc、既定のスイートには含まれません。",
+  "templates.rpc-malformed-frame-201.name": "RPC 堅牢性 (2.0.1): 不正なフレーム",
+  "templates.rpc-malformed-frame-201.description": "途中で切れた JSON フレームを送り、CALLERROR を期待します。CSMS がソケットを閉じる、または無応答の場合は、仕様が決めていないため警告です。CALLRESULT は不合格です。CALLERROR にはフレームの id か -1 (id が読めない CSMS が使う値) が入ります。その後、ステーションがまだ使える状態かを Heartbeat で確認します (必要なら再接続)。オプトイン: タグ rpc、既定のスイートには含まれません。",
+  "templates.rpc-invalid-payload-16.name": "RPC 堅牢性 (1.6): 不正なペイロード",
+  "templates.rpc-invalid-payload-16.description": "必須項目のない (空のペイロードの) Authorize CALL を送り、CALLERROR を期待します。他の違反コードは警告付きで合格です。CALLRESULT は不合格です。切断や無応答の扱いはバージョンごとの仕様に従います (テンプレートの説明の条項を参照)。その後、Heartbeat でステーションがまだ使える状態かを確認します (必要なら再接続)。オプトイン: タグ rpc、既定のスイートには含まれません。",
+  "templates.rpc-invalid-payload-201.name": "RPC 堅牢性 (2.0.1): 不正なペイロード",
+  "templates.rpc-invalid-payload-201.description": "必須項目のない (空のペイロードの) Authorize CALL を送り、CALLERROR を期待します。他の違反コードは警告付きで合格です。CALLRESULT は不合格です。切断や無応答の扱いはバージョンごとの仕様に従います (テンプレートの説明の条項を参照)。その後、Heartbeat でステーションがまだ使える状態かを確認します (必要なら再接続)。オプトイン: タグ rpc、既定のスイートには含まれません。",
+  "templates.rpc-reconnect-after-reboot-16.name": "RPC 堅牢性 (1.6): 再起動後の再接続",
+  "templates.rpc-reconnect-after-reboot-16.description": "ステーションを再起動し (ローカルリセットと同様にソケットを閉じて再接続)、接続済みで Available になるまで待ってから Heartbeat を送ります。CSMS が新しい BootNotification を受理し、Heartbeat に CALLRESULT で応答すれば合格です。CSMS 側の操作は不要ですが、この充電器をすぐに受理する CSMS が必要です (Pending や Rejected では不合格)。オプトイン: タグ rpc、既定のスイートには含まれません。",
+  "templates.rpc-reconnect-after-reboot-201.name": "RPC 堅牢性 (2.0.1): 再起動後の再接続",
+  "templates.rpc-reconnect-after-reboot-201.description": "ステーションを再起動し (ローカルリセットと同様にソケットを閉じて再接続)、接続済みで Available になるまで待ってから Heartbeat を送ります。CSMS が新しい BootNotification を受理し、Heartbeat に CALLRESULT で応答すれば合格です。CSMS 側の操作は不要ですが、この充電器をすぐに受理する CSMS が必要です (Pending や Rejected では不合格)。オプトイン: タグ rpc、既定のスイートには含まれません。"
 }

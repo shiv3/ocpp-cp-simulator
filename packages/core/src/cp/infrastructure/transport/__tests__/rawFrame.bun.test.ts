@@ -87,6 +87,48 @@ describe("raw frames (#393)", () => {
     }
   });
 
+  it("a cut-off frame is answered by its id when the CSMS could read it (#1169)", async () => {
+    const csms = startMockCsms();
+    const cp = await bootedChargePoint(csms, "CP-RAW-CUT", "OCPP-1.6J");
+    const stopAnswering = answerEverythingElse(csms, []);
+    try {
+      const raw = '[2,"raw-cut","Heartbeat",{';
+      const sending = cp.sendRawFrame({ frame: raw });
+      await waitForRaw(csms, raw);
+      const error = [4, "raw-cut", "FormationViolation", "cut off", {}];
+      csms.send(error);
+      const outcome = await sending;
+      // The outcome's own messageId stays null for text that is not JSON.
+      expect(outcome.messageId).toBeNull();
+      expect(outcome.reply).toEqual(error);
+    } finally {
+      stopAnswering();
+      cp.disconnect();
+      await csms.stop();
+    }
+  });
+
+  it("a CALLERROR with another id is not consumed but is reported (#1169)", async () => {
+    const csms = startMockCsms();
+    const cp = await bootedChargePoint(csms, "CP-RAW-STRAY", "OCPP-1.6J");
+    const stopAnswering = answerEverythingElse(csms, (f) => f[1] === "raw-s");
+    try {
+      const raw = '[2,"raw-s","Heartbeat",{}]';
+      const sending = cp.sendRawFrame({ frame: raw, waitMs: 400 });
+      await waitForRaw(csms, raw);
+      csms.send([4, "someone-else", "InternalError", "", {}]);
+      const outcome = await sending;
+      expect(outcome.reply).toBeNull();
+      expect(outcome.unmatched).toEqual([
+        { id: "someone-else", code: "InternalError" },
+      ]);
+    } finally {
+      stopAnswering();
+      cp.disconnect();
+      await csms.stop();
+    }
+  });
+
   it("collectMs returns duplicate replies, each command gets its own token (#1094)", async () => {
     const csms = startMockCsms();
     const cp = await bootedChargePoint(csms, "CP-RAW-DUP", "OCPP-1.6J");

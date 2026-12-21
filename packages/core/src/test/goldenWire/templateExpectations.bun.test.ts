@@ -125,7 +125,13 @@ describe("a run driven by the declared expectations passes its assertions", () =
             await new Promise((resolveTimer) => setTimeout(resolveTimer, 0));
             await rig.csms.settle(400);
             const frames = toFrames(rig.csms.frames.slice(first));
-            const specs = (def0.assertions ?? []) as AssertionSpec[];
+            // callerror_code reads the outcome record of a rawFrame node
+            // from the run log, which this rig does not collect; the rpc-*
+            // templates are covered against a scripted CSMS in
+            // apps/cli/src/suite/__tests__/rpcTemplates.bun.test.ts.
+            const specs = ((def0.assertions ?? []) as AssertionSpec[]).filter(
+              (s) => s.type !== "callerror_code",
+            );
             const results = evaluateAssertions(specs, frames);
             const failed = results.filter((r) => r.status !== "passed");
             if (failed.length > 0) {

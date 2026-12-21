@@ -213,6 +213,7 @@ export class ScenarioRunRecorder {
     const assertions = evaluateAssertions(
       definition?.assertions ?? [],
       run.transcript.frames,
+      run.transcript.rawFrameOutcomes,
     );
     // #1167: judge the CSMS's answers from the frames already captured.
     const responseValidation = this.judgeResponses(

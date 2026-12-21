@@ -15,7 +15,6 @@
 import {
   findAllCalls,
   findCall,
-  findResponseFor,
   type CallFrame,
   type Direction,
   type Frame,
@@ -23,6 +22,12 @@ import {
 import { frameIndices, makeResult, numericOccurrence } from "./assertionResult";
 import type { ResponseValidationReport } from "./csmsResponseValidation";
 import { evaluateResponseTime } from "./responseTimeAssertion";
+import {
+  evaluateCallErrorCode,
+  evaluateCallResultReceived,
+} from "./callErrorCodeAssertion";
+import { evaluateResponseStatus } from "./responseStatusAssertion";
+import type { RawFrameOutcomeRecord } from "./rawFrameOutcome";
 import type {
   AssertionResult,
   AssertionSpec,
@@ -49,80 +54,6 @@ function matchesFrameRef(
   );
 }
 
-/** Shared implementation for `response_status` / `idtag_info_status`:
- *  find the `occurrence`-th CALL for `action` in `direction`, its response
- *  paired by OCPP-J uniqueId, and check the status at `statusPath`. */
-function evaluateResponseStatus(
-  spec: AssertionSpec,
-  frames: readonly Frame[],
-  action: string,
-  expectedStatus: string,
-  direction: Direction,
-  occurrence: number,
-  statusPath: "status" | "idTagInfo.status",
-): AssertionResult {
-  const description =
-    statusPath === "status"
-      ? `${action} -> status ${expectedStatus}`
-      : `${action} -> idTagInfo.status ${expectedStatus}`;
-
-  const call = findCall(frames, direction, action, occurrence);
-  if (!call) {
-    return makeResult(
-      spec,
-      "failed",
-      description,
-      `no ${direction} CALL found for action=${action} (occurrence ${occurrence})`,
-    );
-  }
-  const response = findResponseFor(frames, call);
-  if (!response) {
-    return makeResult(
-      spec,
-      "failed",
-      description,
-      `no response frame found for uniqueId=${call.uniqueId} (${action})`,
-      frameIndices(frames, call),
-    );
-  }
-  const refs = frameIndices(frames, call, response);
-  if (response.kind === "callerror") {
-    return makeResult(
-      spec,
-      "failed",
-      description,
-      `expected CALLRESULT, got CALLERROR ${response.errorCode}: ${response.errorDescription}`,
-      refs,
-    );
-  }
-
-  // `idTagInfo.status` is the 1.6 shape; 2.x answers carry `idTokenInfo.status`.
-  const actualStatus =
-    statusPath === "status"
-      ? (response.payload as { status?: unknown } | null)?.status
-      : ((
-          response.payload as {
-            idTagInfo?: { status?: unknown };
-            idTokenInfo?: { status?: unknown };
-          } | null
-        )?.idTagInfo?.status ??
-        (
-          response.payload as {
-            idTokenInfo?: { status?: unknown };
-          } | null
-        )?.idTokenInfo?.status);
-  if (actualStatus === expectedStatus) {
-    return makeResult(spec, "passed", description, undefined, refs);
-  }
-  return makeResult(
-    spec,
-    "failed",
-    description,
-    `expected ${statusPath}=${expectedStatus}, got ${statusPath}=${String(actualStatus)} (uniqueId=${call.uniqueId})`,
-    refs,
-  );
-}
-
 /** Evaluates a single {@link AssertionSpec}. A malformed spec (missing a
  *  field its `type` requires) never throws -- it resolves to a "failed"
  *  result with an explanatory detail, since a scenario JSON hand-edited by
@@ -130,6 +61,7 @@ function evaluateResponseStatus(
 function evaluateOne(
   spec: AssertionSpec,
   frames: readonly Frame[],
+  rawOutcomes: readonly RawFrameOutcomeRecord[],
 ): AssertionResult {
   const fallbackDescription = spec.description ?? `assertion ${spec.id}`;
 
@@ -284,6 +216,12 @@ function evaluateOne(
         spec.direction ?? "sent",
       );
     }
+
+    case "callerror_code":
+      return evaluateCallErrorCode(spec, rawOutcomes);
+
+    case "callresult_received":
+      return evaluateCallResultReceived(spec, frames);
 
     case "payload_match": {
       if (!spec.action || !spec.payload) {
@@ -500,8 +438,9 @@ function evaluateOne(
 export function evaluateAssertions(
   specs: AssertionSpec[],
   frames: readonly Frame[],
+  rawOutcomes: readonly RawFrameOutcomeRecord[] = [],
 ): AssertionResult[] {
-  return specs.map((spec) => evaluateOne(spec, frames));
+  return specs.map((spec) => evaluateOne(spec, frames, rawOutcomes));
 }
 
 /**

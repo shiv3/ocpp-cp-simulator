@@ -514,6 +514,8 @@ export const createScenarioExecutorCallbacks = (
     },
     onSendOcppCall: (request) => sendOcppCallTimed(chargePoint, request),
     onSendOcppSend: (request) => chargePoint.sendOcppSend(request),
+    onSendRawFrame: (request) => chargePoint.sendRawFrame(request),
+    onRebootStation: () => chargePoint.reset("LocalReset"),
     onNotify: (kind, status, requestId) => {
       const engineKind =
         kind === "firmwareStatus"

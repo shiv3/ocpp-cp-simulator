@@ -3,6 +3,7 @@ import {
   type CallResponseNodeData,
   type CallResponseSpec,
   type OcppCallNodeData,
+  type RawFrameNodeData,
   type UseBehaviorNodeData,
   type ChoiceNodeData,
   NOTIFY_KINDS,
@@ -85,6 +86,30 @@ export function ocppCallFormToNodeData(
     withinMs: keepAuthored(formData.withinMs),
     messageType: ocppCallMessageType(formData.messageType),
   }) as OcppCallNodeData;
+}
+
+/** #1169: a raw frame is sent as written, so its text is kept exactly, also
+ *  when it is not valid JSON (that is the point of the node); `waitMs` is kept
+ *  as authored like `withinMs`, and the run refuses an unusable one. */
+export function rawFrameNodeDataToForm(
+  nodeData: ScenarioNodeData,
+): NodeFormData {
+  const data = nodeData as Partial<RawFrameNodeData>;
+  return compactDefined({
+    ...baseToForm(nodeData),
+    frame: typeof data.frame === "string" ? data.frame : "",
+    waitMs: keepAuthored(data.waitMs),
+  });
+}
+
+export function rawFrameFormToNodeData(
+  formData: NodeFormData,
+): RawFrameNodeData {
+  return compactDefined({
+    ...baseFromForm(formData),
+    frame: typeof formData.frame === "string" ? formData.frame : "",
+    waitMs: keepAuthored(formData.waitMs),
+  }) as RawFrameNodeData;
 }
 
 const CALL_RESPONSE_KINDS = new Set<string>([

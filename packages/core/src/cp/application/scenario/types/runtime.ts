@@ -8,6 +8,8 @@ import type {
   OcppCallRequest,
   OcppSendOutcome,
   OcppSendRequest,
+  RawFrameOutcome,
+  RawFrameRequest,
 } from "../../../domain/types/OcppCall";
 import type {
   CallResponseSpec,
@@ -365,6 +367,11 @@ export interface ScenarioExecutorCallbacks {
   onSendOcppCall?: (
     request: OcppCallRequest,
   ) => Promise<OcppCallOutcome & { readonly wire?: OcppCallWireTimes }>;
+  /** #1169: send one raw frame as written; resolves with what came back
+   *  (an answer, a close, nothing). Rejects only when it cannot be sent. */
+  onSendRawFrame?: (request: RawFrameRequest) => Promise<RawFrameOutcome>;
+  /** #1169: reboot the station (close the socket, reconnect, boot again). */
+  onRebootStation?: () => void;
   /** #1096: send an OCPP 2.1 SEND (message type 6); resolves once written,
    *  rejects when refused. */
   onSendOcppSend?: (request: OcppSendRequest) => Promise<OcppSendOutcome>;

@@ -3,6 +3,7 @@ import type { SimClock } from "../../shared/clock";
 import {
   OCPP_CALL_RESPONSE_TIMEOUT_MS,
   RAW_FRAME_DEFAULT_WAIT_MS,
+  looseMessageIdOf,
   type RawFrameOutcome,
   type RawFrameRequest,
 } from "../../domain/types/OcppCall";
@@ -14,9 +15,13 @@ import { OCPPMessageType } from "../../domain/types/OcppTypes";
 import type { OCPPWebSocket } from "./OCPPWebSocket";
 
 type Waiter = {
+  /** The id a reply is matched by: the frame's `messageId`, or for a frame that
+   *  is not valid JSON the id read from its text (see `looseMessageIdOf`). */
   readonly messageId: string | null;
   /** Set once the frame is on the wire; only then can a reply answer it. */
   armed: boolean;
+  /** CALLERRORs with another id that arrived while the wait was armed. */
+  readonly strays: unknown[][];
   readonly settle: (reply: unknown[] | null, closed: string | null) => void;
   /** A reply for this frame arrived (#1094): the first settles the wait unless
    *  `collectMs` keeps it open for duplicates. */
@@ -78,6 +83,7 @@ export class RawFrameSender {
       OCPP_CALL_RESPONSE_TIMEOUT_MS,
     );
     const messageId = messageIdOf(frame);
+    const matchId = messageId ?? looseMessageIdOf(frame);
     // #1094: how long to keep listening for duplicate replies after the first.
     const collectMs = Math.min(Math.max(0, request.collectMs ?? 0), waitMs);
     // Ties the result to this command, whatever else is on the wire.
@@ -91,8 +97,9 @@ export class RawFrameSender {
         return true;
       };
       const waiter: Waiter = {
-        messageId,
+        messageId: matchId,
         armed: false,
+        strays: [],
         settle: (reply, closed) => {
           if (finish()) {
             resolve({
@@ -102,6 +109,14 @@ export class RawFrameSender {
               replies: [...replies],
               correlationToken,
               closed,
+              ...(waiter.strays.length > 0
+                ? {
+                    unmatched: waiter.strays.map((f) => ({
+                      id: f[1],
+                      code: f[2],
+                    })),
+                  }
+                : {}),
             });
           }
         },
@@ -165,6 +180,12 @@ export class RawFrameSender {
       ) {
         waiter.deliver(frame);
         return true;
+      }
+    }
+    // Not ours: left to the station, but the wait notes it (#1169).
+    if (isError) {
+      for (const waiter of this._waiters) {
+        if (waiter.armed) waiter.strays.push(frame);
       }
     }
     return false;

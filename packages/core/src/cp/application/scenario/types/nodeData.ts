@@ -87,6 +87,12 @@ export enum ScenarioNodeType {
   // Schema 1.5 (#566): answer the CSMS CALL a `csmsCallTrigger` with
   // `behavior: "replace"` took over. Kind result / error / none.
   CALL_RESPONSE = "callResponse",
+  // Schema 1.14 (#1169): send one raw WebSocket text frame as it is written
+  // (a truncated or unknown message) and note what the CSMS did with it.
+  RAW_FRAME = "rawFrame",
+  // Schema 1.14 (#1169): reboot the station: close the socket and reconnect,
+  // the new connection starts with a BootNotification.
+  STATION_REBOOT = "stationReboot",
   // Schema 1.5 (#566): select a behavior loaded on the station by id.
   USE_BEHAVIOR = "useBehavior",
   // Schema 1.6 (#654, step 3): the bounded set of new nodes. A verb the
@@ -637,6 +643,29 @@ export type OcppCallNodeData = BaseNodeData &
   };
 
 /**
+ * Raw Frame Node Data (#1169, schema 1.14) — one WebSocket text frame sent as
+ * written (`RawFrameSender`, #393): the message may be truncated, of an unknown
+ * action or invalid. The node never judges the outcome: an answer, a closed
+ * socket and silence are all recorded (see `callerror_code`) and the flow goes
+ * on. Only a station without an open socket fails the run.
+ */
+export type RawFrameNodeData = BaseNodeData & {
+  /** The frame text, sent verbatim. */
+  frame: string;
+  /** How long to wait for an answer in milliseconds; default 5000, at most 25000. */
+  waitMs?: number;
+};
+
+/**
+ * Station Reboot Node Data (#1169, schema 1.14) — closes the socket and
+ * reconnects as a station does after a reset (`LocalReset`); the new
+ * connection starts with a BootNotification. The node returns once the
+ * reconnect is under way: follow it with a `connectionTrigger` for
+ * `connected`, then wait for the status you need.
+ */
+export type StationRebootNodeData = BaseNodeData;
+
+/**
  * Connection Trigger Node Data — waits for the charge point's WebSocket to
  * reach `event`. Level-triggered like statusTrigger: if the connection is
  * already in the target state the node resolves immediately. Unlike every
@@ -675,6 +704,7 @@ export type ScenarioNodeData =
   | ConfigSetNodeData
   | DataTransferNodeData
   | OcppCallNodeData
+  | RawFrameNodeData
   | CallResponseNodeData
   | UseBehaviorNodeData
   | NotifyNodeData

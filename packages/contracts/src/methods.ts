@@ -50,6 +50,7 @@ export {
   cpBulkParamsSchema,
   cpBulkResultSchema,
   cpScenarioRunParamsSchema,
+  cpNetworkSimSaveParamsSchema,
   cpScenarioRunResultSchema,
 } from "./schemas/cp";
 export type { CpBulkResult, CpScenarioRunResult } from "./schemas/cp";
@@ -110,6 +111,7 @@ export const EXPLICIT_METHODS = [
   "behavior.reload",
   "cp.bulk",
   "cp.scenario.run",
+  "cp.network_sim.save",
   "logs.get",
   "logs.clear",
   "state.reset",

@@ -46,6 +46,7 @@ import {
   cpBulkParamsSchema,
   cpBulkResultSchema,
   cpScenarioRunParamsSchema,
+  cpNetworkSimSaveParamsSchema,
   cpScenarioRunResultSchema,
   updateParamsSchema,
 } from "../schemas/cp";
@@ -147,6 +148,11 @@ export const DAEMON_METHODS = {
   "cp.scenario.run": {
     params: cpScenarioRunParamsSchema,
     result: cpScenarioRunResultSchema,
+  },
+  // #487: `network_sim.cp.save` on a selector; `cp.bulk`'s result.
+  "cp.network_sim.save": {
+    params: cpNetworkSimSaveParamsSchema,
+    result: cpBulkResultSchema,
   },
   // `limit` selects the NEWEST n entries (tail), not the oldest -- it used to
   // be the oldest, which made the parameter useless on a charge point that had

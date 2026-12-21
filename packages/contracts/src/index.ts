@@ -31,6 +31,7 @@ export {
   cpBulkParamsSchema,
   cpBulkResultSchema,
   cpScenarioRunParamsSchema,
+  cpNetworkSimSaveParamsSchema,
   cpScenarioRunResultSchema,
   CP_BULK_ACTIONS,
   createManyParamsSchema,

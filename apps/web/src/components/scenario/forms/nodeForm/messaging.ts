@@ -52,6 +52,11 @@ function keepAuthored(value: unknown): number | undefined {
     : (value as number);
 }
 
+/** `call` or `send` as authored; anything else is left out (default `call`). */
+function ocppCallMessageType(value: unknown): "call" | "send" | undefined {
+  return value === "call" || value === "send" ? value : undefined;
+}
+
 export function ocppCallNodeDataToForm(
   nodeData: ScenarioNodeData,
 ): NodeFormData {
@@ -63,6 +68,7 @@ export function ocppCallNodeDataToForm(
     skipValidation: optionalBoolean(data.skipValidation),
     applyResponse: optionalBoolean(data.applyResponse),
     withinMs: keepAuthored(data.withinMs),
+    messageType: ocppCallMessageType(data.messageType),
   });
 }
 
@@ -76,6 +82,7 @@ export function ocppCallFormToNodeData(
     skipValidation: optionalBoolean(formData.skipValidation),
     applyResponse: optionalBoolean(formData.applyResponse),
     withinMs: keepAuthored(formData.withinMs),
+    messageType: ocppCallMessageType(formData.messageType),
   }) as OcppCallNodeData;
 }
 
@@ -356,6 +363,32 @@ export function csmsCallTriggerFormToNodeData(
   }) as CsmsCallTriggerNodeData;
 }
 
+/**
+ * The fields of a responseOverride the form has no control for. They travel
+ * through the form untouched, so opening and saving the node keeps them.
+ */
+const RESPONSE_OVERRIDE_PASSTHROUGH = [
+  "mode",
+  "errorCode",
+  "errorDescription",
+  "errorDetails",
+  "payload",
+  "frame",
+  "delayMs",
+  "times",
+  "persistent",
+] as const satisfies ReadonlyArray<keyof ResponseOverrideNodeData>;
+
+function responseOverridePassthrough(
+  source: Record<string, unknown>,
+): Record<string, unknown> {
+  return compactDefined(
+    Object.fromEntries(
+      RESPONSE_OVERRIDE_PASSTHROUGH.map((key) => [key, source[key]]),
+    ),
+  );
+}
+
 export function responseOverrideNodeDataToForm(
   nodeData: ScenarioNodeData,
 ): NodeFormData {
@@ -369,6 +402,7 @@ export function responseOverrideNodeDataToForm(
       (nodeData as Partial<ResponseOverrideNodeData>).status,
       action,
     ),
+    ...responseOverridePassthrough(nodeData as Record<string, unknown>),
   });
 }
 
@@ -380,6 +414,7 @@ export function responseOverrideFormToNodeData(
     ...baseFromForm(formData),
     action,
     status: asResponseOverrideStatus(formData.status, action),
+    ...responseOverridePassthrough(formData),
   };
 }
 

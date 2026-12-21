@@ -1,5 +1,6 @@
 import type { ChargePoint } from "../../cp/domain/charge-point/ChargePoint";
 import { type ChargePointSimulationOptions } from "../../cp/domain/charge-point/ChargePoint";
+import type { Database } from "../../cp/domain/persistence/Database";
 import { createChargePoint } from "../../cp/infrastructure/charge-point/createChargePoint";
 import {
   DefaultBootNotification,
@@ -31,6 +32,8 @@ export interface RigOptions {
   readonly noConnect?: boolean;
   /** A clock and a seed for the station (the behavior test harness). */
   readonly simulation?: ChargePointSimulationOptions;
+  /** The station's database (a restart test reopens the same one). */
+  readonly database?: Database | null;
   /** Wire the station to the fake CSMS in memory (virtual-time runs). */
   readonly memory?: boolean;
   /** How long traffic must be quiet before a step counts as settled. */
@@ -80,7 +83,7 @@ export class Rig {
       csms.url,
       null,
       null,
-      null,
+      options.database ?? null,
       {},
       [],
       OCPP_VERSION_STRING[options.version],

@@ -9,6 +9,7 @@ sources:
   - packages/core/src/test/goldenWire/templateExpectations.bun.test.ts
   - packages/core/src/utils/tckContract.templateIds.test.ts
   - "issue #346"
+  - "issue #1166"
 related:
   - ../concepts/scenario-format.md
   - ../concepts/power-loss.md
@@ -17,7 +18,7 @@ related:
   - ../sources/cert16-templates-readme.md
   - ../sources/steve-verify-readme.md
   - cli.md
-updated: 2026-11-21
+updated: 2026-12-21
 ---
 
 # Built-in scenario templates
@@ -165,6 +166,36 @@ legal in OCPP 1.6 but known to break OCTT certification runs — see
 
 The [steve-verify](../sources/steve-verify-readme.md) harness drives all 47
 `cert16-*` templates against a real SteVe CSMS.
+
+## Hook names
+
+**Issue #1166.** The `csmsCallTrigger` nodes of the `cert16-*` and `cert201-*` templates carry a `hook`: the name of what makes the CSMS send the call. Without a hook runner the field changes nothing (the node waits, as before), so no run, golden fixture, template id or TCK contract test differs. The suite's driver can supply a runner that maps each name to a command of the operator's profile; a template whose hook is not in the profile is SKIP with the missing name (`scenarioNeeds` lists them).
+
+| Hook                                                   | OCPP 1.6 call (`cert16-*`)            | OCPP 2.0.1 / 2.1 call (`cert201-*`)   | Used by                                             |
+| ------------------------------------------------------ | ------------------------------------- | ------------------------------------- | --------------------------------------------------- |
+| `remote_start`                                         | `RemoteStartTransaction`              | `RequestStartTransaction`             | tc026, `cert201-remote-start-rejected`              |
+| `remote_stop`                                          | `RemoteStopTransaction`               | `RequestStopTransaction`              | tc028, `cert201-remote-stop-rejected`               |
+| `reset_soft`, `reset_hard`                             | `Reset` Soft / Hard                   |                                       | tc014, tc013                                        |
+| `reset_on_idle`, `reset_immediate`                     |                                       | `Reset` OnIdle / Immediate            | `cert201-reset-onidle`, `cert201-reset-immediate`   |
+| `get_configuration`                                    | `GetConfiguration`                    |                                       | tc019 (both)                                        |
+| `change_configuration`                                 | `ChangeConfiguration`                 |                                       | tc021                                               |
+| `get_variables`, `set_variables`                       |                                       | `GetVariables`, `SetVariables`        | none yet (reserved for 2.x configuration templates) |
+| `trigger_status_notification`                          | `TriggerMessage` (StatusNotification) | `TriggerMessage` (StatusNotification) | tc054, `cert201-trigger-message`                    |
+| `trigger_message`                                      | `TriggerMessage` (answered Rejected)  | `TriggerMessage` (answered Rejected)  | tc055, `cert201-trigger-message-rejected`           |
+| `unlock_connector`                                     | `UnlockConnector`                     |                                       | tc031                                               |
+| `clear_cache`                                          | `ClearCache`                          | `ClearCache`                          | tc061, `cert201-clear-cache`                        |
+| `reserve_now`                                          | `ReserveNow`                          | `ReserveNow`                          | tc048-1..4, `cert201-reserve-now-*`                 |
+| `cancel_reservation`                                   | `CancelReservation`                   | `CancelReservation`                   | tc051, tc052, `cert201-cancel-reservation*`         |
+| `send_local_list`                                      | `SendLocalList`                       |                                       | tc043-1, -3, -4                                     |
+| `send_local_list_full`, `send_local_list_differential` | `SendLocalList` Full / Differential   |                                       | tc043-5 (two nodes)                                 |
+| `get_local_list_version`                               | `GetLocalListVersion`                 |                                       | tc042-1, tc042-2                                    |
+| `update_firmware`                                      | `UpdateFirmware`                      |                                       | tc044-1..3                                          |
+| `get_diagnostics`                                      | `GetDiagnostics`                      |                                       | tc045-1                                             |
+| `set_charging_profile`                                 | `SetChargingProfile`                  |                                       | tc056, tc057, tc066, tc067                          |
+| `clear_charging_profile`                               | `ClearChargingProfile`                |                                       | tc067                                               |
+| `get_composite_schedule`                               | `GetCompositeSchedule`                |                                       | tc066                                               |
+
+One name per action (plus the variant the template distinguishes: Soft / Hard, OnIdle / Immediate, Full / Differential, the answer the station is armed to give to a TriggerMessage). A hook that starts a transaction needs `OCPP_ID_TOKEN`, which is empty until a transaction runs: a profile supplies the token itself (for example from `id_tokens.valid`). The `cert16-*` and `cert201-*` templates keep their literals (`idTag`, payload conditions) as they are, since replacing one by a `profile` reference would change a run without a profile. Where a `$from: "profile.…"` would help later (the tag a `ReserveNow` or `RemoteStartTransaction` hook sends, the key a `GetConfiguration` asks for) is a follow-up, not part of this change.
 
 ## OCPP 2.0.1 / 2.1 variants
 

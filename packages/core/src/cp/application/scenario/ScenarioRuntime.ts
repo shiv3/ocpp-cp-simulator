@@ -16,6 +16,7 @@ import { rngOf } from "../../shared/rng";
 import { whenWireQuiet } from "../verification/wireQuiet";
 import { waitForRemoteStart, waitForRemoteStop } from "./remoteTriggerWaits";
 import { waitForCsmsCall, waitForCsmsCallReplacing } from "./csmsCallWaits";
+import type { ScenarioHooks } from "./ScenarioHooks";
 import {
   waitForStatus,
   waitForConnection,
@@ -50,7 +51,28 @@ interface ScenarioRuntimeParams {
   chargePoint: ChargePoint;
   connector: Connector;
   hooks?: ScenarioRuntimeHooks;
+  /**
+   * #1166: the runner for the `hook` of a `csmsCallTrigger`. Per run, supplied
+   * by an embedder that may start processes (the CLI's suite driver); never
+   * through RPC, JSON-Lines, MCP or the scenario file. Absent: hooks are hints
+   * and the node only waits.
+   */
+  scenarioHooks?: ScenarioHooks;
+  /** #1166: the run's profile, read through the `$from` root `profile`.
+   *  Free-form JSON; the runtime reads a frozen copy. */
+  profile?: Readonly<Record<string, unknown>>;
 }
+
+/** A deep copy of JSON data (no `structuredClone`: k6 has none). */
+const cloneJson = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+
+const deepFreeze = <T>(value: T): T => {
+  if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const item of Object.values(value)) deepFreeze(item);
+  }
+  return value;
+};
 
 /**
  * Scenario log lines are prefixed with the bound connector so a CP running the
@@ -131,7 +153,14 @@ async function sendOcppCallTimed(
 export const createScenarioExecutorCallbacks = (
   params: ScenarioRuntimeParams,
 ): ScenarioExecutorCallbacks => {
-  const { chargePoint, connector, hooks } = params;
+  const { chargePoint, connector, hooks, scenarioHooks } = params;
+  // A private frozen copy: the profile is read-only for the run and for the
+  // caller's object alike.
+  const profile = params.profile
+    ? deepFreeze(cloneJson(params.profile))
+    : undefined;
+  // Hooks a node let go on (its call had arrived): ended with the run.
+  const openHooks = new Set<AbortController>();
   const log = buildLogger(chargePoint, connector, hooks);
   // Anchors the "did a CSMS call bypass this scenario before it could arm?"
   // check in waitForRemoteStart/waitForRemoteStop: only a bypass that
@@ -287,6 +316,42 @@ export const createScenarioExecutorCallbacks = (
       }
       return cancellablePromise(waitForCsmsCall(chargePoint, action, payload));
     },
+    ...(scenarioHooks
+      ? {
+          onRunHook: (name: string, signal: AbortSignal) => {
+            const own = new AbortController();
+            const abort = () => own.abort();
+            if (signal.aborted) own.abort();
+            signal.addEventListener("abort", abort, { once: true });
+            openHooks.add(own);
+            const transaction = connector.transaction;
+            const started = scenarioHooks.run(
+              name,
+              {
+                cpId: chargePoint.id,
+                connectorId: connector.id,
+                evseId:
+                  chargePoint.topology.evseOf(connector.id) ?? connector.id,
+                idToken: transaction?.tagId ?? "",
+                // The id the CSMS knows: the UUID a 2.x station sent, or the
+                // number a 1.x StartTransaction.conf assigned (none before).
+                transactionId: !transaction
+                  ? ""
+                  : (transaction.cpTransactionId ??
+                    (transaction.startUnanswered
+                      ? ""
+                      : String(transaction.id))),
+              },
+              own.signal,
+            );
+            return started.finally(() => {
+              openHooks.delete(own);
+              signal.removeEventListener("abort", abort);
+            });
+          },
+        }
+      : {}),
+    ...(profile ? { onReadProfile: () => profile } : {}),
     onUseBehavior: (behaviorId, nodeId, options) => {
       const disable = options?.mode === "disable";
       const owner: RuleOwner = {
@@ -307,6 +372,8 @@ export const createScenarioExecutorCallbacks = (
       armedOwners.set(`${behaviorId}:${connector.id}:${nodeId}`, owner);
     },
     onRunEnded: () => {
+      for (const hook of openHooks) hook.abort();
+      openHooks.clear();
       if (armedOwners.size === 0) return;
       const mine = new Set(armedOwners.values());
       armedOwners.clear();

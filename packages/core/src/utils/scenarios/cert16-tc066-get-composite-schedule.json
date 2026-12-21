@@ -20,6 +20,7 @@
       "data": {
         "label": "Wait for SetChargingProfile",
         "action": "SetChargingProfile",
+        "hook": "set_charging_profile",
         "timeout": 0
       }
     },
@@ -30,6 +31,7 @@
       "data": {
         "label": "Wait for GetCompositeSchedule",
         "action": "GetCompositeSchedule",
+        "hook": "get_composite_schedule",
         "timeout": 0
       }
     },

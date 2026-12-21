@@ -44,6 +44,7 @@
       "data": {
         "label": "Wait for ReserveNow (answered Occupied)",
         "action": "ReserveNow",
+        "hook": "reserve_now",
         "timeout": 0
       }
     },

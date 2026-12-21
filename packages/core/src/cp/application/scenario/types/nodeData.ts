@@ -297,6 +297,13 @@ export type CsmsCallTriggerNodeData = BaseNodeData & {
    *  unanswered (only with `behavior: "replace"`). Default: CALLERROR
    *  `GenericError`. */
   onBusy?: CallResponseSpec;
+  /** Schema 1.14 (#1166). The name of the hook that makes the CSMS send this
+   *  call (see "Hook names" in docs/entities/scenario-templates.md). A run with
+   *  a hook runner arms the wait, starts the hook, and counts only calls that
+   *  arrive after it started; a hook that fails or times out fails the node.
+   *  A run without a runner (console, daemon, RPC, JSON-Lines) ignores it: the
+   *  node only waits, as without the field. */
+  hook?: string;
 };
 
 /**

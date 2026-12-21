@@ -27,6 +27,7 @@
       "data": {
         "label": "Wait for CancelReservation",
         "action": "CancelReservation",
+        "hook": "cancel_reservation",
         "timeout": 0
       }
     },

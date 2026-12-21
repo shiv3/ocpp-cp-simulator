@@ -20,6 +20,7 @@ import type {
   StopTransactionOptions,
 } from "./nodeData";
 import type { ScenarioDefinition } from "./graph";
+import type { ScenarioHookResult } from "../ScenarioHooks";
 
 /**
  * When an expert call was written to the socket and when its answer arrived,
@@ -236,6 +237,24 @@ export interface ScenarioExecutorCallbacks {
     payload: unknown;
     exchange?: ScenarioCallExchange;
   }>;
+  /**
+   * #1166: run the hook `name` through the run's hook runner (a
+   * {@link ScenarioHooks} the embedder passed with the run). Absent when the
+   * run has no runner: a `csmsCallTrigger` with a `hook` then waits as if it
+   * had none. The runtime fills in the context (cp id, connector, EVSE, id
+   * token, transaction id). `signal` aborts the hook. Must start the hook
+   * synchronously: the node arms its wait first and counts only calls that
+   * arrive after this returns.
+   */
+  onRunHook?: (
+    name: string,
+    signal: AbortSignal,
+  ) => Promise<ScenarioHookResult>;
+  /**
+   * #1166: the run's profile for the `$from` root `profile`: free-form JSON,
+   * read-only. Absent when the run has none.
+   */
+  onReadProfile?: () => Readonly<Record<string, unknown>> | undefined;
   /** Schema 1.5: the run ended (finished, failed or stopped). Release what it
    *  armed and answer the CALLs it still owns with CALLERROR `InternalError`. */
   onRunEnded?: () => void;

@@ -159,6 +159,7 @@ const FULL: Record<ScenarioNodeType | ScenarioFlowNodeType, ScenarioNodeData> =
       action: "Reset",
       timeout: 30,
       payload: { type: "Soft" },
+      hook: "reset_soft",
       behavior: "replace",
       onBusy: {
         kind: "error",

@@ -47,6 +47,7 @@
       "data": {
         "label": "Wait for SendLocalList (will be Failed)",
         "action": "SendLocalList",
+        "hook": "send_local_list",
         "timeout": 0
       }
     },

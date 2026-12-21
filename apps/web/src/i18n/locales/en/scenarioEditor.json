@@ -20,6 +20,8 @@
   "scenarioEditor.connectorPlug.plugin": "Plugin (Connect)",
   "scenarioEditor.connectorPlug.plugout": "Plugout (Disconnect)",
   "scenarioEditor.csmsCallTrigger.behavior": "Behavior",
+  "scenarioEditor.csmsCallTrigger.hook": "Hook (optional)",
+  "scenarioEditor.csmsCallTrigger.hookHelp": "Name of the hook that makes the CSMS send this call. The suite runner starts it after arming the wait; without a runner the node only waits.",
   "scenarioEditor.csmsCallTrigger.observe": "observe (default)",
   "scenarioEditor.csmsCallTrigger.onBusy": "On busy (answer to a second CALL while the first is unanswered)",
   "scenarioEditor.csmsCallTrigger.payloadCondition": "Payload condition (JSON, optional)",

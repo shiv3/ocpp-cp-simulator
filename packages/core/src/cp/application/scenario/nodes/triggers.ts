@@ -1,4 +1,5 @@
 import type {
+  ScenarioCallExchange,
   CancelReservationNodeData,
   ConnectionTriggerNodeData,
   CsmsCallTriggerNodeData,
@@ -10,6 +11,12 @@ import type {
 } from "../ScenarioTypes";
 import type { IdTokenTypeName } from "../../../domain/connector/Transaction";
 import { runTriggerWait } from "../waits";
+import { redactSensitiveText } from "../../../shared/redaction";
+import type { CancellablePromise } from "../cancellable";
+import {
+  HOOK_STDERR_TAIL_MAX,
+  type ScenarioHookResult,
+} from "../ScenarioHooks";
 import type { Flow, NodeRunContext } from "./context";
 
 /**
@@ -206,8 +213,9 @@ export async function executeCsmsCallTrigger(
       `Timeout waiting for CSMS call ${data.action}${
         data.payload ? " matching payload" : ""
       } (${seconds}s)`,
-    () =>
-      waitForCsmsCall(
+    () => {
+      // Armed first: a call counts only if it arrives after this point.
+      const wait = waitForCsmsCall(
         data.action,
         data.payload,
         replace
@@ -217,7 +225,12 @@ export async function executeCsmsCallTrigger(
               ...(data.onBusy ? { onBusy: data.onBusy } : {}),
             }
           : undefined,
-      ),
+      );
+      // Without a runner the hook is a hint: the node waits as it always did.
+      const runHook = ctx.callbacks.onRunHook;
+      if (data.hook === undefined || !runHook) return wait;
+      return withHook(ctx, data.action, data.hook, runHook, wait);
+    },
   );
   if (result) {
     ctx.callbacks.log?.(`CSMS call received: ${result.value.action}`, "info");
@@ -237,6 +250,107 @@ export async function executeCsmsCallTrigger(
     }
   }
 }
+type CsmsCallArrival = {
+  action: string;
+  payload: unknown;
+  exchange?: ScenarioCallExchange;
+};
+
+/**
+ * #1166: `wait` (already armed) plus the hook that should cause its call. The
+ * hook starts synchronously after the wait is armed, so every call the wait
+ * sees arrived after the hook started; a call the CSMS made earlier was seen by
+ * nobody.
+ *
+ * - The hook ends non-zero or times out while no call has arrived: the node
+ *   fails with the exit code and the redacted tail of stderr.
+ * - The call has arrived first: the node has what it waits for and goes on.
+ *   The hook is not aborted (a REST request the CSMS is still answering must
+ *   finish); if it then fails, a warning goes to the run's log. The runtime
+ *   aborts it when the run ends.
+ * - The wait is withdrawn before the call arrives (timeout, stop, retry,
+ *   continue): the hook is aborted through its signal.
+ */
+function withHook(
+  ctx: NodeRunContext,
+  action: string,
+  hook: unknown,
+  runHook: NonNullable<NodeRunContext["callbacks"]["onRunHook"]>,
+  wait: Promise<CsmsCallArrival>,
+): CancellablePromise<CsmsCallArrival> {
+  if (typeof hook !== "string" || hook.trim() === "") {
+    throw new Error(
+      `csmsCallTrigger(${action}): hook must be a non-empty string`,
+    );
+  }
+  const log = ctx.callbacks.log;
+  const abort = new AbortController();
+  let arrived = false;
+  let done = false;
+  const result = new Promise<CsmsCallArrival>((resolve, reject) => {
+    wait.then(
+      (value) => {
+        arrived = true;
+        done = true;
+        resolve(value);
+      },
+      (error: unknown) => {
+        done = true;
+        reject(error);
+      },
+    );
+    const fail = (message: string) => {
+      if (arrived) {
+        log?.(`Hook "${hook}" ${message}; the CSMS call had arrived`, "warn");
+      } else if (!done && !abort.signal.aborted) {
+        done = true;
+        reject(
+          new Error(`csmsCallTrigger(${action}): hook "${hook}" ${message}`),
+        );
+      }
+    };
+    log?.(`Hook "${hook}" started`, "info");
+    let started: Promise<ScenarioHookResult>;
+    try {
+      started = runHook(hook, abort.signal);
+    } catch (error) {
+      fail(`could not start: ${describe(error)}`);
+      return;
+    }
+    started.then(
+      (outcome) => {
+        if (outcome.timedOut) {
+          fail(`timed out${tail(outcome)}`);
+        } else if (outcome.exitCode !== 0) {
+          fail(`failed with exit code ${outcome.exitCode}${tail(outcome)}`);
+        } else {
+          log?.(`Hook "${hook}" finished`, "info");
+        }
+      },
+      (error: unknown) => fail(`could not run: ${describe(error)}`),
+    );
+  }) as CancellablePromise<CsmsCallArrival>;
+  result.cancel = () => {
+    if (!arrived) abort.abort();
+    (wait as CancellablePromise<unknown>).cancel?.();
+  };
+  return result;
+}
+
+const describe = (error: unknown): string =>
+  redactSensitiveText(error instanceof Error ? error.message : String(error));
+
+/** `: <redacted tail of stderr>`, or nothing when the hook wrote none. */
+const tail = (outcome: ScenarioHookResult): string => {
+  const text = (outcome.stderrTail ?? "").trim();
+  if (text === "") return "";
+  const bounded =
+    text.length > HOOK_STDERR_TAIL_MAX
+      ? text.slice(text.length - HOOK_STDERR_TAIL_MAX)
+      : text;
+  return `: ${redactSensitiveText(bounded)}`;
+};
+
 /** Remembers the tag (and 2.x remote start id / token type) of an owned
  *  RemoteStartTransaction (1.6) or RequestStartTransaction (2.x) for the next
  *  Start Transaction node. Other actions, or a payload without a tag, leave the

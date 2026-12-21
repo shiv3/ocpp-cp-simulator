@@ -52,6 +52,15 @@ function keepAuthored(value: unknown): number | undefined {
     : (value as number);
 }
 
+/** The `hook` of a csmsCallTrigger as authored: a name is kept, an empty
+ *  field removes it, and a value that is not a string is kept untouched so the
+ *  author sees it (the runner refuses it) instead of losing it. */
+function keepHook(value: unknown): string | undefined {
+  return value === undefined || value === null || value === ""
+    ? undefined
+    : (value as string);
+}
+
 /** `call` or `send` as authored; anything else is left out (default `call`). */
 function ocppCallMessageType(value: unknown): "call" | "send" | undefined {
   return value === "call" || value === "send" ? value : undefined;
@@ -333,6 +342,7 @@ export function csmsCallTriggerNodeDataToForm(
       (nodeData as Partial<CsmsCallTriggerNodeData>).timeout,
     ),
     payload: (nodeData as Partial<CsmsCallTriggerNodeData>).payload,
+    hook: keepHook((nodeData as Partial<CsmsCallTriggerNodeData>).hook),
     behavior:
       (nodeData as Partial<CsmsCallTriggerNodeData>).behavior === "replace"
         ? "replace"
@@ -354,6 +364,7 @@ export function csmsCallTriggerFormToNodeData(
     action: asCsmsCallTriggerAction(formData.action),
     timeout: optionalNumber(formData.timeout),
     payload: asPayloadCondition(formData.payload),
+    hook: keepHook(formData.hook),
     // `observe` is the default and stays absent from saved scenarios.
     behavior: formData.behavior === "replace" ? "replace" : undefined,
     onBusy:

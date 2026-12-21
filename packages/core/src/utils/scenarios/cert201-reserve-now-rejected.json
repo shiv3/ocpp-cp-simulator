@@ -45,6 +45,7 @@
       "data": {
         "label": "Wait for ReserveNow (will be Rejected)",
         "action": "ReserveNow",
+        "hook": "reserve_now",
         "timeout": 0
       }
     },

@@ -250,6 +250,26 @@ describe("Verdict severity axes + strict mode", () => {
     expect(result!.strict).toBe(true);
   });
 
+  it("the validateResponses run option reaches the report (#1167)", async () => {
+    const svc = newService();
+    const id = svc.loadScenario(1, completingScenario("resp-validation"));
+    svc.runScenario(1, id, { validateResponses: "failing" });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(svc.getScenarioRunResult(id)!.responseValidation).toEqual({
+      mode: "failing",
+      checked: 0,
+      unmatched: 0,
+      violations: [],
+    });
+
+    const defaulted = svc.loadScenario(1, completingScenario("resp-default"));
+    svc.runScenario(1, defaulted);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(svc.getScenarioRunResult(defaulted)!.responseValidation?.mode).toBe(
+      "report",
+    );
+  });
+
   it("a scenario definition with strictCompatibility: true applies the strict mode default", async () => {
     const svc = newService();
     const scenario = completingScenario("with-strict-def", [

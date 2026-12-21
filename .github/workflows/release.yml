@@ -4,8 +4,6 @@ on:
   push:
     tags:
       - "v*"
-      # The moving major tag of the action (docker-publish.yml) is not a release.
-      - "!v[0-9]"
   workflow_dispatch:
 
 jobs:

@@ -27,9 +27,6 @@ on:
       # Semver release tags — publish immutable `X.Y.Z` / `X.Y` / `X`
       # image pins for reproducible deployments (issue #72).
       - "v*"
-      # The moving major tag of the action (`v1`, see move-major-tag below) is
-      # not a release: pushing it must not build one.
-      - "!v[0-9]"
   workflow_dispatch:
 
 permissions:
@@ -190,52 +187,3 @@ jobs:
             echo "$problems tag(s) missing from the registry or pointing elsewhere." >&2
             exit 1
           fi
-
-  # The moving major tag of the GitHub Action (#1171): `uses: <repo>@v1` runs the
-  # action of the latest 1.x release and its image `1`. It moves here, after the
-  # image tags are verified above, so a `@v1` user never gets an action whose image
-  # is not published yet. It moves for a full v1.x release only: no pre-release
-  # (`v1.2.3-rc.1`, or a GitHub release marked pre-release), never for another major,
-  # and never backwards (a patch of an older line leaves `v1` where it is). The
-  # releases are 0.x today, so this job does nothing until v1.0.0; nothing is created
-  # by hand. The push uses GITHUB_TOKEN, which does not start other workflow runs.
-  move-major-tag:
-    needs: build-and-push
-    if: ${{ startsWith(github.ref, 'refs/tags/v1.') }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    env:
-      # The one place the major is named.
-      MAJOR_TAG: v1
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - name: Move the major tag
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-          REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          # Only vMAJOR.MINOR.PATCH of this major: no suffix, nothing else.
-          if ! [[ "$TAG" =~ ^${MAJOR_TAG}\.[0-9]+\.[0-9]+$ ]]; then
-            echo "$TAG is not a full ${MAJOR_TAG}.x release; ${MAJOR_TAG} stays where it is."
-            exit 0
-          fi
-          prerelease="$(gh api "repos/$REPO/releases/tags/$TAG" --jq .prerelease 2>/dev/null || echo missing)"
-          if [ "$prerelease" != false ]; then
-            echo "The release of $TAG is '$prerelease', not a published full release; ${MAJOR_TAG} stays."
-            exit 0
-          fi
-          # The newest full release of this major, by version order.
-          newest="$(git tag --list "${MAJOR_TAG}.*" | grep -E "^${MAJOR_TAG}\.[0-9]+\.[0-9]+$" | sort -V | tail -n 1)"
-          if [ "$newest" != "$TAG" ]; then
-            echo "$TAG is not the newest ${MAJOR_TAG}.x release ($newest is); ${MAJOR_TAG} stays."
-            exit 0
-          fi
-          git tag --force "$MAJOR_TAG" "$GITHUB_SHA"
-          git push --force origin "refs/tags/${MAJOR_TAG}"
-          echo "${MAJOR_TAG} now points to $TAG ($GITHUB_SHA)."

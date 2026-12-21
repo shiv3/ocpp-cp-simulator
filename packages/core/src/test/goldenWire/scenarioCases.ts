@@ -209,6 +209,16 @@ function operatorFor(templateId: string, payloadFor?: PayloadSource): Operator {
     payloadFor
       ? payloadFor(rig, action, n)
       : callPayload(rig, templateId, action, n);
+  // A template that waits for the UnlockConnector call in a csmsCallTrigger
+  // (#1166) is called by that node; its unlockOutcome node only arms the answer.
+  const unlockTriggered = scenarioTemplates
+    .find((t) => t.id === templateId)
+    ?.createScenario("CP", 1)
+    .nodes.some(
+      (n) =>
+        n.type === "csmsCallTrigger" &&
+        (n.data as { action?: unknown }).action === "UnlockConnector",
+    );
   return async (rig, node) => {
     const send = async (action: string, body: unknown) => {
       await new Promise((r) => setTimeout(r, OPERATOR_DELAY_MS));
@@ -247,6 +257,7 @@ function operatorFor(templateId: string, payloadFor?: PayloadSource): Operator {
         );
         return;
       case "unlockOutcome":
+        if (unlockTriggered) return;
         await send(
           "UnlockConnector",
           payload(rig, "UnlockConnector", next("UnlockConnector")),

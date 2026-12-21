@@ -44,6 +44,7 @@
     { "id": "e4", "source": "delay-1", "target": "end-1" }
   ],
   "ocppVersions": ["1.6"],
+  "specRefs": ["1.6:4.3"],
   "csmsExpectations": {
     "calls": [],
     "answers": [
@@ -53,7 +54,7 @@
         "respond": { "status": "Accepted" }
       }
     ],
-    "note": "No CSMS call; the CSMS answers the charge point's DataTransfer with a status. The vendor id is made up, so UnknownVendorId is the status the specification names; Rejected, UnknownMessageId and Accepted (a CSMS that takes any vendor) pass too; a CALLERROR or no answer fails."
+    "note": "No CSMS call; the CSMS answers the charge point's DataTransfer with a status. The vendor id is made up, so UnknownVendorId is the status the specification names; Rejected, UnknownMessageId and Accepted (a CSMS that takes any vendor) passes with a warning; a CALLERROR or no answer fails."
   },
   "assertions": [
     {
@@ -78,6 +79,15 @@
         "UnknownMessageId"
       ],
       "description": "DataTransfer answered with a status of DataTransferStatus (a CSMS that does not know the vendor id may answer UnknownVendorId or Rejected)",
+      "direction": "sent"
+    },
+    {
+      "id": "data-transfer-unknown-vendor-not-accepted",
+      "type": "response_status",
+      "action": "DataTransfer",
+      "statuses": ["Rejected", "UnknownVendorId", "UnknownMessageId"],
+      "severity": "warning",
+      "description": "A CSMS that does not know the vendor id should not accept the DataTransfer (UnknownVendorId, or Rejected)",
       "direction": "sent"
     }
   ]

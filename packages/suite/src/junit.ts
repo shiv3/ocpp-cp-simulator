@@ -29,6 +29,9 @@ function failureBody(result: TemplateResult): string {
     );
   }
   for (const e of result.run?.errors ?? []) lines.push(`error: ${e}`);
+  if (result.specRefs !== undefined) {
+    lines.push(`requirements: ${result.specRefs.join(", ")}`);
+  }
   const frames = referencedFrames(result);
   if (frames.length > 0) {
     lines.push("", "Frames:");
@@ -53,6 +56,9 @@ function testcase(result: TemplateResult, classname: string): string {
         ...warned.map(
           (a) => `${a.id}: ${a.description}${a.detail ? `: ${a.detail}` : ""}`,
         ),
+        ...(result.specRefs === undefined
+          ? []
+          : [`requirements: ${result.specRefs.join(", ")}`]),
       ].join("\n");
       return `${open}><system-out>${escapeXmlText(text)}</system-out></testcase>`;
     }

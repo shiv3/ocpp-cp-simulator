@@ -39,3 +39,18 @@ deviations:
     reason: >-
       serve mode answers every Authorize with Accepted, so the CSMS cannot give the
       refusal this template waits for (gocpp, not the simulator).
+  - template: cert16-tc064-data-transfer
+    ocpp: "1.6"
+    expected: WARN
+    reason: >-
+      serve mode answers every DataTransfer Accepted, also for the made-up vendor id
+      com.example.cert16. OCPP 1.6 section 4.3 names UnknownVendorId for a vendor the
+      CSMS has no implementation for, so the template warns (gocpp, not the simulator).
+  - template: cert201-data-transfer
+    ocpp: "2.0.1"
+    expected: WARN
+    reason: >-
+      serve mode answers every DataTransfer Accepted, also for the made-up vendor id
+      com.example.cert16. OCPP 2.0.1 Part 2 P02.FR.06 says the CSMS SHALL return
+      UnknownVendorId for a vendor it has no implementation for, so the template warns
+      (gocpp, not the simulator).

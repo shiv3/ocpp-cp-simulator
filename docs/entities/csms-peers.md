@@ -63,8 +63,9 @@ checkout:
 - `e2e/suite/gocpp-csms.version` — a newer pin for the **`serve` mode** the suite
   self-test and the OCPP 2.0.1 peer job use (`e2e/suite/start-csms.sh`): free
   loopback ports, `/command` for the hooks, `--basic-auth-file`. Serve mode answers
-  every Authorize with Accepted, which is why six templates are in
-  `e2e/csms-peers/gocpp/deviations.yaml`.
+  every Authorize and every DataTransfer with Accepted, which is why six FAIL and
+  two WARN entries (the DataTransfer templates, for a vendor id the CSMS does not
+  know, #1201) are in `e2e/csms-peers/gocpp/deviations.yaml`.
 
 ## CitrineOS
 
@@ -103,17 +104,11 @@ How the peer is wired, and why:
   ISO14443 with the status the role needs (an expired token is stored as status
   `Expired`: CitrineOS returns the stored status). No template or token type is
   changed.
-- **EVSE 1 and a concurrent-transaction token.** `ReserveNow` stores the reservation
-  first and looks up EVSE 1 in the station's device model; the simulator's
-  StatusNotification does not create it, so without the row CitrineOS logs "Could not
-  find evse with id 1" and sends nothing. The valid token also has
-  `concurrentTransaction = true`: every template uses the same station and the same
-  valid token, and CitrineOS answers a TransactionEvent with `ConcurrentTx` for a token
-  that still has an open transaction. The templates before leave them behind
-  (`cert201-remote-start` and `cert201-reset-onidle` end with a running transaction
-  and the suite closes the socket without an Ended event, which OCPP does not ask
-  for): that is ours, not the CSMS's; the seed only lets the next transaction start
-  (details in the peer's README).
+- **EVSE 1.** `ReserveNow` stores the reservation first and looks up EVSE 1 in the
+  station's device model; the simulator's StatusNotification does not create it, so
+  without the row CitrineOS logs "Could not find evse with id 1" and sends nothing.
+  The valid token needs no `concurrentTransaction` flag: the suite ends what a template
+  leaves running (see [`suite run`](cli.md#suite-run)).
 - **Reservation 999.** `cert201-cancel-reservation-rejected` cancels a reservation
   that does not exist; CitrineOS sends no CancelReservation for an id it does not
   hold, so the row is seeded.
@@ -124,7 +119,10 @@ start-up to a ready, seeded peer 35 to 39 s on a GitHub-hosted runner (image pul
 included), the cert201 set 2 min 52 s to 2 min 54 s, the whole job 4 min 19 s to
 4 min 48 s. 24 of the 25 templates passed; `cert201-data-transfer` was the one deviation, until
 the template accepted every status the specification allows (#1201): all 25 pass now
-(run 50833929729) and the ledger of CitrineOS is empty. The suite opens the next template's station right after closing the
+(run 50833929729, before the Accepted warning below) and the ledger of CitrineOS is empty:
+it answers `Rejected`, which passes. A CSMS that answers `Accepted` for the made-up vendor id
+gets a WARN (a warning-severity assertion; exit code 0): P02.FR.06 and 1.6 section 4.3 name
+`UnknownVendorId` for it. The suite opens the next template's station right after closing the
 previous one, with the same station id, and CitrineOS refuses the upgrade (HTTP 401,
 "already connected") for the few tens of milliseconds it needs to process the close:
 even with `close()` waiting for the close handshake, every one of the 24 reconnects

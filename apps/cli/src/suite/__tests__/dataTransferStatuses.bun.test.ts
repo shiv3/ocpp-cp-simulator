@@ -15,7 +15,7 @@ const VARIANTS = [
 async function outcome(
   v: (typeof VARIANTS)[number],
   dataTransferAnswer: { status: string } | "callerror" | undefined,
-): Promise<{ outcome: string; reason?: string }> {
+): Promise<{ outcome: string; reason?: string; verdict?: string }> {
   const server = startScriptedCsms({
     boot: () => ({ status: "Accepted", interval: 300 }),
     ocpp201: v.ocpp201,
@@ -39,20 +39,31 @@ async function outcome(
     { stdout: (t) => void (out += t), stderr: () => undefined },
   );
   const json = JSON.parse(out) as {
-    results: Array<{ outcome: string; reason?: string }>;
+    results: Array<{
+      outcome: string;
+      reason?: string;
+      verdict?: string;
+    }>;
   };
-  return json.results[0];
+  const r = json.results[0];
+  return r;
 }
 
 // The status a CSMS may answer for a vendor id it does not know (#1201).
 describe.each(VARIANTS)("$id", (v) => {
-  it.each(["Accepted", "Rejected", "UnknownVendorId", "UnknownMessageId"])(
+  it.each(["Rejected", "UnknownVendorId", "UnknownMessageId"])(
     "passes for %s",
     async (status) => {
       expect((await outcome(v, { status })).outcome).toBe("PASS");
     },
     40_000,
   );
+
+  it("warns for Accepted: a CSMS that does not know the vendor should not accept", async () => {
+    const got = await outcome(v, { status: "Accepted" });
+    expect(got.outcome).toBe("WARN");
+    expect(got.verdict).toBe("PASS");
+  }, 40_000);
 
   it("fails for a status that is not a DataTransferStatus", async () => {
     expect((await outcome(v, { status: "Maybe" })).outcome).not.toBe("PASS");

@@ -8,6 +8,7 @@ import { RegistryChargePointService } from "../server/RegistryChargePointService
 import { createSocketConfigRepository } from "../server/socketServer";
 import type { SingleCpRuntimeTarget } from "../singleCpTarget";
 import { SqliteConnectorSettingsRepository } from "@ocpp-cp-simulator/client/sqlite/SqliteConnectorSettingsRepository";
+import { stopChargePointTransactionsAndWait } from "../server/gracefulShutdown";
 import { buildBootstrap } from "./serverOptions";
 
 export async function loadBehavesOrExit(
@@ -84,6 +85,8 @@ export function createStandaloneChargePointRuntime(
       standalone.runScenario(connectorId, scenarioId, scenarioRunOptions);
       return { scenarioId };
     },
+    stopOpenTransactions: (waitMs) =>
+      stopChargePointTransactionsAndWait(registry, bootstrap.cpId, waitMs),
     cleanup: () => {
       registry.shutdownAll();
     },

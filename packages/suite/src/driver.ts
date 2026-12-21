@@ -24,6 +24,8 @@ export interface TemplateInfo {
    * carries them; absent otherwise.
    */
   readonly tags?: readonly string[];
+  /** Specification requirement ids the template checks; absent when none. */
+  readonly specRefs?: readonly string[];
   /** Number of assertions the template declares; 0 means it can only SKIP. */
   readonly assertionCount: number;
   /**

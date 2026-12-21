@@ -76,7 +76,7 @@ describe("the Markdown step summary (#1171)", () => {
     // one table row for the failure, no cell injected by the pipe
     const rows = md.split("\n").filter((l) => l.startsWith("| t\\-fail"));
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.replace(/\\\|/g, "").split("|").length).toBe(4);
+    expect(rows[0]!.replace(/\\\|/g, "").split("|").length).toBe(5);
     expect(escapeMarkdown("\u001b[31m")).toContain("\\\\x1b");
   });
   it("is written for a failing run too, and a secret is redacted in it", async () => {

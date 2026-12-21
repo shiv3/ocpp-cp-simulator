@@ -27,6 +27,10 @@ export interface ScriptedCsms {
   readonly callRequests: Array<{ action: string; payload: unknown }>;
   /** Payloads of the StartTransaction and TransactionEvent CALLs received. */
   readonly transactionCalls: unknown[];
+  /** Payloads of the StopTransaction CALLs and TransactionEvent(Ended) CALLs. */
+  readonly stops: unknown[];
+  /** Transactions refused as ConcurrentTx (`oneTransactionPerToken`). */
+  readonly concurrentRefusals: number;
   stop(): void;
 }
 
@@ -68,6 +72,8 @@ export interface BadMessageScript {
 export function startScriptedCsms(options: {
   boot: (connection: number, attempt: number) => BootScript;
   authorizeStatus?: string;
+  /** Authorize answer per token (idTag / idToken); other tokens get `authorizeStatus`. */
+  authorizeByToken?: Record<string, string>;
   ocpp201?: boolean;
   /**
    * A hostile CSMS: answers Authorize with a CALLERROR whose description
@@ -102,12 +108,37 @@ export function startScriptedCsms(options: {
   /** How a DataTransfer is answered: a status, a CALLERROR, or (default) a bare
    *  `{}`, which has no status. */
   dataTransferAnswer?: { status: string } | "callerror";
+  /** A CSMS that allows one open transaction per token: a second start is
+   *  answered ConcurrentTx (the transaction stays open until its stop). */
+  oneTransactionPerToken?: boolean;
+  /** How the end of a transaction (StopTransaction, TransactionEvent Ended)
+   *  is answered: a CALLRESULT (default), a CALLERROR, or not at all. */
+  stopAnswer?: "callresult" | "callerror" | "silence";
   /** Refuse (401) every connection until this many attempts were made. */
   refuseFirstAttempts?: number;
 }): ScriptedCsms {
   let refuse = false;
   let refuseUntil = 0;
   let upgradeRequests = 0;
+  const stops: unknown[] = [];
+  const openByToken = new Map<string, string>();
+  let nextTransactionId = 1;
+  let concurrentRefusals = 0;
+  const ended = (payload: unknown): boolean => {
+    const p = payload as {
+      transactionId?: number | string;
+      eventType?: string;
+      transactionInfo?: { transactionId?: string };
+    };
+    const id = String(p.transactionInfo?.transactionId ?? p.transactionId);
+    for (const [token, tx] of openByToken) {
+      if (tx === id) openByToken.delete(token);
+    }
+    stops.push(payload);
+    return (
+      options.stopAnswer === "callerror" || options.stopAnswer === "silence"
+    );
+  };
   const hookRequests: string[] = [];
   const callRequests: Array<{ action: string; payload: unknown }> = [];
   const transactionCalls: unknown[] = [];
@@ -286,7 +317,13 @@ export function startScriptedCsms(options: {
               );
               return;
             }
-            const status = options.authorizeStatus ?? "Accepted";
+            const token = ((payload as { idTag?: string } | undefined)?.idTag ??
+              (payload as { idToken?: { idToken?: string } } | undefined)
+                ?.idToken?.idToken) as string;
+            const status =
+              options.authorizeByToken?.[token] ??
+              options.authorizeStatus ??
+              "Accepted";
             reply(
               options.ocpp201
                 ? { idTokenInfo: { status } }
@@ -294,8 +331,23 @@ export function startScriptedCsms(options: {
             );
             return;
           }
-          case "StartTransaction":
+          case "StartTransaction": {
             transactionCalls.push(payload);
+            if (options.oneTransactionPerToken) {
+              const token = String((payload as { idTag?: string }).idTag);
+              const id = nextTransactionId++;
+              if (openByToken.has(token)) {
+                concurrentRefusals++;
+                reply({
+                  transactionId: id,
+                  idTagInfo: { status: "ConcurrentTx" },
+                });
+              } else {
+                openByToken.set(token, String(id));
+                reply({ transactionId: id, idTagInfo: { status: "Accepted" } });
+              }
+              return;
+            }
             if (options.startTransactionDelayMs) {
               setTimeout(
                 () =>
@@ -309,8 +361,16 @@ export function startScriptedCsms(options: {
             }
             reply({ transactionId: 1, idTagInfo: { status: "Accepted" } });
             return;
-          case "TransactionEvent":
-            transactionCalls.push(payload);
+          }
+          case "StopTransaction":
+            if (ended(payload)) {
+              if (options.stopAnswer === "callerror") {
+                ws.send(
+                  JSON.stringify([4, id, "InternalError", "scripted", {}]),
+                );
+              }
+              return;
+            }
             reply({});
             return;
           case "DataTransfer":
@@ -322,6 +382,40 @@ export function startScriptedCsms(options: {
               reply(options.dataTransferAnswer ?? {});
             }
             return;
+          case "TransactionEvent": {
+            transactionCalls.push(payload);
+            const ev = payload as {
+              eventType?: string;
+              transactionInfo?: { transactionId?: string };
+              idToken?: { idToken?: string };
+            };
+            if (ev.eventType === "Ended") {
+              if (ended(payload)) {
+                if (options.stopAnswer === "callerror") {
+                  ws.send(
+                    JSON.stringify([4, id, "InternalError", "scripted", {}]),
+                  );
+                }
+                return;
+              }
+              reply({});
+              return;
+            }
+            if (options.oneTransactionPerToken && ev.eventType === "Started") {
+              const token = String(ev.idToken?.idToken);
+              const tx = String(ev.transactionInfo?.transactionId);
+              if (openByToken.has(token)) {
+                concurrentRefusals++;
+                reply({ idTokenInfo: { status: "ConcurrentTx" } });
+              } else {
+                openByToken.set(token, tx);
+                reply({ idTokenInfo: { status: "Accepted" } });
+              }
+              return;
+            }
+            reply({});
+            return;
+          }
           default:
             reply({});
         }
@@ -338,6 +432,10 @@ export function startScriptedCsms(options: {
     hookRequests,
     callRequests,
     transactionCalls,
+    stops,
+    get concurrentRefusals() {
+      return concurrentRefusals;
+    },
     stop: () => void server.stop(true),
   };
 }

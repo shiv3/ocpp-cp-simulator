@@ -1,13 +1,31 @@
 import { describe, expect, it } from "vitest";
-import { mkdtempSync, mkdirSync, writeFileSync } from "fs";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import os from "os";
 import path from "path";
 
 import {
+  OCA_SCHEMA_NOTICE_FILE,
   bundledPackages,
   packageLicense,
   renderNotices,
 } from "./licenseNotices";
+
+describe("OCA schema attribution (#1052)", () => {
+  it("carries the vendored NOTICE verbatim and the CC BY-ND 4.0 reference in both notice files", () => {
+    const notice = readFileSync(OCA_SCHEMA_NOTICE_FILE, "utf-8").trimEnd();
+    // The web build passes the plugin's dependencies; the CLI passes the
+    // bundled packages and no asset packages.
+    for (const text of [
+      renderNotices([]),
+      renderNotices([], undefined, { assetPackages: [] }),
+    ]) {
+      expect(text).toContain(notice);
+      expect(text).toContain("Open Charge Alliance");
+      expect(text).toContain("CC BY-ND 4.0");
+      expect(text).toContain("https://creativecommons.org/licenses/by-nd/4.0/");
+    }
+  });
+});
 
 describe("license notices (#857)", () => {
   it("lists the bundled fonts and the CSS-only packages the JS graph never sees", () => {

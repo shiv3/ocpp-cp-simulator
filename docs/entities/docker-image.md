@@ -22,7 +22,7 @@ related:
   - ../concepts/access-control.md
   - ../sources/reverse-proxy-sso-example.md
   - ../analyses/testing-strategy.md
-updated: 2026-11-15
+updated: 2026-12-21
 ---
 
 # Docker image
@@ -331,7 +331,7 @@ The image **doesn't** contain Vite / Tauri / dev dependencies, sources or
 `THIRD-PARTY-LICENSES.txt`, #857)
 and `bun run build:cli:bun` (the CLI and daemon as one bundle,
 `dist-cli/main.js`, with the notices of the packages it inlines in
-`dist-cli/THIRD-PARTY-LICENSES.txt`, #870), and the runtime layer holds only those two, the scenario
+`dist-cli/THIRD-PARTY-LICENSES.txt`, #870; both files end with the OCA schema attribution, #1052), and the runtime layer holds only those two, the scenario
 examples and `docker/entrypoint.sh`, which starts `bun dist-cli/main.js`. That
 is the same pair the npm tarball ships, so the two cannot drift apart the way
 the source-based image and the tarball once did (#320); see

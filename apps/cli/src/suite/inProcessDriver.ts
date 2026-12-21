@@ -8,14 +8,22 @@ import type {
 import { isOcppVersion } from "@ocpp-cp-simulator/core/cp/domain/types/OcppVersion";
 import { probeConnection } from "@ocpp-cp-simulator/core/cp/infrastructure/transport/ws/connectionProbe";
 import { scenarioTemplates } from "@ocpp-cp-simulator/core/utils/scenarioTemplates";
-import { scenarioNeeds } from "@ocpp-cp-simulator/core/scenario/scenarioNeeds";
+import {
+  HOOKED_NODE_TYPES,
+  scenarioNeeds,
+} from "@ocpp-cp-simulator/core/scenario/scenarioNeeds";
 import type { Frame } from "@ocpp-cp-simulator/core/cp/application/verification/ocpp";
+import {
+  profileKeysOfCall,
+  type ExpectedCall,
+} from "@ocpp-cp-simulator/suite/hookCall";
 import type { HookRunner } from "@ocpp-cp-simulator/suite/hookRunner";
 import {
   templateProfile,
   type Profile,
 } from "@ocpp-cp-simulator/suite/profile";
 import { toRunResult } from "./runResult";
+import { createCallHooks, transformFor } from "./hookCalls";
 import {
   frameOfLog,
   judgeBootAnswers,
@@ -78,11 +86,33 @@ function toTemplateInfo(t: (typeof scenarioTemplates)[number]): TemplateInfo {
     ...(Array.isArray(tags)
       ? { tags: tags.filter((x): x is string => typeof x === "string") }
       : {}),
-    needs: scenarioNeeds(t.createScenario("suite", 1)),
+    needs: needsOf(t),
     ...(t.csmsExpectations?.calls
       ? { csmsCalls: t.csmsExpectations.calls.map((c) => c.action) }
       : {}),
   };
+}
+
+/**
+ * What a template needs from a profile: its hooks and `$from` keys (core), and
+ * the profile keys the call examples of its hooked nodes use (`<uploadUrl>`
+ * needs `upload_url`).
+ */
+function needsOf(t: (typeof scenarioTemplates)[number]): TemplateInfo["needs"] {
+  const definition = t.createScenario("suite", 1);
+  const needs = scenarioNeeds(definition);
+  const hooked = new Set(
+    definition.nodes
+      .filter((n) => HOOKED_NODE_TYPES.has(String(n.type)))
+      .map((n) => n.id),
+  );
+  const keys = new Set(needs.profileKeys);
+  for (const call of (t.csmsExpectations?.calls ?? []) as ExpectedCall[]) {
+    if (call.node !== undefined && hooked.has(call.node)) {
+      for (const key of profileKeysOfCall(call)) keys.add(key);
+    }
+  }
+  return { hooks: needs.hooks, profileKeys: [...keys].sort() };
 }
 
 async function openStation(
@@ -213,8 +243,20 @@ async function openStation(
         ...(runOptions.validateResponses
           ? { validateResponses: runOptions.validateResponses }
           : {}),
-        ...(extras.hookRunner ? { hooks: extras.hookRunner } : {}),
+        ...(extras.hookRunner && extras.profile
+          ? {
+              hooks: createCallHooks({
+                runner: extras.hookRunner,
+                profile: extras.profile,
+                templateId,
+                ocppVersion: options.ocppVersion ?? "OCPP-1.6J",
+              }),
+            }
+          : {}),
         ...(extras.profile ? { profile: templateProfile(extras.profile) } : {}),
+        ...(transformFor(templateId, extras.profile)
+          ? { transformScenario: transformFor(templateId, extras.profile) }
+          : {}),
       });
       const done = (): boolean =>
         recorded.some((r) => r.scenarioId === scenarioId);

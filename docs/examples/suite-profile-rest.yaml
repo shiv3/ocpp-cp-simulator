@@ -10,7 +10,9 @@
 #
 # Each hook is `sh -c`. The run's values arrive as OCPP_CP_ID, OCPP_CONNECTOR_ID,
 # OCPP_EVSE_ID, OCPP_ID_TOKEN and OCPP_TRANSACTION_ID (empty when there is
-# none). Hooks inherit the whole environment of the shell that started the run.
+# none), plus OCPP_TEMPLATE_ID, OCPP_CALL_ACTION and OCPP_CALL_PAYLOAD: the call
+# the template waits for, so a single `default` hook can serve every hook name
+# (see the end of this file). Hooks inherit the whole environment of the shell that started the run.
 # The password is referenced as $CSMS_API_PASSWORD, so it is not in this file,
 # and its value is removed from every report like the hook commands are.
 
@@ -138,3 +140,15 @@ hooks:
     -H 'Content-Type: application/json'
     -d "{\"chargeBoxIdList\":[\"$OCPP_CP_ID\"],\"connectorId\":$OCPP_CONNECTOR_ID,\"durationInSeconds\":3600}"
     "$CSMS_API/operations/GetCompositeSchedule"
+
+# Generic form: one command for every hook name. A hook named `default` runs for
+# each name above that has no command of its own; delete the named hooks and keep
+# this one if the CSMS API takes a call as {action, payload}. Needs upload_url /
+# firmware_url (top level keys) for the templates that name them.
+#
+# hooks:
+#   default: >-
+#     curl -fsS -u "$CSMS_API_USER:$CSMS_API_PASSWORD"
+#     -H 'Content-Type: application/json'
+#     -d "{\"cpId\":\"$OCPP_CP_ID\",\"action\":\"$OCPP_CALL_ACTION\",\"payload\":$OCPP_CALL_PAYLOAD}"
+#     "$CSMS_API/command"

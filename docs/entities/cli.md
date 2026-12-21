@@ -1069,6 +1069,40 @@ them.` and the reasons grouped with counts, `--json` has `coverage:
   `"$OCPP_TRANSACTION_ID"`). **Hooks inherit the whole environment of the
   process that runs `suite run`**; the simulator adds no variable of its own
   (not the Basic Auth password, not the authorization key).
+- **One generic hook (#1166).** The driver also tells a hook which call the
+  template waits for, so one command can serve every hook name:
+  `OCPP_TEMPLATE_ID`, `OCPP_CALL_ACTION` (e.g. `RemoteStopTransaction`) and
+  `OCPP_CALL_PAYLOAD` (the JSON of the template's example for that node, whole:
+  never cut at a length limit; a payload over 100,000 bytes is an error instead).
+  `<transactionId>` is filled with the running transaction (a number on 1.6, a
+  string on 2.x), `<now+Ns>` with a time N seconds ahead, `<uploadUrl>` and
+  `<firmwareUrl>` with the profile keys `upload_url` and `firmware_url`. What
+  cannot be filled is never sent as a literal: `OCPP_CALL_PAYLOAD` is empty and
+  `OCPP_CALL_ERROR` says why (no transaction, no example for the node). A template
+  whose call needs `upload_url` or `firmware_url` that the profile lacks is SKIP,
+  naming the key. A hook named `default` runs for every hook name that has no
+  command of its own, so no template is SKIP for a missing hook name.
+  On OCPP 1.6, when the station has sent StartTransaction and the CSMS has not
+  answered yet, the driver waits for the transaction id before it starts the
+  hook (at most half of `hooks_timeout`, counted within it, ended with the node);
+  with no transaction the hook starts at once with an empty id. Calls that
+  arrive during that wait do not count.
+
+  ```yaml
+  hooks:
+    default: >-
+      curl -fsS -X POST -H 'Content-Type: application/json'
+      -d "{\"cpId\":\"$OCPP_CP_ID\",\"action\":\"$OCPP_CALL_ACTION\",\"payload\":$OCPP_CALL_PAYLOAD}"
+      "$CSMS_API/command"
+  ```
+
+- **Id token roles.** A cert template names the role of each id token it uses in
+  `csmsExpectations.tokens` (`valid`, `invalid`, `expired`, `blocked`, `list_a`,
+  `list_b`, `list_c`). When the profile has that name under `id_tokens`, the
+  driver replaces the template's token, whole-token, by the profile's in the
+  scenario, its assertions and the example payload, and `OCPP_ID_TOKEN` is the
+  token the template uses. A role the profile lacks leaves the template's token.
+  Without `--profile` nothing changes.
 - **Redaction.** The hook command lines are never printed. They, the
   credential-looking parts of them (`token=…`, `Bearer …`, `-u user:pass`,
   `user:pass@host`) and the value of every environment variable they refer to

@@ -20,8 +20,12 @@ export interface Profile {
   readonly default_timeout?: number;
   /** Seconds a hook may take. */
   readonly hooks_timeout?: number;
-  /** Free-form hook names to shell commands. */
+  /** Free-form hook names to shell commands; `default` serves every name without its own. */
   readonly hooks?: Readonly<Record<string, string>>;
+  /** Where the CSMS may upload diagnostics: fills `<uploadUrl>` in a call example. */
+  readonly upload_url?: string;
+  /** Where the CSMS may fetch firmware: fills `<firmwareUrl>`. */
+  readonly firmware_url?: string;
 }
 
 /**
@@ -75,6 +79,8 @@ const TOP_KEYS: ReadonlySet<string> = new Set([
   "default_timeout",
   "hooks_timeout",
   "hooks",
+  "upload_url",
+  "firmware_url",
 ]);
 const STATION_KEYS: ReadonlySet<string> = new Set([
   "vendor",
@@ -171,6 +177,8 @@ export function parseProfile(text: string): ProfileParse {
   if ("default_timeout" in root) {
     positiveNumber(root.default_timeout, "default_timeout");
   }
+  if ("upload_url" in root) text1(root.upload_url, "upload_url");
+  if ("firmware_url" in root) text1(root.firmware_url, "firmware_url");
   if ("hooks_timeout" in root) {
     positiveNumber(root.hooks_timeout, "hooks_timeout");
   }
@@ -178,7 +186,7 @@ export function parseProfile(text: string): ProfileParse {
     mapOfStrings(root.hooks, "hooks");
     if (isRecord(root.hooks)) {
       for (const name of Object.keys(root.hooks)) {
-        if (!HOOK_NAMES.includes(name)) {
+        if (name !== "default" && !HOOK_NAMES.includes(name)) {
           warnings.push(
             `hooks.${name}: not a documented hook name; no bundled template calls it`,
           );
@@ -219,7 +227,11 @@ export function missingForTemplate(
   const exposed = templateProfile(profile);
   return [
     ...template.needs.hooks
-      .filter((h) => !Object.hasOwn(profile.hooks ?? {}, h))
+      .filter(
+        (h) =>
+          !Object.hasOwn(profile.hooks ?? {}, h) &&
+          !Object.hasOwn(profile.hooks ?? {}, "default"),
+      )
       .map((h) => `hook ${h}`),
     ...template.needs.profileKeys
       .filter((k) => !hasPath(exposed, k))

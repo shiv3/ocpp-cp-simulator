@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import type { HookCall } from "./hookCall";
 
 /** What a hook is told about the run; values reach it as environment only. */
 export interface HookContext {
@@ -7,6 +8,13 @@ export interface HookContext {
   readonly evseId: number;
   readonly idToken: string;
   readonly transactionId: string;
+  /** The template the run executes. */
+  readonly templateId?: string;
+  /** The call the hook should cause (or why there is none). */
+  readonly call?: HookCall;
+  /** Milliseconds already spent before the start (waiting for a transaction
+   *  id); taken off `timeoutMs`, so both count within one limit. */
+  readonly waitedMs?: number;
 }
 
 /** How a hook ended; `exitCode` is null when it was killed. */
@@ -46,7 +54,14 @@ export interface ShellHookRunnerOptions {
 }
 
 const OWN_VARIABLES =
-  /^OCPP_(CP_ID|CONNECTOR_ID|EVSE_ID|ID_TOKEN|TRANSACTION_ID)$/;
+  /^OCPP_(CP_ID|CONNECTOR_ID|EVSE_ID|ID_TOKEN|TRANSACTION_ID|TEMPLATE_ID|CALL_ACTION|CALL_PAYLOAD|CALL_ERROR)$/;
+
+/**
+ * The hook that runs when the profile has no command of its own for a name
+ * (#1166): one command that posts `$OCPP_CALL_ACTION` and `$OCPP_CALL_PAYLOAD`
+ * can serve every template.
+ */
+export const DEFAULT_HOOK = "default";
 
 /** A value for the environment: no NUL, which the OS cannot carry. */
 const envValue = (v: string | number): string =>
@@ -82,7 +97,9 @@ export function createShellHookRunner(
     run(name, context, signal) {
       const command = Object.hasOwn(options.commands, name)
         ? options.commands[name]
-        : undefined;
+        : Object.hasOwn(options.commands, DEFAULT_HOOK)
+          ? options.commands[DEFAULT_HOOK]
+          : undefined;
       if (command === undefined) {
         return Promise.reject(new Error(`hook ${name} is not in the profile`));
       }
@@ -98,6 +115,15 @@ export function createShellHookRunner(
           context.idToken || options.fallbackIdToken || "",
         );
         env.OCPP_TRANSACTION_ID = envValue(context.transactionId);
+        env.OCPP_TEMPLATE_ID = envValue(context.templateId ?? "");
+        env.OCPP_CALL_ACTION = envValue(context.call?.action ?? "");
+        // Never cut: a payload above the limit was refused when it was
+        // resolved, and the hook then has the reason instead of a payload.
+        env.OCPP_CALL_PAYLOAD = (context.call?.payload ?? "").replace(
+          /\0/g,
+          "",
+        );
+        env.OCPP_CALL_ERROR = envValue(context.call?.error ?? "");
 
         let child: ReturnType<typeof spawn>;
         try {
@@ -127,11 +153,14 @@ export function createShellHookRunner(
         child.stderr?.on("data", (chunk: string) => {
           tail = (tail + chunk).slice(-tailChars);
         });
-        const timer = setTimeout(() => {
-          if (exited) return;
-          timedOut = true;
-          killGroup(pid);
-        }, options.timeoutMs);
+        const timer = setTimeout(
+          () => {
+            if (exited) return;
+            timedOut = true;
+            killGroup(pid);
+          },
+          Math.max(1, options.timeoutMs - (context.waitedMs ?? 0)),
+        );
         const onAbort = (): void => {
           if (exited) return;
           aborted = true;

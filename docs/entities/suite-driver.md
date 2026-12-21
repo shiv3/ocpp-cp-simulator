@@ -96,7 +96,9 @@ the `StationDriver` interface, and the CLI process hands it to the run through
 `SingleCpRuntimeTarget.runTemplateWith`, which is not in the command table. An
 adapter over a remote simulator would turn the same thing into messages: the
 simulator side sends a hook request `{name, cpId, connectorId, evseId, idToken,
-transactionId}` and waits for `{exitCode | timedOut, stderrTail}`, the suite
+transactionId, templateId, call: {action, payload, error}, waitedMs}` (`call` is
+resolved in the driver: placeholders filled, tokens replaced, never a literal
+`<placeholder>`; the node id selects the template's example) and waits for `{exitCode | timedOut, stderrTail}`, the suite
 side runs `createShellHookRunner` locally and answers; an abort is a second
 message. Nothing in `packages/suite` would change, and the commands would stay
 on the machine that started the run.

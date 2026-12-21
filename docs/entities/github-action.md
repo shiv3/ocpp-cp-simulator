@@ -203,11 +203,11 @@ full tag.
 ## Testing the action
 
 `action-test.yml` builds the image from the checkout, starts the e2e CSMS
-(`gocpp-csms`, pinned in `e2e/gocpp-csms.version`, built as `e2e.yml` builds it) and
+(`gocpp-csms` in its `serve` mode, pinned in `e2e/suite/gocpp-csms.version`, built by `e2e/support/buildCsms.ts` as `e2e.yml` builds it) and
 runs the action from `./` for 1.6 and 2.0.1, with a case that must fail (exit 1), a
 skipped template with and without `fail-on-skip`, a bad argument caught by the
-action and one caught by the suite (exit 2) and a hostile input,
-checking each exit status and the reports. A second
+action and one caught by the suite (exit 2) a hostile input and a Basic
+Auth password from the environment, checking each exit status and the reports. A second
 job runs the full `cert16-*` and `cert201-*` sets and compares every template with
 `e2e/suite/expected-<version>.txt` (`scripts/check-suite-expected.ts`): a template
 whose outcome changes, either way, fails the job. It has read-only permissions and

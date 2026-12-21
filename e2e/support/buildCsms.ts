@@ -6,8 +6,14 @@ import { fileURLToPath } from "node:url";
 const BUILD_TIMEOUT_MS = 300_000;
 const CSMS_PACKAGE = "github.com/shiv3/gocpp/cmd/gocpp-csms";
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
-/** The one place the CSMS version is pinned (a gocpp tag or pseudo-version). */
-const versionFile = join(repoRoot, "e2e", "gocpp-csms.version");
+/** The one place the CSMS version is pinned (a gocpp tag or pseudo-version).
+ *  E2E_CSMS_VERSION_FILE (a path relative to the repository root) names another
+ *  pin: the suite self-test needs gocpp's `serve` mode, which the pin of the
+ *  browser e2e suite predates (e2e/suite/gocpp-csms.version). */
+const versionFile = join(
+  repoRoot,
+  process.env.E2E_CSMS_VERSION_FILE ?? join("e2e", "gocpp-csms.version"),
+);
 /** Repo-local GOBIN (gitignored), so the install never touches ~/go/bin. */
 const binDir = join(repoRoot, "e2e", ".bin");
 const binaryPath = join(binDir, "gocpp-csms");

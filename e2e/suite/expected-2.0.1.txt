@@ -1,7 +1,7 @@
-# Expected outcome of every bundled template against gocpp-csms (the legacy fixture mode, pinned in
-# e2e/gocpp-csms.version), with e2e/suite/profile.yaml. A template that changes outcome, in
+# Expected outcome of every bundled template against gocpp-csms (serve mode, pinned in
+# e2e/suite/gocpp-csms.version), with e2e/suite/profile.yaml. A template that changes outcome, in
 # either direction, fails the job: fix the simulator, or change this file and say why.
-# The three FAILs are the Authorize refusals: the fixture answers every Authorize Accepted by default,
+# The three FAILs are the Authorize refusals: serve mode answers every Authorize Accepted,
 # so the CSMS cannot give the answer these templates test (gocpp, not the simulator).
 cert201-authorize-blocked FAIL
 cert201-authorize-expired FAIL

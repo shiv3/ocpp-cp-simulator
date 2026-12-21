@@ -1,7 +1,7 @@
 name: Action test
 
 # Self-test of the composite action in action.yml (#1171): the image is built from
-# this checkout, the e2e CSMS (gocpp-csms, pinned in e2e/gocpp-csms.version, built
+# this checkout, the e2e CSMS (gocpp-csms, pinned in e2e/suite/gocpp-csms.version, built
 # the way e2e.yml builds it) runs on the runner's loopback, and the action is used
 # from `./` for OCPP 1.6 and 2.0.1, with cases that must fail and a bad argument,
 # the exit statuses checked. The second job runs the full cert16-* / cert201-* sets
@@ -56,7 +56,7 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.26.0"
-          cache-dependency-path: e2e/gocpp-csms.version
+          cache-dependency-path: e2e/suite/gocpp-csms.version
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -90,6 +90,9 @@ jobs:
           docker run --rm --entrypoint sh "$IMAGE" -c 'for t in sh wget curl jq bun; do if command -v "$t" >/dev/null; then echo "have    $t"; else echo "missing $t"; fi; done'
 
       - name: Build the e2e CSMS
+        env:
+          # gocpp's serve mode: newer than the pin of the browser e2e suite.
+          E2E_CSMS_VERSION_FILE: e2e/suite/gocpp-csms.version
         run: bun e2e/support/buildCsms.ts
 
       # One CSMS per OCPP version (the pinned one serves a single version), on free
@@ -97,8 +100,9 @@ jobs:
       # is the same machine for the station, the hooks and the CSMS.
       - name: Start the CSMSs and the upload receiver
         run: |
-          e2e/suite/start-csms.sh 1.6 v16
-          e2e/suite/start-csms.sh 2.0.1 v201
+          printf '%s:%s\n' ACTIONAUTH01 'test-only-password' > "$RUNNER_TEMP/chargers.txt"
+          e2e/suite/start-csms.sh main
+          e2e/suite/start-csms.sh auth --basic-auth-file "$RUNNER_TEMP/chargers.txt"
           bun e2e/support/uploadReceiver.ts 9102 > "$RUNNER_TEMP/receiver.log" 2>&1 &
 
       # --- OCPP 1.6 and 2.0.1: must pass, nothing skipped ------------------------
@@ -106,16 +110,16 @@ jobs:
         id: v16
         uses: ./
         env:
-          CSMS_COMMAND_URL: ${{ env.CSMS_V16_CMD }}
+          CSMS_COMMAND_URL: ${{ env.CSMS_MAIN_CMD }}
         with:
-          ws-url: ${{ env.CSMS_V16_WS }}
+          ws-url: ${{ env.CSMS_MAIN_WS }}
           cp-id: ACTION16
           ocpp: "1.6"
           hook-env: CSMS_COMMAND_URL
           profile: e2e/suite/profile.yaml
           select: |
-            cert16-tc003-charging-plugin-first
             cert16-tc010-remote-start
+            cert16-tc011-remote-start-stop
             cert16-tc012-remote-stop
           fail-on-skip: "true"
           results-dir: ocpp-cp-sim-results/v16
@@ -125,14 +129,14 @@ jobs:
         id: v201
         uses: ./
         env:
-          CSMS_COMMAND_URL: ${{ env.CSMS_V201_CMD }}
+          CSMS_COMMAND_URL: ${{ env.CSMS_MAIN_CMD }}
         with:
-          ws-url: ${{ env.CSMS_V201_WS }}
+          ws-url: ${{ env.CSMS_MAIN_WS }}
           cp-id: ACTION201
           ocpp: "2.0.1"
           hook-env: CSMS_COMMAND_URL
           profile: e2e/suite/profile.yaml
-          select: cert201-charging-plugin-first, cert201-remote-start
+          select: cert201-cold-boot, cert201-remote-start
           fail-on-skip: "true"
           results-dir: ocpp-cp-sim-results/v201
           image: ${{ env.IMAGE }}
@@ -143,9 +147,9 @@ jobs:
         continue-on-error: true
         uses: ./
         env:
-          CSMS_COMMAND_URL: ${{ env.CSMS_V16_CMD }}
+          CSMS_COMMAND_URL: ${{ env.CSMS_MAIN_CMD }}
         with:
-          ws-url: ${{ env.CSMS_V16_WS }}
+          ws-url: ${{ env.CSMS_MAIN_WS }}
           cp-id: ACTIONFAIL
           ocpp: "1.6"
           hook-env: CSMS_COMMAND_URL
@@ -159,9 +163,9 @@ jobs:
         id: skip-default
         uses: ./
         env:
-          CSMS_COMMAND_URL: ${{ env.CSMS_V16_CMD }}
+          CSMS_COMMAND_URL: ${{ env.CSMS_MAIN_CMD }}
         with:
-          ws-url: ${{ env.CSMS_V16_WS }}
+          ws-url: ${{ env.CSMS_MAIN_WS }}
           cp-id: ACTIONSKIP1
           ocpp: "1.6"
           hook-env: CSMS_COMMAND_URL
@@ -175,9 +179,9 @@ jobs:
         continue-on-error: true
         uses: ./
         env:
-          CSMS_COMMAND_URL: ${{ env.CSMS_V16_CMD }}
+          CSMS_COMMAND_URL: ${{ env.CSMS_MAIN_CMD }}
         with:
-          ws-url: ${{ env.CSMS_V16_WS }}
+          ws-url: ${{ env.CSMS_MAIN_WS }}
           cp-id: ACTIONSKIP2
           ocpp: "1.6"
           hook-env: CSMS_COMMAND_URL
@@ -193,7 +197,7 @@ jobs:
         continue-on-error: true
         uses: ./
         with:
-          ws-url: ${{ env.CSMS_V16_WS }}
+          ws-url: ${{ env.CSMS_MAIN_WS }}
           cp-id: ACTIONBAD1
           ocpp: "9"
           results-dir: ocpp-cp-sim-results/bad-input
@@ -204,7 +208,7 @@ jobs:
         continue-on-error: true
         uses: ./
         with:
-          ws-url: ${{ env.CSMS_V16_WS }}
+          ws-url: ${{ env.CSMS_MAIN_WS }}
           cp-id: ACTIONBAD2
           ocpp: "1.6"
           select: no-such-template-id
@@ -217,11 +221,26 @@ jobs:
         continue-on-error: true
         uses: ./
         with:
-          ws-url: ${{ env.CSMS_V16_WS }}
+          ws-url: ${{ env.CSMS_MAIN_WS }}
           cp-id: ACTIONBAD3
           ocpp: "1.6"
           select: 'x $(touch /tmp/action-test-pwned) `touch /tmp/action-test-pwned` "y"''z'''
           results-dir: ocpp-cp-sim-results/hostile
+          image: ${{ env.IMAGE }}
+
+      # --- a secret from the environment, by name -----------------------------------
+      - name: Basic Auth password from the environment
+        id: auth
+        uses: ./
+        env:
+          OCPP_CP_BASIC_AUTH_PASSWORD: test-only-password
+        with:
+          ws-url: ${{ env.CSMS_AUTH_WS }}
+          cp-id: ACTIONAUTH01
+          ocpp: "1.6"
+          basic-auth-user: ACTIONAUTH01
+          select: cert16-tc001-cold-boot
+          results-dir: ocpp-cp-sim-results/auth
           image: ${{ env.IMAGE }}
 
       - name: Check the exit statuses, the reports and the outputs
@@ -238,6 +257,7 @@ jobs:
           BAD_SELECT: ${{ steps.bad-select.outputs.exit-code }}
           BAD_SELECT_OUTCOME: ${{ steps.bad-select.outcome }}
           HOSTILE: ${{ steps.hostile.outputs.exit-code }}
+          AUTH: ${{ steps.auth.outputs.exit-code }}
         run: |
           set -u
           fail=0
@@ -256,9 +276,10 @@ jobs:
           expect "no matching template: exit code" "$BAD_SELECT" 2
           expect "no matching template: step" "$BAD_SELECT_OUTCOME" failure
           expect "hostile input: exit code" "$HOSTILE" 2
+          expect "basic auth from the environment: exit code" "$AUTH" 0
           if [ -e /tmp/action-test-pwned ]; then echo "::error::a hostile input was executed"; fail=1; fi
           # Reports: written, readable by this step's user, also for a failing run.
-          for dir in v16 v201 must-fail skip-default skip-gated; do
+          for dir in v16 v201 must-fail skip-default skip-gated auth; do
             for f in junit.xml report.html summary.md; do
               p="ocpp-cp-sim-results/$dir/$f"
               if [ ! -s "$p" ]; then echo "::error::$p is missing or empty"; fail=1; continue; fi
@@ -267,6 +288,8 @@ jobs:
           done
           grep -q '<failure' ocpp-cp-sim-results/must-fail/junit.xml || { echo "::error::the failing run's JUnit has no failure"; fail=1; }
           grep -q 'skipped' ocpp-cp-sim-results/skip-default/junit.xml || { echo "::error::the skipping run's JUnit has no skipped"; fail=1; }
+          # The password is in no output.
+          if grep -rq 'test-only-password' ocpp-cp-sim-results; then echo "::error::the password is in a report"; fail=1; fi
           grep -q 'fail-on-skip' ocpp-cp-sim-results/skip-gated/summary.md || { echo "::error::the summary does not name fail-on-skip"; fail=1; }
           exit "$fail"
 
@@ -313,7 +336,7 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.26.0"
-          cache-dependency-path: e2e/gocpp-csms.version
+          cache-dependency-path: e2e/suite/gocpp-csms.version
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -349,13 +372,14 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
 
       - name: Build the e2e CSMS
+        env:
+          # gocpp's serve mode: newer than the pin of the browser e2e suite.
+          E2E_CSMS_VERSION_FILE: e2e/suite/gocpp-csms.version
         run: bun e2e/support/buildCsms.ts
 
       - name: Start the CSMS and the upload receiver
-        env:
-          VERSION: ${{ matrix.version }}
         run: |
-          e2e/suite/start-csms.sh "$VERSION" set
+          e2e/suite/start-csms.sh main
           bun e2e/support/uploadReceiver.ts 9102 > "$RUNNER_TEMP/receiver.log" 2>&1 &
 
       # The expected outcomes include FAILs (the Authorize refusals this CSMS cannot
@@ -366,9 +390,9 @@ jobs:
         continue-on-error: true
         uses: ./
         env:
-          CSMS_COMMAND_URL: ${{ env.CSMS_SET_CMD }}
+          CSMS_COMMAND_URL: ${{ env.CSMS_MAIN_CMD }}
         with:
-          ws-url: ${{ env.CSMS_SET_WS }}
+          ws-url: ${{ env.CSMS_MAIN_WS }}
           cp-id: CERTSET
           ocpp: ${{ matrix.version }}
           hook-env: CSMS_COMMAND_URL

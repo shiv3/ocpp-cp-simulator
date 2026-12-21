@@ -3,6 +3,7 @@ import type {
   ConfigSetNodeData,
   DataTransferNodeData,
   OcppCallNodeData,
+  RawFrameNodeData,
   StatusNotificationNodeData,
   UnlockOutcomeNodeData,
   UseBehaviorNodeData,
@@ -10,6 +11,12 @@ import type {
 import { wallMsBetween } from "../../../shared/clock";
 import { resolveFrom } from "../resolveFrom";
 import { jsonProblem } from "../../behavior/paramsSchema";
+import { formatRawFrameOutcome } from "../../verification/rawFrameOutcome";
+import {
+  OCPP_CALL_RESPONSE_TIMEOUT_MS,
+  RAW_FRAME_DEFAULT_WAIT_MS,
+  looseMessageIdOf,
+} from "../../../domain/types/OcppCall";
 import type { Flow, NodeRunContext } from "./context";
 
 /** Send a StatusNotification.req with the user-supplied payload. */
@@ -191,6 +198,88 @@ export async function executeOcppCall(
       `ocppCall(${action}): the answer took ${tookMs} ms, more than withinMs ${withinMs}`,
     );
   }
+}
+/**
+ * After a reply the node keeps listening this long (or until the socket
+ * closes) before it completes, so a CSMS that answers and hangs up at once
+ * is seen to close before the next node reads the connection state.
+ */
+export const RAW_FRAME_SETTLE_MS = 300;
+
+/**
+ * Schema 1.14 (#1169): send one raw frame as written and record what the CSMS
+ * did with it: an answer, a closed socket or silence. None of the three fails
+ * the run, because telling them apart is the point (a `callerror_code`
+ * assertion judges it); a frame that cannot be written at all (no open
+ * socket) does. The outcome goes to the scenario log as a structured line the
+ * run's transcript reads.
+ */
+export async function executeRawFrame(
+  ctx: NodeRunContext,
+  nodeId: string,
+  data: RawFrameNodeData,
+  flow: Flow,
+): Promise<void> {
+  if (!ctx.callbacks.onSendRawFrame) {
+    ctx.callbacks.log?.("Raw frame: no onSendRawFrame callback wired", "warn");
+    return;
+  }
+  if (typeof data.frame !== "string") {
+    throw new Error("rawFrame: frame must be a string");
+  }
+  const { waitMs } = data;
+  if (
+    waitMs !== undefined &&
+    (typeof waitMs !== "number" ||
+      !Number.isFinite(waitMs) ||
+      waitMs < 0 ||
+      waitMs > OCPP_CALL_RESPONSE_TIMEOUT_MS)
+  ) {
+    throw new Error(
+      `rawFrame: waitMs must be between 0 and ${OCPP_CALL_RESPONSE_TIMEOUT_MS}, got ${JSON.stringify(waitMs)}`,
+    );
+  }
+  const sent = ctx.callbacks.onSendRawFrame({
+    frame: data.frame,
+    ...(waitMs === undefined ? {} : { waitMs }),
+    collectMs: RAW_FRAME_SETTLE_MS,
+  });
+  const outcome = await Promise.race([sent, flow.scope.ended.then(() => null)]);
+  if (outcome === null) {
+    sent.catch(() => undefined);
+    return;
+  }
+  ctx.callbacks.log?.(
+    formatRawFrameOutcome({
+      node: nodeId,
+      frame: outcome.sentFrame,
+      // A cut-off frame has no messageId in the outcome; a CSMS that could
+      // read its id may still answer with it.
+      messageId: outcome.messageId,
+      partialId:
+        outcome.messageId === null ? looseMessageIdOf(outcome.sentFrame) : null,
+      waitMs: Math.min(
+        Math.max(0, waitMs ?? RAW_FRAME_DEFAULT_WAIT_MS),
+        OCPP_CALL_RESPONSE_TIMEOUT_MS,
+      ),
+      reply: outcome.reply,
+      closed: outcome.closed,
+      replies: outcome.replies.length,
+      unmatched: (outcome.unmatched ?? []).map((u) => ({
+        id: typeof u.id === "string" ? u.id : String(u.id),
+        code: typeof u.code === "string" ? u.code : String(u.code),
+      })),
+    }),
+    "info",
+  );
+}
+/** Schema 1.14 (#1169): reboot the station (close, reconnect, boot again). */
+export function executeStationReboot(ctx: NodeRunContext): void {
+  if (!ctx.callbacks.onRebootStation) {
+    throw new Error("stationReboot: this station cannot be rebooted");
+  }
+  ctx.callbacks.onRebootStation();
+  ctx.callbacks.log?.("Rebooting the station (LocalReset)", "info");
 }
 /**
  * Schema 1.5 (#566): answer the CALL this branch took over and wait until

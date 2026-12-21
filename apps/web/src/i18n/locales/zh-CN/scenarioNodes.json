@@ -10,6 +10,8 @@
   "scenarioNodes.title.meterValue": "电表读数",
   "scenarioNodes.title.notification": "通知",
   "scenarioNodes.title.ocppCall": "OCPP 调用（高级）",
+  "scenarioNodes.title.rawFrame": "原始帧（高级）",
+  "scenarioNodes.title.stationReboot": "重启充电桩",
   "scenarioNodes.title.remoteStartTrigger": "远程启动触发器",
   "scenarioNodes.title.remoteStopTrigger": "远程停止触发器",
   "scenarioNodes.title.reservationTrigger": "预约触发器",

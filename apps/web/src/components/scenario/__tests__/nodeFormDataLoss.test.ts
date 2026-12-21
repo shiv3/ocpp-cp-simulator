@@ -19,6 +19,7 @@ import {
   type NotificationNodeData,
   type NotifyNodeData,
   type OcppCallNodeData,
+  type RawFrameNodeData,
   type RemoteStartTriggerNodeData,
   type RemoteStopTriggerNodeData,
   type ReservationTriggerNodeData,
@@ -215,6 +216,12 @@ const FULL: Record<ScenarioNodeType | ScenarioFlowNodeType, ScenarioNodeData> =
       withinMs: 500,
       messageType: "send",
     } satisfies Required<OcppCallNodeData>,
+    [ScenarioNodeType.RAW_FRAME]: {
+      ...base,
+      frame: '[2,"raw-1","Heartbeat",{',
+      waitMs: 1500,
+    } satisfies Required<RawFrameNodeData>,
+    [ScenarioNodeType.STATION_REBOOT]: { ...base },
     [ScenarioNodeType.CALL_RESPONSE]: {
       ...base,
       kind: "result",
@@ -269,6 +276,16 @@ describe("node forms keep every field of a node on open and save", () => {
     const entry = NODE_FORM_REGISTRY[ScenarioNodeType.USE_BEHAVIOR];
     const data = { ...base, behaviorId: "b", mode: "disable" } as const;
     expect(entry.formToNodeData(entry.nodeDataToForm(data))).toEqual(data);
+  });
+
+  // A raw frame is sent as written: text that is not JSON, and a wait the
+  // editor cannot show as valid, must survive open and save unchanged.
+  it("keeps a raw frame's text and an out-of-range wait as authored", () => {
+    const entry = NODE_FORM_REGISTRY[ScenarioNodeType.RAW_FRAME];
+    const data = { ...base, frame: "not json {", waitMs: 99999 };
+    expect(entry.formToNodeData(entry.nodeDataToForm(data))).toEqual(data);
+    const bare = { ...base, frame: "" };
+    expect(entry.formToNodeData(entry.nodeDataToForm(bare))).toEqual(bare);
   });
 
   // The 2.x actions are not in the lists the forms offer; saving must not

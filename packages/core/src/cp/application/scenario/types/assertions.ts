@@ -16,6 +16,12 @@ export type AssertionType =
   | "state_transition"
   | "no_unexpected"
   | "response_time"
+  /** Schema 1.14 (#1169): how the CSMS answered a deliberately bad message
+   *  sent by a `rawFrame` node. */
+  | "callerror_code"
+  /** Schema 1.14 (#1169): the CALL was answered with a CALLRESULT (no status
+   *  to compare: a Heartbeat). A CALLERROR or no answer fails. */
+  | "callresult_received"
   /** Not authorable: the result a run records for CSMS answers that break
    *  the protocol (#1167, `validateResponses` run option). */
   | "response_schema";
@@ -68,6 +74,29 @@ export interface AssertionSpec {
   after?: { action: string; direction?: "sent" | "received" };
   /** How an assertion failure affects the run verdict. Default "failure". */
   severity?: AssertionSeverity;
+  /**
+   * callerror_code (schema 1.14): id of the `rawFrame` node whose outcome is
+   * judged.
+   */
+  node?: string;
+  /**
+   * callerror_code: the error codes that pass. The sets are data on purpose:
+   * which codes a specification allows for a case is a decision a reviewer
+   * can change without touching the evaluator.
+   */
+  errorCodes?: string[];
+  /** callerror_code: error codes that are accepted with a warning. */
+  warnCodes?: string[];
+  /**
+   * callerror_code: what a socket closed by the CSMS instead of an answer
+   * counts as. Default "failure" (the specification requires an answer).
+   */
+  onClosed?: AssertionSeverity;
+  /**
+   * callerror_code: what silence (no answer, socket still open) counts as.
+   * Default "failure".
+   */
+  onNoAnswer?: AssertionSeverity;
 }
 
 /**

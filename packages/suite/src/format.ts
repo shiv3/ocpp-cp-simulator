@@ -3,7 +3,12 @@ import {
   type SuiteResult,
   type TemplateResult,
 } from "./runSuite";
-import { scrubUrlCredentials } from "./redact";
+import {
+  defaultRedactor,
+  redactResult,
+  redactTemplateResult,
+  type Redactor,
+} from "./redact";
 import { escapeControl as esc } from "./terminal";
 
 const LABEL = {
@@ -14,7 +19,11 @@ const LABEL = {
 } as const;
 
 /** One line (plus problem lines) for a finished template. */
-export function formatResultLine(result: TemplateResult): string {
+export function formatResultLine(
+  template: TemplateResult,
+  redact: Redactor = defaultRedactor,
+): string {
+  const result = redactTemplateResult(template, redact);
   const seconds = (result.durationMs / 1000).toFixed(1);
   const lines = [
     `${LABEL[result.outcome]}  ${esc(result.templateId)}  (${seconds} s)${
@@ -30,7 +39,11 @@ export function formatResultLine(result: TemplateResult): string {
 }
 
 /** The totals and the setup error, printed once at the end. */
-export function formatSummary(result: SuiteResult): string {
+export function formatSummary(
+  suite: SuiteResult,
+  redact: Redactor = defaultRedactor,
+): string {
+  const result = redactResult(suite, redact);
   const s = result.summary;
   const lines = [
     `${result.version} against ${esc(result.csms)}: ${s.pass} passed, ${s.fail} failed, ${s.warn} warned, ${s.skip} skipped`,
@@ -45,12 +58,22 @@ export function formatSummary(result: SuiteResult): string {
 }
 
 /** The whole terminal output, for callers that did not stream. */
-export function formatTerminal(result: SuiteResult): string {
-  return `${[...result.results.map(formatResultLine), formatSummary(result)].join("\n")}\n`;
+export function formatTerminal(
+  result: SuiteResult,
+  redact: Redactor = defaultRedactor,
+): string {
+  return `${[
+    ...result.results.map((r) => formatResultLine(r, redact)),
+    formatSummary(result, redact),
+  ].join("\n")}\n`;
 }
 
 /** The `--json` object: one per run, without transcripts. */
-export function toJsonReport(result: SuiteResult): Record<string, unknown> {
+export function toJsonReport(
+  suite: SuiteResult,
+  redact: Redactor = defaultRedactor,
+): Record<string, unknown> {
+  const result = redactResult(suite, redact);
   return {
     version: result.version,
     csms: result.csms,
@@ -78,6 +101,9 @@ export function toJsonReport(result: SuiteResult): Record<string, unknown> {
   };
 }
 
-export function formatJson(result: SuiteResult): string {
-  return scrubUrlCredentials(`${JSON.stringify(toJsonReport(result))}\n`);
+export function formatJson(
+  result: SuiteResult,
+  redact: Redactor = defaultRedactor,
+): string {
+  return `${JSON.stringify(toJsonReport(result, redact))}\n`;
 }

@@ -59,6 +59,7 @@ import {
   type SingleCpCommandTarget,
   type SingleCpProcessTarget,
 } from "./singleCpTarget";
+import { jsonLinesScenarioReport } from "./suite/scenarioReportJunit";
 
 const VALID_SCENARIO_MODES: ReadonlyArray<ScenarioMode> = SCENARIO_MODES;
 
@@ -436,13 +437,8 @@ export async function handleJsonCommand(
       return ops.getScenarioStatus(connectorId, scenarioId);
     }
 
-    case "scenario_report": {
-      const connectorId = requirePositiveInt(params, "connector");
-      const scenarioId = requireString(params, "scenarioId");
-      const runId =
-        params.runId === undefined ? undefined : requireString(params, "runId");
-      return ops.getScenarioReport(connectorId, scenarioId, runId);
-    }
+    case "scenario_report":
+      return jsonLinesScenarioReport(ops, params);
 
     case "get_scenario": {
       const connectorId = requirePositiveInt(params, "connector");

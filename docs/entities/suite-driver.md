@@ -84,4 +84,12 @@ These are left open on purpose and are not implemented here:
   lenient flag of #1167) are added there and are ignored by drivers that do not
   know them.
 - Reports (#1165) are pure functions of a `SuiteResult`, which keeps each
-  template's `RunResult` (assertions with `frameRefs`, transcript).
+  template's `RunResult` (assertions with `frameRefs`, transcript):
+  `toJunit`, `toHtml`, `formatJson`, `formatTerminal` and the `Redactor`
+  (`createRedactor(secrets)`) they all take. Each applies the redactor to the
+  free-text values of the result first (`redactResult`) and builds and escapes
+  the document after, so redaction never changes an outcome, a count or the
+  markup. The secrets are collected by the
+  adapter (`apps/cli/src/suite/secrets.ts`); #1166 adds the profile's.
+  `fixtures/junit.xsd` is the schema the JUnit output is validated against
+  (`xmllint --schema`).

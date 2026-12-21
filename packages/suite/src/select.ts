@@ -1,7 +1,7 @@
 import type { SuiteOcppVersion, TemplateInfo } from "./driver";
 
 /** The short version label templates carry in `ocppVersions`. */
-export function versionLabel(version: SuiteOcppVersion): string {
+export function versionLabel(version: string): string {
   switch (version) {
     case "OCPP-1.6J":
       return "1.6";
@@ -9,6 +9,9 @@ export function versionLabel(version: SuiteOcppVersion): string {
       return "2.0.1";
     case "OCPP-2.1":
       return "2.1";
+    // Not a suite version (a single scenario report of any station).
+    default:
+      return version.replace(/^OCPP-/, "");
   }
 }
 

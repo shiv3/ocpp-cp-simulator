@@ -4,7 +4,12 @@ import {
   formatResultLine,
   formatSummary,
 } from "@ocpp-cp-simulator/suite/format";
-import { scrubUrlCredentials } from "@ocpp-cp-simulator/suite/redact";
+import { toHtml } from "@ocpp-cp-simulator/suite/html";
+import { toJunit } from "@ocpp-cp-simulator/suite/junit";
+import { createRedactor, type Redactor } from "@ocpp-cp-simulator/suite/redact";
+import { closeSync, mkdirSync, openSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { secretsOf } from "./secrets";
 import { escapeControl } from "@ocpp-cp-simulator/suite/terminal";
 import type { StationDriver } from "@ocpp-cp-simulator/suite/driver";
 import type { GateOptions } from "@ocpp-cp-simulator/suite/gate";
@@ -63,11 +68,25 @@ export async function runSuiteCommand(
       out(parsed.message);
       return 0;
     }
-    err(`${escapeControl(scrubUrlCredentials(parsed.message))}\n`);
+    err(`${escapeControl(createRedactor()(parsed.message))}\n`);
     return 2;
   }
   const { args } = parsed;
-  const restoreLogs = routeStationLogs(args.options.logLevel ?? "warn");
+  const redact = createRedactor(secretsOf(args.options));
+  // A report that cannot be written is found out now, not after the run.
+  for (const file of [args.junitFile, args.htmlFile]) {
+    if (file === undefined) continue;
+    try {
+      mkdirSync(dirname(file), { recursive: true });
+      closeSync(openSync(file, "a"));
+    } catch (cause) {
+      err(
+        `${escapeControl(redact(`Error: cannot write ${file}: ${cause instanceof Error ? cause.message : String(cause)}`))}\n`,
+      );
+      return 2;
+    }
+  }
+  const restoreLogs = routeStationLogs(args.options.logLevel ?? "warn", redact);
   // SIGINT / SIGTERM stop the template that is running, close its station,
   // keep the results so far and end the run with exit 2; a second signal ends
   // the process at once.
@@ -95,14 +114,37 @@ export async function runSuiteCommand(
       ...(deps.gate ? { gate: deps.gate } : {}),
       ...(args.json
         ? {}
-        : { onResult: (r) => out(`${formatResultLine(r)}\n`) }),
+        : { onResult: (r) => out(`${formatResultLine(r, redact)}\n`) }),
     });
-    out(args.json ? formatJson(result) : `${formatSummary(result)}\n`);
+    out(
+      args.json
+        ? formatJson(result, redact)
+        : `${formatSummary(result, redact)}\n`,
+    );
+    let code: number = exitCodeOf(result);
+    // The reports are written even after a setup error: they hold what was
+    // gathered. A report that cannot be written means the run did not end as
+    // asked, which is exit 2. The exit code was decided above, on the real
+    // result; redaction only changes the text of the reports.
+    for (const [file, render] of [
+      [args.junitFile, () => toJunit(result, redact)],
+      [args.htmlFile, () => toHtml(result, redact)],
+    ] as const) {
+      if (file === undefined) continue;
+      try {
+        writeFileSync(file, render());
+      } catch (cause) {
+        err(
+          `${escapeControl(redact(`Error: cannot write ${file}: ${cause instanceof Error ? cause.message : String(cause)}`))}\n`,
+        );
+        code = 2;
+      }
+    }
     // The caller ends the process right after: wait until a pipe has taken
     // everything, or a large --json object is cut off.
     if (!deps.stdout) await drained(process.stdout);
     if (!deps.stderr) await drained(process.stderr);
-    return exitCodeOf(result);
+    return code;
   } finally {
     signals.off("SIGINT", onInt);
     signals.off("SIGTERM", onTerm);
@@ -117,7 +159,7 @@ const LEVELS: readonly Level[] = ["debug", "info", "warn", "error"];
  * Station log lines go to stderr, from `level` up, so stdout carries only the
  * result. Restores the console when the run is over.
  */
-function routeStationLogs(level: Level): () => void {
+function routeStationLogs(level: Level, redact: Redactor): () => void {
   const saved = {
     log: console.log,
     debug: console.debug,
@@ -126,12 +168,11 @@ function routeStationLogs(level: Level): () => void {
     error: console.error,
   };
   const rawStderr = saved.error.bind(console);
-  // Log lines carry CSMS text: control characters and line breaks are made
-  // visible, so a line cannot forge output or a workflow command.
+  // Log lines carry CSMS text: known secrets are removed, then control
+  // characters and line breaks are made visible, so a line cannot forge
+  // output or a workflow command.
   const toStderr = (...args: unknown[]): void =>
-    rawStderr(
-      ...args.map((a) => (typeof a === "string" ? escapeControl(a) : a)),
-    );
+    rawStderr(...args.map((a) => escapeControl(redact(textOf(a)))));
   const threshold = LEVELS.indexOf(level);
   const gated =
     (rank: number) =>
@@ -146,4 +187,18 @@ function routeStationLogs(level: Level): () => void {
   return () => {
     Object.assign(console, saved);
   };
+}
+
+/** A log argument as text: strings as they are, errors by their stack. */
+function textOf(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value instanceof Error) return value.stack ?? value.message;
+  if (value !== null && typeof value === "object") {
+    try {
+      return JSON.stringify(value) ?? String(value);
+    } catch {
+      return String(value);
+    }
+  }
+  return String(value);
 }

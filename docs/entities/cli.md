@@ -29,6 +29,8 @@ sources:
   - "issue #886"
   - apps/cli/src/behavior/
   - apps/cli/src/suite/
+  - packages/suite/
+  - "issue #1165"
   - docker/entrypoint.sh
   - packages/contracts/eslint/behavior.js
   - examples/behaviors/
@@ -883,6 +885,8 @@ no OCA conformance claim. It takes the connection flags of a local charge point
 | `--tag <tag>`              | Keep templates carrying every given tag; repeatable. Tags are optional template metadata. A tag nothing carries (or an empty one) exits 2 |
 | `--template-timeout <s>`   | Cap per template, default 120. The suite stops the template at the cap and it FAILs with "timed out after N s"; its station is closed     |
 | `--json`                   | One JSON object on stdout instead of the table                                                                                            |
+| `--junit <file>`           | Write a JUnit XML report (#1165)                                                                                                          |
+| `--html <file>`            | Write one self-contained HTML report (#1165)                                                                                              |
 | `--log-level <level>`      | Station log lines go to stderr from this level up (default `warn`), so stdout holds only the result                                       |
 
 Without `--select` and `--tag` the set is the `cert16-*` templates for 1.6 and
@@ -929,6 +933,47 @@ the 1 the flag parser of a charge point uses.
 [{templateId, outcome, verdict?, runId?, reason?, skipReason?, durationMs,
 assertions: [not-passed assertions]}], setupError?}`. The URL in `csms` and in
 every message has its credentials removed.
+
+**Reports (#1165).** `--junit <file>` writes one `<testsuite>` per OCPP version
+and one `<testcase>` per template. A FAIL has a `<failure>` with the failed
+assertions (id, severity, detail) and the transcript frames their `frameRefs`
+point at; a SKIP has `<skipped>` with the reason; a WARN passes and carries the
+warning in `<system-out>`; a setup error is one extra testcase with an
+`<error type="SetupError">`, so a CI viewer shows the run as red. `--html
+<file>` writes one page with no script and no external asset (a
+content-security policy forbids both): the summary, one row per template, and
+for every FAIL / WARN the failed assertions and the ten transcript frames around
+the first one a failed assertion points at. Both are written even after a setup
+error (with what was gathered); a file that cannot be written ends the run with
+exit 2. The JSON-Lines / RPC `scenario_report` takes `format: "junit"` too and
+returns the stored run as a one-testcase JUnit document
+([control plane](../concepts/control-plane.md#cp-command-methods)).
+
+**Redaction.** Redaction works on the free-text values of the result (the CSMS
+text, reasons, assertion descriptions and details, run errors, transcript
+strings and the station log lines on stderr), before a renderer writes the
+terminal table, `--json`, JUnit or HTML, and never on the finished text. The
+outcomes, ids, keys, counts, exit code and markup are decided and built on the
+real data, so a secret such as `FAIL`, `0` or `a<b&"c` cannot change a verdict,
+a count or the exit code, and cannot break the JSON or the XML; the XML and HTML
+are escaped after the redaction. It removes the Basic Auth password and
+`user:password`, the userinfo of `--ws-url`, the `--authorization-key` and the
+password a station derives from it, the values of credential-looking `--header`
+names (`Authorization`, `Cookie`, anything with `key`, `token`, `secret`, `auth`
+or `password`) and, for `Authorization: Basic ...`, what the value decodes to;
+each in its raw, URL-encoded (upper and lower case), JSON-escaped,
+XML/HTML-escaped, Base64 (with and without padding) and Base64url form. It also
+removes credentials embedded in URLs, secret-looking query parameters and
+`Authorization` header values, from any text, including what the CSMS sends
+back. A secret of four or more characters is removed wherever it occurs; a
+shorter one only where it stands alone as a token (not touching a letter, digit
+or underscore), because inside a word or number it would shred the text. A very
+short secret therefore cannot be hidden inside a longer word: use a longer one.
+Transcript payloads are redacted by key name by the simulator already. The
+messages of the flag parser name the flag, never the value it was given. What a
+CSMS sends is untrusted: it reaches the XML and HTML escaped, and characters
+XML 1.0 cannot carry are replaced by U+FFFD. A report file that cannot be
+written is found out before the first template runs (exit 2).
 
 Many bundled templates wait for a call the CSMS has to send (RemoteStart,
 Reset, ...): without a way to trigger it they end BLOCKED, so FAIL. Only the

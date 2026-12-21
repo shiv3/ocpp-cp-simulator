@@ -11,5 +11,8 @@
     "@ocpp-cp-simulator/ocpp": "workspace:*",
     "@ocpp-cp-simulator/suite": "workspace:*",
     "@ocpp-cp-simulator/trace": "workspace:*"
+  },
+  "devDependencies": {
+    "fast-xml-parser": "^5.12.0"
   }
 }

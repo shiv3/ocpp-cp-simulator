@@ -17,6 +17,8 @@ export interface ScriptedCsms {
   readonly closed: number[];
   /** The payload of every BootNotification received, in order. */
   readonly bootPayloads: unknown[];
+  /** What the upgrade requests carried: Authorization, decoded, X-Api-Key. */
+  readonly echoed: string[];
   stop(): void;
 }
 
@@ -30,7 +32,15 @@ export function startScriptedCsms(options: {
   boot: (connection: number, attempt: number) => BootScript;
   authorizeStatus?: string;
   ocpp201?: boolean;
+  /**
+   * A hostile CSMS: answers Authorize with a CALLERROR whose description
+   * repeats what it received in the upgrade request (the Authorization header,
+   * its decoded Basic credentials and one custom header) and some markup.
+   */
+  echoCredentials?: boolean;
 }): ScriptedCsms {
+  let echoed = "";
+  const echoedLog: string[] = [];
   const actions: string[][] = [];
   const bootPayloads: unknown[] = [];
   const closed: number[] = [];
@@ -40,6 +50,12 @@ export function startScriptedCsms(options: {
   const server = Bun.serve({
     port: 0,
     fetch(req, srv) {
+      const authorization = req.headers.get("authorization") ?? "";
+      const decoded = authorization.startsWith("Basic ")
+        ? Buffer.from(authorization.slice(6), "base64").toString("utf8")
+        : "";
+      echoed = `${authorization} ${decoded} ${req.headers.get("x-api-key") ?? ""}`;
+      echoedLog.push(echoed);
       const protocol = options.ocpp201 ? "ocpp2.0.1" : "ocpp1.6";
       if (
         srv.upgrade(req, { headers: { "Sec-WebSocket-Protocol": protocol } })
@@ -97,6 +113,18 @@ export function startScriptedCsms(options: {
             reply({ currentTime: now });
             return;
           case "Authorize": {
+            if (options.echoCredentials) {
+              ws.send(
+                JSON.stringify([
+                  4,
+                  id,
+                  "SecurityError",
+                  `denied for ${echoed} <script>alert(1)</script> ]]> &amp;`,
+                  {},
+                ]),
+              );
+              return;
+            }
             const status = options.authorizeStatus ?? "Accepted";
             reply(
               options.ocpp201
@@ -119,6 +147,7 @@ export function startScriptedCsms(options: {
     actions,
     closed,
     bootPayloads,
+    echoed: echoedLog,
     stop: () => void server.stop(true),
   };
 }

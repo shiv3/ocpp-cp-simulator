@@ -43,7 +43,7 @@ docker compose -f e2e/csms-peers/citrineos/compose.yaml down --volumes
 Three runs in a row (CI runs 50820141273, 50821281394, 50822268814): start-up to
 a seeded stack 35 to 39 s on `ubuntu-latest`, the cert201 set about 2 min 53 s,
 the job 4 min 19 s to 4 min 48 s; 24 PASS and `cert201-data-transfer` FAIL (the
-ledger) every time. Each of the 24 connects after the first template needed one
+ledger) every time; since #1201 all 25 PASS (run 50833929729) and the ledger is empty. Each of the 24 connects after the first template needed one
 retry (2 attempts, about 112 ms): CitrineOS still holds the previous connection
 of the same id for a moment after the close handshake (see `docs/entities/cli.md`,
 "Connecting the next template").

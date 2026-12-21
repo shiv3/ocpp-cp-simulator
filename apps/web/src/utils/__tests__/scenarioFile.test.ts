@@ -291,4 +291,22 @@ describe("withScenarioSchemaVersion", () => {
     expect(result.errors).toEqual([]);
     expect(result.valid).toBe(true);
   });
+
+  it("keeps the statuses list of a response_status assertion through import and stamping (v1.14)", () => {
+    const assertions = [
+      {
+        id: "dt",
+        type: "response_status",
+        action: "DataTransfer",
+        statuses: ["Accepted", "Rejected", "UnknownVendorId"],
+        direction: "sent",
+      },
+    ];
+    const parsed = parseScenarioJSON(
+      JSON.stringify(createValidScenario({ assertions } as never)),
+    );
+    const stamped = withScenarioSchemaVersion(parsed);
+    expect(stamped.assertions).toEqual(assertions);
+    expect(validateScenarioSchema(stamped).errors).toEqual([]);
+  });
 });

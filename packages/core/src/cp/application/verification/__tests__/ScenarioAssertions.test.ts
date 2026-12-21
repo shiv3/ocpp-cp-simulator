@@ -175,6 +175,50 @@ describe("evaluateAssertions", () => {
     expect(r.detail).toMatch(/requires 'action' and 'status'/);
   });
 
+  it("response_status: a statuses list passes for any listed status (schema 1.14)", () => {
+    const base = {
+      type: "response_status" as const,
+      action: "RemoteStartTransaction",
+    };
+    expect(
+      evalOne({ id: "l1", ...base, statuses: ["Rejected", "Accepted"] }).status,
+    ).toBe("passed");
+    const failing = evalOne({
+      id: "l2",
+      ...base,
+      statuses: ["Rejected", "Unlocked"],
+    });
+    expect(failing.status).toBe("failed");
+    expect(failing.detail).toMatch(/one of Rejected \| Unlocked/);
+  });
+
+  it("response_status: statuses is malformed when empty, with a non-string, or with status", () => {
+    const base = {
+      type: "response_status" as const,
+      action: "RemoteStartTransaction",
+    };
+    for (const bad of [
+      { statuses: [] },
+      { statuses: [1] as unknown as string[] },
+      { statuses: ["Accepted"], status: "Accepted" },
+    ]) {
+      const r = evalOne({ id: "l3", ...base, ...bad });
+      expect(r.status).toBe("failed");
+      expect(r.detail).toMatch(/non-empty 'statuses' list/);
+    }
+  });
+
+  it("idtag_info_status does not take a statuses list", () => {
+    const r = evalOne({
+      id: "l4",
+      type: "idtag_info_status",
+      action: "StartTransaction",
+      status: "Accepted",
+      statuses: ["Accepted"],
+    });
+    expect(r.status).toBe("failed");
+  });
+
   it("idtag_info_status: default direction 'sent', checks payload.idTagInfo.status", () => {
     expect(
       evalOne({

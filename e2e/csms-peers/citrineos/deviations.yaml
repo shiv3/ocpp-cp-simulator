@@ -2,18 +2,4 @@
 # templates, run with profile.yaml and the seed of seed.sql. Format and rules:
 # docs/entities/csms-peers.md#the-known-deviations-ledger. Only deviations are listed;
 # every other template must PASS.
-deviations:
-  - template: cert201-data-transfer
-    ocpp: "2.0.1"
-    expected: FAIL
-    reason: >-
-      The template sends vendorId com.example.cert16 and expects status Accepted.
-      CitrineOS answers every DataTransfer from a station with Rejected and
-      reasonCode NotImplemented (the handler in packages/ocpp/src/handlers/requests/2/
-      data-transfer-request-ocpp-2-handler.ts has no other branch). Against the
-      spec (Part 2 P02): for a vendorId the CSMS has no implementation for, P02.FR.06
-      says the CSMS SHALL return UnknownVendorId, so Rejected is not the status the
-      spec names, but Part 6 TC_P_02_CSMS accepts Rejected there explicitly. Accepted
-      is never required for an unknown vendor (P02.FR.08 leaves Accepted and Rejected
-      to a vendor agreement), so the template asks for more than the spec does; this
-      is a template question (to be decided in its own issue), not a simulator fault.
+deviations: []

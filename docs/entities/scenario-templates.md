@@ -396,9 +396,9 @@ table, an unknown id, a duplicate or a bad citation.
 | Block     | CSMS-side, wire-testable | Covered | Left out: station only | Left out: not wire-testable |
 | --------- | -----------------------: | ------: | ---------------------: | --------------------------: |
 | 1.6:3     |                        3 |       0 |                     20 |                           0 |
-| 1.6:4     |                        9 |       4 |                      2 |                           0 |
+| 1.6:4     |                        9 |       5 |                      2 |                           0 |
 | 1.6:5     |                       21 |       0 |                      0 |                           2 |
-| **Total** |                   **33** |   **4** |                 **22** |                       **2** |
+| **Total** |                   **33** |   **5** |                 **22** |                       **2** |
 
 **OCPP 2.0.1** (1300 requirement ids)
 
@@ -419,8 +419,8 @@ table, an unknown id, a duplicate or a bad citation.
 | M         |                        7 |       0 |                     29 |                           1 |
 | N         |                       13 |       0 |                    100 |                           3 |
 | O         |                        3 |       0 |                     50 |                           1 |
-| P         |                        4 |       0 |                      4 |                           7 |
-| **Total** |                  **189** |   **3** |               **1034** |                      **77** |
+| P         |                        4 |       1 |                      4 |                           7 |
+| **Total** |                  **189** |   **4** |               **1034** |                      **77** |
 
 **OCPP 1.6J** (16 sections)
 

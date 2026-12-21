@@ -155,19 +155,29 @@ function evaluateOne(
     }
 
     case "response_status": {
-      if (!spec.action || !spec.status) {
+      const list = spec.statuses;
+      const listed =
+        Array.isArray(list) &&
+        list.length > 0 &&
+        list.every((x) => typeof x === "string" && x !== "");
+      if (
+        !spec.action ||
+        (list === undefined ? !spec.status : !listed || spec.status)
+      ) {
         return makeResult(
           spec,
           "failed",
           fallbackDescription,
-          "response_status requires 'action' and 'status'",
+          list === undefined
+            ? "response_status requires 'action' and 'status' (or a 'statuses' list)"
+            : "response_status requires 'action' and either 'status' or a non-empty 'statuses' list of strings, not both",
         );
       }
       return evaluateResponseStatus(
         spec,
         frames,
         spec.action,
-        spec.status,
+        list ?? (spec.status as string),
         spec.direction ?? "received",
         numericOccurrence(spec),
         "status",
@@ -175,7 +185,7 @@ function evaluateOne(
     }
 
     case "idtag_info_status": {
-      if (!spec.action || !spec.status) {
+      if (!spec.action || !spec.status || spec.statuses !== undefined) {
         return makeResult(
           spec,
           "failed",

@@ -63,8 +63,9 @@ checkout:
 - `e2e/suite/gocpp-csms.version` — a newer pin for the **`serve` mode** the suite
   self-test and the OCPP 2.0.1 peer job use (`e2e/suite/start-csms.sh`): free
   loopback ports, `/command` for the hooks, `--basic-auth-file`. Serve mode answers
-  every Authorize with Accepted, which is why six templates are in
-  `e2e/csms-peers/gocpp/deviations.yaml`.
+  every Authorize and every DataTransfer with Accepted, which is why six FAIL and
+  two WARN entries (the DataTransfer templates, for a vendor id the CSMS does not
+  know, #1201) are in `e2e/csms-peers/gocpp/deviations.yaml`.
 
 ## CitrineOS
 
@@ -116,8 +117,12 @@ Measured on 2026-12-21 (three runs of the job in a row from the branch of #1172,
 runs 50820141273, 50821281394 and 50822268814, all green with the same outcomes):
 start-up to a ready, seeded peer 35 to 39 s on a GitHub-hosted runner (image pulls
 included), the cert201 set 2 min 52 s to 2 min 54 s, the whole job 4 min 19 s to
-4 min 48 s. 24 of the 25 templates pass; `cert201-data-transfer` is the one deviation
-(see the ledger). The suite opens the next template's station right after closing the
+4 min 48 s. 24 of the 25 templates passed; `cert201-data-transfer` was the one deviation, until
+the template accepted every status the specification allows (#1201): all 25 pass now
+(run 50833929729, before the Accepted warning below) and the ledger of CitrineOS is empty:
+it answers `Rejected`, which passes. A CSMS that answers `Accepted` for the made-up vendor id
+gets a WARN (a warning-severity assertion; exit code 0): P02.FR.06 and 1.6 section 4.3 name
+`UnknownVendorId` for it. The suite opens the next template's station right after closing the
 previous one, with the same station id, and CitrineOS refuses the upgrade (HTTP 401,
 "already connected") for the few tens of milliseconds it needs to process the close:
 even with `close()` waiting for the close handshake, every one of the 24 reconnects

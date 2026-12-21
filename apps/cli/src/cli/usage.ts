@@ -264,7 +264,8 @@ Options:
                            stopTransactions.
   --no-connect-restored    Restore charge points from --state-db without dialling
                            them (connect with cp.connect).
-  --cp-bulk-wait-ms <ms>   Per-charge-point wait of cp.bulk (default 10000).
+  --cp-bulk-wait-ms <ms>   Per-charge-point wait of cp.bulk, cp.scenario.run and
+                           cp.network_sim.save (default 10000).
   --web-console [<port>]   Serve the bundled browser UI alongside socket.io.
                            With <port>: opens a second listener on that port.
                            Without <port>: shares the --http-port listener.

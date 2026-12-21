@@ -166,6 +166,7 @@ describe("MCP server", () => {
       "behavior_reload",
       "cp_bulk",
       "cp_scenario_run",
+      "cp_network_sim_save",
       "cp_connect",
       "cp_disconnect",
       "cp_status",

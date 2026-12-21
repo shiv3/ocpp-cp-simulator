@@ -22,13 +22,6 @@ import type {
 import type { ScenarioDefinition } from "./graph";
 
 /**
- * Normalized description of the external condition a parked scenario node is
- * waiting for (#179). Surfaced on `ScenarioExecutionContext` while a waiting
- * node (a CSMS-call / status / reservation trigger) is blocked, so a headless
- * runner can see *what* the scenario expects next without parsing scenario
- * JSON internals.
- */
-/**
  * When an expert call was written to the socket and when its answer arrived,
  * in station-clock ms, as the wire log saw them. `withinMs` measures from the
  * first to the second: a CALL that waited in the station's queue has not been
@@ -39,6 +32,13 @@ export interface OcppCallWireTimes {
   readonly answeredAt: number;
 }
 
+/**
+ * Normalized description of the external condition a parked scenario node is
+ * waiting for (#179). Surfaced on `ScenarioExecutionContext` while a waiting
+ * node (a CSMS-call / status / reservation trigger) is blocked, so a headless
+ * runner can see *what* the scenario expects next without parsing scenario
+ * JSON internals.
+ */
 export interface ScenarioExpectation {
   /** What kind of condition the parked node awaits. */
   type: "ocpp_call" | "connector_status" | "reservation" | "connection";

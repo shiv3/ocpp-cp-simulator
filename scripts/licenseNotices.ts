@@ -107,6 +107,38 @@ export function packageLicense(
   };
 }
 
+/** The vendored OCA schemas' attribution, reused verbatim (#1052). */
+export const OCA_SCHEMA_NOTICE_FILE = path.resolve(
+  __dirname,
+  "..",
+  "packages",
+  "ocpp",
+  "vendor",
+  "ocpp-schemas",
+  "NOTICE",
+);
+
+/**
+ * The section for the OCA JSON schemas. Both bundles redistribute them
+ * (validators, MCP schema resources) under CC BY-ND 4.0, which asks for the
+ * attribution and the licence reference; the text is the vendored NOTICE, not
+ * a paraphrase. The workspace's own packages are skipped by
+ * `bundledPackages`, so the schemas never show up as a dependency.
+ */
+export function ocaSchemaNoticeSection(
+  noticeFile = OCA_SCHEMA_NOTICE_FILE,
+): string {
+  return [
+    "=".repeat(78),
+    "Open Charge Alliance OCPP JSON Schemas (vendored)",
+    "License: CC-BY-ND-4.0",
+    "Repository: https://creativecommons.org/licenses/by-nd/4.0/",
+    "",
+    readFileSync(noticeFile, "utf-8").trimEnd(),
+    "",
+  ].join("\n");
+}
+
 /** The notices file: the plugin's dependencies plus the fixed extra packages. */
 export function renderNotices(
   dependencies: Iterable<NoticeEntry>,
@@ -126,7 +158,7 @@ export function renderNotices(
     if (!dir) throw new Error(`notices: ${name} is not installed`);
     all.push({ name, version: readPackage(dir).version ?? "" });
   }
-  return [
+  const sections = [
     options.title ?? "Third-party software bundled in the web console.",
     "",
     ...all
@@ -151,7 +183,9 @@ export function renderNotices(
           "",
         ].join("\n");
       }),
-  ].join("\n");
+    ocaSchemaNoticeSection(),
+  ];
+  return sections.join("\n");
 }
 
 /**

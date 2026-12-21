@@ -339,6 +339,14 @@ if [ -f "$PKG_DIR/dist/index.html" ]; then
   # The fonts are copied, not imported: OFL-1.1 needs their notice too (#857).
   grep -qi "ibm-plex" "$PKG_DIR/dist/THIRD-PARTY-LICENSES.txt" \
     || fail "THIRD-PARTY-LICENSES.txt does not mention the bundled ibm-plex fonts (scripts/licenseNotices.ts)"
+  # The vendored OCA schemas are CC BY-ND 4.0: both bundles carry the
+  # attribution and the licence reference (#1052).
+  for notices in "$PKG_DIR/dist-cli/THIRD-PARTY-LICENSES.txt" "$PKG_DIR/dist/THIRD-PARTY-LICENSES.txt"; do
+    grep -q "Open Charge Alliance" "$notices" \
+      || fail "$notices does not carry the OCA schema attribution (scripts/licenseNotices.ts)"
+    grep -q "creativecommons.org/licenses/by-nd/4.0" "$notices" \
+      || fail "$notices does not reference the CC BY-ND 4.0 licence of the OCA schemas (scripts/licenseNotices.ts)"
+  done
   [ "$SERVED" = 1 ] || fail "--web-console never served GET /" "$SCRATCH/console.log"
   grep -qi "<div id=\"root\"" "$SCRATCH/index.html" \
     || fail "--web-console served something that is not the UI shell" "$SCRATCH/index.html" "$SCRATCH/console.log"

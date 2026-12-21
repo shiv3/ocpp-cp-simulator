@@ -59,6 +59,8 @@ export interface ConnectorWiringHost {
  * place the loop used to be.
  */
 export class ConnectorWiring {
+  private readonly persistedAs = new Map<number, OCPPAvailability>();
+
   constructor(private readonly host: ConnectorWiringHost) {}
 
   createConnectors(
@@ -260,8 +262,27 @@ export class ConnectorWiring {
         : "Operative",
     );
     this.host.connectors().forEach((connector) => {
-      this.saveAvailability(connector.id, connector.availability);
+      this.saveAvailability(
+        connector.id,
+        this.persistedAs.get(connector.id) ?? connector.availability,
+      );
     });
+  }
+
+  /**
+   * What `persistAvailability` saves for a connector whose in-memory
+   * availability is not the CSMS's: the firmware hold (#1069) parks idle
+   * connectors Inoperative for the length of the wait, and a restart in the
+   * middle must not keep that. `null` ends the override; whoever set it ends
+   * it when the hold gives the connector back or the CSMS writes the
+   * availability itself.
+   */
+  persistAvailabilityAs(
+    connectorId: number,
+    availability: OCPPAvailability | null,
+  ): void {
+    if (availability === null) this.persistedAs.delete(connectorId);
+    else this.persistedAs.set(connectorId, availability);
   }
 
   /** The meter-value increment the connectors fall back on when no register

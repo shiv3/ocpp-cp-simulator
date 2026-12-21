@@ -15,7 +15,10 @@ export type AssertionType =
   | "message_after"
   | "state_transition"
   | "no_unexpected"
-  | "response_time";
+  | "response_time"
+  /** Not authorable: the result a run records for CSMS answers that break
+   *  the protocol (#1167, `validateResponses` run option). */
+  | "response_schema";
 
 /**
  * How an assertion failure affects the run verdict (#247). "failure"

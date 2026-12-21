@@ -167,4 +167,10 @@ export interface ScenarioDefinition {
    * mode, #247). Default false; a per-run `strict` option overrides it.
    */
   strictCompatibility?: boolean;
+  /**
+   * Schema 1.14 (#1167): `false` opts the scenario out of the check of the
+   * CSMS's CALLRESULT / CALLERROR frames, for a template that provokes broken
+   * answers on purpose. Absent or `true`: the answers are judged.
+   */
+  validateCsmsResponses?: boolean;
 }

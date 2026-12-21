@@ -13,6 +13,7 @@ import { type ScenarioPositionSnapshot } from "@ocpp-cp-simulator/core/cp/domain
 import type { ScenarioRunRecorder } from "@ocpp-cp-simulator/core/cp/application/verification/ScenarioRunRecorder";
 import { makeScenarioRunId } from "@ocpp-cp-simulator/core/cp/application/verification/ScenarioRunRecorder";
 import { redactSensitiveText } from "@ocpp-cp-simulator/core/cp/shared/redaction";
+import type { ResponseValidationMode } from "@ocpp-cp-simulator/core/cp/application/verification/csmsResponseValidation";
 import type {
   CLIEvent,
   SessionSettledHandler,
@@ -215,7 +216,7 @@ export function runScenario(
   host: ScenarioRunHost,
   connectorId: number,
   scenarioId: string,
-  options?: { strict?: boolean },
+  options?: { strict?: boolean; validateResponses?: ResponseValidationMode },
 ): void {
   scenarioId = resolveScenarioId(host, connectorId, scenarioId);
   const entry = host.scenarios.get(scenarioId);
@@ -245,7 +246,10 @@ export function runScenario(
   // #179 Phase 2b/3: capture the OCPP wire transcript for this run so its
   // declared assertions (if any) can be evaluated once it ends, and
   // snapshot the connector for the report's `initialState`.
-  host.recorder.begin(scenarioId, connector, { strict: options?.strict });
+  host.recorder.begin(scenarioId, connector, {
+    strict: options?.strict,
+    validateResponses: options?.validateResponses,
+  });
 
   // Set by the onError hook below; read in executor.start().finally() to
   // decide this run's verdict executionState ("error" vs "completed").

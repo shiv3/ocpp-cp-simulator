@@ -15,6 +15,10 @@
       "type": "boolean",
       "description": "Promote warning-severity assertion failures to run failures (default false). A per-run strict option overrides this."
     },
+    "validateCsmsResponses": {
+      "type": "boolean",
+      "description": "Schema 1.14. false opts the scenario out of the check of the CSMS's CALLRESULT and CALLERROR frames against the OCPP schemas and error codes (#1167); use it for a template that provokes broken answers on purpose. Absent or true: the answers are judged, and the violations are listed on the run result's responseValidation."
+    },
     "id": { "type": "string" },
     "templateId": {
       "type": "string",

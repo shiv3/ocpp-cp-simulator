@@ -21,6 +21,7 @@ import {
   type Frame,
 } from "./ocpp";
 import { frameIndices, makeResult, numericOccurrence } from "./assertionResult";
+import type { ResponseValidationReport } from "./csmsResponseValidation";
 import { evaluateResponseTime } from "./responseTimeAssertion";
 import type {
   AssertionResult,
@@ -641,6 +642,14 @@ export interface ScenarioRunResult {
   /** Whether strict mode was enabled (promotes warnings to failures). */
   strict: boolean;
   assertions: AssertionResult[];
+  /**
+   * #1167: how the CSMS's CALLRESULT and CALLERROR frames fared (additive,
+   * absent on older reports and when the scenario sets
+   * `validateCsmsResponses: false`). `violations` point at `transcript` seqs.
+   * Whether they reach the verdict depends on `mode`; see
+   * {@link ResponseValidationMode}.
+   */
+  responseValidation?: ResponseValidationReport;
   transcript: TranscriptEntry[];
   errors: string[];
   timeout: { nodeId: string; expectation?: unknown } | null;

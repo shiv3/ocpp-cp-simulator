@@ -4,6 +4,7 @@ type: concept
 summary: The node-graph JSON format for scripted charge-point behavior — 32 node types, edges, triggers, EV settings, assertions with a two-axis verdict, `useBehavior` params and disable, the 1.6 decision and notify nodes with the read-only `$from` roots, the 1.8 timeout edges, the 1.9 parallel and join nodes, the 1.10 loop edges, the 1.11 `statusChange` `allowInvalidTransition`, the 1.12 `ocppVersions` / `csmsExpectations` template metadata, the 1.13 `maxDurationSeconds` bound, and the limits of the format — as exported by the editor and accepted by the CLI, daemon and MCP; JSON Schema is the source of truth.
 sources:
   - packages/core/schema/scenario.schema.json
+  - packages/core/src/cp/application/verification/csmsResponseValidation.ts
   - packages/core/src/cp/application/scenario/ScenarioTypes.ts
   - packages/core/src/cp/application/scenario/types/nodeData.ts
   - packages/core/src/cp/application/scenario/types/graph.ts
@@ -55,7 +56,7 @@ related:
   - ../entities/cli.md
   - vehicle-profiles.md
   - charger-engine.md
-updated: 2026-11-21
+updated: 2026-12-21
 ---
 
 # Scenario File Format (v1.14)
@@ -127,6 +128,7 @@ Mirrors the [OCPP trace format](./trace-format.md#versioning)'s rules:
 | `ocppVersions`          | `("1.6" \| "2.0.1" \| "2.1")[]`                                                 | No       | v1.12. OCPP versions the scenario's wire shapes are written for. Informational: loading a built-in template on a charge point speaking another version logs a warning and still loads.                                                                                                                                                       |
 | `csmsExpectations`      | [CsmsExpectations](#csms-expectations-schema-112)                               | No       | v1.12. What the scenario needs from the CSMS to take its intended path. Informational; the runtime ignores it.                                                                                                                                                                                                                               |
 | `tags`                  | string[]                                                                        | No       | v1.14. Free-form labels for selecting scenarios. Informational: the runtime ignores them. The template catalogue reports a template's `tags`.                                                                                                                                                                                                |
+| `validateCsmsResponses` | boolean                                                                         | No       | v1.14. `false` opts the scenario out of the [check of the CSMS answers](#csms-answers-are-checked-1167), for a template that provokes broken answers on purpose. Absent or `true`: the answers are judged.                                                                                                                                   |
 | `maxDurationSeconds`    | number                                                                          | No       | v1.13. Upper bound on the run in seconds of the station clock. When it has passed the run **ends normally** (not stopped): the flow is cut short, assertions are evaluated, `scenario_status` and the report carry `endedBy: "maxDuration"`. Absent or `0`: no bound. `run_scenario_template { "maxDurationSeconds" }` overrides it per run. |
 
 ## Node shape
@@ -858,6 +860,33 @@ Each entry in the report's `assertions` array also carries `frameRefs` (#240): t
 ```
 
 A scenario with no `assertions` produces a `SKIPPED` verdict and runs exactly as before.
+
+### CSMS answers are checked (#1167)
+
+Every run also judges what the CSMS sent back, once the run has ended and from the frames its transcript already holds
+(the station's handling of an answer, its wire output and its timing are not touched, and a failure of the check never
+breaks a run): each CALLRESULT against the response schema of the action of the CALL it answers (OCPP 1.6J, 2.0.1 and
+2.1; an action with no bundled schema is not judged), and each CALLERROR against the frame rules: an error code the
+version knows, and `errorDetails` that is a JSON object. The code lists are the version's own, so `FormationViolation`
+and `OccurenceConstraintViolation` are 1.6 spellings and `FormatViolation` and `OccurrenceConstraintViolation` are 2.x
+spellings; a CALLERROR that uses the other version's spelling is a violation and the entry says so. An answer whose CALL
+is not in the transcript (sent before the run began) or whose id was already answered is counted in `unmatched` and not
+judged; a CALL id reused before it was answered is matched to the newer CALL.
+
+The report gains an additive `responseValidation` object (absent on older reports, on a scenario with
+`validateCsmsResponses: false` and on 1.6S): `{ mode, checked, unmatched, violations[] }`. A violation is `{ kind
+("schema" | "callerror_code" | "callerror_details"), action, uniqueId, callRef, frameRef, violation?, dialectCode?,
+issues[], excerpt? }`; `callRef` and `frameRef` are `seq` values of the report's `transcript`, and `issues` and `excerpt`
+are redacted like the transcript and capped.
+
+What a violation does to the verdict is the run's `validateResponses` mode (an option of the CLI service's
+`runScenario`; the JSON-Lines and RPC commands do not take it yet):
+
+| Mode               | Effect                                                                                                                               |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `report` (default) | Listed in `responseValidation` only. Every verdict stays what it was before the check existed.                                       |
+| `warning`          | Also a warning-severity assertion result `csms-response-schema` (`frameRefs` = the answers): `compatibilityVerdict` reads `WARNING`. |
+| `failing`          | Also a failure-severity `csms-response-schema` result: the run `FAIL`s, also when it declares no assertions of its own.              |
 
 ### CSMS expectations (schema 1.12)
 
@@ -1949,7 +1978,7 @@ event handlers between branches (the run's `setState` state was already shared).
 - **v1.14**: A scenario may carry `tags` (an array of strings, for selecting scenarios; the runtime ignores them), and the
   template catalogue reports them. An assertion may be of type `response_time` (`action`, `maxMs`, `occurrence` an index, `"any"` or `"all"`): the CSMS
   answered within `maxMs`. An `ocppCall` node may carry `withinMs`: a later answer fails the run. The assertion result
-  gains `measuredMs`. Purely additive — absent means what it always meant, and `1.13` and older files remain valid.
+  gains `measuredMs`. A scenario may set `validateCsmsResponses: false` to opt out of the check of the CSMS's answers (#1167). Purely additive — absent means what it always meant, and `1.13` and older files remain valid.
 
 - **v1.13**: A scenario may carry `maxDurationSeconds`: the run ends normally after that much station-clock time
   (`endedBy: "maxDuration"` on the status and the report). The open-ended built-in templates

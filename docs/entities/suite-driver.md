@@ -84,4 +84,15 @@ These are left open on purpose and are not implemented here:
   lenient flag of #1167) are added there and are ignored by drivers that do not
   know them.
 - Reports (#1165) are pure functions of a `SuiteResult`, which keeps each
-  template's `RunResult` (assertions with `frameRefs`, transcript).
+  template's `RunResult` (assertions with `frameRefs`, transcript):
+  `toJunit`, `toHtml`, `formatJson`, `formatTerminal` and the `Redactor`
+  (`createRedactor(secrets)`) they all take. Each applies the redactor to the
+  free-text values of the result first (`redactResult`) and builds and escapes
+  the document after, so redaction never changes an outcome, a count or the
+  markup. The secrets are collected by the
+  adapter (`apps/cli/src/suite/secrets.ts`); #1166 adds the profile's.
+  `fixtures/junit.xsd` is the JUnit schema of the Jenkins xunit plugin
+  (`junit-10.xsd`, MIT licence, notice kept in the file, not modified), which
+  the output is validated against with `xmllint --schema` (CI installs xmllint
+  and runs the test in its own step, so it cannot skip there). In that schema
+  `skipped` is an attribute of `<testsuite>` and not of `<testsuites>`.

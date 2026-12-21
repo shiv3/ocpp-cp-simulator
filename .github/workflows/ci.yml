@@ -55,6 +55,16 @@ jobs:
       - name: Package boundaries
         run: bun run check:boundaries
 
+      # #1165: the JUnit report is validated against the JUnit schema with
+      # xmllint. The test skips on a machine without xmllint, but never in CI
+      # (`CI` is set there and a missing xmllint fails it), so make sure the
+      # tool is installed and show its version.
+      - name: JUnit report schema (xmllint)
+        run: |
+          command -v xmllint >/dev/null || sudo apt-get install -y --no-install-recommends libxml2-utils
+          xmllint --version
+          bun test packages/suite/src/__tests__/junitXsd.bun.test.ts
+
       - name: Format check
         run: bun run format:check
 

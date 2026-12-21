@@ -1,3 +1,4 @@
+import { forgetStationSecrets, noteStationSecrets } from "./suite/secrets";
 import type { ResponseOverrideRequest } from "@ocpp-cp-simulator/core/cp/domain/charge-point/responseOverrideRequest";
 import type { StartTransactionOutcome } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
 import type {
@@ -404,6 +405,7 @@ export class CLIChargePointService {
     scenarios?: ScenarioRepository,
   ) {
     this._init = { ...init, labels: normalizeLabels(init.labels) };
+    noteStationSecrets(this, () => this._init);
     this._runs = runs ?? createScenarioRunRepository(database);
     this._sessions = sessions ?? createChargingSessionRepository(database);
     this._scenarioRepo = scenarios ?? new SqliteScenarioRepository(database);
@@ -1448,6 +1450,7 @@ export class CLIChargePointService {
   }
 
   cleanup(permanent: boolean = false): void {
+    forgetStationSecrets(this);
     return cleanup(this.serviceLifecycleHost(), permanent);
   }
 

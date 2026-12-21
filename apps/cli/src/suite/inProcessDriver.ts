@@ -1,14 +1,13 @@
 import type {
   BootAnswer,
-  RunResult,
   Station,
   StationDriver,
   TemplateInfo,
 } from "@ocpp-cp-simulator/suite/driver";
-import type { ScenarioRunResult } from "@ocpp-cp-simulator/core/cp/application/verification/ScenarioAssertions";
 import { isOcppVersion } from "@ocpp-cp-simulator/core/cp/domain/types/OcppVersion";
 import { probeConnection } from "@ocpp-cp-simulator/core/cp/infrastructure/transport/ws/connectionProbe";
 import { scenarioTemplates } from "@ocpp-cp-simulator/core/utils/scenarioTemplates";
+import { toRunResult } from "./runResult";
 import { createStandaloneChargePointRuntime } from "../cli/standaloneRuntime";
 import { lookupHost } from "../server/rpc/cpProbe";
 import {
@@ -222,20 +221,6 @@ async function openStation(options: CLIOptions): Promise<Station> {
       };
     },
     close: dispose,
-  };
-}
-
-function toRunResult(report: ScenarioRunResult): RunResult {
-  return {
-    runId: report.runId,
-    verdict: report.verdict,
-    compatibilityVerdict: report.compatibilityVerdict,
-    executionState: report.executionState,
-    durationMs: report.durationMs,
-    assertions: report.assertions,
-    transcript: report.transcript,
-    errors: report.errors,
-    ...(report.stopped ? { stopped: true } : {}),
   };
 }
 

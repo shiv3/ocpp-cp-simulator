@@ -5,5 +5,8 @@
   "type": "module",
   "exports": {
     "./*": "./src/*.ts"
+  },
+  "devDependencies": {
+    "fast-xml-parser": "^5.12.0"
   }
 }

@@ -23,6 +23,7 @@ import { snapshotToWireStatus } from "./wireSnapshot";
 import { stripUndefined } from "./cpProvisioning";
 import type { FileReloadManager } from "../FileReloadManager";
 import { attachScenarioFile, detachScenarioFile } from "./scenarioDefinitions";
+import { facadeScenarioReport } from "../../suite/scenarioReportJunit";
 import type { RegistryChargePointService } from "../RegistryChargePointService";
 export type FacadeDispatchResult =
   | { readonly handled: true; readonly value: unknown }
@@ -596,19 +597,12 @@ export async function dispatchFacadeCpCommand(
         ),
       );
     }
-    case "scenario_report": {
-      const { params } = call;
+    case "scenario_report":
       return handled(
         await runFacadeOperation(() =>
-          chargePointService.getScenarioReport(
-            id,
-            params.connector,
-            params.scenarioId,
-            params.runId,
-          ),
+          facadeScenarioReport(chargePointService, id, call.params),
         ),
       );
-    }
     case "get_scenario": {
       const { params } = call;
       return handled(

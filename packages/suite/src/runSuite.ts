@@ -30,7 +30,8 @@ export interface SuiteSummary {
 }
 
 export interface SuiteResult {
-  readonly version: SuiteOcppVersion;
+  /** A wire name such as `OCPP-1.6J`; a single scenario report may carry any. */
+  readonly version: SuiteOcppVersion | (string & Record<never, never>);
   /** The CSMS URL as shown to people: credentials removed. */
   readonly csms: string;
   readonly summary: SuiteSummary;

@@ -79,14 +79,14 @@ export const SCENARIO_METHODS = {
   },
   // #179 Phase 3: the machine-readable per-run certification report
   // (verdict + assertion results + correlated transcript + state snapshots).
-  // runId omitted → latest run for the scenario. `format` is single-valued
-  // for now (JUnit is a later phase); kept as an enum so adding it is trivial.
+  // runId omitted → latest run for the scenario. `format: "junit"` (#1165)
+  // returns the run as JUnit XML (a string); omitted or "json", the report.
   scenario_report: {
     params: z.object({
       connector: CONN_POS,
       scenarioId: NON_EMPTY_STR,
       runId: NON_EMPTY_STR.optional(),
-      format: z.enum(["json"]).optional(),
+      format: z.enum(["json", "junit"]).optional(),
     }),
     result: ANY,
   },

@@ -100,7 +100,8 @@ name, the retention and the `if: always()` are the workflow's to choose. Add:
 
 To see the JUnit file as a check, use a test-report action on `junit.xml`; this
 repository does it with `mikepenz/action-junit-report` (`action-test.yml`), in a job
-with `checks: write` that is skipped for pull requests from forks.
+that is skipped for pull requests from forks. It writes the job summary and annotations
+only: a check run of its own would be red whenever a template is expected to FAIL.
 
 ## Secrets
 

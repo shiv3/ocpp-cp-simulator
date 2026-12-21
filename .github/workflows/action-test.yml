@@ -450,13 +450,16 @@ jobs:
           # The CSMS logs are artifacts of the same pattern family, and are not reports.
           merge-multiple: false
 
-      - name: Show them in the check
+      - name: Show them in the job summary
         uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
         with:
           report_paths: reports/cert-set-*/*/junit.xml
           check_name: suite JUnit (cert sets)
           # Failures are expected (see e2e/suite/expected-*.txt): the outcome check
-          # in the cert-sets job is the gate, this is the viewer.
+          # in the cert-sets job is the gate, this is the viewer. A separate check
+          # run would be red by design, so the report goes to the job summary and
+          # to annotations only.
+          annotate_only: true
           fail_on_failure: false
           require_tests: true
           include_passed: false

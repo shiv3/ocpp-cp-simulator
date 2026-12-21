@@ -89,6 +89,27 @@ describe("saveEditorScenario (single definition upsert)", () => {
     expect(chargePointService.loadScenario).not.toHaveBeenCalled();
   });
 
+  it("keeps specRefs through save and through retargeting (#1170)", async () => {
+    const chargePointService = makeService();
+    const withRefs = {
+      ...scenario("refs-1"),
+      specRefs: ["B01.FR.02", "1.6:4.2"],
+    } as unknown as ScenarioDefinition;
+
+    await saveEditorScenario(
+      { mode: "local", chargePointService, cpId: "CP1", connectorId: 1 },
+      withRefs,
+    );
+
+    const saved = chargePointService.saveScenarioDefinition.mock
+      .calls[0]?.[2] as ScenarioDefinition;
+    expect(saved.specRefs).toEqual(["B01.FR.02", "1.6:4.2"]);
+    expect(
+      retargetScenarioToConnector(withRefs, 2, "2026-12-21T00:00:00.000Z")
+        .specRefs,
+    ).toEqual(["B01.FR.02", "1.6:4.2"]);
+  });
+
   it("serializes the graph before persisting it", async () => {
     const chargePointService = makeService([]);
     const edited = {

@@ -949,7 +949,10 @@ content-security policy forbids both): the summary, one row per template, and
 for every FAIL / WARN the failed assertions and the ten transcript frames around
 the first one a failed assertion points at. Both are written even after a setup
 error (with what was gathered); a file that cannot be written ends the run with
-exit 2. The JSON-Lines / RPC `scenario_report` takes `format: "junit"` too and
+exit 2. A template that declares `specRefs` (specification requirement ids, see
+[scenario templates](scenario-templates.md#specification-coverage)) has them
+printed next to its FAIL / WARN in the terminal, and in `--json` (`specRefs`),
+JUnit, HTML and the Markdown summary (a Requirements column). The JSON-Lines / RPC `scenario_report` takes `format: "junit"` too and
 returns the stored run as a one-testcase JUnit document
 ([control plane](../concepts/control-plane.md#cp-command-methods)).
 

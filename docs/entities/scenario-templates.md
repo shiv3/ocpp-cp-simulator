@@ -12,6 +12,9 @@ sources:
   - "issue #346"
   - "issue #1166"
   - "issue #1169"
+  - "issue #1170"
+  - scripts/spec-coverage.ts
+  - docs/spec-requirements/ocpp-201.json
 related:
   - suite-driver.md
   - ../concepts/scenario-format.md
@@ -354,6 +357,65 @@ The templates provoke a lost connection on purpose (the CSMS may close the socke
 allows that for a template that declares it with a `connectionTrigger` node (`expectsDisconnect`) and keeps failing every other template on
 a lost connection. The CSMS answers are still [validated](../concepts/scenario-format.md#assertions--verdicts) (#1167); a CALLRESULT to a
 call with no known response schema is not judged.
+
+## Specification coverage
+
+A template may list `specRefs`: ids of specification requirements (`"B01.FR.02"` for OCPP 2.0.1, the functional requirement ids of Part 2;
+`"1.6:4.2"` for OCPP 1.6, the section number). **A template cites a requirement only if its run would fail or warn when the CSMS breaks
+it**, through one of its own assertions or through the suite's always-on response validation. A message that merely appears in the flow is
+not coverage, and neither is a call the template's own hook makes the CSMS send: that proves the simulator can send it, not that the CSMS
+decided anything. A requirement every template would satisfy through general response validation is cited in one place only
+(the Heartbeat response content, `G02.FR.03`, in `rpc-reconnect-after-reboot-201`). Most `cert16-*` and `cert201-*` templates test the
+_station_ with the CSMS as the driver, so they cite nothing, and their `specRefs` stay empty.
+
+- The lists are `docs/spec-requirements/ocpp-16.json` and `ocpp-201.json`: ids, a block, which side the requirement binds (`csms`, `station`,
+  `both`) and whether it can be judged on the wire, nothing else. The flags come from a text heuristic, reviewed by hand for the blocks that
+  carry citations; they are our own judgement, not the specification's. 2.0.1 is Edition 4 with errata 2026-11. OCPP-J (RPC framework)
+  requirements are not in the lists.
+- The table counts a requirement only if it binds the CSMS (`csms`, `both`) and can be judged on the wire; the other requirements are shown
+  as left out, in two columns. Citing a requirement that binds only the station, or that cannot be judged on the wire, is an error.
+- OCPP 2.1 has no list: a template that also declares 2.1 cites the 2.0.1 ids.
+- These ids are specification requirements only. Test-case ids of the certification programme are a different catalogue (#1114) and do not
+  belong in `specRefs`.
+- `suite run` prints the `specRefs` of a template next to its failure (terminal, `--json`, JUnit, HTML, Markdown).
+
+`bun run coverage:spec` prints the table and the uncovered ids; `--write` regenerates the table below; `--check` (CI) fails on a stale
+table, an unknown id, a duplicate or a bad citation.
+
+<!-- spec-coverage:start -->
+
+**OCPP 1.6** (57 requirement ids)
+
+| Block     | CSMS-side, wire-testable | Covered | Left out: station only | Left out: not wire-testable |
+| --------- | -----------------------: | ------: | ---------------------: | --------------------------: |
+| 1.6:3     |                        6 |       0 |                     16 |                           1 |
+| 1.6:4     |                       11 |       2 |                      0 |                           0 |
+| 1.6:5     |                       23 |       0 |                      0 |                           0 |
+| **Total** |                   **40** |   **2** |                 **16** |                       **1** |
+
+**OCPP 2.0.1** (1300 requirement ids)
+
+| Block     | CSMS-side, wire-testable | Covered | Left out: station only | Left out: not wire-testable |
+| --------- | -----------------------: | ------: | ---------------------: | --------------------------: |
+| A         |                       26 |       0 |                     66 |                          73 |
+| B         |                       15 |       1 |                    123 |                           1 |
+| C         |                       35 |       0 |                     73 |                          16 |
+| D         |                        2 |       0 |                     14 |                           3 |
+| E         |                        8 |       0 |                    151 |                           2 |
+| F         |                       10 |       0 |                     73 |                          11 |
+| G         |                        2 |       1 |                     35 |                           1 |
+| H         |                        1 |       0 |                     36 |                           0 |
+| I         |                        6 |       0 |                     10 |                           3 |
+| J         |                        7 |       0 |                     22 |                          12 |
+| K         |                       44 |       0 |                     99 |                          32 |
+| L         |                        8 |       0 |                     54 |                           4 |
+| M         |                       10 |       0 |                     22 |                           5 |
+| N         |                       26 |       0 |                     86 |                           4 |
+| O         |                        1 |       0 |                     48 |                           5 |
+| P         |                        7 |       0 |                      1 |                           7 |
+| **Total** |                  **208** |   **2** |                **913** |                     **179** |
+
+<!-- spec-coverage:end -->
 
 ## Template instances
 

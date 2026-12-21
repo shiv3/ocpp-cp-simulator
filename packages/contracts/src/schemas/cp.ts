@@ -236,6 +236,7 @@ export const scenarioTemplateInfoSchema = z.object({
   targetType: z.enum(["chargePoint", "connector"]).optional(),
   ocppVersions: z.array(STR_64K).optional(),
   tags: z.array(STR_64K).optional(),
+  specRefs: z.array(STR_64K).optional(),
   csmsExpectations: z
     .object({
       calls: z

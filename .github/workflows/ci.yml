@@ -55,6 +55,12 @@ jobs:
       - name: Package boundaries
         run: bun run check:boundaries
 
+      # #1170: the requirement ids the templates cite exist in
+      # docs/spec-requirements, none binds only the station, and the coverage
+      # table in docs/entities/scenario-templates.md is current.
+      - name: Spec coverage table
+        run: bun run coverage:spec --check
+
       # #1165: the JUnit report is validated against the JUnit schema with
       # xmllint. The test skips where the tool is missing (the bun shards do not
       # install it), but never here: REQUIRE_XMLLINT makes that a failure.

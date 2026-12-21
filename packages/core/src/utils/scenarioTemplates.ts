@@ -124,6 +124,8 @@ export interface ScenarioTemplate {
   csmsExpectations?: CsmsExpectations;
   /** Labels the template declares for selection (schema 1.14). */
   tags?: string[];
+  /** Specification requirement ids the template checks (schema 1.14). */
+  specRefs?: string[];
   /** One line per assertion the template's run is judged by. */
   assertions: ScenarioTemplateAssertionInfo[];
   createScenario: (
@@ -185,6 +187,7 @@ export interface ScenarioTemplateSummary {
   ocppVersions: string[];
   csmsExpectations?: CsmsExpectations;
   tags?: string[];
+  specRefs?: string[];
   assertions: ScenarioTemplateAssertionInfo[];
 }
 
@@ -200,6 +203,7 @@ export function summarizeTemplate(
     ocppVersions: t.ocppVersions,
     ...(t.csmsExpectations ? { csmsExpectations: t.csmsExpectations } : {}),
     ...(t.tags ? { tags: t.tags } : {}),
+    ...(t.specRefs ? { specRefs: t.specRefs } : {}),
     assertions: t.assertions,
   };
 }
@@ -228,6 +232,7 @@ function templateFromJson(json: ScenarioDefinition): ScenarioTemplate {
     ocppVersions: json.ocppVersions ?? ["1.6"],
     csmsExpectations: json.csmsExpectations,
     ...(json.tags ? { tags: json.tags } : {}),
+    ...(json.specRefs ? { specRefs: json.specRefs } : {}),
     assertions: (json.assertions ?? []).map((a) => ({
       id: a.id,
       type: a.type,

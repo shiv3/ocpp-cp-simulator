@@ -2,7 +2,7 @@
   "version": "1.6",
   "source": "OCPP 1.6 Edition 2 (2017-09-28), sections 3 to 5 that contain a normative keyword",
   "block": "chapter of the section number (3 general behaviour, 4 operations initiated by the Charge Point, 5 operations initiated by the Central System)",
-  "note": "ids and our own flags only; every row was read twice, by two independent readers, and the disagreements were decided by the text; binds and wireTestable are still our own judgement, not the specification's. wireTestable is given for csms and both rows only",
+  "note": "ids and our own flags only; a first classification (a text heuristic, partly reviewed by hand) was compared with a second one made by reading every row, and each disagreement was decided by the text; binds and wireTestable are still our own judgement, not the specification's. wireTestable is given for csms and both rows only",
   "requirements": [
     { "id": "1.6:3.4", "block": "1.6:3", "binds": "station" },
     { "id": "1.6:3.5", "block": "1.6:3", "binds": "station" },

@@ -373,8 +373,7 @@ _station_ with the CSMS as the driver (what it answers to a call a hook made the
 check a CSMS duty (the authorize templates, the first charging sessions) carry theirs, and so do the `rpc-*` templates.
 
 - The lists are `docs/spec-requirements/ocpp-16.json`, `ocpp-201.json`, `ocpp-j-16.json` and `ocpp-j-201.json`: ids, a block, which side the
-  requirement binds (`csms`, `station`, `both`) and, for `csms` and `both`, whether it can be judged on the wire; nothing else. Every row was
-  read twice, by two independent readers, and the disagreements were decided by the text. The flags are still our own judgement, not the
+  requirement binds (`csms`, `station`, `both`) and, for `csms` and `both`, whether it can be judged on the wire; nothing else. For 1.6 and 2.0.1, a first classification (a text heuristic, partly reviewed by hand) was compared with a second one made by reading every row, and each disagreement was decided by the text; the OCPP-J sections were classified once, by reading. The flags are still our own judgement, not the
   specification's. 2.0.1 is Edition 4 with errata 2026-11.
 - The OCPP-J lists hold **sections**, not single requirements: one citation covers a section only partly. Errata items of the OCPP-J 1.6
   errata sheet have ids like `1.6J:errata-3.3`. The table shows each list as its own version.
@@ -428,21 +427,21 @@ table, an unknown id, a duplicate or a bad citation.
 | Block       | CSMS-side, wire-testable | Covered | Left out: station only | Left out: not wire-testable |
 | ----------- | -----------------------: | ------: | ---------------------: | --------------------------: |
 | 1.6J:3      |                        2 |       0 |                      0 |                           1 |
-| 1.6J:4      |                        7 |       2 |                      0 |                           0 |
+| 1.6J:4      |                        7 |       1 |                      0 |                           0 |
 | 1.6J:5      |                        0 |       0 |                      0 |                           1 |
 | 1.6J:6      |                        3 |       0 |                      0 |                           0 |
 | 1.6J:errata |                        2 |       1 |                      0 |                           0 |
-| **Total**   |                   **14** |   **3** |                  **0** |                       **2** |
+| **Total**   |                   **14** |   **2** |                  **0** |                       **2** |
 
 **OCPP 2.0.1J** (21 sections)
 
 | Block     | CSMS-side, wire-testable | Covered | Left out: station only | Left out: not wire-testable |
 | --------- | -----------------------: | ------: | ---------------------: | --------------------------: |
 | 2.0.1J:3  |                        3 |       0 |                      0 |                           1 |
-| 2.0.1J:4  |                       12 |       4 |                      0 |                           0 |
+| 2.0.1J:4  |                       12 |       3 |                      0 |                           0 |
 | 2.0.1J:6  |                        1 |       0 |                      0 |                           0 |
 | 2.0.1J:7  |                        4 |       0 |                      0 |                           0 |
-| **Total** |                   **20** |   **4** |                  **0** |                       **1** |
+| **Total** |                   **20** |   **3** |                  **0** |                       **1** |
 
 <!-- spec-coverage:end -->
 

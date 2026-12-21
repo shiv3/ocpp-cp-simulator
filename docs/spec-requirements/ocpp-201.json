@@ -2,7 +2,7 @@
   "version": "2.0.1",
   "source": "OCPP 2.0.1 Part 2, Edition 4 (2025-12-03), with the additions of errata 2026-11 (A03.FR.26-27, B12.FR.11-14, C07.FR.18-21, F01.FR.27, F02.FR.28, K01.FR.62, K15.FR.23-25)",
   "block": "functional block letter of the requirement id",
-  "note": "ids and our own flags only; every row was read twice, by two independent readers, and the disagreements were decided by the text; binds and wireTestable are still our own judgement, not the specification's. wireTestable is given for csms and both rows only",
+  "note": "ids and our own flags only; a first classification (a text heuristic, partly reviewed by hand) was compared with a second one made by reading every row, and each disagreement was decided by the text; binds and wireTestable are still our own judgement, not the specification's. wireTestable is given for csms and both rows only",
   "requirements": [
     {
       "id": "A00.FR.001",

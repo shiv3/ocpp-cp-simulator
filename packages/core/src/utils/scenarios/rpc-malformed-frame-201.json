@@ -11,7 +11,7 @@
   "enabled": true,
   "ocppVersions": ["2.0.1"],
   "tags": ["rpc"],
-  "specRefs": ["2.0.1J:4.1.2", "2.0.1J:4.2.3", "2.0.1J:4.3"],
+  "specRefs": ["2.0.1J:4.2.3", "2.0.1J:4.3"],
   "csmsExpectations": {
     "calls": [],
     "note": "No CSMS action. The frame is cut off inside the payload, so its JSON is invalid. The CSMS may answer with a CALLERROR, close the socket or stay silent; the last two are warnings. A CALLRESULT fails."

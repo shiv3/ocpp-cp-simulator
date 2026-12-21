@@ -2,7 +2,7 @@
   "version": "1.6J",
   "source": "OCPP-J 1.6 specification, sections 3 to 6 with a CSMS duty, and the items of its errata sheet (id errata-N.M, section 3 of the sheet)",
   "block": "chapter of the section number; errata items have their own block",
-  "note": "ids are SECTIONS of the OCPP-J specification, not single requirements: a citation covers a section only partly. ids and our own flags only; every row was read twice, by two independent readers, and the disagreements were decided by the text; binds and wireTestable are still our own judgement, not the specification's. wireTestable is given for csms and both rows only",
+  "note": "ids are SECTIONS of the OCPP-J specification, not single requirements: a citation covers a section only partly. ids and our own flags only; classified once, by reading each section; binds and wireTestable are still our own judgement, not the specification's. wireTestable is given for csms and both rows only",
   "requirements": [
     {
       "id": "1.6J:3.1.1",

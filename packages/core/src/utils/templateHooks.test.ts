@@ -22,6 +22,10 @@ interface Node {
 interface Template {
   nodes: Node[];
   edges: Array<{ source: string; target: string }>;
+  csmsExpectations?: {
+    calls?: Array<{ action: string; node?: string }>;
+    tokens?: Record<string, string>;
+  };
 }
 
 const templates = readdirSync(scenariosDir)
@@ -107,6 +111,73 @@ describe("bundled templates and hooks (#1166)", () => {
         if (node.type === "statusTrigger") {
           expect(hasHookedAncestor(node.id), node.id).toBe(true);
         }
+      }
+    },
+  );
+
+  /**
+   * The template that checks the CSMS does NOT do something: its `calls` are
+   * waited for by delay nodes, not by a hooked node, on purpose.
+   */
+  const NO_HOOK_NODE = new Set(["cert16-octt-strictness-probe.json"]);
+
+  it.each(templates)(
+    "$file: every call of csmsExpectations names a node with a hook",
+    ({ file, template }) => {
+      if (NO_HOOK_NODE.has(file)) return;
+      const hooked = new Set(
+        template.nodes
+          .filter((n) => HOOKED_NODE_TYPES.has(n.type))
+          .map((n) => n.id),
+      );
+      for (const call of template.csmsExpectations?.calls ?? []) {
+        expect(call.node, `${call.action} has no node`).toBeDefined();
+        expect(
+          hooked.has(call.node!),
+          `${call.action}: node ${call.node} has no hook`,
+        ).toBe(true);
+      }
+    },
+  );
+
+  it.each(templates)(
+    "$file: every id token has a role in csmsExpectations.tokens",
+    ({ template }) => {
+      const roles = new Set([
+        "valid",
+        "invalid",
+        "expired",
+        "blocked",
+        "list_a",
+        "list_b",
+        "list_c",
+      ]);
+      const found = new Set<string>();
+      const walk = (value: unknown): void => {
+        if (Array.isArray(value)) value.forEach(walk);
+        else if (value !== null && typeof value === "object") {
+          for (const [key, item] of Object.entries(value)) {
+            if (
+              typeof item === "string" &&
+              (key === "tagId" || key === "idTag" || key === "idToken")
+            ) {
+              found.add(item);
+            } else walk(item);
+          }
+        }
+      };
+      walk(template);
+      const declared = template.csmsExpectations?.tokens ?? {};
+      for (const token of found) {
+        expect(declared[token], `token ${token} has no role`).toBeDefined();
+        expect(
+          roles.has(declared[token]!),
+          `${token}: ${declared[token]}`,
+        ).toBe(true);
+      }
+      // And no role for a token the template does not use.
+      for (const token of Object.keys(declared)) {
+        expect(found.has(token), `token ${token} is not used`).toBe(true);
       }
     },
   );

@@ -955,6 +955,10 @@ take its intended path. A CSMS test harness, an operator or an MCP client reads 
 - `answers` — answers the CSMS must give to a call the charge point makes (an Authorize outcome, a DataTransfer status):
   `action`, a partial-match `when` on the request payload, and the `respond` payload. Anything else is answered the usual
   way (accepted).
+- `tokens` — the role each id token of the scenario plays (`{"CERT023-INV": "invalid"}`; roles `valid`, `invalid`,
+  `expired`, `blocked`, `list_a`, `list_b`, `list_c`). `suite run --profile` replaces a token by the profile's
+  `id_tokens.<role>` when the profile has one, in the scenario, its assertions and the example payloads; without a
+  profile entry the token stays. The runtime ignores it. A test requires every id token of a cert template to have a role.
 - `simulatorSteps` — charge-point-side steps outside the CSMS that a status-triggered scenario waits for, as control-plane
   commands (`ev_plug_in`, `start_transaction`, …).
 - Example payloads may hold the placeholders `<transactionId>` (the id of the running transaction), `<now+Ns>` (an ISO-8601 time N

@@ -93,6 +93,10 @@
   ],
   "ocppVersions": ["1.6"],
   "csmsExpectations": {
+    "tokens": {
+      "CERT056": "valid"
+    },
+
     "calls": [
       {
         "action": "SetChargingProfile",

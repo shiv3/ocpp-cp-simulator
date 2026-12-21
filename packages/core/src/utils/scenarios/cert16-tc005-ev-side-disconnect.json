@@ -77,7 +77,13 @@
     { "id": "e6", "source": "tx-stop", "target": "end-1" }
   ],
   "ocppVersions": ["1.6"],
-  "csmsExpectations": { "calls": [], "note": "No CSMS action." },
+  "csmsExpectations": {
+    "tokens": {
+      "CERT005": "valid"
+    },
+    "calls": [],
+    "note": "No CSMS action."
+  },
   "assertions": [
     {
       "id": "started",

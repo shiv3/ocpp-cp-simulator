@@ -82,6 +82,10 @@
   ],
   "ocppVersions": ["1.6"],
   "csmsExpectations": {
+    "tokens": {
+      "CERT011": "valid"
+    },
+
     "calls": [
       {
         "action": "RemoteStartTransaction",

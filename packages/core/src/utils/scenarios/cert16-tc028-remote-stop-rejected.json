@@ -104,6 +104,10 @@
   ],
   "ocppVersions": ["1.6"],
   "csmsExpectations": {
+    "tokens": {
+      "CERT028": "valid"
+    },
+
     "calls": [
       {
         "action": "RemoteStopTransaction",

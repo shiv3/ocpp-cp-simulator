@@ -72,6 +72,10 @@
   ],
   "ocppVersions": ["1.6"],
   "csmsExpectations": {
+    "tokens": {
+      "CERT014": "valid"
+    },
+
     "calls": [
       {
         "action": "Reset",

@@ -97,6 +97,10 @@
   ],
   "ocppVersions": ["2.0.1", "2.1"],
   "csmsExpectations": {
+    "tokens": {
+      "CERT026": "valid"
+    },
+
     "calls": [
       {
         "action": "RequestStartTransaction",

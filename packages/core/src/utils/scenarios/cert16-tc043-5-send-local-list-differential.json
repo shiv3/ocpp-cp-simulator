@@ -84,6 +84,12 @@
   ],
   "ocppVersions": ["1.6"],
   "csmsExpectations": {
+    "tokens": {
+      "LIST-A": "list_a",
+      "LIST-B": "list_b",
+      "LIST-C": "list_c"
+    },
+
     "calls": [
       {
         "action": "SendLocalList",

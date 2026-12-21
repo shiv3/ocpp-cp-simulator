@@ -68,6 +68,7 @@ interface ReportDatum {
   variableAttribute: { mutability?: string; value?: string }[];
   variableCharacteristics?: {
     dataType: string;
+    unit?: string;
     minLimit?: number;
     maxLimit?: number;
     valuesList?: string;
@@ -261,6 +262,7 @@ describe("OCPP 2.x MonitoringCtrlr variables (#538)", () => {
           find("AlignedDataCtrlr", "Interval")?.variableCharacteristics,
         ).toEqual({
           dataType: "integer",
+          unit: "s",
           minLimit: 0,
           maxLimit: 86400,
           supportsMonitoring: true,
@@ -268,7 +270,11 @@ describe("OCPP 2.x MonitoringCtrlr variables (#538)", () => {
         // No bounds, no limits.
         expect(
           find("OCPPCommCtrlr", "HeartbeatInterval")?.variableCharacteristics,
-        ).toEqual({ dataType: "integer", supportsMonitoring: true });
+        ).toEqual({
+          dataType: "integer",
+          unit: "s",
+          supportsMonitoring: true,
+        });
       } finally {
         cp.disconnect();
         await csms.stop();

@@ -17,6 +17,8 @@ export interface SuiteArgs {
   readonly profileFile?: string;
   /** `--lenient` (#1167): response violations are warnings, not failures. */
   readonly lenient: boolean;
+  /** `--fail-on-skip`: a skipped template makes the exit status 1. */
+  readonly failOnSkip: boolean;
   /** The flags the command line named, so a profile never overrides one. */
   readonly explicit: ReadonlySet<string>;
 }
@@ -29,7 +31,7 @@ export const SUITE_USAGE = `Usage: ocpp-cp-sim suite run --ws-url <url> --cp-id 
                             [--select <text>]... [--tag <tag>]...
                             [--template-timeout <seconds>] [--json]
                             [--junit <file>] [--html <file>]
-                            [--profile <file>] [--lenient]
+                            [--profile <file>] [--lenient] [--fail-on-skip]
                             [connection flags of a charge point]
 
 Runs the bundled cert16-* / cert201-* templates (or the ones selected) against
@@ -42,11 +44,13 @@ one CSMS, each on a fresh station, and prints one outcome per template.
   --json                    print one JSON object instead of the table
   --profile <file>          run profile (YAML or JSON): station, id tokens, hooks
   --lenient                 a CSMS answer that breaks the protocol is a WARN, not a FAIL
+  --fail-on-skip            exit 1 when any selected template was skipped (use it in CI)
   --junit <file>            write a JUnit XML report
   --html <file>             write one self-contained HTML report
   --log-level <level>       station log lines on stderr, default warn
 
-Exit status: 0 no template failed, 1 at least one failed, 2 the run could not
+Exit status: 0 no template failed, 1 at least one failed (or was skipped, with
+--fail-on-skip), 2 the run could not
 be completed (setup error, bad arguments, nothing selected).
 `;
 
@@ -58,6 +62,7 @@ const SUITE_FLAGS: ReadonlySet<string> = new Set([
   "--html",
   "--profile",
   "--lenient",
+  "--fail-on-skip",
   "--template-timeout",
 ]);
 
@@ -147,6 +152,7 @@ export function parseSuiteArgs(argv: readonly string[]): ParsedSuiteArgs {
   let htmlFile: string | undefined;
   let profileFile: string | undefined;
   let lenient = false;
+  let failOnSkip = false;
   const explicit = new Set<string>();
   const rest: string[] = [];
   // The flag whose value is the next token, if that token is not a flag.
@@ -190,6 +196,13 @@ export function parseSuiteArgs(argv: readonly string[]): ParsedSuiteArgs {
         return { ok: false, message: "Error: --lenient takes no value" };
       }
       lenient = true;
+      continue;
+    }
+    if (flag === "--fail-on-skip") {
+      if (inline !== undefined) {
+        return { ok: false, message: "Error: --fail-on-skip takes no value" };
+      }
+      failOnSkip = true;
       continue;
     }
     const takesValue =
@@ -342,6 +355,7 @@ export function parseSuiteArgs(argv: readonly string[]): ParsedSuiteArgs {
       ...(htmlFile === undefined ? {} : { htmlFile }),
       ...(profileFile === undefined ? {} : { profileFile }),
       lenient,
+      failOnSkip,
       explicit,
     },
   };

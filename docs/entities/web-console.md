@@ -1500,9 +1500,12 @@ being dropped. In Remote mode every open console re-reads the run on
 
 A charge point's **Expert** tab (in the bottom panel) sends an
 [expert OCPP call](../concepts/expert-ocpp-calls.md) (#389): pick any
-station-initiated action of the CP's OCPP-J version, edit the JSON payload —
-pre-filled with the smallest schema-valid one, **Reset to default** restores
-it — and **Send**. The schema check runs as you type; a schema-invalid payload
+station-initiated action of the CP's OCPP-J version, edit the payload as JSON (the default) or, with the **Form / JSON** switch
+(#1084), through a form built from the action's schema — pre-filled with the
+smallest schema-valid one, **Reset to default** restores it — and **Send**. The
+JSON text stays the source of truth: the form edits it by path and keeps unknown
+fields and invalid values
+([Form and JSON editing modes](../concepts/expert-ocpp-calls.md#form-and-json-editing-modes-console-1084)). The schema check runs as you type; a schema-invalid payload
 is sent only with **Skip schema validation** ticked, and text that is not a
 JSON object never is. **Apply the answer to the station's state** is off by
 default. The section shows the frame as sent and the CALLRESULT or CALLERROR, or

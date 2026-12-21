@@ -75,20 +75,37 @@ export function createCallHooks(params: {
     transactionIdWaitMs: Math.floor(hooksMs / 2),
     run(name: string, context: ScenarioHookContext, signal: AbortSignal) {
       const expected = calls.find((c) => c.node === context.nodeId);
-      const call = resolveCall({
+      // A 1.6 transaction id is a whole number: it is the CSMS's answer, and
+      // whatever else it sent must not reach a hook, which may put the
+      // variable into a JSON body. A 2.x id is a free string; a hook uses
+      // $OCPP_CALL_PAYLOAD or builds JSON with `jq --arg`.
+      const is16 = /1\.6/.test(ocppVersion);
+      const wholeNumber = /^-?\d{1,15}$/.test(context.transactionId);
+      const refused = is16 && context.transactionId !== "" && !wholeNumber;
+      const transactionId = refused ? "" : context.transactionId;
+      const resolved = resolveCall({
         call: expected,
         nodeId: context.nodeId,
         ocppVersion,
-        transactionId: context.transactionId,
+        transactionId,
         ...(profile.upload_url === undefined
           ? {}
           : { uploadUrl: profile.upload_url }),
         ...(profile.firmware_url === undefined
           ? {}
           : { firmwareUrl: profile.firmware_url }),
+        connectorId: context.connectorId,
+        evseId: profile.evse_id ?? context.evseId,
         tokens,
         now: (params.now ?? Date.now)(),
       });
+      const call = refused
+        ? {
+            ...resolved,
+            error:
+              "OCPP_TRANSACTION_ID is empty: the CSMS answered StartTransaction with a transaction id that is not a whole number",
+          }
+        : resolved;
       // OCPP_ID_TOKEN: the running transaction's token, else the one this
       // template's call uses (already the profile's), else the runner's
       // fallback.
@@ -101,6 +118,7 @@ export function createCallHooks(params: {
         name,
         {
           ...context,
+          transactionId,
           idToken,
           templateId,
           call,

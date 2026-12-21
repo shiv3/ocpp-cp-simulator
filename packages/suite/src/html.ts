@@ -3,7 +3,12 @@ import { frameLine, framesAroundFailure } from "./frames";
 import { isNotPassed, type Outcome } from "./outcome";
 import { defaultRedactor, redactResult, type Redactor } from "./redact";
 import { versionLabel } from "./select";
-import { skipReport, type SuiteResult, type TemplateResult } from "./runSuite";
+import {
+  failOnSkipReason,
+  skipReport,
+  type SuiteResult,
+  type TemplateResult,
+} from "./runSuite";
 
 const CSS = `
 body{font:14px/1.45 system-ui,sans-serif;margin:2rem;color:#1b1f24;background:#fff}
@@ -99,6 +104,9 @@ export function toHtml(
           .reasons.slice(0, 5)
           .map((g) => `${g.count} &times; ${e(g.reason)}`)
           .join("; ")}</div>`,
+    failOnSkipReason(result) === undefined
+      ? ""
+      : `<div class="setup"><strong>FAILED by ${e(failOnSkipReason(result) ?? "")}</strong></div>`,
     result.setupError === undefined
       ? ""
       : `<div class="setup"><strong>The run was not completed.</strong> Setup error: ${e(result.setupError)}</div>`,

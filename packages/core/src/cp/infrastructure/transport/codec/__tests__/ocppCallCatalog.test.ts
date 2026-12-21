@@ -118,4 +118,16 @@ describe("getOcppCallCatalog", () => {
       expect(v21.isSupported(action), action).toBe(true);
     }
   });
+
+  it("exposes the request schema of each action, and none for others (#1084)", () => {
+    for (const { version } of JSON_VERSIONS) {
+      const catalog = getOcppCallCatalog(version)!;
+      for (const action of [...catalog.actions, ...catalog.sendActions]) {
+        expect(catalog.requestSchema(action), `${version} ${action}`).toEqual(
+          expect.objectContaining({ type: "object" }),
+        );
+      }
+      expect(catalog.requestSchema("Reset")).toBeNull();
+    }
+  });
 });

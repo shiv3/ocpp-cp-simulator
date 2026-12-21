@@ -86,6 +86,18 @@ const hookUrl = (server: ScriptedCsms, name: string): string =>
   `curl -fsS ${server.url.replace("ws://", "http://").replace(/\/$/, "")}/hook/${name}`;
 
 describe("suite run --profile (#1166)", () => {
+  it("a profile with several problems lists each on its own line (#1166 review)", async () => {
+    const server = csms();
+    const o = await suite(
+      connect(server, ["--profile", profileFile({ typo: 1, other: 2 })]),
+    );
+    expect(o.code).toBe(2);
+    expect(o.err).not.toContain("\\n");
+    expect(
+      o.err.split("\n").filter((l) => l.includes("unknown key")).length,
+    ).toBe(2);
+  }, 30_000);
+
   it("an invalid profile is exit 2 before any connection, naming the key and not the value", async () => {
     const server = csms();
     const secret = "VALUE-THAT-MUST-NOT-APPEAR";

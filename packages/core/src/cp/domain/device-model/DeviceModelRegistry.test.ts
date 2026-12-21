@@ -44,6 +44,35 @@ describe("DEVICE_MODEL", () => {
     expect(DEVICE_MODEL.hasComponent("NoSuchCtrlr")).toBe(false);
   });
 
+  it("reports unit s on every seconds-valued variable, and only on those (#1068)", () => {
+    // OCPP 2.0.1 Part 2 §2 / Part 4 §8 and 2.1 Part 2 give `unit s` for exactly
+    // these variables that the registry carries.
+    const SECONDS = [
+      "AlignedDataCtrlr/Interval",
+      "AlignedDataCtrlr/TxEndedInterval",
+      "AuthCacheCtrlr/LifeTime",
+      "OCPPCommCtrlr/HeartbeatInterval",
+      "OCPPCommCtrlr/MessageAttemptInterval",
+      "OCPPCommCtrlr/MessageTimeout",
+      "OCPPCommCtrlr/OfflineThreshold",
+      "OCPPCommCtrlr/RetryBackOffRandomRange",
+      "OCPPCommCtrlr/RetryBackOffWaitMinimum",
+      "OCPPCommCtrlr/WebSocketPingInterval",
+      "SampledDataCtrlr/TxEndedInterval",
+      "SampledDataCtrlr/TxUpdatedInterval",
+      "SecurityCtrlr/CertSigningWaitMinimum",
+      "TxCtrlr/EVConnectionTimeOut",
+    ];
+    const withUnit = DEVICE_MODEL.variables
+      .filter((v) => v.unit === "s")
+      .map((v) => `${v.component}/${v.variable}`)
+      .sort();
+    expect(withUnit).toEqual(SECONDS);
+    expect(
+      DEVICE_MODEL.variables.filter((v) => v.unit && v.unit !== "s"),
+    ).toHaveLength(2); // the Wh / W entries, unchanged
+  });
+
   it("never lists a writable variable without simulated behavior (#569)", () => {
     for (const v of DEVICE_MODEL.variables) {
       if (v.mutability === "ReadOnly") {

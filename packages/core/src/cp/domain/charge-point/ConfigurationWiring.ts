@@ -47,6 +47,7 @@ export interface ConfigurationWiringHost {
   readonly nowDate: () => Date;
   readonly ocppVersion: () => string;
   readonly rearmPeriodicSampling: () => void;
+  readonly rearmTxEndedSampling: () => void;
   readonly txEndedAligned: () => ClockAlignedMeterScheduler;
   readonly webSocket: () => ChargePointSocket | null;
 }
@@ -363,6 +364,10 @@ export class ConfigurationWiring {
           // #454: takes effect at once on the new grid while boot is Accepted.
           if (typeof value === "number") {
             this.host.clockAligned().setIntervalSeconds(value);
+            // 1.6 §3.16.2: the transaction-end history shares the grid.
+            if (!isOcpp2Version(this.host.ocppVersion())) {
+              this.host.txEndedAligned().setIntervalSeconds(value);
+            }
           }
           this.host
             .logger()
@@ -374,6 +379,10 @@ export class ConfigurationWiring {
               }`,
               LogType.CONFIGURATION,
             );
+          break;
+        case "TxEndedInterval":
+          // #1046: the 2.x per-transaction history timer starts over.
+          this.host.rearmTxEndedSampling();
           break;
         case "AlignedDataTxEndedInterval":
           // #607: the grid of the 2.x transaction-end history.

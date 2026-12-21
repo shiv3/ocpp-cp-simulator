@@ -92,7 +92,8 @@ export async function runSuiteCommand(
   if (args.profileFile !== undefined) {
     const loaded = loadProfileFile(args.profileFile);
     if (!loaded.ok) {
-      err(`${escapeControl(loaded.message)}\n`);
+      // Already escaped line by line, so its line breaks stay.
+      err(`${loaded.message}\n`);
       return 2;
     }
     const applied = applyProfile(args, loaded.profile);
@@ -153,7 +154,7 @@ export async function runSuiteCommand(
   const onTerm = onSignal("SIGTERM");
   // Hooks run in this process only, and end with it: whatever is still running
   // when the run is stopped or finished is killed with its process group.
-  const hooks = profile ? hookRunnerFor(profile) : undefined;
+  const hooks = profile ? hookRunnerFor(profile, redact) : undefined;
   if (hooks) abort.signal.addEventListener("abort", () => hooks.killAll());
   signals.on("SIGINT", onInt);
   signals.on("SIGTERM", onTerm);
@@ -174,6 +175,7 @@ export async function runSuiteCommand(
       templateTimeoutMs: args.templateTimeoutMs,
       signal: abort.signal,
       validateResponses: args.lenient ? "warning" : "failing",
+      ...(args.failOnSkip ? { failOnSkip: true } : {}),
       ...(profile ? { prerequisite: profilePrerequisite(profile) } : {}),
       ...(deps.gate ? { gate: deps.gate } : {}),
       ...(args.json

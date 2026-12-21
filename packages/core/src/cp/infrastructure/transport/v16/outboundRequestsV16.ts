@@ -174,3 +174,41 @@ export function isStartRequestOf(
     requestConnectorId(req) === ref.connectorId
   );
 }
+
+/**
+ * #565: give a StopTransaction.req or MeterValues.req the id its
+ * transaction's StartTransaction.req got, as late as the CALL is sent: the
+ * conf can arrive after the message was built (the transaction stopped
+ * while the request was in flight or being resent). A discarded request
+ * leaves `-1` (1.6 errata 3.18).
+ */
+export function applyStartOutcome(
+  entry: SerialEntry,
+  startOutcomes: Map<string, number>,
+): void {
+  if (!entry.startRef) return;
+  const key = startKey(entry.startRef);
+  const id = startOutcomes.get(key);
+  if (id === undefined) return;
+  const payload = entry.payload as { transactionId?: number };
+  if (
+    typeof payload.transactionId === "number" &&
+    payload.transactionId !== id
+  ) {
+    const before = payload.transactionId;
+    entry.payload = {
+      ...payload,
+      transactionId: id,
+    } as OcppMessageRequestPayload;
+    const wire = entry.wire as { transactionId?: number } | undefined;
+    if (wire && wire.transactionId === before) {
+      entry.wire = {
+        ...wire,
+        transactionId: id,
+      } as OcppMessageRequestPayload;
+    }
+  }
+  if (entry.action === OCPPAction.StopTransaction) {
+    startOutcomes.delete(key);
+  }
+}

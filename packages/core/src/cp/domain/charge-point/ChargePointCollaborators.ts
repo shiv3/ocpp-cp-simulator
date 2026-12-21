@@ -172,6 +172,7 @@ export function createCollaborators(
       inheritCtx(ctx, {
         chargePoint: () => cp,
         rearmPeriodicSampling: () => c.sampling.rearmPeriodicSampling(),
+        rearmTxEndedSampling: () => c.sampling.rearmTxEndedSampling(),
       }),
     ),
     connectionTimeouts: new ConnectionTimeouts(

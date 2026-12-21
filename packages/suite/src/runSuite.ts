@@ -39,6 +39,14 @@ export interface SuiteResult {
   readonly results: readonly TemplateResult[];
   /** Why the run could not be completed (exit code 2). Results stay. */
   readonly setupError?: string;
+  /** `--fail-on-skip`: a skipped template makes the exit status 1. */
+  readonly failOnSkip?: boolean;
+}
+
+/** Why `--fail-on-skip` made the exit status 1, or undefined when it did not. */
+export function failOnSkipReason(result: SuiteResult): string | undefined {
+  if (result.failOnSkip !== true || result.summary.skip === 0) return undefined;
+  return `--fail-on-skip: ${result.summary.skip} of ${result.results.length} templates were skipped, so the exit status is 1`;
 }
 
 /**
@@ -70,6 +78,8 @@ export interface RunSuiteOptions {
    * (default here) FAILs the template, `warning` (`--lenient`) makes it a WARN.
    */
   readonly validateResponses?: SuiteValidationMode;
+  /** `--fail-on-skip` (#1166): a skipped template makes the exit status 1. */
+  readonly failOnSkip?: boolean;
   /** Called after each template, for progress output. */
   readonly onResult?: (result: TemplateResult) => void;
 }
@@ -81,7 +91,8 @@ const DRIVER_GRACE_MS = 5_000;
 /** 0 no template failed, 1 at least one failed, 2 the run was not completed. */
 export function exitCodeOf(result: SuiteResult): 0 | 1 | 2 {
   if (result.setupError !== undefined || result.results.length === 0) return 2;
-  return result.summary.fail > 0 ? 1 : 0;
+  if (result.summary.fail > 0) return 1;
+  return failOnSkipReason(result) === undefined ? 0 : 1;
 }
 
 function summarize(results: readonly TemplateResult[]): SuiteSummary {
@@ -134,6 +145,7 @@ export async function runSuite(options: RunSuiteOptions): Promise<SuiteResult> {
     summary: summarize(results),
     results,
     ...(setupError === undefined ? {} : { setupError }),
+    ...(options.failOnSkip === true ? { failOnSkip: true } : {}),
   });
   const record = (result: TemplateResult): void => {
     results.push(result);

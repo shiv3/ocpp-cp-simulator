@@ -82,7 +82,6 @@ export interface BootLifecycleHost {
   readonly outbox: () => Outbox;
   readonly power: () => PowerLossController;
   readonly reconnectPolicy: () => ReconnectPolicy;
-  readonly txEndedAligned: () => ClockAlignedMeterScheduler;
 }
 
 /**
@@ -304,7 +303,6 @@ export class BootLifecycle {
     } else {
       this.host.chargePoint.stopHeartbeat();
       this.host.clockAligned().disable();
-      this.host.txEndedAligned().disable();
       // B02.FR.02: no NotifyEvent until the boot is Accepted.
       this.host.monitorEvaluation()?.setReporting(false);
     }
@@ -361,7 +359,6 @@ export class BootLifecycle {
     }
 
     this.host.clockAligned().enable();
-    this.host.txEndedAligned().enable();
     // #455: after the status fan-out and the flush of the queue (both
     // already scheduled), so the recovery's messages come last.
     queueMicrotask(() => this.host.power().runPowerRecovery());

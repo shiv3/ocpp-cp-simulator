@@ -7,9 +7,11 @@ import {
   profileKeysOfCall,
   resolveCall,
   tokenOfExample,
+  type ExpectedCall,
   type ResolveInput,
 } from "../hookCall";
 import { createShellHookRunner, type HookContext } from "../hookRunner";
+import { createRedactor } from "../redact";
 import { parseProfile, missingForTemplate } from "../profile";
 import { replaceTokens, tokenReplacements } from "../tokens";
 import { template } from "./fakeDriver";
@@ -316,5 +318,107 @@ describe("profile keys and the default hook (#1166)", () => {
     expect(missingForTemplate(needsHooks, without.profile)).toEqual([
       "hook remote_start",
     ]);
+  });
+});
+
+describe("the connector of a call follows the run's (#1166 review)", () => {
+  const call = (example: Record<string, unknown>): ExpectedCall => ({
+    action: "X",
+    node: "n",
+    example,
+  });
+  const out = (
+    example: Record<string, unknown>,
+    ocppVersion: string,
+    connectorId: number,
+    evseId: number,
+  ) =>
+    JSON.parse(
+      resolveCall({
+        call: call(example),
+        nodeId: "n",
+        ocppVersion,
+        transactionId: "",
+        tokens: new Map(),
+        now: 0,
+        connectorId,
+        evseId,
+      }).payload!,
+    );
+
+  it("1.6: connectorId equal to the template's own becomes the run's", () => {
+    expect(out({ connectorId: 1 }, "OCPP-1.6J", 2, 1)).toEqual({
+      connectorId: 2,
+    });
+  });
+  it("1.6: 0 and a deliberate other connector stay", () => {
+    expect(out({ connectorId: 0 }, "OCPP-1.6J", 2, 1)).toEqual({
+      connectorId: 0,
+    });
+    expect(out({ connectorId: 99 }, "OCPP-1.6J", 2, 1)).toEqual({
+      connectorId: 99,
+    });
+  });
+  it("2.x: evseId and connectorId follow evse_id and connector_id", () => {
+    expect(out({ evseId: 1, connectorId: 1 }, "OCPP-2.0.1", 3, 2)).toEqual({
+      evseId: 2,
+      connectorId: 3,
+    });
+    expect(out({ evse: { id: 1, connectorId: 1 } }, "OCPP-2.1", 3, 2)).toEqual({
+      evse: { id: 2, connectorId: 3 },
+    });
+  });
+  it("other ids that happen to be 1 stay (a reservation id)", () => {
+    expect(out({ id: 1, evseId: 1 }, "OCPP-2.0.1", 2, 2)).toEqual({
+      id: 1,
+      evseId: 2,
+    });
+  });
+  it("without a run connector nothing changes", () => {
+    const r = resolveCall({
+      call: call({ connectorId: 1 }),
+      nodeId: "n",
+      ocppVersion: "OCPP-1.6J",
+      transactionId: "",
+      tokens: new Map(),
+      now: 0,
+    });
+    expect(JSON.parse(r.payload!)).toEqual({ connectorId: 1 });
+  });
+});
+
+describe("the stderr tail is redacted before it is cut (#1166 review)", () => {
+  const secret = "S3cr3t-Value";
+  const run = async (redact: boolean) => {
+    const runner = createShellHookRunner({
+      commands: {
+        h: `printf 'xxxxxxxxxx%s%s' "${secret}" "$(head -c 1996 /dev/zero | tr '\\0' b)" >&2; exit 3`,
+      },
+      timeoutMs: 5000,
+      ...(redact ? { redact: createRedactor([secret]) } : {}),
+    });
+    return runner.run(
+      "h",
+      {
+        cpId: "P",
+        connectorId: 1,
+        evseId: 1,
+        idToken: "",
+        transactionId: "",
+      },
+      new AbortController().signal,
+    );
+  };
+  it("without a redactor the cut can leave the end of a secret", async () => {
+    const r = await run(false);
+    expect(r.stderrTail.length).toBe(2000);
+    expect(r.stderrTail.startsWith("alue")).toBe(true);
+  });
+  it("with one, no part of the secret is left, and the tail is still at most 2000", async () => {
+    const r = await run(true);
+    expect(r.stderrTail).not.toContain("alue");
+    expect(r.stderrTail).not.toContain("S3cr3t");
+    expect(r.stderrTail.length).toBeLessThanOrEqual(2000);
+    expect(r.stderrTail.endsWith("b")).toBe(true);
   });
 });

@@ -22,6 +22,7 @@ import { OCPPAction, OCPPMessageType } from "../../../domain/types/OcppTypes";
 import {
   UNKNOWN_TRANSACTION_ID,
   isCriticalSecurityEventCall,
+  applyStartOutcome,
   isRetriedOnCallError,
   isStartRequestOf,
   isTransactionRelated,
@@ -169,6 +170,30 @@ export class SerialCallQueueV16 {
     startRef?: StartRef,
   ): void {
     if (!this.isCallAllowed(action)) {
+      // §3.7: "the Charge Point MUST queue any transaction-related messages
+      // ... while offline", and §4.2 lets a Pending or Rejected station send
+      // nothing but BootNotification: a MeterValues.req of a transaction is
+      // kept in the offline queue (FIFO) and replayed once the boot is
+      // Accepted, ahead of any newer sample (#1050). Start / Stop and
+      // non-transaction messages stay suppressed.
+      if (
+        action === OCPPAction.MeterValues &&
+        isRetriedOnCallError({ action, payload, onDropped })
+      ) {
+        this.salvageOrDiscard(
+          {
+            action,
+            id,
+            payload,
+            ...(connectorId !== undefined && { connectorId }),
+            ...(attempt !== undefined && { attempt }),
+            ...(startRef && { startRef }),
+            intercepted,
+          },
+          "boot gate",
+        );
+        return;
+      }
       this._logger.warn(
         `Suppressing ${action}: blocked by the boot gate — BootNotification not yet Accepted (status=${this._bootGate.status.status})`,
         LogType.OCPP,
@@ -223,41 +248,6 @@ export class SerialCallQueueV16 {
       intercepted: intercepted || interceptedHere,
     });
     this.pumpSerialQueue();
-  }
-
-  /**
-   * #565: give a StopTransaction.req or MeterValues.req the id its
-   * transaction's StartTransaction.req got, as late as the CALL is sent: the
-   * conf can arrive after the message was built (the transaction stopped
-   * while the request was in flight or being resent). A discarded request
-   * leaves `-1` (1.6 errata 3.18).
-   */
-  private applyStartOutcome(entry: SerialEntry): void {
-    if (!entry.startRef) return;
-    const key = startKey(entry.startRef);
-    const id = this._startOutcomes.get(key);
-    if (id === undefined) return;
-    const payload = entry.payload as { transactionId?: number };
-    if (
-      typeof payload.transactionId === "number" &&
-      payload.transactionId !== id
-    ) {
-      const before = payload.transactionId;
-      entry.payload = {
-        ...payload,
-        transactionId: id,
-      } as OcppMessageRequestPayload;
-      const wire = entry.wire as { transactionId?: number } | undefined;
-      if (wire && wire.transactionId === before) {
-        entry.wire = {
-          ...wire,
-          transactionId: id,
-        } as OcppMessageRequestPayload;
-      }
-    }
-    if (entry.action === OCPPAction.StopTransaction) {
-      this._startOutcomes.delete(key);
-    }
   }
 
   /** Whether a queued, held or waiting CALL takes its id from `ref`'s conf. */
@@ -356,7 +346,7 @@ export class SerialCallQueueV16 {
         this.salvageOrDiscard(entry, "boot gate");
         continue;
       }
-      this.applyStartOutcome(entry);
+      applyStartOutcome(entry, this._startOutcomes);
       if (entry.intercepted) {
         // Already seen by beforeSend (and carrying its `wire`, `attempt` and
         // `lastErrorCode`): back in the queue, not through sendRequest.
@@ -437,7 +427,8 @@ export class SerialCallQueueV16 {
     ) {
       // #565: the id its StartTransaction.req got, if the conf (or the
       // discard) came after the message was built.
-      if (isTransactionRelated(entry.action)) this.applyStartOutcome(entry);
+      if (isTransactionRelated(entry.action))
+        applyStartOutcome(entry, this._startOutcomes);
       this._pendingQueue.enqueue({
         action: entry.action,
         payload: entry.payload,
@@ -479,7 +470,7 @@ export class SerialCallQueueV16 {
       }
       // #565: the id its transaction's StartTransaction.req got, if that
       // answer came after the message was built.
-      this.applyStartOutcome(head);
+      applyStartOutcome(head, this._startOutcomes);
       this._requests.add({
         type: OCPPMessageType.CALL,
         action: head.action,

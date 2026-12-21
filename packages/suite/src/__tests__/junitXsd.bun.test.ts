@@ -12,11 +12,11 @@ const xmllint = Bun.which("xmllint");
 /**
  * #1165: the JUnit file validates against the JUnit schema (D6: a structural
  * test in reports.bun.test.ts plus this xmllint step, no npm dependency).
- * GitHub's runners ship xmllint; on a machine without it the test is skipped,
- * and in CI (`CI` set) a missing xmllint fails it instead.
+ * On a machine without xmllint the test is skipped. The CI step that installs
+ * the tool sets `REQUIRE_XMLLINT`, and there a missing xmllint fails the test.
  */
 describe("JUnit output against the XSD", () => {
-  const runIt = xmllint ? it : process.env.CI ? it : it.skip;
+  const runIt = xmllint || process.env.REQUIRE_XMLLINT ? it : it.skip;
   runIt("validates with xmllint --schema", async () => {
     expect(xmllint).not.toBeNull();
     const { driver } = fakeDriver({

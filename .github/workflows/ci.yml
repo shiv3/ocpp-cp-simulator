@@ -56,10 +56,11 @@ jobs:
         run: bun run check:boundaries
 
       # #1165: the JUnit report is validated against the JUnit schema with
-      # xmllint. The test skips on a machine without xmllint, but never in CI
-      # (`CI` is set there and a missing xmllint fails it), so make sure the
-      # tool is installed and show its version.
+      # xmllint. The test skips where the tool is missing (the bun shards do not
+      # install it), but never here: REQUIRE_XMLLINT makes that a failure.
       - name: JUnit report schema (xmllint)
+        env:
+          REQUIRE_XMLLINT: "1"
         run: |
           command -v xmllint >/dev/null || sudo apt-get install -y --no-install-recommends libxml2-utils
           xmllint --version

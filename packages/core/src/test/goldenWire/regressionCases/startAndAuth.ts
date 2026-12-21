@@ -377,6 +377,52 @@ c16(
   },
   { memory: true, simulation: { clock: periodicRestartClock, seed: "g722" } },
 );
+// §3.7: a restored transaction whose boot is Pending (§4.2: nothing else may
+// be sent) keeps its periodic MeterValues in the offline queue; after the boot
+// is Accepted they are replayed in order, before the next live sample (#1050).
+const periodicPendingClock = new VirtualClock();
+const periodicPendingNextClock = new VirtualClock();
+c16(
+  "meter-queued-while-boot-pending",
+  async (r) => {
+    r.plugIn();
+    await settle(r);
+    await r.cp.startTransaction("TAG-A", 1);
+    await settle(r);
+    const n = await restart(r, {
+      memory: true,
+      simulation: { clock: periodicPendingNextClock, seed: "g722" },
+      responders: {
+        BootNotification: (_p: unknown, { nth }: { nth: number }) => ({
+          result: {
+            status: nth === 1 ? "Pending" : "Accepted",
+            currentTime: "2030-01-01T00:00:00.000Z",
+            interval: 3600,
+          },
+        }),
+      },
+    });
+    try {
+      await periodic(n, periodicPendingNextClock, 125);
+      await n.csms.call("TriggerMessage", {
+        requestedMessage: "BootNotification",
+      });
+      await n.csms.waitForCall("BootNotification", {
+        nth: 2,
+        timeoutMs: 30_000,
+      });
+      await settle(n);
+      await periodic(n, periodicPendingNextClock, 65);
+      n.cp.stopTransaction(1);
+      await settle(n);
+      await n.csms.settle(300);
+      (r.csms.frames as any).push(...n.csms.frames);
+    } finally {
+      await n.dispose();
+    }
+  },
+  { memory: true, simulation: { clock: periodicPendingClock, seed: "g722" } },
+);
 // errata 3.15 (§4.7) still asks for a sample every interval when the
 // StartTransaction.req was answered with a CALLERROR; errata 3.18 (§4.8)
 // names the id they carry: -1 until a conf gives one.

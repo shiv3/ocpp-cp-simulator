@@ -952,6 +952,72 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
     socket.callError(replayed.id);
     expect(rejected.map((r) => r.attempt)).toEqual([1, 2]);
   });
+
+  // #1050, §3.7: transaction-related messages are queued, not dropped, while
+  // the boot is Pending or Rejected; replayed in order after Accepted.
+  function meterValues(
+    handler: unknown,
+    transactionId: number | undefined,
+    timestamp: string,
+  ): void {
+    (
+      handler as {
+        _delivery: {
+          sendRequest(a: string, id: string, p: unknown): void;
+        };
+      }
+    )._delivery.sendRequest("MeterValues", `mv-${timestamp}`, {
+      ...(transactionId !== undefined && { transactionId }),
+      connectorId: 1,
+      meterValue: [
+        {
+          timestamp,
+          sampledValue: [{ value: "1", measurand: "Power.Active.Import" }],
+        },
+      ],
+    });
+  }
+
+  it("MeterValues of a transaction raised while the boot is Pending are queued and replayed in order before a newer sample", () => {
+    const { socket, handler } = setup();
+    const at = (s: number) =>
+      new Date(Date.UTC(2030, 0, 1, 0, 0, s)).toISOString();
+    handler.setBootStatus({ status: "Pending" });
+    meterValues(handler, 5, at(1));
+    meterValues(handler, 5, at(2));
+    // No transaction: informational, still not sent (§4.7).
+    meterValues(handler, undefined, at(3));
+    meterValues(handler, 5, at(4));
+    expect(socket.of("MeterValues")).toHaveLength(0);
+
+    handler.setBootStatus({ status: "Accepted" });
+    handler.flushPendingQueue();
+    // A newer live sample, raised right after the gate opened.
+    meterValues(handler, 5, at(5));
+    const stamps: string[] = [];
+    for (let i = 0; i < 5 && socket.of("MeterValues").length > i; i++) {
+      const sent = socket.of("MeterValues")[i]!;
+      stamps.push(
+        (sent.payload as { meterValue: { timestamp: string }[] }).meterValue[0]!
+          .timestamp,
+      );
+      socket.callResult(sent.id, {});
+    }
+    expect(stamps).toEqual([at(1), at(2), at(4), at(5)]);
+  });
+
+  it("a Rejected boot queues the MeterValues of a transaction too", () => {
+    const { socket, handler } = setup();
+    handler.setBootStatus({
+      status: "Rejected",
+      retryAfter: new Date(Date.now() + 600_000),
+    } as never);
+    meterValues(handler, 5, new Date().toISOString());
+    expect(socket.of("MeterValues")).toHaveLength(0);
+    handler.setBootStatus({ status: "Accepted" });
+    handler.flushPendingQueue();
+    expect(socket.of("MeterValues")).toHaveLength(1);
+  });
 });
 
 describe("OCPP 1.6 replay of a message at a lowered TransactionMessageAttempts (#527, §3.7.1)", () => {

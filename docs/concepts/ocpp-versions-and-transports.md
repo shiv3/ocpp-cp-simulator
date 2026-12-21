@@ -790,11 +790,15 @@ shown on the timeline as unanswered. When the retry BootNotification is due the
 station answers again. Pending and Accepted answer as usual. There is no
 opt-out.
 
-Known gap (#839): while the boot is `Pending` or `Rejected` a MeterValues.req is
-dropped, not queued (§3.7 asks for transaction-related messages to be queued),
-so a restored transaction loses one sample per interval until the boot is
-`Accepted`. Kept as is: queueing would change the default wire of a Pending
-boot.
+Transaction MeterValues are queued, not dropped (#1050). §3.7: "When offline,
+the Charge Point MUST queue any transaction-related messages", periodic and
+clock-aligned MeterValues.req among them; §4.2 only bars _sending_ while the boot
+is not `Accepted`. So while the boot is `Pending` or `Rejected`, a MeterValues.req
+that carries a `transactionId` goes to the offline queue (FIFO) instead of being
+suppressed, and is replayed once the boot is `Accepted`, ahead of any newer sample
+(§3.7: new transaction-related messages wait for the queue). A MeterValues.req
+without a transaction stays suppressed (informational, §4.7), and so do
+StartTransaction.req and StopTransaction.req.
 
 A scenario `config.set` node writes through the same guard as a CSMS
 ChangeConfiguration (`applyChange` without `bypassGuard`): a refusal is only

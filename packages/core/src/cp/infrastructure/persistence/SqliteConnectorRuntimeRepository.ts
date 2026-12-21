@@ -1,4 +1,7 @@
-import type { Transaction } from "../../domain/connector/Transaction";
+import type {
+  Transaction,
+  TxEndedSample,
+} from "../../domain/connector/Transaction";
 import type { Database } from "../../domain/persistence/Database";
 import { buildUpsert } from "./upsert";
 import type {
@@ -49,7 +52,11 @@ export class SqliteConnectorRuntimeRepository implements ConnectorRuntimeReposit
         row.scheduled_availability == null
           ? null
           : (row.scheduled_availability as OCPPAvailability),
-      transaction: deserializeTransaction(row.transaction_json),
+      transaction: this.withHistory(
+        cpId,
+        connectorId,
+        deserializeTransaction(row.transaction_json),
+      ),
       meterValueWh: row.meter_value_wh,
       socPercent: row.soc_percent,
       // SQLite has no boolean; pre-v12 rows have NULL here and mean `false`.
@@ -89,6 +96,7 @@ export class SqliteConnectorRuntimeRepository implements ConnectorRuntimeReposit
       ["cp_id", "connector_id"],
     );
     this.database.run(sql, params);
+    this.saveHistory(cpId, connectorId, snapshot.transaction);
   }
 
   delete(cpId: string, connectorId: number): void {
@@ -96,10 +104,87 @@ export class SqliteConnectorRuntimeRepository implements ConnectorRuntimeReposit
       "DELETE FROM connector_runtime WHERE cp_id = ? AND connector_id = ?",
       [cpId, connectorId],
     );
+    this.clearHistory(cpId, connectorId);
   }
 
   deleteByCpId(cpId: string): void {
     this.database.run("DELETE FROM connector_runtime WHERE cp_id = ?", [cpId]);
+    this.database.run("DELETE FROM tx_ended_samples WHERE cp_id = ?", [cpId]);
+  }
+
+  /**
+   * #1049: the transaction-end meter history is stored append-only in
+   * `tx_ended_samples`, not inside `transaction_json`, which every meter change
+   * rewrites. What the table holds is the prefix of the history already
+   * written: a save appends the entries after it. When the table is not a
+   * prefix of the history (the first save after a restart of a database that
+   * kept the history inside `transaction_json`, the thinning at the cap, a
+   * new transaction), the connector's rows are rewritten once. Nothing is
+   * kept once the transaction is gone, a PowerLoss stop included.
+   */
+  private saveHistory(
+    cpId: string,
+    connectorId: number,
+    transaction: Transaction | null,
+  ): void {
+    const history = transaction?.txEndedSamples ?? [];
+    if (history.length === 0) {
+      this.clearHistory(cpId, connectorId);
+      return;
+    }
+    const stored = this.database.get<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM tx_ended_samples WHERE cp_id = ? AND connector_id = ?",
+      [cpId, connectorId],
+    );
+    const n = stored?.n ?? 0;
+    let from = 0;
+    if (n > 0 && n <= history.length) {
+      const last = this.database.get<{ sample_json: string }>(
+        "SELECT sample_json FROM tx_ended_samples WHERE cp_id = ? AND connector_id = ? AND seq = ?",
+        [cpId, connectorId, n - 1],
+      );
+      if (last && last.sample_json === JSON.stringify(history[n - 1])) from = n;
+    }
+    if (from === 0 && n > 0) this.clearHistory(cpId, connectorId);
+    for (let seq = from; seq < history.length; seq++) {
+      this.database.run(
+        "INSERT INTO tx_ended_samples (cp_id, connector_id, seq, sample_json) VALUES (?, ?, ?, ?)",
+        [cpId, connectorId, seq, JSON.stringify(history[seq])],
+      );
+    }
+  }
+
+  private clearHistory(cpId: string, connectorId: number): void {
+    this.database.run(
+      "DELETE FROM tx_ended_samples WHERE cp_id = ? AND connector_id = ?",
+      [cpId, connectorId],
+    );
+  }
+
+  /** The history of the restored transaction: the table's rows when it has
+   *  any, else what a database written before #1049 kept in
+   *  `transaction_json`. */
+  private withHistory(
+    cpId: string,
+    connectorId: number,
+    transaction: Transaction | null,
+  ): Transaction | null {
+    if (!transaction) return null;
+    const rows = this.database.all<{ sample_json: string }>(
+      "SELECT sample_json FROM tx_ended_samples WHERE cp_id = ? AND connector_id = ? ORDER BY seq",
+      [cpId, connectorId],
+    );
+    if (rows.length === 0) return transaction;
+    const samples: TxEndedSample[] = [];
+    for (const row of rows) {
+      try {
+        samples.push(JSON.parse(row.sample_json) as TxEndedSample);
+      } catch {
+        // A row this build cannot read is skipped, as a damaged
+        // transaction_json is (the history is best effort).
+      }
+    }
+    return { ...transaction, txEndedSamples: samples };
   }
 }
 
@@ -108,7 +193,10 @@ function serializeTransaction(tx: Transaction | null): string | null {
   // JSON.stringify hands Date instances to toISOString — sufficient for
   // startTime / stopTime. We never round-trip Date instances through
   // localStorage at this point, so collapsing them to strings is fine.
-  return JSON.stringify(tx);
+  // #1049: the history has a table of its own.
+  const { txEndedSamples: _history, ...rest } = tx;
+  void _history;
+  return JSON.stringify(rest);
 }
 
 function deserializeTransaction(raw: string | null): Transaction | null {

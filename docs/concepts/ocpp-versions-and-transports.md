@@ -1130,8 +1130,9 @@ one operating point per sample, so a sample describes one instant (#327).
   the last periodic sample when the stop falls on a tick instead of reading 0
   from a connector already in `Finishing`.
 - **The history is kept as formatted samples** on the transaction
-  (`txEndedSamples`), persisted with the transaction (`transaction_json`, no
-  schema change). A later change of a measurand list cannot reformat what was
+  (`txEndedSamples`), persisted append-only in the `tx_ended_samples` table
+  (schema v33, #1049) rather than inside the connector's `transaction_json`;
+  a database from before that still restores the history from `transaction_json`. A later change of a measurand list cannot reformat what was
   already taken. Each entry also stores what took it (begin, periodic or
   clock, never sent), so the `TxEndedInterval` spacing holds when a
   `meter.sampledValues` override rewrites a value's `context` (#846).

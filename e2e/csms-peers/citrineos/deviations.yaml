@@ -7,8 +7,13 @@ deviations:
     ocpp: "2.0.1"
     expected: FAIL
     reason: >-
-      CitrineOS answers every DataTransfer from a station with status Rejected and
+      The template sends vendorId com.example.cert16 and expects status Accepted.
+      CitrineOS answers every DataTransfer from a station with Rejected and
       reasonCode NotImplemented (the handler in packages/ocpp/src/handlers/requests/2/
-      data-transfer-request-ocpp-2-handler.ts has no other branch), so the template's
-      expected Accepted can never come. A CSMS may refuse a vendor-specific
-      DataTransfer; this is a limit of CitrineOS, not a simulator fault.
+      data-transfer-request-ocpp-2-handler.ts has no other branch). Against the
+      spec (Part 2 P02): for a vendorId the CSMS has no implementation for, P02.FR.06
+      says the CSMS SHALL return UnknownVendorId, so Rejected is not the status the
+      spec names, but Part 6 TC_P_02_CSMS accepts Rejected there explicitly. Accepted
+      is never required for an unknown vendor (P02.FR.08 leaves Accepted and Rejected
+      to a vendor agreement), so the template asks for more than the spec does; this
+      is a template question (to be decided in its own issue), not a simulator fault.

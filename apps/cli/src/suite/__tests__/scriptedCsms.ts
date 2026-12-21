@@ -96,8 +96,15 @@ export function startScriptedCsms(options: {
   badMessages?: BadMessageScript;
   /** Refuse every connection after the first one closed (#1169). */
   refuseReconnect?: boolean;
+  /** Refuse (503) every connection for this long after a connection closed:
+   *  a CSMS that is still closing the previous connection of the same id. */
+  refuseAfterCloseMs?: number;
+  /** Refuse (401) every connection until this many attempts were made. */
+  refuseFirstAttempts?: number;
 }): ScriptedCsms {
   let refuse = false;
+  let refuseUntil = 0;
+  let upgradeRequests = 0;
   const hookRequests: string[] = [];
   const callRequests: Array<{ action: string; payload: unknown }> = [];
   const transactionCalls: unknown[] = [];
@@ -138,7 +145,12 @@ export function startScriptedCsms(options: {
         : "";
       echoed = `${authorization} ${decoded} ${req.headers.get("x-api-key") ?? ""}`;
       echoedLog.push(echoed);
-      if (refuse) return new Response("refused", { status: 503 });
+      if (refuse || Date.now() < refuseUntil) {
+        return new Response("refused", { status: 503 });
+      }
+      if (upgradeRequests++ < (options.refuseFirstAttempts ?? 0)) {
+        return new Response("unauthorized", { status: 401 });
+      }
       const protocol = options.ocpp201 ? "ocpp2.0.1" : "ocpp1.6";
       if (
         srv.upgrade(req, { headers: { "Sec-WebSocket-Protocol": protocol } })
@@ -158,6 +170,9 @@ export function startScriptedCsms(options: {
       close(ws) {
         closed.push(index.get(ws) ?? -1);
         if (options.refuseReconnect) refuse = true;
+        if (options.refuseAfterCloseMs) {
+          refuseUntil = Date.now() + options.refuseAfterCloseMs;
+        }
       },
       message(ws, raw) {
         const n = index.get(ws) ?? 0;

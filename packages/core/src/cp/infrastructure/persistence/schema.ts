@@ -269,6 +269,9 @@ CREATE TABLE IF NOT EXISTS connector_runtime (
   PRIMARY KEY (cp_id, connector_id)
 );
 
+-- Transaction-end meter history (#1049): one row per entry, appended as recorded.
+${TX_ENDED_SAMPLES_TABLE_SQL}
+
 -- The charger engine's own state across a restart: the firmware, log and
 -- diagnostics statuses and the \`ctx.state\` of behavior code, as one JSON
 -- document per charge point. Connectors keep their rows in \`connector_runtime\`.
@@ -407,6 +410,7 @@ export const TABLES: readonly TableSpec[] = [
   { name: "fleet_templates", perCp: false, resetOnStateReset: true },
   { name: "charge_point_state", perCp: true, resetOnStateReset: true },
   { name: "connector_runtime", perCp: true, resetOnStateReset: true },
+  { name: "tx_ended_samples", perCp: true, resetOnStateReset: true },
   { name: "engine_state", perCp: true, resetOnStateReset: true },
   { name: "scenario_runs", perCp: true, resetOnStateReset: true },
   { name: "charging_sessions", perCp: true, resetOnStateReset: true },
@@ -428,6 +432,7 @@ export function perChargePointTables(): readonly string[] {
 import type { Database } from "../../domain/persistence/Database";
 import { latestVersion, MIGRATIONS, type Migration } from "./migrations";
 import { FLEET_TEMPLATES_TABLE_SQL } from "./migrations/0027-fleet-templates";
+import { TX_ENDED_SAMPLES_TABLE_SQL } from "./migrations/0033-tx-ended-samples";
 import {
   LEGACY_STARTUP_SOURCE_PREFIX,
   legacyGeneratedBaseId,

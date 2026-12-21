@@ -37,6 +37,7 @@ export const SECURITY_AND_EVSE_VARIABLES: readonly DeviceModelVariableDef[] = [
       sharedWith16: false,
       mutability: "ReadWrite",
       dataType: "integer",
+      unit: "s",
       min: 1,
       default: 60,
       effect: "Seconds to wait for CertificateSigned before resending.",

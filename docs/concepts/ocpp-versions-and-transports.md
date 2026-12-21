@@ -41,7 +41,7 @@ related:
   - operational-timeline.md
   - expert-ocpp-calls.md
   - variable-monitoring.md
-updated: 2026-11-25
+updated: 2026-12-21
 ---
 
 # OCPP versions and transports
@@ -790,11 +790,15 @@ shown on the timeline as unanswered. When the retry BootNotification is due the
 station answers again. Pending and Accepted answer as usual. There is no
 opt-out.
 
-Known gap (#839): while the boot is `Pending` or `Rejected` a MeterValues.req is
-dropped, not queued (§3.7 asks for transaction-related messages to be queued),
-so a restored transaction loses one sample per interval until the boot is
-`Accepted`. Kept as is: queueing would change the default wire of a Pending
-boot.
+Transaction MeterValues are queued, not dropped (#1050). §3.7: "When offline,
+the Charge Point MUST queue any transaction-related messages", periodic and
+clock-aligned MeterValues.req among them; §4.2 only bars _sending_ while the boot
+is not `Accepted`. So while the boot is `Pending` or `Rejected`, a MeterValues.req
+that carries a `transactionId` goes to the offline queue (FIFO) instead of being
+suppressed, and is replayed once the boot is `Accepted`, ahead of any newer sample
+(§3.7: new transaction-related messages wait for the queue). A MeterValues.req
+without a transaction stays suppressed (informational, §4.7), and so do
+StartTransaction.req and StopTransaction.req.
 
 A scenario `config.set` node writes through the same guard as a CSMS
 ChangeConfiguration (`applyChange` without `bypassGuard`): a refusal is only
@@ -1099,12 +1103,26 @@ one operating point per sample, so a sample describes one instant (#327).
 | `StopTxnSampledData` / `SampledDataCtrlr.TxEndedMeasurands`                           | 1.6: `Transaction.Begin` sample at start, `Sample.Periodic` samples on each scheduler tick, `Transaction.End` sample at stop, all in `StopTransaction.transactionData` (1.6 §3.16.1). 2.x: the `Transaction.Begin` reading taken at the start, the periodic samples and the `Transaction.End` sample in `TransactionEvent(Ended).meterValue` (so `TxEndedInterval` `0` gives Begin + End, E06.FR.11). Names outside `MeasurandEnumType` are refused by SetVariables (B05.FR.07) and never recorded. |
 | `StopTxnAlignedData` / `AlignedDataCtrlr.TxEndedMeasurands`                           | `Sample.Clock` samples at clock-aligned boundaries during the transaction (1.6 §3.16.2), same carriers.                                                                                                                                                                                                                                                                                                                                                                                             |
 | `TxStartedMeasurands` / `SampledDataCtrlr.TxStartedMeasurands` (2.x only)             | Extra samples with `Transaction.Begin` in `TransactionEvent(Started).meterValue`, beside the register.                                                                                                                                                                                                                                                                                                                                                                                              |
-| `TxEndedInterval` / `SampledDataCtrlr.TxEndedInterval` (2.x only, seconds)            | Spacing of the periodic samples in `Ended`; `0` (default) keeps none. Judged at the scheduler tick, so it cannot be finer than the tick.                                                                                                                                                                                                                                                                                                                                                            |
+| `TxEndedInterval` / `SampledDataCtrlr.TxEndedInterval` (2.x only, seconds)            | Spacing of the periodic samples in `Ended`; `0` (default) keeps none. A timer of its own per running transaction takes them, independent of the meter tick, `MeterValueSampleInterval` and `sendMeterValues` (#1046).                                                                                                                                                                                                                                                                               |
 | `AlignedDataTxEndedInterval` / `AlignedDataCtrlr.TxEndedInterval` (2.x only, seconds) | The clock-aligned grid of the `Ended` history; `0` (default) keeps none. 1.6 uses `ClockAlignedDataInterval`.                                                                                                                                                                                                                                                                                                                                                                                       |
 
 - The 1.6 periodic samples are taken at every scheduler tick, the cadence of
   the MeterValues they accompany; a connector without a running scheduler
   records none.
+- **The 2.x history timer (#1046)** starts with the transaction, fires on a
+  grid of `TxEndedInterval` seconds anchored at the start (E06.FR.11, TC_J_10:
+  equal spacing), and stops when the transaction ends or the connector is
+  removed. After a daemon restart it carries on the grid of the last periodic
+  entry; instants missed while the daemon was down are not back-filled. A
+  `TxEndedInterval` change starts the grid over from the change; at `0` no
+  timer runs. 1.6 is unchanged.
+- **The clock-aligned history keeps its grid offline (#1048).** The
+  `StopTxnAlignedData` / `AlignedDataTxEndedInterval` entries are recorded by
+  a scheduler of their own that runs from construction: the 1.6 grid is
+  `ClockAlignedDataInterval` (§3.16.2), the 2.x grid `AlignedDataTxEndedInterval`.
+  An outage, a Pending or Rejected boot, or a station that never connected
+  stops only the live clock-aligned `MeterValues` / `TransactionEvent(Updated)`
+  samples, not the history of a running transaction.
 - The 2.x `Started` / `Ended` register stays in kWh and is always sent first;
   a listed `Energy.Active.Import.Register` is not repeated.
 - **`Transaction.End` is read at the stop instant**, from the operating point
@@ -1112,8 +1130,9 @@ one operating point per sample, so a sample describes one instant (#327).
   the last periodic sample when the stop falls on a tick instead of reading 0
   from a connector already in `Finishing`.
 - **The history is kept as formatted samples** on the transaction
-  (`txEndedSamples`), persisted with the transaction (`transaction_json`, no
-  schema change). A later change of a measurand list cannot reformat what was
+  (`txEndedSamples`), persisted append-only in the `tx_ended_samples` table
+  (schema v33, #1049) rather than inside the connector's `transaction_json`;
+  a database from before that still restores the history from `transaction_json`. A later change of a measurand list cannot reformat what was
   already taken. Each entry also stores what took it (begin, periodic or
   clock, never sent), so the `TxEndedInterval` spacing holds when a
   `meter.sampledValues` override rewrites a value's `context` (#846).

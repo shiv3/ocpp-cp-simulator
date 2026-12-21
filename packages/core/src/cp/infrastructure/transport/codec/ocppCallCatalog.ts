@@ -21,6 +21,10 @@ export interface OcppCallCatalog {
   /** The codec's outgoing warning: null when the payload is schema-valid. */
   validate(action: string, payload: unknown): string | null;
   defaultPayload(action: string): Record<string, unknown>;
+  /** The action's vendored request schema (the one `validate` checks against
+   *  and `defaultPayload` is built from), or null for an unknown action. The
+   *  console's form reads field metadata from it (#1084). */
+  requestSchema(action: string): object | null;
 }
 
 // Station→CSMS CALLs. A test pins each list against the version's request
@@ -108,6 +112,10 @@ function buildCatalog(
     isSupported: (action) => supported.has(action),
     isSendSupported: (action) => sendSupported.has(action),
     validate: outgoingWarning,
+    requestSchema: (action) =>
+      sendSupported.has(action) || supported.has(action)
+        ? (schemaMap[requestSchemaKey(action, version)] ?? null)
+        : null,
     defaultPayload: (action) => {
       const schema = schemaMap[requestSchemaKey(action, version)];
       return schema

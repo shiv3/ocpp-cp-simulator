@@ -114,6 +114,19 @@ const ALLOWED_FLAGS: ReadonlySet<string> = new Set([
   "--log-format",
 ]);
 
+/** Flags that stand alone; every other flag takes the next token as value. */
+const VALUELESS_FLAGS: ReadonlySet<string> = new Set([
+  "--ws-cp-id-raw",
+  "--ws-no-compression",
+  "--ws-no-subprotocol",
+  "--insecure-tls-key-perms",
+  "--no-reconnect",
+  "--json",
+]);
+
+/** setTimeout fires at once above this many milliseconds. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
 class ParserExit extends Error {
   constructor(readonly code: number) {
     super(`exit ${code}`);
@@ -136,13 +149,31 @@ export function parseSuiteArgs(argv: readonly string[]): ParsedSuiteArgs {
   let lenient = false;
   const explicit = new Set<string>();
   const rest: string[] = [];
+  // The flag whose value is the next token, if that token is not a flag.
+  let awaitingValue: string | undefined;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--help" || arg === "-h") {
       return { ok: false, message: SUITE_USAGE, help: true };
     }
+    if (!arg.startsWith("--")) {
+      // A token that is not a flag must be the value of the one before it; a
+      // stray word (`suite run foo`, `-s tc001`) is refused, never ignored
+      // (the default set would run instead of what the caller meant).
+      if (awaitingValue === undefined) {
+        return {
+          ok: false,
+          message:
+            "Error: unexpected argument (flags start with --, and a value follows its flag)",
+        };
+      }
+      awaitingValue = undefined;
+      rest.push(arg);
+      continue;
+    }
     const [flag, inline] = splitFlag(arg);
+    awaitingValue = undefined;
     if (
       arg.startsWith("--") &&
       !SUITE_FLAGS.has(flag) &&
@@ -171,6 +202,9 @@ export function parseSuiteArgs(argv: readonly string[]): ParsedSuiteArgs {
       flag === "--template-timeout";
     if (!takesValue) {
       rest.push(arg);
+      if (inline === undefined && !VALUELESS_FLAGS.has(flag)) {
+        awaitingValue = flag;
+      }
       continue;
     }
     const value = inline ?? argv[++i];
@@ -190,6 +224,12 @@ export function parseSuiteArgs(argv: readonly string[]): ParsedSuiteArgs {
           ok: false,
           message:
             "Error: --template-timeout must be a positive number of seconds",
+        };
+      }
+      if (n * 1000 > MAX_TIMER_MS) {
+        return {
+          ok: false,
+          message: `Error: --template-timeout is at most ${MAX_TIMER_MS / 1000} seconds`,
         };
       }
       timeoutSeconds = n;

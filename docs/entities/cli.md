@@ -878,18 +878,18 @@ no OCA conformance claim. It takes the connection flags of a local charge point
 (`--cp-id`, `--ws-url`, `--basic-auth-*`, `--security-profile`,
 `--authorization-key`, `--tls-*`, `--header`, ...) and these of its own:
 
-| Flag                       | Meaning                                                                                                                                   |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `--ocpp <1.6\|2.0.1\|2.1>` | The OCPP-J version; an alias of `--ocpp-version OCPP-1.6J\|OCPP-2.0.1\|OCPP-2.1` (suite only; naming two different versions is an error)  |
-| `--select <text>`          | Keep templates whose id contains the text; repeatable, any of them matches. A value that matches no template (or is empty) exits 2        |
-| `--tag <tag>`              | Keep templates carrying every given tag; repeatable. Tags are optional template metadata. A tag nothing carries (or an empty one) exits 2 |
-| `--template-timeout <s>`   | Cap per template, default 120. The suite stops the template at the cap and it FAILs with "timed out after N s"; its station is closed     |
-| `--json`                   | One JSON object on stdout instead of the table                                                                                            |
-| `--junit <file>`           | Write a JUnit XML report (#1165)                                                                                                          |
-| `--html <file>`            | Write one self-contained HTML report (#1165)                                                                                              |
-| `--profile <file>`         | Run profile, YAML or JSON (#1166, below)                                                                                                  |
-| `--lenient`                | A CSMS answer that breaks the protocol is a WARN instead of a FAIL (#1167)                                                                |
-| `--log-level <level>`      | Station log lines go to stderr from this level up (default `warn`), so stdout holds only the result                                       |
+| Flag                       | Meaning                                                                                                                                                                                              |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--ocpp <1.6\|2.0.1\|2.1>` | The OCPP-J version; an alias of `--ocpp-version OCPP-1.6J\|OCPP-2.0.1\|OCPP-2.1` (suite only; naming two different versions is an error)                                                             |
+| `--select <text>`          | Keep templates whose id contains the text; repeatable, any of them matches. A value that matches no template (or is empty) exits 2                                                                   |
+| `--tag <tag>`              | Keep templates carrying every given tag; repeatable. Tags are optional template metadata. A tag nothing carries (or an empty one) exits 2                                                            |
+| `--template-timeout <s>`   | Cap per template, default 120, at most 2147483 (a timer longer than that would fire at once). The suite stops the template at the cap and it FAILs with "timed out after N s"; its station is closed |
+| `--json`                   | One JSON object on stdout instead of the table                                                                                                                                                       |
+| `--junit <file>`           | Write a JUnit XML report (#1165)                                                                                                                                                                     |
+| `--html <file>`            | Write one self-contained HTML report (#1165)                                                                                                                                                         |
+| `--profile <file>`         | Run profile, YAML or JSON (#1166, below)                                                                                                                                                             |
+| `--lenient`                | A CSMS answer that breaks the protocol is a WARN instead of a FAIL (#1167)                                                                                                                           |
+| `--log-level <level>`      | Station log lines go to stderr from this level up (default `warn`), so stdout holds only the result                                                                                                  |
 
 Without `--select` and `--tag` the set is the `cert16-*` templates for 1.6 and
 the `cert201-*` templates for 2.0.1; 2.1 has no default set, so it needs
@@ -961,8 +961,16 @@ a count or the exit code, and cannot break the JSON or the XML; the XML and HTML
 are escaped after the redaction. It removes the Basic Auth password and
 `user:password`, the userinfo of `--ws-url`, the `--authorization-key` and the
 password a station derives from it, the values of credential-looking `--header`
-names (`Authorization`, `Cookie`, anything with `key`, `token`, `secret`, `auth`
-or `password`) and, for `Authorization: Basic ...`, what the value decodes to;
+names, and for `Authorization: Basic ...` what the value decodes to. Every
+`--header` value is treated as a secret, whatever its name (`X-Custom` can carry
+a credential): the only values kept are a few ordinary words (`true`, `false`,
+`null`, `none`, `yes`, `json`, `text`, `utf-8`, `gzip`, `close`, `keep-alive`)
+under a header whose name does not say credential, because removing them would
+shred every text they occur in; a value shorter than four characters follows
+the short-secret rule below. The Basic header is registered in the form the
+station sends (latin-1 `btoa`, as core builds it) and in UTF-8, so a hex
+`--authorization-key` or a non-ASCII password is covered too. The userinfo of a
+URL ends at its last `@` before the first `/`, `?` or `#`;
 each in its raw, URL-encoded (upper and lower case), JSON-escaped,
 XML/HTML-escaped, Base64 (with and without padding) and Base64url form. It also
 removes credentials embedded in URLs, secret-looking query parameters and
@@ -975,7 +983,15 @@ Transcript payloads are redacted by key name by the simulator already. The
 messages of the flag parser name the flag, never the value it was given. What a
 CSMS sends is untrusted: it reaches the XML and HTML escaped, and characters
 XML 1.0 cannot carry are replaced by U+FFFD. A report file that cannot be
-written is found out before the first template runs (exit 2).
+written is found out before the first template runs (exit 2), and the file is
+replaced at once by a valid report that says the run did not finish, so a run
+that is killed never leaves the report of an earlier run. In the terminal,
+`escapeControl` also escapes U+FFFE, U+FFFF and the bidirectional controls
+(U+202A to U+202E, U+2066 to U+2069); HTML replaces the characters HTML does not
+allow (NUL, ESC and the other controls, noncharacters) with U+FFFD. A token on
+the command line that is neither a known flag nor the value of one (`suite run
+foo`, `-s tc001`) is exit 2, never ignored. The redaction is linear in the size
+of the text: a megabyte of CSMS text costs milliseconds.
 
 **Response validation (#1167).** `suite run` runs every template with
 `validateResponses` set to `failing`: a CSMS CALLRESULT that does not match the

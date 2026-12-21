@@ -126,5 +126,8 @@ These are left open on purpose and are not implemented here:
   markup. The secrets are collected by the
   adapter (`apps/cli/src/suite/secrets.ts`) and, with a profile,
   `profileSecrets`.
-  `fixtures/junit.xsd` is the schema the JUnit output is validated against
-  (`xmllint --schema`).
+  `fixtures/junit.xsd` is the JUnit schema of the Jenkins xunit plugin
+  (`junit-10.xsd`, MIT licence, notice kept in the file, not modified), which
+  the output is validated against with `xmllint --schema` (CI installs xmllint
+  and runs the test in its own step, so it cannot skip there). In that schema
+  `skipped` is an attribute of `<testsuite>` and not of `<testsuites>`.

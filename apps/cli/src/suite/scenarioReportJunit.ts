@@ -19,7 +19,7 @@ export function scenarioReportToJunit(report: ScenarioRunResult): string {
       templateId: report.templateId ?? report.scenarioId,
       run: toRunResult(report),
     }),
-    stationRedactor(),
+    stationRedactor(report.cpId),
   );
 }
 

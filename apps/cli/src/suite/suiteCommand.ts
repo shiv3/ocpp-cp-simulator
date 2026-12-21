@@ -1,4 +1,8 @@
-import { runSuite, exitCodeOf } from "@ocpp-cp-simulator/suite/runSuite";
+import {
+  runSuite,
+  exitCodeOf,
+  type SuiteResult,
+} from "@ocpp-cp-simulator/suite/runSuite";
 import {
   formatJson,
   formatResultLine,
@@ -6,8 +10,12 @@ import {
 } from "@ocpp-cp-simulator/suite/format";
 import { toHtml } from "@ocpp-cp-simulator/suite/html";
 import { toJunit } from "@ocpp-cp-simulator/suite/junit";
-import { createRedactor, type Redactor } from "@ocpp-cp-simulator/suite/redact";
-import { closeSync, mkdirSync, openSync, writeFileSync } from "node:fs";
+import {
+  createRedactor,
+  scrubUrlCredentials,
+  type Redactor,
+} from "@ocpp-cp-simulator/suite/redact";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import {
   profilePrerequisite,
@@ -104,12 +112,25 @@ export async function runSuiteCommand(
     ...secretsOf(args.options),
     ...(profile ? profileSecrets(profile, process.env) : []),
   ]);
-  // A report that cannot be written is found out now, not after the run.
-  for (const file of [args.junitFile, args.htmlFile]) {
+  // A report that cannot be written is found out now, not after the run. The
+  // file is replaced at once by a valid report that says the run did not
+  // finish, so a run that is killed leaves that and never the green report of
+  // an earlier run.
+  const unfinished: SuiteResult = {
+    version: args.version,
+    csms: scrubUrlCredentials(args.options.wsUrl),
+    summary: { pass: 0, fail: 0, warn: 0, skip: 0 },
+    results: [],
+    setupError: "The run did not finish (it was interrupted or is still going)",
+  };
+  for (const [file, render] of [
+    [args.junitFile, () => toJunit(unfinished, redact)],
+    [args.htmlFile, () => toHtml(unfinished, redact)],
+  ] as const) {
     if (file === undefined) continue;
     try {
       mkdirSync(dirname(file), { recursive: true });
-      closeSync(openSync(file, "a"));
+      writeFileSync(file, render());
     } catch (cause) {
       err(
         `${escapeControl(redact(`Error: cannot write ${file}: ${cause instanceof Error ? cause.message : String(cause)}`))}\n`,

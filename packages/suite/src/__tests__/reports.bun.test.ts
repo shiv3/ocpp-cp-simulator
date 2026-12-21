@@ -97,16 +97,18 @@ describe("toJunit", () => {
       testsuites: {
         "@_tests": string;
         "@_failures": string;
-        "@_skipped": string;
         testsuite: {
           "@_name": string;
+          "@_skipped": string;
           testcase: Array<Record<string, unknown>>;
         };
       };
     };
     expect(doc.testsuites["@_tests"]).toBe("5");
     expect(doc.testsuites["@_failures"]).toBe("2");
-    expect(doc.testsuites["@_skipped"]).toBe("1");
+    // `skipped` is an attribute of <testsuite> only (JUnit schema, review 2).
+    expect(doc.testsuites).not.toHaveProperty("@_skipped");
+    expect(doc.testsuites.testsuite["@_skipped"]).toBe("1");
     expect(doc.testsuites.testsuite["@_name"]).toBe("OCPP 1.6");
     const cases = doc.testsuites.testsuite.testcase;
     expect(cases).toHaveLength(5);

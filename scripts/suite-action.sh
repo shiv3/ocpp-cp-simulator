@@ -24,6 +24,8 @@ annotate() {
 }
 die() {
   annotate "$1"
+  # The step's outputs say the run was not completed, like the suite's own exit 2.
+  if [ -n "${GITHUB_OUTPUT-}" ]; then printf 'exit-code=2\n' >>"$GITHUB_OUTPUT"; fi
   exit 2
 }
 
@@ -112,6 +114,8 @@ fi
 ocpp="$(val SUITE_IN_OCPP)"
 case "$ocpp" in "" | 1.6 | 2.0.1 | 2.1) ;; *) die "input ocpp must be 1.6, 2.0.1 or 2.1" ;; esac
 
+lenient=false
+fail_on_skip=false
 bool SUITE_IN_LENIENT lenient
 bool SUITE_IN_FAIL_ON_SKIP fail_on_skip
 

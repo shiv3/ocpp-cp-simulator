@@ -110,6 +110,8 @@ export interface ScenarioTemplate {
   ocppVersions: string[];
   /** What the template needs from the CSMS to take its intended path (schema 1.12). */
   csmsExpectations?: CsmsExpectations;
+  /** Labels the template declares for selection (schema 1.14). */
+  tags?: string[];
   /** One line per assertion the template's run is judged by. */
   assertions: ScenarioTemplateAssertionInfo[];
   createScenario: (
@@ -170,6 +172,7 @@ export interface ScenarioTemplateSummary {
   targetType: "chargePoint" | "connector";
   ocppVersions: string[];
   csmsExpectations?: CsmsExpectations;
+  tags?: string[];
   assertions: ScenarioTemplateAssertionInfo[];
 }
 
@@ -184,6 +187,7 @@ export function summarizeTemplate(
     targetType: t.targetType,
     ocppVersions: t.ocppVersions,
     ...(t.csmsExpectations ? { csmsExpectations: t.csmsExpectations } : {}),
+    ...(t.tags ? { tags: t.tags } : {}),
     assertions: t.assertions,
   };
 }
@@ -211,6 +215,7 @@ function templateFromJson(json: ScenarioDefinition): ScenarioTemplate {
     targetType: json.targetType,
     ocppVersions: json.ocppVersions ?? ["1.6"],
     csmsExpectations: json.csmsExpectations,
+    ...(json.tags ? { tags: json.tags } : {}),
     assertions: (json.assertions ?? []).map((a) => ({
       id: a.id,
       type: a.type,

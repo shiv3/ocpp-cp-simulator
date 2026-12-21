@@ -127,6 +127,8 @@
   "scenarioEditor.ocppCall.applyResponse": "Apply the answer to the station's state",
   "scenarioEditor.ocppCall.payloadNotObject": "The payload must be a JSON object. It is kept as typed, and the run fails on this step until it is one.",
   "scenarioEditor.ocppCall.skipValidation": "Skip schema validation (send an invalid payload on purpose)",
+  "scenarioEditor.ocppCall.withinMs": "Fail the run if the answer takes longer than (ms)",
+  "scenarioEditor.ocppCall.withinMsHelp": "Leave empty for no limit. A later answer fails the run and names the measured time; exactly this many ms passes.",
   "scenarioEditor.palette.callResponse": "Call Response",
   "scenarioEditor.palette.connectionTrigger": "Connection",
   "scenarioEditor.palette.connectorPlug": "Plug",

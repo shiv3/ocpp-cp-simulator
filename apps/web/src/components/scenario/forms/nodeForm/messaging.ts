@@ -53,6 +53,7 @@ export function ocppCallNodeDataToForm(
     payload: ocppCallPayload(data.payload),
     skipValidation: optionalBoolean(data.skipValidation),
     applyResponse: optionalBoolean(data.applyResponse),
+    withinMs: optionalNumber(data.withinMs),
   });
 }
 
@@ -65,6 +66,7 @@ export function ocppCallFormToNodeData(
     payload: ocppCallPayload(formData.payload) as Record<string, unknown>,
     skipValidation: optionalBoolean(formData.skipValidation),
     applyResponse: optionalBoolean(formData.applyResponse),
+    withinMs: optionalNumber(formData.withinMs),
   }) as OcppCallNodeData;
 }
 

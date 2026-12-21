@@ -20,19 +20,34 @@ afterEach(async () => {
   document.body.replaceChildren();
 });
 
-async function render(payload: unknown): Promise<HTMLElement> {
+async function render(
+  payload: unknown,
+  extra: Record<string, unknown> = {},
+  onChange: (value: Record<string, unknown>) => void = () => undefined,
+): Promise<HTMLElement> {
   const container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () =>
     root!.render(
       <OcppCallForm
-        value={{ label: "Call", action: "Heartbeat", payload }}
-        onChange={() => undefined}
+        value={{ label: "Call", action: "Heartbeat", payload, ...extra }}
+        onChange={onChange}
       />,
     ),
   );
   return container;
+}
+
+async function typeInto(input: HTMLInputElement, text: string) {
+  const setter = Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    "value",
+  )!.set!;
+  await act(async () => {
+    setter.call(input, text);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
 }
 
 describe("OcppCallForm (#389)", () => {
@@ -54,5 +69,26 @@ describe("OcppCallForm (#389)", () => {
   it("raises no error for an object payload", async () => {
     const c = await render({});
     expect(c.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it("shows withinMs and edits it (schema 1.14)", async () => {
+    const changes: Array<Record<string, unknown>> = [];
+    const c = await render({}, { withinMs: 250 }, (v) => changes.push(v));
+    const input = c.querySelector<HTMLInputElement>('input[type="number"]')!;
+    expect(input.value).toBe("250");
+    await typeInto(input, "400");
+    expect(changes.at(-1)).toMatchObject({
+      withinMs: 400,
+      action: "Heartbeat",
+    });
+    await typeInto(input, "");
+    expect(changes.at(-1)).toHaveProperty("withinMs", undefined);
+  });
+
+  it("leaves withinMs empty when the node has none", async () => {
+    const c = await render({});
+    expect(
+      c.querySelector<HTMLInputElement>('input[type="number"]')!.value,
+    ).toBe("");
   });
 });

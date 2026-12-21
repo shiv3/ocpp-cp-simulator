@@ -7,6 +7,7 @@ import type {
   UnlockOutcomeNodeData,
   UseBehaviorNodeData,
 } from "../ScenarioTypes";
+import { wallMsBetween } from "../../../shared/clock";
 import { resolveFrom } from "../resolveFrom";
 import { jsonProblem } from "../../behavior/paramsSchema";
 import type { Flow, NodeRunContext } from "./context";
@@ -89,7 +90,25 @@ export async function executeOcppCall(
     ctx.callbacks.log?.("OCPP call: no onSendOcppCall callback wired", "warn");
     return;
   }
-  const { action, skipValidation, applyResponse } = data;
+  const { action, skipValidation, applyResponse, withinMs } = data;
+  if (withinMs !== undefined) {
+    // Refused before anything is sent: a bound that cannot be read is a
+    // scenario error, not a call to find out about afterwards.
+    if (
+      typeof withinMs !== "number" ||
+      !Number.isFinite(withinMs) ||
+      withinMs < 0
+    ) {
+      throw new Error(
+        `ocppCall(${action}): withinMs must be a non-negative number, got ${JSON.stringify(withinMs)}`,
+      );
+    }
+    if (data.messageType === "send") {
+      throw new Error(
+        `ocppCall(${action}): withinMs does not apply to a SEND, which is never answered`,
+      );
+    }
+  }
   const payload = resolveFrom(
     data.payload,
     ctx.fromScope(flow),
@@ -120,6 +139,7 @@ export async function executeOcppCall(
     ctx.callbacks.log?.(`OCPP send ${action} → ${outcome.sentFrame}`, "info");
     return;
   }
+  const sentAt = ctx.clock.now();
   const call = ctx.callbacks.onSendOcppCall({
     action,
     payload,
@@ -134,6 +154,7 @@ export async function executeOcppCall(
     call.catch(() => undefined);
     return;
   }
+  const tookMs = wallMsBetween(ctx.clock, sentAt, ctx.clock.now());
   flow.response =
     outcome.kind === "callResult"
       ? {
@@ -159,6 +180,11 @@ export async function executeOcppCall(
     ctx.callbacks.log?.(
       `OCPP call ${data.action} → CALLERROR ${outcome.errorCode}: ${outcome.errorDescription}`,
       "warn",
+    );
+  }
+  if (withinMs !== undefined && tookMs > withinMs) {
+    throw new Error(
+      `ocppCall(${action}): the answer took ${tookMs} ms, more than withinMs ${withinMs}`,
     );
   }
 }

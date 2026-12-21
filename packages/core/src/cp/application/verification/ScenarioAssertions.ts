@@ -20,10 +20,11 @@ import {
   type Direction,
   type Frame,
 } from "./ocpp";
+import { frameIndices, makeResult, numericOccurrence } from "./assertionResult";
+import { evaluateResponseTime } from "./responseTimeAssertion";
 import type {
   AssertionResult,
   AssertionSpec,
-  AssertionStatus,
   ScenarioVerdict,
   CompatibilityVerdict,
   ScenarioWaitIntervention,
@@ -45,42 +46,6 @@ function matchesFrameRef(
     frame.action === ref.action &&
     frame.direction === (ref.direction ?? "sent")
   );
-}
-
-function makeResult(
-  spec: AssertionSpec,
-  status: AssertionStatus,
-  defaultDescription: string,
-  detail?: string,
-  frameRefs?: number[],
-): AssertionResult {
-  return {
-    id: spec.id,
-    type: spec.type,
-    status,
-    description: spec.description ?? defaultDescription,
-    detail,
-    severity: spec.severity ?? "failure",
-    // #240: only attach when a frame is actually relevant, so a "never sent"
-    // miss or a malformed spec stays free of an empty array.
-    ...(frameRefs && frameRefs.length > 0 ? { frameRefs } : {}),
-  };
-}
-
-/** Capture-order indices (transcript `seq`) of the given frames, skipping any
- *  that aren't present. #240: lets an assertion result point at the exact
- *  transcript entries it matched. */
-function frameIndices(
-  frames: readonly Frame[],
-  ...found: ReadonlyArray<Frame | null | undefined>
-): number[] {
-  const out: number[] = [];
-  for (const frame of found) {
-    if (!frame) continue;
-    const i = frames.indexOf(frame);
-    if (i >= 0) out.push(i);
-  }
-  return out;
 }
 
 /** Shared implementation for `response_status` / `idtag_info_status`:
@@ -155,11 +120,6 @@ function evaluateResponseStatus(
     `expected ${statusPath}=${expectedStatus}, got ${statusPath}=${String(actualStatus)} (uniqueId=${call.uniqueId})`,
     refs,
   );
-}
-
-/** The occurrence index of a spec; `"any"` only means something to payload_match. */
-function numericOccurrence(spec: AssertionSpec): number {
-  return typeof spec.occurrence === "number" ? spec.occurrence : 0;
 }
 
 /** Evaluates a single {@link AssertionSpec}. A malformed spec (missing a
@@ -287,6 +247,29 @@ function evaluateOne(
         spec.direction ?? "sent",
         numericOccurrence(spec),
         "idTagInfo.status",
+      );
+    }
+
+    case "response_time": {
+      if (
+        !spec.action ||
+        typeof spec.maxMs !== "number" ||
+        !Number.isFinite(spec.maxMs) ||
+        spec.maxMs < 0
+      ) {
+        return makeResult(
+          spec,
+          "failed",
+          fallbackDescription,
+          "response_time requires 'action' and a non-negative 'maxMs'",
+        );
+      }
+      return evaluateResponseTime(
+        spec,
+        frames,
+        spec.action,
+        spec.maxMs,
+        spec.direction ?? "sent",
       );
     }
 

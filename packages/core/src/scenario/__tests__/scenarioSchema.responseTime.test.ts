@@ -1,0 +1,101 @@
+import { describe, expect, it } from "vitest";
+import { validateScenarioSchema } from "../scenarioSchemaValidator";
+
+// Schema 1.14: the response_time assertion (maxMs, occurrence "all") and
+// withinMs on an ocppCall node validate; files written before 1.14 still do.
+
+const scenario = (extra: Record<string, unknown> = {}, callData = {}) => ({
+  schemaVersion: "1.14",
+  id: "s",
+  name: "s",
+  targetType: "connector",
+  targetId: 1,
+  nodes: [
+    {
+      id: "start",
+      type: "start",
+      position: { x: 0, y: 0 },
+      data: { label: "Start" },
+    },
+    {
+      id: "call",
+      type: "ocppCall",
+      position: { x: 0, y: 0 },
+      data: {
+        label: "Heartbeat",
+        action: "Heartbeat",
+        payload: {},
+        ...callData,
+      },
+    },
+  ],
+  edges: [{ id: "e", source: "start", target: "call" }],
+  ...extra,
+});
+
+const assertion = (extra: Record<string, unknown>) => ({
+  assertions: [
+    { id: "a", type: "response_time", action: "Heartbeat", ...extra },
+  ],
+});
+
+describe("schema 1.14 tags", () => {
+  it("accepts a string array and flags anything else", () => {
+    expect(
+      validateScenarioSchema(scenario({ tags: ["core", "smoke"] })).errors,
+    ).toEqual([]);
+    expect(validateScenarioSchema(scenario({ tags: "core" })).valid).toBe(
+      false,
+    );
+    expect(validateScenarioSchema(scenario({ tags: [1] })).valid).toBe(false);
+  });
+});
+
+describe("schema 1.14 response_time", () => {
+  it.each([
+    { maxMs: 250 },
+    { maxMs: 0 },
+    { maxMs: 250, occurrence: 2 },
+    { maxMs: 250, occurrence: "any" },
+    { maxMs: 250, occurrence: "all", severity: "warning" },
+  ])("accepts the assertion %j", (extra) => {
+    expect(validateScenarioSchema(scenario(assertion(extra))).errors).toEqual(
+      [],
+    );
+  });
+
+  it.each([
+    { maxMs: -1 },
+    { maxMs: "250" },
+    { maxMs: 250, occurrence: "some" },
+  ])("flags the assertion %j", (extra) => {
+    expect(validateScenarioSchema(scenario(assertion(extra))).valid).toBe(
+      false,
+    );
+  });
+
+  it("accepts withinMs on an ocppCall and flags a bad one", () => {
+    expect(
+      validateScenarioSchema(scenario({}, { withinMs: 100 })).errors,
+    ).toEqual([]);
+    expect(validateScenarioSchema(scenario({}, { withinMs: -5 })).valid).toBe(
+      false,
+    );
+    expect(
+      validateScenarioSchema(scenario({}, { withinMs: "100" })).valid,
+    ).toBe(false);
+  });
+
+  it("still accepts a scenario stamped with an older version and no new field", () => {
+    for (const schemaVersion of ["1.0", "1.12", "1.13"]) {
+      expect(
+        validateScenarioSchema(
+          scenario({
+            schemaVersion,
+            assertions: [{ id: "a", type: "ocpp_sent", action: "Heartbeat" }],
+          }),
+        ).errors,
+      ).toEqual([]);
+    }
+  });
+});

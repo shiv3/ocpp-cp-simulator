@@ -128,6 +128,8 @@
   "scenarioEditor.ocppCall.applyResponse": "Appliquer la réponse à l’état de la borne",
   "scenarioEditor.ocppCall.payloadNotObject": "Le payload doit être un objet JSON. Il est conservé tel que saisi, et l’exécution échoue à cette étape tant qu’il n’en est pas un.",
   "scenarioEditor.ocppCall.skipValidation": "Ignorer la validation du schéma (envoyer volontairement un payload invalide)",
+  "scenarioEditor.ocppCall.withinMs": "Faire échouer l’exécution si la réponse dépasse (ms)",
+  "scenarioEditor.ocppCall.withinMsHelp": "Laisser vide pour aucune limite. Une réponse plus tardive fait échouer l’exécution et indique le temps mesuré ; exactement cette valeur passe.",
   "scenarioEditor.palette.callResponse": "Réponse",
   "scenarioEditor.palette.connectionTrigger": "Connexion",
   "scenarioEditor.palette.connectorPlug": "Branchement",

@@ -1,5 +1,10 @@
 import { useTranslation } from "react-i18next";
-import { CheckboxField, JsonTextareaField, TextField } from "./FormFields";
+import {
+  CheckboxField,
+  JsonTextareaField,
+  NumberField,
+  TextField,
+} from "./FormFields";
 import type { NodeFormComponentProps, NodeFormData } from "./types";
 
 function isJsonObject(value: unknown): boolean {
@@ -50,6 +55,17 @@ export default function OcppCallForm({
         checked={value.applyResponse === true}
         onChange={(applyResponse) => onChange({ ...value, applyResponse })}
       />
+      <div>
+        <NumberField
+          label={t("scenarioEditor.ocppCall.withinMs")}
+          value={typeof value.withinMs === "number" ? value.withinMs : ""}
+          onChange={(withinMs) => onChange({ ...value, withinMs })}
+          min={0}
+        />
+        <p className="text-xs text-muted mt-1">
+          {t("scenarioEditor.ocppCall.withinMsHelp")}
+        </p>
+      </div>
     </div>
   );
 }

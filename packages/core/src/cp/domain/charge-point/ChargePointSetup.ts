@@ -126,12 +126,18 @@ export function completeConstruction(
   ctx
     .clockAligned()
     .setIntervalSeconds(configuration.clockAlignedDataInterval());
-  if (ocpp2) {
-    parts.configWiring.applyRetryBackOff();
-    ctx
-      .txEndedAligned()
-      .setIntervalSeconds(configuration.alignedDataTxEndedInterval());
-  }
+  // The transaction-end history grid (#607) records whenever a transaction
+  // runs, offline and before a boot is accepted included (#1048): 1.6 on the
+  // ClockAlignedDataInterval grid (§3.16.2), 2.x on its own interval.
+  ctx
+    .txEndedAligned()
+    .setIntervalSeconds(
+      ocpp2
+        ? configuration.alignedDataTxEndedInterval()
+        : configuration.clockAlignedDataInterval(),
+    );
+  ctx.txEndedAligned().enable();
+  if (ocpp2) parts.configWiring.applyRetryBackOff();
   // A value persisted with --state-db is in force from the first open.
   ctx.webSocket()?.setPingInterval(configuration.webSocketPingInterval());
   // #930: a suspended SIM on a cellular station keeps the link down from

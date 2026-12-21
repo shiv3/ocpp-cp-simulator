@@ -151,13 +151,18 @@ export class ConnectorWiring {
       connector.events.on("transactionChange", ({ transaction }) => {
         if (transaction && connector.hasRunningTransaction) {
           this.host.sampling().startPeriodicSampling(connector);
-        } else this.host.sampling().stopPeriodicSampling(connectorId);
+          this.host.sampling().startTxEndedSampling(connector);
+        } else {
+          this.host.sampling().stopPeriodicSampling(connectorId);
+          this.host.sampling().stopTxEndedSampling(connectorId);
+        }
       });
       // A transaction restored after a daemon restart is running again and
       // gets its sampler back (the restore itself emits no transactionChange).
-      connector.events.on("transactionRestored", () =>
-        this.host.sampling().startPeriodicSampling(connector),
-      );
+      connector.events.on("transactionRestored", () => {
+        this.host.sampling().startPeriodicSampling(connector);
+        this.host.sampling().startTxEndedSampling(connector);
+      });
       // The MaxEnergyOnInvalidId allowance ran out (E05.FR.03 → .02).
       connector.events.on("invalidIdEnergyExhausted", () => {
         this.host.authorizationFlow().reportEnergyHeld(connector);
@@ -214,6 +219,7 @@ export class ConnectorWiring {
       "ConnectorRemoved",
     );
     this.host.sampling().stopPeriodicSampling(connectorId);
+    this.host.sampling().stopTxEndedSampling(connectorId);
     // The driver's own 1 s timer outlives Connector.dispose() and would keep
     // calling evSetReady / stopTransaction on a connector the station no longer
     // has (#864 review).

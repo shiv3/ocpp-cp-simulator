@@ -72,6 +72,7 @@ export const AUTH_AND_TRANSACTION_VARIABLES: readonly DeviceModelVariableDef[] =
       sharedWith16: false,
       mutability: "ReadWrite",
       dataType: "integer",
+      unit: "s",
       min: 0,
       default: 0,
       effect: "Seconds a cached authorization stays valid.",

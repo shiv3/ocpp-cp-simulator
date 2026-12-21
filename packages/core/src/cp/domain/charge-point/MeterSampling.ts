@@ -156,15 +156,10 @@ export class MeterSampling {
    * transaction's id rides along once the CSMS has assigned one.
    */
   emitClockAlignedSamples(boundaryMs: number): void {
-    // 1.6 samples the transaction-end history on the same grid
-    // (`StopTxnAlignedData`, 1.6 §3.16.2); 2.x has a
-    // grid of its own (`_txEndedAligned`).
-    if (!isOcpp2Version(this.host.chargePoint.ocppVersion)) {
-      this.recordAlignedTxEndedSamples(
-        this.host.configuration().stopTxnAlignedData(),
-        boundaryMs,
-      );
-    }
+    // The transaction-end history (`StopTxnAlignedData`, 1.6 §3.16.2) is not
+    // sampled here: it has a scheduler of its own, `_txEndedAligned`, that
+    // keeps running offline and before a boot is accepted (#1048), while this
+    // sender runs only online and Accepted.
     // Empty by default; the interval change already logged that it is.
     const measurands = this.host.configuration().meterValuesAlignedData();
     if (measurands.length === 0) return;

@@ -154,9 +154,12 @@ describe("OCPP 1.6 transaction-end meter data (#607)", () => {
       cp.configuration.applyChange("StopTxnAlignedData", REGISTER);
       await startAndCharge16(csms, cp);
       const boundary = Date.UTC(2030, 0, 1, 0, 15, 0);
+      // The history has its own scheduler (#1048); a boundary of it:
       (
-        cp as unknown as { emitClockAlignedSamples(ms: number): void }
-      ).emitClockAlignedSamples(boundary);
+        cp as unknown as {
+          recordAlignedTxEndedSamples(m: string[], ms: number): void;
+        }
+      ).recordAlignedTxEndedSamples([REGISTER], boundary);
       cp.stopTransaction(1);
       await csms.waitForCall("StopTransaction");
 
@@ -186,8 +189,10 @@ describe("OCPP 1.6 transaction-end meter data (#607)", () => {
       await startAndCharge16(csms, cp);
       const emit = (ms: number) =>
         (
-          cp as unknown as { emitClockAlignedSamples(ms: number): void }
-        ).emitClockAlignedSamples(ms);
+          cp as unknown as {
+            recordAlignedTxEndedSamples(m: string[], ms: number): void;
+          }
+        ).recordAlignedTxEndedSamples([REGISTER], ms);
       const at = (i: number) =>
         new Date(1_900_000_000_000 + i * 1000).toISOString();
       const count = TX_ENDED_SAMPLES_MAX + 5;

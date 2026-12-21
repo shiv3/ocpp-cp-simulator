@@ -455,8 +455,10 @@ export class OutageLifecycle {
       }
     }
     host.heartbeat().cleanup();
+    // Only the sender stops. The transaction-end history keeps its grid while
+    // offline: 1.6 §3.16.2 asks for a value at every ClockAlignedDataInterval
+    // of the transaction (#1048).
     host.clockAligned().disable();
-    host.txEndedAligned().disable();
     // Offline: events at or below OfflineQueuingSeverity are queued
     // (N07.FR.04, N08.FR.03) until the next boot is Accepted (#538).
     host.monitorEvaluation()?.setOffline();
@@ -517,6 +519,7 @@ export class OutageLifecycle {
     host.power().clearRestoreTimer();
     host.certSwitch().release();
     host.sampling().stopAllSampling();
+    host.txEndedAligned().disable();
     host.webSocket()?.dispose(); // terminal: shuts controller down, clears reservation, closes socket
     this.teardownAfterClose(); // final CP-side teardown
     host.engine().dispose();

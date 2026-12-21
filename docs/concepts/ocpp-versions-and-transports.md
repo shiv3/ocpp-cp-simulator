@@ -1112,6 +1112,13 @@ one operating point per sample, so a sample describes one instant (#327).
   entry; instants missed while the daemon was down are not back-filled. A
   `TxEndedInterval` change starts the grid over from the change; at `0` no
   timer runs. 1.6 is unchanged.
+- **The clock-aligned history keeps its grid offline (#1048).** The
+  `StopTxnAlignedData` / `AlignedDataTxEndedInterval` entries are recorded by
+  a scheduler of their own that runs from construction: the 1.6 grid is
+  `ClockAlignedDataInterval` (§3.16.2), the 2.x grid `AlignedDataTxEndedInterval`.
+  An outage, a Pending or Rejected boot, or a station that never connected
+  stops only the live clock-aligned `MeterValues` / `TransactionEvent(Updated)`
+  samples, not the history of a running transaction.
 - The 2.x `Started` / `Ended` register stays in kWh and is always sent first;
   a listed `Energy.Active.Import.Register` is not repeated.
 - **`Transaction.End` is read at the stop instant**, from the operating point

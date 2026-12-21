@@ -25,7 +25,7 @@ from a workflow. It starts the published [Docker image](docker-image.md), so the
 runner needs docker and nothing else: no Bun, no install step.
 
 ```yaml
-- uses: shiv3/ocpp-cp-simulator@v0.10.1 # a release tag, see "Which image runs"
+- uses: shiv3/ocpp-cp-simulator@vX.Y.Z # the first release that contains the action, or later; see "Which image runs"
   with:
     ws-url: wss://csms.example.com/ocpp
     cp-id: CI-CP-1
@@ -74,8 +74,13 @@ exit 2 with a message that does not repeat the value.
 The step ends with the suite's exit status: **0** no template failed (and nothing
 was skipped with `fail-on-skip`), **1** a template failed or was skipped under
 `fail-on-skip`, **2** the run was not completed (a bad argument, a setup error, no
-template selected). The reports are written in every case, also when the suite
-fails; the outputs are set too.
+template selected). The reports are written whenever the suite ran, also when it
+fails, and the outputs are set. There are two exceptions: an input the action refuses
+(exit 2 with an error annotation) writes no report and sets only `exit-code`, and when
+docker cannot start (exit 125 to 127, for example no docker or no such image) there is
+no report. The previous `junit`, `html` and `summary.md` of the same `results-dir` are
+deleted before the container starts, so an earlier run's files are never read as this
+one's.
 
 ## Reports, step summary and the artifact
 
@@ -116,7 +121,7 @@ container **by name** (`docker run -e NAME`), so no value is on a command line:
 | the names in `hook-env`       | whatever the profile's hooks need                 |
 
 ```yaml
-- uses: shiv3/ocpp-cp-simulator@v0.10.1
+- uses: shiv3/ocpp-cp-simulator@vX.Y.Z # the first release that contains the action, or later
   env:
     OCPP_CP_BASIC_AUTH_PASSWORD: ${{ secrets.CSMS_PASSWORD }}
   with:
@@ -174,18 +179,19 @@ name in `ws-url` and in the hooks.
 
 ## Which image runs
 
-The action runs the image of its own release: `uses: shiv3/ocpp-cp-simulator@v0.10.1`
-runs `ghcr.io/shiv3/ocpp-cp-simulator:0.10.1`. [`docker-publish.yml`](../../.github/workflows/docker-publish.yml)
+The action runs the image of its own release: `uses: shiv3/ocpp-cp-simulator@vX.Y.Z`
+runs `ghcr.io/shiv3/ocpp-cp-simulator:X.Y.Z`. [`docker-publish.yml`](../../.github/workflows/docker-publish.yml)
 tags a `vX.Y.Z` release as `X.Y.Z` and `X.Y`, and `X` from major 1 on (a `0` tag
-does not exist), so these refs work:
+does not exist). Only a release that contains `action.yml` can be used; every release
+before the first one that does has no action to run. These refs work from there on:
 
-| `uses: …@ref`                      | Image                           |
-| ---------------------------------- | ------------------------------- |
-| `v0.10.1`, `v1.2.3`, `v1.2.3-rc.1` | `0.10.1`, `1.2.3`, `1.2.3-rc.1` |
-| `v0.10`, `v1.2`                    | `0.10`, `1.2`                   |
-| `v1` (the moving major tag)        | `1`                             |
-| `v0`                               | refused: no image `0`           |
-| a branch (`main`), a commit SHA    | refused                         |
+| `uses: …@ref`                            | Image                 |
+| ---------------------------------------- | --------------------- |
+| `vX.Y.Z`, `vX.Y.Z-rc.1`                  | `X.Y.Z`, `X.Y.Z-rc.1` |
+| `vX.Y`                                   | `X.Y`                 |
+| `vX` from major 1 (if such a tag exists) | `X`                   |
+| `v0`                                     | refused: no image `0` |
+| a branch (`main`), a commit SHA          | refused               |
 
 A branch or a commit has no release image, and `latest` is whatever `main` built
 last, so the action **fails with a message** instead of using it: set `image` to
@@ -193,13 +199,9 @@ what you built (`image: ocpp-cp-sim:ci` after a `docker build`, as the self-test
 does) or to a published tag. Pin the action to a release tag, or to a commit SHA
 together with `image:` naming the matching version.
 
-## The moving major tag
+## No moving major tag
 
-`v1` is moved by the `move-major-tag` job of `docker-publish.yml`, after the image
-tags of the release are verified, only for a full `v1.x.y` release (no suffix, not
-marked pre-release on GitHub) and only forward. It never moves for another major.
-The releases are 0.x today, so the job does nothing until `v1.0.0`; until then pin a
-full tag.
+There is no moving major tag (`v1`) while releases are 0.x. Pin a full release tag.
 
 ## Testing the action
 

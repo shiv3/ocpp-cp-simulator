@@ -38,7 +38,7 @@ jobs:
 
       - name: Run the suite
         # Pin to a release tag. A branch or a commit has no matching image: set `image:`.
-        uses: shiv3/ocpp-cp-simulator@v0.10.1 # placeholder: the release you use
+        uses: shiv3/ocpp-cp-simulator@vX.Y.Z # placeholder: the first release that contains the action, or later
         env:
           # Secrets only from the environment, never inputs. Both are passed to the
           # container by name.

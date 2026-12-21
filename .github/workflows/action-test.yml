@@ -24,6 +24,25 @@ on:
       - "e2e/suite/**"
       - "e2e/support/uploadReceiver.ts"
       - ".github/workflows/action-test.yml"
+  # The engine and the protocol packages change what the cert sets report, so main is
+  # compared with the expected lists after every such change; pull requests keep the
+  # narrower list above to stay fast.
+  push:
+    branches: [main]
+    paths:
+      - "action.yml"
+      - "scripts/suite-action.sh"
+      - "scripts/check-suite-expected.ts"
+      - "docker/**"
+      - "Dockerfile"
+      - "apps/cli/src/suite/**"
+      - "packages/suite/**"
+      - "packages/core/src/**"
+      - "packages/ocpp/**"
+      - "packages/ocpp-rpc/**"
+      - "e2e/suite/**"
+      - "e2e/support/uploadReceiver.ts"
+      - ".github/workflows/action-test.yml"
   workflow_dispatch:
 
 permissions:
@@ -32,7 +51,8 @@ permissions:
 
 concurrency:
   group: action-test-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push to a pull request replaces its run; a run on main always finishes.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # The image the action runs: built from this checkout, never pulled.
@@ -427,6 +447,8 @@ jobs:
         with:
           name: cert-set-${{ matrix.version }}-csms-logs
           path: |
+            ${{ runner.temp }}/csms-*.out
+            ${{ runner.temp }}/csms-*.err
             ${{ runner.temp }}/receiver.log
           if-no-files-found: warn
           retention-days: 14

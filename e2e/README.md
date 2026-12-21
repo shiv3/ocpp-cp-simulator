@@ -56,6 +56,20 @@ a fixed Go version (module cache keyed on `gocpp-csms.version`) and runs
 `csms-<version>-<pid>-<n>.ndjson` (the frames in the order the CSMS received
 them) and `.stderr.log`. Set the variable locally to get the same files.
 
+## Second OCPP 2.0.1 peer and the deviations ledger (#1172)
+
+Besides gocpp, the `ocpp201-peers` job of the same workflow runs the default
+`cert201-*` set of the [suite](../docs/entities/github-action.md) against
+[CitrineOS](csms-peers/citrineos/) (a Docker Compose stack, every image pinned by
+digest) and against gocpp's `serve` mode (pinned in
+[`suite/gocpp-csms.version`](suite/gocpp-csms.version), because the pin above predates
+that mode), through the GitHub Action from `./`. Each report is checked against the
+peer's `csms-peers/<peer>/deviations.yaml`, a ledger of known deviations: every
+template that is not listed must PASS, and a listed deviation that now passes is
+reported so the entry can be removed. The format, the rules and how to add a peer are
+in [CSMS peers](../docs/entities/csms-peers.md#the-known-deviations-ledger). Run it
+from a branch with `gh workflow run e2e.yml --ref <branch>`.
+
 The CSMS's own unit tests live in gocpp. Started alone,
 `e2e/.bin/gocpp-csms --version=1.6` prints the `E2E_CSMS_PORTS` line and serves
 the endpoints below on 127.0.0.1.

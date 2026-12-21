@@ -41,6 +41,17 @@ const BOOT_CALLERROR =
   /^Received CALLERROR for message \S+ \(action=BootNotification\): (\{.*\})$/s;
 /** How long the run may take to wind up after it was told to stop. */
 const STOP_GRACE_MS = 3_000;
+/** How long `close()` waits for the close handshake of the socket to finish. */
+export const DISCONNECT_WAIT_MS = 2_000;
+/**
+ * Between two templates the CSMS may still be closing the previous connection of
+ * the same station id and refuse the next one for a moment. A connect that fails
+ * after at least one station of the run was connected is retried with a growing
+ * pause (first pause, doubled each time) until this budget is used up. The first
+ * connect of a run is never retried.
+ */
+export const RECONNECT_FIRST_PAUSE_MS = 100;
+export const RECONNECT_BUDGET_MS = 5_000;
 
 /**
  * What only the process that starts `suite run` can give a station (#1166):
@@ -53,6 +64,21 @@ export interface DriverExtras {
   readonly hookRunner?: HookRunner;
   /** The connector the templates run on. Default 1. */
   readonly connectorId?: number;
+  /** Ends the waiting between connect attempts (an interrupted run). */
+  readonly signal?: AbortSignal;
+  /** Where the one-line note about a retried connect goes. Default stderr. */
+  readonly note?: (line: string) => void;
+}
+
+/** What the driver remembers between the stations of one run. */
+interface RunState {
+  /** A station of this run has connected before. */
+  connectedOnce: boolean;
+}
+
+/** One connect attempt failed; `describeConnectFailure` has not run yet. */
+class ConnectAttemptError extends Error {
+  override readonly name = "ConnectAttemptError";
 }
 
 /**
@@ -64,12 +90,13 @@ export function createInProcessDriver(
   options: CLIOptions,
   extras: DriverExtras = {},
 ): StationDriver {
+  const state: RunState = { connectedOnce: false };
   return {
     async listTemplates() {
       return scenarioTemplates.map(toTemplateInfo);
     },
     async open() {
-      return openStation(options, extras);
+      return openStationWithRetry(options, extras, state);
     },
   };
 }
@@ -116,6 +143,59 @@ function needsOf(t: (typeof scenarioTemplates)[number]): TemplateInfo["needs"] {
   return { hooks: needs.hooks, profileKeys: [...keys].sort() };
 }
 
+const sleep = (ms: number, signal?: AbortSignal): Promise<void> =>
+  new Promise((resolve) => {
+    if (signal?.aborted) return resolve();
+    const done = (): void => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal?.addEventListener("abort", done, { once: true });
+  });
+
+/**
+ * Opens a station. After the first station of the run has connected, a failed
+ * connect is retried within RECONNECT_BUDGET_MS (any failure: Bun hides the HTTP
+ * status and other servers may just drop the socket); the diagnosis of the
+ * failure runs once, after the last attempt. The first connect is not retried.
+ */
+async function openStationWithRetry(
+  options: CLIOptions,
+  extras: DriverExtras,
+  state: RunState,
+): Promise<Station> {
+  const started = Date.now();
+  let attempts = 0;
+  let pause = RECONNECT_FIRST_PAUSE_MS;
+  for (;;) {
+    attempts += 1;
+    try {
+      const station = await openStation(options, extras);
+      state.connectedOnce = true;
+      if (attempts > 1) {
+        const note =
+          extras.note ?? ((line: string) => process.stderr.write(`${line}\n`));
+        note(
+          `suite: connecting ${options.cpId ?? "the station"} took ${attempts} attempts in ${Date.now() - started} ms: the CSMS was still closing the previous connection`,
+        );
+      }
+      return station;
+    } catch (err) {
+      if (!(err instanceof ConnectAttemptError)) throw err;
+      const left = RECONNECT_BUDGET_MS - (Date.now() - started);
+      if (!state.connectedOnce || left <= 0 || extras.signal?.aborted) {
+        throw new Error(await describeConnectFailure(options, err.cause), {
+          cause: err,
+        });
+      }
+      await sleep(Math.min(pause, left), extras.signal);
+      pause *= 2;
+    }
+  }
+}
+
 async function openStation(
   options: CLIOptions,
   extras: DriverExtras,
@@ -139,8 +219,14 @@ async function openStation(
   // that came before the run (#1167).
   const connectionFrames: Frame[] = [];
   let closing = false;
+  // The socket has closed (the close handshake is done), seen or not by close().
+  let socketClosed = false;
+  let connected = false;
+  const closedWaiters: Array<() => void> = [];
   const unsubscribe = events.onEvent((evt) => {
     if (evt.event === "disconnected") {
+      socketClosed = true;
+      wake(closedWaiters);
       if (!closing) {
         const d = evt.data as { code?: number; reason?: string };
         losses.push({ code: d.code ?? 0, reason: String(d.reason ?? "") });
@@ -176,25 +262,6 @@ async function openStation(
     }
   });
 
-  const dispose = async (): Promise<void> => {
-    closing = true;
-    unsubscribe();
-    try {
-      await ops.disconnect();
-    } catch {
-      // The socket may be gone already.
-    }
-    runtime.cleanup();
-  };
-
-  try {
-    await ops.connect();
-  } catch (err) {
-    const message = await describeConnectFailure(options, err);
-    await dispose();
-    throw new Error(message, { cause: err });
-  }
-
   const waitFor = async (
     ready: () => boolean,
     waiters: Array<() => void>,
@@ -214,6 +281,30 @@ async function openStation(
     }
     return true;
   };
+
+  const dispose = async (): Promise<void> => {
+    closing = true;
+    try {
+      await ops.disconnect();
+      // The next station of the run uses the same id: let the close handshake
+      // finish (bounded) before it opens.
+      if (connected && !socketClosed) {
+        await waitFor(() => socketClosed, closedWaiters, DISCONNECT_WAIT_MS);
+      }
+    } catch {
+      // The socket may be gone already.
+    }
+    unsubscribe();
+    runtime.cleanup();
+  };
+
+  try {
+    await ops.connect();
+    connected = true;
+  } catch (err) {
+    await dispose();
+    throw new ConnectAttemptError("connect failed", { cause: err });
+  }
 
   return {
     async nextBootAnswer(timeoutMs) {

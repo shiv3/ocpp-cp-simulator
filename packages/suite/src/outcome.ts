@@ -62,7 +62,15 @@ export function outcomeOf(
     case "SKIPPED":
       return { outcome: "SKIP", reason: "no assertions" };
     case "PASS":
-      if (!run.assertions.some((a) => a.status === "passed")) {
+      // At least one assertion was evaluated: one passed, or the only
+      // problems are warning-severity ones (which is what WARN is for).
+      if (
+        !run.assertions.some((a) => a.status === "passed") &&
+        !(
+          run.compatibilityVerdict === "WARNING" &&
+          run.assertions.some((a) => isNotPassed(a) && a.severity === "warning")
+        )
+      ) {
         return fail("no assertion was evaluated and passed");
       }
       return run.compatibilityVerdict === "WARNING"

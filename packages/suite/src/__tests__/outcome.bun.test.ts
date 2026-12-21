@@ -55,4 +55,22 @@ describe("outcomeOf defaults to FAIL when the run did not really complete", () =
     ).toBe("WARN");
     expect(outcomeOf(run("SKIPPED", { assertions: [] })).outcome).toBe("SKIP");
   });
+
+  it("a PASS whose only assertions are failed warnings is a WARN, not a FAIL", () => {
+    const warning = {
+      ...passedAssertion,
+      status: "failed" as const,
+      severity: "warning" as const,
+    };
+    expect(
+      outcomeOf(
+        run("PASS", { compatibilityVerdict: "WARNING", assertions: [warning] }),
+      ).outcome,
+    ).toBe("WARN");
+    // ...but a failed warning does not stand in for an evaluation when the
+    // run does not say it warned.
+    expect(outcomeOf(run("PASS", { assertions: [warning] })).outcome).toBe(
+      "FAIL",
+    );
+  });
 });

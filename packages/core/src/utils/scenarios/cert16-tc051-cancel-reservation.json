@@ -18,7 +18,11 @@
       "id": "trigger-reservation",
       "type": "reservationTrigger",
       "position": { "x": 400, "y": 150 },
-      "data": { "label": "Wait for ReserveNow", "timeout": 0 }
+      "data": {
+        "label": "Wait for ReserveNow",
+        "hook": "reserve_now",
+        "timeout": 0
+      }
     },
     {
       "id": "trigger-cancel",

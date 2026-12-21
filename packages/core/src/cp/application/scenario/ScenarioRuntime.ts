@@ -434,8 +434,8 @@ export const createScenarioExecutorCallbacks = (
         }
       }
     },
-    onWaitForReservation: () =>
-      cancellablePromise(waitForReservation(chargePoint, connector)),
+    onWaitForReservation: (options) =>
+      cancellablePromise(waitForReservation(chargePoint, connector, options)),
     onStateChange: hooks?.onStateChange,
     onNodeExecute: hooks?.onNodeExecute,
     onNodeProgress: hooks?.onNodeProgress,

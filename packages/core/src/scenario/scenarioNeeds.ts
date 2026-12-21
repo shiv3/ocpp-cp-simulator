@@ -7,12 +7,20 @@ import { isFromReference } from "../cp/application/scenario/resolveFrom";
  * before the run starts, instead of failing half way through.
  */
 export interface ScenarioNeeds {
-  /** Distinct `hook` names of `csmsCallTrigger` nodes, sorted. */
+  /** Distinct `hook` names of the {@link HOOKED_NODE_TYPES} nodes, sorted. */
   readonly hooks: readonly string[];
   /** Distinct paths read from the `$from` root `profile`, without the root
    *  (`$from: "profile.id_tokens.valid"` lists `id_tokens.valid`), sorted. */
   readonly profileKeys: readonly string[];
 }
+
+/** The nodes that wait for a call only the CSMS can cause and so take a `hook`. */
+export const HOOKED_NODE_TYPES: ReadonlySet<string> = new Set([
+  "csmsCallTrigger",
+  "remoteStartTrigger",
+  "remoteStopTrigger",
+  "reservationTrigger",
+]);
 
 /** The parts of a scenario this reads; a full `ScenarioDefinition` fits. */
 interface NeedsInput {
@@ -49,7 +57,7 @@ export function scenarioNeeds(scenario: NeedsInput): ScenarioNeeds {
   for (const node of scenario.nodes ?? []) {
     const data = node.data as { hook?: unknown } | undefined;
     if (
-      node.type === "csmsCallTrigger" &&
+      HOOKED_NODE_TYPES.has(node.type as string) &&
       typeof data?.hook === "string" &&
       data.hook !== ""
     ) {

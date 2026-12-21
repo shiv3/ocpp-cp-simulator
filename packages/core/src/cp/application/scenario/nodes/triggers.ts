@@ -1,5 +1,4 @@
 import type {
-  ScenarioCallExchange,
   CancelReservationNodeData,
   ConnectionTriggerNodeData,
   CsmsCallTriggerNodeData,
@@ -40,7 +39,8 @@ export async function executeRemoteStartTrigger(
       flow,
       data.timeout,
       (seconds) => `Timeout waiting for remote start (${seconds}s)`,
-      () => waitForRemoteStart(),
+      () =>
+        armed(ctx, "remoteStartTrigger", data.hook, () => waitForRemoteStart()),
     )
   )?.value;
   // A cancelled branch (schema 1.9) leaves the run's capture alone.
@@ -98,7 +98,7 @@ export async function executeRemoteStopTrigger(
     flow,
     data.timeout,
     (seconds) => `Timeout waiting for remote stop (${seconds}s)`,
-    () => waitForRemoteStop(),
+    () => armed(ctx, "remoteStopTrigger", data.hook, () => waitForRemoteStop()),
   );
   if (flow.scope.cancelled) return;
   ctx.remoteStopReason = result?.value?.reason ?? null;
@@ -177,7 +177,14 @@ export async function executeReservationTrigger(
     flow,
     data.timeout,
     (seconds) => `Timeout waiting for reservation (${seconds}s)`,
-    () => waitForReservation(),
+    () =>
+      armed(ctx, "reservationTrigger", data.hook, () =>
+        // A reservation that already stands is today's answer; with a hook it
+        // is not caused by the hook, so only a new one counts.
+        data.hook !== undefined && ctx.callbacks.onRunHook
+          ? waitForReservation({ ignoreExisting: true })
+          : waitForReservation(),
+      ),
   );
 }
 /**
@@ -229,7 +236,13 @@ export async function executeCsmsCallTrigger(
       // Without a runner the hook is a hint: the node waits as it always did.
       const runHook = ctx.callbacks.onRunHook;
       if (data.hook === undefined || !runHook) return wait;
-      return withHook(ctx, data.action, data.hook, runHook, wait);
+      return withHook(
+        ctx,
+        `csmsCallTrigger(${data.action})`,
+        data.hook,
+        runHook,
+        wait,
+      );
     },
   );
   if (result) {
@@ -250,11 +263,20 @@ export async function executeCsmsCallTrigger(
     }
   }
 }
-type CsmsCallArrival = {
-  action: string;
-  payload: unknown;
-  exchange?: ScenarioCallExchange;
-};
+/** The one place a trigger node's `hook` is honoured (#1166): `arm` arms the
+ *  node's wait; with a hook and a runner the hook starts right after, as
+ *  {@link withHook} describes. No hook, or no runner: `arm()` alone, which is
+ *  what the node did before the field existed. */
+function armed<T>(
+  ctx: NodeRunContext,
+  label: string,
+  hook: string | undefined,
+  arm: () => Promise<T>,
+): Promise<T> {
+  const runHook = ctx.callbacks.onRunHook;
+  if (hook === undefined || !runHook) return arm();
+  return withHook(ctx, label, hook, runHook, arm());
+}
 
 /**
  * #1166: `wait` (already armed) plus the hook that should cause its call. The
@@ -271,23 +293,21 @@ type CsmsCallArrival = {
  * - The wait is withdrawn before the call arrives (timeout, stop, retry,
  *   continue): the hook is aborted through its signal.
  */
-function withHook(
+function withHook<T>(
   ctx: NodeRunContext,
-  action: string,
+  label: string,
   hook: unknown,
   runHook: NonNullable<NodeRunContext["callbacks"]["onRunHook"]>,
-  wait: Promise<CsmsCallArrival>,
-): CancellablePromise<CsmsCallArrival> {
+  wait: Promise<T>,
+): CancellablePromise<T> {
   if (typeof hook !== "string" || hook.trim() === "") {
-    throw new Error(
-      `csmsCallTrigger(${action}): hook must be a non-empty string`,
-    );
+    throw new Error(`${label}: hook must be a non-empty string`);
   }
   const log = ctx.callbacks.log;
   const abort = new AbortController();
   let arrived = false;
   let done = false;
-  const result = new Promise<CsmsCallArrival>((resolve, reject) => {
+  const result = new Promise<T>((resolve, reject) => {
     wait.then(
       (value) => {
         arrived = true;
@@ -304,9 +324,7 @@ function withHook(
         log?.(`Hook "${hook}" ${message}; the CSMS call had arrived`, "warn");
       } else if (!done && !abort.signal.aborted) {
         done = true;
-        reject(
-          new Error(`csmsCallTrigger(${action}): hook "${hook}" ${message}`),
-        );
+        reject(new Error(`${label}: hook "${hook}" ${message}`));
       }
     };
     log?.(`Hook "${hook}" started`, "info");
@@ -329,7 +347,7 @@ function withHook(
       },
       (error: unknown) => fail(`could not run: ${describe(error)}`),
     );
-  }) as CancellablePromise<CsmsCallArrival>;
+  }) as CancellablePromise<T>;
   result.cancel = () => {
     if (!arrived) abort.abort();
     (wait as CancellablePromise<unknown>).cancel?.();

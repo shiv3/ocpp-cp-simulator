@@ -21,6 +21,7 @@ import {
   compactDefined,
   stringValue,
   optionalString,
+  keepHook,
   optionalNumber,
   optionalBoolean,
   asCsmsCallTriggerAction,
@@ -50,15 +51,6 @@ function keepAuthored(value: unknown): number | undefined {
   return value === undefined || value === null || value === ""
     ? undefined
     : (value as number);
-}
-
-/** The `hook` of a csmsCallTrigger as authored: a name is kept, an empty
- *  field removes it, and a value that is not a string is kept untouched so the
- *  author sees it (the runner refuses it) instead of losing it. */
-function keepHook(value: unknown): string | undefined {
-  return value === undefined || value === null || value === ""
-    ? undefined
-    : (value as string);
 }
 
 /** `call` or `send` as authored; anything else is left out (default `call`). */

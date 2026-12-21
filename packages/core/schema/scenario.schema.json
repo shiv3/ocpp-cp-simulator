@@ -705,7 +705,11 @@
             "properties": {
               "data": {
                 "properties": {
-                  "timeout": { "type": "number" }
+                  "timeout": { "type": "number" },
+                  "hook": {
+                    "$comment": "v1.14 (#1166). As on csmsCallTrigger: the name of the hook that makes the CSMS send the awaited call; ignored by a run without a hook runner.",
+                    "type": "string"
+                  }
                 }
               }
             }

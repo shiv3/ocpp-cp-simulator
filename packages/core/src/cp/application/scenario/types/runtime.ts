@@ -284,7 +284,11 @@ export interface ScenarioExecutorCallbacks {
     reservationId?: number,
   ) => Promise<number>; // Returns reservationId
   onCancelReservation?: (reservationId: number) => Promise<void>;
-  onWaitForReservation?: () => Promise<number>; // Returns reservationId from ReserveNow request
+  onWaitForReservation?: (options?: {
+    /** #1166: a reservation that already stands does not satisfy the wait
+     *  (set when a hook starts the wait's cause). */
+    ignoreExisting?: boolean;
+  }) => Promise<number>; // Returns reservationId from ReserveNow request
   /** Apply (merge) a partial EVSettings onto the target connector. */
   onSetEVSettings?: (settings: Partial<EVSettings>) => Promise<void> | void;
   /** Read the current EVSettings; used by meterValue stopMode="evSettings". */

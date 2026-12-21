@@ -250,6 +250,9 @@ export type ConnectorPlugNodeData = BaseNodeData & {
  */
 export type RemoteStartTriggerNodeData = BaseNodeData & {
   timeout?: number; // Optional timeout in seconds (0 = no timeout)
+  /** Schema 1.14 (#1166): the name of the hook that makes the CSMS send the
+   *  awaited call; same rules as on `csmsCallTrigger`. */
+  hook?: string;
 };
 
 /**
@@ -267,6 +270,9 @@ export type RemoteStartTriggerNodeData = BaseNodeData & {
 export type RemoteStopTriggerNodeData = BaseNodeData & {
   /** Optional timeout in seconds. 0 (default) = wait forever. */
   timeout?: number;
+  /** Schema 1.14 (#1166): the name of the hook that makes the CSMS send the
+   *  awaited call; same rules as on `csmsCallTrigger`. */
+  hook?: string;
 };
 
 /**
@@ -449,6 +455,9 @@ export type CancelReservationNodeData = BaseNodeData & {
  */
 export type ReservationTriggerNodeData = BaseNodeData & {
   timeout?: number; // Optional timeout in seconds (0 = no timeout)
+  /** Schema 1.14 (#1166): the name of the hook that makes the CSMS send the
+   *  awaited call; same rules as on `csmsCallTrigger`. */
+  hook?: string;
 };
 
 /**

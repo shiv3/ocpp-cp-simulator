@@ -2,7 +2,7 @@
  * #1166: the `hook` of a `csmsCallTrigger`. A run with a hook runner arms the
  * wait, starts the hook, and counts only calls that arrive after it started.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ScenarioExecutor } from "../ScenarioExecutor";
 import { createScenarioExecutorCallbacks } from "../ScenarioRuntime";
@@ -96,7 +96,11 @@ function manualRunner(cp: ChargePoint) {
           name,
           context,
           signal,
-          armed: cp.events.listenerCount("incomingCallReceived") > 0,
+          armed:
+            cp.events.listenerCount("incomingCallReceived") +
+              cp.events.listenerCount("remoteStartReceived") +
+              cp.events.listenerCount("remoteStopReceived") >
+            0,
           finish: resolve,
           fail: reject,
         });
@@ -459,5 +463,217 @@ describe("csmsCallTrigger hook (#1166)", () => {
       ["TOKEN-OK", "7b0f-uuid"],
       ["TOKEN-OK", ""],
     ]);
+  });
+});
+
+describe("hook on remoteStartTrigger, remoteStopTrigger and reservationTrigger (#1166)", () => {
+  const nodes = [
+    ["remoteStartTrigger", "remote_start", "remoteStartReceived"],
+    ["remoteStopTrigger", "remote_stop", "remoteStopReceived"],
+    ["reservationTrigger", "reserve_now", null],
+  ] as const;
+
+  it.each(nodes)(
+    "%s: no runner means the node waits as today (no hook, no extra log)",
+    async (type) => {
+      const logs: string[][] = [[], []];
+      for (const [i, data] of [{ hook: "x" }, {}].entries()) {
+        const cp = newChargePoint("CP-HOOK-TRIG-NONE");
+        const definition = scenario(
+          [node("w", type, { timeout: 1, ...data })],
+          [
+            ["start", "w"],
+            ["w", "end"],
+          ],
+        );
+        const { done } = run(cp, definition, {
+          onError: () => undefined,
+          log: (m) => logs[i]!.push(m),
+        });
+        await done;
+      }
+      expect(logs[0]).toEqual(logs[1]);
+    },
+  );
+
+  it("remoteStartTrigger: arms first; a remote start before the wait does not satisfy it", async () => {
+    const cp = newChargePoint("CP-HOOK-RS");
+    const { hooks, started } = manualRunner(cp);
+    // Already happened before the node armed: nobody is listening.
+    cp.events.emit("remoteStartReceived", { connectorId: 1, tagId: "OLD" });
+    const errors: Error[] = [];
+    const { done } = run(
+      cp,
+      scenario(
+        [node("w", "remoteStartTrigger", { hook: "remote_start", timeout: 1 })],
+        [
+          ["start", "w"],
+          ["w", "end"],
+        ],
+      ),
+      { hooks, onError: (e) => errors.push(e) },
+    );
+    await tick();
+    expect(started).toHaveLength(1);
+    expect(started[0]!.name).toBe("remote_start");
+    expect(started[0]!.armed).toBe(true);
+    // The old call did not release it: the node is still parked, then times out.
+    await done;
+    expect(errors.map((e) => e.message)).toEqual([
+      "Timeout waiting for remote start (1s)",
+    ]);
+    expect(started[0]!.signal.aborted).toBe(true);
+  });
+
+  it("remoteStartTrigger: the call the hook causes releases it and the tag is captured as before", async () => {
+    const cp = newChargePoint("CP-HOOK-RS2");
+    const { hooks, started } = manualRunner(cp);
+    const startTx = vi.fn().mockResolvedValue({ started: true });
+    const callbacks: ScenarioExecutorCallbacks = {
+      ...createScenarioExecutorCallbacks({
+        chargePoint: cp,
+        connector: cp.getConnector(1)!,
+        scenarioHooks: hooks,
+      }),
+      onStartTransaction: startTx,
+    };
+    const executor = new ScenarioExecutor(
+      scenario(
+        [
+          node("w", "remoteStartTrigger", { hook: "remote_start" }),
+          node("tx", "transaction", { action: "start" }),
+        ],
+        [
+          ["start", "w"],
+          ["w", "tx"],
+          ["tx", "end"],
+        ],
+      ),
+      callbacks,
+    );
+    const done = executor.start();
+    await tick();
+    cp.events.emit("remoteStartReceived", {
+      connectorId: 1,
+      tagId: "FROM-CSMS",
+    });
+    await done;
+    expect(startTx.mock.calls[0]![0]).toBe("FROM-CSMS");
+    expect(started[0]!.signal.aborted).toBe(true); // ended with the run
+  });
+
+  it("remoteStopTrigger: hook failure fails the node and unregisters the stop handler", async () => {
+    const cp = newChargePoint("CP-HOOK-RSTOP");
+    const { hooks, started } = manualRunner(cp);
+    const errors: Error[] = [];
+    const { done } = run(
+      cp,
+      scenario(
+        [node("w", "remoteStopTrigger", { hook: "remote_stop" })],
+        [
+          ["start", "w"],
+          ["w", "end"],
+        ],
+      ),
+      { hooks, onError: (e) => errors.push(e) },
+    );
+    await tick();
+    started[0]!.finish({ exitCode: 9, timedOut: false, stderrTail: "no" });
+    await done;
+    expect(errors.map((e) => e.message)).toEqual([
+      'remoteStopTrigger: hook "remote_stop" failed with exit code 9: no',
+    ]);
+    expect(cp.events.listenerCount("remoteStopReceived")).toBe(0);
+  });
+
+  it("remoteStopTrigger: stopping the run aborts the hook", async () => {
+    const cp = newChargePoint("CP-HOOK-RSTOP2");
+    const { hooks, started } = manualRunner(cp);
+    const { executor, done } = run(
+      cp,
+      scenario(
+        [node("w", "remoteStopTrigger", { hook: "remote_stop" })],
+        [
+          ["start", "w"],
+          ["w", "end"],
+        ],
+      ),
+      { hooks },
+    );
+    await tick();
+    executor.stop();
+    await done;
+    expect(started[0]!.signal.aborted).toBe(true);
+    expect(cp.events.listenerCount("remoteStopReceived")).toBe(0);
+  });
+
+  it("reservationTrigger: a reservation that already stands does not satisfy a hooked wait; without a runner it still does", async () => {
+    for (const withRunner of [true, false]) {
+      const cp = newChargePoint(`CP-HOOK-RES-${withRunner}`);
+      const connector = cp.getConnector(1)!;
+      const standing = { reservationId: 5 };
+      vi.spyOn(
+        cp.reservationManager,
+        "getReservationForConnector",
+      ).mockReturnValue(standing as never);
+      const { hooks, started } = manualRunner(cp);
+      const errors: Error[] = [];
+      const { done } = run(
+        cp,
+        scenario(
+          [
+            node("w", "reservationTrigger", {
+              hook: "reserve_now",
+              timeout: 1,
+            }),
+          ],
+          [
+            ["start", "w"],
+            ["w", "end"],
+          ],
+        ),
+        { ...(withRunner ? { hooks } : {}), onError: (e) => errors.push(e) },
+      );
+      await done;
+      expect(connector).toBeDefined();
+      if (withRunner) {
+        expect(started).toHaveLength(1);
+        expect(errors.map((e) => e.message)).toEqual([
+          "Timeout waiting for reservation (1s)",
+        ]);
+      } else {
+        expect(errors).toEqual([]);
+      }
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("reservationTrigger: a new reservation after the hook started releases it", async () => {
+    const cp = newChargePoint("CP-HOOK-RES2");
+    const { hooks, started } = manualRunner(cp);
+    const standing: { current?: { reservationId: number } } = {};
+    vi.spyOn(
+      cp.reservationManager,
+      "getReservationForConnector",
+    ).mockImplementation(() => standing.current as never);
+    const errors: Error[] = [];
+    const { done } = run(
+      cp,
+      scenario(
+        [node("w", "reservationTrigger", { hook: "reserve_now" })],
+        [
+          ["start", "w"],
+          ["w", "end"],
+        ],
+      ),
+      { hooks, onError: (e) => errors.push(e) },
+    );
+    await tick();
+    expect(started).toHaveLength(1);
+    standing.current = { reservationId: 8 };
+    cp.getConnector(1)!.events.emit("statusChange", {} as never);
+    await done;
+    expect(errors).toEqual([]);
+    vi.restoreAllMocks();
   });
 });

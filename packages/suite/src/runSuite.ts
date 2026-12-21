@@ -4,6 +4,7 @@ import {
   type Station,
   type StationDriver,
   type SuiteOcppVersion,
+  type SuiteValidationMode,
   type TemplateInfo,
 } from "./driver";
 import { awaitRegistration, type GateOptions } from "./gate";
@@ -64,6 +65,11 @@ export interface RunSuiteOptions {
   /** Aborting it stops the run: the template running is stopped, its station closed, the results so far kept, exit code 2. */
   readonly signal?: AbortSignal;
   readonly prerequisite?: Prerequisite;
+  /**
+   * How a CSMS answer that breaks the protocol counts (#1167): `failing`
+   * (default here) FAILs the template, `warning` (`--lenient`) makes it a WARN.
+   */
+  readonly validateResponses?: SuiteValidationMode;
   /** Called after each template, for progress output. */
   readonly onResult?: (result: TemplateResult) => void;
 }
@@ -204,7 +210,10 @@ export async function runSuite(options: RunSuiteOptions): Promise<SuiteResult> {
         const started = Date.now();
         try {
           const run = await withCap(
-            station.runTemplate(template.id, { timeoutMs }),
+            station.runTemplate(template.id, {
+              timeoutMs,
+              validateResponses: options.validateResponses ?? "failing",
+            }),
             timeoutMs + (options.driverGraceMs ?? DRIVER_GRACE_MS),
             () => null,
           );
@@ -264,4 +273,31 @@ export async function runSuite(options: RunSuiteOptions): Promise<SuiteResult> {
 /** The not-passed assertions of a result, for the summary and the JSON. */
 export function problemAssertions(result: TemplateResult) {
   return (result.run?.assertions ?? []).filter(isNotPassed);
+}
+
+/** How much of the selected set a run did not evaluate (#1166). */
+export interface SkipReport {
+  readonly total: number;
+  readonly skipped: number;
+  /** Skipped templates grouped by reason, largest group first. */
+  readonly reasons: ReadonlyArray<{ reason: string; count: number }>;
+}
+
+/** Counts the SKIP results, so a run that tested little is not read as full. */
+export function skipReport(result: SuiteResult): SkipReport {
+  const groups = new Map<string, number>();
+  let skipped = 0;
+  for (const r of result.results) {
+    if (r.outcome !== "SKIP") continue;
+    skipped += 1;
+    const reason = r.reason ?? "skipped";
+    groups.set(reason, (groups.get(reason) ?? 0) + 1);
+  }
+  return {
+    total: result.results.length,
+    skipped,
+    reasons: [...groups]
+      .map(([reason, count]) => ({ reason, count }))
+      .sort((a, b) => b.count - a.count),
+  };
 }

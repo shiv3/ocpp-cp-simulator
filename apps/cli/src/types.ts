@@ -152,6 +152,8 @@ export interface CLIOptions {
     readonly password: string;
   } | null;
   readonly vendor: string;
+  /** Overrides of the BootNotification fields (a `suite run` profile's `station.serial`); absent: the defaults. */
+  readonly bootNotification?: { readonly chargePointSerialNumber?: string };
   readonly model: string;
   readonly ocppVersion?: string;
   readonly scenario: string | null;

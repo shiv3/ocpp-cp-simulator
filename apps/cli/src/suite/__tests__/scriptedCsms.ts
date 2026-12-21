@@ -19,6 +19,10 @@ export interface ScriptedCsms {
   readonly bootPayloads: unknown[];
   /** What the upgrade requests carried: Authorization, decoded, X-Api-Key. */
   readonly echoed: string[];
+  /** Sends a CALL to the station on the latest connection. */
+  callStation(action: string, payload: unknown): void;
+  /** Hook requests received (`/hook/<name>`), in order. */
+  readonly hookRequests: string[];
   stop(): void;
 }
 
@@ -38,7 +42,21 @@ export function startScriptedCsms(options: {
    * its decoded Basic credentials and one custom header) and some markup.
    */
   echoCredentials?: boolean;
+  /**
+   * What an HTTP request `GET /hook/<name>` makes this CSMS do: send this CALL
+   * to the station. It is the CSMS's own REST API in these tests, the thing a
+   * profile's hook would call.
+   */
+  hooks?: Record<string, { action: string; payload: unknown }>;
+  /** Sent to the station right after it has been answered BootNotification. */
+  sendAfterBoot?: { action: string; payload: unknown };
 }): ScriptedCsms {
+  const hookRequests: string[] = [];
+  let latest: ServerWebSocket<unknown> | undefined;
+  let nextCall = 1;
+  const callStation = (action: string, payload: unknown): void => {
+    latest?.send(JSON.stringify([2, `csms-${nextCall++}`, action, payload]));
+  };
   let echoed = "";
   const echoedLog: string[] = [];
   const actions: string[][] = [];
@@ -50,6 +68,15 @@ export function startScriptedCsms(options: {
   const server = Bun.serve({
     port: 0,
     fetch(req, srv) {
+      const path = new URL(req.url).pathname;
+      if (path.startsWith("/hook/")) {
+        const name = decodeURIComponent(path.slice("/hook/".length));
+        hookRequests.push(name);
+        const hook = options.hooks?.[name];
+        if (!hook) return new Response("unknown hook", { status: 404 });
+        callStation(hook.action, hook.payload);
+        return new Response("ok");
+      }
       const authorization = req.headers.get("authorization") ?? "";
       const decoded = authorization.startsWith("Basic ")
         ? Buffer.from(authorization.slice(6), "base64").toString("utf8")
@@ -68,6 +95,7 @@ export function startScriptedCsms(options: {
       open(ws) {
         const n = connections++;
         index.set(ws, n);
+        latest = ws;
         actions[n] = [];
         attempts[n] = 0;
       },
@@ -104,6 +132,10 @@ export function startScriptedCsms(options: {
                 : { interval: script.interval ?? 300 }),
               currentTime: now,
             });
+            if (options.sendAfterBoot) {
+              const call = options.sendAfterBoot;
+              setTimeout(() => callStation(call.action, call.payload), 50);
+            }
             if (script.dropAfterMs !== undefined) {
               setTimeout(() => ws.close(1011, "csms down"), script.dropAfterMs);
             }
@@ -148,6 +180,8 @@ export function startScriptedCsms(options: {
     closed,
     bootPayloads,
     echoed: echoedLog,
+    callStation,
+    hookRequests,
     stop: () => void server.stop(true),
   };
 }

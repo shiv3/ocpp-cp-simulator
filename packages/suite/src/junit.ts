@@ -85,7 +85,7 @@ export function toJunit(
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<testsuites name="ocpp-cp-sim suite" ${counts}>`,
     `<testsuite name="${escapeXmlAttr(label)}" ${counts}>`,
-    `<properties><property name="csms" value="${escapeXmlAttr(result.csms)}"/><property name="ocpp-version" value="${escapeXmlAttr(result.version)}"/></properties>`,
+    `<properties><property name="csms" value="${escapeXmlAttr(result.csms)}"/><property name="ocpp-version" value="${escapeXmlAttr(result.version)}"/><property name="skipped-templates" value="${s.skip} of ${result.results.length}"/></properties>`,
     ...cases,
     `</testsuite>`,
     `</testsuites>`,

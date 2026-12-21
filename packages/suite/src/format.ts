@@ -1,5 +1,6 @@
 import {
   problemAssertions,
+  skipReport,
   type SuiteResult,
   type TemplateResult,
 } from "./runSuite";
@@ -48,6 +49,18 @@ export function formatSummary(
   const lines = [
     `${result.version} against ${esc(result.csms)}: ${s.pass} passed, ${s.fail} failed, ${s.warn} warned, ${s.skip} skipped`,
   ];
+  const skips = skipReport(result);
+  if (skips.skipped > 0) {
+    lines.push(
+      `WARNING: ${skips.skipped} of ${skips.total} templates were SKIPPED, so this run does not cover them.`,
+      ...skips.reasons
+        .slice(0, 5)
+        .map((g) => `  ${g.count} x ${esc(g.reason)}`),
+    );
+    if (skips.reasons.length > 5) {
+      lines.push(`  and ${skips.reasons.length - 5} more reasons`);
+    }
+  }
   if (result.setupError !== undefined) {
     lines.push(
       `Setup error: ${esc(result.setupError)}`,
@@ -78,6 +91,11 @@ export function toJsonReport(
     version: result.version,
     csms: result.csms,
     summary: result.summary,
+    coverage: {
+      selected: result.results.length,
+      evaluated: result.results.length - result.summary.skip,
+      skipped: result.summary.skip,
+    },
     results: result.results.map((r) => ({
       templateId: r.templateId,
       outcome: r.outcome,

@@ -13,5 +13,20 @@ export function toRunResult(report: ScenarioRunResult): RunResult {
     transcript: report.transcript,
     errors: report.errors,
     ...(report.stopped ? { stopped: true } : {}),
+    ...(report.responseValidation
+      ? {
+          responseValidation: {
+            mode: report.responseValidation.mode,
+            checked: report.responseValidation.checked,
+            violations: report.responseValidation.violations.map((v) => ({
+              kind: v.kind,
+              action: v.action,
+              uniqueId: v.uniqueId,
+              frameRef: v.frameRef,
+              issues: v.issues,
+            })),
+          },
+        }
+      : {}),
   };
 }

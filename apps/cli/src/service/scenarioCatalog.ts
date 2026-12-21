@@ -92,6 +92,12 @@ export interface ScenarioTemplateLoadOptions {
   readonly enabled?: boolean;
   /** Overrides the template's `maxDurationSeconds` (schema 1.13); 0 removes the bound. */
   readonly maxDurationSeconds?: number;
+  /**
+   * Rewrites the definition before it is loaded (#1166: the suite replaces a
+   * template's id tokens by the profile's). A function, so only a caller in
+   * this process can give one; no RPC or JSON-Lines parameter reaches it.
+   */
+  readonly transform?: (definition: ScenarioDefinition) => ScenarioDefinition;
 }
 
 export function loadScenarioTemplate(
@@ -105,7 +111,8 @@ export function loadScenarioTemplate(
   if (!template) {
     throw new Error(`Unknown template: ${templateId}`);
   }
-  const definition = template.createScenario(host.chargePoint.id, connectorId);
+  let definition = template.createScenario(host.chargePoint.id, connectorId);
+  if (options.transform) definition = options.transform(definition);
   // Informational (schema 1.12): the template's wire shapes are written for
   // other OCPP versions than this charge point speaks. It still loads: some
   // flows work across versions, and refusing would break existing callers.

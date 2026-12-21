@@ -20,6 +20,18 @@ import type {
   StopTransactionOptions,
 } from "./nodeData";
 import type { ScenarioDefinition } from "./graph";
+import type { ScenarioHookResult } from "../ScenarioHooks";
+
+/**
+ * When an expert call was written to the socket and when its answer arrived,
+ * in station-clock ms, as the wire log saw them. `withinMs` measures from the
+ * first to the second: a CALL that waited in the station's queue has not been
+ * waiting for the CSMS yet. Absent when the log did not see both frames.
+ */
+export interface OcppCallWireTimes {
+  readonly sentAt: number;
+  readonly answeredAt: number;
+}
 
 /**
  * Normalized description of the external condition a parked scenario node is
@@ -225,6 +237,35 @@ export interface ScenarioExecutorCallbacks {
     payload: unknown;
     exchange?: ScenarioCallExchange;
   }>;
+  /**
+   * #1166: run the hook `name` through the run's hook runner (a
+   * {@link ScenarioHooks} the embedder passed with the run). Absent when the
+   * run has no runner: a `csmsCallTrigger` with a `hook` then waits as if it
+   * had none. The runtime fills in the context (cp id, connector, EVSE, id
+   * token, transaction id). `signal` aborts the hook. Must start the hook
+   * synchronously: the node arms its wait first and counts only calls that
+   * arrive after this returns.
+   */
+  onRunHook?: (
+    name: string,
+    signal: AbortSignal,
+    nodeId: string,
+    waitedMs: number,
+  ) => Promise<ScenarioHookResult>;
+  /**
+   * #1166: called before a hooked node arms its wait. Returns undefined when
+   * the hook can start at once, else a promise that resolves with the
+   * milliseconds waited when it can: the station has a 1.6 transaction whose
+   * id has not arrived yet, and the run waits for it (bounded by the hook
+   * runner's `transactionIdWaitMs`, aborted by `signal`). Absent without a
+   * hook runner.
+   */
+  onHookReady?: (signal: AbortSignal) => Promise<number> | undefined;
+  /**
+   * #1166: the run's profile for the `$from` root `profile`: free-form JSON,
+   * read-only. Absent when the run has none.
+   */
+  onReadProfile?: () => Readonly<Record<string, unknown>> | undefined;
   /** Schema 1.5: the run ended (finished, failed or stopped). Release what it
    *  armed and answer the CALLs it still owns with CALLERROR `InternalError`. */
   onRunEnded?: () => void;
@@ -254,7 +295,11 @@ export interface ScenarioExecutorCallbacks {
     reservationId?: number,
   ) => Promise<number>; // Returns reservationId
   onCancelReservation?: (reservationId: number) => Promise<void>;
-  onWaitForReservation?: () => Promise<number>; // Returns reservationId from ReserveNow request
+  onWaitForReservation?: (options?: {
+    /** #1166: a reservation that already stands does not satisfy the wait
+     *  (set when a hook starts the wait's cause). */
+    ignoreExisting?: boolean;
+  }) => Promise<number>; // Returns reservationId from ReserveNow request
   /** Apply (merge) a partial EVSettings onto the target connector. */
   onSetEVSettings?: (settings: Partial<EVSettings>) => Promise<void> | void;
   /** Read the current EVSettings; used by meterValue stopMode="evSettings". */
@@ -317,7 +362,9 @@ export interface ScenarioExecutorCallbacks {
   onConfigSet?: (key: string, value: string) => void;
   /** #389: send an expert OCPP call; resolves with the CSMS's answer and
    *  rejects when the call is refused or gets no answer. */
-  onSendOcppCall?: (request: OcppCallRequest) => Promise<OcppCallOutcome>;
+  onSendOcppCall?: (
+    request: OcppCallRequest,
+  ) => Promise<OcppCallOutcome & { readonly wire?: OcppCallWireTimes }>;
   /** #1096: send an OCPP 2.1 SEND (message type 6); resolves once written,
    *  rejects when refused. */
   onSendOcppSend?: (request: OcppSendRequest) => Promise<OcppSendOutcome>;
@@ -341,7 +388,10 @@ export interface ScenarioExecutorCallbacks {
    * answered, so the run's transcript (and its assertions) see them. Ignored
    * when the run is stopped meanwhile.
    */
-  onRunEnding?: () => Promise<void>;
+  onRunEnding?: (wait?: {
+    /** The longest a `response_time` assertion allows an answer to take, ms. */
+    readonly answerWithinMs?: number;
+  }) => Promise<void>;
 }
 
 /**

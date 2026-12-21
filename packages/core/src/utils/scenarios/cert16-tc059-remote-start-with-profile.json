@@ -18,7 +18,11 @@
       "id": "remote-start-trigger",
       "type": "remoteStartTrigger",
       "position": { "x": 400, "y": 150 },
-      "data": { "label": "Wait for RemoteStartTransaction", "timeout": 0 }
+      "data": {
+        "label": "Wait for RemoteStartTransaction",
+        "hook": "remote_start",
+        "timeout": 0
+      }
     },
     {
       "id": "tx-start",
@@ -70,6 +74,10 @@
   ],
   "ocppVersions": ["1.6"],
   "csmsExpectations": {
+    "tokens": {
+      "CERT059": "valid"
+    },
+
     "calls": [
       {
         "action": "RemoteStartTransaction",

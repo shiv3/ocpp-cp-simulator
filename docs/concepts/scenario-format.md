@@ -1,9 +1,10 @@
 ---
-title: Scenario file format (v1.13)
+title: Scenario file format (v1.14)
 type: concept
 summary: The node-graph JSON format for scripted charge-point behavior — 32 node types, edges, triggers, EV settings, assertions with a two-axis verdict, `useBehavior` params and disable, the 1.6 decision and notify nodes with the read-only `$from` roots, the 1.8 timeout edges, the 1.9 parallel and join nodes, the 1.10 loop edges, the 1.11 `statusChange` `allowInvalidTransition`, the 1.12 `ocppVersions` / `csmsExpectations` template metadata, the 1.13 `maxDurationSeconds` bound, and the limits of the format — as exported by the editor and accepted by the CLI, daemon and MCP; JSON Schema is the source of truth.
 sources:
   - packages/core/schema/scenario.schema.json
+  - packages/core/src/cp/application/verification/csmsResponseValidation.ts
   - packages/core/src/cp/application/scenario/ScenarioTypes.ts
   - packages/core/src/cp/application/scenario/types/nodeData.ts
   - packages/core/src/cp/application/scenario/types/graph.ts
@@ -55,10 +56,10 @@ related:
   - ../entities/cli.md
   - vehicle-profiles.md
   - charger-engine.md
-updated: 2026-11-21
+updated: 2026-12-21
 ---
 
-# Scenario File Format (v1.13)
+# Scenario File Format (v1.14)
 
 A **node-graph JSON file** describing a scripted charge-point behavior: a
 directed graph of typed nodes (status changes, transactions, meter values,
@@ -76,7 +77,7 @@ that schema, not a replacement for it.
 
 ## Status & scope
 
-- **Version `1.13`** (`schemaVersion`). Files stamped `1.0` to `1.12` remain valid — 1.x
+- **Version `1.14`** (`schemaVersion`). Files stamped `1.0` to `1.13` remain valid — 1.x
   is purely additive (see [Versioning](#versioning)).
 - Covers the full 32-node discriminated union the scenario engine supports
   (see [Node types](#node-types) below).
@@ -106,7 +107,7 @@ Mirrors the [OCPP trace format](./trace-format.md#versioning)'s rules:
 
 | Field                   | Type                                                                            | Required | Notes                                                                                                                                                                                                                                                                                                                                        |
 | ----------------------- | ------------------------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `schemaVersion`         | string                                                                          | No       | e.g. `"1.13"` (current); `"1.12"`, `"1.11"`, `"1.10"`, `"1.9"`, `"1.8"`, `"1.7"`, `"1.6"`, `"1.5"`, `"1.4"`, `"1.3"`, `"1.2"`, `"1.1"` and `"1.0"` remain valid — additive. Absent on files predating issue #214 — still valid.                                                                                                              |
+| `schemaVersion`         | string                                                                          | No       | e.g. `"1.14"` (current); `"1.13"`, `"1.12"`, `"1.11"`, `"1.10"`, `"1.9"`, `"1.8"`, `"1.7"`, `"1.6"`, `"1.5"`, `"1.4"`, `"1.3"`, `"1.2"`, `"1.1"` and `"1.0"` remain valid — additive. Absent on files predating issue #214 — still valid.                                                                                                    |
 | `id`                    | string                                                                          | Yes      | Stable scenario identifier.                                                                                                                                                                                                                                                                                                                  |
 | `templateId`            | string                                                                          | No       | Set automatically when a built-in template is instantiated; absent on hand-authored scenarios. See [Template instances](#template-instances).                                                                                                                                                                                                |
 | `libraryId`             | string                                                                          | No       | Set by the web console on a connector's copy of a [Library](../entities/web-console.md#scenario-library) scenario: that scenario's `id` (v1.4). Absent on Library entries and on scenarios loaded by hand.                                                                                                                                   |
@@ -126,6 +127,8 @@ Mirrors the [OCPP trace format](./trace-format.md#versioning)'s rules:
 | `assertions`            | [Assertion](#assertions--verdicts)`[]`                                          | No       | Declarative pass/fail checks against the run's OCPP transcript.                                                                                                                                                                                                                                                                              |
 | `ocppVersions`          | `("1.6" \| "2.0.1" \| "2.1")[]`                                                 | No       | v1.12. OCPP versions the scenario's wire shapes are written for. Informational: loading a built-in template on a charge point speaking another version logs a warning and still loads.                                                                                                                                                       |
 | `csmsExpectations`      | [CsmsExpectations](#csms-expectations-schema-112)                               | No       | v1.12. What the scenario needs from the CSMS to take its intended path. Informational; the runtime ignores it.                                                                                                                                                                                                                               |
+| `tags`                  | string[]                                                                        | No       | v1.14. Free-form labels for selecting scenarios. Informational: the runtime ignores them. The template catalogue reports a template's `tags`.                                                                                                                                                                                                |
+| `validateCsmsResponses` | boolean                                                                         | No       | v1.14. `false` opts the scenario out of the [check of the CSMS answers](#csms-answers-are-checked-1167), for a template that provokes broken answers on purpose. Absent or `true`: the answers are judged.                                                                                                                                   |
 | `maxDurationSeconds`    | number                                                                          | No       | v1.13. Upper bound on the run in seconds of the station clock. When it has passed the run **ends normally** (not stopped): the flow is cut short, assertions are evaluated, `scenario_status` and the report carry `endedBy: "maxDuration"`. Absent or `0`: no bound. `run_scenario_template { "maxDurationSeconds" }` overrides it per run. |
 
 ## Node shape
@@ -146,40 +149,40 @@ shape depends on `type`).
 
 ## Node types
 
-| `type`               | Required `data` fields (beyond `label`)                                      | Notable optional fields                                                                                                                                                                                                                 |
-| -------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `statusChange`       | `status`                                                                     | `allowInvalidTransition` (1.11, #618): send the StatusNotification even when the charge point's capability profile enforces the OCPP 1.6 §4.9 table; see [Status transitions](call-precedence.md#status-transitions-statustransitions). |
-| `transaction`        | `action` (`"start"` \| `"stop"`)                                             | `tagId`, `batteryCapacityKwh`, `initialSoc`, `stopReason`, `idTokenType` (#599, 2.x `IdToken.type` of a start; default `ISO14443`, or the type of the remote start the scenario waited for; the node's value wins)                      |
-| `meterValue`         | `value`, `sendMessage`                                                       | `autoIncrement`, `outputKw`, `maxChargeKwh`, `incrementInterval`, `incrementAmount`, `stopMode`, `maxTime`, `maxValue`, `useCurve`, `curvePoints`, `autoCalculateInterval`                                                              |
-| `delay`              | `delaySeconds`                                                               | `until`, `jitterSeconds` (1.6). See [note](#delay-until-and-seeded-jitter).                                                                                                                                                             |
-| `notification`       | `messageType`, `payload`                                                     |                                                                                                                                                                                                                                         |
-| `connectorPlug`      | `action` (`"plugin"` \| `"plugout"`)                                         | See [note](#connectorplug-notes) below.                                                                                                                                                                                                 |
-| `remoteStartTrigger` | —                                                                            | `timeout`                                                                                                                                                                                                                               |
-| `remoteStopTrigger`  | —                                                                            | `timeout`                                                                                                                                                                                                                               |
-| `statusTrigger`      | `targetStatus`                                                               | `timeout`                                                                                                                                                                                                                               |
-| `reserveNow`         | `expiryMinutes`, `idTag`                                                     | `parentIdTag`, `reservationId`                                                                                                                                                                                                          |
-| `cancelReservation`  | `reservationId`                                                              |                                                                                                                                                                                                                                         |
-| `reservationTrigger` | —                                                                            | `timeout`                                                                                                                                                                                                                               |
-| `start`              | —                                                                            | `triggerOn` (`"connect"` \| `"status"`), `targetStatus`                                                                                                                                                                                 |
-| `end`                | —                                                                            |                                                                                                                                                                                                                                         |
-| `statusNotification` | `status`                                                                     | `errorCode`, `info`, `vendorErrorCode`, `vendorId`, `connectorId`                                                                                                                                                                       |
-| `unlockOutcome`      | `outcome` (`"Unlocked"` \| `"UnlockFailed"` \| `"NotSupported"`)             |                                                                                                                                                                                                                                         |
-| `configSet`          | `key`, `value`                                                               |                                                                                                                                                                                                                                         |
-| `dataTransfer`       | `vendorId`                                                                   | `messageId`, `data`                                                                                                                                                                                                                     |
-| `csmsCallTrigger`    | `action`                                                                     | `timeout`, `payload`, `behavior`, `onBusy`. See [payload condition](#csmscalltrigger-payload-condition) and [replace](#csmscalltrigger-replace-callresponse-from-and-usebehavior-schema-15).                                            |
-| `responseOverride`   | `action`, and `status` (the default `mode`)                                  | `mode`, `errorCode`, `errorDescription`, `errorDetails`, `payload`, `frame`, `delayMs`, `times`, `persistent`. See [note](#responseoverride-notes) below.                                                                               |
-| `inboundPolicy`      | `action`, `policy` (`"answer"` \| `"callerror"` \| `"ignore"`)               | `errorCode`, `errorDescription`. See [note](#inboundpolicy-and-certificate-quirks-notes) below.                                                                                                                                         |
-| `certQuirks`         | `mode` (`"set"` \| `"clear"`)                                                | `preset`, `csrKeyAlgorithm`, `csrPemLineEndings`, `requiredCertificateSignatureAlgorithms`, `hiddenConfigurationKeys`. See [note](#inboundpolicy-and-certificate-quirks-notes) below.                                                   |
-| `connectionTrigger`  | `event` (`"connected"` \| `"disconnected"`)                                  | `timeout`. See [note](#connectiontrigger-notes) below.                                                                                                                                                                                  |
-| `ocppCall`           | `action`, `payload`                                                          | `skipValidation`, `applyResponse`, `messageType` (`"call"` \| `"send"`). See [note](#ocppcall-notes) below.                                                                                                                             |
-| `callResponse`       | `kind` (`"result"` \| `"error"` \| `"none"` \| `"accepted"` \| `"rejected"`) | `payload`, `errorCode`, `errorDescription`, `skipValidation`. See [note](#csmscalltrigger-replace-callresponse-from-and-usebehavior-schema-15).                                                                                         |
-| `useBehavior`        | `behaviorId`                                                                 | `mode` (`"use"` \| `"disable"`), `params` (1.6). See [note](#usebehavior-params-and-disable-schema-16).                                                                                                                                 |
-| `notify`             | `kind`, `status`                                                             | `requestId` (a number or a `$from`). 1.6. See [note](#the-schema-16-nodes).                                                                                                                                                             |
-| `switch`             | `value`, `cases`                                                             | Edges leave by `sourceHandle` `case-<n>` or `default`. 1.6. See [note](#the-schema-16-nodes).                                                                                                                                           |
-| `choice`             | `options`                                                                    | Each option `weight`, `label`; edges leave by `sourceHandle` `option-<n>`. 1.6. See [note](#the-schema-16-nodes).                                                                                                                       |
-| `setState`           | `key`, `value`                                                               | 1.6. See [note](#the-schema-16-nodes).                                                                                                                                                                                                  |
-| `parallel`           | —                                                                            | Runs every outgoing edge as its own branch. 1.9. See [note](#parallel-and-join-schema-19).                                                                                                                                              |
-| `join`               | —                                                                            | `mode` (`"all"` (default) \| `"any"`). 1.9. See [note](#parallel-and-join-schema-19).                                                                                                                                                   |
+| `type`               | Required `data` fields (beyond `label`)                                      | Notable optional fields                                                                                                                                                                                                                                                                                                            |
+| -------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `statusChange`       | `status`                                                                     | `allowInvalidTransition` (1.11, #618): send the StatusNotification even when the charge point's capability profile enforces the OCPP 1.6 §4.9 table; see [Status transitions](call-precedence.md#status-transitions-statustransitions).                                                                                            |
+| `transaction`        | `action` (`"start"` \| `"stop"`)                                             | `tagId`, `batteryCapacityKwh`, `initialSoc`, `stopReason`, `idTokenType` (#599, 2.x `IdToken.type` of a start; default `ISO14443`, or the type of the remote start the scenario waited for; the node's value wins)                                                                                                                 |
+| `meterValue`         | `value`, `sendMessage`                                                       | `autoIncrement`, `outputKw`, `maxChargeKwh`, `incrementInterval`, `incrementAmount`, `stopMode`, `maxTime`, `maxValue`, `useCurve`, `curvePoints`, `autoCalculateInterval`                                                                                                                                                         |
+| `delay`              | `delaySeconds`                                                               | `until`, `jitterSeconds` (1.6). See [note](#delay-until-and-seeded-jitter).                                                                                                                                                                                                                                                        |
+| `notification`       | `messageType`, `payload`                                                     |                                                                                                                                                                                                                                                                                                                                    |
+| `connectorPlug`      | `action` (`"plugin"` \| `"plugout"`)                                         | See [note](#connectorplug-notes) below.                                                                                                                                                                                                                                                                                            |
+| `remoteStartTrigger` | —                                                                            | `timeout`                                                                                                                                                                                                                                                                                                                          |
+| `remoteStopTrigger`  | —                                                                            | `timeout`                                                                                                                                                                                                                                                                                                                          |
+| `statusTrigger`      | `targetStatus`                                                               | `timeout`                                                                                                                                                                                                                                                                                                                          |
+| `reserveNow`         | `expiryMinutes`, `idTag`                                                     | `parentIdTag`, `reservationId`                                                                                                                                                                                                                                                                                                     |
+| `cancelReservation`  | `reservationId`                                                              |                                                                                                                                                                                                                                                                                                                                    |
+| `reservationTrigger` | —                                                                            | `timeout`                                                                                                                                                                                                                                                                                                                          |
+| `start`              | —                                                                            | `triggerOn` (`"connect"` \| `"status"`), `targetStatus`                                                                                                                                                                                                                                                                            |
+| `end`                | —                                                                            |                                                                                                                                                                                                                                                                                                                                    |
+| `statusNotification` | `status`                                                                     | `errorCode`, `info`, `vendorErrorCode`, `vendorId`, `connectorId`                                                                                                                                                                                                                                                                  |
+| `unlockOutcome`      | `outcome` (`"Unlocked"` \| `"UnlockFailed"` \| `"NotSupported"`)             |                                                                                                                                                                                                                                                                                                                                    |
+| `configSet`          | `key`, `value`                                                               |                                                                                                                                                                                                                                                                                                                                    |
+| `dataTransfer`       | `vendorId`                                                                   | `messageId`, `data`                                                                                                                                                                                                                                                                                                                |
+| `csmsCallTrigger`    | `action`                                                                     | `timeout`, `payload`, `behavior`, `onBusy`, `hook` (v1.14; also on `remoteStartTrigger`, `remoteStopTrigger` and `reservationTrigger`). See [payload condition](#csmscalltrigger-payload-condition), [replace](#csmscalltrigger-replace-callresponse-from-and-usebehavior-schema-15) and [hook](#csmscalltrigger-hook-schema-114). |
+| `responseOverride`   | `action`, and `status` (the default `mode`)                                  | `mode`, `errorCode`, `errorDescription`, `errorDetails`, `payload`, `frame`, `delayMs`, `times`, `persistent`. See [note](#responseoverride-notes) below.                                                                                                                                                                          |
+| `inboundPolicy`      | `action`, `policy` (`"answer"` \| `"callerror"` \| `"ignore"`)               | `errorCode`, `errorDescription`. See [note](#inboundpolicy-and-certificate-quirks-notes) below.                                                                                                                                                                                                                                    |
+| `certQuirks`         | `mode` (`"set"` \| `"clear"`)                                                | `preset`, `csrKeyAlgorithm`, `csrPemLineEndings`, `requiredCertificateSignatureAlgorithms`, `hiddenConfigurationKeys`. See [note](#inboundpolicy-and-certificate-quirks-notes) below.                                                                                                                                              |
+| `connectionTrigger`  | `event` (`"connected"` \| `"disconnected"`)                                  | `timeout`. See [note](#connectiontrigger-notes) below.                                                                                                                                                                                                                                                                             |
+| `ocppCall`           | `action`, `payload`                                                          | `skipValidation`, `applyResponse`, `messageType` (`"call"` \| `"send"`), `withinMs` (v1.14). See [note](#ocppcall-notes) below.                                                                                                                                                                                                    |
+| `callResponse`       | `kind` (`"result"` \| `"error"` \| `"none"` \| `"accepted"` \| `"rejected"`) | `payload`, `errorCode`, `errorDescription`, `skipValidation`. See [note](#csmscalltrigger-replace-callresponse-from-and-usebehavior-schema-15).                                                                                                                                                                                    |
+| `useBehavior`        | `behaviorId`                                                                 | `mode` (`"use"` \| `"disable"`), `params` (1.6). See [note](#usebehavior-params-and-disable-schema-16).                                                                                                                                                                                                                            |
+| `notify`             | `kind`, `status`                                                             | `requestId` (a number or a `$from`). 1.6. See [note](#the-schema-16-nodes).                                                                                                                                                                                                                                                        |
+| `switch`             | `value`, `cases`                                                             | Edges leave by `sourceHandle` `case-<n>` or `default`. 1.6. See [note](#the-schema-16-nodes).                                                                                                                                                                                                                                      |
+| `choice`             | `options`                                                                    | Each option `weight`, `label`; edges leave by `sourceHandle` `option-<n>`. 1.6. See [note](#the-schema-16-nodes).                                                                                                                                                                                                                  |
+| `setState`           | `key`, `value`                                                               | 1.6. See [note](#the-schema-16-nodes).                                                                                                                                                                                                                                                                                             |
+| `parallel`           | —                                                                            | Runs every outgoing edge as its own branch. 1.9. See [note](#parallel-and-join-schema-19).                                                                                                                                                                                                                                         |
+| `join`               | —                                                                            | `mode` (`"all"` (default) \| `"any"`). 1.9. See [note](#parallel-and-join-schema-19).                                                                                                                                                                                                                                              |
 
 `status` / `targetStatus` fields use the `OCPPStatus` enum: `Available`,
 `Preparing`, `Charging`, `SuspendedEVSE`, `SuspendedEV`, `Finishing`,
@@ -295,6 +298,47 @@ pre-#240 behavior) matches any payload.
 }
 ```
 
+### `csmsCallTrigger` hook and the `profile` root (schema 1.14)
+
+**Issue #1166.** Many CSMS checks start on the CSMS side. A `csmsCallTrigger`, `remoteStartTrigger`, `remoteStopTrigger` or `reservationTrigger` may carry `hook`, the name of
+something that makes the CSMS send the call the node waits for (a REST request, a script). Names are listed per OCPP
+version under [Hook names](../entities/scenario-templates.md#hook-names).
+
+- **A hint, by default.** A run without a hook runner (the web console, the daemon, RPC, JSON-Lines, MCP, open-ocpp-tck)
+  behaves exactly as without the field: the node waits, with no error and no extra log line. Only a process that starts
+  the run and supplies a runner can act on it; today that is the CLI suite driver. The runner is a per-run option of the process
+  (core's `ScenarioHooks` port: `run(name, context, signal)`), never part of the scenario file or of any command
+  surface ([Access control](access-control.md#hooks-run-only-in-the-process-that-starts-the-run)).
+- **Same rules on all four nodes.** The remote start / stop captures (tag, reason) and the reservation id are untouched. With a runner, a `reservationTrigger` does not accept a reservation that already stands (only a new one, not the same id again), and an earlier remote start or stop cannot satisfy its node: those waits take only events after they armed.
+- **Order.** The wait is armed first, then the hook starts, in the same tick: the node counts only calls that arrive
+  after the hook started. A call the CSMS made earlier on its own (a `GetConfiguration` after boot) cannot release it.
+  A retried wait (an operator's retry) arms again and starts the hook again.
+- **Context.** The hook is told the charge point id, the connector id, the EVSE id, the id token of the connector's
+  running transaction and the transaction id in the form the CSMS knows (the number it assigned on 1.6, the UUID the
+  station sent on 2.x), each empty when there is none. The CLI runner passes them as `OCPP_CP_ID`, `OCPP_CONNECTOR_ID`,
+  `OCPP_EVSE_ID`, `OCPP_ID_TOKEN` and `OCPP_TRANSACTION_ID`.
+- **Failure.** A hook that exits non-zero or times out fails the node with its exit code (or "timed out") and the tail of
+  its stderr, redacted, unless the awaited call has already arrived. A runner that rejects (an unknown name) fails it
+  with its message.
+- **Call arrived first.** The CSMS usually sends the call before it answers the request the hook made, so the call can
+  arrive while the hook is still running. The node then goes on: what it waits for happened after the hook started, and
+  killing the hook could cut off a request the CSMS is still handling. The hook keeps running until it ends or the run
+  ends (it is aborted then). If it fails after the call, the run's log says so (`Hook "x" failed with exit code N: …; the
+CSMS call had arrived`); the node's verdict stands.
+- **Abort.** When the run is stopped, the node's timeout expires, or the wait is withdrawn before the call arrives, the
+  hook's `AbortSignal` fires; the runner must stop the hook and what it started.
+- **Without a profile or runner nothing changes**: `scenarioNeeds(scenario)` (`packages/core/src/scenario/scenarioNeeds.ts`)
+  lists the hook names and the profile keys a scenario needs, walking every node's data and every edge through nested
+  values, for the suite's SKIP decision before the run.
+
+The **`$from` root `profile`** reads the free-form JSON the process passed with the run (the suite's profile file):
+`profile.<key>[.<key>…]`, for example `{ "$from": "profile.id_tokens.valid" }`. It is read-only (the run holds a frozen
+copy and a node that reads an object gets a copy), reads own properties only (no `constructor`, `__proto__` or
+`toString`), and fails the run like any unresolved reference when the run has no profile (`needs a profile; this run has
+none`) or the key is missing. There is no default-value syntax; in a `switch` a missing key matches an
+`{ "$match": { "exists": false } }` case, which can supply a fallback. A `profile` reference needs no CALL, so the
+[connection rules](#connection-rules) ignore it.
+
 ### `csmsCallTrigger` replace, `callResponse`, `$from` and `useBehavior` (schema 1.5)
 
 **Issue #566.** By default a `csmsCallTrigger` only _observes_: the station answers the CALL with its own
@@ -352,7 +396,7 @@ behavior?](../analyses/scenario-or-behavior.md).
 
 **The scenario editor.** The browser Scenario Editor authors all of schema 1.5 and 1.6 (the 1.6 nodes of [this section](#the-schema-16-nodes) included): a `csmsCallTrigger` form
 with `behavior` (`observe` / `replace`) and `onBusy`, a `callResponse` node and a `useBehavior` node (with its
-mode and a params form), and it exports `schemaVersion: "1.13"`. A `switch` `value`, a `notify` `requestId` and a
+mode and a params form), and it exports `schemaVersion: "1.14"`. A `switch` `value`, a `notify` `requestId` and a
 `setState` `value` are edited as a typed constant or **Read from…** a `$from` root and path (the inspector's value
 field, [web console](../entities/web-console.md#the-switch-and-choice-inspectors)); in an `ocppCall` / `callResponse`
 payload a `$from` is typed in the payload JSON. The `useBehavior` id is free text.
@@ -516,6 +560,14 @@ any station-initiated CALL of the station's OCPP-J version (`action`), with
 - `skipValidation: true` sends a schema-invalid `payload` for this node only;
   `applyResponse: true` lets the answer change the station's state (boot,
   transaction, authorization), which by default it does not.
+- `withinMs` (v1.14) is the longest accepted time from the moment the CALL is written to the socket to the moment its answer
+  arrives, in milliseconds. Time the call spends waiting in the station's queue behind an earlier CALL (the 1.6 one-CALL-in-flight
+  rule) does not count. It is the longest accepted time: a later answer
+  **fails the run** with the measured time, exactly `withinMs` passes, and a CALLERROR answer counts as an answer. Use it
+  when lateness must stop the scenario; use a `response_time` assertion to judge it afterwards (with a severity). It is
+  measured on the station clock — simulated time under a virtual clock, and real time under `--time-scale`. A `withinMs`
+  that is not a non-negative number, or on a `messageType: "send"` (which is never answered), fails the run before
+  anything is sent. No answer within 25 s still fails the run as before.
 - Stopping the run while the call waits for its answer ends the run at once;
   the answer, or the call's failure, is then ignored.
 - The action is checked when the node runs, not by the schema: the same file
@@ -623,12 +675,12 @@ neither a loop nor a timeout edge. The nodes that wait (`pauses` in `CONNECTION_
 **The CALL a branch holds** (`call`, [schema 1.5](#csmscalltrigger-replace-callresponse-from-and-usebehavior-schema-15)),
 the one place where one node type must come before another on the path:
 
-| Node                                                                                                        | `call`      | Needs                                                                                                                                                 |
-| ----------------------------------------------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `csmsCallTrigger` with `behavior: replace`                                                                  | `takesOver` | nothing; the branch now holds a new, unanswered CALL                                                                                                  |
-| `callResponse`                                                                                              | `answers`   | an unanswered CALL taken over earlier in the branch                                                                                                   |
-| a `$from` on the `call` root in `ocppCall` `payload`, `switch` / `setState` `value` or `notify` `requestId` | `reads`     | a CALL taken over earlier in the branch, answered or not (a `$from` on `charger`, `connector` or `state` reads the station or the run and needs none) |
-| everything else                                                                                             | `none`      | —                                                                                                                                                     |
+| Node                                                                                                        | `call`      | Needs                                                                                                                                                            |
+| ----------------------------------------------------------------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `csmsCallTrigger` with `behavior: replace`                                                                  | `takesOver` | nothing; the branch now holds a new, unanswered CALL                                                                                                             |
+| `callResponse`                                                                                              | `answers`   | an unanswered CALL taken over earlier in the branch                                                                                                              |
+| a `$from` on the `call` root in `ocppCall` `payload`, `switch` / `setState` `value` or `notify` `requestId` | `reads`     | a CALL taken over earlier in the branch, answered or not (a `$from` on `charger`, `connector`, `state` or `profile` reads the station or the run and needs none) |
+| everything else                                                                                             | `none`      | —                                                                                                                                                                |
 
 **The answer a branch holds** (`response`, [schema 1.7](#from-root-response-schema-17)) is tracked the same way,
 independently of the CALL: an `ocppCall` _produces_ it (the latest answer replaces the earlier one), and a
@@ -802,10 +854,25 @@ cut short by a stop), so the frames that node caused (a fire-and-forget `dataTra
 StopTransaction.conf and status changes after a stop) are in the transcript the assertions read (#1077).
 Each entry has `id` and `type` (one of `ocpp_sent`, `ocpp_received`,
 `ocpp_absent`, `response_status`, `idtag_info_status`, `payload_match`,
-`message_order`, `message_after`, `state_transition`, `no_unexpected`), plus
+`message_order`, `message_after`, `state_transition`, `no_unexpected`, `response_time`), plus
 type-dependent fields (`action`, `direction`, `status`, `occurrence`,
-`payload`, `targetStatus`, `actions`, `before`, `after`). `occurrence` is a 0-based index; on
+`payload`, `targetStatus`, `actions`, `before`, `after`, `maxMs`). `occurrence` is a 0-based index; on
 `payload_match` it may also be `"any"` (v1.12): the assertion passes when any CALL of the action matches.
+`occurrence: "all"` is only valid on `response_time` (the schema flags it elsewhere): on any other assertion type the assertion
+fails with a reason saying so, instead of silently checking the first CALL.
+`response_time` (v1.14) says how fast the CSMS answered: it takes `action`, `maxMs` and optionally `direction`
+(default `sent`, the CALLs the station made) and `occurrence` (an index, `"any"` or `"all"`). It reads the capture times of
+the CALL and of its answer (matched by `uniqueId`; if the same id is used by a later CALL in the same direction, an answer after
+that later CALL belongs to it, and the earlier CALL counts as unanswered) in the transcript — not the time the assertion runs — and passes when
+the answer came within `maxMs`; exactly `maxMs` passes. `"any"` passes when some CALL of the action was answered in time,
+`"all"` when every one was. A CALLERROR is an answer and has a response time. A CALL nobody answered, an `action` that was
+never called, a missing or negative `maxMs`, or a negative measured time (the answer stamped before its CALL: "cannot measure") fails.
+A run with a `response_time` spec waits at its end for an outstanding CALL to be answered for up to the largest `maxMs` (plus a
+quiet period), capped at 30 s, on real and `--time-scale` clocks, so a slow answer still within `maxMs` is not reported as missing; a
+virtual clock cannot be waited on and keeps ending the run at once. Runs without such a spec wait exactly as before (at most 2 s). The result carries the measured time (`measuredMs`, and in `detail`: the
+fastest answer for `"any"`, the slowest otherwise) and `frameRefs` of the CALL and answer frames. The times are wall time, as
+the transcript's `ts`; on a run with a virtual clock they are the simulated time, so a scenario with a delayed fake CSMS
+measures that delay. Combine with `severity: "warning"` to record a slow answer without failing the run.
 `idtag_info_status` reads `idTagInfo.status` (1.6) or `idTokenInfo.status` (2.x), and `state_transition` reads
 the `status` (1.6) or `connectorStatus` (2.x) of the StatusNotification, so those two assertions hold on either version.
 
@@ -835,6 +902,33 @@ Each entry in the report's `assertions` array also carries `frameRefs` (#240): t
 
 A scenario with no `assertions` produces a `SKIPPED` verdict and runs exactly as before.
 
+### CSMS answers are checked (#1167)
+
+Every run also judges what the CSMS sent back, once the run has ended and from the frames its transcript already holds
+(the station's handling of an answer, its wire output and its timing are not touched, and a failure of the check never
+breaks a run): each CALLRESULT against the response schema of the action of the CALL it answers (OCPP 1.6J, 2.0.1 and
+2.1; an action with no bundled schema is not judged), and each CALLERROR against the frame rules: an error code the
+version knows, and `errorDetails` that is a JSON object. The code lists are the version's own, so `FormationViolation`
+and `OccurenceConstraintViolation` are 1.6 spellings and `FormatViolation` and `OccurrenceConstraintViolation` are 2.x
+spellings; a CALLERROR that uses the other version's spelling is a violation and the entry says so. An answer whose CALL
+is not in the transcript (sent before the run began) or whose id was already answered is counted in `unmatched` and not
+judged; a CALL id reused before it was answered is matched to the newer CALL.
+
+The report gains an additive `responseValidation` object (absent on older reports, on a scenario with
+`validateCsmsResponses: false` and on 1.6S): `{ mode, checked, unmatched, violations[] }`. A violation is `{ kind
+("schema" | "callerror_code" | "callerror_details"), action, uniqueId, callRef, frameRef, violation?, dialectCode?,
+issues[], excerpt? }`; `callRef` and `frameRef` are `seq` values of the report's `transcript`, and `issues` and `excerpt`
+are redacted like the transcript and capped.
+
+What a violation does to the verdict is the run's `validateResponses` mode (an option of the CLI service's
+`runScenario`; the JSON-Lines and RPC commands do not take it yet):
+
+| Mode               | Effect                                                                                                                               |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `report` (default) | Listed in `responseValidation` only. Every verdict stays what it was before the check existed.                                       |
+| `warning`          | Also a warning-severity assertion result `csms-response-schema` (`frameRefs` = the answers): `compatibilityVerdict` reads `WARNING`. |
+| `failing`          | Also a failure-severity `csms-response-schema` result: the run `FAIL`s, also when it declares no assertions of its own.              |
+
 ### CSMS expectations (schema 1.12)
 
 `csmsExpectations` is the machine-readable twin of a template's description: what the CSMS has to do for the scenario to
@@ -861,6 +955,10 @@ take its intended path. A CSMS test harness, an operator or an MCP client reads 
 - `answers` — answers the CSMS must give to a call the charge point makes (an Authorize outcome, a DataTransfer status):
   `action`, a partial-match `when` on the request payload, and the `respond` payload. Anything else is answered the usual
   way (accepted).
+- `tokens` — the role each id token of the scenario plays (`{"CERT023-INV": "invalid"}`; roles `valid`, `invalid`,
+  `expired`, `blocked`, `list_a`, `list_b`, `list_c`). `suite run --profile` replaces a token by the profile's
+  `id_tokens.<role>` when the profile has one, in the scenario, its assertions and the example payloads; without a
+  profile entry the token stays. The runtime ignores it. A test requires every id token of a cert template to have a role.
 - `simulatorSteps` — charge-point-side steps outside the CSMS that a status-triggered scenario waits for, as control-plane
   commands (`ev_plug_in`, `start_transaction`, …).
 - Example payloads may hold the placeholders `<transactionId>` (the id of the running transaction), `<now+Ns>` (an ISO-8601 time N
@@ -1866,7 +1964,7 @@ that edge an exit, built like conditional branching:
   interrupting a round part-way (a parallel branch and a join with a timer) is future work.
 - **`until` is a `switch`.** `value` and `cases` are read exactly as a `switch`'s: constants by JSON equality,
   `{ "$match": { … } }` matchers, no `$from` inside a case, the same roots (`call`, `response`, `charger`,
-  `connector`, `state`). A missing value matches only an `{ "$match": { "exists": false } }` case; with no such case
+  `connector`, `state`, `profile`). A missing value matches only an `{ "$match": { "exists": false } }` case; with no such case
   it fails the run with the usual `$from` error. `until` is evaluated only when `times` and `forSeconds` did not fire.
 - **Exit.** The run logs (`info`) which bound fired and after how many rounds, drops the loop's state and goes on
   along `S`'s ordinary next edge (the first edge that is not a loop edge). With none, the branch ends.
@@ -1921,6 +2019,11 @@ event handlers between branches (the run's `setState` state was already shared).
 [Scenario or behavior?](../analyses/scenario-or-behavior.md#node--ctx-parity).
 
 ## Changelog
+
+- **v1.14**: A `csmsCallTrigger` may carry `hook` (#1166; a hint without a hook runner), and `$from` gains the read-only root `profile`. A scenario may carry `tags` (an array of strings, for selecting scenarios; the runtime ignores them), and the
+  template catalogue reports them. An assertion may be of type `response_time` (`action`, `maxMs`, `occurrence` an index, `"any"` or `"all"`): the CSMS
+  answered within `maxMs`. An `ocppCall` node may carry `withinMs`: a later answer fails the run. The assertion result
+  gains `measuredMs`. A scenario may set `validateCsmsResponses: false` to opt out of the check of the CSMS's answers (#1167). Purely additive — absent means what it always meant, and `1.13` and older files remain valid.
 
 - **v1.13**: A scenario may carry `maxDurationSeconds`: the run ends normally after that much station-clock time
   (`endedBy: "maxDuration"` on the status and the report). The open-ended built-in templates

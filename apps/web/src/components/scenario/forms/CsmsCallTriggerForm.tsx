@@ -5,6 +5,7 @@ import {
   SelectField,
   TextField,
 } from "./FormFields";
+import { HookField } from "./HookField";
 import { CallResponseSpecFields } from "./CallResponseForm";
 import type { NodeFormComponentProps, NodeFormData } from "./types";
 import { CSMS_CALL_TRIGGER_ACTIONS } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioTypes";
@@ -80,6 +81,7 @@ export default function CsmsCallTriggerForm({
           {t("scenarioEditor.csmsCallTrigger.payloadHelp")}
         </p>
       </div>
+      <HookField value={value} onChange={onChange} />
       {value.behavior === "replace" && (
         <fieldset className="space-y-3 rounded border border-gray-300 dark:border-gray-600 p-3">
           <legend className="px-1 text-xs font-semibold text-primary">

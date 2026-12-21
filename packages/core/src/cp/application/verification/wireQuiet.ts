@@ -1,5 +1,5 @@
 import type { ChargePoint } from "../../domain/charge-point/ChargePoint";
-import { clockOf, realClock } from "../../shared/clock";
+import { ScaledClock, clockOf, realClock } from "../../shared/clock";
 import type { TimerHandle } from "../../shared/clock";
 import { LogType } from "../../shared/Logger";
 import type { LogEntry } from "../../shared/Logger";
@@ -10,6 +10,16 @@ export interface WireQuietOptions {
   readonly quietMs?: number;
   /** Give up waiting after this long; the run ends regardless. */
   readonly maxMs?: number;
+  /**
+   * A `response_time` assertion judges an answer up to this many ms after its
+   * CALL, so the wait must not end before an outstanding CALL had that long:
+   * `maxMs` is raised to it (plus `quietMs`), up to
+   * {@link WIRE_QUIET_ANSWER_CAP_MS}. It only matters while a CALL is
+   * unanswered; a quiet wire still ends the wait at once. Counted in wall
+   * time, so it also applies on a scaled clock, which otherwise skips the
+   * wait. A virtual clock still answers at once. Absent: today's wait.
+   */
+  readonly answerWithinMs?: number;
 }
 
 /** How {@link waitForWireQuiet} ended (#1091). */
@@ -25,6 +35,8 @@ export interface WireQuietOutcome {
 
 export const WIRE_QUIET_MS = 250;
 export const WIRE_QUIET_MAX_MS = 2_000;
+/** The longest {@link WireQuietOptions.answerWithinMs} can stretch the wait. */
+export const WIRE_QUIET_ANSWER_CAP_MS = 30_000;
 
 /**
  * Resolves once the charge point's WebSocket has gone quiet: every CALL it
@@ -54,8 +66,22 @@ export function waitForWireQuiet(
   options: WireQuietOptions = {},
 ): Promise<WireQuietOutcome> {
   const quietMs = options.quietMs ?? WIRE_QUIET_MS;
-  const maxMs = options.maxMs ?? WIRE_QUIET_MAX_MS;
-  const clock = clockOf(chargePoint);
+  const answerWithinMs = options.answerWithinMs;
+  const baseMaxMs = options.maxMs ?? WIRE_QUIET_MAX_MS;
+  const maxMs =
+    answerWithinMs === undefined
+      ? baseMaxMs
+      : Math.min(
+          Math.max(baseMaxMs, answerWithinMs + quietMs),
+          WIRE_QUIET_ANSWER_CAP_MS,
+        );
+  const stationClock = clockOf(chargePoint);
+  // A scaled clock is real time sped up: the CSMS answers in wall time, so
+  // an answer-bound wait runs on the platform clock.
+  const clock =
+    answerWithinMs !== undefined && stationClock instanceof ScaledClock
+      ? realClock
+      : stationClock;
   // Nothing goes out on a link that is down.
   if (!chargePoint.isOnline()) {
     return Promise.resolve({ reason: "offline", outstandingCalls: 0 });

@@ -55,6 +55,17 @@ jobs:
       - name: Package boundaries
         run: bun run check:boundaries
 
+      # #1165: the JUnit report is validated against the JUnit schema with
+      # xmllint. The test skips where the tool is missing (the bun shards do not
+      # install it), but never here: REQUIRE_XMLLINT makes that a failure.
+      - name: JUnit report schema (xmllint)
+        env:
+          REQUIRE_XMLLINT: "1"
+        run: |
+          command -v xmllint >/dev/null || sudo apt-get install -y --no-install-recommends libxml2-utils
+          xmllint --version
+          bun test packages/suite/src/__tests__/junitXsd.bun.test.ts
+
       - name: Format check
         run: bun run format:check
 

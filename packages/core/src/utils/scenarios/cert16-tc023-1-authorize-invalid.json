@@ -58,6 +58,10 @@
   ],
   "ocppVersions": ["1.6"],
   "csmsExpectations": {
+    "tokens": {
+      "CERT023-INV": "invalid"
+    },
+
     "calls": [],
     "answers": [
       {

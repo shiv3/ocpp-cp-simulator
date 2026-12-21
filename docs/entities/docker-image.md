@@ -240,7 +240,7 @@ by looking at the arguments:
 
 | Arguments                                                                                    | What runs                                                                                                                          |
 | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `--json` anywhere, or first argument `analyze`, `export-k6` or `behavior`                    | `bun dist-cli/main.js <your arguments>`: nothing is added                                                                          |
+| `--json` anywhere, or first argument `analyze`, `export-k6`, `behavior`, `cp` or `suite`     | `bun dist-cli/main.js <your arguments>`: nothing is added                                                                          |
 | first argument `cli`                                                                         | the same; `cli` is dropped, so any CLI flag combination can be forced (`cli --cp-id CP1 --ws-url …` runs the REPL, not the daemon) |
 | anything else, including a flag-first line such as `--cp-id cp1 --ws-url …`, or no arguments | the daemon: `--http-host 0.0.0.0 --unsafe-remote --web-console $HTTP_PORT` (+ `--state-db`, `--health-path`) then your arguments   |
 

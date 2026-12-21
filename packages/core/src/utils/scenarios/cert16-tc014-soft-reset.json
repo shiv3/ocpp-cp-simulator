@@ -52,6 +52,7 @@
       "data": {
         "label": "Wait for Reset (Soft)",
         "action": "Reset",
+        "hook": "reset_soft",
         "timeout": 0
       }
     },
@@ -71,6 +72,10 @@
   ],
   "ocppVersions": ["1.6"],
   "csmsExpectations": {
+    "tokens": {
+      "CERT014": "valid"
+    },
+
     "calls": [
       {
         "action": "Reset",

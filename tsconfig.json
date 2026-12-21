@@ -20,6 +20,9 @@
       "path": "./packages/vehicle"
     },
     {
+      "path": "./packages/suite"
+    },
+    {
       "path": "./packages/core"
     },
     {

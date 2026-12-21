@@ -99,10 +99,12 @@ const FULL: Record<ScenarioNodeType | ScenarioFlowNodeType, ScenarioNodeData> =
     [ScenarioNodeType.REMOTE_START_TRIGGER]: {
       ...base,
       timeout: 30,
+      hook: "remote_start",
     } satisfies Required<RemoteStartTriggerNodeData>,
     [ScenarioNodeType.REMOTE_STOP_TRIGGER]: {
       ...base,
       timeout: 30,
+      hook: "remote_stop",
     } satisfies Required<RemoteStopTriggerNodeData>,
     [ScenarioNodeType.STATUS_TRIGGER]: {
       ...base,
@@ -123,6 +125,7 @@ const FULL: Record<ScenarioNodeType | ScenarioFlowNodeType, ScenarioNodeData> =
     [ScenarioNodeType.RESERVATION_TRIGGER]: {
       ...base,
       timeout: 30,
+      hook: "reserve_now",
     } satisfies Required<ReservationTriggerNodeData>,
     [ScenarioNodeType.START]: {
       ...base,
@@ -159,6 +162,7 @@ const FULL: Record<ScenarioNodeType | ScenarioFlowNodeType, ScenarioNodeData> =
       action: "Reset",
       timeout: 30,
       payload: { type: "Soft" },
+      hook: "reset_soft",
       behavior: "replace",
       onBusy: {
         kind: "error",
@@ -208,6 +212,7 @@ const FULL: Record<ScenarioNodeType | ScenarioFlowNodeType, ScenarioNodeData> =
       payload: { a: 1 },
       skipValidation: true,
       applyResponse: true,
+      withinMs: 500,
       messageType: "send",
     } satisfies Required<OcppCallNodeData>,
     [ScenarioNodeType.CALL_RESPONSE]: {

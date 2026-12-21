@@ -47,6 +47,7 @@
       "data": {
         "label": "Wait for SendLocalList (will be Failed)",
         "action": "SendLocalList",
+        "hook": "send_local_list",
         "timeout": 0
       }
     },
@@ -78,6 +79,10 @@
   ],
   "ocppVersions": ["1.6"],
   "csmsExpectations": {
+    "tokens": {
+      "LIST-A": "list_a"
+    },
+
     "calls": [
       {
         "action": "SendLocalList",

@@ -144,4 +144,30 @@ describe("ScenarioExecutor onRunEnding", () => {
     executor.stop();
     await run;
   });
+
+  it("passes the largest response_time maxMs as the answer wait, else none", async () => {
+    const waits: unknown[] = [];
+    const run = async (assertions: ScenarioDefinition["assertions"]) => {
+      const executor = new ScenarioExecutor(
+        {
+          ...twoNodeScenario(),
+          assertions,
+        } as ScenarioDefinition,
+        {
+          onRunEnding: async (wait) => {
+            waits.push(wait?.answerWithinMs);
+          },
+        },
+      );
+      await executor.start();
+    };
+    await run([
+      { id: "a", type: "response_time", action: "Heartbeat", maxMs: 3000 },
+      { id: "b", type: "response_time", action: "Heartbeat", maxMs: 5000 },
+      { id: "c", type: "ocpp_sent", action: "Heartbeat" },
+    ]);
+    await run([{ id: "c", type: "ocpp_sent", action: "Heartbeat" }]);
+    await run(undefined);
+    expect(waits).toEqual([5000, undefined, undefined]);
+  });
 });

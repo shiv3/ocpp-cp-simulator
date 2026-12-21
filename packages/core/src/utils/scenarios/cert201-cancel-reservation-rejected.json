@@ -32,6 +32,7 @@
       "data": {
         "label": "Wait for CancelReservation (will be Rejected by core)",
         "action": "CancelReservation",
+        "hook": "cancel_reservation",
         "timeout": 0
       }
     },

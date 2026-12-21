@@ -31,6 +31,7 @@
       "data": {
         "label": "Wait for ReserveNow (will be Rejected)",
         "action": "ReserveNow",
+        "hook": "reserve_now",
         "timeout": 0
       }
     },
@@ -52,6 +53,10 @@
   ],
   "ocppVersions": ["1.6"],
   "csmsExpectations": {
+    "tokens": {
+      "CERT-RES01": "valid"
+    },
+
     "calls": [
       {
         "action": "ReserveNow",

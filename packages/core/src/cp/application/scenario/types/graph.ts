@@ -56,7 +56,7 @@ export interface ScenarioTrigger {
  * See `packages/core/schema/scenario.schema.json` (Draft 2020-12) and
  * `docs/concepts/scenario-format.md`.
  */
-export const SCENARIO_SCHEMA_VERSION = "1.13";
+export const SCENARIO_SCHEMA_VERSION = "1.14";
 
 /** Where a recorded scenario came from (schema 1.6, #654 step 2). */
 export interface ScenarioRecordedFrom {
@@ -157,8 +157,20 @@ export interface ScenarioDefinition {
   maxDurationSeconds?: number;
 
   /**
+   * Free-form labels for selecting scenarios (schema 1.14), e.g.
+   * `["core", "smoke"]`. Informational: the runtime ignores them. Absent: none.
+   */
+  tags?: string[];
+
+  /**
    * Promotes warning-severity assertion failures to run failures (strict
    * mode, #247). Default false; a per-run `strict` option overrides it.
    */
   strictCompatibility?: boolean;
+  /**
+   * Schema 1.14 (#1167): `false` opts the scenario out of the check of the
+   * CSMS's CALLRESULT / CALLERROR frames, for a template that provokes broken
+   * answers on purpose. Absent or `true`: the answers are judged.
+   */
+  validateCsmsResponses?: boolean;
 }

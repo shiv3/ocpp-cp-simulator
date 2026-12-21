@@ -75,6 +75,7 @@
       "data": {
         "label": "Wait for Reset (Hard)",
         "action": "Reset",
+        "hook": "reset_immediate",
         "timeout": 0
       }
     },
@@ -119,6 +120,10 @@
   ],
   "ocppVersions": ["2.0.1", "2.1"],
   "csmsExpectations": {
+    "tokens": {
+      "CERT013": "valid"
+    },
+
     "calls": [
       {
         "action": "Reset",

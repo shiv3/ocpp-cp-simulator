@@ -37,6 +37,7 @@
       "data": {
         "label": "Wait for GetLocalListVersion",
         "action": "GetLocalListVersion",
+        "hook": "get_local_list_version",
         "timeout": 0
       }
     },

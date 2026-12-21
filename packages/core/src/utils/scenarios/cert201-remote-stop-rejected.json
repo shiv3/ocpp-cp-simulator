@@ -88,6 +88,7 @@
       "data": {
         "label": "Wait for RemoteStopTransaction (will be Rejected)",
         "action": "RequestStopTransaction",
+        "hook": "remote_stop",
         "timeout": 0
       }
     },
@@ -172,6 +173,10 @@
   ],
   "ocppVersions": ["2.0.1", "2.1"],
   "csmsExpectations": {
+    "tokens": {
+      "CERT028": "valid"
+    },
+
     "calls": [
       {
         "action": "RequestStopTransaction",

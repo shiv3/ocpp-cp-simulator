@@ -136,6 +136,10 @@
   ],
   "ocppVersions": ["2.0.1", "2.1"],
   "csmsExpectations": {
+    "tokens": {
+      "CERT005": "valid"
+    },
+
     "calls": [],
     "note": "No CSMS action."
   },

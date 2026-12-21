@@ -37,6 +37,7 @@
       "data": {
         "label": "Wait for SendLocalList (Full)",
         "action": "SendLocalList",
+        "hook": "send_local_list_full",
         "timeout": 0
       }
     },
@@ -47,6 +48,7 @@
       "data": {
         "label": "Wait for SendLocalList (Differential)",
         "action": "SendLocalList",
+        "hook": "send_local_list_differential",
         "timeout": 0
       }
     },
@@ -82,6 +84,12 @@
   ],
   "ocppVersions": ["1.6"],
   "csmsExpectations": {
+    "tokens": {
+      "LIST-A": "list_a",
+      "LIST-B": "list_b",
+      "LIST-C": "list_c"
+    },
+
     "calls": [
       {
         "action": "SendLocalList",

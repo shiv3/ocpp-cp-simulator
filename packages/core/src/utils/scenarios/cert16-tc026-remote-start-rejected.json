@@ -31,6 +31,7 @@
       "data": {
         "label": "Wait for RemoteStartTransaction (will be Rejected)",
         "action": "RemoteStartTransaction",
+        "hook": "remote_start",
         "timeout": 0
       }
     },
@@ -58,6 +59,10 @@
   ],
   "ocppVersions": ["1.6"],
   "csmsExpectations": {
+    "tokens": {
+      "CERT026": "valid"
+    },
+
     "calls": [
       {
         "action": "RemoteStartTransaction",

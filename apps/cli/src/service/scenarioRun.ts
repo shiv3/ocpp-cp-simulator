@@ -13,6 +13,8 @@ import { type ScenarioPositionSnapshot } from "@ocpp-cp-simulator/core/cp/domain
 import type { ScenarioRunRecorder } from "@ocpp-cp-simulator/core/cp/application/verification/ScenarioRunRecorder";
 import { makeScenarioRunId } from "@ocpp-cp-simulator/core/cp/application/verification/ScenarioRunRecorder";
 import { redactSensitiveText } from "@ocpp-cp-simulator/core/cp/shared/redaction";
+import type { ScenarioHooks } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioHooks";
+import type { ResponseValidationMode } from "@ocpp-cp-simulator/core/cp/application/verification/csmsResponseValidation";
 import type {
   CLIEvent,
   SessionSettledHandler,
@@ -211,11 +213,26 @@ export function clearScenarioPositionIfOwned(
   host.scenarioPositionByConnector.delete(connectorId);
 }
 
+/**
+ * What a run can be told when it starts. `hooks` and `profile` (#1166) are
+ * in-process only: the process that starts the run supplies them (the suite's
+ * driver), and neither is reachable through RPC, JSON-Lines, MCP or a
+ * scenario file.
+ */
+export interface ScenarioRunOptions {
+  strict?: boolean;
+  validateResponses?: ResponseValidationMode;
+  /** Runs the `hook` of a `csmsCallTrigger`; absent: hooks are hints. */
+  hooks?: ScenarioHooks;
+  /** Read through the `$from` root `profile`; absent: no such root. */
+  profile?: Readonly<Record<string, unknown>>;
+}
+
 export function runScenario(
   host: ScenarioRunHost,
   connectorId: number,
   scenarioId: string,
-  options?: { strict?: boolean },
+  options?: ScenarioRunOptions,
 ): void {
   scenarioId = resolveScenarioId(host, connectorId, scenarioId);
   const entry = host.scenarios.get(scenarioId);
@@ -245,7 +262,10 @@ export function runScenario(
   // #179 Phase 2b/3: capture the OCPP wire transcript for this run so its
   // declared assertions (if any) can be evaluated once it ends, and
   // snapshot the connector for the report's `initialState`.
-  host.recorder.begin(scenarioId, connector, { strict: options?.strict });
+  host.recorder.begin(scenarioId, connector, {
+    strict: options?.strict,
+    validateResponses: options?.validateResponses,
+  });
 
   // Set by the onError hook below; read in executor.start().finally() to
   // decide this run's verdict executionState ("error" vs "completed").
@@ -257,6 +277,8 @@ export function runScenario(
   const callbacks = createScenarioExecutorCallbacks({
     chargePoint: host.chargePoint,
     connector,
+    ...(options?.hooks ? { scenarioHooks: options.hooks } : {}),
+    ...(options?.profile ? { profile: options.profile } : {}),
     hooks: {
       onStateChange: (context) => {
         // #1090: every state change, with the node and, while parked, the

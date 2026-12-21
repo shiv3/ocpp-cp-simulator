@@ -153,6 +153,21 @@ export class ScaledClock implements SimClock {
   }
 }
 
+/**
+ * Milliseconds of real (wall) time that `clock` counted between `from` and
+ * `to`. The same as the difference, except on a {@link ScaledClock}, whose
+ * time runs `scale` times faster than the wall: a CSMS answers in wall time,
+ * so what it took is the station-clock difference divided by the scale.
+ */
+export function wallMsBetween(
+  clock: SimClock,
+  from: number,
+  to: number,
+): number {
+  const scale = clock instanceof ScaledClock ? clock.scale : 1;
+  return (to - from) / scale;
+}
+
 /** The shared platform clock; the default of everything that takes a clock. */
 export const realClock: SimClock = new RealClock();
 

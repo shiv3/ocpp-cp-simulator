@@ -28,9 +28,14 @@ sources:
   - "issue #346"
   - "issue #886"
   - apps/cli/src/behavior/
+  - apps/cli/src/suite/
+  - packages/suite/
+  - "issue #1165"
+  - docker/entrypoint.sh
   - packages/contracts/eslint/behavior.js
   - examples/behaviors/
 related:
+  - suite-driver.md
   - ../concepts/error-reporting.md
   - daemon.md
   - analyze.md
@@ -43,7 +48,7 @@ related:
   - ../concepts/log-format.md
   - ../concepts/local-authorization.md
   - ../concepts/charger-engine.md
-updated: 2026-11-25
+updated: 2026-12-21
 ---
 
 # CLI (`ocpp-cp-sim`)
@@ -864,6 +869,286 @@ ocpp-cp-sim cp probe --cp-id CP001 --ws-url wss://csms.example.com/ocpp \
 
 The verdict fields and every `code` / `stage` are listed under
 [cp.probe](../concepts/control-plane.md#cpprobe--connection-check-before-creating-1132).
+
+### suite run
+
+`ocpp-cp-sim suite run` runs the bundled templates against one CSMS and exits
+with a code for CI (#1164). It is a self-test of the simulator's own templates:
+no OCA conformance claim. It takes the connection flags of a local charge point
+(`--cp-id`, `--ws-url`, `--basic-auth-*`, `--security-profile`,
+`--authorization-key`, `--tls-*`, `--header`, ...) and these of its own:
+
+| Flag                       | Meaning                                                                                                                                                                                              |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--ocpp <1.6\|2.0.1\|2.1>` | The OCPP-J version; an alias of `--ocpp-version OCPP-1.6J\|OCPP-2.0.1\|OCPP-2.1` (suite only; naming two different versions is an error)                                                             |
+| `--select <text>`          | Keep templates whose id contains the text; repeatable, any of them matches. A value that matches no template (or is empty) exits 2                                                                   |
+| `--tag <tag>`              | Keep templates carrying every given tag; repeatable. Tags are optional template metadata. A tag nothing carries (or an empty one) exits 2                                                            |
+| `--template-timeout <s>`   | Cap per template, default 120, at most 2147483 (a timer longer than that would fire at once). The suite stops the template at the cap and it FAILs with "timed out after N s"; its station is closed |
+| `--json`                   | One JSON object on stdout instead of the table                                                                                                                                                       |
+| `--junit <file>`           | Write a JUnit XML report (#1165)                                                                                                                                                                     |
+| `--html <file>`            | Write one self-contained HTML report (#1165)                                                                                                                                                         |
+| `--profile <file>`         | Run profile, YAML or JSON (#1166, below)                                                                                                                                                             |
+| `--fail-on-skip`           | Exit 1 when any selected template was skipped; the summary, `--json` (`failOnSkip`, `exitReason`), JUnit and HTML say so. Recommended for CI (#1166)                                                 |
+| `--log-level <level>`      | Station log lines go to stderr from this level up (default `warn`), so stdout holds only the result                                                                                                  |
+
+Without `--select` and `--tag` the set is the `cert16-*` templates for 1.6 and
+the `cert201-*` templates for 2.0.1; 2.1 has no default set, so it needs
+`--select` or `--tag`. With either flag the filters apply to every template
+written for the version.
+
+Each template runs on a **fresh station** (same charge point id, new
+connection). Registration is a setup step: BootNotification `Accepted`
+continues; `Pending` is retried up to 3 times after the interval the CSMS gave
+(clamped to 1-30 s; a Pending without an interval, or with 0, waits a default
+of 10 s). The retry sends the station's own, unchanged BootNotification.
+`Rejected`, a CALLERROR answer to it (the error code is in the message), no
+answer within 30 s, an unreachable CSMS or a refused upgrade stops the whole run
+as a setup error (the message comes from the same classification as `cp probe`).
+
+Only the flags above and the connection/identity flags are accepted; a flag
+that would do nothing here (`--trace-output`, `--log-file`,
+`--scenario-template`, `--time-scale`, ...) exits 2 instead of being ignored.
+
+A template whose connection to the CSMS drops during the run FAILs ("connection
+lost"), unless the template causes or expects it (a Reset call, a
+`connectionTrigger` node). SIGINT/SIGTERM stops the running template, closes the
+station, prints the results gathered so far and exits 2; a second signal exits
+at once. Text that came from the CSMS is printed with control characters
+escaped (`\n`, `\x1b`), so it cannot forge lines or colours.
+
+Outcome per template:
+
+| Outcome | When                                                                                                                                                                                                                                                                |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PASS`  | the verdict is PASS, the run completed and at least one assertion passed                                                                                                                                                                                            |
+| `WARN`  | the verdict is PASS and a warning-severity assertion failed                                                                                                                                                                                                         |
+| `FAIL`  | the verdict is FAIL; **or BLOCKED** (the run errored, or the CSMS never sent what the template waits for), with the reason; the cap was hit; the connection was lost; the run was stopped; or the result is incomplete or unknown (no verdict, no passed assertion) |
+| `SKIP`  | the template has no assertions                                                                                                                                                                                                                                      |
+
+Exit status: **0** no template failed (WARN and SKIP do not fail; a CI job that
+must cover every template adds `--fail-on-skip`, which makes a skip exit **1**), **1** at
+least one failed, **2** the run could not be completed: setup error, bad
+arguments, nothing selected or every selected template skipped, interrupted. The results gathered before a setup error are
+printed (and are in the `--json` object) all the same. A bad flag exits 2, not
+the 1 the flag parser of a charge point uses.
+
+`--json` prints `{version, csms, summary: {pass, fail, warn, skip}, results:
+[{templateId, outcome, verdict?, runId?, reason?, skipReason?, durationMs,
+assertions: [not-passed assertions]}], setupError?}`. The URL in `csms` and in
+every message has its credentials removed.
+
+**Reports (#1165).** `--junit <file>` writes one `<testsuite>` per OCPP version
+and one `<testcase>` per template. A FAIL has a `<failure>` with the failed
+assertions (id, severity, detail) and the transcript frames their `frameRefs`
+point at; a SKIP has `<skipped>` with the reason; a WARN passes and carries the
+warning in `<system-out>`; a setup error is one extra testcase with an
+`<error type="SetupError">`, so a CI viewer shows the run as red. `--html
+<file>` writes one page with no script and no external asset (a
+content-security policy forbids both): the summary, one row per template, and
+for every FAIL / WARN the failed assertions and the ten transcript frames around
+the first one a failed assertion points at. Both are written even after a setup
+error (with what was gathered); a file that cannot be written ends the run with
+exit 2. The JSON-Lines / RPC `scenario_report` takes `format: "junit"` too and
+returns the stored run as a one-testcase JUnit document
+([control plane](../concepts/control-plane.md#cp-command-methods)).
+
+**Redaction.** Redaction works on the free-text values of the result (the CSMS
+text, reasons, assertion descriptions and details, run errors, transcript
+strings and the station log lines on stderr), before a renderer writes the
+terminal table, `--json`, JUnit or HTML, and never on the finished text. The
+outcomes, ids, keys, counts, exit code and markup are decided and built on the
+real data, so a secret such as `FAIL`, `0` or `a<b&"c` cannot change a verdict,
+a count or the exit code, and cannot break the JSON or the XML; the XML and HTML
+are escaped after the redaction. It removes the Basic Auth password and
+`user:password`, the userinfo of `--ws-url`, the `--authorization-key` and the
+password a station derives from it, the values of credential-looking `--header`
+names, and for `Authorization: Basic ...` what the value decodes to. Every
+`--header` value is treated as a secret, whatever its name (`X-Custom` can carry
+a credential): the only values kept are a few ordinary words (`true`, `false`,
+`null`, `none`, `yes`, `json`, `text`, `utf-8`, `gzip`, `close`, `keep-alive`)
+under a header whose name does not say credential, because removing them would
+shred every text they occur in; a value shorter than four characters follows
+the short-secret rule below. The Basic header is registered in the form the
+station sends (latin-1 `btoa`, as core builds it) and in UTF-8, so a hex
+`--authorization-key` or a non-ASCII password is covered too. The userinfo of a
+URL ends at its last `@` before the first `/`, `?` or `#`;
+each in its raw, URL-encoded (upper and lower case), JSON-escaped,
+XML/HTML-escaped, Base64 (with and without padding) and Base64url form. It also
+removes credentials embedded in URLs, secret-looking query parameters and
+`Authorization` header values, from any text, including what the CSMS sends
+back. A secret of four or more characters is removed wherever it occurs; a
+shorter one only where it stands alone as a token (not touching a letter, digit
+or underscore), because inside a word or number it would shred the text. A very
+short secret therefore cannot be hidden inside a longer word: use a longer one.
+Transcript payloads are redacted by key name by the simulator already. The
+messages of the flag parser name the flag, never the value it was given. What a
+CSMS sends is untrusted: it reaches the XML and HTML escaped, and characters
+XML 1.0 cannot carry are replaced by U+FFFD. A report file that cannot be
+written is found out before the first template runs (exit 2), and the file is
+replaced at once by a valid report that says the run did not finish, so a run
+that is killed never leaves the report of an earlier run. In the terminal,
+`escapeControl` also escapes U+FFFE, U+FFFF and the bidirectional controls
+(U+202A to U+202E, U+2066 to U+2069); HTML replaces the characters HTML does not
+allow (NUL, ESC and the other controls, noncharacters) with U+FFFD. A token on
+the command line that is neither a known flag nor the value of one (`suite run
+foo`, `-s tc001`) is exit 2, never ignored. The redaction is linear in the size
+of the text: a megabyte of CSMS text costs milliseconds.
+
+**Response validation (#1167).** `suite run` runs every template with
+`validateResponses` set to `failing`: a CSMS CALLRESULT that does not match the
+response schema of its action, or a CALLERROR with an error code the version
+does not know or without an `errorDetails` object, FAILs the template
+(assertion `csms-response-schema`). `--lenient` makes it a WARN. The
+BootNotification answer of the setup gate arrives before a run starts, and the
+run only judges frames captured during it, so the in-process driver judges that
+answer too, with the same function (`validateCsmsResponses`) and the same rule:
+a violation there FAILs (or with `--lenient` WARNs) the template that follows.
+The violations appear as the failed assertion in the terminal output,
+`--json`, JUnit and HTML; their frame reference is `-1` for the boot answer,
+which is not in the run's transcript. Other entry points keep their verdicts
+(the default there is `report`).
+
+**Run profile (#1166).** `--profile <file>` reads a YAML or JSON file:
+
+```yaml
+station: { vendor: Example, model: SuiteStation, serial: SUITE-0001 }
+id_tokens: { valid: "CERT010", invalid: "REFUSED01" } # free-form names
+connector_id: 1
+evse_id: 1
+default_timeout: 120 # seconds per template
+hooks_timeout: 30 # seconds per hook
+hooks:
+  remote_start: curl -fsS -X POST "https://csms.example.com/admin/start?cp=$OCPP_CP_ID&token=$OCPP_ID_TOKEN"
+```
+
+A complete example for a REST-driven CSMS, covering the calls of
+`scripts/steve-verify`, is `docs/examples/suite-profile-rest.yaml`.
+
+- **Checked before anything connects.** An unknown key at any level, a value of
+  the wrong type (an id token must be a string: quote `0123`), a duplicate key,
+  an unreadable file or a file that is not YAML or JSON is exit 2. The message
+  names the key and what is wrong (`hooks.remote_start: must be a non-empty
+string`), a YAML syntax error names the line; no value is ever printed, since
+  a profile holds tokens and commands. `id_tokens` and `hooks` have free-form
+  names; a hook name that is not in [the documented list](scenario-templates.md#hook-names)
+  is a warning on stderr, because no bundled template calls it. A profile file
+  is at most 1 MiB, with at most 100 `hooks` and 100 `id_tokens`; `default_timeout`
+  and `hooks_timeout` are at most 2147483 seconds (a longer timer would fire at
+  once); a YAML alias bomb is exit 2. Every problem is one line of the message.
+- **Precedence.** A flag on the command line wins over the profile, the
+  profile wins over the defaults. `station.vendor` / `station.model` give way
+  to `--vendor` / `--model`; `station.serial` is the BootNotification
+  `chargePointSerialNumber`; `connector_id` is the connector the templates run
+  on (raised above `--connectors` if needed, an error if `--connectors` is given
+  and is lower); `default_timeout` is the cap per template unless
+  `--template-timeout` is given. `evse_id` is the value of `OCPP_EVSE_ID`.
+- **What templates read.** `$from: "profile.<key>"` reads the profile as the
+  run sees it: everything except `hooks`, whose commands may hold a token and
+  would otherwise be readable into a frame sent to the CSMS.
+- **SKIP.** With a profile, a template whose hook names are not under `hooks`,
+  or whose `$from: "profile.…"` keys the profile lacks (`scenarioNeeds`), is
+  SKIP, naming each missing hook or key; no station is opened for it. Without
+  `--profile`, hooks are hints and a CSMS-waiting template waits for a call you
+  cause yourself, as before. **A partly skipped run is flagged**: the summary
+  ends with `WARNING: N of M templates were SKIPPED, so this run does not cover
+them.` and the reasons grouped with counts, `--json` has `coverage:
+{selected, evaluated, skipped}`, the HTML report has a banner and the JUnit
+  `<properties>` a `skipped-templates` entry. A run in which every template is
+  skipped is exit 2. A skip alone is not a failure, so the exit status stays 0;
+  **use `--fail-on-skip` in CI**: any skipped template then exits 1, with the
+  reason in every output.
+- **Shell hooks.** A `hook` on a CSMS-waiting node makes the driver run the
+  profile's command, then wait for the call it should cause; only calls that
+  arrive after the hook started count. The command is run as `sh -c`, in its own
+  process group, with no stdin and stdout discarded. The whole group is killed
+  after `hooks_timeout` (default 30 s), when the node stops waiting, when the
+  run is stopped or interrupted (SIGINT/SIGTERM), and when the shell exits, so a
+  child left in the background does not outlive it (a child that calls `setsid`
+  escapes, and nothing can follow it). A non-zero exit or a timeout fails the
+  template with the exit code and the last 2000 characters of stderr, escaped
+  and redacted like any CSMS text.
+- **Environment.** `OCPP_CP_ID`, `OCPP_CONNECTOR_ID`, `OCPP_EVSE_ID`,
+  `OCPP_ID_TOKEN` (the running transaction's token, else `id_tokens.valid`) and
+  `OCPP_TRANSACTION_ID` (empty when none). The values reach the command only as
+  environment variables, never inside the command string, so a transaction id
+  that came from the CSMS cannot become shell syntax (quote the variable:
+  `"$OCPP_TRANSACTION_ID"`). **Hooks inherit the whole environment of the
+  process that runs `suite run`**; the simulator adds no variable of its own
+  (not the Basic Auth password, not the authorization key).
+- **One generic hook (#1166).** The driver also tells a hook which call the
+  template waits for, so one command can serve every hook name:
+  `OCPP_TEMPLATE_ID`, `OCPP_CALL_ACTION` (e.g. `RemoteStopTransaction`) and
+  `OCPP_CALL_PAYLOAD` (the JSON of the template's example for that node, whole:
+  never cut at a length limit; a payload over 100,000 bytes is an error instead).
+  `<transactionId>` is filled with the running transaction (a number on 1.6, a
+  string on 2.x), `<now+Ns>` with a time N seconds ahead, `<uploadUrl>` and
+  `<firmwareUrl>` with the profile keys `upload_url` and `firmware_url`. What
+  cannot be filled is never sent as a literal: `OCPP_CALL_PAYLOAD` is empty and
+  `OCPP_CALL_ERROR` says why (no transaction, no example for the node). A template
+  whose call needs `upload_url` or `firmware_url` that the profile lacks is SKIP,
+  naming the key. A hook named `default` runs for every hook name that has no
+  command of its own, so no template is SKIP for a missing hook name.
+  On OCPP 1.6, when the station has sent StartTransaction and the CSMS has not
+  answered yet, the driver waits for the transaction id before it starts the
+  hook (at most half of `hooks_timeout`, counted within it, ended with the node);
+  with no transaction the hook starts at once with an empty id. Calls that
+  arrive during that wait do not count.
+
+  ```yaml
+  hooks:
+    default: >-
+      curl -fsS -X POST -H 'Content-Type: application/json'
+      -d "{\"cpId\":\"$OCPP_CP_ID\",\"action\":\"$OCPP_CALL_ACTION\",\"payload\":$OCPP_CALL_PAYLOAD}"
+      "$CSMS_API/command"
+  ```
+
+- **Never build JSON around a variable.** A 2.x transaction id and an id token
+  are free strings, and a 1.6 id is whatever the CSMS answered. Shell quoting
+  keeps them from becoming shell syntax but not from changing a JSON body written
+  as `"{\"transactionId\":$OCPP_TRANSACTION_ID}"`. On 1.6 `OCPP_TRANSACTION_ID`
+  is set only when the id is a whole number; otherwise it is empty and
+  `OCPP_CALL_ERROR` says why. Post `$OCPP_CALL_PAYLOAD` as it is, or build a
+  different body with `jq -n --arg k "$OCPP_ID_TOKEN" '{idTag:$k}'`
+  (`docs/examples/suite-profile-rest.yaml` does).
+
+- **Connector and EVSE.** `connectorId` in a call example that equals the
+  template's own `1` becomes the run's `connector_id`, and on 2.x `evseId` /
+  `evse.id` the profile's `evse_id`. Other values (`0`, the unknown connector of
+  a probe, a reservation id) are left alone.
+- **Id token roles.** A cert template names the role of each id token it uses in
+  `csmsExpectations.tokens` (`valid`, `invalid`, `expired`, `blocked`, `list_a`,
+  `list_b`, `list_c`). When the profile has that name under `id_tokens`, the
+  driver replaces the template's token, whole-token, by the profile's in the
+  scenario, its assertions and the example payload, and `OCPP_ID_TOKEN` is the
+  token the template uses. A role the profile lacks leaves the template's token.
+  Without `--profile` nothing changes.
+- **Redaction.** The hook command lines are never printed. They, the
+  credential-looking parts of them (`token=…`, `Bearer …`, `user:pass@host`,
+  and `-u user:pass` as an option of `curl` only), the userinfo and the query
+  values of `upload_url` / `firmware_url` (host and path stay), and the value of
+  an environment variable they refer to are added to the secrets that are removed from every
+  output, so a hook that echoes its command (`set -x`) or a variable on stderr
+  does not leak it. A variable whose name looks like a credential (`TOKEN`,
+  `KEY`, `SECRET`, `PASS`, `AUTH`, ...) is always removed, however short; any
+  other only when its value has 8 characters or more and is not a plain URL
+  without userinfo or query, so `connector 1` and the CSMS address stay
+  readable. The stderr tail of a hook is redacted on a longer stretch and cut
+  afterwards, so a secret is not left as the rest of itself. This is best effort: keep the secret itself in the
+  environment, not in the file. **Id tokens are not redacted**: they are the
+  identifiers a report is about (a refused token appears in an assertion's
+  detail), and the transcript carries them as the CSMS saw them; do not use a
+  production credential as an id token.
+- **Where hooks run.** Only in the process that started `suite run`; see
+  [Access control](../concepts/access-control.md#hooks-run-only-in-the-process-that-starts-the-run).
+
+Many bundled templates wait for a call the CSMS has to send (RemoteStart,
+Reset, ...): without a profile whose hooks cause them they wait for a call you
+make by hand and end BLOCKED (FAIL) when the cap runs out. The runner is
+described, with the seam it uses, in
+[Suite runner and the StationDriver seam](suite-driver.md).
+
+In the Docker image, `suite` and `cp` as first argument run the CLI, like
+`analyze` does ([Docker image](docker-image.md)).
 
 ### Behavior code: `--behavior` and `behavior build`
 

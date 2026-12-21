@@ -9,19 +9,22 @@ sources:
   - packages/core/src/cp/infrastructure/transport/codec/defaultPayload.ts
   - packages/core/src/cp/infrastructure/transport/ExpertCalls.ts
   - apps/web/src/console/pages/cp/ExpertCallPanel.tsx
+  - apps/web/src/console/pages/cp/ExpertPayloadForm.tsx
+  - apps/web/src/console/lib/expertForm.ts
   - packages/core/src/cp/infrastructure/transport/RawFrameSender.ts
   - packages/core/src/cp/domain/charge-point/StationMessaging.ts (sendOcppCall, sendOcppSend, sendRawFrame)
   - "issue #389"
   - "issue #393"
   - "issue #1096"
   - "issue #1097"
+  - "issue #1084"
 related:
   - control-plane.md
   - scenario-format.md
   - ocpp-versions-and-transports.md
   - ../entities/web-console.md
   - ../entities/mcp-endpoint.md
-updated: 2026-11-21
+updated: 2026-12-21
 ---
 
 # Expert OCPP calls
@@ -104,6 +107,51 @@ ticked; text that is not a JSON object is never sent.
 The frame of an expert call is always well-formed; only the payload may be
 invalid. Malformed frames are a separate method,
 [raw frames](#raw-frames-level-c-393).
+
+## Form and JSON editing modes (console, #1084)
+
+The console's Expert tab edits the payload in one of two modes, chosen by a
+**Form / JSON** switch above the payload (JSON is the default):
+
+- **JSON** is the text box described above.
+- **Form** builds controls from the action's request schema (the vendored OCA
+  schema the check runs against; `OcppCallCatalog.requestSchema`): required and
+  optional fields, nested objects and arrays, enum selects, booleans,
+  `date-time` text with a **Now** button, numbers, and the schema's description
+  and bounds (`minimum` / `maximum`, `minLength` / `maxLength`, `minItems` /
+  `maxItems`, `multipleOf`) as hints. Each field shows its path
+  (`transactionInfo.transactionId`). The validator's messages are shown next to
+  the field they name; the form does not validate on its own.
+
+The **JSON text is the single source of truth**. The form reads it and, on an
+edit, rewrites only that one path (the text is re-serialised with two-space
+indentation); nothing else is added, pruned or normalised, and switching modes
+or sending never changes the text. So:
+
+- **Unknown fields and `customData` extras** are listed read-only as "not in the
+  schema" and kept; they can be removed or edited in JSON.
+- **Deliberately invalid values** stay. A value of the right shape but out of
+  bounds (too long, a negative count, a malformed timestamp) is shown in its
+  control with the validator's message. A value the control cannot show (a
+  string where the schema wants an integer, an enum value outside the list, a
+  schema shape the form does not model such as the untyped `data` of a 2.x
+  DataTransfer) is shown read-only with the reason, to be edited in JSON.
+- **Absent and empty differ.** An optional field that is not in the payload
+  is listed among the "optional fields" as a **+ name** button; **Remove** takes a field out (also a required one, to test a
+  CSMS). An empty string, `null`, `0` or `[]` stays what it is. Adding a field
+  or an array item inserts the smallest schema-valid value.
+- A number field keeps what you type and changes the payload only while the text
+  is a number.
+- If the text is not a JSON object the form is disabled with an explanation and
+  the text is left untouched.
+
+`skipValidation`, `applyResponse` and the action catalogue behave as in JSON
+mode, and the same schema-invalid payload still needs the skip tick to be sent.
+Limits: the form cannot represent duplicate keys or numbers beyond JSON
+`number` precision (it edits the parsed value, so a re-serialisation after an
+edit normalises them), and it models the schema subset the OCA files use
+(local `#/definitions` refs, objects, arrays, enums, scalars) rather than JSON
+Schema at large.
 
 ## The answer, and `applyResponse`
 

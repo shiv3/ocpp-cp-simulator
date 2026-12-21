@@ -1,0 +1,27 @@
+# Profile of the suite self-test against gocpp-csms in serve mode (action-test.yml,
+# e2e.yml). The CSMS listens on loopback and the container shares the host network,
+# so every address here is the runner's 127.0.0.1. No secret in this file.
+station:
+  vendor: Example
+  model: SuiteStation
+  serial: SUITE-0001
+id_tokens:
+  valid: GOCPP-VALID
+  invalid: GOCPP-INVALID
+  expired: GOCPP-EXPIRED
+  blocked: GOCPP-BLOCKED
+upload_url: http://127.0.0.1:9102/upload
+firmware_url: http://127.0.0.1:9102/firmware.bin
+connector_id: 1
+evse_id: 1
+default_timeout: 100
+hooks_timeout: 30
+hooks:
+  # One command serves every hook name: it posts the call the template waits for to
+  # the CSMS's control API. The image has sh and busybox wget (the HEALTHCHECK uses
+  # it), so the hook uses wget; curl and jq are not there.
+  default: >-
+    wget -q -O /dev/null
+    --header 'Content-Type: application/json'
+    --post-data "{\"cpId\":\"$OCPP_CP_ID\",\"action\":\"$OCPP_CALL_ACTION\",\"payload\":$OCPP_CALL_PAYLOAD}"
+    http://127.0.0.1:9101/command

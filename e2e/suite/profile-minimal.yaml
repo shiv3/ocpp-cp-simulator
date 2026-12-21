@@ -1,0 +1,18 @@
+# Like profile.yaml, without upload_url and firmware_url: a template that needs one of
+# them is SKIP, which is what the self-test of --fail-on-skip uses.
+station:
+  vendor: Example
+  model: SuiteStation
+  serial: SUITE-0001
+id_tokens:
+  valid: GOCPP-VALID
+connector_id: 1
+evse_id: 1
+default_timeout: 100
+hooks_timeout: 30
+hooks:
+  default: >-
+    wget -q -O /dev/null
+    --header 'Content-Type: application/json'
+    --post-data "{\"cpId\":\"$OCPP_CP_ID\",\"action\":\"$OCPP_CALL_ACTION\",\"payload\":$OCPP_CALL_PAYLOAD}"
+    http://127.0.0.1:9101/command

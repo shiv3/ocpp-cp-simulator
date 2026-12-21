@@ -1,0 +1,30 @@
+# Expected outcome of every bundled template against gocpp-csms in serve mode (pinned in
+# e2e/gocpp-csms.version), with e2e/suite/profile.yaml. A template that changes outcome, in
+# either direction, fails the job: fix the simulator, or change this file and say why.
+# The three FAILs are the Authorize refusals: serve mode answers every Authorize Accepted,
+# so the CSMS cannot give the answer these templates test (gocpp, not the simulator).
+cert201-authorize-blocked FAIL
+cert201-authorize-expired FAIL
+cert201-authorize-invalid FAIL
+cert201-cancel-reservation PASS
+cert201-cancel-reservation-rejected PASS
+cert201-charging-id-first PASS
+cert201-charging-plugin-first PASS
+cert201-clear-cache PASS
+cert201-cold-boot PASS
+cert201-data-transfer PASS
+cert201-ev-side-disconnect PASS
+cert201-remote-start PASS
+cert201-remote-start-rejected PASS
+cert201-remote-start-stop PASS
+cert201-remote-stop PASS
+cert201-remote-stop-rejected PASS
+cert201-reserve-now-faulted PASS
+cert201-reserve-now-occupied PASS
+cert201-reserve-now-rejected PASS
+cert201-reserve-now-unavailable PASS
+cert201-reset-immediate PASS
+cert201-reset-onidle PASS
+cert201-trigger-message PASS
+cert201-trigger-message-rejected PASS
+cert201-unlock-ongoing-transaction PASS

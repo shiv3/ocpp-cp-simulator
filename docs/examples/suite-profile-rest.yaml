@@ -150,14 +150,14 @@ hooks:
   # The next three need a charging profile stored on the CSMS; CSMS_PROFILE_PK
   # is its id there.
   set_charging_profile: >-
-    jq -n --arg cp "$OCPP_CP_ID" --argjson conn "$OCPP_CONNECTOR_ID"
-    '{chargeBoxIdList:[$cp],connectorId:$conn,chargingProfilePk:$CSMS_PROFILE_PK}'
+    jq -n --arg cp "$OCPP_CP_ID" --argjson conn "$OCPP_CONNECTOR_ID" --argjson pk "$CSMS_PROFILE_PK"
+    '{chargeBoxIdList:[$cp],connectorId:$conn,chargingProfilePk:$pk}'
     | curl -fsS -u "$CSMS_API_USER:$CSMS_API_PASSWORD"
     -H 'Content-Type: application/json' -d @-
     "$CSMS_API/operations/SetChargingProfile"
   clear_charging_profile: >-
-    jq -n --arg cp "$OCPP_CP_ID"
-    '{chargeBoxIdList:[$cp],chargingProfilePk:$CSMS_PROFILE_PK}'
+    jq -n --arg cp "$OCPP_CP_ID" --argjson pk "$CSMS_PROFILE_PK"
+    '{chargeBoxIdList:[$cp],chargingProfilePk:$pk}'
     | curl -fsS -u "$CSMS_API_USER:$CSMS_API_PASSWORD"
     -H 'Content-Type: application/json' -d @-
     "$CSMS_API/operations/ClearChargingProfile"

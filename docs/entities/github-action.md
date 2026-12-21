@@ -132,6 +132,9 @@ redacted when its variable name looks like a credential (`TOKEN`, `KEY`, `SECRET
 
 ## Hooks
 
+A hook starts in the image's `/app`; the checkout is mounted read-only at `/workspace`,
+so a script kept in the repository is `/workspace/<path>`.
+
 The profile's hooks run **inside the container**, as `sh -c`. The image is
 `oven/bun` on Alpine and adds only `su-exec`, so a hook can rely on `sh`, the
 busybox tools and `wget` (the image's own health check uses it) and on `bun`;

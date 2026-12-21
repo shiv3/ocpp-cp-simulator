@@ -247,7 +247,6 @@ docker run --rm \
   -v "$results_real:/results" \
   ${mounts[@]+"${mounts[@]}"} \
   ${env_flags[@]+"${env_flags[@]}"} \
-  --workdir /workspace \
   "$image" "${args[@]}"
 status=$?
 set -e

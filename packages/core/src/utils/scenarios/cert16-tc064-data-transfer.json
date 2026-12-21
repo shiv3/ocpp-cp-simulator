@@ -53,7 +53,7 @@
         "respond": { "status": "Accepted" }
       }
     ],
-    "note": "No CSMS call; the CSMS answers the charge point's DataTransfer Accepted."
+    "note": "No CSMS call; the CSMS answers the charge point's DataTransfer with a status. The vendor id is made up, so UnknownVendorId is the status the specification names; Rejected, UnknownMessageId and Accepted (a CSMS that takes any vendor) pass too; a CALLERROR or no answer fails."
   },
   "assertions": [
     {
@@ -71,8 +71,13 @@
       "id": "data-transfer-accepted",
       "type": "response_status",
       "action": "DataTransfer",
-      "status": "Accepted",
-      "description": "DataTransfer answered Accepted",
+      "statuses": [
+        "Accepted",
+        "Rejected",
+        "UnknownVendorId",
+        "UnknownMessageId"
+      ],
+      "description": "DataTransfer answered with a status of DataTransferStatus (a CSMS that does not know the vendor id may answer UnknownVendorId or Rejected)",
       "direction": "sent"
     }
   ]

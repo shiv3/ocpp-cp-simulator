@@ -14,11 +14,13 @@ export function evaluateResponseStatus(
   spec: AssertionSpec,
   frames: readonly Frame[],
   action: string,
-  expectedStatus: string,
+  expected: string | readonly string[],
   direction: Direction,
   occurrence: number,
   statusPath: "status" | "idTagInfo.status",
 ): AssertionResult {
+  const allowed = typeof expected === "string" ? [expected] : expected;
+  const expectedStatus = allowed.join(" | ");
   const description =
     statusPath === "status"
       ? `${action} -> status ${expectedStatus}`
@@ -69,14 +71,14 @@ export function evaluateResponseStatus(
             idTokenInfo?: { status?: unknown };
           } | null
         )?.idTokenInfo?.status);
-  if (actualStatus === expectedStatus) {
+  if (typeof actualStatus === "string" && allowed.includes(actualStatus)) {
     return makeResult(spec, "passed", description, undefined, refs);
   }
   return makeResult(
     spec,
     "failed",
     description,
-    `expected ${statusPath}=${expectedStatus}, got ${statusPath}=${String(actualStatus)} (uniqueId=${call.uniqueId})`,
+    `expected ${statusPath}=${allowed.length > 1 ? `one of ${expectedStatus}` : expectedStatus}, got ${statusPath}=${String(actualStatus)} (uniqueId=${call.uniqueId})`,
     refs,
   );
 }

@@ -135,3 +135,43 @@ describe('occurrence "all" is limited to response_time', () => {
     ).toEqual([]);
   });
 });
+
+describe("schema 1.14 statuses of response_status", () => {
+  const withStatuses = (extra: Record<string, unknown>) => ({
+    assertions: [
+      { id: "a", type: "response_status", action: "DataTransfer", ...extra },
+    ],
+  });
+  it("accepts a list of statuses", () => {
+    expect(
+      validateScenarioSchema(
+        scenario(withStatuses({ statuses: ["Accepted", "UnknownVendorId"] })),
+      ).errors,
+    ).toEqual([]);
+  });
+  it("flags an empty list, a non-string, the list with status, and another type", () => {
+    for (const extra of [
+      { statuses: [] },
+      { statuses: [1] },
+      { statuses: ["Accepted"], status: "Accepted" },
+    ]) {
+      expect(validateScenarioSchema(scenario(withStatuses(extra))).valid).toBe(
+        false,
+      );
+    }
+    expect(
+      validateScenarioSchema(
+        scenario({
+          assertions: [
+            {
+              id: "a",
+              type: "idtag_info_status",
+              action: "StartTransaction",
+              statuses: ["Accepted"],
+            },
+          ],
+        }),
+      ).valid,
+    ).toBe(false);
+  });
+});

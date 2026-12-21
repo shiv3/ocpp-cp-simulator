@@ -879,7 +879,7 @@ StopTransaction.conf and status changes after a stop) are in the transcript the 
 Each entry has `id` and `type` (one of `ocpp_sent`, `ocpp_received`,
 `ocpp_absent`, `response_status`, `idtag_info_status`, `payload_match`,
 `message_order`, `message_after`, `state_transition`, `no_unexpected`, `response_time`, `callresult_received`, `callerror_code`), plus
-type-dependent fields (`action`, `direction`, `status`, `occurrence`,
+type-dependent fields (`action`, `direction`, `status`, `statuses`, `occurrence`,
 `payload`, `targetStatus`, `actions`, `before`, `after`, `maxMs`, `node`, `errorCodes`, `warnCodes`, `onClosed`, `onNoAnswer`). `occurrence` is a 0-based index; on
 `payload_match` it may also be `"any"` (v1.12): the assertion passes when any CALL of the action matches.
 `occurrence: "all"` is only valid on `response_time` (the schema flags it elsewhere): on any other assertion type the assertion
@@ -897,6 +897,8 @@ virtual clock cannot be waited on and keeps ending the run at once. Runs without
 fastest answer for `"any"`, the slowest otherwise) and `frameRefs` of the CALL and answer frames. The times are wall time, as
 the transcript's `ts`; on a run with a virtual clock they are the simulated time, so a scenario with a delayed fake CSMS
 measures that delay. Combine with `severity: "warning"` to record a slow answer without failing the run.
+`response_status` takes `status`, or `statuses` (v1.14, a non-empty list of strings, instead of `status`, not with it): it passes when the answer's status is any of them,
+for an answer the specification leaves open (the DataTransfer templates, for a vendor id the CSMS does not know). A CALLERROR, no answer or a status outside the list fails; `idtag_info_status` takes no list.
 `callresult_received` (v1.14) passes when the `occurrence`-th CALL of `action` (direction default `sent`) was answered with a CALLRESULT; a
 CALLERROR or no answer fails. It is for answers without a status to compare, a Heartbeat.
 `callerror_code` (v1.14, #1169) judges what the CSMS did with a bad message a `rawFrame` node (`node`) sent: `errorCodes` are the

@@ -99,6 +99,9 @@ export function startScriptedCsms(options: {
   /** Refuse (503) every connection for this long after a connection closed:
    *  a CSMS that is still closing the previous connection of the same id. */
   refuseAfterCloseMs?: number;
+  /** How a DataTransfer is answered: a status, a CALLERROR, or (default) a bare
+   *  `{}`, which has no status. */
+  dataTransferAnswer?: { status: string } | "callerror";
   /** Refuse (401) every connection until this many attempts were made. */
   refuseFirstAttempts?: number;
 }): ScriptedCsms {
@@ -309,6 +312,15 @@ export function startScriptedCsms(options: {
           case "TransactionEvent":
             transactionCalls.push(payload);
             reply({});
+            return;
+          case "DataTransfer":
+            if (options.dataTransferAnswer === "callerror") {
+              ws.send(
+                JSON.stringify([4, id, "NotImplemented", "scripted", {}]),
+              );
+            } else {
+              reply(options.dataTransferAnswer ?? {});
+            }
             return;
           default:
             reply({});

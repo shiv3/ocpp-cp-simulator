@@ -52,6 +52,12 @@ export interface AssertionSpec {
   /** Expected status for response_status / idtag_info_status. */
   status?: string;
   /**
+   * Schema 1.14: response_status only. Every status that passes, for an
+   * answer the specification leaves open (a DataTransfer for a vendor id the
+   * CSMS does not know). Give it instead of `status`, not with it.
+   */
+  statuses?: string[];
+  /**
    * Nth (0-indexed) occurrence of `action`. Default 0. `payload_match` also
    * takes `"any"` (schema 1.12): it passes when any CALL of `action` matches.
    * `response_time` takes `"any"` and `"all"` (schema 1.14): it passes when

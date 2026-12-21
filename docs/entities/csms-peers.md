@@ -62,10 +62,12 @@ checkout:
   in sequence (#623). The suite runs weekly in CI (#624).
 - `e2e/suite/gocpp-csms.version` — a newer pin for the **`serve` mode** the suite
   self-test and the OCPP 2.0.1 peer job use (`e2e/suite/start-csms.sh`): free
-  loopback ports, `/command` for the hooks, `--basic-auth-file`. Serve mode answers
-  every Authorize and every DataTransfer with Accepted, which is why six FAIL and
-  two WARN entries (the DataTransfer templates, for a vendor id the CSMS does not
-  know, #1201) are in `e2e/csms-peers/gocpp/deviations.yaml`.
+  loopback ports, `/command` for the hooks, `--basic-auth-file`. `--id-token-statuses`
+  gives the invalid, expired and blocked tokens of `e2e/suite/profile.yaml` their
+  statuses (`e2e/suite/start-csms.sh` reads them from the profile), and DataTransfer
+  is answered `UnknownVendorId`; so every template passes and
+  `e2e/csms-peers/gocpp/deviations.yaml` is empty (until the pin of 2026-12-21 it listed six
+  Authorize FAILs and two DataTransfer WARNs).
 
 ## CitrineOS
 

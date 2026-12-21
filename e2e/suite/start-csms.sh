@@ -6,12 +6,34 @@
 #   CSMS_<NAME>_WS   the OCPP URL to give the action as ws-url
 #   CSMS_<NAME>_CMD  the control API's /command URL, which the profile's hook posts to
 # The process keeps running after this script returns.
+#
+# The tokens of e2e/suite/profile.yaml (id_tokens: invalid, expired, blocked) are given
+# their statuses with --id-token-statuses, read from the profile so the two cannot drift
+# apart; the valid token stays Accepted. A caller that wants the CSMS to accept every
+# token (a case that must fail) appends --id-token-statuses= (the last flag wins).
 set -euo pipefail
 name="$1"
 shift
+profile="${E2E_SUITE_PROFILE:-e2e/suite/profile.yaml}"
+token() {
+  awk -v key="$1" '
+    /^id_tokens:/ { in_block = 1; next }
+    in_block && /^[^ ]/ { in_block = 0 }
+    in_block && $1 == key ":" { print $2; exit }
+  ' "$profile"
+}
+statuses=""
+for pair in invalid:Invalid expired:Expired blocked:Blocked; do
+  value="$(token "${pair%%:*}")"
+  if [ -z "$value" ]; then
+    echo "::error::$profile has no id_tokens.${pair%%:*}"
+    exit 1
+  fi
+  statuses="${statuses:+$statuses,}$value=${pair##*:}"
+done
 out="$RUNNER_TEMP/csms-$name.out"
 err="$RUNNER_TEMP/csms-$name.err"
-setsid nohup e2e/.bin/gocpp-csms serve --ocpp-addr 127.0.0.1:0 --control-addr 127.0.0.1:0 --announce "$@" > "$out" 2> "$err" < /dev/null &
+setsid nohup e2e/.bin/gocpp-csms serve --ocpp-addr 127.0.0.1:0 --control-addr 127.0.0.1:0 --announce --id-token-statuses "$statuses" "$@" > "$out" 2> "$err" < /dev/null &
 ports=""
 for _ in $(seq 1 30); do
   ports="$(sed -n 's/^E2E_CSMS_PORTS //p' "$out" 2> /dev/null | head -n 1)"

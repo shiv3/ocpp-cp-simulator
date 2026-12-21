@@ -151,6 +151,25 @@ for pair in "junit:$junit_name" "html:$html_name"; do
   esac
 done
 
+# Three files are written there; they must be three different ones.
+if [ -n "$junit_name" ] && [ "$junit_name" = "$html_name" ]; then
+  die "inputs junit and html name the same file"
+fi
+for name in "$junit_name" "$html_name"; do
+  if [ -n "$name" ] && [ "$name" = summary.md ]; then
+    die "summary.md is written by the action itself: junit and html must name other files"
+  fi
+done
+
+# Check where the directory would end up BEFORE creating anything: the deepest
+# part that already exists may be a symlink out of the workspace.
+probe="$workspace/$results_rel"
+while [ ! -e "$probe" ] && [ ! -L "$probe" ]; do probe="$(dirname -- "$probe")"; done
+probe_real="$(realpath "$probe")"
+case "$probe_real/" in
+  "$workspace_real"/*) ;;
+  *) die "results-dir resolves outside the workspace" ;;
+esac
 mkdir -p -- "$workspace/$results_rel"
 results_real="$(realpath "$workspace/$results_rel")"
 case "$results_real" in
@@ -235,6 +254,12 @@ for name in "${env_names[@]}"; do
 done
 
 resolve_image
+
+# A run that dies early must not leave the reports of an earlier run to be read as
+# its own: remove the three files of this invocation (only those, not the directory).
+for name in "$junit_name" "$html_name" summary.md; do
+  [ -z "$name" ] || rm -f -- "$results_real/$name"
+done
 
 echo "ocpp-cp-sim suite: image ${image}, network ${network}"
 set +e

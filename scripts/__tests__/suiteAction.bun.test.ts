@@ -48,7 +48,7 @@ function run(
   const log = join(root, "docker.args");
   writeFileSync(
     join(bin, "docker"),
-    `#!/bin/sh\nfor a in "$@"; do printf '%s\\0' "$a" >> "${log}"; done\nexit "\${STUB_EXIT:-0}"\n`,
+    `#!/bin/sh\nfor a in "$@"; do printf '%s\\0' "$a" >> "${log}"; case "$a" in *:/results) dir="\${a%:/results}";; esac; done\nif [ -n "\${STUB_SUMMARY:-}" ]; then printf '%s\\n' "$STUB_SUMMARY" > "$dir/summary.md"; fi\nexit "\${STUB_EXIT:-0}"\n`,
   );
   chmodSync(join(bin, "docker"), 0o755);
   prepare(workspace);
@@ -120,13 +120,7 @@ describe("the action's script (#1171)", () => {
   });
 
   it("the exit status of the suite is the step's, and the outputs and the summary are still written", () => {
-    const r = run({}, { STUB_EXIT: "1" }, (ws) => {
-      mkdirSync(join(ws, "ocpp-cp-sim-results"));
-      writeFileSync(
-        join(ws, "ocpp-cp-sim-results", "summary.md"),
-        "## summary\n",
-      );
-    });
+    const r = run({}, { STUB_EXIT: "1", STUB_SUMMARY: "## summary" });
     expect(r.status).toBe(1);
     expect(r.output).toContain("exit-code=1");
     expect(r.output).toContain("results-dir=");
@@ -365,5 +359,51 @@ describe("the action's script (#1171)", () => {
     const r = run({ JUNIT: "", HTML: "" }, {});
     expect(r.docker!.some((a) => a.startsWith("--junit"))).toBe(false);
     expect(r.docker!.some((a) => a.startsWith("--html"))).toBe(false);
+  });
+  describe("results-dir and the report files", () => {
+    it("creates nothing outside the workspace through a symlinked parent", () => {
+      let outside = "";
+      const r = run({ RESULTS_DIR: "link/deep/er" }, {}, (ws) => {
+        outside = join(ws, "..", "outside");
+        mkdirSync(outside);
+        symlinkSync(outside, join(ws, "link"));
+      });
+      expect(r.status).toBe(2);
+      expect(r.docker).toBeUndefined();
+      expect(existsSync(join(outside, "deep"))).toBe(false);
+    });
+    it("still creates a new directory inside the workspace", () => {
+      const r = run({ RESULTS_DIR: "a/b/c" });
+      expect(r.status).toBe(0);
+      expect(existsSync(join(r.workspace, "a", "b", "c"))).toBe(true);
+    });
+    it("refuses names that collide", () => {
+      expect(run({ JUNIT: "r.xml", HTML: "r.xml" }).status).toBe(2);
+      expect(run({ JUNIT: "summary.md" }).status).toBe(2);
+      expect(run({ HTML: "summary.md" }).status).toBe(2);
+      expect(run({ JUNIT: "summary.md" }).docker).toBeUndefined();
+      expect(run({ JUNIT: "a.xml", HTML: "b.html" }).status).toBe(0);
+    });
+    it("deletes the previous reports of the invocation, and only those", () => {
+      const r = run({}, { STUB_EXIT: "127" }, (ws) => {
+        const dir = join(ws, "ocpp-cp-sim-results");
+        mkdirSync(dir);
+        for (const f of [
+          "junit.xml",
+          "report.html",
+          "summary.md",
+          "other.txt",
+        ]) {
+          writeFileSync(join(dir, f), "old green run");
+        }
+      });
+      const dir = join(r.workspace, "ocpp-cp-sim-results");
+      expect(r.status).toBe(127);
+      expect(existsSync(join(dir, "junit.xml"))).toBe(false);
+      expect(existsSync(join(dir, "report.html"))).toBe(false);
+      expect(existsSync(join(dir, "summary.md"))).toBe(false);
+      expect(existsSync(join(dir, "other.txt"))).toBe(true);
+      expect(r.summary).not.toContain("old green run");
+    });
   });
 });

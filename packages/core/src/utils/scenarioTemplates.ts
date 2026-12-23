@@ -171,6 +171,12 @@ import cert201ClearChargingProfileByIdJson from "./scenarios/cert201-clear-charg
 import cert201GetCompositeScheduleEvseJson from "./scenarios/cert201-get-composite-schedule-evse.json";
 import cert201UpdateFirmwareInstalledJson from "./scenarios/cert201-update-firmware-installed.json";
 import cert201ReserveNowFaultedJson from "./scenarios/cert201-reserve-now-faulted.json";
+import cert201SetChargingProfileTxNoTransactionJson from "./scenarios/cert201-set-charging-profile-tx-no-transaction.json";
+import cert201SetChargingProfileStationMaxJson from "./scenarios/cert201-set-charging-profile-station-max.json";
+import cert201SetChargingProfileReplaceJson from "./scenarios/cert201-set-charging-profile-replace.json";
+import cert201ClearChargingProfileByCriteriaJson from "./scenarios/cert201-clear-charging-profile-by-criteria.json";
+import cert201ClearChargingProfileUnknownJson from "./scenarios/cert201-clear-charging-profile-unknown.json";
+import cert201UpdateFirmwareAcceptedCanceledJson from "./scenarios/cert201-update-firmware-accepted-canceled.json";
 import cert201ReserveNowOccupiedJson from "./scenarios/cert201-reserve-now-occupied.json";
 import cert201UpdateFirmwareInstallScheduledJson from "./scenarios/cert201-update-firmware-install-scheduled.json";
 import cert201UpdateFirmwareDownloadScheduledJson from "./scenarios/cert201-update-firmware-download-scheduled.json";
@@ -635,6 +641,24 @@ export const scenarioTemplates: ScenarioTemplate[] = [
   ),
   templateFromJson(
     cert201ReserveNowFaultedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201SetChargingProfileTxNoTransactionJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201SetChargingProfileStationMaxJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201SetChargingProfileReplaceJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201ClearChargingProfileByCriteriaJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201ClearChargingProfileUnknownJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201UpdateFirmwareAcceptedCanceledJson as unknown as ScenarioDefinition,
   ),
   templateFromJson(
     cert201ReserveNowOccupiedJson as unknown as ScenarioDefinition,

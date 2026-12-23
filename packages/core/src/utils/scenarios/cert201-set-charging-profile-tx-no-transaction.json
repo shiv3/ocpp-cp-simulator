@@ -1,0 +1,117 @@
+{
+  "id": "cert201-set-charging-profile-tx-no-transaction",
+  "name": "OCPP 2.x CP: Set Charging Profile — TxProfile without a transaction",
+  "description": "The CSMS sends a relative TxProfile to EVSE 1 while no transaction runs there (comparable to TC_K_02_CSMS); the charge point answers Rejected.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "trigger-set-charging-profile",
+      "type": "csmsCallTrigger",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "Wait for SetChargingProfile",
+        "action": "SetChargingProfile",
+        "hook": "set_charging_profile",
+        "timeout": 0
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "trigger-set-charging-profile"
+    },
+    {
+      "id": "e2",
+      "source": "trigger-set-charging-profile",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["2.0.1", "2.1"],
+  "csmsExpectations": {
+    "calls": [
+      {
+        "action": "SetChargingProfile",
+        "node": "trigger-set-charging-profile",
+        "example": {
+          "evseId": 1,
+          "chargingProfile": {
+            "id": 202,
+            "stackLevel": 0,
+            "chargingProfilePurpose": "TxProfile",
+            "chargingProfileKind": "Relative",
+            "chargingSchedule": [
+              {
+                "id": 202,
+                "chargingRateUnit": "A",
+                "chargingSchedulePeriod": [
+                  {
+                    "startPeriod": 0,
+                    "limit": 10
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "expectedStatus": "Rejected",
+        "note": "A TxProfile needs a running transaction on its EVSE (K01.FR.09)."
+      }
+    ]
+  },
+  "assertions": [
+    {
+      "id": "set-charging-profile-tx-profile",
+      "type": "payload_match",
+      "action": "SetChargingProfile",
+      "direction": "received",
+      "payload": {
+        "evseId": 1,
+        "chargingProfile": {
+          "chargingProfilePurpose": "TxProfile"
+        }
+      },
+      "description": "SetChargingProfile carries a TxProfile for EVSE 1"
+    },
+    {
+      "id": "set-charging-profile-rejected",
+      "type": "response_status",
+      "action": "SetChargingProfile",
+      "status": "Rejected",
+      "description": "SetChargingProfile answered Rejected"
+    }
+  ]
+}

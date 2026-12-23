@@ -13,5 +13,5 @@
 {"d":"CSMS>","k":"result","id":"id-7","p":{}}
 {"d":"CP>","k":"call","id":"id-8","a":"TransactionEvent","p":{"eventType":"Updated","timestamp":"<ts>","triggerReason":"ChargingStateChanged","seqNo":1,"transactionInfo":{"transactionId":"<uuid-1>","chargingState":"Charging"},"evse":{"id":1,"connectorId":1},"offline":true}}
 {"d":"CSMS>","k":"result","id":"id-8","p":{}}
-{"d":"CP>","k":"call","id":"id-9","a":"TransactionEvent","p":{"eventType":"Ended","timestamp":"<ts>","triggerReason":"RemoteStop","seqNo":2,"transactionInfo":{"transactionId":"<uuid-1>","stoppedReason":"Remote"},"idToken":{"idToken":"TAG-1","type":"ISO14443"},"evse":{"id":1,"connectorId":1},"meterValue":[{"timestamp":"<ts>","sampledValue":[{"value":0,"measurand":"Energy.Active.Import.Register","context":"Transaction.End","unitOfMeasure":{"unit":"kWh"}}]}],"offline":true}}
-{"d":"CSMS>","k":"result","id":"id-9","p":{"idTokenInfo":{"status":"Accepted"}}}
+{"d":"CP>","k":"call","id":"id-9","a":"TransactionEvent","p":{"eventType":"Ended","timestamp":"<ts>","triggerReason":"RemoteStop","seqNo":2,"transactionInfo":{"transactionId":"<uuid-1>","stoppedReason":"Remote"},"evse":{"id":1,"connectorId":1},"meterValue":[{"timestamp":"<ts>","sampledValue":[{"value":0,"measurand":"Energy.Active.Import.Register","context":"Transaction.End","unitOfMeasure":{"unit":"kWh"}}]}],"offline":true}}
+{"d":"CSMS>","k":"result","id":"id-9","p":{}}

@@ -14,6 +14,7 @@ import { t as translate, type MessageKey } from "../../../i18n";
 import { useGlobalTagIds } from "@/data/hooks/useGlobalTagIds";
 import { useDataContext } from "@/data/providers/DataProvider";
 import type { ChargePointService } from "@ocpp-cp-simulator/client/interfaces/ChargePointService";
+import { describeError } from "../cp/connectorActions";
 
 /** What one charge point did: done, failed with an error, or skipped with
  *  the reason it had nothing to do. */
@@ -87,10 +88,6 @@ const ACTIONS: BulkAction[] = [
     },
   },
 ];
-
-function describeError(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
 
 function summarize(
   label: string,

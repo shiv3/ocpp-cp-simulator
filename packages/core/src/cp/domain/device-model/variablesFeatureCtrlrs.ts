@@ -67,9 +67,14 @@ export const FEATURE_CTRLR_VARIABLES: readonly DeviceModelVariableDef[] = [
     FEATURE_CTRLR_KEYS.reservationAvailable,
     { dataType: "boolean" },
   ),
-  runtime("ReservationCtrlr", "Enabled", FEATURE_CTRLR_KEYS.reservationEnabled, {
-    dataType: "boolean",
-  }),
+  runtime(
+    "ReservationCtrlr",
+    "Enabled",
+    FEATURE_CTRLR_KEYS.reservationEnabled,
+    {
+      dataType: "boolean",
+    },
+  ),
   // §2.10.1/§2.10.4: the station has no display, shows no tariff and no
   // running cost (CostUpdated is acknowledged only).
   runtime("TariffCostCtrlr", "Available", "TariffCostCtrlrAvailableTariff", {
@@ -85,12 +90,11 @@ export const FEATURE_CTRLR_VARIABLES: readonly DeviceModelVariableDef[] = [
     constant: true,
   }),
   // §2.12.2: no display; SetDisplayMessage answers Rejected.
-  runtime(
-    "DisplayMessageCtrlr",
-    "Available",
-    "DisplayMessageCtrlrAvailable",
-    { dataType: "boolean", default: "false", constant: true },
-  ),
+  runtime("DisplayMessageCtrlr", "Available", "DisplayMessageCtrlrAvailable", {
+    dataType: "boolean",
+    default: "false",
+    constant: true,
+  }),
 ];
 
 /**

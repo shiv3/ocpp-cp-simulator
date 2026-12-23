@@ -37,10 +37,7 @@ const ArmedOverridesList: React.FC<ArmedOverridesListProps> = ({
       data-testid="armed-overrides"
     >
       <div className="flex items-center justify-between gap-3">
-        <h3
-          id={titleId}
-          className="text-sm font-semibold text-cx-fg"
-        >
+        <h3 id={titleId} className="text-sm font-semibold text-cx-fg">
           {t("cpPanels.overrides.armedTitle")}
         </h3>
         <Button

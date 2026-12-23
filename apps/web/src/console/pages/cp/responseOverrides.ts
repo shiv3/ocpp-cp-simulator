@@ -9,11 +9,7 @@ import type { MessageKey } from "@/i18n";
 /** The answer kinds the form offers (the RPC also has `raw` and
  *  `callResultError`, which the form leaves out). */
 export type AnswerKind =
-  | "status"
-  | "callResult"
-  | "callError"
-  | "delay"
-  | "noAnswer";
+  "status" | "callResult" | "callError" | "delay" | "noAnswer";
 
 export const ANSWER_KINDS: ReadonlyArray<{
   value: AnswerKind;

@@ -158,7 +158,9 @@ describe("ResponseOverridesPanel (NEED-02)", () => {
 
     await user.selectOptions(actionSelect(), "Reset");
     await user.click(answerButton("No answer"));
-    await user.click(screen.getByRole("button", { name: "Every call until cleared" }));
+    await user.click(
+      screen.getByRole("button", { name: "Every call until cleared" }),
+    );
     await user.click(screen.getByRole("button", { name: "Arm" }));
     await user.selectOptions(actionSelect(), "ClearCache");
     await user.click(screen.getByRole("button", { name: "Next N calls" }));

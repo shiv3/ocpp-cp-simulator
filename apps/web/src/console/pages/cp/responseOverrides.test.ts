@@ -34,7 +34,9 @@ describe("buildOverrideRequest", () => {
   it("builds a CALLRESULT with the parsed payload, any JSON value", () => {
     expect(
       buildOverrideRequest(form({ kind: "callResult", payloadText: "[1]" })),
-    ).toEqual({ request: { action: "Reset", mode: "callResult", payload: [1] } });
+    ).toEqual({
+      request: { action: "Reset", mode: "callResult", payload: [1] },
+    });
     expect(
       buildOverrideRequest(form({ kind: "callResult", payloadText: "{" })),
     ).toEqual({ problemKey: "cpPanels.overrides.notJson" });
@@ -101,9 +103,9 @@ describe("buildOverrideRequest", () => {
     expect(
       buildOverrideRequest(form({ repeat: "count", timesText: "0" })),
     ).toEqual({ problemKey: "cpPanels.overrides.badTimes" });
-    expect(buildOverrideRequest(form({ repeat: "persistent" }))).toMatchObject(
-      { request: { persistent: true } },
-    );
+    expect(buildOverrideRequest(form({ repeat: "persistent" }))).toMatchObject({
+      request: { persistent: true },
+    });
   });
 });
 
@@ -122,7 +124,10 @@ describe("the armed list", () => {
   it("spends one use per answer and drops a used-up entry", () => {
     const list = [
       armedFrom({ action: "Reset", mode: "noAnswer", times: 2 }, 1),
-      armedFrom({ action: "ClearCache", mode: "noAnswer", persistent: true }, 1),
+      armedFrom(
+        { action: "ClearCache", mode: "noAnswer", persistent: true },
+        1,
+      ),
     ];
     const once = spendOne(list, "Reset");
     expect(once.map((e) => e.remaining)).toEqual([1, Infinity]);
@@ -134,7 +139,9 @@ describe("the armed list", () => {
 
   it("recognises the engine's override log lines", () => {
     expect(
-      overrideUsedBy('[CP-1] Response override: Reset → { status: "Rejected" }'),
+      overrideUsedBy(
+        '[CP-1] Response override: Reset → { status: "Rejected" }',
+      ),
     ).toBe("Reset");
     expect(
       overrideUsedBy("Response override: Reset answer delayed 500 ms"),

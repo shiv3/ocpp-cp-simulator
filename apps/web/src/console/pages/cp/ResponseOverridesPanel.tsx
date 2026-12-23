@@ -8,7 +8,9 @@ import {
   type InboundAnswerCatalog,
 } from "@ocpp-cp-simulator/core/cp/infrastructure/transport/codec/inboundAnswerCatalog";
 import EmptyState from "../../components/EmptyState";
-import ArmedOverridesList, { type ArmedOverrideRow } from "./ArmedOverridesList";
+import ArmedOverridesList, {
+  type ArmedOverrideRow,
+} from "./ArmedOverridesList";
 import ResponseOverrideFormFields from "./ResponseOverrideFormFields";
 import { useArmedOverrides, armedOverrides } from "./armedOverridesStore";
 import {

@@ -83,7 +83,10 @@ function buildCatalog(
 
 function stationSide(version: string): ReadonlySet<string> {
   const catalog = getOcppCallCatalog(version);
-  return new Set([...(catalog?.actions ?? []), ...(catalog?.sendActions ?? [])]);
+  return new Set([
+    ...(catalog?.actions ?? []),
+    ...(catalog?.sendActions ?? []),
+  ]);
 }
 
 const CATALOGS: Partial<Record<Version, InboundAnswerCatalog>> = {};

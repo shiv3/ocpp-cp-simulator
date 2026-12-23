@@ -32,6 +32,7 @@ import {
   optionalBoolean,
   requireBoolean,
   requireObject,
+  strictCommandParams,
 } from "./jsonModeParams";
 import { toJsonResponse, toJsonEvent } from "./output";
 import { writeLine } from "./jsonLines";
@@ -116,7 +117,7 @@ export async function handleJsonCommand(
   service: SingleCpCommandTarget,
   cmd: JsonCommand,
 ): Promise<unknown> {
-  const params = cmd.params ?? {};
+  const params = strictCommandParams(cmd.command, cmd.params);
   const ops = getSingleCpCommandOps(service);
 
   switch (cmd.command) {

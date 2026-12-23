@@ -91,8 +91,17 @@ them re-export them under their old paths.
 outside `packages/contracts/src/`.
 On the daemon, Socket.IO and MCP parse a method's params once, against its
 `METHODS` schema, and the handler receives the parsed value, typed from that
-schema (#383). Keys a schema does not declare are dropped before the handler
-runs. A handler no longer re-checks the params the schema describes: the
+schema (#383). A key the schema does not declare is refused with
+`invalid_params`, and the message names it: `unknown param "tagid"`, or
+`unknown params "a", "settings.b"` for several (a nested key is named with
+its path). JSON Lines refuses the same keys for the command of the same name.
+A misspelled optional field used to be dropped and the call went ahead without
+it. A request that needs the old behaviour adds `"$lenient": true` to its
+params: the unknown keys are then dropped as before, and the flag itself never
+reaches the handler. Objects whose schema allows extra keys (free-form
+`settings`, `config`, `labels` and payload objects) are not checked inside. A
+`cpId` inside `params` of a method that does not take one is refused the same
+way, with a hint that it belongs beside `method`. A handler no longer re-checks the params the schema describes: the
 rules it used to repeat — a connector status or mode outside its vocabulary,
 an unparseable timestamp, an empty string where a name is expected (`cpId`,
 `tagId`, `vendorId`, `messageId`, `type`, `techInfo`, `csr`, `templateId`,
@@ -237,8 +246,9 @@ one rather than restating a subset.
 | `meterValueDecimalSeparator`                      | `"."` \| `","`                                                                                           | OCPP 1.6 (JSON and SOAP): the decimal separator of every `SampledValue.value` the station sends; default `"."` (#1133). `","` is refused with `invalid_params` for any other version, also on a `cp.update` that switches to 2.x while keeping it. `cp.update` without it keeps the current value. See [Meter realism](meter-realism.md#wire-quirks-1133-1134).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `emptyMeterValues`                                | boolean                                                                                                  | Negative testing: the periodic and clock-aligned samples of a running transaction go out with `sampledValue: []` (deliberately non-conformant); default `false` (#1134). `cp.update` without it keeps the current value. See [Meter realism](meter-realism.md#wire-quirks-1133-1134).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
-Unknown properties are stripped, not rejected — so a misspelled field is
-accepted and ignored rather than reported.
+Unknown properties are refused with `invalid_params` naming them, like every
+method's params (see [RPC](#rpc)); `"$lenient": true` in the params drops them
+instead.
 
 ##### idTag pool
 

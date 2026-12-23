@@ -6,6 +6,7 @@ import {
   type Socket as SocketIoSocket,
 } from "socket.io";
 import { handleJsonCommand } from "../jsonMode";
+import { strictParams } from "@ocpp-cp-simulator/contracts/unknownParams";
 import {
   INFLIGHT_CAP,
   MAX_HTTP_BUFFER,
@@ -474,8 +475,11 @@ function parseRpcParams<M extends RpcMethod>(
   method: M,
   rawParams: unknown,
 ): Params<M> {
-  const params = METHODS[method].params.safeParse(rawParams);
+  const schema = METHODS[method].params;
+  const strict = strictParams(schema, rawParams);
+  const params = schema.safeParse(strict.params);
   if (!params.success) throw new RpcFailure("invalid_params", "");
+  if (strict.refusal) throw new RpcFailure("invalid_params", strict.refusal);
   return params.data as Params<M>;
 }
 

@@ -1,3 +1,5 @@
+import { METHODS } from "@ocpp-cp-simulator/contracts/index";
+import { strictParams } from "@ocpp-cp-simulator/contracts/unknownParams";
 import { isOneOf } from "@ocpp-cp-simulator/core/cp/domain/types/FirmwareLogStatus";
 
 /**
@@ -151,4 +153,23 @@ export function requireObject(
     throw new Error(`Missing or invalid parameter: ${key} (expected object)`);
   }
   return val as Record<string, unknown>;
+}
+
+/**
+ * A command's params with every key its control-plane method does not declare
+ * refused, as the daemon refuses them (SPEC-09); `"$lenient": true` keeps the
+ * old behaviour of ignoring them. A command with no method of the same name
+ * passes through: the dispatcher refuses it as unknown.
+ */
+export function strictCommandParams(
+  command: string,
+  rawParams: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  if (!Object.hasOwn(METHODS, command)) return rawParams ?? {};
+  const strict = strictParams(
+    METHODS[command as keyof typeof METHODS].params,
+    rawParams ?? {},
+  );
+  if (strict.refusal) throw new Error(strict.refusal);
+  return strict.params as Record<string, unknown>;
 }

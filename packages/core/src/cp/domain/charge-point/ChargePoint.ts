@@ -135,7 +135,7 @@ import { MonitoringStore } from "../monitoring/MonitoringStore";
 import { DEFAULT_MONITOR_CATALOG } from "../monitoring/monitorCatalog";
 import type { MonitorEvaluation } from "../monitoring/MonitorEvaluation";
 import type { OcmfMeter } from "../connector/SignedMeterData";
-import { IdTagPool, type IdTagDistribution } from "../auth/IdTagPool";
+import type { IdTagDistribution, IdTagTypes } from "../auth/IdTagPool";
 import { assertWsClientOptions } from "../../shared/WsClientOptions";
 import { meterQuirksOf, type MeterQuirks } from "../connector/meterQuirks";
 import {
@@ -568,16 +568,9 @@ export class ChargePoint {
 
     // #299: a charge point that draws from a pool when a call names no tag.
     // An explicit tagId always wins, so this only ever fills a gap.
-    this._idTags = new IdTagSource(
-      transportOptions.idTags && transportOptions.idTags.length > 0
-        ? new IdTagPool(
-            transportOptions.idTags,
-            transportOptions.idTagDistribution,
-            this._id,
-          )
-        : null,
-      { chargePoint: this },
-    );
+    this._idTags = IdTagSource.fromOptions(transportOptions, this._id, {
+      chargePoint: this,
+    });
 
     this._reservationManager = new ReservationManager(
       this._logger,
@@ -839,8 +832,8 @@ export class ChargePoint {
 
   /** Replace the pool's tags after an `idTagPool.file` was edited (#314).
    *  @see IdTagSource.replaceIdTags */
-  replaceIdTags(tags: readonly string[]): boolean {
-    return this._idTags.replaceIdTags(tags);
+  replaceIdTags(tags: readonly string[], types?: IdTagTypes): boolean {
+    return this._idTags.replaceIdTags(tags, types);
   }
 
   /** The PEM bundle that validates the current CSMS connection (#537), as
@@ -1173,7 +1166,7 @@ export class ChargePoint {
     return this._parts.authorizationFlow.authorizeAndWait(
       tagId,
       timeoutMs,
-      idTokenType,
+      this._idTags.typeFor(tagId, idTokenType),
       options,
     );
   }
@@ -1561,9 +1554,10 @@ export class ChargePoint {
     idTokenType?: IdTokenTypeName,
     hooks?: AuthorizeSendHooks,
   ): void {
-    if (hooks !== undefined) this._outbox.authorize(tagId, idTokenType, hooks);
-    else if (idTokenType === undefined) this._outbox.authorize(tagId);
-    else this._outbox.authorize(tagId, idTokenType);
+    const type = this._idTags.typeFor(tagId, idTokenType); // NEED-34
+    if (hooks !== undefined) this._outbox.authorize(tagId, type, hooks);
+    else if (type === undefined) this._outbox.authorize(tagId);
+    else this._outbox.authorize(tagId, type);
   }
 
   set status(newStatus: ChargePointStatus) {
@@ -1588,7 +1582,7 @@ export class ChargePoint {
       connectorId,
       batteryCapacityKwh,
       initialSoc,
-      options,
+      this._idTags.withPoolType(tagId, options),
     );
   }
 

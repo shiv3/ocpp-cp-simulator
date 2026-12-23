@@ -11,7 +11,7 @@ import type {
 } from "../connector/Transaction";
 import type { SimClock } from "../../shared/clock";
 import type { RngSource } from "../../shared/rng";
-import type { IdTagDistribution } from "../auth/IdTagPool";
+import type { IdTagDistribution, IdTagTypes } from "../auth/IdTagPool";
 import type { UrlDistribution } from "../transport/UrlDistribution";
 import type { WsClientOptions } from "../../shared/WsClientOptions";
 import type { ReconnectPolicy } from "../../shared/ReconnectPolicy";
@@ -300,6 +300,8 @@ export interface ChargePointTransportOptions {
   readonly ws?: WsClientOptions;
   /** Resolved idTags this charge point draws from (#299). */
   readonly idTags?: readonly string[];
+  /** `IdToken.type` per pool tag, for the entries that declared one (NEED-34). */
+  readonly idTagTypes?: IdTagTypes;
   readonly idTagDistribution?: IdTagDistribution;
   /**
    * OCPP 1.6 ReserveNow: authorize the reservation's idTag (local rules, then

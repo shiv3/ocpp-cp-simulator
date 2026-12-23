@@ -92,6 +92,51 @@ describe("idTag pool parsing (#299)", () => {
     expect(() => parseCreateBody({ ...BASE, idTagPool: {} })).toThrow();
   });
 
+  it("accepts typed entries mixed with strings, inline and in a file (NEED-34)", () => {
+    const entries = [
+      "CARD-1",
+      { idToken: "EMAID-1", type: "eMAID" },
+      { idToken: "CARD-2" },
+    ];
+    const inline = parseCreateBody({
+      ...BASE,
+      idTagPool: { tags: entries },
+    });
+    expect(inline.idTags).toEqual(["CARD-1", "EMAID-1", "CARD-2"]);
+    expect(inline.idTagTypes).toEqual({ "EMAID-1": "eMAID" });
+
+    const file = writeTagFile(JSON.stringify(entries));
+    const fromFile = parseCreateBody({ ...BASE, idTagPool: { file } });
+    expect(fromFile.idTags).toEqual(["CARD-1", "EMAID-1", "CARD-2"]);
+    expect(fromFile.idTagTypes).toEqual({ "EMAID-1": "eMAID" });
+
+    // Strings only: no types at all, as before.
+    expect(
+      parseCreateBody({ ...BASE, idTagPool: { tags: ["A"] } }).idTagTypes,
+    ).toBeUndefined();
+  });
+
+  it("refuses a bad type, an unknown key and one token with two types (NEED-34)", () => {
+    const refuse = (tags: unknown[], message: RegExp) =>
+      expect(() => parseCreateBody({ ...BASE, idTagPool: { tags } })).toThrow(
+        message,
+      );
+    refuse([{ idToken: "A", type: "Badge" }], /type must be one of/);
+    refuse([{ idToken: "A", groupIdToken: "G" }], /take only idToken and type/);
+    refuse([{ idToken: "" }], /non-empty idToken/);
+    refuse(
+      [
+        { idToken: "A", type: "eMAID" },
+        { idToken: "A", type: "Central" },
+      ],
+      /two types/,
+    );
+    const file = writeTagFile(JSON.stringify([{ idToken: "A", type: "x" }]));
+    expect(() => parseCreateBody({ ...BASE, idTagPool: { file } })).toThrow(
+      /type must be one of/,
+    );
+  });
+
   it("leaves a charge point without a pool untouched", () => {
     const init = parseCreateBody(BASE);
     expect(init.idTags).toBeUndefined();

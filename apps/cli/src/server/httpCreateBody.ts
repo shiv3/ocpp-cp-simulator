@@ -6,6 +6,7 @@ import {
 } from "@ocpp-cp-simulator/core/cp/domain/types/OcppVersion";
 import { transportConfigSchema } from "@ocpp-cp-simulator/contracts/transportConfig";
 import { labelsSchema } from "@ocpp-cp-simulator/contracts/labels";
+import type { IdTagTypes } from "@ocpp-cp-simulator/core/cp/domain/auth/IdTagPool";
 import { modemConfigProblem } from "@ocpp-cp-simulator/core/cp/domain/modem/CellularModem";
 import { chargerCapabilitiesProblem } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargerCapabilities";
 import {
@@ -16,7 +17,11 @@ import {
   behaviorIdsSchema,
   behaviorParamsSchema,
 } from "@ocpp-cp-simulator/contracts/methods";
-import { MAX_ID_TAGS, readIdTagsFile } from "./idTagFile";
+import {
+  MAX_ID_TAGS,
+  normalizeIdTagEntries,
+  readIdTagPoolFile,
+} from "./idTagFile";
 import { normalizeSoapPath } from "../soapPath";
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -173,6 +178,7 @@ export function parseCreateBody(
   // for a charge point restored from `--state-db` unless it knows where the
   // list came from.
   let idTags: readonly string[] | undefined;
+  let idTagTypes: IdTagTypes | undefined;
   let idTagFile: string | undefined;
   let idTagDistribution: ChargePointInitOptions["idTagDistribution"];
   if (isRecord(body.idTagPool)) {
@@ -189,12 +195,10 @@ export function parseCreateBody(
       );
     }
     if (Array.isArray(pool.tags)) {
-      idTags = pool.tags.filter(
-        (t): t is string => typeof t === "string" && t.length > 0,
-      );
-      if (idTags.length !== pool.tags.length) {
-        throw new Error("idTagPool.tags entries must be non-empty strings");
-      }
+      // NEED-34: a string, or `{ idToken, type? }`, mixed freely.
+      const content = normalizeIdTagEntries(pool.tags, "idTagPool.tags");
+      idTags = content.tags;
+      idTagTypes = content.types;
     } else if (typeof pool.file === "string" && pool.file.length > 0) {
       // Resolved against the process CWD here, once, and persisted absolute:
       // the read below already resolves it that way, so storing the caller's
@@ -202,7 +206,9 @@ export function parseCreateBody(
       // directory re-resolve it somewhere else and watch the wrong file — or
       // nothing at all — while reporting the pool as file-backed.
       const resolvedFile = path.resolve(pool.file);
-      idTags = readIdTagsFile(resolvedFile);
+      const content = readIdTagPoolFile(resolvedFile);
+      idTags = content.tags;
+      idTagTypes = content.types;
       idTagFile = resolvedFile;
     }
     if (!idTags || idTags.length === 0) {
@@ -371,6 +377,7 @@ export function parseCreateBody(
     ...(urlDistribution ? { urlDistribution } : {}),
     ...(transport ? { transport } : {}),
     ...(idTags ? { idTags } : {}),
+    ...(idTagTypes ? { idTagTypes } : {}),
     ...(idTagFile ? { idTagFile } : {}),
     ...(idTagDistribution ? { idTagDistribution } : {}),
     securityProfile,

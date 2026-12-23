@@ -46,6 +46,7 @@ function mergeInitOptions(
     // there is no `existing` fallback — an update that drops `idTagPool`
     // means the charge point no longer has one.
     idTags: params.idTags,
+    idTagTypes: params.idTagTypes,
     // #314: the path travels with the list. Dropping it here is exactly the
     // failure #299 shipped with — the create reports success and the feature
     // (here, the watch) is inert.

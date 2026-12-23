@@ -44,6 +44,7 @@ import {
 import {
   persistBootNotification,
   persistCreate,
+  persistIdTags,
   persistRemove,
   persistSecurityCredentials,
 } from "./registry/persistence";
@@ -361,7 +362,11 @@ export class CPRegistry {
    * pool at all — there is nothing to replace, and inventing one here would
    * make a `--watch` daemon behave differently from a plain `cp.create`.
    */
-  applyIdTagReload(cpId: string, tags: readonly string[]): boolean {
+  applyIdTagReload(
+    cpId: string,
+    tags: readonly string[],
+    types?: ChargePointInitOptions["idTagTypes"],
+  ): boolean {
     const svc = this.services.get(cpId);
     if (!svc) return false;
     // Asked without mutating, so the write below can come first.
@@ -377,11 +382,8 @@ export class CPRegistry {
     // two in step at rest, but a rollback exposes a window in which a
     // concurrent draw can present a tag that is not durable; ordering it this
     // way means no reader ever sees one.
-    this.database?.run("UPDATE charge_points SET id_tags = ? WHERE cp_id = ?", [
-      JSON.stringify(tags),
-      cpId,
-    ]);
-    return svc.replaceIdTags(tags);
+    persistIdTags(this.database, cpId, tags, types);
+    return svc.replaceIdTags(tags, types);
   }
 
   /**

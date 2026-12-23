@@ -156,6 +156,7 @@ import type {
 } from "./service/cliEvents";
 import { attachEventForwarders } from "./service/eventForwarders";
 import { stationOptionsOf } from "./service/stationOptions";
+import { idTagPoolOptionsOf, type IdTagTypes } from "./service/idTagPool";
 import {
   getAutoTrafficConfig,
   getAutoTrafficCounters,
@@ -484,10 +485,7 @@ export class CLIChargePointService {
           : {}),
         ...(init.modem ? { modem: init.modem } : {}),
         ...(init.transport?.ws ? { ws: init.transport.ws } : {}),
-        ...(init.idTags ? { idTags: init.idTags } : {}),
-        ...(init.idTagDistribution
-          ? { idTagDistribution: init.idTagDistribution }
-          : {}),
+        ...idTagPoolOptionsOf(init),
       },
       init.securityProfile,
       init.authorizationKey,
@@ -771,9 +769,9 @@ export class CLIChargePointService {
     return this._chargePoint.canReplaceIdTags(tags);
   }
 
-  replaceIdTags(tags: readonly string[]): boolean {
-    if (!this._chargePoint.replaceIdTags(tags)) return false;
-    this._init = { ...this._init, idTags: [...tags] };
+  replaceIdTags(tags: readonly string[], types?: IdTagTypes): boolean {
+    if (!this._chargePoint.replaceIdTags(tags, types)) return false;
+    this._init = { ...this._init, idTags: [...tags], idTagTypes: types };
     return true;
   }
 

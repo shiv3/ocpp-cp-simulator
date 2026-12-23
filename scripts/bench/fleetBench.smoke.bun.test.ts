@@ -1,6 +1,6 @@
 // End-to-end smoke test for `fleet-bench.ts` (issue #302).
 //
-// WHY THIS EXISTS, when `lib.bun.test.ts` already covers the pure logic:
+// WHY THIS EXISTS, when `lib/*.bun.test.ts` already covers the pure logic:
 // reviewing this tool surfaced two classes of defect that unit tests
 // structurally cannot catch, and both recurred round after round.
 //

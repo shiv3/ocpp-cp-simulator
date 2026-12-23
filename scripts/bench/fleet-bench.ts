@@ -1795,7 +1795,7 @@ async function main(): Promise<void> {
       // leaked its entire fleet still exited 0.
       //
       // Verified by reading, not by test: `cleanup` is a closure inside
-      // `main()`, which nothing exports, so nothing in `lib.bun.test.ts` can
+      // `main()`, which nothing exports, so nothing in `lib/*.bun.test.ts` can
       // drive this wiring. `undeletedIdsReport` is unit
       // tested; `deleteFleet`'s subtraction and this call site's pairing with
       // `process.exitCode = 1` are not — every smoke test runs against a

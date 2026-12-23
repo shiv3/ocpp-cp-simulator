@@ -84,13 +84,13 @@ export class SendLocalListHandler implements CallHandler<
     // §5.10: GetLocalListVersion answers 0 for an empty list and -1 when
     // the list is not supported; errata 3.52: SendLocalList uses neither.
     // A negative version, or entries under version 0, would make that
-    // answer contradict the list, so the list stays as it was.
+    // answer contradict the list, so the list stays as it was. A
+    // Differential one is never above the current version (>= 0) and keeps
+    // its VersionMismatch (§6.42).
     const entries = (items ?? []).filter((i) => i.idTagInfo).length;
     if (
-      payload.listVersion < 0 ||
-      (payload.updateType === "Full" &&
-        payload.listVersion === 0 &&
-        entries > 0)
+      payload.updateType === "Full" &&
+      (payload.listVersion < 0 || (payload.listVersion === 0 && entries > 0))
     ) {
       context.logger.warn(
         `SendLocalList (${payload.updateType}, version=${payload.listVersion}, entries=${entries}) → Failed: GetLocalListVersion would contradict the list (§5.10, errata 3.52)`,

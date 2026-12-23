@@ -148,6 +148,16 @@ describe("SendLocalListHandler", () => {
       ctx,
     );
     expect(res).toEqual({ status: "Failed" });
+    expect(
+      handler.handle(
+        {
+          listVersion: -1,
+          updateType: "Differential",
+          localAuthorizationList: [],
+        },
+        ctx,
+      ),
+    ).toEqual({ status: "VersionMismatch" });
     expect(manager.getVersion()).toBe(3);
     expect(manager.getEntry("A")).toEqual({ status: "Accepted" });
   });

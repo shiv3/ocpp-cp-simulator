@@ -202,14 +202,15 @@ Get/SetVariables and GetBaseReport reach the keys through the [device model regi
   the CSMS has sent no update yet (D02.FR.02), otherwise the version of the
   last `SendLocalList` (D02.FR.01) (#695). OCPP 1.6 answers `-1` for a
   disabled list (§5.10).
-- `SendLocalList` with `versionNumber` 0 or less is `Failed` and leaves the
-  list alone (D01.FR.18: 0 is the "no list" answer of GetLocalListVersion),
-  and so is one whose payload is longer than
-  `LocalAuthListCtrlr.BytesPerMessage` (D01.FR.11). On 1.6, where
-  GetLocalListVersion answers 0 for an empty list and -1 for no support
-  (§5.10, errata 3.52), a negative `listVersion` and a Full list with
-  entries under version 0 are `Failed`; an empty Full list under 0 is
-  accepted.
+- A Full `SendLocalList` with `versionNumber` 0 or less is `Failed` and
+  leaves the list alone (D01.FR.18: 0 is the "no list" answer of
+  GetLocalListVersion), and so is any `SendLocalList` whose payload is
+  longer than `LocalAuthListCtrlr.BytesPerMessage` (D01.FR.11). On 1.6,
+  where GetLocalListVersion answers 0 for an empty list and -1 for no
+  support (§5.10, errata 3.52), a Full list under a negative `listVersion`,
+  or with entries under version 0, is `Failed`; an empty Full list under 0
+  is accepted. A Differential update under such a version is
+  `VersionMismatch`, as before (D01.FR.19, §6.42).
 - `AuthCacheLifeTime` exists on 2.x charge points only, so a 1.6
   GetConfiguration lists the same keys as before. It counts seconds from an
   entry's last CSMS update (see [Limits](#limits)); `0`, the default, means no lifetime, and

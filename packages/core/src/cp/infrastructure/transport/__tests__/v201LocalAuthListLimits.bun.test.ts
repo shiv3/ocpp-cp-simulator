@@ -98,6 +98,14 @@ describe("OCPP 2.0.1 local list version and limits", () => {
           updateType: "Full",
         }),
       ).toEqual({ status: "Failed" });
+      // D01.FR.19 still decides a Differential one.
+      expect(
+        await sendLocalList(csms, "diff-0", {
+          versionNumber: 0,
+          updateType: "Differential",
+          localAuthorizationList: oneEntry,
+        }),
+      ).toEqual({ status: "VersionMismatch" });
       expect(cp.localAuthListManager.getVersion()).toBe(3);
       expect(cp.localAuthListManager.size()).toBe(1);
     } finally {

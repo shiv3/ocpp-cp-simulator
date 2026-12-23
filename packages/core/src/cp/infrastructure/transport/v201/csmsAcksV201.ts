@@ -113,7 +113,9 @@ export const handleSendLocalListAckV201 = ((
   // D01.FR.18: versionNumber is greater than 0; a GetLocalListVersion of 0
   // says "no list installed" (D02), so a list installed under it would be
   // reported as absent. The list stays as it was (D01 failure postcondition).
-  if (req.versionNumber <= 0) {
+  // A Differential one is never above the current version (>= 0), so it
+  // keeps its VersionMismatch (D01.FR.19).
+  if (req.updateType === "Full" && req.versionNumber <= 0) {
     ctx.logger.warn(
       `SendLocalList rejected: versionNumber ${req.versionNumber} is not greater than 0 (D01.FR.18)`,
       LogType.OCPP,

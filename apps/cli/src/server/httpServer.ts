@@ -40,8 +40,13 @@ async function serveStatic(
 ): Promise<Response | null> {
   if (req.method !== "GET" && req.method !== "HEAD") return null;
 
-  const url = new URL(req.url);
-  let pathname = decodeURIComponent(url.pathname);
+  let pathname: string;
+  try {
+    pathname = decodeURIComponent(new URL(req.url).pathname);
+  } catch {
+    return null; // a malformed percent escape names no file
+  }
+  if (pathname.includes("\0")) return null;
   pathname = pathname.replace(/^\/+/, "");
   // Reject traversal attempts.
   if (pathname.split("/").some((seg) => seg === "..")) return null;

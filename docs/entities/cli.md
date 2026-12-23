@@ -793,6 +793,11 @@ ocpp-cp-sim --cp-id CP001 \
 ocpp-cp-sim --stop
 ```
 
+`--send` exits 0 when the daemon answers `ok: true` and 1 otherwise: invalid
+JSON, a value that is not a command object (`{"command": "..."}`, printed as
+`{"id":null,"ok":false,"error":"Invalid JsonCommand"}`), a refused command, or
+an unreachable daemon.
+
 `--send` is for CP-scoped JSON commands and requires `--cp-id`. Daemon-level
 methods such as `cp.create`, `logs.get`, and `state.reset` are available over
 the Socket.IO RPC contract documented in
@@ -876,7 +881,8 @@ The verdict fields and every `code` / `stage` are listed under
 with a code for CI (#1164). It is a self-test of the simulator's own templates:
 no OCA conformance claim. It takes the connection flags of a local charge point
 (`--cp-id`, `--ws-url`, `--basic-auth-*`, `--security-profile`,
-`--authorization-key`, `--tls-*`, `--header`, ...) and these of its own:
+`--authorization-key`, `--tls-*`, `--header`, ...) and these of its own (every
+flag that takes a value also takes the `--flag=value` form):
 
 | Flag                       | Meaning                                                                                                                                                                                              |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

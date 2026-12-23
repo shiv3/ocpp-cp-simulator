@@ -173,6 +173,25 @@ describe("CLI socket.io client", () => {
     expect(displayUrl("http://127.0.0.1:9700")).toBe("http://127.0.0.1:9700");
   });
 
+  it.each(['{"foo":1}', "null", '"status"'])(
+    "--send %s is answered as an invalid command and exits 1",
+    async (json) => {
+      const previous = process.exitCode;
+      try {
+        process.exitCode = undefined;
+        const output = await captureOutput(() =>
+          sendCommand({ httpUrl: "http://127.0.0.1:1" }, "CP001", json),
+        );
+        expect(output.stdout).toBe(
+          '{"id":null,"ok":false,"error":"Invalid JsonCommand"}\n',
+        );
+        expect(process.exitCode).toBe(1);
+      } finally {
+        process.exitCode = previous;
+      }
+    },
+  );
+
   it("omits handshake auth when no credentials are provided", async () => {
     const srv = await startCaptureServer();
     try {

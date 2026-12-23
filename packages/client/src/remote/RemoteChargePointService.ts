@@ -1,3 +1,4 @@
+import type { VariableMonitoringSnapshot } from "@ocpp-cp-simulator/core/cp/domain/monitoring/readVariableMonitoring";
 import type { ResponseOverrideRequest } from "@ocpp-cp-simulator/core/cp/domain/charge-point/responseOverrideRequest";
 import type { ModemWire } from "@ocpp-cp-simulator/contracts/events";
 import type { ModemCommand as ModemCommandInput } from "@ocpp-cp-simulator/contracts/modem";
@@ -1104,6 +1105,10 @@ export class RemoteChargePointService implements ChargePointService {
     keys: readonly string[] = [],
   ): Promise<ConfigurationKeyList> {
     return this.rpc("cp.config_keys.get", { cpId, keys: [...keys] });
+  }
+
+  async getVariableMonitoring(cpId: string): Promise<VariableMonitoringSnapshot> {
+    return this.rpc("cp.monitors.get", { cpId });
   }
 
   async setConfigurationKey(

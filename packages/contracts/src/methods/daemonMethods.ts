@@ -28,6 +28,7 @@ import {
   chargingSessionSchema,
   CONFIG_KEY_SET_STATUSES,
   configKeyInfoSchema,
+  variableMonitorSchema,
   timelineEntrySchema,
   OBJ,
   SCENARIO_OBJ,
@@ -276,6 +277,18 @@ export const DAEMON_METHODS = {
     result: z.object({
       key: STR_256,
       status: z.enum(CONFIG_KEY_SET_STATUSES),
+    }),
+  },
+  // #1156: a running charge point's installed variable monitors (OCPP 2.x
+  // block N), monitoring level and base. Read-only; `supported` is false on a
+  // 1.6 station. `not_found` for an unknown charge point.
+  "cp.monitors.get": {
+    params: z.object({ cpId: NON_EMPTY_STR }),
+    result: z.object({
+      supported: z.boolean(),
+      level: z.number().int().min(0).max(9),
+      base: z.enum(["All", "FactoryDefault", "HardWiredOnly"]),
+      monitors: z.array(variableMonitorSchema).max(5000),
     }),
   },
   "scenario.definitions.list": {

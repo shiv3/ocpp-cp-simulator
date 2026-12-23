@@ -1,3 +1,7 @@
+import {
+  readVariableMonitoring,
+  type VariableMonitoringSnapshot,
+} from "@ocpp-cp-simulator/core/cp/domain/monitoring/readVariableMonitoring";
 import { forgetStationSecrets, noteStationSecrets } from "./suite/secrets";
 import type { ResponseOverrideRequest } from "@ocpp-cp-simulator/core/cp/domain/charge-point/responseOverrideRequest";
 import type { StartTransactionOutcome } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
@@ -1235,6 +1239,14 @@ export class CLIChargePointService {
       this._chargePoint.configuration,
       isOcpp2Version(this._chargePoint.ocppVersion),
       keys,
+    );
+  }
+
+  /** #1156: installed variable monitors, level and base (read-only). */
+  getVariableMonitoring(): VariableMonitoringSnapshot {
+    return readVariableMonitoring(
+      this._chargePoint.monitoring,
+      isOcpp2Version(this._chargePoint.ocppVersion),
     );
   }
 

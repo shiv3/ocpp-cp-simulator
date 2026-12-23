@@ -1,3 +1,4 @@
+import type { VariableMonitoringSnapshot } from "@ocpp-cp-simulator/core/cp/domain/monitoring/readVariableMonitoring";
 import type { ResponseOverrideRequest } from "@ocpp-cp-simulator/core/cp/domain/charge-point/responseOverrideRequest";
 import {
   type ConfigurationKeyList,
@@ -191,6 +192,7 @@ import {
   getOperationalTimeline,
   listChargingSessions,
   getConfigurationKeys,
+  getVariableMonitoring,
   setConfigurationKey,
 } from "./localConnectorOps";
 import {
@@ -924,6 +926,10 @@ export class LocalChargePointService implements ChargePointService {
     keys: readonly string[] = [],
   ): Promise<ConfigurationKeyList> {
     return getConfigurationKeys(this.localHost, id, keys);
+  }
+
+  async getVariableMonitoring(id: string): Promise<VariableMonitoringSnapshot> {
+    return getVariableMonitoring(this.localHost, id);
   }
 
   async setConfigurationKey(

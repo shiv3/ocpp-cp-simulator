@@ -123,6 +123,7 @@ export const EXPLICIT_METHODS = [
   "sessions.list",
   "cp.config_keys.get",
   "cp.config_keys.set",
+  "cp.monitors.get",
   "scenario.definitions.list",
   "scenario.definitions.save",
   "scenario.definitions.replace",

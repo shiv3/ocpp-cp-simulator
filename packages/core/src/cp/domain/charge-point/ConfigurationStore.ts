@@ -182,6 +182,12 @@ export class ConfigurationStore {
     return this.values.get(name);
   }
 
+  /** Whether `name` is a station-defined runtime value rather than a
+   *  configuration key (a constant, a live clock, a per-EVSE state). */
+  isRuntimeKey(name: string): boolean {
+    return this.runtimeKeys.has(name);
+  }
+
   isWriteOnly(name: string): boolean {
     const entry = this.values.get(name);
     return entry ? isWriteOnlyConfigurationKey(entry.key) : false;

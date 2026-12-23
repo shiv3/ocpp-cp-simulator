@@ -5,6 +5,7 @@ summary: How a 2.0.1 / 2.1 station stores custom variable monitors (SetVariableM
 sources:
   - packages/core/src/cp/domain/monitoring/
   - packages/core/src/cp/domain/monitoring/PeriodicMonitorScheduler.ts
+  - packages/core/src/cp/domain/monitoring/readVariableMonitoring.ts
   - packages/core/src/cp/domain/charge-point/runtimeValueKeys.ts
   - packages/core/src/cp/domain/charge-point/DeviceModelTargets.ts
   - packages/core/src/cp/infrastructure/transport/v201/variableMonitoringV201.ts
@@ -153,6 +154,17 @@ none on the deviation.
 Severity must be an integer from 0 to 9. The schemas only set a minimum, so
 a severity above 9 answers `Rejected` with `statusInfo.reasonCode`
 `SeverityOutOfRange`.
+
+## Local view (#1156)
+
+The operator reads the same `MonitoringStore` the CSMS messages use, through
+`cp.monitors.get` ([control plane](control-plane.md#configuration-change-events-and-monitors-1156)):
+`{ supported, level, base, monitors[] }` with every installed monitor (type,
+severity, value, `transaction`, `origin`, component and variable, by increasing
+id), the monitoring level and the base last applied. It is read-only and keeps
+no copy of the state; a 1.6 station answers `supported: false`. A change of a
+monitored configuration key is announced to the operator by the `config_changed`
+event, independently of whether a monitor fires a `NotifyEvent`.
 
 ## SetVariableMonitoring
 

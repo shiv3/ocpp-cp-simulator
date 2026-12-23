@@ -87,6 +87,7 @@ import {
   getTimeline,
   listChargingSessions,
   getConfigKeys,
+  getMonitors,
   setConfigKey,
   getAutoMeterConfig,
   saveAutoMeterConfig,
@@ -598,6 +599,8 @@ export async function dispatchRpcCore(
       return getConfigKeys(deps, call.params);
     case "cp.config_keys.set":
       return setConfigKey(deps, call.params);
+    case "cp.monitors.get":
+      return getMonitors(deps, call.params);
     case "scenario.definitions.list":
       return listScenarioDefinitions(deps, call.params);
     case "scenario.definitions.save":

@@ -1,3 +1,4 @@
+import type { VariableMonitoringSnapshot } from "@ocpp-cp-simulator/core/cp/domain/monitoring/readVariableMonitoring";
 import type { ResponseOverrideRequest } from "@ocpp-cp-simulator/core/cp/domain/charge-point/responseOverrideRequest";
 import type {
   ConfigurationKeyList,
@@ -194,6 +195,10 @@ export interface ChargePointService {
     cpId: string,
     keys?: readonly string[],
   ): Promise<ConfigurationKeyList>;
+  /** #1156: installed variable monitors, monitoring level and base
+   *  (`cp.monitors.get`), read-only. Optional so a test double need not
+   *  implement it. */
+  getVariableMonitoring?(cpId: string): Promise<VariableMonitoringSnapshot>;
   /** #612: write one key (`cp.config_keys.set`). Rejects with
    *  `UnknownConfigurationKeyError` / `ConfigurationWriteRejectedError`
    *  locally and `RpcFailure` (`not_found` / `invalid_params`) remotely. */

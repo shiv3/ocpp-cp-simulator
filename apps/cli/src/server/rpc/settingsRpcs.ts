@@ -215,6 +215,22 @@ export async function setConfigKey(
   return { key, status };
 }
 
+/** #1156: unknown cpId is `not_found`; read-only. */
+export async function getMonitors(
+  deps: RuntimeSocketIoDeps,
+  { cpId }: Params<"cp.monitors.get">,
+): Promise<Result<"cp.monitors.get">> {
+  const snapshot = await runFacadeOperation(() =>
+    deps.chargePointService.getVariableMonitoring(cpId),
+  );
+  return {
+    supported: snapshot.supported,
+    level: snapshot.level,
+    base: snapshot.base,
+    monitors: [...snapshot.monitors],
+  };
+}
+
 export async function getAutoMeterConfig(
   deps: RuntimeSocketIoDeps,
   params: Params<"connector_settings.auto_meter.get">,

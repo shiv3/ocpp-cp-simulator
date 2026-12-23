@@ -1,3 +1,4 @@
+import type { VariableMonitoringSnapshot } from "@ocpp-cp-simulator/core/cp/domain/monitoring/readVariableMonitoring";
 import {
   type WaitForRequest,
   type WaitForResult,
@@ -745,6 +746,10 @@ export class RegistryChargePointService implements ChargePointService {
     keys?: readonly string[],
   ): Promise<ConfigurationKeyList> {
     return this.requireService(id).getConfigurationKeys(keys);
+  }
+
+  async getVariableMonitoring(id: string): Promise<VariableMonitoringSnapshot> {
+    return this.requireService(id).getVariableMonitoring();
   }
 
   async setConfigurationKey(

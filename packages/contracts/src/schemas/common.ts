@@ -105,6 +105,26 @@ export const configKeyInfoSchema = z.object({
   instance: STR_256.optional(),
   mutability: z.enum(["ReadOnly", "ReadWrite", "WriteOnly"]).optional(),
 });
+/** #1156: one installed variable monitor (OCPP 2.x block N). */
+export const variableMonitorSchema = z.object({
+  id: z.number().int(),
+  type: z.string().max(64),
+  severity: z.number().int().min(0).max(9),
+  value: z.number(),
+  transaction: z.boolean(),
+  origin: z.enum(["CustomMonitor", "PreconfiguredMonitor", "HardWiredMonitor"]),
+  component: z.object({
+    name: STR_256,
+    instance: STR_256.optional(),
+    evse: z
+      .object({
+        id: z.number().int(),
+        connectorId: z.number().int().optional(),
+      })
+      .optional(),
+  }),
+  variable: z.object({ name: STR_256, instance: STR_256.optional() }),
+});
 /** #448: one operational-timeline entry. `data` is kind-specific. */
 export const timelineEntrySchema = z.object({
   seq: z.number().int().positive(),

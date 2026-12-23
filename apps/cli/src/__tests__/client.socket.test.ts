@@ -2,7 +2,12 @@ import { createServer, type Server as HttpServer } from "node:http";
 import { describe, it, expect } from "vitest";
 import { Server as SocketIoServer, type Socket } from "socket.io";
 
-import { sendCommand, stopDaemon } from "../client";
+import {
+  displayUrl,
+  sendCommand,
+  stopDaemon,
+  subscribeEvents,
+} from "../client";
 
 interface CaptureServer {
   url: string;
@@ -135,6 +140,37 @@ describe("CLI socket.io client", () => {
     } finally {
       await srv.close();
     }
+  });
+
+  it("--events does not print the password of the daemon URL", async () => {
+    const srv = await startCaptureServer();
+    const url = srv.url.replace("http://", "http://admin:s3cr3t@");
+    let stderr = "";
+    const originalStderrWrite = process.stderr.write;
+    process.stderr.write = ((chunk: string | Uint8Array) => {
+      stderr +=
+        typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk);
+      return true;
+    }) as typeof process.stderr.write;
+    try {
+      const run = subscribeEvents({ httpUrl: url }, null);
+      for (let i = 0; i < 100 && !stderr.includes("Subscribed"); i++) {
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      await srv.close();
+      await run;
+    } finally {
+      process.stderr.write = originalStderrWrite;
+    }
+    expect(stderr).toContain("[client] Subscribed to");
+    expect(stderr).not.toContain("s3cr3t");
+  });
+
+  it("displayUrl hides the user info of a URL", () => {
+    const shown = displayUrl("http://admin:s3cr3t@daemon.test:9700/x");
+    expect(shown).not.toContain("s3cr3t");
+    expect(shown).toContain("daemon.test:9700/x");
+    expect(displayUrl("http://127.0.0.1:9700")).toBe("http://127.0.0.1:9700");
   });
 
   it("omits handshake auth when no credentials are provided", async () => {

@@ -4,8 +4,9 @@ import { AutoTrafficRunner } from "@ocpp-cp-simulator/core/cp/application/servic
 import {
   AUTO_TRAFFIC_ID_TAG,
   AutoTrafficIdTagPicker,
+  autoTrafficSessionBehavior,
+  autoTrafficSessionPatch,
   autoTrafficVehicleLabel,
-  autoTrafficVehiclePatch,
   defaultAutoTrafficConfig,
   emptyAutoTrafficCounters,
   validateAutoTrafficConfig,
@@ -99,23 +100,37 @@ export function setAutoTrafficConfig(
       // #627: the drawn vehicle becomes the connector's, before the start,
       // so the transaction (battery capacity, opening SoC) and every
       // MeterValues of the session read the vehicle the traffic drew.
+      // #835: a traffic behavior (the drawn vehicle's or the traffic's) is
+      // set alongside, and each session is a new vehicle for it.
       let restore: (() => void) | null = null;
-      if (vehicle) {
+      const current = host.autoTrafficConfigs.get(id) ?? config;
+      const patch = autoTrafficSessionPatch(current, vehicle);
+      if (patch) {
         const connector = host.requireConnector(id);
         const previous = connector.evSettings;
-        const wasOverridden = connector.applyEvSettingsOverride(
-          autoTrafficVehiclePatch(vehicle),
-        );
+        const wasOverridden = connector.applyEvSettingsOverride(patch);
+        // A new vehicle for the behavior: its clock starts now and it is
+        // ready until the behavior says otherwise (#453 cable state only; no
+        // status is written and nothing is sent).
+        const connection = connector.evConnection;
+        const behaved =
+          autoTrafficSessionBehavior(current, vehicle) !== undefined;
+        if (behaved) connector.markEvPluggedIn();
         // #846: a start that does not begin gives the connector back the
         // vehicle it had, and the override only if it had one.
         restore = () => {
           connector.evSettings = previous;
           if (!wasOverridden) connector.clearEvSettingsOverride();
+          if (behaved && connection === "disconnected") {
+            connector.markEvUnplugged();
+          }
         };
-        host.chargePoint.logger.info(
-          `[auto-traffic] ${host.init.cpId}/${id} vehicle ${autoTrafficVehicleLabel(vehicle)}`,
-          LogType.TRANSACTION,
-        );
+        if (vehicle) {
+          host.chargePoint.logger.info(
+            `[auto-traffic] ${host.init.cpId}/${id} vehicle ${autoTrafficVehicleLabel(vehicle)}`,
+            LogType.TRANSACTION,
+          );
+        }
       }
       let started = false;
       try {

@@ -12,6 +12,7 @@ sources:
   - packages/core/src/cp/domain/connector/Connector.ts
   - packages/core/src/cp/domain/charge-point/VehicleBehaviorDriver.ts
   - scripts/check-package-boundaries.ts
+  - packages/core/src/cp/domain/connector/AutoTraffic.ts
   - "issue #835"
   - "issue #453"
   - "issue #327"
@@ -22,7 +23,7 @@ related:
   - meter-realism.md
   - control-plane.md
   - ../overview.md
-updated: 2026-11-15
+updated: 2026-12-24
 ---
 
 # Vehicle behavior
@@ -148,8 +149,10 @@ evSettings.targetSoc`) is the intent unless `intent` overrides it; progress is
   pretends it can. ISO 15118 charging needs, V2G and battery physics are out of
   scope.
 
-Not yet connected: background traffic (#300) still draws sessions by duration;
-it can instantiate a `VehicleBehaviorSpec` through the same package.
+- **Background traffic** (#300) sessions follow a behavior when its config,
+  or the drawn pool vehicle, names one (`vehicleBehavior`, see
+  [Control plane → Background traffic](control-plane.md#background-traffic));
+  each session is a new vehicle whose clock starts at that session.
 
 ## Architecture rule and extraction
 

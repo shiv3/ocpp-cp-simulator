@@ -342,8 +342,10 @@ scenario is loaded.
           { "socPercent": 100, "powerFraction": 0.2 },
         ],
       },
+      "vehicleBehavior": { "preset": "ev-pause-resume" }, // optional (#835): wins over the traffic's
     },
   ],
+  "vehicleBehavior": { "preset": "target-soc" }, // optional (#835)
 }
 ```
 
@@ -424,6 +426,20 @@ begun per label), present once a pooled session has begun. Validation:
 be a finite number above 0`, and a `vehicle` needs a non-empty `modelName`,
 positive `batteryCapacityKwh` and `maxChargingPowerKw`, `currentType` `AC` or
 `DC`, `phases` 1 or 3 and curve points within 0–100 % and 0–1.
+
+**Vehicle behavior** (#835). `vehicleBehavior` (on the config, or on a pool
+entry, which wins) is a [vehicle behavior](vehicle-behavior.md) every session
+of the traffic follows: a `preset` or a `policy`, as in
+`EVSettings.vehicleBehavior`. It is set on the connector with the drawn
+vehicle, before the start, and stays there afterwards like the vehicle. Each
+session is a new vehicle: the cable state is recorded as plugged in and ready
+at the start (no status is written and nothing is sent), so the behavior's
+clock counts from that session, not from the first. A start that does not
+begin also takes back that plug-in. It draws nothing, so a seed gives the same
+gaps, durations, intents and vehicles with or without it. Absent on both, the
+traffic leaves the connector's own behavior alone, as before. Validation: the
+same as `set_ev_settings` (`vehicleBehavior: …` or
+`vehiclePool[i].vehicleBehavior: …`).
 
 **Start preconditions** (#603). A cycle starts only when the charge point's
 BootNotification was `Accepted` (and the connection has not closed since), the

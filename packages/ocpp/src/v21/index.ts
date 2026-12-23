@@ -2,6 +2,7 @@
 
 export * from "./schemas";
 export * from "./validators";
+export type * from "./actions";
 export type { AdjustPeriodicEventStreamRequestV21 } from "./types/adjust-periodic-event-stream-request";
 export type { AdjustPeriodicEventStreamResponseV21 } from "./types/adjust-periodic-event-stream-response";
 export type { AFRRSignalRequestV21 } from "./types/afrr-signal-request";

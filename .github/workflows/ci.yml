@@ -61,6 +61,11 @@ jobs:
       - name: Spec coverage table
         run: bun run coverage:spec --check
 
+      # #1074: packages/ocpp/src (types, validators, the typed-client action
+      # maps) is what scripts/generate-ocpp.ts writes from the vendored schemas.
+      - name: Generated OCPP code is current
+        run: bun run gen:ocpp --check
+
       # #1165: the JUnit report is validated against the JUnit schema with
       # xmllint. The test skips where the tool is missing (the bun shards do not
       # install it), but never here: REQUIRE_XMLLINT makes that a failure.

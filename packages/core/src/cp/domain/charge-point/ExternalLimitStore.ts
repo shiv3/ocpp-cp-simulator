@@ -6,6 +6,7 @@ import {
 import {
   setExternalLimitProvider,
   type ExternalLimitSide,
+  type ExternalLimitValue,
   type ExternalTerm,
 } from "../connector/ExternalLimit";
 
@@ -209,7 +210,7 @@ export class ExternalLimitStore {
     const perConnector = this.entries.get(connectorId);
     if (!perConnector || perConnector.size === 0) return undefined;
     const now = this.clock.now();
-    const limits = [];
+    const limits: ExternalLimitValue[] = [];
     for (const { lease } of perConnector.values()) {
       // A timer may lag the clock by a tick: the lease, not the timer, is
       // the truth.

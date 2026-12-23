@@ -678,8 +678,11 @@ arming.
   load, metrics diffing, reporting, cleanup).
 - `lib.ts` — pure logic: flag validation, the Prometheus text exposition
   parser, before/after histogram diffing, quantile interpolation, table
-  formatting, and rate/concurrency pacing helpers. No network.
-- `lib.bun.test.ts` — unit tests for the above.
+  formatting, and rate/concurrency pacing helpers. No network. A barrel that
+  re-exports the modules under `lib/` (flags and redaction, Prometheus,
+  concurrency, table, sweep row, transaction-start confirmation, offered load,
+  not_found reconciliation).
+- `lib/*.bun.test.ts` — unit tests for the above, one file per module.
 - `fleetBench.smoke.bun.test.ts` — an end-to-end smoke test that spawns the real
   script against a real daemon and mock CSMS, asserting the run terminates
   inside a hard wall-clock bound, reports both sweep steps, leaves the daemon

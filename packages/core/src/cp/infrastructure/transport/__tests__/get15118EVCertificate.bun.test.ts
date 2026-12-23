@@ -1,8 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
-import { createChargePoint } from "../../charge-point/createChargePoint";
-import { DefaultBootNotification } from "../../../domain/types/OcppTypes";
 import {
   EXI_REQUEST_FIXTURE,
   EXI_RESPONSE_FIXTURES,
@@ -15,6 +13,7 @@ import {
 } from "@ocpp-cp-simulator/ocpp/index";
 import { startMockCsms, type MockCsms, type OcppFrame } from "./mockCsms";
 import { canBindBunServe } from "../../../../test/bunServe";
+import { newChargePoint as newBaseChargePoint } from "../../../../test/newChargePoint";
 
 /**
  * #537: the control-plane Get15118EVCertificate relay (2.0.1 / 2.1 M01,
@@ -35,20 +34,7 @@ const VALID = {
 } as const;
 
 function newChargePoint(id: string, url: string, version: string): ChargePoint {
-  const cp = createChargePoint(
-    id,
-    DefaultBootNotification,
-    1,
-    url,
-    null,
-    null,
-    null,
-    {},
-    [],
-    version,
-    {},
-  );
-  cp.events.on("error", () => undefined);
+  const cp = newBaseChargePoint(id, { url, version });
   return cp;
 }
 

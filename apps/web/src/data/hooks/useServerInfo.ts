@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { ServerInfo } from "@ocpp-cp-simulator/contracts/index";
 import type { ChargePointService } from "@ocpp-cp-simulator/client/interfaces/ChargePointService";
 import { useDataContext } from "../providers/DataProvider";
-import type { RemoteConnectionState } from "@ocpp-cp-simulator/client/remote/RemoteChargePointService";
+import { isConnectionAwareService } from "./connectionAware";
 
 /**
  * `server.info` is fixed for one daemon run, so one fetch per connection is
@@ -17,24 +17,6 @@ const cache = new WeakMap<ChargePointService, Promise<ServerInfo | null>>();
 
 /** Services whose reconnects already drop the cache (see watchReconnects). */
 const watched = new WeakSet<ChargePointService>();
-
-interface ConnectionAwareService {
-  onConnectionChange(
-    handler: (state: RemoteConnectionState) => void,
-  ): () => void;
-}
-
-function isConnectionAwareService(
-  service: unknown,
-): service is ConnectionAwareService {
-  return (
-    typeof service === "object" &&
-    service !== null &&
-    "onConnectionChange" in service &&
-    typeof (service as { onConnectionChange?: unknown }).onConnectionChange ===
-      "function"
-  );
-}
 
 function loadServerInfo(
   service: ChargePointService,

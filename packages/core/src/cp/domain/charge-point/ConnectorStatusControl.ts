@@ -36,9 +36,6 @@ export interface ConnectorStatusHost {
   readonly ocppVersion: () => string;
   readonly outbox: () => Outbox;
   readonly reservationManager: () => ReservationManager;
-  /** The charge point's own status field (connector 0). */
-  readonly status: () => ChargePointStatus;
-  readonly setStatus: (status: ChargePointStatus) => void;
   readonly stateManager: () => ChargePointStateManager;
   /** A write to a connector's engine record. */
   readonly writeConnector: (connectorId: number, write: ConnectorWrite) => void;
@@ -51,7 +48,37 @@ export interface ConnectorStatusHost {
  * methods as thin delegates.
  */
 export class ConnectorStatusControl {
+  // §7.7: connectorId=0 status MUST be Available / Unavailable / Faulted.
+  // The narrower type stops the rest of the code from accidentally setting
+  // Charging / Preparing / Reserved etc. on the CP main controller.
+  private _stationStatus: ChargePointStatus = OCPPStatus.Unavailable;
+  private _stationError = "";
+
   constructor(private readonly host: ConnectorStatusHost) {}
+
+  /** The charge point's own status (connector 0). Assigning it changes the
+   *  field only; {@link setStationStatus} is the write that reports. */
+  get stationStatus(): ChargePointStatus {
+    return this._stationStatus;
+  }
+
+  set stationStatus(status: ChargePointStatus) {
+    this._stationStatus = status;
+  }
+
+  /** The charge point's error text, "" when it has none. */
+  get stationError(): string {
+    return this._stationError;
+  }
+
+  set stationError(value: string) {
+    // Only emit on a real transition. boot() clears the error to "" on every
+    // connect, which otherwise emitted a spurious {"event":"error",
+    // "data":{"error":""}} on the JSON/event stream before "connected".
+    if (this._stationError === value) return;
+    this._stationError = value;
+    this.host.events().emit("error", { error: value });
+  }
 
   /**
    * A reservation lapsed (its expiry timer, or the ReservationManager sweep)
@@ -135,8 +162,8 @@ export class ConnectorStatusControl {
   }
 
   setStationStatus(newStatus: ChargePointStatus): void {
-    const previousStatus = this.host.status();
-    this.host.setStatus(newStatus);
+    const previousStatus = this._stationStatus;
+    this._stationStatus = newStatus;
     if (newStatus === OCPPStatus.Unavailable) {
       // §4.9 note says CP-level (connectorId=0) and individual connector
       // statuses are formally independent. Cascading Unavailable here is a
@@ -222,8 +249,8 @@ export class ConnectorStatusControl {
           );
         return;
       }
-      const previousStatus = this.host.status();
-      this.host.setStatus(status);
+      const previousStatus = this._stationStatus;
+      this._stationStatus = status;
       this.host.events().emit("statusChange", { status, previousStatus });
       this.host.stateManager().transitionChargePointStatus(status, {
         source: "connector-0-update",
@@ -335,7 +362,7 @@ export class ConnectorStatusControl {
    */
   sendCurrentStatusNotification(connectorId?: number): void {
     if (connectorId === undefined) {
-      this.host.outbox().sendStatusNotification(0, this.host.status());
+      this.host.outbox().sendStatusNotification(0, this._stationStatus);
       this.host.connectors().forEach((connector) => {
         this.host
           .outbox()
@@ -344,7 +371,7 @@ export class ConnectorStatusControl {
       return;
     }
     if (connectorId === 0) {
-      this.host.outbox().sendStatusNotification(0, this.host.status());
+      this.host.outbox().sendStatusNotification(0, this._stationStatus);
       return;
     }
     const connector = this.host.chargePoint.getConnector(connectorId);

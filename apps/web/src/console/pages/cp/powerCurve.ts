@@ -294,7 +294,7 @@ export interface PowerCurvePreset {
   points: PowerPoint[];
 }
 
-const formatKw = (kw: number) => String(tidy(kw, 1));
+export const formatKw = (kw: number) => String(tidy(kw, 1));
 
 /** The mock's three shapes, kept under the EV's max power: an AC-like
  *  7.4 kW (or less) for the first two, the EV's own peak for the taper. */

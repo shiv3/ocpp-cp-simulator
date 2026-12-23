@@ -192,7 +192,9 @@ describe("runSuite with a ledger", () => {
     expect(toHtml(result)).not.toContain("KNOWN");
     expect(formatSummary(result)).not.toContain("known");
     expect(toJunit(result)).not.toContain("known deviation");
-    expect("deviation" in toJsonReport(result).results).toBe(false);
+    expect(
+      (toJsonReport(result).results as object[]).some((r) => "deviation" in r),
+    ).toBe(false);
   });
 
   it("every format shows the known deviation, its reason and the stale entry", async () => {

@@ -495,7 +495,15 @@ export class CPRegistry {
       svc = this.instantiate(preparedInit);
     } catch (error) {
       // The row was written a line ago and this id did not exist: take it back.
-      this.persistRemove(preparedInit.cpId);
+      try {
+        this.persistRemove(preparedInit.cpId);
+      } catch (removeError) {
+        // The construction error is the one to report.
+        console.warn(
+          `[CPRegistry] could not take ${init.cpId} back:`,
+          removeError,
+        );
+      }
       throw error;
     }
     // Attach network simulation config before seeding so scenarios

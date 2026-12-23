@@ -1,9 +1,9 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, beforeAll, afterAll } from "bun:test";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { createHttpHandlers } from "../httpServer";
+import { stubServer } from "./httpTestKit";
 import { CPRegistry } from "../CPRegistry";
 import { EventBus } from "../eventBus";
 import { createLifecycle } from "../lifecycle";
@@ -14,8 +14,6 @@ import { createLifecycle } from "../lifecycle";
 // Covers issue #79: the daemon must emit semantically-correct Cache-Control
 // headers so a CDN behind forward-auth doesn't edge-cache auth-gated assets by
 // file extension, while still letting content-hashed build assets cache long.
-
-const stubServer = null as any;
 
 let staticDir: string;
 

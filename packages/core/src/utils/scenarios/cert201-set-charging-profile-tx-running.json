@@ -1,0 +1,209 @@
+{
+  "id": "cert201-set-charging-profile-tx-running",
+  "name": "OCPP 2.x CP: Set Charging Profile — TxProfile for the running transaction",
+  "description": "While a transaction runs on EVSE 1, the CSMS sends a TxProfile with that transaction's id (comparable to TC_K_60_CSMS); the charge point accepts it.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "plug-in",
+      "type": "connectorPlug",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "Plug In",
+        "action": "plugin"
+      }
+    },
+    {
+      "id": "tx-start",
+      "type": "transaction",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "Start Transaction",
+        "action": "start",
+        "tagId": "CERT-K60"
+      }
+    },
+    {
+      "id": "delay-charging",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "Charging",
+        "delaySeconds": 1
+      }
+    },
+    {
+      "id": "trigger-set-charging-profile",
+      "type": "csmsCallTrigger",
+      "position": {
+        "x": 400,
+        "y": 450
+      },
+      "data": {
+        "label": "Wait for SetChargingProfile",
+        "action": "SetChargingProfile",
+        "hook": "set_charging_profile",
+        "timeout": 0
+      }
+    },
+    {
+      "id": "tx-stop",
+      "type": "transaction",
+      "position": {
+        "x": 400,
+        "y": 550
+      },
+      "data": {
+        "label": "Stop Transaction",
+        "action": "stop"
+      }
+    },
+    {
+      "id": "plug-out",
+      "type": "connectorPlug",
+      "position": {
+        "x": 400,
+        "y": 650
+      },
+      "data": {
+        "label": "Plug Out",
+        "action": "plugout"
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 750
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "plug-in"
+    },
+    {
+      "id": "e2",
+      "source": "plug-in",
+      "target": "tx-start"
+    },
+    {
+      "id": "e3",
+      "source": "tx-start",
+      "target": "delay-charging"
+    },
+    {
+      "id": "e4",
+      "source": "delay-charging",
+      "target": "trigger-set-charging-profile"
+    },
+    {
+      "id": "e5",
+      "source": "trigger-set-charging-profile",
+      "target": "tx-stop"
+    },
+    {
+      "id": "e6",
+      "source": "tx-stop",
+      "target": "plug-out"
+    },
+    {
+      "id": "e7",
+      "source": "plug-out",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["2.0.1", "2.1"],
+  "csmsExpectations": {
+    "tokens": {
+      "CERT-K60": "valid"
+    },
+    "calls": [
+      {
+        "action": "SetChargingProfile",
+        "node": "trigger-set-charging-profile",
+        "example": {
+          "evseId": 1,
+          "chargingProfile": {
+            "id": 212,
+            "stackLevel": 1,
+            "chargingProfilePurpose": "TxProfile",
+            "chargingProfileKind": "Absolute",
+            "chargingSchedule": [
+              {
+                "id": 212,
+                "startSchedule": "<now+0s>",
+                "chargingRateUnit": "A",
+                "chargingSchedulePeriod": [
+                  {
+                    "startPeriod": 0,
+                    "limit": 10
+                  }
+                ]
+              }
+            ],
+            "transactionId": "<transactionId>"
+          }
+        },
+        "expectedStatus": "Accepted",
+        "note": "Sent while the transaction runs, with its id."
+      }
+    ],
+    "note": "The token CERT-K60 must be authorized (the default answer)."
+  },
+  "assertions": [
+    {
+      "id": "set-charging-profile-tx-running",
+      "type": "payload_match",
+      "action": "SetChargingProfile",
+      "direction": "received",
+      "payload": {
+        "evseId": 1,
+        "chargingProfile": {
+          "chargingProfilePurpose": "TxProfile"
+        }
+      },
+      "description": "SetChargingProfile carries a TxProfile for EVSE 1"
+    },
+    {
+      "id": "set-charging-profile-accepted",
+      "type": "response_status",
+      "action": "SetChargingProfile",
+      "status": "Accepted",
+      "description": "SetChargingProfile answered Accepted"
+    }
+  ]
+}

@@ -1,0 +1,130 @@
+{
+  "id": "cert201-set-charging-profile-not-supported",
+  "name": "OCPP 2.x CP: Set Charging Profile — not supported",
+  "description": "The CSMS sends a TxDefaultProfile to a charge point that does not support smart charging (comparable to TC_K_15_CSMS); the charge point answers with a NotSupported CALLERROR.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "override-not-supported",
+      "type": "responseOverride",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "Answer SetChargingProfile with NotSupported",
+        "action": "SetChargingProfile",
+        "mode": "callError",
+        "errorCode": "NotSupported",
+        "errorDescription": "Smart charging is not supported"
+      }
+    },
+    {
+      "id": "trigger-set-charging-profile",
+      "type": "csmsCallTrigger",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "Wait for SetChargingProfile",
+        "action": "SetChargingProfile",
+        "hook": "set_charging_profile",
+        "timeout": 0
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "override-not-supported"
+    },
+    {
+      "id": "e2",
+      "source": "override-not-supported",
+      "target": "trigger-set-charging-profile"
+    },
+    {
+      "id": "e3",
+      "source": "trigger-set-charging-profile",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["2.0.1", "2.1"],
+  "csmsExpectations": {
+    "calls": [
+      {
+        "action": "SetChargingProfile",
+        "node": "trigger-set-charging-profile",
+        "example": {
+          "evseId": 1,
+          "chargingProfile": {
+            "id": 215,
+            "stackLevel": 0,
+            "chargingProfilePurpose": "TxDefaultProfile",
+            "chargingProfileKind": "Absolute",
+            "chargingSchedule": [
+              {
+                "id": 215,
+                "startSchedule": "<now+0s>",
+                "chargingRateUnit": "A",
+                "chargingSchedulePeriod": [
+                  {
+                    "startPeriod": 0,
+                    "limit": 10
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "note": "The charge point answers with a CALLERROR NotSupported."
+      }
+    ]
+  },
+  "assertions": [
+    {
+      "id": "set-charging-profile-not-supported",
+      "type": "payload_match",
+      "action": "SetChargingProfile",
+      "direction": "received",
+      "payload": {
+        "evseId": 1,
+        "chargingProfile": {
+          "chargingProfilePurpose": "TxDefaultProfile"
+        }
+      },
+      "description": "SetChargingProfile carries a TxDefaultProfile for EVSE 1"
+    }
+  ]
+}

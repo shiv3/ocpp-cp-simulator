@@ -186,6 +186,21 @@ legal in OCPP 1.6 but known to break OCTT certification runs — see
 The [steve-verify](../sources/steve-verify-readme.md) harness drives all 47
 `cert16-*` templates against a real SteVe CSMS.
 
+## Hook-driven CSMS test cases: SetChargingProfile variants
+
+**Issue #1324.** Five more OCPP 2.0.1 Part 6 CSMS test cases of block K on the existing `set_charging_profile` hook
+name. Each asks only that the CSMS sends the calls; the profiles are what our hook asks for, so nothing is cited. The
+TxProfile one starts a transaction first and fills `<transactionId>` with its id. The NotSupported one arms a
+`responseOverride` (`mode: callError`, `errorCode: NotSupported`), as a charge point without smart charging would answer.
+
+| Template id                                  | Hook(s)                        | Comparable Part 6 case | What happens                                                                   |
+| -------------------------------------------- | ------------------------------ | ---------------------- | ------------------------------------------------------------------------------ |
+| `cert201-set-charging-profile-all-evse`      | `set_charging_profile`         | TC_K_10_CSMS           | a `TxDefaultProfile` with `evseId` 0, `Accepted`                               |
+| `cert201-set-charging-profile-recurring`     | `set_charging_profile`         | TC_K_19_CSMS           | a `Recurring` `Daily` `TxDefaultProfile` on EVSE 1, `Accepted`                 |
+| `cert201-set-charging-profile-tx-running`    | `set_charging_profile`         | TC_K_60_CSMS           | a `TxProfile` with the running transaction's id, `Accepted`                    |
+| `cert201-set-charging-profile-multiple`      | `set_charging_profile` (twice) | TC_K_70_CSMS           | a `TxDefaultProfile` on EVSE 1, then a `ChargingStationMaxProfile`, `Accepted` |
+| `cert201-set-charging-profile-not-supported` | `set_charging_profile`         | TC_K_15_CSMS           | a `TxDefaultProfile`, answered with a CALLERROR `NotSupported`                 |
+
 ## Hook names
 
 **Issue #1166.** Every node of the `cert16-*` and `cert201-*` templates that waits for a call only the CSMS can cause carries a `hook`: the `csmsCallTrigger`, `remoteStartTrigger`, `remoteStopTrigger` and `reservationTrigger` nodes (`HOOKED_NODE_TYPES`). The `csmsCallTrigger` nodes of the `cert16-*` and `cert201-*` templates carry a `hook`: the name of what makes the CSMS send the call. Without a hook runner the field changes nothing (the node waits, as before), so no run, golden fixture, template id or TCK contract test differs. The suite's driver can supply a runner that maps each name to a command of the operator's profile; a template whose hook is not in the profile is SKIP with the missing name (`scenarioNeeds` lists them).

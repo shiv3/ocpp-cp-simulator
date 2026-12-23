@@ -96,6 +96,33 @@ for (const version of ["2.0.1", "2.1"] as const) {
       expect(reported(run, 2, before)).toEqual(["Unavailable", "Available"]);
     });
 
+    test("a Scheduled station-wide Inoperative takes the station Unavailable when the transaction ends (G04.FR.06)", async () => {
+      run = await runBehavior({ version, connectors: 2 });
+      await run.call("RequestStartTransaction", {
+        idToken: { idToken: "TAG-1", type: "ISO14443" },
+        remoteStartId: 1,
+        evseId: 1,
+      });
+      await run.settle();
+      expect(run.cp.getConnector(1)?.hasRunningTransaction).toBe(true);
+
+      expect(await change(run, station("Inoperative"))).toBe("Scheduled");
+      expect(run.cp.getConnector(2)?.status).toBe(OCPPStatus.Unavailable);
+      expect(run.cp.status).not.toBe(OCPPStatus.Unavailable);
+
+      run.cp.stopTransaction(run.cp.getConnector(1)!, "Local");
+      await run.settle();
+      expect(run.cp.getConnector(1)?.status).toBe(OCPPStatus.Unavailable);
+      expect(run.cp.status).toBe(OCPPStatus.Unavailable);
+
+      // And back: the station and both EVSEs are Operative again.
+      expect(await change(run, station("Operative"))).toBe("Accepted");
+      expect(run.cp.status).toBe(OCPPStatus.Available);
+      for (const id of [1, 2]) {
+        expect(run.cp.getConnector(id)?.availability).toBe("Operative");
+      }
+    });
+
     test("the states survive a restart (G03.FR.08, G04.FR.09)", async () => {
       db = BunSqliteDatabase.open(":memory:");
       run = await runBehavior({ version, connectors: 2, database: db });

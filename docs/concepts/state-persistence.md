@@ -9,6 +9,7 @@ sources:
   - packages/core/src/cp/infrastructure/persistence/ (SQLite schema, migrations, repositories)
   - apps/cli/src/server/CPRegistry.ts (`restoreFromDatabase`)
   - docker-compose.yml (`STATE_DB`)
+  - apps/web/src/data/sqlite/ (sql.js + IndexedDB adapter for Local mode)
 related:
   - ../entities/daemon.md
   - ../entities/docker-image.md
@@ -21,7 +22,7 @@ related:
   - local-authorization.md
   - security-profiles.md
   - variable-monitoring.md
-updated: 2026-12-21
+updated: 2026-12-24
 ---
 
 # State persistence
@@ -205,3 +206,14 @@ determines it is in Local mode via a `/v1/healthz` probe at the page origin
 (path configurable, see [Daemon → Health](../entities/daemon.md#health)) —
 Remote mode skips the WASM download entirely and uses the daemon's Socket.IO
 control plane. See [Local vs Remote mode](local-vs-remote-mode.md).
+
+Writes go to the in-memory sql.js database and are written back to IndexedDB
+after a 200 ms debounce; a pending write-back is also started when the page is
+hidden or unloaded (`pagehide`, `visibilitychange`), so the last edits before
+closing the tab are kept. A write-back that fails (quota exceeded, private
+mode) shows an error toast instead of failing silently. When the stored blob
+exists but cannot be **read** (a blocked upgrade from another tab, a transient
+IndexedDB error), the console does not start from an empty database: it leaves
+the stored data untouched, runs Local mode without persistence and says so in a
+toast; reloading the page retries the read. Only an absent blob (first visit,
+cleared site data) starts a fresh database.

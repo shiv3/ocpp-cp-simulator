@@ -122,5 +122,9 @@
   "common.daemon.add": "Ajouter un démon",
   "common.daemon.forget": "Oublier",
   "common.toast.region": "Notifications",
-  "common.toast.close": "Fermer"
+  "common.toast.close": "Fermer",
+  "common.storage.readFailed": "Les données locales enregistrées n’ont pas pu être lues. Elles n’ont pas été modifiées ; rechargez la page pour réessayer.",
+  "common.storage.openFailed": "La base de données locale n’a pas pu être ouverte.",
+  "common.storage.notSaved": "Les modifications faites maintenant ne sont pas enregistrées.",
+  "common.storage.saveFailed": "L’enregistrement des données locales a échoué. Les dernières modifications peuvent être perdues à la fermeture de la page."
 }

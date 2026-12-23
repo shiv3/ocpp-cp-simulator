@@ -1,5 +1,7 @@
 import { get, set, createStore, type UseStore } from "idb-keyval";
 
+import { StorageReadError } from "./persistenceErrors";
+
 /**
  * Tiny wrapper around `idb-keyval` for storing the sql.js database dump as
  * a single `Uint8Array` blob under a fixed key. We isolate this in a
@@ -22,13 +24,21 @@ function getStore(): UseStore {
   return store;
 }
 
+/**
+ * The stored database, or `null` when nothing is stored yet. A failed read
+ * (blocked upgrade, `UnknownError`/`AbortError` under storage pressure, …)
+ * throws {@link StorageReadError} instead of answering `null`: "absent" lets
+ * the caller start a fresh database and persist it, which on a read failure
+ * would overwrite the stored data.
+ */
 export async function loadBlob(): Promise<Uint8Array | null> {
+  let value: Uint8Array | undefined;
   try {
-    const value = await get<Uint8Array | undefined>(BLOB_KEY, getStore());
-    return value ?? null;
-  } catch {
-    return null;
+    value = await get<Uint8Array | undefined>(BLOB_KEY, getStore());
+  } catch (err) {
+    throw new StorageReadError(err);
   }
+  return value ?? null;
 }
 
 export async function saveBlob(payload: Uint8Array): Promise<void> {

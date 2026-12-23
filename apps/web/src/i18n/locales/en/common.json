@@ -122,5 +122,9 @@
   "common.daemon.add": "Add daemon",
   "common.daemon.forget": "Forget",
   "common.toast.region": "Notifications",
-  "common.toast.close": "Close"
+  "common.toast.close": "Close",
+  "common.storage.readFailed": "The saved local data could not be read. It was left unchanged; reload the page to try again.",
+  "common.storage.openFailed": "The local database could not be opened.",
+  "common.storage.notSaved": "Changes made now are not saved.",
+  "common.storage.saveFailed": "Saving the local data failed. Recent changes may be lost when the page closes."
 }

@@ -3,7 +3,10 @@ import { useEffect, useState } from "react";
 import type { ServerInfo } from "@ocpp-cp-simulator/contracts/index";
 import type { ChargePointService } from "@ocpp-cp-simulator/client/interfaces/ChargePointService";
 import { useDataContext } from "../providers/DataProvider";
-import { isConnectionAwareService } from "./connectionAware";
+import {
+  isConnectionAwareService,
+  type ConnectionAwareService,
+} from "./connectionAware";
 
 /**
  * `server.info` is fixed for one daemon run, so one fetch per connection is

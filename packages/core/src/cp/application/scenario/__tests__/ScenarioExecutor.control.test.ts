@@ -516,7 +516,7 @@ describe("ScenarioExecutor control flow", () => {
     expect(onSetMeterValue).not.toHaveBeenCalled();
   });
 
-  it("step mode releases every parallel branch in turn (CODE-S05)", async () => {
+  it("step mode releases every parallel branch in turn", async () => {
     const eventEmitter = new EventEmitter<ScenarioEvents>();
     const meter = (id: string, value: number) =>
       node(id, ScenarioNodeType.METER_VALUE, {

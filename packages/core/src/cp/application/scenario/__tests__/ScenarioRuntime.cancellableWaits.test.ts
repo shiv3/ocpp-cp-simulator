@@ -69,7 +69,7 @@ describe("ScenarioRuntime cancellable status / reservation waits (#240)", () => 
     expect(vi.getTimerCount()).toBe(timersBefore);
   });
 
-  it("withdraws the listeners and the timeout of a cancelled meter value wait (CODE-S07)", () => {
+  it("withdraws the listeners and the timeout of a cancelled meter value wait", () => {
     vi.useFakeTimers();
     const chargePoint = newChargePoint();
     const connector = chargePoint.getConnector(1)!;
@@ -108,7 +108,7 @@ describe("ScenarioRuntime cancellable status / reservation waits (#240)", () => 
     expect(vi.getTimerCount()).toBe(timersBefore);
   });
 
-  it("a cancelled delay clears its timer (CODE-S08)", () => {
+  it("a cancelled delay clears its timer", () => {
     vi.useFakeTimers();
     const chargePoint = newChargePoint();
     const connector = chargePoint.getConnector(1)!;

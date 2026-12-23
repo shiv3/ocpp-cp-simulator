@@ -431,7 +431,7 @@ describe("parallel and join (schema 1.9)", () => {
     expect(h.statuses).toEqual([]);
   });
 
-  it("a failing branch of a Start fan-out cancels its siblings (CODE-S01)", async () => {
+  it("a failing branch of a Start fan-out cancels its siblings", async () => {
     const h = harness();
     const executor = new ScenarioExecutor(
       scenario(
@@ -460,7 +460,7 @@ describe("parallel and join (schema 1.9)", () => {
     expect(h.statuses).toEqual([]);
   });
 
-  it("a stopped delay leaves no timer behind (CODE-S08)", async () => {
+  it("a stopped delay leaves no timer behind", async () => {
     const h = harness();
     const executor = new ScenarioExecutor(
       scenario([delay("D", 3600)], edges("start>D")),

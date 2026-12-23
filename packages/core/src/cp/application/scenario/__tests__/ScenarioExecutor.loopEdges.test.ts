@@ -449,7 +449,7 @@ describe("counters", () => {
     expect(completed(r)).toBe(true);
   });
 
-  it("a loop around a parallel/join keeps its counter (CODE-S02)", async () => {
+  it("a loop around a parallel/join keeps its counter", async () => {
     const r = await run(
       graph(
         [

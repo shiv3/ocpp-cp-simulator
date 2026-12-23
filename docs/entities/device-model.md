@@ -28,7 +28,7 @@ related:
   - ../concepts/local-authorization.md
   - default-behaviors.md
   - ../sources/github-issues.md
-updated: 2026-12-21
+updated: 2026-12-24
 ---
 
 # Device Model registry
@@ -124,8 +124,16 @@ measurand list against the station version's `MeasurandEnumType` and answers
 `OCPPCommCtrlr`, `TxCtrlr`, `SampledDataCtrlr`, `AlignedDataCtrlr`, `DeviceDataCtrlr`,
 `LocalAuthListCtrlr`, `AuthCtrlr`, `AuthCacheCtrlr`, `ReservationCtrlr`, `MonitoringCtrlr`,
 `ChargingStation`, `SecurityCtrlr`, `SimulatorCtrlr` (read-only scenario read model on a station with a scenario runtime, #927), and the EVSE-scoped `EVSE` and `Connector`
-(which need `component.evse`). `ClockCtrlr` publishes `DateTime` and `TimeSource` (#704). `TariffCostCtrlr` and `ISO15118Ctrlr` exist with no variable yet: a request for
-one of their variables answers `UnknownVariable`, not `UnknownComponent`.
+(which need `component.evse`). `ClockCtrlr` publishes `DateTime` and `TimeSource` (#704). `ISO15118Ctrlr` exists with no variable yet: a request for
+one of its variables answers `UnknownVariable`, not `UnknownComponent`.
+`SmartChargingCtrlr`, `ReservationCtrlr`, `TariffCostCtrlr` and `DisplayMessageCtrlr`
+report which optional block the station supports (Part 2 §2.8-§2.12, K05.FR.04), read-only and
+only with values the station really has: `Available` / `Enabled` of smart charging and
+reservations are `true` unless the capability profile (#618) disables `SetChargingProfile` /
+`ReserveNow`; `RateUnit` is `A,W` and `PeriodsPerSchedule` the schema's 1024; tariff, cost and
+display messages are not available (no display; `SetDisplayMessage` is `Rejected`, `CostUpdated`
+only acknowledged). Not registered: `ProfileStackLevel` (the 2.x path enforces no stack-level
+limit), `Entries[ChargingProfiles]`, and the writable switches and fallback texts (#569).
 
 ## Variables
 
@@ -201,6 +209,15 @@ one of their variables answers `UnknownVariable`, not `UnknownComponent`.
 | `EVSE.Power`                                               | `EVSEPower`                               | ReadOnly   | decimal    | unit W                                                 | runtime                                           | Volatile    |
 | `EVSE.AvailabilityState`                                   | `EVSEAvailabilityState`                   | ReadOnly   | OptionList | one of Available/Occupied/Reserved/Unavailable/Faulted | runtime                                           | Volatile    |
 | `Connector.AvailabilityState`                              | `ConnectorAvailabilityState`              | ReadOnly   | OptionList | one of Available/Occupied/Reserved/Unavailable/Faulted | runtime                                           | Volatile    |
+| `SmartChargingCtrlr.Available`                             | `SmartChargingCtrlrAvailable`             | ReadOnly   | boolean    | –; false when SetChargingProfile is disabled (#618)    | true                                              | Volatile    |
+| `SmartChargingCtrlr.Enabled`                               | `SmartChargingCtrlrEnabled`               | ReadOnly   | boolean    | –; as `Available`                                      | true                                              | Volatile    |
+| `SmartChargingCtrlr.RateUnit`                              | `SmartChargingCtrlrRateUnit`              | ReadOnly   | MemberList | A, W                                                   | A,W (constant)                                    | Volatile    |
+| `SmartChargingCtrlr.PeriodsPerSchedule`                    | `SmartChargingCtrlrPeriodsPerSchedule`    | ReadOnly   | integer    | min 1, max 1024 (schema)                               | 1024 (constant)                                   | Volatile    |
+| `ReservationCtrlr.Available`                               | `ReservationCtrlrAvailable`               | ReadOnly   | boolean    | –; false when ReserveNow is disabled (#618)            | true                                              | Volatile    |
+| `ReservationCtrlr.Enabled`                                 | `ReservationCtrlrEnabled`                 | ReadOnly   | boolean    | –; as `Available`                                      | true                                              | Volatile    |
+| `TariffCostCtrlr.Available[Tariff]`                        | `TariffCostCtrlrAvailableTariff`          | ReadOnly   | boolean    | –                                                      | false (constant)                                  | Volatile    |
+| `TariffCostCtrlr.Available[Cost]`                          | `TariffCostCtrlrAvailableCost`            | ReadOnly   | boolean    | –                                                      | false (constant)                                  | Volatile    |
+| `DisplayMessageCtrlr.Available`                            | `DisplayMessageCtrlrAvailable`            | ReadOnly   | boolean    | –                                                      | false (constant)                                  | Volatile    |
 
 ### Required variables (#704)
 

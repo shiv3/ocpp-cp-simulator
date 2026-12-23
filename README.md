@@ -19,14 +19,14 @@ See the [web console tour](docs/entities/web-console-tour.md) for each feature i
 ## Quick Start
 
 ```bash
-# Install dependencies
-npm install
+# Install dependencies (Bun workspaces: npm cannot resolve the `workspace:*` dependencies)
+bun install
 
 # Browser UI (dev server)
-npm run dev
+bun run dev
 
-# CLI / Server mode (Node >= 22.13 or Bun)
-ocpp-cp-sim --ws-url ws://localhost:9000/ocpp --cp-id CP001
+# CLI / Server mode from the checkout (the installed command is `ocpp-cp-sim`, see below)
+bun run cli --ws-url ws://localhost:9000/ocpp --cp-id CP001
 ```
 
 ### Install as a global command (`ocpp-cp-sim`; `ocpsim` and `cp-sim` are aliases)

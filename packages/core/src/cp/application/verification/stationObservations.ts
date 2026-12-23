@@ -12,7 +12,7 @@
 
 import type { ChargePoint } from "../../domain/charge-point/ChargePoint";
 import {
-  RealClock,
+  realClock,
   ScaledClock,
   clockOf,
   type SimClock,
@@ -66,10 +66,10 @@ export class StationObserver {
 
   /** Now, in the transcript time base. */
   private now(): number {
-    const clock = this.clock;
-    return clock instanceof RealClock || clock instanceof ScaledClock
-      ? Date.now()
-      : clock.now();
+    // A scaled clock reads scaled time: the transcript stamps are wall time.
+    return this.clock instanceof ScaledClock
+      ? realClock.now()
+      : this.clock.now();
   }
 
   private get timeScale(): number {

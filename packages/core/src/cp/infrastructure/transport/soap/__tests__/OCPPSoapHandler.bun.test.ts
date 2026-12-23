@@ -14,7 +14,6 @@ import {
   waitUntil,
   expectSoapRequest,
   expectElementOrder,
-  bootNotification,
   createSoapChargePoint,
   soapPostForTest,
   withFakeFaultFetch,

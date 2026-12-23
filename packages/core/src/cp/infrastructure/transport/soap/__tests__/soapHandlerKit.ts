@@ -21,7 +21,7 @@ import {
   OCPP16_DIALECT,
   OCPP16_SOAP_NAMESPACES,
 } from "../dialect";
-import { OCPPSoapHandler } from "../OCPPSoapHandler";
+import type { OCPPSoapHandler } from "../OCPPSoapHandler";
 
 export interface ReceivedSoapRequest {
   readonly body: string;

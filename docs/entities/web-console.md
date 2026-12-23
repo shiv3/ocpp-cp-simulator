@@ -1747,6 +1747,37 @@ Rules:
 - The package is pinned exactly in `package.json` (`0.8.0`, as `@noble/curves`
   is): it is young, so bump it on purpose.
 
+## Presentational components
+
+The console's reusable-looking parts (`EvBattery`, `PowerSparkline`, `SessionFlow`,
+`CurveEditor` under `apps/web/src/console/pages/cp/`) follow a few conventions, so
+that one of them can be lifted out later without a rewrite
+([#962](https://github.com/shiv3/ocpp-cp-simulator/issues/962)). Nothing is
+extracted today, and nothing here is mandatory for other components.
+
+- **Explicit props and callbacks.** Data comes in as props, changes go out as
+  `onXxx` callbacks (`EvBattery`'s `onSocCommit`); the component does not reach
+  into a data context or call commands itself.
+- **Presentation apart from data.** Hooks, the card model and domain classes
+  stay in the container (`ConnectorCard`); the part only draws.
+- **No simulator types in the props.** Use plain values and small types the
+  component owns (`EvBattery.types.ts` holds `BatteryTone`), not `Connector`,
+  `ChargePoint` or other core classes.
+- **Labels through i18n.** Text comes from `useTranslation`, so a lifted part
+  needs either its labels as props or a single small context hook; do not
+  scatter `t()` calls on keys of other pages.
+- **Tokens, not literals.** Colours and spacing use the Tailwind theme
+  variables (`--color-cx-*` in `apps/web/src/index.css`), merged with `cn`.
+- **Imports.** A presentational file imports React, `@/lib/utils`, i18n and
+  types it owns (type-only imports are fine); no router, no data hooks.
+
+Lifecycle: develop in the app, refine as the props settle, validate with a
+component test, extract, then consume from the package. Extract a part only
+when a second consumer exists (another app, a documentation site or the Tauri
+shell) and two releases have not changed its props. `ConnectorCard`,
+`OperationalTimelinePanel` and `StateTransitionViewer` are app composition and
+stay in the app.
+
 ## Development
 
 ```bash

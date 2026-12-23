@@ -70,7 +70,7 @@
           "evseId": 1,
           "chargingProfile": {
             "id": 211,
-            "stackLevel": 0,
+            "stackLevel": 4,
             "chargingProfilePurpose": "TxDefaultProfile",
             "chargingProfileKind": "Recurring",
             "chargingSchedule": [

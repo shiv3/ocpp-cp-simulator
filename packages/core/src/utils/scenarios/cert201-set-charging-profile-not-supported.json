@@ -90,7 +90,7 @@
           "evseId": 1,
           "chargingProfile": {
             "id": 215,
-            "stackLevel": 0,
+            "stackLevel": 6,
             "chargingProfilePurpose": "TxDefaultProfile",
             "chargingProfileKind": "Absolute",
             "chargingSchedule": [

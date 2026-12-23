@@ -189,7 +189,9 @@ The [steve-verify](../sources/steve-verify-readme.md) harness drives all 47
 ## Hook-driven CSMS test cases: SetChargingProfile variants
 
 **Issue #1324.** Five more OCPP 2.0.1 Part 6 CSMS test cases of block K on the existing `set_charging_profile` hook
-name. Each asks only that the CSMS sends the calls; the profiles are what our hook asks for, so nothing is cited. The
+name. Each asks only that the CSMS sends the calls; the profiles are what our hook asks for, so nothing is cited. Each
+TxDefaultProfile on EVSE 1 uses a stack level of its own (a CSMS keeps the profiles of earlier templates and may refuse a
+second one with the same purpose, EVSE and stack level). The
 TxProfile one starts a transaction first and fills `<transactionId>` with its id. The NotSupported one arms a
 `responseOverride` (`mode: callError`, `errorCode: NotSupported`), as a charge point without smart charging would answer.
 

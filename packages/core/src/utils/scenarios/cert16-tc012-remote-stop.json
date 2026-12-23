@@ -151,6 +151,15 @@
       "action": "StatusNotification",
       "occurrence": 0,
       "description": "The CSMS answers the first StatusNotification of the run with a CALLRESULT (OCPP 1.6 4.9)"
+    },
+    {
+      "id": "stopped-remote",
+      "type": "payload_match",
+      "action": "StopTransaction",
+      "payload": {
+        "reason": "Remote"
+      },
+      "description": "StopTransaction carries reason Remote (as cert201-remote-stop's ended-remote)"
     }
   ]
 }

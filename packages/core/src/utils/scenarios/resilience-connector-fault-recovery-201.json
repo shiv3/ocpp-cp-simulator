@@ -156,6 +156,18 @@
       },
       "description": "The connector is Available again",
       "occurrence": 1
+    },
+    {
+      "id": "fault-reported",
+      "type": "state_transition",
+      "targetStatus": "Faulted",
+      "description": "Connector reported Faulted (as resilience-connector-fault-recovery)"
+    },
+    {
+      "id": "recovered",
+      "type": "state_transition",
+      "targetStatus": "Available",
+      "description": "Connector reported Available after the fault (as resilience-connector-fault-recovery)"
     }
   ]
 }

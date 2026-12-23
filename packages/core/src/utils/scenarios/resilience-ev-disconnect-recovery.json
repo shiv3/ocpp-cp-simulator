@@ -179,6 +179,15 @@
         "action": "StopTransaction"
       },
       "description": "StopTransaction follows StartTransaction"
+    },
+    {
+      "id": "started",
+      "type": "payload_match",
+      "action": "StartTransaction",
+      "payload": {
+        "idTag": "RESIL-EV"
+      },
+      "description": "StartTransaction sent for RESIL-EV (as resilience-ev-disconnect-recovery-201)"
     }
   ],
   "ocppVersions": ["1.6"],

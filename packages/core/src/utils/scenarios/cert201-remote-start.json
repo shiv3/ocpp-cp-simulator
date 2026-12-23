@@ -187,6 +187,12 @@
       "action": "StatusNotification",
       "occurrence": 0,
       "description": "The CSMS answers the first StatusNotification of the run with a CALLRESULT (G01)"
+    },
+    {
+      "id": "remote-start-received",
+      "type": "ocpp_received",
+      "action": "RequestStartTransaction",
+      "description": "RequestStartTransaction received from the CSMS (as cert16-tc010)"
     }
   ]
 }

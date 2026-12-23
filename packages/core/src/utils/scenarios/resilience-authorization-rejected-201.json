@@ -187,6 +187,12 @@
       "type": "state_transition",
       "targetStatus": "Available",
       "description": "connector reaches Available"
+    },
+    {
+      "id": "authorize-sent",
+      "type": "ocpp_sent",
+      "action": "Authorize",
+      "description": "Authorize sent for the token (as resilience-authorization-rejected)"
     }
   ]
 }

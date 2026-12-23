@@ -215,8 +215,6 @@
   "template:cert201-update-firmware-installed:c1": [],
   "template:cert201-reserve-now-faulted": [],
   "template:cert201-reserve-now-faulted:c1": [],
-  "template:cert201-set-charging-profile-tx-no-transaction": [],
-  "template:cert201-set-charging-profile-tx-no-transaction:c1": [],
   "template:cert201-set-charging-profile-station-max": [],
   "template:cert201-set-charging-profile-station-max:c1": [],
   "template:cert201-set-charging-profile-replace": [],

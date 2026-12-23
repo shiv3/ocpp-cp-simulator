@@ -190,7 +190,9 @@ The [steve-verify](../sources/steve-verify-readme.md) harness drives all 47
 ## Hook-driven CSMS test cases: SetChargingProfile variants
 
 **Issue #1324.** Five more OCPP 2.0.1 Part 6 CSMS test cases of block K on the existing `set_charging_profile` hook
-name. Each asks only that the CSMS sends the calls; the profiles are what our hook asks for, so nothing is cited. The
+name. Each asks only that the CSMS sends the calls; the profiles are what our hook asks for, so nothing is cited. Each
+TxDefaultProfile on EVSE 1 uses a stack level of its own (a CSMS keeps the profiles of earlier templates and may refuse a
+second one with the same purpose, EVSE and stack level). The
 TxProfile one starts a transaction first and fills `<transactionId>` with its id. The NotSupported one arms a
 `responseOverride` (`mode: callError`, `errorCode: NotSupported`), as a charge point without smart charging would answer.
 
@@ -403,20 +405,22 @@ case. Its golden frames pin the event path; the timeout path is covered by
 
 **Issue #1324.** More OCPP 2.0.1 Part 6 CSMS test cases of blocks K and L on the existing `set_charging_profile`,
 `clear_charging_profile` and `update_firmware` hook names. The charging-profile ones ask only that the CSMS sends the
-calls: the profiles and criteria are what our hook asks for, and the station's answer (`Rejected` for a TxProfile
-without a transaction, K01.FR.09; `Unknown` when nothing matches) is the station's duty, so nothing is cited. The
-firmware one judges the CSMS: it must answer every `FirmwareStatusNotification` of both requests with a CALLRESULT that
-passes the response schema check. Its `useBehavior` node sets `default.firmware` `train: true` and `stepMs: 3000`, so the
-second request arrives while the first downloads and is answered `AcceptedCanceled` (L01.FR.24).
+calls: the profiles and criteria are what our hook asks for, and the station's answer (`Unknown` when nothing matches)
+is the station's duty, so nothing is cited. Each uses a stack level of its own (a CSMS keeps the profiles of earlier
+templates and may refuse a second one with the same purpose, EVSE and stack level), and the clear criteria use stack
+levels from 1, the minimum of `ClearChargingProfileType.stackLevel`. The firmware one judges the CSMS: it must answer
+every `FirmwareStatusNotification` of both requests with a CALLRESULT that passes the response schema check. Its
+`useBehavior` node sets `default.firmware` `train: true` and `stepMs: 3000`, so the second request arrives while the
+first downloads and is answered `AcceptedCanceled` (L01.FR.24). TC_K_02 (a TxProfile with no transaction) is not built:
+a TxProfile carries the `transactionId` it applies to, and the case has none to give.
 
-| Template id                                      | Hook(s)                                          | Comparable Part 6 case | What happens                                                                     |
-| ------------------------------------------------ | ------------------------------------------------ | ---------------------- | -------------------------------------------------------------------------------- |
-| `cert201-set-charging-profile-tx-no-transaction` | `set_charging_profile`                           | TC_K_02_CSMS           | a relative `TxProfile` for EVSE 1 with no transaction, answered `Rejected`       |
-| `cert201-set-charging-profile-station-max`       | `set_charging_profile`                           | TC_K_03_CSMS           | an absolute `ChargingStationMaxProfile` for `evseId` 0, `Accepted`               |
-| `cert201-set-charging-profile-replace`           | `set_charging_profile` (twice)                   | TC_K_04_CSMS           | profile 204 with 8 A, then the same id and stack level with 6 A, both `Accepted` |
-| `cert201-clear-charging-profile-by-criteria`     | `set_charging_profile`, `clear_charging_profile` | TC_K_06_CSMS           | the installed profile cleared by EVSE, purpose and stack level, `Accepted`       |
-| `cert201-clear-charging-profile-unknown`         | `clear_charging_profile`                         | TC_K_08_CSMS           | the same criteria with no profile installed, `Unknown`                           |
-| `cert201-update-firmware-accepted-canceled`      | `update_firmware` (twice)                        | TC_L_10_CSMS           | request 202 replaces 201 while it downloads; 202 walks to `Installed`            |
+| Template id                                  | Hook(s)                                          | Comparable Part 6 case | What happens                                                                     |
+| -------------------------------------------- | ------------------------------------------------ | ---------------------- | -------------------------------------------------------------------------------- |
+| `cert201-set-charging-profile-station-max`   | `set_charging_profile`                           | TC_K_03_CSMS           | an absolute `ChargingStationMaxProfile` for `evseId` 0, `Accepted`               |
+| `cert201-set-charging-profile-replace`       | `set_charging_profile` (twice)                   | TC_K_04_CSMS           | profile 204 with 8 A, then the same id and stack level with 6 A, both `Accepted` |
+| `cert201-clear-charging-profile-by-criteria` | `set_charging_profile`, `clear_charging_profile` | TC_K_06_CSMS           | profile 206 cleared by EVSE, purpose and stack level 2, `Accepted`               |
+| `cert201-clear-charging-profile-unknown`     | `clear_charging_profile`                         | TC_K_08_CSMS           | stack level 3 with no profile installed, `Unknown`                               |
+| `cert201-update-firmware-accepted-canceled`  | `update_firmware` (twice)                        | TC_L_10_CSMS           | request 202 replaces 201 while it downloads; 202 walks to `Installed`            |
 
 ## `parallel-heartbeat-session` (parallel / join, schema 1.9)
 

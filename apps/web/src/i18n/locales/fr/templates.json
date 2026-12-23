@@ -215,8 +215,6 @@
   "templates.cert201-remote-stop.description": "Scénario côté borne pour OCPP 2.0.1 / 2.1 : Arrêt de transaction à distance. Le graphe de cert16-tc012-remote-stop avec des charges utiles, des attentes CSMS et des assertions 2.x.",
   "templates.cert201-reserve-now-faulted.name": "OCPP 2.x CP: Réservation immédiate — Faulted",
   "templates.cert201-reserve-now-faulted.description": "Scénario côté borne pour OCPP 2.0.1 / 2.1 : Réservation immédiate — Faulted. Le graphe de cert16-tc048-1-reserve-now-faulted avec des charges utiles, des attentes CSMS et des assertions 2.x.",
-  "templates.cert201-set-charging-profile-tx-no-transaction.name": "OCPP 2.x CP: Set Charging Profile — TxProfile sans transaction",
-  "templates.cert201-set-charging-profile-tx-no-transaction.description": "Le CSMS envoie un TxProfile relatif à l'EVSE 1 alors qu'aucune transaction n'y est en cours (comparable à TC_K_02_CSMS) ; la borne répond Rejected.",
   "templates.cert201-set-charging-profile-station-max.name": "OCPP 2.x CP: Set Charging Profile — ChargingStationMaxProfile",
   "templates.cert201-set-charging-profile-station-max.description": "Le CSMS installe un ChargingStationMaxProfile absolu sur toute la station, evseId 0 (comparable à TC_K_03_CSMS) ; la borne l'accepte.",
   "templates.cert201-set-charging-profile-replace.name": "OCPP 2.x CP: Set Charging Profile — remplacement par id",

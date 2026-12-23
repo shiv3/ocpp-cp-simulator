@@ -517,7 +517,6 @@ export const PINNED_TEMPLATE_IDS: readonly string[] = [
   "cert201-get-composite-schedule-evse",
   "cert201-update-firmware-installed",
   "cert201-reserve-now-faulted",
-  "cert201-set-charging-profile-tx-no-transaction",
   "cert201-set-charging-profile-station-max",
   "cert201-set-charging-profile-replace",
   "cert201-clear-charging-profile-by-criteria",

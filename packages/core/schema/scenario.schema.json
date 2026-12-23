@@ -336,6 +336,23 @@
           "then": { "properties": { "type": { "const": "payload_match" } } }
         },
         {
+          "description": "station_state (v1.14) requires quantity and at least one of equals, min, max; holds and reaches windows require durationMs.",
+          "if": { "properties": { "type": { "const": "station_state" } } },
+          "then": {
+            "required": ["quantity"],
+            "anyOf": [
+              { "required": ["equals"] },
+              { "required": ["min"] },
+              { "required": ["max"] }
+            ],
+            "if": {
+              "required": ["window"],
+              "properties": { "window": { "enum": ["holds", "reaches"] } }
+            },
+            "then": { "required": ["durationMs"] }
+          }
+        },
+        {
           "description": "message_interval (v1.14) requires action and minMs or maxMs.",
           "if": { "properties": { "type": { "const": "message_interval" } } },
           "then": {
@@ -368,6 +385,7 @@
             "response_time",
             "callerror_code",
             "callresult_received",
+            "station_state",
             "message_interval",
             "recovery_time"
           ]
@@ -434,6 +452,61 @@
         "actions": { "type": "array", "items": { "type": "string" } },
         "before": { "$ref": "#/$defs/assertionFrameRef" },
         "after": { "$ref": "#/$defs/assertionFrameRef" },
+        "quantity": {
+          "type": "string",
+          "enum": [
+            "acceptedW",
+            "offeredW",
+            "currentA",
+            "offeredCurrentA",
+            "scheduleLimitW",
+            "boundW",
+            "soc",
+            "activePhases",
+            "status",
+            "limitedBy",
+            "energyWh"
+          ],
+          "description": "v1.14. station_state: the quantity of the bound connector that is judged, read from samples taken during the run."
+        },
+        "equals": {
+          "type": ["number", "string", "null"],
+          "description": "v1.14. station_state: the value must be this; a number compares within tolerance when one is given."
+        },
+        "min": {
+          "type": "number",
+          "description": "v1.14. station_state: inclusive lower bound."
+        },
+        "max": {
+          "type": "number",
+          "description": "v1.14. station_state: inclusive upper bound."
+        },
+        "tolerance": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "abs": { "type": "number", "minimum": 0 },
+            "pct": { "type": "number", "minimum": 0 }
+          },
+          "description": "v1.14. station_state: slack around a numeric equals, absolute and/or percent of it; the larger applies."
+        },
+        "window": {
+          "type": "string",
+          "enum": ["at", "holds", "reaches"],
+          "description": "v1.14. station_state: at (default) one instant, holds every value over durationMs, reaches the first passing value within durationMs."
+        },
+        "anchor": { "$ref": "#/$defs/assertionAnchor" },
+        "afterMs": {
+          "type": "number",
+          "minimum": 0,
+          "description": "v1.14. station_state: station-clock ms from the anchor to the instant or the start of the window. Default 0."
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0,
+          "description": "v1.14. station_state: window length in station-clock ms (holds, reaches)."
+        },
         "minMs": {
           "type": "number",
           "minimum": 0,
@@ -448,6 +521,18 @@
           "$ref": "#/$defs/stationEventKind",
           "description": "v1.14. recovery_time: the station event the time is measured from."
         }
+      }
+    },
+    "assertionAnchor": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "v1.14. Where a station_state instant or window starts: the occurrence-th CALL of action in direction (default sent), or the occurrence-th station event. Absent: the start of the run.",
+      "oneOf": [{ "required": ["action"] }, { "required": ["event"] }],
+      "properties": {
+        "action": { "type": "string" },
+        "direction": { "type": "string", "enum": ["sent", "received"] },
+        "event": { "$ref": "#/$defs/stationEventKind" },
+        "occurrence": { "type": "integer", "minimum": 0 }
       }
     },
     "stationEventKind": {

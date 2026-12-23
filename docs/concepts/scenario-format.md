@@ -935,8 +935,8 @@ and names a CALLERROR with another id that arrived meanwhile. The result's sever
 (`WARN` in `suite run`) while a wrong code fails the run. `occurrence` is the Nth outcome of that node.
 `idtag_info_status` reads `idTagInfo.status` (1.6) or `idTokenInfo.status` (2.x), and `state_transition` reads
 the `status` (1.6) or `connectorStatus` (2.x) of the StatusNotification, so those two assertions hold on either version.
-Two more types (v1.14) look past the frames: `message_interval` and `recovery_time`; see
-[Message intervals and recovery time](#message-intervals-and-recovery-time-schema-114).
+Three more types (v1.14) look past the frames: `station_state`, `message_interval` and `recovery_time`; see
+[Station state, message intervals and recovery time](#station-state-message-intervals-and-recovery-time-schema-114).
 
 ### Severity: conformance vs. compatibility
 
@@ -964,16 +964,46 @@ Each entry in the report's `assertions` array also carries `frameRefs` (#240): t
 
 A scenario with no `assertions` produces a `SKIPPED` verdict and runs exactly as before.
 
-### Message intervals and recovery time (schema 1.14)
+### Station state, message intervals and recovery time (schema 1.14)
 
-The other assertion types read OCPP frames only. These two judge what the station did over time: the spacing
-of its periodic messages, and how fast it was back after a fault. Both are optional and change nothing for a scenario
-that does not use them.
+The other assertion types read OCPP frames only. These three judge what the station did: the power it
+delivered under a CSMS limit, the spacing of its periodic messages, and how fast it was back after a fault. All three are
+optional and change nothing for a scenario that does not use them.
 
 **Clock and time base.** Every time is read in the time base of the transcript (the times `response_time` reads): the
 station clock on a virtual clock, the wall clock otherwise. Durations in a spec and in a result are station-clock
 milliseconds: on a `--time-scale` run a measured difference is multiplied by the scale, so `maxMs: 60000` means 60 s of
 station time also at `--time-scale 60`. Measured durations are rounded to whole milliseconds; a bound itself passes.
+
+**`station_state`** judges one quantity of the connector the scenario is bound to.
+
+- `quantity`: Required. `acceptedW` (what the battery takes), `offeredW` (what the EVSE offers), `currentA`, `offeredCurrentA` (line currents), `scheduleLimitW` (the CSMS schedule limit, `null` when uncapped), `boundW` (the tighter of that limit and the charger cap, `null` when neither), `soc` (percent, `null` before the first tick), `activePhases`, `status` (the station's connector status, in the 1.6 names `Available`, `Preparing`, `Charging`, ... on every version), `limitedBy` (`schedule`, `charger`, `vehicle`, `suspended`, `none`), `energyWh` (the energy register). The numbers are the operating point's own values, as `$from connector.power.*` reads them, not the rounded MeterValues.
+- `equals`: The value must be this. A number compares within `tolerance` when one is given, else exactly; a string or `null` compares exactly.
+- `tolerance`: `{ "abs": n }` and/or `{ "pct": p }` around a numeric `equals`; the larger slack applies (`pct` is a percent of the absolute value of `equals`).
+- `min`, `max`: Inclusive bounds; the value must be a number (`null` never passes). At least one of `equals`, `min`, `max` is required; all given ones must hold.
+- `anchor`: Where time starts: `{ "action": "SetChargingProfile", "direction": "received", "occurrence": 0 }` (the capture time of that CALL; `direction` defaults to `sent`, `occurrence` to 0) or `{ "event": "power_restored" }` (see the events below). Absent: the start of the run.
+- `afterMs`: Station-clock ms from the anchor to the instant (window `at`) or to the start of the window. Default 0.
+- `window`: `at` (default): the value at that instant. `holds`: the value at the start of the window and every sample up to `durationMs` later pass. `reaches`: some value from the start of the window up to `durationMs` later passes; the result's `measuredMs` is the time it took.
+- `durationMs`: Required for `holds` and `reaches`, not allowed for `at`.
+
+What is sampled, and when: a run whose assertions include `station_state` samples the connector when it starts, on every
+connector event that can change a sampled quantity (status, transaction, energy register tick, SoC, schedule limit,
+charging profiles, EV settings, availability), every 1000 ms of station clock, and when it ends. The samples form a step
+function: the value at a time is the latest sample taken at or before it. A run keeps at most 100 000 samples; past the
+cap it stops sampling and treats the rest of the run like time after its end. Runs without a `station_state` assertion
+take no samples and arm no timer.
+
+A window the run did not cover is never a pass. When the instant, or the end of a `holds` window, lies after the end of
+the run, the assertion fails with a detail that starts with `not evaluated:`; a `reaches` window that is still open
+when the run ends fails the same way unless the value already passed. A value that breaks a `holds` bound inside the
+part the run did cover fails as such. A missing anchor fails (`anchor not found: ...`), and so does a run that took no
+samples (a runner that records none, such as the k6 export, which judges frames only).
+
+```json
+{ "id": "limit-applied", "type": "station_state", "quantity": "acceptedW",
+  "anchor": { "action": "SetChargingProfile", "direction": "received" },
+  "window": "reaches", "durationMs": 2000, "max": 3700 }
+```
 
 **`message_interval`** takes `action`, `direction` (default `sent`), `minMs` and/or `maxMs`, `minCount` (default 2, at
 least 2) and an optional `payload` that selects the CALLs that count, with the subset rule of `payload_match` (for example
@@ -991,15 +1021,17 @@ this run), `disconnected`, `power_lost` and `power_restored`. No such event, or 
 end of the run, fails. "After" is capture order: the station logs its first messages on a new socket (BootNotification)
 before it announces the connection, so for `connected` and `reconnected` the frames captured since the preceding
 `disconnected` belong to the new connection, and such a message counts as 0 ms. `measuredMs` is the slowest recovery.
-Events are recorded only for runs whose assertions include
-`message_interval` or `recovery_time` (the runtime is told so when the run starts); a runner that records none, such as
-the k6 export, which judges frames only, fails `recovery_time` with a detail that starts with `not evaluated:` and
-measures `message_interval` without a time scale.
+Events are recorded only for runs whose assertions include `station_state`, `message_interval` or `recovery_time` (the
+runtime is told so when the run starts); a runner that records none, such as the k6 export, which judges frames only,
+fails `station_state` and `recovery_time` with a detail that starts with `not evaluated:` and measures
+`message_interval` without a time scale.
 
-Malformed specs (no `action`, an unknown `event`, `minMs` above `maxMs`, a `minCount` below 2, ...) are flagged by the
-JSON Schema where it can express them, logged as a warning when the run starts, and fail the assertion with the reason
-when it is judged. Each result of these two types carries `evidence`, a line with the measured value and the bound, on a
-pass as on a failure, for example `4 sent MeterValues CALL(s), spacing 10000 to 10500 ms; expected [9000, 11000] ms`.
+Malformed specs (no `action`, an unknown `quantity` or `event`, `min` above `max`, a `tolerance` without a numeric
+`equals`, a missing `durationMs`, a `minCount` below 2, ...) are flagged by the JSON Schema where it can express them,
+logged as a warning when the run starts, and fail the assertion with the reason when it is judged. Each result of these
+three types carries `evidence`, a line with the measured value and the bound, on a pass as on a failure, for example
+`4 sent MeterValues CALL(s), spacing 10000 to 10500 ms; expected [9000, 11000] ms` or
+`acceptedW = 3680 reached 500 ms after +0.000 s from received SetChargingProfile #0; expected <= 3700 within 2000 ms`.
 
 ### CSMS answers are checked (#1167)
 
@@ -2123,7 +2155,7 @@ event handlers between branches (the run's `setState` state was already shared).
   template catalogue reports them. An assertion may be of type `response_time` (`action`, `maxMs`, `occurrence` an index, `"any"` or `"all"`): the CSMS
   answered within `maxMs`. An `ocppCall` node may carry `withinMs`: a later answer fails the run. The assertion result
   gains `measuredMs`. Two nodes, `rawFrame` and `stationReboot`, and two assertion types, `callresult_received` and `callerror_code` (`node`, `errorCodes`, `warnCodes`, `onClosed`, `onNoAnswer`), serve the `rpc-*` templates (#1169). A scenario may set `validateCsmsResponses: false` to opt out of the check of the CSMS's answers (#1167). A `payload_match` may carry `of: "response"` to match the answer to the CALL instead of the CALL. Purely additive — absent means what it always meant, and `1.13` and older files remain valid.
-  Two assertion types read more than frames: `message_interval` (`minMs`, `maxMs`, `minCount`, `payload`) and `recovery_time` (`event`, `minMs`, `maxMs`); their results carry `evidence`.
+  Three assertion types read more than frames: `station_state` (`quantity`, `equals`, `tolerance`, `min`, `max`, `anchor`, `afterMs`, `window`, `durationMs`), `message_interval` (`minMs`, `maxMs`, `minCount`, `payload`) and `recovery_time` (`event`, `minMs`, `maxMs`); their results carry `evidence`.
 
 - **v1.13**: A scenario may carry `maxDurationSeconds`: the run ends normally after that much station-clock time
   (`endedBy: "maxDuration"` on the status and the report). The open-ended built-in templates

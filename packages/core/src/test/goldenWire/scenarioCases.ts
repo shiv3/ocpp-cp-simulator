@@ -525,6 +525,14 @@ export const PINNED_TEMPLATE_IDS: readonly string[] = [
   "dataflow-remote-start-reauthorize-201",
   "remote-start-timeout-fallback",
   "parallel-heartbeat-session",
+  "cert201-lock-failure-event",
+  "cert201-alert-event-hardwired-monitor",
+  "cert201-alert-event-write-only",
+  "cert201-alert-event-cleared",
+  "cert201-external-limit-set",
+  "cert201-external-limit-cleared",
+  "cert201-external-limit-cleared-transaction",
+  "cert201-custom-data",
 ];
 
 /**

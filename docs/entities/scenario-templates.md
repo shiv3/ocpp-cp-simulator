@@ -359,6 +359,39 @@ allows that for a template that declares it with a `connectionTrigger` node (`ex
 a lost connection. The CSMS answers are still [validated](../concepts/scenario-format.md#assertions--verdicts) (#1167); a CALLRESULT to a
 call with no known response schema is not judged.
 
+<!-- station-csms-checks:start -->
+
+## Station-initiated CSMS checks
+
+**Issue #1213.** Templates that play the charging station of a station-initiated CSMS test case of OCPP 2.0.1 Part 6 (and the
+OCPP 1.6 sections a CSMS can be judged on without a hook). Each sends what the case describes through `ocppCall` nodes and is judged
+only on the CSMS's answers: a `callresult_received` assertion per judged message (a CALLERROR or no answer fails) together with the
+suite's always-on check of the answer against its response schema (an empty response for NotifyEvent, a date-time for `currentTime`).
+The test cases ask nothing more of the CSMS than to answer, so no field of an answer is asserted and a CSMS that conforms passes. They
+need no hook, no profile and no CSMS action, belong to the default set like the other `cert201-*` / `cert16-*` templates, and leave the
+station's own state alone (`applyResponse` is off).
+
+- The messages carry literal timestamps (in the past) and literal transaction ids, since a scenario cannot make up a unique id: a second run
+  against the same CSMS reuses them. A template that opens a transaction ends it (a TransactionEvent `Ended`, or StopTransaction), and one that
+  reports the connector occupied reports it available again; those clean-up messages are not judged.
+- The comparable Part 6 case is named here only; the ids carry no test-case number (as for the other `cert201-*` ids) and `specRefs`
+  cite requirements, not test cases. Where the requirements of a use case bind only the station (K12, K13), the template cites none.
+- `stationCsmsChecks.bun.test.ts` runs each template against a scripted CSMS: it passes when every message is answered and fails when one
+  judged message is answered with a CALLERROR.
+
+| Template                                     | Comparable Part 6 case | Sends (in order)                                                                                                                                                                         | `specRefs`  |
+| -------------------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| `cert201-lock-failure-event`                 | TC_G_20                | NotifyEvent (lock failure)                                                                                                                                                               | `G05.FR.03` |
+| `cert201-alert-event-hardwired-monitor`      | TC_N_21                | NotifyEvent (HardWiredMonitor)                                                                                                                                                           | `N07.FR.03` |
+| `cert201-alert-event-write-only`             | TC_N_48                | NotifyEvent (empty actualValue)                                                                                                                                                          | `N07.FR.03` |
+| `cert201-alert-event-cleared`                | TC_N_49                | NotifyEvent (cleared)                                                                                                                                                                    | `N07.FR.03` |
+| `cert201-external-limit-set`                 | TC_K_48                | NotifyChargingLimit (EMS)                                                                                                                                                                | none        |
+| `cert201-external-limit-cleared`             | TC_K_50                | ClearedChargingLimit (EMS)                                                                                                                                                               | none        |
+| `cert201-external-limit-cleared-transaction` | TC_K_51                | TransactionEvent Started; TransactionEvent Updated (Charging); ClearedChargingLimit (EMS); TransactionEvent Updated (ChargingRateChanged); TransactionEvent Ended (clean-up), not judged | `J02.FR.19` |
+| `cert201-custom-data`                        | TC_P_03                | StatusNotification (customData); TransactionEvent (customData); TransactionEvent Ended (clean-up), not judged; StatusNotification Available (clean-up), not judged                       | `J02.FR.19` |
+
+<!-- station-csms-checks:end -->
+
 ## Specification coverage
 
 A template may list `specRefs`: ids of specification requirements (`"B01.FR.02"` for OCPP 2.0.1, the functional requirement ids of Part 2;
@@ -410,17 +443,17 @@ table, an unknown id, a duplicate or a bad citation.
 | D         |                        5 |       0 |                     14 |                           0 |
 | E         |                        6 |       0 |                    155 |                           0 |
 | F         |                       12 |       0 |                     77 |                           5 |
-| G         |                        2 |       1 |                     35 |                           1 |
+| G         |                        2 |       2 |                     35 |                           1 |
 | H         |                        0 |       0 |                     37 |                           0 |
 | I         |                        5 |       0 |                     10 |                           4 |
-| J         |                        2 |       0 |                     39 |                           0 |
+| J         |                        2 |       1 |                     39 |                           0 |
 | K         |                       45 |       0 |                    123 |                           7 |
 | L         |                        1 |       0 |                     62 |                           3 |
 | M         |                        7 |       0 |                     29 |                           1 |
-| N         |                       13 |       0 |                    100 |                           3 |
+| N         |                       13 |       1 |                    100 |                           3 |
 | O         |                        3 |       0 |                     50 |                           1 |
 | P         |                        4 |       1 |                      4 |                           7 |
-| **Total** |                  **189** |   **4** |               **1034** |                      **77** |
+| **Total** |                  **189** |   **7** |               **1034** |                      **77** |
 
 **OCPP 1.6J** (16 sections)
 

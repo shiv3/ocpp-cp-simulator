@@ -169,6 +169,16 @@ import resilienceConnectorFaultRecovery201Json from "./scenarios/resilience-conn
 import resilienceEvDisconnectRecovery201Json from "./scenarios/resilience-ev-disconnect-recovery-201.json";
 import resilienceTemporaryUnavailableRecovery201Json from "./scenarios/resilience-temporary-unavailable-recovery-201.json";
 
+// Station-initiated CSMS checks (#1213): judged on the CSMS's answers.
+import cert201LockFailureEventJson from "./scenarios/cert201-lock-failure-event.json";
+import cert201AlertEventHardwiredMonitorJson from "./scenarios/cert201-alert-event-hardwired-monitor.json";
+import cert201AlertEventWriteOnlyJson from "./scenarios/cert201-alert-event-write-only.json";
+import cert201AlertEventClearedJson from "./scenarios/cert201-alert-event-cleared.json";
+import cert201ExternalLimitSetJson from "./scenarios/cert201-external-limit-set.json";
+import cert201ExternalLimitClearedJson from "./scenarios/cert201-external-limit-cleared.json";
+import cert201ExternalLimitClearedTransactionJson from "./scenarios/cert201-external-limit-cleared-transaction.json";
+import cert201CustomDataJson from "./scenarios/cert201-custom-data.json";
+
 export interface ScenarioTemplateAssertionInfo {
   id: string;
   type: AssertionType;
@@ -547,6 +557,30 @@ export const scenarioTemplates: ScenarioTemplate[] = [
   templateFromJson(
     resilienceTemporaryUnavailableRecovery201Json as unknown as ScenarioDefinition,
   ),
+
+  // Station-initiated CSMS checks (#1213): judged on the CSMS's answers.
+  templateFromJson(
+    cert201LockFailureEventJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201AlertEventHardwiredMonitorJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201AlertEventWriteOnlyJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201AlertEventClearedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201ExternalLimitSetJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201ExternalLimitClearedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201ExternalLimitClearedTransactionJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(cert201CustomDataJson as unknown as ScenarioDefinition),
 
   // RPC robustness (#1169): opt-in, `--tag rpc`.
   templateFromJson(rpcUnknownAction16Json as unknown as ScenarioDefinition),

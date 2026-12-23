@@ -116,6 +116,9 @@ export function startScriptedCsms(options: {
   stopAnswer?: "callresult" | "callerror" | "silence";
   /** Refuse (401) every connection until this many attempts were made. */
   refuseFirstAttempts?: number;
+  /** Actions this CSMS answers with a CALLERROR (InternalError) instead of
+   *  its usual answer: a CSMS that fails to process them (#1213). */
+  failActions?: readonly string[];
 }): ScriptedCsms {
   let refuse = false;
   let refuseUntil = 0;
@@ -259,6 +262,10 @@ export function startScriptedCsms(options: {
           unknown,
         ];
         actions[n].push(action);
+        if (options.failActions?.includes(action)) {
+          ws.send(JSON.stringify([4, id, "InternalError", "scripted", {}]));
+          return;
+        }
         if (
           action === "NoSuchAction" &&
           badAnswer(options.badMessages?.unknownAction, id)

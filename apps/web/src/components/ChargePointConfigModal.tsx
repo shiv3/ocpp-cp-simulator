@@ -6,6 +6,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import type { ConnectionProbeResult } from "@ocpp-cp-simulator/contracts/connectionProbe";
 import ChargePointConfigForm from "./ChargePointConfigForm";
 import {
   defaultChargePointConfig,
@@ -42,6 +43,8 @@ interface ChargePointConfigModalProps {
    * is previewed. null when unknown (local mode, older daemon).
    */
   soapPublicBase?: SoapPublicBase | null;
+  /** `cp.probe` runner of the "Test connection" button (#1132), Remote mode. */
+  onProbe?: (config: ChargePointConfig) => Promise<ConnectionProbeResult>;
 }
 
 /**
@@ -57,6 +60,7 @@ const ChargePointConfigModal: React.FC<ChargePointConfigModalProps> = ({
   isNewChargePoint = false,
   mode = "local",
   soapPublicBase = null,
+  onProbe,
 }) => {
   const { t } = useTranslation();
   return (
@@ -90,6 +94,7 @@ const ChargePointConfigModal: React.FC<ChargePointConfigModalProps> = ({
           isNewChargePoint={isNewChargePoint}
           mode={mode}
           soapPublicBase={soapPublicBase}
+          onProbe={onProbe}
           onSave={(config) => {
             onSave(config);
             onClose();

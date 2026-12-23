@@ -11,6 +11,7 @@ import ChargePointConfigModal, {
 import { useChargePoints } from "../../data/hooks/useChargePoints";
 import { useConfig } from "../../data/hooks/useConfig";
 import { useServerInfo } from "../../data/hooks/useServerInfo";
+import { useProbeConnection } from "../../data/hooks/useProbeConnection";
 import { useDataContext } from "../../data/providers/DataProvider";
 import EmptyState from "../components/EmptyState";
 import PageHeader from "../components/PageHeader";
@@ -41,6 +42,7 @@ const DashboardPage: React.FC = () => {
   const { config, isLoading } = useConfig();
   const { chargePoints } = useChargePoints(config, { isLoading });
   const { addCp } = useCpConfigActions();
+  const probeConnection = useProbeConnection();
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [bulkReport, setBulkReport] = useState<string | null>(null);
   // Re-render so the relative Heartbeat times stay current between heartbeats.
@@ -218,6 +220,7 @@ const DashboardPage: React.FC = () => {
           initialConfig={defaultChargePointConfig}
           isNewChargePoint
           soapPublicBase={serverInfo?.soap ?? null}
+          onProbe={probeConnection}
         />
       </div>
 

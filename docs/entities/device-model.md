@@ -28,7 +28,7 @@ related:
   - ../concepts/local-authorization.md
   - default-behaviors.md
   - ../sources/github-issues.md
-updated: 2026-12-21
+updated: 2026-12-24
 ---
 
 # Device Model registry
@@ -157,6 +157,7 @@ one of their variables answers `UnknownVariable`, not `UnknownComponent`.
 | `AlignedDataCtrlr.SendDuringIdle`                          | `AlignedDataSendDuringIdle`               | ReadWrite  | boolean    | –                                                      | false                                             | Persistent  |
 | `LocalAuthListCtrlr.Enabled`                               | `LocalAuthListEnabled` (1.6)              | ReadWrite  | boolean    | –                                                      | true                                              | Persistent  |
 | `LocalAuthListCtrlr.ItemsPerMessage`                       | `SendLocalListMaxLength` (1.6)            | ReadOnly   | integer    | –                                                      | 100                                               | Persistent  |
+| `LocalAuthListCtrlr.SupportsExpiryDateTime`                | `LocalAuthListSupportsExpiryDateTime`     | ReadOnly   | boolean    | expired list entries do not authorize                  | true                                              | Volatile    |
 | `AuthCtrlr.AuthorizeRemoteStart`                           | `AuthorizeRemoteTxRequests` (1.6)         | ReadWrite  | boolean    | –                                                      | false                                             | Persistent  |
 | `AuthCtrlr.LocalPreAuthorize`                              | `LocalPreAuthorize` (1.6)                 | ReadWrite  | boolean    | –                                                      | false                                             | Persistent  |
 | `AuthCtrlr.LocalAuthorizeOffline`                          | `LocalAuthorizeOffline` (1.6)             | ReadWrite  | boolean    | –                                                      | true                                              | Persistent  |

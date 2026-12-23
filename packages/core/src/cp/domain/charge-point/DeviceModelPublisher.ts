@@ -176,6 +176,11 @@ export class DeviceModelPublisher {
             def.default,
             def.min === undefined ? undefined : { min: def.min },
           );
+      } else if (typeof def.default === "boolean") {
+        // Rendered like a boolean configuration value ("true" / "false").
+        this.host
+          .configuration()
+          .defineRuntimeKey(def.valueKey, String(def.default));
       }
     }
   }

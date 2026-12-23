@@ -169,8 +169,6 @@
   "templates.cert201-remote-stop.description": "OCPP 2.0.1 / 2.1 の CP 側フロー: リモート停止トランザクション。cert16-tc012-remote-stop のグラフに 2.x のペイロード、CSMS の期待動作、アサーションを組み合わせたものです。",
   "templates.cert201-reserve-now-faulted.name": "OCPP 2.x CP: 今すぐ予約 — Faulted",
   "templates.cert201-reserve-now-faulted.description": "OCPP 2.0.1 / 2.1 の CP 側フロー: 今すぐ予約 — Faulted。cert16-tc048-1-reserve-now-faulted のグラフに 2.x のペイロード、CSMS の期待動作、アサーションを組み合わせたものです。",
-  "templates.cert201-set-charging-profile-tx-no-transaction.name": "OCPP 2.x CP: Set Charging Profile — トランザクションなしの TxProfile",
-  "templates.cert201-set-charging-profile-tx-no-transaction.description": "CSMS がトランザクションの無い EVSE 1 に相対 TxProfile を送ります (TC_K_02_CSMS 相当)。充電ポイントは Rejected と応答します。",
   "templates.cert201-set-charging-profile-station-max.name": "OCPP 2.x CP: Set Charging Profile — ChargingStationMaxProfile",
   "templates.cert201-set-charging-profile-station-max.description": "CSMS が充電ステーション全体 (evseId 0) に絶対 ChargingStationMaxProfile を設定します (TC_K_03_CSMS 相当)。充電ポイントはそれを受け入れます。",
   "templates.cert201-set-charging-profile-replace.name": "OCPP 2.x CP: Set Charging Profile — ID による置き換え",

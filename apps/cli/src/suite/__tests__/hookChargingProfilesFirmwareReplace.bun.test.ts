@@ -8,7 +8,6 @@ import { cleanUpHookRuns, runHookTemplate as run } from "./hookTemplateRun";
 afterEach(cleanUpHookRuns);
 
 const CALL_ONLY = [
-  "cert201-set-charging-profile-tx-no-transaction",
   "cert201-set-charging-profile-station-max",
   "cert201-set-charging-profile-replace",
   "cert201-clear-charging-profile-by-criteria",

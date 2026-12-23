@@ -169,8 +169,6 @@
   "templates.cert201-remote-stop.description": "OCPP 2.0.1 / 2.1 的 CP 端流程：远程停止交易。cert16-tc012-remote-stop 的图，配以 2.x 载荷、CSMS 预期和断言。",
   "templates.cert201-reserve-now-faulted.name": "OCPP 2.x CP: 立即预约 — Faulted",
   "templates.cert201-reserve-now-faulted.description": "OCPP 2.0.1 / 2.1 的 CP 端流程：立即预约 — Faulted。cert16-tc048-1-reserve-now-faulted 的图，配以 2.x 载荷、CSMS 预期和断言。",
-  "templates.cert201-set-charging-profile-tx-no-transaction.name": "OCPP 2.x CP: Set Charging Profile — 无交易时的 TxProfile",
-  "templates.cert201-set-charging-profile-tx-no-transaction.description": "CSMS 在 EVSE 1 没有交易时发送相对 TxProfile（相当于 TC_K_02_CSMS）；充电桩回复 Rejected。",
   "templates.cert201-set-charging-profile-station-max.name": "OCPP 2.x CP: Set Charging Profile — ChargingStationMaxProfile",
   "templates.cert201-set-charging-profile-station-max.description": "CSMS 在整个充电站（evseId 0）上安装绝对 ChargingStationMaxProfile（相当于 TC_K_03_CSMS）；充电桩接受。",
   "templates.cert201-set-charging-profile-replace.name": "OCPP 2.x CP: Set Charging Profile — 按 ID 替换",

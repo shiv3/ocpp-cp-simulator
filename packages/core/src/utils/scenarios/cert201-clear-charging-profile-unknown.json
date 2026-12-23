@@ -70,7 +70,7 @@
           "chargingProfileCriteria": {
             "evseId": 1,
             "chargingProfilePurpose": "TxDefaultProfile",
-            "stackLevel": 0
+            "stackLevel": 3
           }
         },
         "expectedStatus": "Unknown",
@@ -88,10 +88,10 @@
         "chargingProfileCriteria": {
           "evseId": 1,
           "chargingProfilePurpose": "TxDefaultProfile",
-          "stackLevel": 0
+          "stackLevel": 3
         }
       },
-      "description": "ClearChargingProfile names EVSE 1, TxDefaultProfile and stack level 0"
+      "description": "ClearChargingProfile names EVSE 1, TxDefaultProfile and stack level 3"
     },
     {
       "id": "clear-charging-profile-unknown",

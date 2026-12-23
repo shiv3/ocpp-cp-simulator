@@ -153,7 +153,6 @@ import cert201RemoteStartStopJson from "./scenarios/cert201-remote-start-stop.js
 import cert201RemoteStopJson from "./scenarios/cert201-remote-stop.json";
 import cert201RemoteStopRejectedJson from "./scenarios/cert201-remote-stop-rejected.json";
 import cert201ReserveNowFaultedJson from "./scenarios/cert201-reserve-now-faulted.json";
-import cert201SetChargingProfileTxNoTransactionJson from "./scenarios/cert201-set-charging-profile-tx-no-transaction.json";
 import cert201SetChargingProfileStationMaxJson from "./scenarios/cert201-set-charging-profile-station-max.json";
 import cert201SetChargingProfileReplaceJson from "./scenarios/cert201-set-charging-profile-replace.json";
 import cert201ClearChargingProfileByCriteriaJson from "./scenarios/cert201-clear-charging-profile-by-criteria.json";
@@ -517,9 +516,6 @@ export const scenarioTemplates: ScenarioTemplate[] = [
   ),
   templateFromJson(
     cert201ReserveNowFaultedJson as unknown as ScenarioDefinition,
-  ),
-  templateFromJson(
-    cert201SetChargingProfileTxNoTransactionJson as unknown as ScenarioDefinition,
   ),
   templateFromJson(
     cert201SetChargingProfileStationMaxJson as unknown as ScenarioDefinition,

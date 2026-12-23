@@ -169,8 +169,6 @@
   "templates.cert201-remote-stop.description": "CP-side flow for OCPP 2.0.1 / 2.1: Remote Stop Transaction. The graph of cert16-tc012-remote-stop with 2.x payloads, CSMS expectations and assertions.",
   "templates.cert201-reserve-now-faulted.name": "OCPP 2.x CP: Reserve Now — Faulted",
   "templates.cert201-reserve-now-faulted.description": "CP-side flow for OCPP 2.0.1 / 2.1: Reserve Now — Faulted. The graph of cert16-tc048-1-reserve-now-faulted with 2.x payloads, CSMS expectations and assertions.",
-  "templates.cert201-set-charging-profile-tx-no-transaction.name": "OCPP 2.x CP: Set Charging Profile — TxProfile without a transaction",
-  "templates.cert201-set-charging-profile-tx-no-transaction.description": "The CSMS sends a relative TxProfile to EVSE 1 while no transaction runs there (comparable to TC_K_02_CSMS); the charge point answers Rejected.",
   "templates.cert201-set-charging-profile-station-max.name": "OCPP 2.x CP: Set Charging Profile — ChargingStationMaxProfile",
   "templates.cert201-set-charging-profile-station-max.description": "The CSMS installs an absolute ChargingStationMaxProfile on the whole station, evseId 0 (comparable to TC_K_03_CSMS); the charge point accepts it.",
   "templates.cert201-set-charging-profile-replace.name": "OCPP 2.x CP: Set Charging Profile — replace by id",

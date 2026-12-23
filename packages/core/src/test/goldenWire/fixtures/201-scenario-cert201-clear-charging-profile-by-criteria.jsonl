@@ -2,7 +2,7 @@
 {"d":"CSMS>","k":"result","id":"id-1","p":{"status":"Accepted","currentTime":"<ts>","interval":3600}}
 {"d":"CP>","k":"call","id":"id-2","a":"StatusNotification","p":{"timestamp":"<ts>","connectorStatus":"Available","evseId":1,"connectorId":1}}
 {"d":"CSMS>","k":"result","id":"id-2","p":{}}
-{"d":"CSMS>","k":"call","id":"id-3","a":"SetChargingProfile","p":{"evseId":1,"chargingProfile":{"id":201,"stackLevel":0,"chargingProfilePurpose":"TxDefaultProfile","chargingProfileKind":"Absolute","chargingSchedule":[{"id":201,"startSchedule":"<ts>","chargingRateUnit":"A","chargingSchedulePeriod":[{"startPeriod":0,"limit":10}]}]}}}
+{"d":"CSMS>","k":"call","id":"id-3","a":"SetChargingProfile","p":{"evseId":1,"chargingProfile":{"id":206,"stackLevel":2,"chargingProfilePurpose":"TxDefaultProfile","chargingProfileKind":"Absolute","chargingSchedule":[{"id":206,"startSchedule":"<ts>","chargingRateUnit":"A","chargingSchedulePeriod":[{"startPeriod":0,"limit":10}]}]}}}
 {"d":"CP>","k":"result","id":"id-3","p":{"status":"Accepted"}}
-{"d":"CSMS>","k":"call","id":"id-4","a":"ClearChargingProfile","p":{"chargingProfileCriteria":{"evseId":1,"chargingProfilePurpose":"TxDefaultProfile","stackLevel":0}}}
+{"d":"CSMS>","k":"call","id":"id-4","a":"ClearChargingProfile","p":{"chargingProfileCriteria":{"evseId":1,"chargingProfilePurpose":"TxDefaultProfile","stackLevel":2}}}
 {"d":"CP>","k":"result","id":"id-4","p":{"status":"Accepted"}}

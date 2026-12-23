@@ -68,4 +68,43 @@ describe("ScenarioRuntime cancellable status / reservation waits (#240)", () => 
     expect(connector.events.listenerCount("statusChange")).toBe(baseline);
     expect(vi.getTimerCount()).toBe(timersBefore);
   });
+
+  it("withdraws the listeners and the timeout of a cancelled meter value wait (CODE-S07)", () => {
+    vi.useFakeTimers();
+    const chargePoint = newChargePoint();
+    const connector = chargePoint.getConnector(1)!;
+    connector.beginTransaction({
+      id: 7,
+      connectorId: 1,
+      tagId: "TAG",
+      meterStart: 0,
+      meterStop: null,
+      startTime: new Date("2026-01-01T00:00:00.000Z"),
+      stopTime: null,
+      meterSent: false,
+    });
+    const callbacks = createScenarioExecutorCallbacks({
+      chargePoint,
+      connector,
+    });
+    const meterBaseline = connector.events.listenerCount("meterValueChange");
+    const txBaseline = connector.events.listenerCount("transactionChange");
+    const timersBefore = vi.getTimerCount();
+
+    const wait = callbacks.onWaitForMeterValue!(10_000, 600);
+    wait.catch(() => undefined);
+    expect(connector.events.listenerCount("meterValueChange")).toBe(
+      meterBaseline + 1,
+    );
+    expect(vi.getTimerCount()).toBe(timersBefore + 1);
+
+    cancelIfCancellable(wait);
+    expect(connector.events.listenerCount("meterValueChange")).toBe(
+      meterBaseline,
+    );
+    expect(connector.events.listenerCount("transactionChange")).toBe(
+      txBaseline,
+    );
+    expect(vi.getTimerCount()).toBe(timersBefore);
+  });
 });

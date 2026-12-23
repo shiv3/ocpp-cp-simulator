@@ -423,8 +423,15 @@ export const createScenarioExecutorCallbacks = (
     },
     onWaitForStatus: (targetStatus) =>
       cancellablePromise(waitForStatus(connector, targetStatus)),
-    onWaitForMeterValue: async (targetValue, timeout) =>
-      waitForMeterValue(connector, targetValue, timeout, clockOf(chargePoint)),
+    onWaitForMeterValue: (targetValue, timeout) =>
+      cancellablePromise(
+        waitForMeterValue(
+          connector,
+          targetValue,
+          timeout,
+          clockOf(chargePoint),
+        ),
+      ),
     onReserveNow: async (expiryMinutes, idTag, parentIdTag, reservationId) => {
       const expiryDate = new Date(
         clockOf(chargePoint).now() + expiryMinutes * 60 * 1000,

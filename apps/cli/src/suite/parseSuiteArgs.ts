@@ -229,7 +229,12 @@ export function parseSuiteArgs(
       flag === "--profile" ||
       flag === "--template-timeout";
     if (!takesValue) {
-      rest.push(arg);
+      // The charge point parser only knows `--flag value`: split `--flag=value`.
+      if (inline !== undefined && !VALUELESS_FLAGS.has(flag)) {
+        rest.push(flag, inline);
+      } else {
+        rest.push(arg);
+      }
       if (inline === undefined && !VALUELESS_FLAGS.has(flag)) {
         awaitingValue = flag;
       }

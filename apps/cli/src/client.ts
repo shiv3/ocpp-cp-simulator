@@ -35,6 +35,7 @@ export async function sendCommand(
     process.stdout.write(
       `${JSON.stringify(toJsonResponse(null, false, "Invalid JsonCommand"))}\n`,
     );
+    process.exitCode = 1;
     return;
   }
 

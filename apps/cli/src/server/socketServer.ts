@@ -72,6 +72,7 @@ import {
   soapCallbackRouteCpId,
   updateCp,
 } from "./rpc/cpProvisioning";
+import { importOecsBlueprint } from "./rpc/blueprintImport";
 import { dispatchFacadeCpCommand } from "./rpc/facadeCpCommands";
 import {
   getConfig,
@@ -514,6 +515,8 @@ export async function dispatchRpcCore(
       return saveBlueprint(deps, call.params);
     case "blueprint.delete":
       return deleteBlueprint(deps, call.params);
+    case "blueprint.import_oecs":
+      return importOecsBlueprint(deps, call.params);
     case "fleet.template.list":
       return deps.fleetTemplates.list();
     case "fleet.template.get":

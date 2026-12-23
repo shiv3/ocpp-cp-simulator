@@ -1,5 +1,8 @@
 import { z } from "zod";
 import { ARRAY_1000, STR_256, STR_64K } from "../limits";
+
+/** Largest OECS document `blueprint.import_oecs` takes, in UTF-16 units. */
+export const OECS_DOCUMENT_MAX_CHARS = 524_288;
 import {
   cpListItemSchema,
   simulatorConfigInputSchema,
@@ -87,6 +90,41 @@ export const DAEMON_METHODS = {
     // `.min(1)` like `blueprintSchema.id`: an empty id names no blueprint.
     params: z.object({ id: STR_256.min(1) }),
     result: z.object({ ok: z.literal(true) }),
+  },
+  // #331: one OECS charger model document, converted and stored as a
+  // blueprint. The caller passes the document text; the daemon never fetches
+  // it, and hashes the text's UTF-8 bytes for the provenance.
+  "blueprint.import_oecs": {
+    params: z.object({
+      document: z
+        .string()
+        .min(1)
+        .max(OECS_DOCUMENT_MAX_CHARS)
+        .describe("The OECS document as JSON text, exactly as read"),
+      ocppVersion: z
+        .enum(["OCPP-1.6J", "OCPP-1.6S", "OCPP-2.0.1", "OCPP-2.1"])
+        .optional()
+        .describe("Required when the document declares several"),
+      id: STR_256.min(1).optional(),
+      name: STR_256.min(1).optional(),
+      uri: z
+        .string()
+        .max(1_024)
+        .optional()
+        .describe("Where the document came from; informative only"),
+      overwrite: z
+        .boolean()
+        .optional()
+        .describe("Replace a stored blueprint with the same id"),
+    }),
+    result: z.object({
+      id: STR_256,
+      replaced: z.boolean(),
+      warnings: z
+        .array(z.object({ pointer: z.string().max(1_024), message: STR_64K }))
+        .max(100),
+      unmapped: ARRAY_1000(z.string().max(1_024)),
+    }),
   },
   "cp.create_many": {
     params: createManyFromBlueprintSchema,

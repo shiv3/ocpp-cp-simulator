@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
+import { ChargingProfilePurposeType } from "../../../domain/types/OcppTypes";
 import { answerTo, startMockCsms, type MockCsms } from "./mockCsms";
 import {
   answerEverythingElse,
@@ -65,7 +66,9 @@ describe("OCPP 1.6 RemoteStartTransaction with a chargingProfile", () => {
     });
     const profiles = s.getConnector(1)!.chargingProfiles;
     expect(profiles.map((p) => p.chargingProfileId)).toEqual([12]);
-    expect(profiles[0].chargingProfilePurpose).toBe("TxProfile");
+    expect(profiles[0].chargingProfilePurpose).toBe(
+      ChargingProfilePurposeType.TxProfile,
+    );
     expect(profiles[0].chargingSchedulePeriods[0].limit).toBe(7000);
   });
 

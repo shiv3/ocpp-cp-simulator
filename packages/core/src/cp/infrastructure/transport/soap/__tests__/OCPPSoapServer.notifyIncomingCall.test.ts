@@ -227,6 +227,39 @@ describe("OCPPSoapServer reports the answer to an inbound call (#396)", () => {
     ]);
   });
 
+  it("answers a handler failure on a valid request with a Receiver Fault and HTTP 500", async () => {
+    // The fake charge point has no ClearCache support, so the shared
+    // handler throws: a station-side failure, not a malformed request.
+    const order: string[] = [];
+    const res = await serverWith(order, {
+      logger: new Logger(LogLevel.ERROR),
+    }).handleRequest("CP", callXml("ClearCache", "uuid:clear-cache", {}));
+
+    expect(res.status).toBe(500);
+    expect(await res.text()).toContain("<s:Value>s:Receiver</s:Value>");
+    expect(order).toEqual([
+      "received:ClearCache:uuid:clear-cache",
+      "completed:ClearCache:uuid:clear-cache:CallError:Receiver",
+    ]);
+  });
+
+  it("keeps a schema violation found during dispatch a Sender Fault", async () => {
+    const order: string[] = [];
+    const res = await serverWith(order, {
+      dialect: OCPP16_DIALECT,
+      logger: new Logger(LogLevel.ERROR),
+    }).handleRequest(
+      "CP",
+      callXml("TriggerMessage", "uuid:trigger-bad", {}, OCPP16_DIALECT),
+    );
+
+    expect(res.status).toBe(400);
+    expect(order).toEqual([
+      "received:TriggerMessage:uuid:trigger-bad",
+      "completed:TriggerMessage:uuid:trigger-bad:CallError:Sender",
+    ]);
+  });
+
   it("reports nothing for a request rejected before dispatch", async () => {
     const order: string[] = [];
     const res = await serverWith(order, { registered: false }).handleRequest(

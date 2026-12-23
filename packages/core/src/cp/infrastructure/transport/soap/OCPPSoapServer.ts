@@ -209,9 +209,14 @@ export class OCPPSoapServer {
           if (dispatchErr instanceof SoapRequestValidationError) {
             throw new OCPPSoapFaultError(errorMessage(dispatchErr));
           }
-          // If dispatch fails, treat as not-implemented
+          // The request passed parsing, identity and schema checks,
+          // so any other failure happened while processing it. SOAP 1.2
+          // Part 1 §5.4.6 calls that a Receiver fault (HTTP 500, §7.5.2.2),
+          // not a Sender one.
           throw new OCPPSoapFaultError(
             `Dispatch error for ${envelope.operation}: ${errorMessage(dispatchErr)}`,
+            500,
+            "Receiver",
           );
         }
       } else {

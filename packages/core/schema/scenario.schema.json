@@ -334,6 +334,19 @@
           "description": "of is only meaningful for payload_match (v1.14); any other type fails the assertion.",
           "if": { "required": ["of"] },
           "then": { "properties": { "type": { "const": "payload_match" } } }
+        },
+        {
+          "description": "message_interval (v1.14) requires action and minMs or maxMs.",
+          "if": { "properties": { "type": { "const": "message_interval" } } },
+          "then": {
+            "required": ["action"],
+            "anyOf": [{ "required": ["minMs"] }, { "required": ["maxMs"] }]
+          }
+        },
+        {
+          "description": "recovery_time (v1.14) requires event, action and maxMs.",
+          "if": { "properties": { "type": { "const": "recovery_time" } } },
+          "then": { "required": ["event", "action", "maxMs"] }
         }
       ],
       "properties": {
@@ -354,7 +367,9 @@
             "no_unexpected",
             "response_time",
             "callerror_code",
-            "callresult_received"
+            "callresult_received",
+            "message_interval",
+            "recovery_time"
           ]
         },
         "severity": {
@@ -382,7 +397,7 @@
         "maxMs": {
           "type": "number",
           "minimum": 0,
-          "description": "v1.14. response_time: the longest accepted time in milliseconds from a CALL to its answer, read from the capture times in the transcript. The bound itself passes."
+          "description": "v1.14. response_time: the longest accepted time in milliseconds from a CALL to its answer, read from the capture times in the transcript. message_interval: the longest accepted spacing; recovery_time: the longest accepted recovery (station-clock ms). The bound itself passes."
         },
         "node": {
           "type": "string",
@@ -418,8 +433,32 @@
         "targetStatus": { "type": "string" },
         "actions": { "type": "array", "items": { "type": "string" } },
         "before": { "$ref": "#/$defs/assertionFrameRef" },
-        "after": { "$ref": "#/$defs/assertionFrameRef" }
+        "after": { "$ref": "#/$defs/assertionFrameRef" },
+        "minMs": {
+          "type": "number",
+          "minimum": 0,
+          "description": "v1.14. message_interval: shortest accepted spacing; recovery_time: shortest accepted recovery. Station-clock ms; the bound passes."
+        },
+        "minCount": {
+          "type": "integer",
+          "minimum": 2,
+          "description": "v1.14. message_interval: the fewest matching CALLs. Default 2."
+        },
+        "event": {
+          "$ref": "#/$defs/stationEventKind",
+          "description": "v1.14. recovery_time: the station event the time is measured from."
+        }
       }
+    },
+    "stationEventKind": {
+      "type": "string",
+      "enum": [
+        "connected",
+        "reconnected",
+        "disconnected",
+        "power_lost",
+        "power_restored"
+      ]
     },
     "assertionFrameRef": {
       "type": "object",

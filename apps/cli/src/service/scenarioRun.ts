@@ -265,6 +265,7 @@ export function runScenario(
   host.recorder.begin(scenarioId, connector, {
     strict: options?.strict,
     validateResponses: options?.validateResponses,
+    assertions: entry.definition.assertions,
   });
 
   // Set by the onError hook below; read in executor.start().finally() to

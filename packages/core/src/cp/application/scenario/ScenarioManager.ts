@@ -470,7 +470,9 @@ export class ScenarioManager {
     if (!recorder) return null;
     const runId = recorder.newRunId(scenarioId);
     this.runIds.set(scenarioId, runId);
-    recorder.begin(scenarioId, this.connector);
+    recorder.begin(scenarioId, this.connector, {
+      assertions: this.scenarios.get(scenarioId)?.assertions,
+    });
     this.chargePoint.timeline.startRun(this.connector.id, runId);
 
     let hadError = false;

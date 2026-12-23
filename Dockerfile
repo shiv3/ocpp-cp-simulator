@@ -29,7 +29,7 @@
 # is latest. The workflows pass the value read from .tool-versions;
 # scripts/__tests__/bunVersionPin.bun.test.ts fails when this default
 # drifts. Override with --build-arg BUN_VERSION=<x.y.z>.
-ARG BUN_VERSION=1.4.3
+ARG BUN_VERSION=1.5.0
 # Health-check URL path. Same value is baked into the UI bundle at build
 # time (as VITE_HEALTH_PATH) and re-applied at runtime as the daemon's
 # --health-path flag, so the browser's remote-mode auto-detect probe and

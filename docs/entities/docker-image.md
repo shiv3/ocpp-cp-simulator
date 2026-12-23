@@ -308,7 +308,7 @@ and out, exit 0 on stdin EOF, SIGTERM forwarding). The `docker-build` job in
 Unless overridden, the image runs the Bun that CI tests on, not the latest
 1.x: the
 `BUN_VERSION` build arg defaults to the version on the `bun` line of
-`.tool-versions` (1.4.3), the `docker-build` job in `ci.yml` and
+`.tool-versions` (1.5.0), the `docker-build` job in `ci.yml` and
 `docker-publish.yml` both pass the value read from that file, and
 `scripts/__tests__/bunVersionPin.bun.test.ts` fails when the `Dockerfile`
 default drifts from it. `docker-compose.yml` passes no `BUN_VERSION`, so a

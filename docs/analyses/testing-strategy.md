@@ -92,10 +92,10 @@ re-run on a release carrying that change (#1038). The CI shards hid it,
 because those two files land in different shards. `test:bun:cli`
 deliberately runs **without** `--isolate` (see below).
 
-The Bun version comes from `.tool-versions` (`bun 1.4.3`). `oven-sh/setup-bun`
+The Bun version comes from `.tool-versions` (`bun 1.5.0`). `oven-sh/setup-bun`
 reads it in every workflow through `bun-version-file`, so CI and the release
-builds use the same Bun. Locally, `bun` is 1.4.3 only when a version manager
-that reads `.tool-versions` (mise, asdf) is active; otherwise install 1.4.3
+builds use the same Bun. Locally, `bun` is 1.5.0 only when a version manager
+that reads `.tool-versions` (mise, asdf) is active; otherwise install 1.5.0
 and check `bun --version` before comparing a local run with CI. The Docker
 image follows the same pin: the `Dockerfile` builds on
 `oven/bun:${BUN_VERSION}-alpine`, the workflows that build it pass
@@ -103,7 +103,7 @@ image follows the same pin: the `Dockerfile` builds on
 that `scripts/__tests__/bunVersionPin.bun.test.ts` keeps equal to it (see
 [Docker image](../entities/docker-image.md)). Before #803 CI pinned
 1.3.14 in `.bun-version`, which mise ignores, and the release workflows built
-with `latest`. 1.4.3 is pinned, not the newer 1.4.4: seven WebSocket tests
+with `latest`. 1.5.0 is pinned (#1038); 1.4.3 was pinned until then because on 1.4.4 seven WebSocket tests
 that pass on 1.4.3 failed on 1.4.4, also when their files run alone (#833).
 
 - `handshakeRefusal`: an upgrade refused with 401, 404 or 302 closed with

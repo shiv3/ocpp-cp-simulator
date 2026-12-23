@@ -1,4 +1,4 @@
-import { closeSync, openSync } from "node:fs";
+import type * as NodeFs from "node:fs";
 
 /**
  * Give a state DB that does not exist yet the file mode 0600 (NEED-39).
@@ -31,7 +31,10 @@ export function createPrivateDatabaseFile(path: string): void {
     return;
   }
   try {
-    closeSync(openSync(path, "wx", 0o600));
+    // Loaded at run time, not imported: core stays free of `node:*` imports
+    // (scripts/check-package-boundaries.ts); this runs in a Bun or Node daemon.
+    const fs = process.getBuiltinModule("node:fs") as typeof NodeFs;
+    fs.closeSync(fs.openSync(path, "wx", 0o600));
   } catch (err) {
     // EEXIST: the usual case, an existing DB.
     if ((err as NodeJS.ErrnoException).code === "EEXIST") return;

@@ -91,7 +91,9 @@ The deciding entry is the Local Authorization List entry when there is one,
 otherwise the cache entry: the list has priority for the same identifier
 (1.6 §3.5.3, C13.FR.01, C14.FR.01). An entry is **valid** when its status
 is `Accepted` and its expiry date has not passed. An `Accepted` entry past
-its expiry date counts as `Expired` (1.6 §3.5.1 and §3.5.4, C10.FR.10).
+its expiry date counts as `Expired` (1.6 §3.5.1 and §3.5.4, C10.FR.10). The
+expiry of a list entry is `idTagInfo.expiryDate` on 1.6 and
+`idTokenInfo.cacheExpiryDateTime` on 2.x (C14.FR.05, C13.FR.05).
 
 | Situation               | Online                                                 | Offline                                                        |
 | ----------------------- | ------------------------------------------------------ | -------------------------------------------------------------- |

@@ -1,4 +1,4 @@
-import { vi, type Mock } from "vitest";
+import { vi } from "vitest";
 import { OCPPMessageHandler } from "../OCPPMessageHandler";
 import { OCPPMessageType, OCPPStatus } from "../../../domain/types/OcppTypes";
 import { Logger, LogLevel } from "../../../shared/Logger";
@@ -78,10 +78,6 @@ export function transaction(overrides: Partial<Transaction> = {}): Transaction {
   } as Transaction;
 }
 
-/** The kit's spies, named here so the exported `setup` has a portable type
- *  (TS2742: vitest's `Mock` lives in an internal chunk). */
-export type KitMock = Mock;
-
 export function setup(config: { attempts?: number; interval?: number } = {}) {
   const socket = new FakeSocket();
   const connector = {
@@ -116,13 +112,15 @@ export function setup(config: { attempts?: number; interval?: number } = {}) {
       [2, connector2],
     ]),
     getConnector: vi.fn((id?: number) => (id === 2 ? connector2 : connector)),
-    notifyOutgoingCall: vi.fn(),
-    recordAuthorizationResult: vi.fn(),
+    // Typed: a bare vi.fn() is Mock<Procedure>, and vitest does not export
+    // Procedure, so the exported setup's type could not be named (TS2742).
+    notifyOutgoingCall: vi.fn<(...args: unknown[]) => unknown>(),
+    recordAuthorizationResult: vi.fn<(...args: unknown[]) => unknown>(),
     signedMeterFor: vi.fn(() => null),
     updateConnectorStatus: vi.fn((_id: number, status: OCPPStatus) => {
       connector.status = status;
     }),
-    cleanTransaction: vi.fn(),
+    cleanTransaction: vi.fn<(...args: unknown[]) => unknown>(),
     notifyTransactionMessageRejected: vi.fn(
       (e: ChargePointEvents["transactionMessageRejected"]) => rejected.push(e),
     ),

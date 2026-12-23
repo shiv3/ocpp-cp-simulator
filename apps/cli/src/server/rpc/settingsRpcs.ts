@@ -14,6 +14,8 @@ import type { AutoMeterValueConfig } from "@ocpp-cp-simulator/core/cp/domain/con
 import { type EVSettingsPatch } from "@ocpp-cp-simulator/core/cp/domain/connector/EVSettings";
 import { type NetworkSimLayerConfig } from "@ocpp-cp-simulator/core/cp/infrastructure/transport/network-sim/config";
 import type { AutoTrafficConfig } from "@ocpp-cp-simulator/core/cp/domain/connector/AutoTraffic";
+import { readVariableMonitoring } from "@ocpp-cp-simulator/core/cp/domain/monitoring/readVariableMonitoring";
+import { isOcpp2Version } from "@ocpp-cp-simulator/core/cp/domain/types/OcppVersion";
 import { runFacadeOperation } from "./facadeErrors";
 import type { RegistryChargePointService } from "../RegistryChargePointService";
 
@@ -215,13 +217,18 @@ export async function setConfigKey(
   return { key, status };
 }
 
-/** #1156: unknown cpId is `not_found`; read-only. */
+/** #1156: unknown cpId is `not_found`; read-only, straight from the
+ *  charge point's own `MonitoringStore`. */
 export async function getMonitors(
   deps: RuntimeSocketIoDeps,
   { cpId }: Params<"cp.monitors.get">,
 ): Promise<Result<"cp.monitors.get">> {
-  const snapshot = await runFacadeOperation(() =>
-    deps.chargePointService.getVariableMonitoring(cpId),
+  const service = deps.registry.get(cpId);
+  if (!service) throw new RpcFailure("not_found", `no charge point "${cpId}"`);
+  const cp = service.chargePoint;
+  const snapshot = readVariableMonitoring(
+    cp.monitoring,
+    isOcpp2Version(cp.ocppVersion),
   );
   return {
     supported: snapshot.supported,

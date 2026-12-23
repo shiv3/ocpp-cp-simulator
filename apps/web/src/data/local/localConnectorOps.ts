@@ -1,7 +1,3 @@
-import {
-  readVariableMonitoring,
-  type VariableMonitoringSnapshot,
-} from "@ocpp-cp-simulator/core/cp/domain/monitoring/readVariableMonitoring";
 /** Connector settings, charging-profile / history / session reads and configuration keys: split out of LocalChargePointService (#877). */
 import {
   readConfigurationKeys,
@@ -232,14 +228,6 @@ export async function getConfigurationKeys(
     isOcpp2Version(cp.ocppVersion),
     keys,
   );
-}
-
-export async function getVariableMonitoring(
-  host: LocalServiceHost,
-  id: string,
-): Promise<VariableMonitoringSnapshot> {
-  const cp = getExistingChargePointOrThrow(host.chargePoints, id);
-  return readVariableMonitoring(cp.monitoring, isOcpp2Version(cp.ocppVersion));
 }
 
 export async function setConfigurationKey(

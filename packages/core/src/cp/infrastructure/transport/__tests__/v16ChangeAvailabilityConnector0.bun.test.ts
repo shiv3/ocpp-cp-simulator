@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import { OCPPStatus } from "../../../domain/types/OcppTypes";
+import { BunSqliteDatabase } from "../../persistence/BunSqliteDatabase";
 import { answerTo, type MockCsms, startMockCsms } from "./mockCsms";
 import {
   answerEverythingElse,
@@ -191,6 +192,75 @@ describe("OCPP 1.6 Accepted boot after ChangeAvailability(0, Inoperative)", () =
       stopAnswering();
       cp.disconnect();
       await csms.stop();
+    }
+  });
+});
+
+describe("OCPP 1.6 charge-point-level availability across a restart (--state-db)", () => {
+  /** The StatusNotification of connector 0 at the first Accepted boot. */
+  async function bootedConnector0(db: BunSqliteDatabase, id: string) {
+    const csms = startMockCsms();
+    const cp = await bootedChargePoint(csms, id, "OCPP-1.6J", {
+      database: db,
+    });
+    const first = callsOf(csms, "StatusNotification")[0];
+    cp.disconnect();
+    await csms.stop();
+    return (first[3] as { connectorId: number; status: string }).status;
+  }
+
+  it("a persisted ChangeAvailability(0, Inoperative) comes back Unavailable", async () => {
+    const db = BunSqliteDatabase.open(":memory:");
+    try {
+      const csms = startMockCsms();
+      const cp = await bootedChargePoint(csms, "CP16-AVAIL-DB", "OCPP-1.6J", {
+        database: db,
+      });
+      const stopAnswering = answerEverythingElse(csms, []);
+      expect(
+        await changeAvailability(csms, "avail-db", 0, "Inoperative"),
+      ).toEqual({ status: "Accepted" });
+      await drainWire(cp, csms);
+      stopAnswering();
+      cp.disconnect();
+      await csms.stop();
+
+      expect(await bootedConnector0(db, "CP16-AVAIL-DB")).toBe("Unavailable");
+    } finally {
+      db.close();
+    }
+  });
+
+  it("a scheduled flip applied while offline does not persist the charge point Inoperative", async () => {
+    const db = BunSqliteDatabase.open(":memory:");
+    try {
+      const csms = startMockCsms();
+      const cp = await bootedChargePoint(csms, "CP16-AVAIL-OFF", "OCPP-1.6J", {
+        database: db,
+      });
+      cp.configuration.applyChange("AuthorizeBeforeLocalStart", "false");
+      const stopAnswering = answerEverythingElse(csms, ["StartTransaction"]);
+      void cp.startTransaction("TAG-OFF", 1);
+      const start = await csms.waitForCall("StartTransaction");
+      csms.replyCallResult(start.messageId, {
+        transactionId: 31,
+        idTagInfo: { status: "Accepted" },
+      });
+      await until(() => cp.getConnector(1)?.transaction?.id === 31, "id 31");
+      expect(
+        await changeAvailability(csms, "avail-off", 1, "Inoperative"),
+      ).toEqual({ status: "Scheduled" });
+      stopAnswering();
+      // Offline: the status turns Unavailable, which is no availability
+      // change; the stop applies the scheduled flip and persists.
+      cp.disconnect();
+      cp.stopTransaction(1, "Local");
+      expect(cp.status).toBe(OCPPStatus.Unavailable);
+      await csms.stop();
+
+      expect(await bootedConnector0(db, "CP16-AVAIL-OFF")).toBe("Available");
+    } finally {
+      db.close();
     }
   });
 });

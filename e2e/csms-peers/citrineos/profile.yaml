@@ -18,6 +18,8 @@ id_tokens:
   list_b: A0B1C2E2
 connector_id: 1
 evse_id: 1
+# Only passed on in UpdateFirmware: the simulated station downloads nothing.
+firmware_url: http://127.0.0.1:9102/firmware.bin
 default_timeout: 100
 hooks_timeout: 30
 hooks:

@@ -368,6 +368,24 @@ ends. Not a certification case. Its golden frames pin one run (the fake CSMS ans
 heartbeats and sends the remote start); see
 [Scenario format](../concepts/scenario-format.md) for `parallel` / `join`.
 
+## Hook-driven CSMS test cases: smart charging and firmware
+
+**Issue #1324.** OCPP 2.0.1 Part 6 CSMS test cases of blocks K and L, driven by existing hook names (the 2.x column of
+[Hook names](#hook-names)). The smart-charging ones ask only that the CSMS sends the calls; the profile, the id and the
+schedule request are what our own hook asks for, so K01.FR.31, K10.FR.02 and K08.FR.01 are not cited. The firmware one
+also judges the CSMS: it must answer each of the four `FirmwareStatusNotification`s the station sends with a CALLRESULT
+that passes the response schema check. L01.FR.11 (the CSMS includes the signing certificate) is about the call our hook
+dictates and is not cited either; the example has no `signingCertificate`, so the simulated update runs without a
+manufacturer root certificate. The 2.x firmware status train is opt-in, so the template starts with a `useBehavior`
+node that sets `default.firmware` `train: true` and `stepMs: 1000`.
+
+| Template id                               | Hook(s)                                          | Comparable Part 6 case | What happens                                                                      |
+| ----------------------------------------- | ------------------------------------------------ | ---------------------- | --------------------------------------------------------------------------------- |
+| `cert201-set-charging-profile-tx-default` | `set_charging_profile`                           | TC_K_01_CSMS           | a `TxDefaultProfile` (id 201, 10 A) for EVSE 1, answered `Accepted`               |
+| `cert201-clear-charging-profile-by-id`    | `set_charging_profile`, `clear_charging_profile` | TC_K_05_CSMS           | the profile installed first is cleared by `chargingProfileId` only, `Accepted`    |
+| `cert201-get-composite-schedule-evse`     | `get_composite_schedule`                         | TC_K_43_CSMS           | the composite schedule of EVSE 1 for 300 s in A, `Accepted`                       |
+| `cert201-update-firmware-installed`       | `update_firmware`                                | TC_L_01_CSMS           | `Downloading`, `Downloaded`, `Installing`, `Installed`, each answered by the CSMS |
+
 ## Resilience templates (`resilience-*`)
 
 Six assertion-driven scenarios for operational failures and their recovery

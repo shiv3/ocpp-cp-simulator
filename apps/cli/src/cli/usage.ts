@@ -332,6 +332,20 @@ Options:
                            exits 1 unless ok. The budget is
                            --ws-handshake-timeout-ms (default 8000).
                            --http-url runs it on that daemon (cp.probe).
+  trace check <trace.jsonl | -> [--json] [--only <id,...>] [limits/tolerances]
+                           Check a recorded session (--trace-output file) for
+                           physical and protocol invariants (#1227): energy
+                           register monotonic, energy vs integrated power,
+                           SoC vs energy and --battery-capacity-wh, power and
+                           current within --max-power-w / --max-current-a,
+                           the offered values and the charging profiles in
+                           force, phase currents vs power and voltage, meter
+                           timestamps and sample interval, transaction message
+                           order (1.6) and seqNo (2.0.1), StatusNotification
+                           transitions. Prints the violations with the
+                           offending records (--json: one JSON object); exits
+                           0 when none, 1 on violations, 2 on unreadable input.
+                           See docs/entities/trace-check.md for every flag.
   export-k6 (--scenario <file.json> | --behavior <file>...) [-o <dir>] [--chargers-per-vu <n>] [--ocpp-version 1.6] [--force]
                            Export a scenario and/or behavior code (OCPP 1.6J)
                            as a runnable k6 load-test bundle: the simulator's

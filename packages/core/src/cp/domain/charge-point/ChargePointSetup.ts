@@ -114,6 +114,8 @@ export function completeConstruction(
   const persistedCp = ctx.loadAvailability(0);
   if (persistedCp === "Inoperative") {
     ctx.setStatus(OCPPStatus.Unavailable);
+    // 2.x G04 Note 1: the connector rows keep their own availability.
+    if (ocpp2) parts.connectorWiring.restoreStationHold();
   }
   if (ocpp2) {
     parts.deviceModel.wireVariableMonitoring();

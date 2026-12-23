@@ -752,6 +752,23 @@ export class ChargePoint {
     this._parts.connectorWiring.persistAvailability();
   }
 
+  /** OCPP 2.x G04 Note 1: the connectors' own availability while the station
+   *  is Inoperative, `null` while it is Operative.
+   *  @see ConnectorWiring.stationAvailabilityHold */
+  stationAvailabilityHold(): Map<number, OCPPAvailability> | null {
+    return this._parts.connectorWiring.stationAvailabilityHold();
+  }
+
+  /** @see ConnectorWiring.beginStationHold */
+  beginStationAvailabilityHold(): Map<number, OCPPAvailability> {
+    return this._parts.connectorWiring.beginStationHold();
+  }
+
+  /** @see ConnectorWiring.endStationHold */
+  endStationAvailabilityHold(): void {
+    this._parts.connectorWiring.endStationHold();
+  }
+
   /** @see ConnectorWiring.persistAvailabilityAs (the firmware hold, #1069) */
   persistAvailabilityAs(id: number, as: OCPPAvailability | null): void {
     this._parts.connectorWiring.persistAvailabilityAs(id, as);

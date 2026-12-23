@@ -60,6 +60,13 @@ export interface ConnectorWiringHost {
  */
 export class ConnectorWiring {
   private readonly persistedAs = new Map<number, OCPPAvailability>();
+  /**
+   * OCPP 2.x G03/G04 Note 1: while the station as a whole is Inoperative,
+   * each connector's own availability (what an EVSE- or connector-level
+   * ChangeAvailability set), which `availability` no longer shows. `null`
+   * while the station is Operative.
+   */
+  private stationHold: Map<number, OCPPAvailability> | null = null;
 
   constructor(private readonly host: ConnectorWiringHost) {}
 
@@ -263,15 +270,55 @@ export class ConnectorWiring {
   persistAvailability(): void {
     this.saveAvailability(
       0,
-      this.host.status() === OCPPStatus.Unavailable
+      this.host.status() === OCPPStatus.Unavailable || this.stationHold
         ? "Inoperative"
         : "Operative",
     );
     this.host.connectors().forEach((connector) => {
       this.saveAvailability(
         connector.id,
-        this.persistedAs.get(connector.id) ?? connector.availability,
+        this.persistedAs.get(connector.id) ??
+          this.stationHold?.get(connector.id) ??
+          connector.availability,
       );
+    });
+  }
+
+  /**
+   * The connectors' own availability while the station is Inoperative
+   * (OCPP 2.x, G04 Note 1), or `null` while it is Operative. The map is
+   * live: the availability behavior records and releases entries in it.
+   */
+  stationAvailabilityHold(): Map<number, OCPPAvailability> | null {
+    return this.stationHold;
+  }
+
+  /** The station goes Inoperative: start holding the connectors' own
+   *  availability (an existing hold is kept). */
+  beginStationHold(): Map<number, OCPPAvailability> {
+    this.stationHold ??= new Map();
+    return this.stationHold;
+  }
+
+  /** The station is Operative again. */
+  endStationHold(): void {
+    this.stationHold = null;
+  }
+
+  /**
+   * OCPP 2.x restart with the station persisted Inoperative (G04.FR.09):
+   * each connector's row holds its own availability, the station's row the
+   * station's; the connectors come up Inoperative with their own value held
+   * for the station's Operative.
+   */
+  restoreStationHold(): void {
+    const hold = this.beginStationHold();
+    this.host.connectors().forEach((connector) => {
+      if (!hold.has(connector.id)) hold.set(connector.id, connector.availability);
+      this.host.writeConnector(connector.id, {
+        kind: "availability",
+        availability: "Inoperative",
+      });
     });
   }
 

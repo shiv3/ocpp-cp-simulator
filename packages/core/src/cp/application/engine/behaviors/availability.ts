@@ -118,23 +118,47 @@ function change2(cp: ChargePoint, req: ChangeAvailability2Request) {
     // Accepted; Scheduled applies only to a change that is really pending
     // (G03.FR.05, G04.FR.06). A busy EVSE already in the target state just
     // drops an opposite schedule.
+    //
+    // G04 Note 1: the station, its EVSEs and its connectors have separate
+    // states. Inoperative holds each connector's own availability
+    // (`stationAvailabilityHold`) and makes the operative ones Unavailable,
+    // a Faulted one staying Faulted (G04.FR.07); Operative gives each held
+    // connector its own availability back (G04.FR.08), so an EVSE set
+    // Inoperative before stays Unavailable, and touches no connector the
+    // station did not hold.
+    const hold = cp.stationAvailabilityHold();
+    const ownOf = (id: number, current: OCPPAvailability): OCPPAvailability =>
+      target === "Inoperative" ? target : (hold?.get(id) ?? current);
     const waiting = [...cp.connectors.values()].filter(
-      (c) => c.transaction && c.availability !== target,
+      (c) => c.transaction && c.availability !== ownOf(c.id, c.availability),
     );
     const apply = (): void => {
+      const held =
+        target === "Inoperative" ? cp.beginStationAvailabilityHold() : hold;
       for (const connector of cp.connectors.values()) {
+        if (target === "Inoperative" && !held!.has(connector.id)) {
+          held!.set(connector.id, connector.availability);
+        }
+        const next = held?.has(connector.id)
+          ? ownOf(connector.id, connector.availability)
+          : connector.availability;
         if (connector.transaction) {
           // G04.FR.07 / G04.FR.08 and TC_G_14_CS: only the busy EVSEs wait.
           connector.scheduledAvailability =
-            connector.availability === target ? null : target;
+            connector.availability === next ? null : next;
           continue;
         }
-        connector.availability = target;
-        cp.updateConnectorStatus(
-          connector.id,
-          statusOf(cp, target, connector.id),
-        );
+        connector.availability = next;
+        // Every idle connector reports its state, as before; a Faulted one
+        // keeps its status and has nothing to report (G04.FR.07/08).
+        if (connector.status !== OCPPStatus.Faulted) {
+          cp.updateConnectorStatus(
+            connector.id,
+            statusOf(cp, next, connector.id),
+          );
+        }
       }
+      if (target === "Operative") cp.endStationAvailabilityHold();
       cp.persistAvailability();
     };
     if (waiting.length > 0) {
@@ -184,6 +208,11 @@ function change2(cp: ChargePoint, req: ChangeAvailability2Request) {
   const connector = id === undefined ? undefined : cp.getConnector(id);
   // An unknown EVSE keeps its plain Rejected.
   if (!connector) return { response: { status: "Rejected" } };
+  // The connector's own state is now the one this request sets: a station
+  // Operative later leaves it as it is (G03/G04 Note 1).
+  const releaseHold = (): void => {
+    cp.stationAvailabilityHold()?.delete(connector.id);
+  };
   if (connector.transaction) {
     // Already in the requested state: Accepted, and a pending opposite
     // schedule is dropped (G03.FR.03, G04.FR.04).
@@ -191,6 +220,7 @@ function change2(cp: ChargePoint, req: ChangeAvailability2Request) {
       return {
         response: { status: "Accepted" },
         after: async () => {
+          releaseHold();
           connector.scheduledAvailability = null;
         },
       };
@@ -198,6 +228,7 @@ function change2(cp: ChargePoint, req: ChangeAvailability2Request) {
     return {
       response: { status: "Scheduled" },
       after: async () => {
+        releaseHold();
         connector.scheduledAvailability = target;
       },
     };
@@ -205,6 +236,7 @@ function change2(cp: ChargePoint, req: ChangeAvailability2Request) {
   return {
     response: { status: "Accepted" },
     after: async () => {
+      releaseHold();
       connector.availability = target;
       cp.updateConnectorStatus(
         connector.id,

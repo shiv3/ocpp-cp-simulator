@@ -899,7 +899,7 @@ fastest answer for `"any"`, the slowest otherwise) and `frameRefs` of the CALL a
 the transcript's `ts`; on a run with a virtual clock they are the simulated time, so a scenario with a delayed fake CSMS
 measures that delay. Combine with `severity: "warning"` to record a slow answer without failing the run.
 `response_status` takes `status`, or `statuses` (v1.14, a non-empty list of strings, instead of `status`, not with it): it passes when the answer's status is any of them,
-for an answer the specification leaves open (the DataTransfer templates, for a vendor id the CSMS does not know). A CALLERROR, no answer or a status outside the list fails; `idtag_info_status` takes no list.
+for an answer where the specification allows more than one (the DataTransfer templates, for a vendor id the CSMS does not know). A CALLERROR, no answer or a status outside the list fails. `idtag_info_status` takes `status` or `statuses` the same way (v1.14), for a test case that allows more than one authorization status (`cert201-authorize-invalid`: TC_C_02_CSMS accepts Invalid or Unknown).
 `payload_match` reads the CALL by default. With `of: "response"` (v1.14) it matches `payload` against the CALLRESULT that
 answered the CALL instead (paired by `uniqueId`), for answer fields the status assertions do not read: the `groupIdToken` or
 `evseId` list of an `idTokenInfo`, a `totalCost`. `direction` (default `sent`: the station's CALL and the CSMS's answer;
@@ -2083,7 +2083,7 @@ event handlers between branches (the run's `setState` state was already shared).
 - **v1.14**: A `csmsCallTrigger` may carry `hook` (#1166; a hint without a hook runner), and `$from` gains the read-only root `profile`. A scenario may carry `tags` (an array of strings, for selecting scenarios; the runtime ignores them) and `specRefs` (specification requirement ids, #1170; the runtime ignores them), and the
   template catalogue reports them. An assertion may be of type `response_time` (`action`, `maxMs`, `occurrence` an index, `"any"` or `"all"`): the CSMS
   answered within `maxMs`. An `ocppCall` node may carry `withinMs`: a later answer fails the run. The assertion result
-  gains `measuredMs`. Two nodes, `rawFrame` and `stationReboot`, and two assertion types, `callresult_received` and `callerror_code` (`node`, `errorCodes`, `warnCodes`, `onClosed`, `onNoAnswer`), serve the `rpc-*` templates (#1169). A scenario may set `validateCsmsResponses: false` to opt out of the check of the CSMS's answers (#1167). A `payload_match` may carry `of: "response"` to match the answer to the CALL instead of the CALL. Purely additive — absent means what it always meant, and `1.13` and older files remain valid.
+  gains `measuredMs`. Two nodes, `rawFrame` and `stationReboot`, and two assertion types, `callresult_received` and `callerror_code` (`node`, `errorCodes`, `warnCodes`, `onClosed`, `onNoAnswer`), serve the `rpc-*` templates (#1169). A scenario may set `validateCsmsResponses: false` to opt out of the check of the CSMS's answers (#1167). A `payload_match` may carry `of: "response"` to match the answer to the CALL instead of the CALL. `response_status` and `idtag_info_status` may carry a `statuses` list instead of `status`. Purely additive — absent means what it always meant, and `1.13` and older files remain valid.
 
 - **v1.13**: A scenario may carry `maxDurationSeconds`: the run ends normally after that much station-clock time
   (`endedBy: "maxDuration"` on the status and the report). The open-ended built-in templates

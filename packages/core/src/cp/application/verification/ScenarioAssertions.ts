@@ -166,7 +166,11 @@ function evaluateOne(
         : makeResult(spec, "passed", description);
     }
 
-    case "response_status": {
+    // idtag_info_status takes `statuses` like response_status: a test case
+    // may allow more than one authorization status (TC_C_02_CSMS: Invalid or
+    // Unknown).
+    case "response_status":
+    case "idtag_info_status": {
       const list = spec.statuses;
       const listed =
         Array.isArray(list) &&
@@ -181,38 +185,19 @@ function evaluateOne(
           "failed",
           fallbackDescription,
           list === undefined
-            ? "response_status requires 'action' and 'status' (or a 'statuses' list)"
-            : "response_status requires 'action' and either 'status' or a non-empty 'statuses' list of strings, not both",
+            ? `${spec.type} requires 'action' and 'status' (or a 'statuses' list)`
+            : `${spec.type} requires 'action' and either 'status' or a non-empty 'statuses' list of strings, not both`,
         );
       }
+      const idTag = spec.type === "idtag_info_status";
       return evaluateResponseStatus(
         spec,
         frames,
         spec.action,
         list ?? (spec.status as string),
-        spec.direction ?? "received",
+        spec.direction ?? (idTag ? "sent" : "received"),
         numericOccurrence(spec),
-        "status",
-      );
-    }
-
-    case "idtag_info_status": {
-      if (!spec.action || !spec.status || spec.statuses !== undefined) {
-        return makeResult(
-          spec,
-          "failed",
-          fallbackDescription,
-          "idtag_info_status requires 'action' and 'status'",
-        );
-      }
-      return evaluateResponseStatus(
-        spec,
-        frames,
-        spec.action,
-        spec.status,
-        spec.direction ?? "sent",
-        numericOccurrence(spec),
-        "idTagInfo.status",
+        idTag ? "idTagInfo.status" : "status",
       );
     }
 

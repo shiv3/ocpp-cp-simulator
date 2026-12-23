@@ -133,7 +133,7 @@
         }
       }
     ],
-    "note": "No CSMS call; the CSMS must answer Authorize for CERT023-INV with Invalid."
+    "note": "No CSMS call; the CSMS must answer Authorize for CERT023-INV with Invalid or Unknown (TC_C_02_CSMS allows both)."
   },
   "assertions": [
     {
@@ -151,8 +151,8 @@
       "id": "authorize-invalid",
       "type": "idtag_info_status",
       "action": "Authorize",
-      "status": "Invalid",
-      "description": "Authorize answered Invalid"
+      "statuses": ["Invalid", "Unknown"],
+      "description": "Authorize answered Invalid or Unknown (TC_C_02_CSMS, tool validation: idTokenInfo.status Invalid or Unknown)"
     },
     {
       "id": "no-start-event",

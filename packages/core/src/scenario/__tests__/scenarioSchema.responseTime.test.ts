@@ -165,12 +165,29 @@ describe("schema 1.14 statuses of response_status", () => {
           assertions: [
             {
               id: "a",
-              type: "idtag_info_status",
-              action: "StartTransaction",
+              type: "ocpp_received",
+              action: "Reset",
               statuses: ["Accepted"],
             },
           ],
         }),
+      ).valid,
+    ).toBe(false);
+  });
+  it("idtag_info_status takes the list too, and not with status", () => {
+    const idTag = (extra: Record<string, unknown>) =>
+      scenario({
+        assertions: [
+          { id: "a", type: "idtag_info_status", action: "Authorize", ...extra },
+        ],
+      });
+    expect(
+      validateScenarioSchema(idTag({ statuses: ["Invalid", "Unknown"] }))
+        .errors,
+    ).toEqual([]);
+    expect(
+      validateScenarioSchema(
+        idTag({ statuses: ["Invalid"], status: "Invalid" }),
       ).valid,
     ).toBe(false);
   });

@@ -89,7 +89,7 @@
           "evseId": 1,
           "chargingProfile": {
             "id": 213,
-            "stackLevel": 0,
+            "stackLevel": 5,
             "chargingProfilePurpose": "TxDefaultProfile",
             "chargingProfileKind": "Absolute",
             "chargingSchedule": [
@@ -116,7 +116,7 @@
           "evseId": 0,
           "chargingProfile": {
             "id": 214,
-            "stackLevel": 0,
+            "stackLevel": 1,
             "chargingProfilePurpose": "ChargingStationMaxProfile",
             "chargingProfileKind": "Absolute",
             "chargingSchedule": [

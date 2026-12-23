@@ -7,7 +7,7 @@ import type {
 import type { Logger } from "../../../shared/Logger";
 import { LogType } from "../../../shared/Logger";
 import {
-  DEFAULT_ID_TOKEN_TYPE,
+  defaultIdTokenType,
   ID_TOKEN_TYPE_VALUES_V21_ONLY,
   endedStoppedReason,
   endedTriggerReason,
@@ -180,18 +180,18 @@ export class TransactionMessagesV201 {
    */
   public wireIdToken(
     tagId: string,
-    type: IdTokenTypeName = DEFAULT_ID_TOKEN_TYPE,
+    type?: IdTokenTypeName,
   ): AuthorizeRequestV201["idToken"] {
-    let effective = type;
+    let effective: IdTokenTypeName = type ?? defaultIdTokenType(tagId);
     if (
       this._chargePoint.ocppVersion !== OCPP_2_1 &&
-      (ID_TOKEN_TYPE_VALUES_V21_ONLY as readonly string[]).includes(type)
+      (ID_TOKEN_TYPE_VALUES_V21_ONLY as readonly string[]).includes(effective)
     ) {
       this._logger.warn(
-        `[v2.0.1] IdToken type ${type} exists on OCPP 2.1 only; sending ${DEFAULT_ID_TOKEN_TYPE}`,
+        `[v2.0.1] IdToken type ${effective} exists on OCPP 2.1 only; sending ${defaultIdTokenType(tagId)}`,
         LogType.OCPP,
       );
-      effective = DEFAULT_ID_TOKEN_TYPE;
+      effective = defaultIdTokenType(tagId);
     }
     return {
       idToken: effective === "NoAuthorization" ? "" : tagId,

@@ -69,7 +69,7 @@ export const CP_COMMAND_METHODS = {
         .enum(ID_TOKEN_TYPES)
         .optional()
         .describe(
-          "OCPP 2.x IdToken.type sent in the Authorize and TransactionEvent of this transaction; default ISO14443 (#599). Ignored on OCPP 1.6",
+          "OCPP 2.x IdToken.type sent in the Authorize and TransactionEvent of this transaction; default ISO14443 for a hexadecimal tag, Local otherwise (#599, #1198). Ignored on OCPP 1.6",
         ),
     }),
     result: ANY,
@@ -128,7 +128,7 @@ export const CP_COMMAND_METHODS = {
         .enum(ID_TOKEN_TYPES)
         .optional()
         .describe(
-          "OCPP 2.x IdToken.type of the Authorize.req; default ISO14443 (#599). Ignored on OCPP 1.6",
+          "OCPP 2.x IdToken.type of the Authorize.req; default ISO14443 for a hexadecimal tag, Local otherwise (#599, #1198). Ignored on OCPP 1.6",
         ),
     }),
     result: ANY,

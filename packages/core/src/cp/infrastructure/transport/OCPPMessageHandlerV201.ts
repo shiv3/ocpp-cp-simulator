@@ -41,7 +41,6 @@ import type {
 import { OCPPMessageType } from "../../domain/types/OcppTypes";
 import type { OCPPStatus } from "../../domain/types/OcppTypes";
 import {
-  DEFAULT_ID_TOKEN_TYPE,
   type IdTokenTypeName,
   type TransactionUpdateOptions,
 } from "../../domain/connector/Transaction";
@@ -488,7 +487,7 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
 
   public authorize(
     tagId: string,
-    idTokenType: IdTokenTypeName = DEFAULT_ID_TOKEN_TYPE,
+    idTokenType?: IdTokenTypeName,
     hooks?: AuthorizeSendHooks,
   ): void {
     if (idTokenType === "NoAuthorization") {

@@ -174,5 +174,17 @@ export const ID_TOKEN_TYPE_VALUES = [
 
 export type IdTokenTypeName = (typeof ID_TOKEN_TYPE_VALUES)[number];
 
-/** The `IdToken.type` sent when a caller names none. */
+/** The `IdToken.type` sent when a caller names none and the token is a
+ *  hexadecimal string (an RFID UID). */
 export const DEFAULT_ID_TOKEN_TYPE: IdTokenTypeName = "ISO14443";
+
+/**
+ * The `IdToken.type` of a token whose caller named no type (#1198). IdTokenEnumType
+ * (OCPP 2.0.1 Part 2, 3.43) describes `ISO14443` as a UID "represented as an
+ * array of 4 or 7 bytes in hexadecimal representation", so only a token made of
+ * hexadecimal digits keeps `ISO14443`; any other token is `Local`, the type
+ * with "No format defined". An explicit type is never replaced.
+ */
+export function defaultIdTokenType(token: string): IdTokenTypeName {
+  return /^[0-9a-fA-F]+$/.test(token) ? DEFAULT_ID_TOKEN_TYPE : "Local";
+}

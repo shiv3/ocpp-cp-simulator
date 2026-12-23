@@ -1,6 +1,7 @@
 import type { MeterSampleOverrides, SampledValue } from "./MeterValueBuilder";
 import {
   DEFAULT_ID_TOKEN_TYPE,
+  defaultIdTokenType,
   ID_TOKEN_TYPE_VALUES,
   ID_TOKEN_TYPE_VALUES_V21_ONLY,
   METER_READING_CONTEXTS,
@@ -22,6 +23,7 @@ import {
 // the old import path working.
 export {
   DEFAULT_ID_TOKEN_TYPE,
+  defaultIdTokenType,
   ID_TOKEN_TYPE_VALUES,
   ID_TOKEN_TYPE_VALUES_V21_ONLY,
   METER_READING_CONTEXTS,
@@ -266,7 +268,7 @@ export interface Transaction {
    *  open, its energy stopped, until the stop point that ends it. */
   authorizationEnded?: boolean;
   /** OCPP 2.x `IdToken.type` for the Authorize and the Started / Ended
-   *  TransactionEvent (#599). If absent the encoder sends `ISO14443`. */
+   *  TransactionEvent (#599). If absent the encoder sends `ISO14443` for a hexadecimal tag, else `Local` (#1198). */
   idTokenType?: IdTokenTypeName;
   /** #315: the OCMF document signed for the begin reading when the
    *  transaction started (only while `SampledDataSignReadings` is on). 1.6

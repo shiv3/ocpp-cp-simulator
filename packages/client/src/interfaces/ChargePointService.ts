@@ -278,7 +278,7 @@ export interface ChargePointService {
   sendHeartbeat(id: string): Promise<void>;
   startHeartbeat(id: string, intervalSeconds: number): Promise<void>;
   stopHeartbeat(id: string): Promise<void>;
-  /** `idTokenType`: OCPP 2.x `IdToken.type`, default `ISO14443` (#599). */
+  /** `idTokenType`: OCPP 2.x `IdToken.type`, default `ISO14443` for a hexadecimal tag, `Local` otherwise (#599, #1198). */
   authorize(
     id: string,
     tagId: string,

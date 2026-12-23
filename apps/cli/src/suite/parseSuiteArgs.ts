@@ -415,11 +415,22 @@ function valueOf(argv: readonly string[], flag: string): string | undefined {
  * never the text around them (that is where a value would be).
  */
 function flagOnlyMessage(printed: string): string {
+  // The parser's first "Error:" line is about the flag at fault; what follows
+  // it is the charge point usage, which names every flag.
+  const errorLine = printed
+    .split("\n")
+    .find((line) => line.startsWith("Error:"));
   const flags = new Set<string>();
-  for (const match of printed.matchAll(/--[a-z][a-z0-9-]*/g)) {
+  for (const match of (errorLine ?? printed).matchAll(/--[a-z][a-z0-9-]*/g)) {
     if (ALLOWED_FLAGS.has(match[0])) flags.add(match[0]);
   }
-  return flags.size === 0
-    ? "Error: invalid arguments"
-    : `Error: invalid value for ${[...flags].join(", ")}`;
+  if (flags.size === 0) return "Error: invalid arguments";
+  const names = [...flags].join(", ");
+  if (errorLine && / is required\b/.test(errorLine)) {
+    return `Error: ${names} is required`;
+  }
+  if (errorLine && / requires a value\b/.test(errorLine)) {
+    return `Error: ${names} requires a value`;
+  }
+  return `Error: invalid value for ${names}`;
 }

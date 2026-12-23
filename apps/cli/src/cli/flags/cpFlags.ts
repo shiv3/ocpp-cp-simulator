@@ -20,19 +20,19 @@ export function parseCpFlag(
 ): boolean {
   switch (arg) {
     case "--ws-url":
-      s.wsUrl = next ?? "";
+      s.wsUrl = requireFlagValue(arg, next);
       cur.i++;
       break;
     case "--cp-id":
-      s.cpId = next ?? "";
+      s.cpId = requireFlagValue(arg, next);
       cur.i++;
       break;
     case "--connectors":
-      s.connectors = parseInt(next ?? "1", 10);
+      s.connectors = parseInt(requireFlagValue(arg, next), 10);
       cur.i++;
       break;
     case "--cp-count":
-      s.cpCount = parseInt(next ?? "1", 10);
+      s.cpCount = parseInt(requireFlagValue(arg, next), 10);
       cur.i++;
       break;
     case "--fleet-template":
@@ -44,23 +44,23 @@ export function parseCpFlag(
       cur.i++;
       break;
     case "--bootstrap-concurrency":
-      s.bootstrapConcurrency = next ?? "";
+      s.bootstrapConcurrency = requireFlagValue(arg, next);
       cur.i++;
       break;
     case "--start-delay":
-      s.startDelay = next ?? "";
+      s.startDelay = requireFlagValue(arg, next);
       cur.i++;
       break;
     case "--start-jitter":
-      s.startJitter = next ?? "";
+      s.startJitter = requireFlagValue(arg, next);
       cur.i++;
       break;
     case "--start-seed":
-      s.startSeed = next ?? "";
+      s.startSeed = requireFlagValue(arg, next);
       cur.i++;
       break;
     case "--cp-id-pattern":
-      s.cpIdPattern = next ?? null;
+      s.cpIdPattern = requireFlagValue(arg, next);
       cur.i++;
       break;
     case "--label": {
@@ -135,7 +135,7 @@ export function parseCpFlag(
       s.daemon = true;
       break;
     case "--send":
-      s.send = next ?? "";
+      s.send = requireFlagValue(arg, next);
       cur.i++;
       break;
     case "--events":
@@ -145,35 +145,35 @@ export function parseCpFlag(
       s.stop = true;
       break;
     case "--basic-auth-user":
-      s.basicAuthUser = next ?? "";
+      s.basicAuthUser = requireFlagValue(arg, next);
       cur.i++;
       break;
     case "--basic-auth-pass":
-      s.basicAuthPass = next ?? "";
+      s.basicAuthPass = requireFlagValue(arg, next);
       cur.i++;
       break;
     case "--web-console-basic-auth-user":
-      s.webConsoleBasicAuthUser = next ?? "";
+      s.webConsoleBasicAuthUser = requireFlagValue(arg, next);
       cur.i++;
       break;
     case "--web-console-basic-auth-pass":
-      s.webConsoleBasicAuthPass = next ?? "";
+      s.webConsoleBasicAuthPass = requireFlagValue(arg, next);
       cur.i++;
       break;
     case "--http-basic-auth-user":
-      s.httpBasicAuthUser = next ?? "";
+      s.httpBasicAuthUser = requireFlagValue(arg, next);
       cur.i++;
       break;
     case "--http-basic-auth-pass":
-      s.httpBasicAuthPass = next ?? "";
+      s.httpBasicAuthPass = requireFlagValue(arg, next);
       cur.i++;
       break;
     case "--vendor":
-      s.vendor = next ?? "";
+      s.vendor = requireFlagValue(arg, next);
       cur.i++;
       break;
     case "--model":
-      s.model = next ?? "";
+      s.model = requireFlagValue(arg, next);
       cur.i++;
       break;
     case "--ocpp-version":

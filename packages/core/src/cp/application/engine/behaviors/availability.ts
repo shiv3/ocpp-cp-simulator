@@ -126,7 +126,7 @@ function change2(cp: ChargePoint, req: ChangeAvailability2Request) {
     // connector its own availability back (G04.FR.08), so an EVSE set
     // Inoperative before stays Unavailable, and touches no connector the
     // station did not hold.
-    const hold = cp.stationAvailabilityHold();
+    const hold = cp.connectorWiring.stationAvailabilityHold();
     const ownOf = (id: number, current: OCPPAvailability): OCPPAvailability =>
       target === "Inoperative" ? target : (hold?.get(id) ?? current);
     const waiting = [...cp.connectors.values()].filter(
@@ -134,7 +134,7 @@ function change2(cp: ChargePoint, req: ChangeAvailability2Request) {
     );
     const apply = (): void => {
       const held =
-        target === "Inoperative" ? cp.beginStationAvailabilityHold() : hold;
+        target === "Inoperative" ? cp.connectorWiring.beginStationHold() : hold;
       for (const connector of cp.connectors.values()) {
         if (target === "Inoperative" && !held!.has(connector.id)) {
           held!.set(connector.id, connector.availability);
@@ -158,7 +158,7 @@ function change2(cp: ChargePoint, req: ChangeAvailability2Request) {
           );
         }
       }
-      if (target === "Operative") cp.endStationAvailabilityHold();
+      if (target === "Operative") cp.connectorWiring.endStationHold();
       cp.persistAvailability();
     };
     if (waiting.length > 0) {
@@ -211,7 +211,7 @@ function change2(cp: ChargePoint, req: ChangeAvailability2Request) {
   // The connector's own state is now the one this request sets: a station
   // Operative later leaves it as it is (G03/G04 Note 1).
   const releaseHold = (): void => {
-    cp.stationAvailabilityHold()?.delete(connector.id);
+    cp.connectorWiring.stationAvailabilityHold()?.delete(connector.id);
   };
   if (connector.transaction) {
     // Already in the requested state: Accepted, and a pending opposite

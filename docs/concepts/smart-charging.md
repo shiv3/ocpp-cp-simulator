@@ -105,7 +105,18 @@ nothing and answers `Rejected` with a `statusInfo.reasonCode`:
 | `TxProfile` whose `transactionId` is not the EVSE's running transaction (the `transactionId` the station sent in `TransactionEvent`) | `Rejected`, `TxNotFound`       | K01.FR.33       |
 | `TxDefaultProfile` on EVSE 0 while a `TxDefaultProfile` with the same `stackLevel` and another `id` is installed on a specific EVSE  | `Rejected`, `DuplicateProfile` | K01.FR.52       |
 | `TxDefaultProfile` on an EVSE while one with the same `stackLevel` and another `id` is installed on EVSE 0                           | `Rejected`, `DuplicateProfile` | K01.FR.53       |
+| An `evseId` the station does not have                                                                                                | `Rejected`, `UnknownEVSE`      | K01.FR.28       |
+| More than one `chargingSchedule` (the station has no ISO 15118 session)                                                              | `Rejected`, `InvalidSchedule`  | K01.FR.34       |
+| First `chargingSchedulePeriod` with `startPeriod` other than 0                                                                       | `Rejected`, `InvalidSchedule`  | K01.FR.31       |
+| Periods not in strictly increasing `startPeriod` order                                                                               | `Rejected`, `InvalidSchedule`  | K01.FR.35       |
+| A period with `phaseToUse` (the station does not support AC phase switching)                                                         | `Rejected`, `InvalidSchedule`  | K01.FR.48       |
+| `ChargingStationMaxProfile` with `chargingProfileKind` `Relative`                                                                    | `Rejected`, `InvalidProfile`   | K01.FR.38       |
 | `TxProfile` on EVSE 0, `ChargingStationMaxProfile` on an EVSE, unknown purposes / kinds, unrepresentable schedules                   | `Rejected` (no reason code)    | existing checks |
+
+`startSchedule` is not required: an Absolute or Recurring schedule without it
+counts from `validFrom` or the transaction start (see the anchor table), and a
+Relative schedule ignores it, although K01.FR.40 / K01.FR.41 ask the CSMS to
+send it, or leave it out, by kind.
 
 A `TxProfile` that matches the running transaction is accepted, applies to that
 transaction only and is removed when the transaction ends. A `TxProfile`

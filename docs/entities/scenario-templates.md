@@ -4,6 +4,7 @@ type: entity
 summary: The scenario JSON files shipped inside the package — six general-purpose flows, six `dataflow-*` showcases of the schema 1.7 data-flow features and the 1.10 loop edge, six `resilience-*` failure / recovery scenarios, 32 OCPP 2.0.1 / 2.1 variants of the core flows, the CP-side certification-style cases and the resilience scenarios, the 47 `cert16-*` OCPP 1.6 certification test-case templates and the OCTT strictness probe — plus eight opt-in `rpc-*` RPC robustness templates, and how template instances behave.
 sources:
   - packages/core/src/utils/scenarioTemplates.ts
+  - packages/core/src/utils/scenarioTemplatesCert201.ts
   - packages/core/src/utils/scenarios/*.json
   - packages/core/src/cp/application/verification/callErrorCodeAssertion.ts
   - packages/core/src/utils/scenarios/README.md

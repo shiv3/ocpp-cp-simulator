@@ -381,12 +381,13 @@ async function handleRpc(
 ): Promise<void> {
   if (!consumeRpcToken(state)) {
     getGlobalMetricsRecorder()?.countRpc(rpcMethodLabel(request), "error");
-    ack(errorAck("invalid_params"));
+    const wait = Math.max(1, Math.ceil((1 - state.tokens) / RPC_RATE_PER_SEC));
+    ack(errorAck("rate_limited", "too many rpc calls per second", wait));
     return;
   }
   if (state.inFlight >= INFLIGHT_CAP) {
     getGlobalMetricsRecorder()?.countRpc(rpcMethodLabel(request), "error");
-    ack(errorAck("invalid_params"));
+    ack(errorAck("rate_limited", "too many rpc calls in flight"));
     return;
   }
 

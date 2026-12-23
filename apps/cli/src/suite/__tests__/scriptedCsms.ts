@@ -108,6 +108,19 @@ export function startScriptedCsms(options: {
   /** How a DataTransfer is answered: a status, a CALLERROR, or (default) a bare
    *  `{}`, which has no status. */
   dataTransferAnswer?: { status: string } | "callerror";
+  /**
+   * How the CSMS answers the messages a station sends without a status to
+   * judge (J01.FR.18, J02.FR.19, N07.FR.03): `callerror`, `silence`, or a
+   * payload sent instead of the plain answer. `TransactionEvent` applies to a
+   * Started or Updated event, which by default is answered with an
+   * idTokenInfo when it carries an idToken (E01.FR.12).
+   */
+  answers?: Partial<
+    Record<
+      "TransactionEvent" | "MeterValues" | "NotifyEvent",
+      "callerror" | "silence" | Record<string, unknown>
+    >
+  >;
   /** A CSMS that allows one open transaction per token: a second start is
    *  answered ConcurrentTx (the transaction stays open until its stop). */
   oneTransactionPerToken?: boolean;
@@ -277,6 +290,22 @@ export function startScriptedCsms(options: {
           ws.send(JSON.stringify([3, id, payload]));
         };
         const now = new Date().toISOString();
+        const scripted =
+          action === "TransactionEvent" &&
+          (payload as { eventType?: string }).eventType === "Ended"
+            ? undefined
+            : options.answers?.[
+                action as "TransactionEvent" | "MeterValues" | "NotifyEvent"
+              ];
+        if (scripted === "callerror") {
+          ws.send(JSON.stringify([4, id, "InternalError", "scripted", {}]));
+          return;
+        }
+        if (scripted === "silence") return;
+        if (scripted) {
+          reply(scripted);
+          return;
+        }
         switch (action) {
           case "BootNotification": {
             bootPayloads.push(payload);
@@ -411,6 +440,16 @@ export function startScriptedCsms(options: {
                 openByToken.set(token, tx);
                 reply({ idTokenInfo: { status: "Accepted" } });
               }
+              return;
+            }
+            // E01.FR.12: an event that carries an idToken is answered with the
+            // authorization status of that token.
+            if (ev.idToken?.idToken !== undefined) {
+              const status =
+                options.authorizeByToken?.[ev.idToken.idToken] ??
+                options.authorizeStatus ??
+                "Accepted";
+              reply({ idTokenInfo: { status } });
               return;
             }
             reply({});

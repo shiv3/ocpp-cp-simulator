@@ -186,6 +186,10 @@ legal in OCPP 1.6 but known to break OCTT certification runs — see
 The [steve-verify](../sources/steve-verify-readme.md) harness drives all 47
 `cert16-*` templates against a real SteVe CSMS.
 
+`cert16-meter-values` is not an OCTT test case. It sends one `MeterValues` without a transaction and checks that the Central
+System answers it with `MeterValues.conf` (section 4.7, `specRefs` `1.6:4.7`); see
+[Checks on answers that carry no status](#checks-on-answers-that-carry-no-status).
+
 ## Hook names
 
 **Issue #1166.** Every node of the `cert16-*` and `cert201-*` templates that waits for a call only the CSMS can cause carries a `hook`: the `csmsCallTrigger`, `remoteStartTrigger`, `remoteStopTrigger` and `reservationTrigger` nodes (`HOOKED_NODE_TYPES`). The `csmsCallTrigger` nodes of the `cert16-*` and `cert201-*` templates carry a `hook`: the name of what makes the CSMS send the call. Without a hook runner the field changes nothing (the node waits, as before), so no run, golden fixture, template id or TCK contract test differs. The suite's driver can supply a runner that maps each name to a command of the operator's profile; a template whose hook is not in the profile is SKIP with the missing name (`scenarioNeeds` lists them).
@@ -246,6 +250,23 @@ The golden wire fixtures pin the 2.0.1 run.
 The `cert201-*` ids carry no OCA test-case number: they are CP-side cases in the style of the 1.6 set, not a claim of
 coverage of a numbered Part 6 case, and they are not part of the TCK id contract above. Cases whose 1.6 graph needs a 1.6-only
 mechanism (the local list, firmware and diagnostics, smart-charging profiles, `unlockOutcome`) have no variant yet.
+
+### Checks on answers that carry no status
+
+Four `cert201-*` / `cert16-*` templates and two assertions on the charging-session templates judge a CSMS answer that has no status to
+compare, so each `specRefs` entry fails the run when the CSMS breaks it (#1209). No profile state is needed beyond the `valid` token the
+charging templates already use.
+
+| Template                                                     | Requirement                            | Judged on                                                                                                                                                          |
+| ------------------------------------------------------------ | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `cert201-charging-plugin-first`, `cert201-charging-id-first` | `E01.FR.12`, `E02.FR.02` / `E03.FR.02` | the `TransactionEvent` that carries the `idToken` is answered with `idTokenInfo` whose `status` is `Accepted` (`idtag_info_status`; the schema leaves it optional) |
+| `cert201-charging-plugin-first`                              | `J02.FR.19`                            | every `TransactionEvent` of the run is answered with a CALLRESULT (`callresult_received`, `occurrence: "all"`)                                                     |
+| `cert201-authorize-keycode-invalid`                          | `C04.FR.01`                            | an Authorize with an `idToken` of type `KeyCode` (the profile's `invalid` token) is answered `Invalid`                                                             |
+| `cert201-meter-values`, `cert16-meter-values`                | `J01.FR.18`, `1.6:4.7`                 | the `MeterValues` the station sends outside a transaction is answered with a CALLRESULT                                                                            |
+| `cert201-notify-event`                                       | `N07.FR.03`, `N08.FR.02`               | an alert and a periodic `NotifyEvent` are each answered with a CALLRESULT; the always-on response check fails an answer with any field but `customData`            |
+
+A CSMS may answer an `idToken` of an unknown type with `Unknown` instead of the `Invalid` that C04.FR.01 names; the template fails it, as the
+authorize templates do. `callresult_received` with `occurrence: "all"` needs at least one such CALL, so a run that never sent one cannot pass.
 
 ## Data-flow templates (`dataflow-*`)
 
@@ -396,9 +417,9 @@ table, an unknown id, a duplicate or a bad citation.
 | Block     | CSMS-side, wire-testable | Covered | Left out: station only | Left out: not wire-testable |
 | --------- | -----------------------: | ------: | ---------------------: | --------------------------: |
 | 1.6:3     |                        3 |       0 |                     20 |                           0 |
-| 1.6:4     |                        9 |       5 |                      2 |                           0 |
+| 1.6:4     |                        9 |       6 |                      2 |                           0 |
 | 1.6:5     |                       21 |       0 |                      0 |                           2 |
-| **Total** |                   **33** |   **5** |                 **22** |                       **2** |
+| **Total** |                   **33** |   **6** |                 **22** |                       **2** |
 
 **OCPP 2.0.1** (1300 requirement ids)
 
@@ -406,21 +427,21 @@ table, an unknown id, a duplicate or a bad citation.
 | --------- | -----------------------: | ------: | ---------------------: | --------------------------: |
 | A         |                       43 |       0 |                     81 |                          41 |
 | B         |                       13 |       1 |                    125 |                           1 |
-| C         |                       28 |       1 |                     93 |                           3 |
+| C         |                       28 |       2 |                     93 |                           3 |
 | D         |                        5 |       0 |                     14 |                           0 |
-| E         |                        6 |       0 |                    155 |                           0 |
+| E         |                        6 |       3 |                    155 |                           0 |
 | F         |                       12 |       0 |                     77 |                           5 |
 | G         |                        2 |       1 |                     35 |                           1 |
 | H         |                        0 |       0 |                     37 |                           0 |
 | I         |                        5 |       0 |                     10 |                           4 |
-| J         |                        2 |       0 |                     39 |                           0 |
+| J         |                        2 |       2 |                     39 |                           0 |
 | K         |                       45 |       0 |                    123 |                           7 |
 | L         |                        1 |       0 |                     62 |                           3 |
 | M         |                        7 |       0 |                     29 |                           1 |
-| N         |                       13 |       0 |                    100 |                           3 |
+| N         |                       13 |       2 |                    100 |                           3 |
 | O         |                        3 |       0 |                     50 |                           1 |
 | P         |                        4 |       1 |                      4 |                           7 |
-| **Total** |                  **189** |   **4** |               **1034** |                      **77** |
+| **Total** |                  **189** |  **12** |               **1034** |                      **77** |
 
 **OCPP 1.6J** (16 sections)
 

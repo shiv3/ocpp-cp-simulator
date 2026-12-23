@@ -117,7 +117,7 @@
     }
   ],
   "ocppVersions": ["2.0.1", "2.1"],
-  "specRefs": ["C01.FR.07"],
+  "specRefs": ["C01.FR.07", "E01.FR.12", "E03.FR.02"],
   "csmsExpectations": {
     "tokens": {
       "CERT004": "valid"
@@ -193,6 +193,21 @@
       },
       "description": "TransactionEvent Ended sent",
       "occurrence": "any"
+    },
+    {
+      "id": "started-answered-with-authorization",
+      "type": "idtag_info_status",
+      "action": "TransactionEvent",
+      "status": "Accepted",
+      "occurrence": 0,
+      "description": "The TransactionEvent that carries the idToken is answered with idTokenInfo, whose status is Accepted for the valid token"
+    },
+    {
+      "id": "transaction-events-answered",
+      "type": "callresult_received",
+      "action": "TransactionEvent",
+      "occurrence": "all",
+      "description": "Every TransactionEvent is answered with a CALLRESULT"
     }
   ]
 }

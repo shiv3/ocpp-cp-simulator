@@ -315,12 +315,16 @@
       "required": ["id", "type"],
       "allOf": [
         {
-          "description": "occurrence \"all\" is only meaningful for response_time (v1.14); any other type fails the assertion.",
+          "description": "occurrence \"all\" is only meaningful for response_time and callresult_received (v1.14); any other type fails the assertion.",
           "if": {
             "required": ["occurrence"],
             "properties": { "occurrence": { "const": "all" } }
           },
-          "then": { "properties": { "type": { "const": "response_time" } } }
+          "then": {
+            "properties": {
+              "type": { "enum": ["response_time", "callresult_received"] }
+            }
+          }
         },
         {
           "description": "statuses is only meaningful for response_status (v1.14), and is given instead of status, not with it.",
@@ -367,7 +371,7 @@
           "description": "v1.14. response_status only: every status that passes, for an answer the specification leaves open (a DataTransfer for a vendor id the CSMS does not know). Instead of status, not with it; a CALLERROR, no answer or a status not in the list fails."
         },
         "occurrence": {
-          "description": "Nth (0-indexed) occurrence of the action. payload_match also takes \"any\" (v1.12): any CALL of the action may match. response_time takes \"any\" and \"all\" (v1.14): any, or every, CALL of the action answered within maxMs.",
+          "description": "Nth (0-indexed) occurrence of the action. payload_match also takes \"any\" (v1.12): any CALL of the action may match. response_time takes \"any\" and \"all\" (v1.14): any, or every, CALL of the action answered within maxMs. callresult_received takes \"all\" (v1.14): every CALL of the action answered with a CALLRESULT.",
           "oneOf": [
             { "type": "number" },
             { "const": "any" },

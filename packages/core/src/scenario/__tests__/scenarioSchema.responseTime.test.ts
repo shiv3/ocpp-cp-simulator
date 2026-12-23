@@ -117,6 +117,23 @@ describe('occurrence "all" is limited to response_time', () => {
     expect(result.valid).toBe(false);
   });
 
+  it('accepts "all" on callresult_received (every CALL answered with a CALLRESULT)', () => {
+    expect(
+      validateScenarioSchema(
+        scenario({
+          assertions: [
+            {
+              id: "a",
+              type: "callresult_received",
+              action: "TransactionEvent",
+              occurrence: "all",
+            },
+          ],
+        }),
+      ).errors,
+    ).toEqual([]);
+  });
+
   it('still accepts "any" on payload_match', () => {
     expect(
       validateScenarioSchema(

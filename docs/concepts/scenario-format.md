@@ -901,7 +901,7 @@ measures that delay. Combine with `severity: "warning"` to record a slow answer 
 `response_status` takes `status`, or `statuses` (v1.14, a non-empty list of strings, instead of `status`, not with it): it passes when the answer's status is any of them,
 for an answer the specification leaves open (the DataTransfer templates, for a vendor id the CSMS does not know). A CALLERROR, no answer or a status outside the list fails; `idtag_info_status` takes no list.
 `callresult_received` (v1.14) passes when the `occurrence`-th CALL of `action` (direction default `sent`) was answered with a CALLRESULT; a
-CALLERROR or no answer fails. It is for answers without a status to compare, a Heartbeat.
+CALLERROR or no answer fails. It is for answers without a status to compare, a Heartbeat. `occurrence: "all"` passes when every CALL of the action was answered with a CALLRESULT (at least one must exist); the detail names the first CALL that got a CALLERROR or no answer. `"any"` is not supported.
 `callerror_code` (v1.14, #1169) judges what the CSMS did with a bad message a `rawFrame` node (`node`) sent: `errorCodes` are the
 CALLERROR codes that pass and the optional `warnCodes` pass with a warning. The sets are data of the template, so a reviewer changes them in
 the JSON, and they are spelled as the version spells them (1.6 `FormationViolation` and `OccurenceConstraintViolation`; 2.x

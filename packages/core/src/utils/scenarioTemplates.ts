@@ -35,6 +35,7 @@ import cert16Tc064DataTransferJson from "./scenarios/cert16-tc064-data-transfer.
 import cert16Tc024LockFailureJson from "./scenarios/cert16-tc024-lock-failure.json";
 import cert16Tc026RemoteStartRejectedJson from "./scenarios/cert16-tc026-remote-start-rejected.json";
 import cert16Tc028RemoteStopRejectedJson from "./scenarios/cert16-tc028-remote-stop-rejected.json";
+import cert16MeterValuesJson from "./scenarios/cert16-meter-values.json";
 import cert16ReservationBasicJson from "./scenarios/cert16-reservation-basic.json";
 
 // OCPP 1.6 LocalList certification scenarios (issue #110, PR 3).
@@ -139,6 +140,7 @@ export interface ScenarioTemplate {
 import cert201AuthorizeBlockedJson from "./scenarios/cert201-authorize-blocked.json";
 import cert201AuthorizeExpiredJson from "./scenarios/cert201-authorize-expired.json";
 import cert201AuthorizeInvalidJson from "./scenarios/cert201-authorize-invalid.json";
+import cert201AuthorizeKeycodeInvalidJson from "./scenarios/cert201-authorize-keycode-invalid.json";
 import cert201CancelReservationJson from "./scenarios/cert201-cancel-reservation.json";
 import cert201CancelReservationRejectedJson from "./scenarios/cert201-cancel-reservation-rejected.json";
 import cert201ChargingIdFirstJson from "./scenarios/cert201-charging-id-first.json";
@@ -147,6 +149,8 @@ import cert201ClearCacheJson from "./scenarios/cert201-clear-cache.json";
 import cert201ColdBootJson from "./scenarios/cert201-cold-boot.json";
 import cert201DataTransferJson from "./scenarios/cert201-data-transfer.json";
 import cert201EvSideDisconnectJson from "./scenarios/cert201-ev-side-disconnect.json";
+import cert201MeterValuesJson from "./scenarios/cert201-meter-values.json";
+import cert201NotifyEventJson from "./scenarios/cert201-notify-event.json";
 import cert201RemoteStartJson from "./scenarios/cert201-remote-start.json";
 import cert201RemoteStartRejectedJson from "./scenarios/cert201-remote-start-rejected.json";
 import cert201RemoteStartStopJson from "./scenarios/cert201-remote-start-stop.json";
@@ -333,6 +337,7 @@ export const scenarioTemplates: ScenarioTemplate[] = [
     cert16Tc064DataTransferJson as unknown as ScenarioDefinition,
   ),
   templateFromJson(cert16ReservationBasicJson as unknown as ScenarioDefinition),
+  templateFromJson(cert16MeterValuesJson as unknown as ScenarioDefinition),
 
   // OCPP 1.6 LocalList certification scenarios (issue #110, PR 3) —
   // grouped together so they surface as a block in the template picker.
@@ -485,6 +490,9 @@ export const scenarioTemplates: ScenarioTemplate[] = [
     cert201AuthorizeInvalidJson as unknown as ScenarioDefinition,
   ),
   templateFromJson(
+    cert201AuthorizeKeycodeInvalidJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
     cert201CancelReservationJson as unknown as ScenarioDefinition,
   ),
   templateFromJson(
@@ -500,6 +508,8 @@ export const scenarioTemplates: ScenarioTemplate[] = [
   templateFromJson(
     cert201EvSideDisconnectJson as unknown as ScenarioDefinition,
   ),
+  templateFromJson(cert201MeterValuesJson as unknown as ScenarioDefinition),
+  templateFromJson(cert201NotifyEventJson as unknown as ScenarioDefinition),
   templateFromJson(cert201RemoteStartJson as unknown as ScenarioDefinition),
   templateFromJson(
     cert201RemoteStartRejectedJson as unknown as ScenarioDefinition,

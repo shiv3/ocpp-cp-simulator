@@ -65,14 +65,18 @@ function evaluateOne(
 ): AssertionResult {
   const fallbackDescription = spec.description ?? `assertion ${spec.id}`;
 
-  // `"all"` only means something to response_time; elsewhere it used to fall
-  // back to the first CALL without saying so.
-  if (spec.occurrence === "all" && spec.type !== "response_time") {
+  // `"all"` only means something to response_time and callresult_received;
+  // elsewhere it used to fall back to the first CALL without saying so.
+  if (
+    spec.occurrence === "all" &&
+    spec.type !== "response_time" &&
+    spec.type !== "callresult_received"
+  ) {
     return makeResult(
       spec,
       "failed",
       fallbackDescription,
-      `occurrence "all" is only supported by response_time, not ${spec.type}`,
+      `occurrence "all" is only supported by response_time and callresult_received, not ${spec.type}`,
     );
   }
 

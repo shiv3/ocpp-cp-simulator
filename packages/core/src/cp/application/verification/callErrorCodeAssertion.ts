@@ -22,7 +22,7 @@
 import type { AssertionResult, AssertionSpec } from "../scenario/ScenarioTypes";
 import { redactSensitiveText } from "../../shared/redaction";
 import { frameIndices, makeResult, numericOccurrence } from "./assertionResult";
-import { findCall, findResponseFor, type Frame } from "./ocpp";
+import { findAllCalls, findCall, findResponseFor, type Frame } from "./ocpp";
 import type { RawFrameOutcomeRecord } from "./rawFrameOutcome";
 
 /** The message id an unreadable frame is answered with (OCPP-J 2.0.1 4.2.3). */
@@ -179,9 +179,9 @@ export function evaluateCallResultReceived(
   spec: AssertionSpec,
   frames: readonly Frame[],
 ): AssertionResult {
-  const unsupported = rejectOccurrence(spec);
-  if (unsupported) return unsupported;
   const fallbackDescription = spec.description ?? `assertion ${spec.id}`;
+  if (spec.occurrence === "any")
+    return rejectOccurrence(spec) as AssertionResult;
   if (!spec.action) {
     return makeResult(
       spec,
@@ -191,6 +191,39 @@ export function evaluateCallResultReceived(
     );
   }
   const direction = spec.direction ?? "sent";
+  if (spec.occurrence === "all") {
+    // Every CALL of the action, in the direction, was answered with a
+    // CALLRESULT (J02.FR.19: "every TransactionEventRequest"); no such CALL
+    // fails, so a template that never sent one cannot pass.
+    const calls = findAllCalls(frames, direction, spec.action);
+    const description = `every ${spec.action} answered with a CALLRESULT`;
+    if (calls.length === 0) {
+      return makeResult(
+        spec,
+        "failed",
+        description,
+        `no ${direction} CALL found for action=${spec.action}`,
+      );
+    }
+    const answers = calls.map((c) => findResponseFor(frames, c));
+    const refs = frameIndices(frames, ...calls, ...answers).sort(
+      (a, b) => a - b,
+    );
+    const bad = calls.findIndex((_, i) => answers[i]?.kind !== "callresult");
+    if (bad === -1) {
+      return makeResult(spec, "passed", description, undefined, refs);
+    }
+    const answer = answers[bad];
+    return makeResult(
+      spec,
+      "failed",
+      description,
+      answer?.kind === "callerror"
+        ? `${spec.action} CALL ${bad + 1} of ${calls.length} (uniqueId=${calls[bad].uniqueId}) got CALLERROR ${answer.errorCode}: ${shown(answer.errorDescription)}`
+        : `${spec.action} CALL ${bad + 1} of ${calls.length} (uniqueId=${calls[bad].uniqueId}) was not answered`,
+      refs,
+    );
+  }
   const occurrence = numericOccurrence(spec);
   const description = `${spec.action} answered with a CALLRESULT`;
   const call = findCall(frames, direction, spec.action, occurrence);

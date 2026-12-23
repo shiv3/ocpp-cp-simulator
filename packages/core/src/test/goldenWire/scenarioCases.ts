@@ -533,6 +533,15 @@ export const PINNED_TEMPLATE_IDS: readonly string[] = [
   "cert201-external-limit-cleared",
   "cert201-external-limit-cleared-transaction",
   "cert201-custom-data",
+  "cert201-transaction-start-ev-detected",
+  "cert201-transaction-stop-ev-connect-timeout",
+  "cert201-transaction-stop-ev-departed",
+  "cert201-transaction-stop-energy-transfer-ended",
+  "cert201-transaction-stop-suspended-ev",
+  "cert201-transaction-stop-local-authorized",
+  "cert201-transaction-start-ev-not-ready",
+  "cert201-transaction-seqno-restart",
+  "cert201-transaction-ev-side-disconnect-suspend",
 ];
 
 /**

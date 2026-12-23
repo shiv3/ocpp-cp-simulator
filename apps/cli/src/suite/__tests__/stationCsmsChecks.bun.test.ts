@@ -59,6 +59,51 @@ const CASES: readonly Case[] = [
     version: "OCPP-2.0.1",
     fails: ["StatusNotification", "TransactionEvent"],
   },
+  {
+    id: "cert201-transaction-start-ev-detected",
+    version: "OCPP-2.0.1",
+    fails: ["TransactionEvent"],
+  },
+  {
+    id: "cert201-transaction-stop-ev-connect-timeout",
+    version: "OCPP-2.0.1",
+    fails: ["TransactionEvent"],
+  },
+  {
+    id: "cert201-transaction-stop-ev-departed",
+    version: "OCPP-2.0.1",
+    fails: ["TransactionEvent"],
+  },
+  {
+    id: "cert201-transaction-stop-energy-transfer-ended",
+    version: "OCPP-2.0.1",
+    fails: ["TransactionEvent"],
+  },
+  {
+    id: "cert201-transaction-stop-suspended-ev",
+    version: "OCPP-2.0.1",
+    fails: ["TransactionEvent"],
+  },
+  {
+    id: "cert201-transaction-stop-local-authorized",
+    version: "OCPP-2.0.1",
+    fails: ["TransactionEvent"],
+  },
+  {
+    id: "cert201-transaction-start-ev-not-ready",
+    version: "OCPP-2.0.1",
+    fails: ["TransactionEvent"],
+  },
+  {
+    id: "cert201-transaction-seqno-restart",
+    version: "OCPP-2.0.1",
+    fails: ["TransactionEvent"],
+  },
+  {
+    id: "cert201-transaction-ev-side-disconnect-suspend",
+    version: "OCPP-2.0.1",
+    fails: ["TransactionEvent", "StatusNotification", "NotifyEvent"],
+  },
 ];
 
 async function run(

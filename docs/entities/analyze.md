@@ -216,7 +216,10 @@ The toolkit only understands OCPP 1.6J. Records transported over SOAP
 `2.0.1`, `2.1`) are excluded before analysis rather than being silently
 misread as 1.6J frames — analyzing them would produce meaningless results.
 Records with no `ocppVersion` at all are kept (treated as 1.6J, matching the
-trace format's own default). Non-zero exclusion counts are printed to
+trace format's own default). `--from-daemon` stamps the station's own version
+(read with `cp.list`) on every record, so a 2.0.1 or 2.1 station is excluded
+and counted; if the daemon does not report a version the records stay
+version-less and are read as 1.6J. Non-zero exclusion counts are printed to
 stderr, e.g.:
 
 ```

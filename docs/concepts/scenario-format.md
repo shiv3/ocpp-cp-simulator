@@ -170,7 +170,7 @@ shape depends on `type`).
 | `unlockOutcome`      | `outcome` (`"Unlocked"` \| `"UnlockFailed"` \| `"NotSupported"`)             |                                                                                                                                                                                                                                                                                                                                    |
 | `configSet`          | `key`, `value`                                                               |                                                                                                                                                                                                                                                                                                                                    |
 | `dataTransfer`       | `vendorId`                                                                   | `messageId`, `data`                                                                                                                                                                                                                                                                                                                |
-| `csmsCallTrigger`    | `action`                                                                     | `timeout`, `payload`, `behavior`, `onBusy`, `hook` (v1.14; also on `remoteStartTrigger`, `remoteStopTrigger` and `reservationTrigger`). See [payload condition](#csmscalltrigger-payload-condition), [replace](#csmscalltrigger-replace-callresponse-from-and-usebehavior-schema-15) and [hook](#csmscalltrigger-hook-schema-114). |
+| `csmsCallTrigger`    | `action`                                                                     | `timeout`, `payload`, `behavior`, `onBusy`, `hook` (v1.14; also on `remoteStartTrigger`, `remoteStopTrigger` and `reservationTrigger`), `connectorId`, `evseId` ([connector scope](#csmscalltrigger-payload-condition)). See [payload condition](#csmscalltrigger-payload-condition), [replace](#csmscalltrigger-replace-callresponse-from-and-usebehavior-schema-15) and [hook](#csmscalltrigger-hook-schema-114). |
 | `responseOverride`   | `action`, and `status` (the default `mode`)                                  | `mode`, `errorCode`, `errorDescription`, `errorDetails`, `payload`, `frame`, `delayMs`, `times`, `persistent`. See [note](#responseoverride-notes) below.                                                                                                                                                                          |
 | `inboundPolicy`      | `action`, `policy` (`"answer"` \| `"callerror"` \| `"ignore"`)               | `errorCode`, `errorDescription`. See [note](#inboundpolicy-and-certificate-quirks-notes) below.                                                                                                                                                                                                                                    |
 | `certQuirks`         | `mode` (`"set"` \| `"clear"`)                                                | `preset`, `csrKeyAlgorithm`, `csrPemLineEndings`, `requiredCertificateSignatureAlgorithms`, `hiddenConfigurationKeys`. See [note](#inboundpolicy-and-certificate-quirks-notes) below.                                                                                                                                              |
@@ -287,6 +287,14 @@ A CALL of the awaited `action` whose payload does **not** match keeps the
 wait parked — the non-matching frame is not consumed, so a later matching
 CALL of the same action can still resolve it. Omitting `payload` (the
 pre-#240 behavior) matches any payload.
+
+The wait is station-wide: with two scenarios on connectors 1 and 2 of one
+station, one `UnlockConnector` releases both. An optional `connectorId`
+and/or `evseId` (2.x) scope it: only a CALL whose payload names that
+connector (`connectorId`, or `evse.connectorId`) or that EVSE (`evseId` or
+`evse.id`) releases it; other CALLs of the action are not consumed. The
+scope works with `behavior: "observe"` only; with `"replace"` the node fails
+and the connector goes into the `payload` condition instead.
 
 ```json
 {
@@ -914,6 +922,17 @@ and names a CALLERROR with another id that arrived meanwhile. The result's sever
 (`WARN` in `suite run`) while a wrong code fails the run. `occurrence` is the Nth outcome of that node.
 `idtag_info_status` reads `idTagInfo.status` (1.6) or `idTokenInfo.status` (2.x), and `state_transition` reads
 the `status` (1.6) or `connectorStatus` (2.x) of the StatusNotification, so those two assertions hold on either version.
+
+**Connector scope.** Assertions read every frame of the station, whichever connector it is about. `ocpp_sent`, `ocpp_received`,
+`ocpp_absent` and `state_transition` take an optional `connectorId` and/or `evseId` (2.x): only a CALL whose payload names that connector
+(`connectorId`, or `evse.connectorId` on 2.x) or that EVSE (`evseId` or `evse.id`) counts, and a CALL that names none does not. Without them
+the assertion stays station-wide, so a StatusNotification for connector 0 or for another connector satisfies `state_transition`; give
+`connectorId` whenever several connectors (or several scenarios on one station) can report the status. Any other assertion type fails with
+these fields instead of ignoring them.
+
+```json
+{ "id": "a1", "type": "state_transition", "targetStatus": "Charging", "connectorId": 1 }
+```
 
 ### Severity: conformance vs. compatibility
 

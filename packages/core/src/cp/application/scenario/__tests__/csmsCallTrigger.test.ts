@@ -313,3 +313,111 @@ describe("csmsCallTrigger payload condition (issue #240)", () => {
     }
   });
 });
+
+function scopedTriggerScenario(
+  action: string,
+  scope: Record<string, unknown>,
+  timeoutSec = 0,
+): ScenarioDefinition {
+  const base = triggerScenario(action, timeoutSec);
+  return {
+    ...base,
+    id: `${base.id}-scoped`,
+    nodes: base.nodes.map((n) =>
+      n.id === "wait-call" ? { ...n, data: { ...n.data, ...scope } } : n,
+    ),
+  };
+}
+
+describe("csmsCallTrigger connector scope", () => {
+  it("a call for another connector does not release a wait scoped to connector 1", async () => {
+    const cp = newChargePoint("CP-TRIG-SCOPE");
+    const connector = cp.getConnector(1)!;
+    const executor = new ScenarioExecutor(
+      scopedTriggerScenario("UnlockConnector", { connectorId: 1 }),
+      createScenarioExecutorCallbacks({ chargePoint: cp, connector }),
+    );
+    const execution = executor.start();
+    try {
+      await waitUntil(
+        () => cp.events.listenerCount("incomingCallReceived") > 0,
+      );
+      cp.notifyIncomingCall("UnlockConnector", { connectorId: 2 });
+      await new Promise((r) => setTimeout(r, 50));
+      let done = false;
+      void execution.then(() => (done = true));
+      await new Promise((r) => setTimeout(r, 0));
+      expect(done).toBe(false);
+
+      cp.notifyIncomingCall("UnlockConnector", { connectorId: 1 });
+      await timeout(execution, 1000);
+    } finally {
+      executor.stop();
+      await timeout(
+        execution.catch(() => undefined),
+        500,
+      ).catch(() => undefined);
+    }
+  });
+
+  it("an EVSE scope reads evseId and evse.id", async () => {
+    const cp = newChargePoint("CP-TRIG-SCOPE-EVSE", "OCPP-2.0.1");
+    const connector = cp.getConnector(1)!;
+    const executor = new ScenarioExecutor(
+      scopedTriggerScenario("TriggerMessage", { evseId: 1 }),
+      createScenarioExecutorCallbacks({ chargePoint: cp, connector }),
+    );
+    const execution = executor.start();
+    try {
+      await waitUntil(
+        () => cp.events.listenerCount("incomingCallReceived") > 0,
+      );
+      cp.notifyIncomingCall("TriggerMessage", {
+        requestedMessage: "StatusNotification",
+        evse: { id: 2 },
+      });
+      cp.notifyIncomingCall("TriggerMessage", {
+        requestedMessage: "Heartbeat",
+      });
+      await new Promise((r) => setTimeout(r, 50));
+      let done = false;
+      void execution.then(() => (done = true));
+      await new Promise((r) => setTimeout(r, 0));
+      expect(done).toBe(false);
+
+      cp.notifyIncomingCall("TriggerMessage", {
+        requestedMessage: "StatusNotification",
+        evse: { id: 1, connectorId: 1 },
+      });
+      await timeout(execution, 1000);
+    } finally {
+      executor.stop();
+      await timeout(
+        execution.catch(() => undefined),
+        500,
+      ).catch(() => undefined);
+    }
+  });
+
+  it("refuses a scope with behavior replace instead of ignoring it", async () => {
+    const cp = newChargePoint("CP-TRIG-SCOPE-REPLACE");
+    const connector = cp.getConnector(1)!;
+    const errors: Error[] = [];
+    const executor = new ScenarioExecutor(
+      scopedTriggerScenario("UnlockConnector", {
+        connectorId: 1,
+        behavior: "replace",
+      }),
+      {
+        ...createScenarioExecutorCallbacks({ chargePoint: cp, connector }),
+        onError: (e: Error) => errors.push(e),
+      },
+    );
+    await timeout(executor.start(), 1000);
+    expect(
+      errors.some((e) =>
+        /connectorId\/evseId need behavior "observe"/.test(e.message),
+      ),
+    ).toBe(true);
+  });
+});

@@ -316,6 +316,14 @@ export type CsmsCallTriggerNodeData = BaseNodeData & {
    *  A run without a runner (console, daemon, RPC, JSON-Lines) ignores it: the
    *  node only waits, as without the field. */
   hook?: string;
+  /** Optional connector scope: only a CALL whose payload names this
+   *  connector (`connectorId`, or `evse.connectorId` on 2.x) releases the
+   *  wait; others are not consumed. Absent: a call for any connector of the
+   *  station releases it, as before. Only with `behavior: "observe"`. */
+  connectorId?: number;
+  /** Optional EVSE scope (2.x): only a CALL whose payload names this EVSE
+   *  (`evseId` or `evse.id`) releases the wait. Only with `behavior: "observe"`. */
+  evseId?: number;
 };
 
 /**

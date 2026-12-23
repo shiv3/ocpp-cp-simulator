@@ -406,6 +406,16 @@
         },
         "payload": { "type": "object" },
         "targetStatus": { "type": "string" },
+        "connectorId": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Optional connector scope (ocpp_sent, ocpp_received, ocpp_absent, state_transition): only a CALL whose payload names this connector (connectorId, or evse.connectorId on 2.x) counts. Absent: every connector of the station counts. Other assertion types fail with it."
+        },
+        "evseId": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Optional EVSE scope (2.x; same types as connectorId): only a CALL whose payload names this EVSE (evseId or evse.id) counts."
+        },
         "actions": { "type": "array", "items": { "type": "string" } },
         "before": { "$ref": "#/$defs/assertionFrameRef" },
         "after": { "$ref": "#/$defs/assertionFrameRef" }
@@ -784,6 +794,16 @@
                   "hook": {
                     "$comment": "v1.14 (#1166). The name of the hook that makes the CSMS send this call. A run with a hook runner arms the wait, starts the hook and counts only calls that arrive after it started; a hook that exits non-zero or times out fails the node (unless the call has already arrived). A run without a runner ignores the field: the node only waits.",
                     "type": "string"
+                  },
+                  "connectorId": {
+                    "$comment": "Optional connector scope, behavior \"observe\" only: only a CALL whose payload names this connector (connectorId, or evse.connectorId on 2.x) releases the wait; others are not consumed. Absent: any connector of the station.",
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "evseId": {
+                    "$comment": "Optional EVSE scope (2.x), behavior \"observe\" only: only a CALL whose payload names this EVSE (evseId or evse.id) releases the wait.",
+                    "type": "integer",
+                    "minimum": 0
                   }
                 }
               }

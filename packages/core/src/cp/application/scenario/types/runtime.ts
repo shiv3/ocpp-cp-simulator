@@ -23,6 +23,7 @@ import type {
 } from "./nodeData";
 import type { ScenarioDefinition } from "./graph";
 import type { ScenarioHookResult } from "../ScenarioHooks";
+import type { ConnectorScope } from "../../../../scenario/connectorScope";
 
 /**
  * When an expert call was written to the socket and when its answer arrived,
@@ -234,6 +235,9 @@ export interface ScenarioExecutorCallbacks {
     /** Schema 1.5: present for `behavior: "replace"`; the wait then also
      *  resolves with the exchange the scenario now owns. */
     replace?: ScenarioReplaceRequest,
+    /** Optional connector / EVSE scope (observe only): a CALL for another
+     *  connector is not consumed. Absent = station-wide. */
+    scope?: ConnectorScope,
   ) => Promise<{
     action: string;
     payload: unknown;

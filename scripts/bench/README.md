@@ -1246,7 +1246,8 @@ read its commands there to repeat it.
   close), the slow control-plane relay (per-RPC request holds, a log of when
   each RPC was received, forwarded and answered, and `drained()`), the daemon
   and bench subprocesses, and the control-plane helpers.
-- `fleet-bench.ts` — the CLI entry point / orchestrator.
+- `fleet-bench.ts` — the CLI entry point / orchestrator (`main`, usage, argument handling).
+- `run/*.ts` — the orchestration phases it calls: `context` (shared constants and HTTP deadline), `pool` (socket pool and fleet watcher), `preflight`, `growth` (fleet growth and settle), `load` (heartbeat and transaction load), `teardown`.
 - `lib.ts` — pure logic: flag validation, the Prometheus exposition parser,
   before/after histogram diffing, quantile interpolation, table formatting,
   and the token-bucket/semaphore pacing helpers. No network, no sockets — see

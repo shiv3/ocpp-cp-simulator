@@ -4,7 +4,7 @@ import {
   PowerStateError,
   type PowerLossOptions,
   type PowerRestoreOptions,
-} from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
+} from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePointTypes";
 import type {
   NetworkSimLayerConfig,
   ResolvedNetworkSimConfig,

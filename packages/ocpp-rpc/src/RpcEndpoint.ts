@@ -209,7 +209,7 @@ export class RpcEndpoint {
 
   /**
    * Send an OCPP 2.1 SEND, never answered (Part 4 §4.2.4), and return its
-   * message id. The id comes from `nextMessageId`, shared with CALLs (§4.1.2);
+   * message id. The id comes from `nextMessageId`, shared with CALLs (§4.1.4);
    * nothing waits for it, so it may go while a CALL is in flight. Throws
    * `RpcClosedError` after `close()`, `RpcUnsupportedMessageTypeError` on a
    * dialect without the 2.1 types, or what `send` threw.

@@ -19,7 +19,7 @@ sources:
   - packages/core/src/cp/infrastructure/transport/
   - packages/core/src/cp/infrastructure/transport/ws/wsNetworkSim.ts
   - "OCPP-J 1.6 specification §4.1.3, §4.2.3 and errata sheet §3.3"
-  - "OCPP 2.0.1 Edition 4 and OCPP 2.1 Edition 2 Part 4 §4.1.3, §4.2.3, §4.2.4, §4.3, §4.4, errata 2026-09"
+  - "OCPP 2.0.1 Edition 4 and OCPP 2.1 Edition 2 Part 4 §4.1.3, §4.1.4, §4.2.3, §4.2.4, §4.3, §4.4, errata 2026-09"
   - packages/trace/src/logEntryToTrace.ts
 related:
   - ../concepts/ocpp-versions-and-transports.md
@@ -28,7 +28,7 @@ related:
   - ../concepts/network-simulation.md
   - ../concepts/trace-format.md
   - ../concepts/charger-engine.md
-updated: 2026-11-24
+updated: 2026-12-24
 ---
 
 # Reusable OCPP protocol stack
@@ -192,7 +192,7 @@ manifest still exports `"./*"`, so every consumer imports
   `sendCallResultError` throw `RpcUnsupportedMessageTypeError` before an id is
   taken. On 2.1:
   - `send` writes a SEND under the next `nextMessageId` id, shared with CALLs
-    (Part 4 §4.1.2). Nothing waits for it, so it may go while a CALL is in
+    (Part 4 §4.1.4). Nothing waits for it, so it may go while a CALL is in
     flight.
   - An inbound SEND goes to its `handleSend` handler, never to a CALL handler,
     and is **never answered** (§4.2.4). A missing handler, an invalid payload or

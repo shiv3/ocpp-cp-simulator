@@ -44,7 +44,6 @@ export async function runTriggerWait<T>(
       ctx.clock,
     );
     ctx.parkedWaits.push({ nodeId, control, expectation, startedAt });
-    ctx.notifyStateChange();
     const stopProgress = reportWaitProgress(ctx, nodeId, control);
     let waitPromise: Promise<T> | undefined;
     // Only this attempt's own answer is returned: a withdrawn attempt that
@@ -54,6 +53,10 @@ export async function runTriggerWait<T>(
     let outcome: WaitSignal | "settled" | "timedOut";
     try {
       waitPromise = startWait();
+      // SCN-16: publish "waiting" only once the listener is attached, so a
+      // caller released by it (run_scenario's awaitArmed) cannot send its
+      // call into the gap between the state and the listener.
+      ctx.notifyStateChange();
       outcome = await Promise.race([
         ctx
           .waitWithOptionalForceSkip(

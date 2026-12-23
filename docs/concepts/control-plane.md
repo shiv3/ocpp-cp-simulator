@@ -199,6 +199,15 @@ bucket with the same numbers).
 > schema. See
 > [Validating a scenario file](scenario-format.md#validating-a-scenario-file).
 
+> `run_scenario` also takes `"awaitArmed": true`: the call then answers once the
+> run has parked on a wait node (its state is `waiting`) or has ended without
+> parking (`completed`, `error`, or stopped). "Armed" means the first wait of
+> any kind is listening, not a particular one: in a scenario whose first wait
+> is a `statusTrigger`, or with parallel branches, the `csmsCallTrigger` you
+> mean to hit may not be listening yet; check `scenario_status`'s `expectation`
+> before sending. A wait whose `hook` waits for station state first
+> (`onHookReady`) attaches its listener after that state arrives.
+
 > The exact zod schema of every method is retrievable at runtime through the MCP `list_methods`
 > tool ([MCP endpoint](../entities/mcp-endpoint.md#generic-escape-hatch)) or
 > by reading `packages/contracts/src/`.

@@ -94,7 +94,10 @@ describe("ExtendedTriggerMessageHandler", () => {
     if (isHandlerOutcome(res)) {
       expect(res.payload).toEqual({ status: "Accepted" });
       res.afterResponseSettled();
-      expect(calls.sendMeterValue).toEqual([[1], [2]]);
+      expect(calls.sendMeterValue).toEqual([
+        [1, "Trigger"],
+        [2, "Trigger"],
+      ]);
     }
   });
 
@@ -108,7 +111,7 @@ describe("ExtendedTriggerMessageHandler", () => {
     expect(isHandlerOutcome(res)).toBe(true);
     if (isHandlerOutcome(res)) {
       res.afterResponseSettled();
-      expect(calls.sendMeterValue).toEqual([[2]]);
+      expect(calls.sendMeterValue).toEqual([[2, "Trigger"]]);
     }
   });
 

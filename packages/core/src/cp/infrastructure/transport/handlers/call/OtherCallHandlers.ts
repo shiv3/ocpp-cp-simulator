@@ -177,17 +177,19 @@ export class TriggerMessageHandler implements CallHandler<
         const outcome: HandlerOutcome = {
           kind: "handler-outcome",
           payload: response,
+          // §7.30 ReadingContext `Trigger`: "Value taken in response to a
+          // TriggerMessage.req".
           afterResponseSettled: () => {
             if (targetConnectorId === undefined || targetConnectorId === 0) {
               for (const id of context.chargePoint.connectors.keys()) {
-                context.chargePoint.sendMeterValue(id);
+                context.chargePoint.sendMeterValue(id, "Trigger");
               }
               // The station main meter on connector 0 / EVSE 0 (#617), when it has one.
               if (context.chargePoint.mainMeter)
-                context.chargePoint.sendMeterValue(0);
+                context.chargePoint.sendMeterValue(0, "Trigger");
               return;
             }
-            context.chargePoint.sendMeterValue(targetConnectorId);
+            context.chargePoint.sendMeterValue(targetConnectorId, "Trigger");
           },
         };
         return outcome;

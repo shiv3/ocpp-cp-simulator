@@ -28,7 +28,7 @@ related:
   - ../concepts/local-authorization.md
   - default-behaviors.md
   - ../sources/github-issues.md
-updated: 2026-12-21
+updated: 2026-12-24
 ---
 
 # Device Model registry
@@ -148,7 +148,7 @@ one of their variables answers `UnknownVariable`, not `UnknownComponent`.
 | `SampledDataCtrlr.TxUpdatedMeasurands`                     | `MeterValuesSampledData` (1.6)            | ReadWrite  | MemberList | the measurands of `MeterValueBuilder`                  | Energy.Active.Import.Register,Power.Active.Import | Persistent  |
 | `SampledDataCtrlr.SignReadings`                            | `SampledDataSignReadings` (1.6)           | ReadWrite  | boolean    | –                                                      | false                                             | Persistent  |
 | `SampledDataCtrlr.TxStartedMeasurands`                     | `TxStartedMeasurands`                     | ReadWrite  | MemberList | the measurands of `MeterValueBuilder`                  | (empty)                                           | Persistent  |
-| `SampledDataCtrlr.TxEndedMeasurands`                       | `StopTxnSampledData` (1.6)                | ReadWrite  | MemberList | the measurands of `MeterValueBuilder`                  | (empty)                                           | Persistent  |
+| `SampledDataCtrlr.TxEndedMeasurands`                       | `StopTxnSampledData` (1.6)                | ReadWrite  | MemberList | the measurands of `MeterValueBuilder`                  | `Energy.Active.Import.Register` (2.x); empty on 1.6 | Persistent  |
 | `SampledDataCtrlr.TxEndedInterval`                         | `TxEndedInterval`                         | ReadWrite  | integer    | min 0, max 2147483, unit s                             | 0                                                 | Persistent  |
 | `AlignedDataCtrlr.Interval`                                | `ClockAlignedDataInterval` (1.6)          | ReadWrite  | integer    | min 0, max 86400, unit s                               | 0                                                 | Persistent  |
 | `AlignedDataCtrlr.Measurands`                              | `MeterValuesAlignedData` (1.6)            | ReadWrite  | MemberList | the measurands of `MeterValueBuilder`                  | (empty)                                           | Persistent  |

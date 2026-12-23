@@ -412,48 +412,89 @@ export class TransactionMessagesV201 {
           }
         : {}),
       evse: v201TransactionEvse(this._chargePoint.topology, connectorId),
-      meterValue:
-        transaction.meterStop !== null
-          ? ([
-              // #607: the history, then the end reading.
-              ...(transaction.txEndedSamples ?? []).map((entry) => ({
-                timestamp: entry.timestamp,
-                sampledValue: this.toV201SampledValues(entry.sampledValue) as [
-                  V201MeterValuesSampledValue,
-                  ...V201MeterValuesSampledValue[],
-                ],
-              })),
-              {
-                timestamp,
-                sampledValue: this.withSignedEnergy(
-                  [
-                    {
-                      value: transaction.meterStop / 1000,
-                      measurand: "Energy.Active.Import.Register",
-                      context: "Transaction.End",
-                      unitOfMeasure: { unit: "kWh" },
-                    },
-                    ...this.txBoundarySamples(
-                      connectorId,
-                      this._chargePoint.configuration.stopTxnSampledData(),
-                      "Transaction.End",
-                      endPoint,
-                    ),
-                  ],
-                  connectorId,
-                  transaction.tagId,
-                  {
-                    reason: "E",
-                    energyWh: transaction.meterStop,
-                    at: transaction.stopTime ?? new Date(timestamp),
-                  },
-                  "Transaction.End",
-                ),
-              },
-            ] as unknown as TransactionEventRequestV201["meterValue"])
-          : undefined,
+      meterValue: this.endedMeterValues(
+        transaction,
+        connectorId,
+        timestamp,
+        endPoint,
+      ),
     };
     this.sendTransactionEventCall(connectorId, payload);
+  }
+
+  /**
+   * `meterValue` of TransactionEvent(Ended) (E06.FR.11, J-2.7.7): the history
+   * recorded during the transaction, then the end reading of
+   * `SampledDataCtrlr.TxEndedMeasurands`. The register is part of the end
+   * reading only when that list names it (#1047); "When left empty, no
+   * sampled measurands SHALL be put into the TransactionEventRequest
+   * (eventType = Ended)".
+   */
+  private endedMeterValues(
+    transaction: Transaction,
+    connectorId: number,
+    timestamp: string,
+    endPoint?: OperatingPoint,
+  ): TransactionEventRequestV201["meterValue"] {
+    if (transaction.meterStop === null) return undefined;
+    const listed = this._chargePoint.configuration.stopTxnSampledData();
+    const registerListed = listed.includes("Energy.Active.Import.Register");
+    const history = (transaction.txEndedSamples ?? []).map((entry) => ({
+      timestamp: entry.timestamp,
+      sampledValue: this.toV201SampledValues(entry.sampledValue) as [
+        V201MeterValuesSampledValue,
+        ...V201MeterValuesSampledValue[],
+      ],
+    }));
+    const others = this.txBoundarySamples(
+      connectorId,
+      listed,
+      "Transaction.End",
+      endPoint,
+    );
+    const endReading = [
+      ...(registerListed
+        ? [
+            {
+              value: transaction.meterStop / 1000,
+              measurand: "Energy.Active.Import.Register" as const,
+              context: "Transaction.End" as const,
+              unitOfMeasure: { unit: "kWh" },
+            },
+          ]
+        : []),
+      ...others,
+    ];
+    const entries =
+      endReading.length === 0
+        ? history
+        : [
+            ...history,
+            {
+              timestamp,
+              // A signed record belongs to the register; without it in the
+              // list there is nothing to sign.
+              sampledValue: registerListed
+                ? this.withSignedEnergy(
+                    endReading,
+                    connectorId,
+                    transaction.tagId,
+                    {
+                      reason: "E",
+                      energyWh: transaction.meterStop,
+                      at: transaction.stopTime ?? new Date(timestamp),
+                    },
+                    "Transaction.End",
+                  )
+                : (endReading as [
+                    V201MeterValuesSampledValue,
+                    ...V201MeterValuesSampledValue[],
+                  ]),
+            },
+          ];
+    return (
+      entries.length === 0 ? undefined : entries
+    ) as unknown as TransactionEventRequestV201["meterValue"];
   }
 
   public sendTransactionEvent(event: TransactionLifecycleEvent): void {

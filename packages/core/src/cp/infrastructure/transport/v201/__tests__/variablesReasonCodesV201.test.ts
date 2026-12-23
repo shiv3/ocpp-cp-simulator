@@ -123,6 +123,7 @@ describe("SetVariables reason codes", () => {
     const store = newStore();
     expect(setOne(store, "NoCtrlr", "X", "1")).toEqual({
       attributeStatus: "UnknownComponent",
+      attributeType: "Actual",
       component: { name: "NoCtrlr" },
       variable: { name: "X" },
     });

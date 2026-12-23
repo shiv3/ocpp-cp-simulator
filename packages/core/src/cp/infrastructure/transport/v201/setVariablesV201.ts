@@ -114,7 +114,14 @@ export function handleSetVariablesV201(
   );
   const maxValueSize = configurationValueSize(store);
   const results = req.setVariableData.map((data): SetVariableResult => {
-    const echo = { component: data.component, variable: data.variable };
+    // B05.FR.02 / FR.03 / FR.12: every result repeats the component, the
+    // variable and the attributeType (Actual when the request had none),
+    // whatever its status.
+    const echo = {
+      attributeType: data.attributeType ?? "Actual",
+      component: data.component,
+      variable: data.variable,
+    };
     const rejected = (info: VariableStatusInfo): SetVariableResult => ({
       attributeStatus: "Rejected",
       attributeStatusInfo: info,

@@ -18,6 +18,7 @@ export const FEATURE_CTRLR_KEYS = {
   smartChargingEnabled: "SmartChargingCtrlrEnabled",
   reservationAvailable: "ReservationCtrlrAvailable",
   reservationEnabled: "ReservationCtrlrEnabled",
+  chargingProfileEntries: "ChargingProfileEntries",
 } as const;
 
 /** `ChargingScheduleType.chargingSchedulePeriod` maxItems of the 2.0.1 and
@@ -60,6 +61,14 @@ export const FEATURE_CTRLR_VARIABLES: readonly DeviceModelVariableDef[] = [
       constant: true,
     },
   ),
+  // §2.9.10: the charging profiles installed now, station and EVSEs, read
+  // live. No maxLimit: the 2.x path caps the number of profiles nowhere.
+  runtime(
+    "SmartChargingCtrlr",
+    "Entries",
+    FEATURE_CTRLR_KEYS.chargingProfileEntries,
+    { instance: "ChargingProfiles", dataType: "integer", min: 0 },
+  ),
   // §2.8.1/§2.8.2 (H01.FR.01).
   runtime(
     "ReservationCtrlr",
@@ -98,16 +107,22 @@ export const FEATURE_CTRLR_VARIABLES: readonly DeviceModelVariableDef[] = [
 ];
 
 /**
- * Publish the feature switches of {@link FEATURE_CTRLR_KEYS} on a 2.x
- * station: available (and enabled) unless the capability profile disables
- * the message that drives the block.
+ * Publish the runtime values of {@link FEATURE_CTRLR_KEYS} on a 2.x
+ * station: the feature switches, available (and enabled) unless the
+ * capability profile disables the message that drives the block, and the
+ * number of installed charging profiles.
  */
 export function publishFeatureAvailability(
   configuration: {
     defineRuntimeKey(name: string, value: string): void;
+    defineLiveKey(name: string, supplier: () => string): void;
   },
   isActionDisabled: (action: string) => boolean,
+  installedChargingProfiles: () => number,
 ): void {
+  configuration.defineLiveKey(FEATURE_CTRLR_KEYS.chargingProfileEntries, () =>
+    String(installedChargingProfiles()),
+  );
   const smartCharging = String(!isActionDisabled("SetChargingProfile"));
   const reservation = String(!isActionDisabled("ReserveNow"));
   const keys = FEATURE_CTRLR_KEYS;

@@ -35,6 +35,7 @@ for (const version of ["2.0.1", "2.1"] as const) {
           ask("SmartChargingCtrlr", "Enabled"),
           ask("SmartChargingCtrlr", "RateUnit"),
           ask("SmartChargingCtrlr", "PeriodsPerSchedule"),
+          ask("SmartChargingCtrlr", "Entries", "ChargingProfiles"),
           ask("ReservationCtrlr", "Available"),
           ask("ReservationCtrlr", "Enabled"),
           ask("TariffCostCtrlr", "Available", "Tariff"),
@@ -55,12 +56,55 @@ for (const version of ["2.0.1", "2.1"] as const) {
         ["SmartChargingCtrlr.Enabled", "Accepted", "true"],
         ["SmartChargingCtrlr.RateUnit", "Accepted", "A,W"],
         ["SmartChargingCtrlr.PeriodsPerSchedule", "Accepted", "1024"],
+        ["SmartChargingCtrlr.Entries[ChargingProfiles]", "Accepted", "0"],
         ["ReservationCtrlr.Available", "Accepted", "true"],
         ["ReservationCtrlr.Enabled", "Accepted", "true"],
         ["TariffCostCtrlr.Available[Tariff]", "Accepted", "false"],
         ["TariffCostCtrlr.Available[Cost]", "Accepted", "false"],
         ["DisplayMessageCtrlr.Available", "Accepted", "false"],
       ]);
+    });
+
+    test("Entries[ChargingProfiles] counts the installed profiles (§2.9.10)", async () => {
+      run = await runBehavior({ version, connectors: 1 });
+      const entries = async () => {
+        const answer = await run!.call("GetVariables", {
+          getVariableData: [
+            ask("SmartChargingCtrlr", "Entries", "ChargingProfiles"),
+          ],
+        });
+        return (answer.payload as { getVariableResult: Result[] })
+          .getVariableResult[0]?.attributeValue;
+      };
+      expect(await entries()).toBe("0");
+      const profile = (id: number, evseId: number) => ({
+        evseId,
+        chargingProfile: {
+          id,
+          stackLevel: 0,
+          chargingProfilePurpose:
+            evseId === 0 ? "ChargingStationMaxProfile" : "TxDefaultProfile",
+          chargingProfileKind: "Absolute",
+          chargingSchedule: [
+            {
+              id: 1,
+              startSchedule: "2026-01-01T00:00:00Z",
+              chargingRateUnit: "W",
+              chargingSchedulePeriod: [{ startPeriod: 0, limit: 11000 }],
+            },
+          ],
+        },
+      });
+      for (const [id, evseId] of [
+        [1, 0],
+        [2, 1],
+      ] as const) {
+        const set = await run.call("SetChargingProfile", profile(id, evseId));
+        expect((set.payload as { status: string }).status).toBe("Accepted");
+      }
+      expect(await entries()).toBe("2");
+      await run.call("ClearChargingProfile", { chargingProfileId: 2 });
+      expect(await entries()).toBe("1");
     });
 
     test("they are read-only", async () => {
@@ -81,8 +125,12 @@ for (const version of ["2.0.1", "2.1"] as const) {
 test("a capability profile without SetChargingProfile or ReserveNow reports the block unavailable (#618)", () => {
   const values = new Map<string, string>();
   publishFeatureAvailability(
-    { defineRuntimeKey: (name, value) => values.set(name, value) },
+    {
+      defineRuntimeKey: (name, value) => values.set(name, value),
+      defineLiveKey: () => undefined,
+    },
     (action) => action === "SetChargingProfile" || action === "ReserveNow",
+    () => 0,
   );
   expect(Object.fromEntries(values)).toEqual({
     SmartChargingCtrlrAvailable: "false",

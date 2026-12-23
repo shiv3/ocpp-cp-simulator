@@ -132,8 +132,9 @@ only with values the station really has: `Available` / `Enabled` of smart chargi
 reservations are `true` unless the capability profile (#618) disables `SetChargingProfile` /
 `ReserveNow`; `RateUnit` is `A,W` and `PeriodsPerSchedule` the schema's 1024; tariff, cost and
 display messages are not available (no display; `SetDisplayMessage` is `Rejected`, `CostUpdated`
-only acknowledged). Not registered: `ProfileStackLevel` (the 2.x path enforces no stack-level
-limit), `Entries[ChargingProfiles]`, and the writable switches and fallback texts (#569).
+only acknowledged). `Entries[ChargingProfiles]` counts the profiles installed now (station and
+EVSEs), read live. Not registered: `ProfileStackLevel` (the 2.x path enforces no stack-level
+limit) and the writable switches and fallback texts (#569).
 
 ## Variables
 
@@ -213,6 +214,7 @@ limit), `Entries[ChargingProfiles]`, and the writable switches and fallback text
 | `SmartChargingCtrlr.Enabled`                               | `SmartChargingCtrlrEnabled`               | ReadOnly   | boolean    | –; as `Available`                                      | true                                              | Volatile    |
 | `SmartChargingCtrlr.RateUnit`                              | `SmartChargingCtrlrRateUnit`              | ReadOnly   | MemberList | A, W                                                   | A,W (constant)                                    | Volatile    |
 | `SmartChargingCtrlr.PeriodsPerSchedule`                    | `SmartChargingCtrlrPeriodsPerSchedule`    | ReadOnly   | integer    | min 1, max 1024 (schema)                               | 1024 (constant)                                   | Volatile    |
+| `SmartChargingCtrlr.Entries[ChargingProfiles]`             | `ChargingProfileEntries`                  | ReadOnly   | integer    | min 0; installed profiles, read live                   | runtime                                           | Volatile    |
 | `ReservationCtrlr.Available`                               | `ReservationCtrlrAvailable`               | ReadOnly   | boolean    | –; false when ReserveNow is disabled (#618)            | true                                              | Volatile    |
 | `ReservationCtrlr.Enabled`                                 | `ReservationCtrlrEnabled`                 | ReadOnly   | boolean    | –; as `Available`                                      | true                                              | Volatile    |
 | `TariffCostCtrlr.Available[Tariff]`                        | `TariffCostCtrlrAvailableTariff`          | ReadOnly   | boolean    | –                                                      | false (constant)                                  | Volatile    |

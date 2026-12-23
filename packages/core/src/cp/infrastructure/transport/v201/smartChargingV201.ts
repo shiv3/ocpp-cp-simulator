@@ -57,6 +57,7 @@ type IncomingChargingProfile = {
 
 type IncomingChargingSchedule = {
   startSchedule?: string;
+  duration?: number;
   chargingRateUnit: string;
   chargingSchedulePeriod?: IncomingChargingSchedulePeriod[];
 };
@@ -186,6 +187,9 @@ function v201ProfileToDomain(
     validFrom: chargingProfile.validFrom,
     validTo: chargingProfile.validTo,
     startSchedule: schedule.startSchedule,
+    // K01.FR.11-13: the schedule ends after `duration` seconds; a period
+    // starting at or after it is never executed.
+    ...(schedule.duration !== undefined && { duration: schedule.duration }),
     chargingSchedulePeriods: periods.map((period) => ({
       startPeriod: period.startPeriod,
       limit: period.limit as number,
@@ -209,6 +213,7 @@ function domainProfileToV201(
       {
         id: profile.chargingProfileId,
         ...(profile.startSchedule && { startSchedule: profile.startSchedule }),
+        ...(profile.duration !== undefined && { duration: profile.duration }),
         chargingRateUnit: profile.chargingRateUnit,
         chargingSchedulePeriod:
           profile.chargingSchedulePeriods as ReportChargingProfileType["chargingSchedule"][number]["chargingSchedulePeriod"],

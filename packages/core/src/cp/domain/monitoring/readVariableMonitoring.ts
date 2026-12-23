@@ -23,7 +23,12 @@ export function readVariableMonitoring(
   supported: boolean,
 ): VariableMonitoringSnapshot {
   if (!supported) {
-    return { supported, level: store.monitoringLevel, base: "All", monitors: [] };
+    return {
+      supported,
+      level: store.monitoringLevel,
+      base: "All",
+      monitors: [],
+    };
   }
   return {
     supported,

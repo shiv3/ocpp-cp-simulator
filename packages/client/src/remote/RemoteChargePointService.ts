@@ -1107,7 +1107,9 @@ export class RemoteChargePointService implements ChargePointService {
     return this.rpc("cp.config_keys.get", { cpId, keys: [...keys] });
   }
 
-  async getVariableMonitoring(cpId: string): Promise<VariableMonitoringSnapshot> {
+  async getVariableMonitoring(
+    cpId: string,
+  ): Promise<VariableMonitoringSnapshot> {
     return this.rpc("cp.monitors.get", { cpId });
   }
 

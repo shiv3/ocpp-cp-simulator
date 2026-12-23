@@ -17,7 +17,10 @@ describe("config_changed control-plane event (#1156)", () => {
     const { svc, events } = setup();
     svc.setConfigurationKey("HeartbeatInterval", "42");
     expect(events).toEqual([
-      { event: "config_changed", data: { key: "HeartbeatInterval", value: "42" } },
+      {
+        event: "config_changed",
+        data: { key: "HeartbeatInterval", value: "42" },
+      },
     ]);
   });
 
@@ -43,8 +46,8 @@ describe("config_changed control-plane event (#1156)", () => {
     const other = new CLIChargePointService(testCpInit({ cpId: "cp-other" }));
     other.setConfigurationKey("HeartbeatInterval", "77");
     expect(events).toEqual([]);
-    expect(svc.getConfigurationKeys(["HeartbeatInterval"]).keys[0]?.value).not.toBe(
-      "77",
-    );
+    expect(
+      svc.getConfigurationKeys(["HeartbeatInterval"]).keys[0]?.value,
+    ).not.toBe("77");
   });
 });

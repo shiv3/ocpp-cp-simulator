@@ -39,9 +39,9 @@ describe("readVariableMonitoring (#1156)", () => {
     store.applyMonitoringBase("HardWiredOnly");
     const snapshot = readVariableMonitoring(store, true);
     expect(snapshot.base).toBe("HardWiredOnly");
-    expect(snapshot.monitors.every((m) => m.origin === "HardWiredMonitor")).toBe(
-      true,
-    );
+    expect(
+      snapshot.monitors.every((m) => m.origin === "HardWiredMonitor"),
+    ).toBe(true);
   });
 
   it("is empty and unsupported on a 1.6 station", () => {

@@ -1,4 +1,4 @@
-// #<issue> OCPP 2.x G03/G04 Note 1: the Charging Station, its EVSEs and its
+// #1364 OCPP 2.x G03/G04 Note 1: the Charging Station, its EVSEs and its
 // connectors have separate availability states. A station-wide
 // ChangeAvailability changes the station's state; it does not overwrite what
 // was set on an EVSE or connector, and it leaves a Faulted connector Faulted:
@@ -31,7 +31,10 @@ const evse = (id: number, operationalStatus: "Operative" | "Inoperative") => ({
 });
 
 /** A ChangeAvailability, with the StatusNotifications that follow it. */
-async function change(r: BehaviorRun, payload: unknown): Promise<string | undefined> {
+async function change(
+  r: BehaviorRun,
+  payload: unknown,
+): Promise<string | undefined> {
   const answer = await r.call("ChangeAvailability", payload);
   await r.settle();
   return reply(answer);

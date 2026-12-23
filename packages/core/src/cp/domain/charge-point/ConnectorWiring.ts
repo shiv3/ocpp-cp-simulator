@@ -314,7 +314,8 @@ export class ConnectorWiring {
   restoreStationHold(): void {
     const hold = this.beginStationHold();
     this.host.connectors().forEach((connector) => {
-      if (!hold.has(connector.id)) hold.set(connector.id, connector.availability);
+      if (!hold.has(connector.id))
+        hold.set(connector.id, connector.availability);
       this.host.writeConnector(connector.id, {
         kind: "availability",
         availability: "Inoperative",

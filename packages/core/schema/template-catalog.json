@@ -1,0 +1,4116 @@
+{
+  "kind": "ocpp-cp-simulator.template-catalog",
+  "catalogVersion": "1.0",
+  "scenarioSchemaVersion": "1.14",
+  "notice": "assertions and expectedCalls are self-test hints of the simulator, not evidence of conformance to the OCA tests.",
+  "templates": [
+    {
+      "id": "cert16-octt-strictness-probe",
+      "aliases": [],
+      "name": "OCPP 1.6 OCTT-style strictness probe",
+      "description": "Emulate legacy OCTT strictness: RSA-only CSR, CRLF PEM, RSASSA-PKCS1-v1_5-only certificate acceptance, hidden CpoName, and compatibility warnings for automatic GetConfiguration/GetDiagnostics after connect (promoted to failures in strict mode).",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [
+        {
+          "action": "GetDiagnostics",
+          "node": "wait-for-config"
+        },
+        {
+          "action": "GetConfiguration",
+          "node": "wait-for-config"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "no-auto-get-configuration",
+          "type": "ocpp_absent",
+          "description": "Valid per OCPP, but an automatic GetConfiguration right after connect has been observed to fail OCTT certification scenarios"
+        },
+        {
+          "id": "no-get-diagnostics",
+          "type": "ocpp_absent",
+          "description": "Valid per OCPP, but GetDiagnostics has been observed to break OCTT certification scenarios"
+        }
+      ]
+    },
+    {
+      "id": "cert16-reservation-basic",
+      "aliases": [],
+      "name": "Cert 1.6 Core: Reservation (Basic)",
+      "description": "Parks waiting for ReserveNow.req (the CP core emits StatusNotification(Reserved) on Accepted); once the reserved idTag is presented, StatusNotification(Preparing) → StartTransaction.req (carries the reservationId) → StatusNotification(Charging) with bounded MeterValues.req → StopTransaction.req → StatusNotification(Finishing) → StatusNotification(Available).",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "reserve_now"
+      ],
+      "expectedCalls": [
+        {
+          "action": "ReserveNow",
+          "node": "trigger-reservation",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "reserve-received",
+          "type": "ocpp_received",
+          "description": "ReserveNow received from the CSMS"
+        },
+        {
+          "id": "reserve-accepted",
+          "type": "response_status",
+          "description": "ReserveNow answered Accepted"
+        },
+        {
+          "id": "started-with-reserved-tag",
+          "type": "payload_match",
+          "description": "StartTransaction carries idTag CERT-RES01"
+        },
+        {
+          "id": "start-after-reserve",
+          "type": "message_after",
+          "description": "StartTransaction after ReserveNow"
+        },
+        {
+          "id": "stop-after-start",
+          "type": "message_after",
+          "description": "StopTransaction after StartTransaction"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc001-cold-boot",
+      "aliases": [],
+      "name": "Cert 1.6 Core: TC_001 Cold Boot",
+      "description": "BootNotification.req/.conf runs automatically on connect; the CP core drives every idle connector to Available and sends StatusNotification(Available) on boot, so this scenario just observes that boot behavior and idles while the CP's own Heartbeat timer keeps running.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "idle-no-transaction",
+          "type": "no_unexpected",
+          "description": "No transaction while idling"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc003-charging-plugin-first",
+      "aliases": [],
+      "name": "Cert 1.6 Core: TC_003 Charging Session (Plug-In First)",
+      "description": "Plug-in → StatusNotification(Preparing); idTag presented → StartTransaction.req → StatusNotification(Charging); bounded MeterValues.req while charging; StopTransaction.req → StatusNotification(Finishing) → StatusNotification(Available).",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [
+        "1.6:4.8"
+      ],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "preparing",
+          "type": "state_transition",
+          "description": "connector reaches Preparing"
+        },
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "StartTransaction carries idTag CERT003"
+        },
+        {
+          "id": "charging",
+          "type": "state_transition",
+          "description": "connector reaches Charging"
+        },
+        {
+          "id": "stop-after-start",
+          "type": "message_after",
+          "description": "StopTransaction after StartTransaction"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc004-charging-id-first",
+      "aliases": [],
+      "name": "Cert 1.6 Core: TC_004 Charging Session (Identification First)",
+      "description": "idTag presented before the cable is connected: StatusNotification(Preparing) is entered on identification rather than plug-in, then StartTransaction.req → StatusNotification(Charging); bounded MeterValues.req while charging; StopTransaction.req → StatusNotification(Finishing) → StatusNotification(Available).",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [
+        "1.6:4.1"
+      ],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "authorize-tag",
+          "type": "payload_match",
+          "description": "Authorize carries the expected payload"
+        },
+        {
+          "id": "authorize-accepted",
+          "type": "idtag_info_status",
+          "description": "Authorize answered Accepted"
+        },
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "StartTransaction carries idTag CERT004"
+        },
+        {
+          "id": "authorize-first",
+          "type": "message_order",
+          "description": "StartTransaction after Authorize"
+        },
+        {
+          "id": "stop-after-start",
+          "type": "message_after",
+          "description": "StopTransaction after StartTransaction"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc005-ev-side-disconnect",
+      "aliases": [],
+      "name": "Cert 1.6 Core: TC_005 EV Side Disconnected",
+      "description": "Plug-in → StatusNotification(Preparing) → StartTransaction.req → StatusNotification(Charging); bounded MeterValues.req; EV-side disconnect (plugout) → StopTransaction.req with EVDisconnected reason → StatusNotification(Finishing, Available). The plugout stops the transaction itself while StopTransactionOnEVSideDisconnect=true (the default); with false it reports SuspendedEV and the Stop Transaction node ends it with EVDisconnected.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "StartTransaction carries idTag CERT005"
+        },
+        {
+          "id": "stopped-by-ev",
+          "type": "payload_match",
+          "description": "StopTransaction carries the expected payload"
+        },
+        {
+          "id": "stop-after-start",
+          "type": "message_after",
+          "description": "StopTransaction after StartTransaction"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc010-remote-start",
+      "aliases": [],
+      "name": "Cert 1.6 Core: TC_010 Remote Start Transaction",
+      "description": "Plug in → StatusNotification(Preparing); CSMS sends RemoteStartTransaction → CP starts transaction with tag from request → StatusNotification(Charging); bounded MeterValues.req while charging.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "remote_start"
+      ],
+      "expectedCalls": [
+        {
+          "action": "RemoteStartTransaction",
+          "node": "trigger-remote-start",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "remote-start-received",
+          "type": "ocpp_received",
+          "description": "RemoteStartTransaction received from the CSMS"
+        },
+        {
+          "id": "remote-start-accepted",
+          "type": "response_status",
+          "description": "RemoteStartTransaction answered Accepted"
+        },
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "StartTransaction carries idTag CERT010"
+        },
+        {
+          "id": "start-after-remote-start",
+          "type": "message_after",
+          "description": "StartTransaction after RemoteStartTransaction"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc011-remote-start-stop",
+      "aliases": [],
+      "name": "Cert 1.6 Core: TC_011 Remote Start + Remote Stop Transaction",
+      "description": "RemoteStartTransaction.req → StatusNotification(Preparing) → StartTransaction.req → StatusNotification(Charging) with running MeterValues.req; on RemoteStopTransaction.req, StopTransaction.req → StatusNotification(Finishing) → StatusNotification(Available).",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "remote_start",
+        "remote_stop"
+      ],
+      "expectedCalls": [
+        {
+          "action": "RemoteStartTransaction",
+          "node": "trigger-remote-start",
+          "expectedStatus": "Accepted"
+        },
+        {
+          "action": "RemoteStopTransaction",
+          "node": "trigger-remote-stop",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "remote-start-accepted",
+          "type": "response_status",
+          "description": "RemoteStartTransaction answered Accepted"
+        },
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "StartTransaction carries idTag CERT011"
+        },
+        {
+          "id": "remote-stop-accepted",
+          "type": "response_status",
+          "description": "RemoteStopTransaction answered Accepted"
+        },
+        {
+          "id": "stop-after-remote-stop",
+          "type": "message_after",
+          "description": "StopTransaction after RemoteStopTransaction"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc012-remote-stop",
+      "aliases": [],
+      "name": "Cert 1.6 Core: TC_012 Remote Stop Transaction",
+      "description": "Locally-started session (StartTransaction.req + running MeterValues.req) already Charging when RemoteStopTransaction.req arrives; StopTransaction.req → StatusNotification(Finishing) → StatusNotification(Available).",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "remote_stop"
+      ],
+      "expectedCalls": [
+        {
+          "action": "RemoteStopTransaction",
+          "node": "trigger-remote-stop",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "StartTransaction carries idTag CERT012"
+        },
+        {
+          "id": "remote-stop-accepted",
+          "type": "response_status",
+          "description": "RemoteStopTransaction answered Accepted"
+        },
+        {
+          "id": "stop-after-remote-stop",
+          "type": "message_after",
+          "description": "StopTransaction after RemoteStopTransaction"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc013-hard-reset",
+      "aliases": [],
+      "name": "Cert 1.6 Core: TC_013 Hard Reset",
+      "description": "Plug-in → StatusNotification(Preparing) → StartTransaction.req → StatusNotification(Charging); unbounded MeterValues.req; operator sends Reset(type=Hard) from CSMS, CP stops transaction with HardReset reason and reboots.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "reset_hard"
+      ],
+      "expectedCalls": [
+        {
+          "action": "Reset",
+          "node": "trigger-reset",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "reset-hard",
+          "type": "payload_match",
+          "description": "Reset from the CSMS carries the expected payload"
+        },
+        {
+          "id": "reset-accepted",
+          "type": "response_status",
+          "description": "Reset answered Accepted"
+        },
+        {
+          "id": "stopped-by-reset",
+          "type": "payload_match",
+          "description": "StopTransaction carries the expected payload"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc014-soft-reset",
+      "aliases": [],
+      "name": "Cert 1.6 Core: TC_014 Soft Reset",
+      "description": "Plug-in → StatusNotification(Preparing) → StartTransaction.req → StatusNotification(Charging); unbounded MeterValues.req; operator sends Reset(type=Soft) from CSMS, CP stops transaction with SoftReset reason and reboots.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "reset_soft"
+      ],
+      "expectedCalls": [
+        {
+          "action": "Reset",
+          "node": "trigger-reset",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "reset-soft",
+          "type": "payload_match",
+          "description": "Reset from the CSMS carries the expected payload"
+        },
+        {
+          "id": "reset-accepted",
+          "type": "response_status",
+          "description": "Reset answered Accepted"
+        },
+        {
+          "id": "stopped-by-reset",
+          "type": "payload_match",
+          "description": "StopTransaction carries the expected payload"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc017-unlock-occupied",
+      "aliases": [],
+      "name": "Cert 1.6 Core: TC_017 Unlock Connector (Occupied, Succeeds)",
+      "description": "Session running (StartTransaction.req, Charging, MeterValues.req); pre-arms the connector's next UnlockConnector.req response as Unlocked so the CSMS can verify a successful remote unlock while occupied, then StopTransaction.req → StatusNotification(Finishing) → StatusNotification(Available).",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "unlock_connector"
+      ],
+      "expectedCalls": [
+        {
+          "action": "UnlockConnector",
+          "node": "trigger-unlock",
+          "expectedStatus": "Unlocked"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "StartTransaction carries idTag CERT017"
+        },
+        {
+          "id": "unlock-received",
+          "type": "ocpp_received",
+          "description": "UnlockConnector received from the CSMS"
+        },
+        {
+          "id": "unlocked",
+          "type": "response_status",
+          "description": "UnlockConnector answered Unlocked"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc018-unlock-failure",
+      "aliases": [],
+      "name": "Cert 1.6 Core: TC_018 Unlock Connector (Failure)",
+      "description": "Session running (StartTransaction.req, Charging, MeterValues.req); pre-arms the connector's next UnlockConnector.req response as UnlockFailed so the CSMS can verify the failure path (e.g. stuck lock), then the session ends normally via StopTransaction.req → StatusNotification(Finishing) → StatusNotification(Available).",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "unlock_connector"
+      ],
+      "expectedCalls": [
+        {
+          "action": "UnlockConnector",
+          "node": "trigger-unlock",
+          "expectedStatus": "UnlockFailed"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "StartTransaction carries idTag CERT018"
+        },
+        {
+          "id": "unlock-received",
+          "type": "ocpp_received",
+          "description": "UnlockConnector received from the CSMS"
+        },
+        {
+          "id": "unlock-failed",
+          "type": "response_status",
+          "description": "UnlockConnector answered UnlockFailed"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc019-get-configuration-all",
+      "aliases": [],
+      "name": "Cert 1.6 Core: TC_019_1 Retrieve All Configuration Keys",
+      "description": "CSMS sends GetConfiguration with no key filter. CP retrieves and returns all configuration keys from its store.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "get_configuration"
+      ],
+      "expectedCalls": [
+        {
+          "action": "GetConfiguration",
+          "node": "trigger-get-config"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "get-configuration-received",
+          "type": "ocpp_received",
+          "description": "GetConfiguration received from the CSMS"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc019-get-configuration-key",
+      "aliases": [],
+      "name": "Cert 1.6 Core: TC_019_2 Retrieve Specific Configuration Key",
+      "description": "CSMS sends GetConfiguration requesting a specific key (e.g., HeartbeatInterval). CP retrieves and returns the requested configuration value.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "get_configuration"
+      ],
+      "expectedCalls": [
+        {
+          "action": "GetConfiguration",
+          "node": "trigger-get-config"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "key-requested",
+          "type": "payload_match",
+          "description": "GetConfiguration from the CSMS carries the expected payload"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc021-change-configuration",
+      "aliases": [],
+      "name": "Cert 1.6 Core: TC_021 Change Configuration",
+      "description": "CSMS sends ChangeConfiguration to update a configuration key (e.g., MeterValueSampleInterval). The CP answers per its configuration store — Accepted, Rejected, RebootRequired, or NotSupported depending on the key — and the operator can verify the change was applied via GetConfiguration.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "change_configuration"
+      ],
+      "expectedCalls": [
+        {
+          "action": "ChangeConfiguration",
+          "node": "trigger-change-config",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "change-configuration-received",
+          "type": "ocpp_received",
+          "description": "ChangeConfiguration received from the CSMS"
+        },
+        {
+          "id": "change-configuration-accepted",
+          "type": "response_status",
+          "description": "ChangeConfiguration answered Accepted"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc023-1-authorize-invalid",
+      "aliases": [],
+      "name": "Cert 1.6 Core: TC_023.1 Authorize Outcome (Invalid)",
+      "description": "Operator ensures idTag CERT023-INV is unknown to the CSMS. Plug in; CP sends Authorize.req before starting a transaction (issue #181); CSMS responds Invalid; CP does not send StartTransaction.req and the scenario continues to plug-out.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [
+        "1.6:4.1"
+      ],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [
+        "invalid"
+      ],
+      "assertions": [
+        {
+          "id": "authorize-tag",
+          "type": "payload_match",
+          "description": "Authorize carries the expected payload"
+        },
+        {
+          "id": "authorize-invalid",
+          "type": "idtag_info_status",
+          "description": "Authorize answered Invalid"
+        },
+        {
+          "id": "no-start",
+          "type": "ocpp_absent",
+          "description": "No transaction after a denied Authorize"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc023-2-authorize-expired",
+      "aliases": [],
+      "name": "Cert 1.6 Core: TC_023.2 Authorize Outcome (Expired)",
+      "description": "Operator ensures idTag CERT023-EXP is registered on the CSMS with an expiry_date in the past. Plug in; CP sends Authorize.req before starting a transaction (issue #181); CSMS responds Expired; CP does not send StartTransaction.req and the scenario continues to plug-out.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [
+        "1.6:4.1"
+      ],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [
+        "expired"
+      ],
+      "assertions": [
+        {
+          "id": "authorize-tag",
+          "type": "payload_match",
+          "description": "Authorize carries the expected payload"
+        },
+        {
+          "id": "authorize-expired",
+          "type": "idtag_info_status",
+          "description": "Authorize answered Expired"
+        },
+        {
+          "id": "no-start",
+          "type": "ocpp_absent",
+          "description": "No transaction after a denied Authorize"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc023-3-authorize-blocked",
+      "aliases": [],
+      "name": "Cert 1.6 Core: TC_023.3 Authorize Outcome (Blocked)",
+      "description": "Operator ensures idTag CERT023-BLK is registered on the CSMS as blocked. Plug in; CP sends Authorize.req before starting a transaction (issue #181); CSMS responds Blocked; CP does not send StartTransaction.req and the scenario continues to plug-out.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [
+        "1.6:4.1"
+      ],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [
+        "blocked"
+      ],
+      "assertions": [
+        {
+          "id": "authorize-tag",
+          "type": "payload_match",
+          "description": "Authorize carries the expected payload"
+        },
+        {
+          "id": "authorize-blocked",
+          "type": "idtag_info_status",
+          "description": "Authorize answered Blocked"
+        },
+        {
+          "id": "no-start",
+          "type": "ocpp_absent",
+          "description": "No transaction after a denied Authorize"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc024-lock-failure",
+      "aliases": [],
+      "name": "Cert 1.6 Core: TC_024 Start Charging Session — Lock Failure",
+      "description": "Plug-in → StatusNotification(Preparing); delay 2s; StatusNotification(Faulted, ConnectorLockFailure, no transaction started); delay 2s; plug-out → StatusNotification(Available).",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "lock-failure-reported",
+          "type": "payload_match",
+          "description": "StatusNotification carries the expected payload"
+        },
+        {
+          "id": "no-start",
+          "type": "ocpp_absent",
+          "description": "no StartTransaction sent"
+        },
+        {
+          "id": "available-again",
+          "type": "state_transition",
+          "description": "connector reaches Available"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc026-remote-start-rejected",
+      "aliases": [],
+      "name": "Cert 1.6 Core: TC_026 Remote Start — Rejected",
+      "description": "Connector Available; CSMS sends RemoteStartTransaction.req; CP responds with Rejected status; no transaction starts.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "remote_start"
+      ],
+      "expectedCalls": [
+        {
+          "action": "RemoteStartTransaction",
+          "node": "trigger-remote-start",
+          "expectedStatus": "Rejected"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "remote-start-received",
+          "type": "ocpp_received",
+          "description": "RemoteStartTransaction received from the CSMS"
+        },
+        {
+          "id": "remote-start-rejected",
+          "type": "response_status",
+          "description": "RemoteStartTransaction answered Rejected"
+        },
+        {
+          "id": "no-start",
+          "type": "ocpp_absent",
+          "description": "no StartTransaction sent"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc028-remote-stop-rejected",
+      "aliases": [],
+      "name": "Cert 1.6 Core: TC_028 Remote Stop — Rejected",
+      "description": "Plug-in → Preparing → StartTransaction → Charging with auto-meter; CSMS sends RemoteStopTransaction.req; CP responds with Rejected status; charging continues; Local stop after delay.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "remote_stop"
+      ],
+      "expectedCalls": [
+        {
+          "action": "RemoteStopTransaction",
+          "node": "trigger-remote-stop",
+          "expectedStatus": "Rejected"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "remote-stop-received",
+          "type": "ocpp_received",
+          "description": "RemoteStopTransaction received from the CSMS"
+        },
+        {
+          "id": "remote-stop-rejected",
+          "type": "response_status",
+          "description": "RemoteStopTransaction answered Rejected"
+        },
+        {
+          "id": "stop-after-refusal",
+          "type": "message_after",
+          "description": "StopTransaction after RemoteStopTransaction"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc031-unlock-unknown-connector",
+      "aliases": [],
+      "name": "Cert 1.6 Core: TC_031 Unlock Connector — Unknown Connector",
+      "description": "CSMS sends UnlockConnector for a non-existent connector ID. CP returns NotSupported per §7.46 errata 3.87.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "unlock_connector"
+      ],
+      "expectedCalls": [
+        {
+          "action": "UnlockConnector",
+          "node": "trigger-unlock",
+          "expectedStatus": "NotSupported"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "unknown-connector",
+          "type": "payload_match",
+          "description": "UnlockConnector from the CSMS carries the expected payload"
+        },
+        {
+          "id": "unlock-not-supported",
+          "type": "response_status",
+          "description": "UnlockConnector answered NotSupported"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc042-1-get-local-list-version-not-supported",
+      "aliases": [],
+      "name": "Cert 1.6 LocalList: TC_042_1 Get Local List Version — Not Supported",
+      "description": "Local list disabled via configuration; CSMS sends GetLocalListVersion; CP returns listVersion -1.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "get_local_list_version"
+      ],
+      "expectedCalls": [
+        {
+          "action": "GetLocalListVersion",
+          "node": "trigger-get-local-list"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "get-local-list-version-received",
+          "type": "ocpp_received",
+          "description": "GetLocalListVersion received from the CSMS"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc042-2-get-local-list-version-empty",
+      "aliases": [],
+      "name": "Cert 1.6 LocalList: TC_042_2 Get Local List Version — Empty List",
+      "description": "Local list enabled; CSMS sends GetLocalListVersion; fresh CP returns listVersion 0.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "get_local_list_version"
+      ],
+      "expectedCalls": [
+        {
+          "action": "GetLocalListVersion",
+          "node": "trigger-get-local-list"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "get-local-list-version-received",
+          "type": "ocpp_received",
+          "description": "GetLocalListVersion received from the CSMS"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc043-1-send-local-list-not-supported",
+      "aliases": [],
+      "name": "Cert 1.6 LocalList: TC_043_1 Send Local List — NotSupported",
+      "description": "Local list disabled via configuration; CSMS sends SendLocalList; CP returns NotSupported status.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "send_local_list"
+      ],
+      "expectedCalls": [
+        {
+          "action": "SendLocalList",
+          "node": "trigger-send-local-list",
+          "expectedStatus": "NotSupported"
+        }
+      ],
+      "tokenRoles": [
+        "list_a"
+      ],
+      "assertions": [
+        {
+          "id": "send-local-list-received",
+          "type": "ocpp_received",
+          "description": "SendLocalList received from the CSMS"
+        },
+        {
+          "id": "not-supported",
+          "type": "response_status",
+          "description": "SendLocalList answered NotSupported"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc043-3-send-local-list-failed",
+      "aliases": [],
+      "name": "Cert 1.6 LocalList: TC_043_3 Send Local List — Failed",
+      "description": "Local list enabled; CSMS sends SendLocalList; CP responds with Failed status via pre-armed response override.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "send_local_list"
+      ],
+      "expectedCalls": [
+        {
+          "action": "SendLocalList",
+          "node": "trigger-send-local-list",
+          "expectedStatus": "Failed"
+        }
+      ],
+      "tokenRoles": [
+        "list_a"
+      ],
+      "assertions": [
+        {
+          "id": "send-local-list-received",
+          "type": "ocpp_received",
+          "description": "SendLocalList received from the CSMS"
+        },
+        {
+          "id": "failed",
+          "type": "response_status",
+          "description": "SendLocalList answered Failed"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc043-4-send-local-list-full",
+      "aliases": [],
+      "name": "Cert 1.6 LocalList: TC_043_4 Send Local List — Full Update",
+      "description": "Local list enabled; CSMS sends SendLocalList with Full updateType; CP stores the list and bumps its version.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "send_local_list"
+      ],
+      "expectedCalls": [
+        {
+          "action": "SendLocalList",
+          "node": "trigger-send-local-list",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [
+        "list_a",
+        "list_b"
+      ],
+      "assertions": [
+        {
+          "id": "full-update",
+          "type": "payload_match",
+          "description": "SendLocalList from the CSMS carries the expected payload"
+        },
+        {
+          "id": "accepted",
+          "type": "response_status",
+          "description": "SendLocalList answered Accepted"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc043-5-send-local-list-differential",
+      "aliases": [],
+      "name": "Cert 1.6 LocalList: TC_043_5 Send Local List — Differential Update",
+      "description": "Local list enabled; CSMS sends SendLocalList with Full, then Differential updateType; CP processes both and updates the list version.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "send_local_list_differential",
+        "send_local_list_full"
+      ],
+      "expectedCalls": [
+        {
+          "action": "SendLocalList",
+          "node": "trigger-send-local-list-full",
+          "expectedStatus": "Accepted"
+        },
+        {
+          "action": "SendLocalList",
+          "node": "trigger-send-local-list-differential",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [
+        "list_a",
+        "list_b",
+        "list_c"
+      ],
+      "assertions": [
+        {
+          "id": "full-update",
+          "type": "payload_match",
+          "description": "SendLocalList from the CSMS carries the expected payload"
+        },
+        {
+          "id": "full-accepted",
+          "type": "response_status",
+          "description": "SendLocalList answered Accepted"
+        },
+        {
+          "id": "differential-update",
+          "type": "payload_match",
+          "description": "SendLocalList from the CSMS carries the expected payload"
+        },
+        {
+          "id": "differential-accepted",
+          "type": "response_status",
+          "description": "SendLocalList answered Accepted"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc044-1-firmware-update",
+      "aliases": [],
+      "name": "Cert 1.6 Firmware: TC_044_1 Firmware Update — Download and Install",
+      "description": "CSMS sends UpdateFirmware.req with a retrieveDate in the near past; the CP progresses through FirmwareStatusNotification states Downloading → Downloaded → Installing → Installed (simulated at 2-second intervals, ~6 seconds total sequence). BootNotification is not re-sent at completion.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "update_firmware"
+      ],
+      "expectedCalls": [
+        {
+          "action": "UpdateFirmware",
+          "node": "trigger-firmware-update"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "update-firmware-received",
+          "type": "ocpp_received",
+          "description": "UpdateFirmware received from the CSMS"
+        },
+        {
+          "id": "firmware-0",
+          "type": "payload_match",
+          "description": "FirmwareStatusNotification #1 is Downloading"
+        },
+        {
+          "id": "firmware-1",
+          "type": "payload_match",
+          "description": "FirmwareStatusNotification #2 is Downloaded"
+        },
+        {
+          "id": "firmware-2",
+          "type": "payload_match",
+          "description": "FirmwareStatusNotification #3 is Installing"
+        },
+        {
+          "id": "firmware-3",
+          "type": "payload_match",
+          "description": "FirmwareStatusNotification #4 is Installed"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc044-2-firmware-download-failed",
+      "aliases": [],
+      "name": "Cert 1.6 Firmware: TC_044_2 Firmware Update — Download Failed",
+      "description": "Pre-arms the CP via the custom `SimulatedFirmwareUpdateFailure` config key (set to 'DownloadFailed' through a local configSet step) so the simulated firmware train diverts after Downloading: CSMS sends UpdateFirmware.req with a retrieveDate in the near past; the CP sends FirmwareStatusNotification(Downloading) then FirmwareStatusNotification(DownloadFailed) and stops — Installing/Installed are never reached. The arm applies to the next UpdateFirmware only and clears itself automatically.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "update_firmware"
+      ],
+      "expectedCalls": [
+        {
+          "action": "UpdateFirmware",
+          "node": "trigger-firmware-update"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "update-firmware-received",
+          "type": "ocpp_received",
+          "description": "UpdateFirmware received from the CSMS"
+        },
+        {
+          "id": "firmware-0",
+          "type": "payload_match",
+          "description": "FirmwareStatusNotification #1 is Downloading"
+        },
+        {
+          "id": "firmware-1",
+          "type": "payload_match",
+          "description": "FirmwareStatusNotification #2 is DownloadFailed"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc044-3-firmware-install-failed",
+      "aliases": [],
+      "name": "Cert 1.6 Firmware: TC_044_3 Firmware Update — Installation Failed",
+      "description": "Pre-arms the CP via the custom `SimulatedFirmwareUpdateFailure` config key (set to 'InstallationFailed' through a local configSet step) so the simulated firmware train diverts after Installing: CSMS sends UpdateFirmware.req with a retrieveDate in the near past; the CP progresses through FirmwareStatusNotification states Downloading → Downloaded → Installing, then sends FirmwareStatusNotification(InstallationFailed) instead of Installed. The arm applies to the next UpdateFirmware only and clears itself automatically.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "update_firmware"
+      ],
+      "expectedCalls": [
+        {
+          "action": "UpdateFirmware",
+          "node": "trigger-firmware-update"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "update-firmware-received",
+          "type": "ocpp_received",
+          "description": "UpdateFirmware received from the CSMS"
+        },
+        {
+          "id": "firmware-0",
+          "type": "payload_match",
+          "description": "FirmwareStatusNotification #1 is Downloading"
+        },
+        {
+          "id": "firmware-1",
+          "type": "payload_match",
+          "description": "FirmwareStatusNotification #2 is Downloaded"
+        },
+        {
+          "id": "firmware-2",
+          "type": "payload_match",
+          "description": "FirmwareStatusNotification #3 is Installing"
+        },
+        {
+          "id": "firmware-3",
+          "type": "payload_match",
+          "description": "FirmwareStatusNotification #4 is InstallationFailed"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc045-1-get-diagnostics",
+      "aliases": [],
+      "name": "Cert 1.6 Firmware: TC_045_1 Get Diagnostics",
+      "description": "CSMS sends GetDiagnostics.req with an upload location; CP responds with fileName 'diagnostics.txt' and sends DiagnosticsStatusNotification (Uploading, then Uploaded on successful POST to the location, or UploadFailed if the location is unreachable or returns non-2xx HTTP status — both outcomes are certification-relevant). If the upload is slow, status notifications may continue to arrive after the scenario itself has ended.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "get_diagnostics"
+      ],
+      "expectedCalls": [
+        {
+          "action": "GetDiagnostics",
+          "node": "trigger-get-diagnostics"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "get-diagnostics-received",
+          "type": "ocpp_received",
+          "description": "GetDiagnostics received from the CSMS"
+        },
+        {
+          "id": "diagnostics-0",
+          "type": "payload_match",
+          "description": "DiagnosticsStatusNotification #1 is Uploading"
+        },
+        {
+          "id": "diagnostics-1",
+          "type": "payload_match",
+          "description": "DiagnosticsStatusNotification #2 is Uploaded"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc048-1-reserve-now-faulted",
+      "aliases": [],
+      "name": "Cert 1.6 Reservation: TC_048_1 Reserve Now — Faulted",
+      "description": "Connector set to Faulted with errorCode InternalError; CSMS sends ReserveNow; CP responds with Faulted status via pre-armed response override; reset to Available.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "reserve_now"
+      ],
+      "expectedCalls": [
+        {
+          "action": "ReserveNow",
+          "node": "trigger-reserve-now",
+          "expectedStatus": "Faulted"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "reserve-received",
+          "type": "ocpp_received",
+          "description": "ReserveNow received from the CSMS"
+        },
+        {
+          "id": "reserve-faulted",
+          "type": "response_status",
+          "description": "ReserveNow answered Faulted"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc048-2-reserve-now-occupied",
+      "aliases": [],
+      "name": "Cert 1.6 Reservation: TC_048_2 Reserve Now — Occupied",
+      "description": "Plug-in → StatusNotification(Preparing); CSMS sends ReserveNow; the connector is occupied (Preparing, §4.9) so CP responds with Occupied status (§5.13); plug-out → StatusNotification(Available).",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "reserve_now"
+      ],
+      "expectedCalls": [
+        {
+          "action": "ReserveNow",
+          "node": "trigger-reserve-now",
+          "expectedStatus": "Occupied"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "reserve-received",
+          "type": "ocpp_received",
+          "description": "ReserveNow received from the CSMS"
+        },
+        {
+          "id": "reserve-occupied",
+          "type": "response_status",
+          "description": "ReserveNow answered Occupied"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc048-3-reserve-now-unavailable",
+      "aliases": [],
+      "name": "Cert 1.6 Reservation: TC_048_3 Reserve Now — Unavailable",
+      "description": "Connector set to Unavailable; arm Unavailable response override; CSMS sends ReserveNow; CP responds with Unavailable status; reset to Available.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "reserve_now"
+      ],
+      "expectedCalls": [
+        {
+          "action": "ReserveNow",
+          "node": "trigger-reserve-now",
+          "expectedStatus": "Unavailable"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "reserve-received",
+          "type": "ocpp_received",
+          "description": "ReserveNow received from the CSMS"
+        },
+        {
+          "id": "reserve-unavailable",
+          "type": "response_status",
+          "description": "ReserveNow answered Unavailable"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc048-4-reserve-now-rejected",
+      "aliases": [],
+      "name": "Cert 1.6 Reservation: TC_048_4 Reserve Now — Rejected",
+      "description": "Connector Available; CP configured to not accept reservations; CSMS sends ReserveNow; CP responds with Rejected status via pre-armed response override.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "reserve_now"
+      ],
+      "expectedCalls": [
+        {
+          "action": "ReserveNow",
+          "node": "trigger-reserve-now",
+          "expectedStatus": "Rejected"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "reserve-received",
+          "type": "ocpp_received",
+          "description": "ReserveNow received from the CSMS"
+        },
+        {
+          "id": "reserve-rejected",
+          "type": "response_status",
+          "description": "ReserveNow answered Rejected"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc051-cancel-reservation",
+      "aliases": [],
+      "name": "Cert 1.6 Reservation: TC_051 Cancel Reservation",
+      "description": "Connector Available; CSMS sends ReserveNow (connector transitions Reserved internally); scenario waits for the reservation, then for CancelReservation.req from the CSMS; CP core flips Reserved → Available; statusTrigger confirms.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "cancel_reservation",
+        "reserve_now"
+      ],
+      "expectedCalls": [
+        {
+          "action": "ReserveNow",
+          "node": "trigger-reservation",
+          "expectedStatus": "Accepted"
+        },
+        {
+          "action": "CancelReservation",
+          "node": "trigger-cancel",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "reserve-accepted",
+          "type": "response_status",
+          "description": "ReserveNow answered Accepted"
+        },
+        {
+          "id": "reserved",
+          "type": "state_transition",
+          "description": "connector reaches Reserved"
+        },
+        {
+          "id": "cancel-accepted",
+          "type": "response_status",
+          "description": "CancelReservation answered Accepted"
+        },
+        {
+          "id": "cancel-after-reserve",
+          "type": "message_order",
+          "description": "CancelReservation after ReserveNow"
+        },
+        {
+          "id": "available-again",
+          "type": "state_transition",
+          "description": "connector reaches Available"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc052-cancel-reservation-rejected",
+      "aliases": [],
+      "name": "Cert 1.6 Reservation: TC_052 Cancel Reservation — Rejected",
+      "description": "Connector Available; CSMS sends CancelReservation with a reservationId that does not exist; CP core CancelReservationHandler (packages/core/src/cp/infrastructure/transport/handlers/call/ReservationHandlers.ts:103) answers Rejected; no override needed.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "cancel_reservation"
+      ],
+      "expectedCalls": [
+        {
+          "action": "CancelReservation",
+          "node": "trigger-cancel-reservation",
+          "expectedStatus": "Rejected"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "cancel-received",
+          "type": "ocpp_received",
+          "description": "CancelReservation received from the CSMS"
+        },
+        {
+          "id": "cancel-rejected",
+          "type": "response_status",
+          "description": "CancelReservation answered Rejected"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc054-trigger-message",
+      "aliases": [],
+      "name": "Cert 1.6 RemoteTrigger: TC_054 Trigger Message",
+      "description": "CSMS sends TriggerMessage requesting a message type (e.g. StatusNotification, Heartbeat, MeterValues, BootNotification, DiagnosticsStatusNotification, FirmwareStatusNotification). CP answers Accepted and sends the requested message. Re-run the scenario to try further message kinds.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "trigger_status_notification"
+      ],
+      "expectedCalls": [
+        {
+          "action": "TriggerMessage",
+          "node": "trigger-message",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "trigger-received",
+          "type": "ocpp_received",
+          "description": "TriggerMessage received from the CSMS"
+        },
+        {
+          "id": "trigger-accepted",
+          "type": "response_status",
+          "description": "TriggerMessage answered Accepted"
+        },
+        {
+          "id": "status-after-trigger",
+          "type": "message_after",
+          "description": "StatusNotification after TriggerMessage"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc055-trigger-message-rejected",
+      "aliases": [],
+      "name": "Cert 1.6 RemoteTrigger: TC_055 Trigger Message — Rejected",
+      "description": "CSMS sends TriggerMessage. The pre-armed CP answers Rejected and sends nothing.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "trigger_message"
+      ],
+      "expectedCalls": [
+        {
+          "action": "TriggerMessage",
+          "node": "trigger-message",
+          "expectedStatus": "Rejected"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "trigger-received",
+          "type": "ocpp_received",
+          "description": "TriggerMessage received from the CSMS"
+        },
+        {
+          "id": "trigger-rejected",
+          "type": "response_status",
+          "description": "TriggerMessage answered Rejected"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc056-central-smart-charging-txdefault",
+      "aliases": [],
+      "name": "Cert 1.6 SmartCharging: TC_056 Central Smart Charging — TxDefaultProfile",
+      "description": "Charging session runs with a live transaction; CSMS sends SetChargingProfile with a TxDefaultProfile for connector 1. CP validates and stores the profile and applies the schedule (Charging/SuspendedEVSE may toggle while a zero-limit period is active), then the scenario stops the transaction and returns to Available.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "set_charging_profile"
+      ],
+      "expectedCalls": [
+        {
+          "action": "SetChargingProfile",
+          "node": "csms-set-charging-profile",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "StartTransaction carries idTag CERT056"
+        },
+        {
+          "id": "txdefault-profile",
+          "type": "payload_match",
+          "description": "SetChargingProfile from the CSMS carries the expected payload"
+        },
+        {
+          "id": "profile-accepted",
+          "type": "response_status",
+          "description": "SetChargingProfile answered Accepted"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc057-central-smart-charging-txprofile",
+      "aliases": [],
+      "name": "Cert 1.6 SmartCharging: TC_057 Central Smart Charging — TxProfile",
+      "description": "Charging session runs with a live transaction; CSMS sends SetChargingProfile with a TxProfile for the running transaction on connector 1. CP validates and stores the profile and applies the schedule, then the scenario stops the transaction and returns to Available.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "set_charging_profile"
+      ],
+      "expectedCalls": [
+        {
+          "action": "SetChargingProfile",
+          "node": "csms-set-charging-profile",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "StartTransaction carries idTag CERT057"
+        },
+        {
+          "id": "tx-profile",
+          "type": "payload_match",
+          "description": "SetChargingProfile from the CSMS carries the expected payload"
+        },
+        {
+          "id": "profile-accepted",
+          "type": "response_status",
+          "description": "SetChargingProfile answered Accepted"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc059-remote-start-with-profile",
+      "aliases": [],
+      "name": "Cert 1.6 SmartCharging: TC_059 Remote Start with Charging Profile",
+      "description": "CSMS sends RemoteStartTransaction with attached ChargingProfile. CP accepts the request and starts the transaction (per §5.11, a CP without Smart Charging may ignore the profile) but does not store or apply the attached profile.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "remote_start"
+      ],
+      "expectedCalls": [
+        {
+          "action": "RemoteStartTransaction",
+          "node": "remote-start-trigger",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "profile-in-remote-start",
+          "type": "payload_match",
+          "description": "RemoteStartTransaction from the CSMS carries the expected payload"
+        },
+        {
+          "id": "remote-start-accepted",
+          "type": "response_status",
+          "description": "RemoteStartTransaction answered Accepted"
+        },
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "StartTransaction carries idTag CERT059"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc061-clear-cache",
+      "aliases": [],
+      "name": "Cert 1.6 Core: TC_061 Clear Authorization Cache",
+      "description": "CSMS sends ClearCache. CP empties its Authorization Cache (§5.4) and confirms Accepted, also while AuthorizationCacheEnabled is false.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "clear_cache"
+      ],
+      "expectedCalls": [
+        {
+          "action": "ClearCache",
+          "node": "trigger-clear-cache",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "clear-cache-received",
+          "type": "ocpp_received",
+          "description": "ClearCache received from the CSMS"
+        },
+        {
+          "id": "clear-cache-accepted",
+          "type": "response_status",
+          "description": "ClearCache answered Accepted"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc064-data-transfer",
+      "aliases": [],
+      "name": "Cert 1.6 Core: TC_064 Data Transfer to Central System",
+      "description": "CP sends DataTransfer.req (§4.3) with vendorId com.example.cert16 and test payload. CSMS response status (Accepted or UnknownVendorId) is tested on the CSMS side.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [
+        "1.6:4.3"
+      ],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "data-transfer-sent",
+          "type": "payload_match",
+          "description": "DataTransfer carries the expected payload"
+        },
+        {
+          "id": "data-transfer-accepted",
+          "type": "response_status",
+          "description": "DataTransfer answered with a status of DataTransferStatus (a CSMS that does not know the vendor id may answer UnknownVendorId or Rejected)"
+        },
+        {
+          "id": "data-transfer-unknown-vendor-not-accepted",
+          "type": "response_status",
+          "description": "A CSMS that does not know the vendor id should not accept the DataTransfer (UnknownVendorId, or Rejected)"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc066-get-composite-schedule",
+      "aliases": [],
+      "name": "Cert 1.6 SmartCharging: TC_066 Get Composite Schedule",
+      "description": "Parks on SetChargingProfile, then on GetCompositeSchedule (two sequential csmsCallTrigger parks testing re-park path)",
+      "targetType": "chargePoint",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "get_composite_schedule",
+        "set_charging_profile"
+      ],
+      "expectedCalls": [
+        {
+          "action": "SetChargingProfile",
+          "node": "csms-set-charging-profile",
+          "expectedStatus": "Accepted"
+        },
+        {
+          "action": "GetCompositeSchedule",
+          "node": "csms-get-composite-schedule",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "profile-accepted",
+          "type": "response_status",
+          "description": "SetChargingProfile answered Accepted"
+        },
+        {
+          "id": "composite-schedule-received",
+          "type": "ocpp_received",
+          "description": "GetCompositeSchedule received from the CSMS"
+        },
+        {
+          "id": "composite-accepted",
+          "type": "response_status",
+          "description": "GetCompositeSchedule answered Accepted"
+        },
+        {
+          "id": "schedule-after-profile",
+          "type": "message_order",
+          "description": "GetCompositeSchedule after SetChargingProfile"
+        }
+      ]
+    },
+    {
+      "id": "cert16-tc067-clear-charging-profile",
+      "aliases": [],
+      "name": "Cert 1.6 SmartCharging: TC_067 Clear Charging Profile",
+      "description": "CSMS sends SetChargingProfile; CP stores it. Then CSMS sends ClearChargingProfile; CP clears the stored profile and confirms Accepted.",
+      "targetType": "chargePoint",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "clear_charging_profile",
+        "set_charging_profile"
+      ],
+      "expectedCalls": [
+        {
+          "action": "SetChargingProfile",
+          "node": "csms-set-charging-profile",
+          "expectedStatus": "Accepted"
+        },
+        {
+          "action": "ClearChargingProfile",
+          "node": "csms-clear-charging-profile",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "profile-accepted",
+          "type": "response_status",
+          "description": "SetChargingProfile answered Accepted"
+        },
+        {
+          "id": "clear-received",
+          "type": "ocpp_received",
+          "description": "ClearChargingProfile received from the CSMS"
+        },
+        {
+          "id": "clear-accepted",
+          "type": "response_status",
+          "description": "ClearChargingProfile answered Accepted"
+        },
+        {
+          "id": "clear-after-set",
+          "type": "message_order",
+          "description": "ClearChargingProfile after SetChargingProfile"
+        }
+      ]
+    },
+    {
+      "id": "cert201-authorize-blocked",
+      "aliases": [],
+      "name": "OCPP 2.x CP: Authorize Outcome (Blocked)",
+      "description": "CP-side flow for OCPP 2.0.1 / 2.1: Authorize Outcome (Blocked). The graph of cert16-tc023-3-authorize-blocked with 2.x payloads, CSMS expectations and assertions.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [
+        "C01.FR.07"
+      ],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [
+        "blocked"
+      ],
+      "assertions": [
+        {
+          "id": "authorize-token",
+          "type": "payload_match",
+          "description": "Authorize carries the expected payload"
+        },
+        {
+          "id": "authorize-blocked",
+          "type": "idtag_info_status",
+          "description": "Authorize answered Blocked"
+        },
+        {
+          "id": "no-start-event",
+          "type": "ocpp_absent",
+          "description": "No transaction after a denied Authorize"
+        }
+      ]
+    },
+    {
+      "id": "cert201-authorize-expired",
+      "aliases": [],
+      "name": "OCPP 2.x CP: Authorize Outcome (Expired)",
+      "description": "CP-side flow for OCPP 2.0.1 / 2.1: Authorize Outcome (Expired). The graph of cert16-tc023-2-authorize-expired with 2.x payloads, CSMS expectations and assertions.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [
+        "C01.FR.07"
+      ],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [
+        "expired"
+      ],
+      "assertions": [
+        {
+          "id": "authorize-token",
+          "type": "payload_match",
+          "description": "Authorize carries the expected payload"
+        },
+        {
+          "id": "authorize-expired",
+          "type": "idtag_info_status",
+          "description": "Authorize answered Expired"
+        },
+        {
+          "id": "no-start-event",
+          "type": "ocpp_absent",
+          "description": "No transaction after a denied Authorize"
+        }
+      ]
+    },
+    {
+      "id": "cert201-authorize-invalid",
+      "aliases": [],
+      "name": "OCPP 2.x CP: Authorize Outcome (Invalid)",
+      "description": "CP-side flow for OCPP 2.0.1 / 2.1: Authorize Outcome (Invalid). The graph of cert16-tc023-1-authorize-invalid with 2.x payloads, CSMS expectations and assertions.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [
+        "C01.FR.07"
+      ],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [
+        "invalid"
+      ],
+      "assertions": [
+        {
+          "id": "authorize-token",
+          "type": "payload_match",
+          "description": "Authorize carries the expected payload"
+        },
+        {
+          "id": "authorize-invalid",
+          "type": "idtag_info_status",
+          "description": "Authorize answered Invalid"
+        },
+        {
+          "id": "no-start-event",
+          "type": "ocpp_absent",
+          "description": "No transaction after a denied Authorize"
+        }
+      ]
+    },
+    {
+      "id": "cert201-cancel-reservation",
+      "aliases": [],
+      "name": "OCPP 2.x CP: Cancel Reservation",
+      "description": "CP-side flow for OCPP 2.0.1 / 2.1: Cancel Reservation. The graph of cert16-tc051-cancel-reservation with 2.x payloads, CSMS expectations and assertions.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "cancel_reservation",
+        "reserve_now"
+      ],
+      "expectedCalls": [
+        {
+          "action": "ReserveNow",
+          "node": "trigger-reservation",
+          "expectedStatus": "Accepted"
+        },
+        {
+          "action": "CancelReservation",
+          "node": "trigger-cancel",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "reserve-accepted",
+          "type": "response_status",
+          "description": "ReserveNow answered Accepted"
+        },
+        {
+          "id": "reserved",
+          "type": "state_transition",
+          "description": "connector reaches Reserved"
+        },
+        {
+          "id": "cancel-accepted",
+          "type": "response_status",
+          "description": "CancelReservation answered Accepted"
+        },
+        {
+          "id": "cancel-after-reserve",
+          "type": "message_order",
+          "description": "CancelReservation after ReserveNow"
+        },
+        {
+          "id": "available-again",
+          "type": "state_transition",
+          "description": "connector reaches Available"
+        }
+      ]
+    },
+    {
+      "id": "cert201-cancel-reservation-rejected",
+      "aliases": [],
+      "name": "OCPP 2.x CP: Cancel Reservation — Rejected",
+      "description": "CP-side flow for OCPP 2.0.1 / 2.1: Cancel Reservation — Rejected. The graph of cert16-tc052-cancel-reservation-rejected with 2.x payloads, CSMS expectations and assertions.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "cancel_reservation"
+      ],
+      "expectedCalls": [
+        {
+          "action": "CancelReservation",
+          "node": "trigger-cancel-reservation",
+          "expectedStatus": "Rejected"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "cancel-received",
+          "type": "ocpp_received",
+          "description": "CancelReservation received from the CSMS"
+        },
+        {
+          "id": "cancel-rejected",
+          "type": "response_status",
+          "description": "CancelReservation answered Rejected"
+        }
+      ]
+    },
+    {
+      "id": "cert201-charging-id-first",
+      "aliases": [],
+      "name": "OCPP 2.x CP: Charging Session (Identification First)",
+      "description": "CP-side flow for OCPP 2.0.1 / 2.1: Charging Session (Identification First). The graph of cert16-tc004-charging-id-first with 2.x payloads, CSMS expectations and assertions.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [
+        "C01.FR.07"
+      ],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "authorize-token",
+          "type": "payload_match",
+          "description": "Authorize carries the expected payload"
+        },
+        {
+          "id": "authorize-accepted",
+          "type": "idtag_info_status",
+          "description": "Authorize answered Accepted"
+        },
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "TransactionEvent Started carries idToken CERT004"
+        },
+        {
+          "id": "authorize-first",
+          "type": "message_order",
+          "description": "TransactionEvent after Authorize"
+        },
+        {
+          "id": "ended",
+          "type": "payload_match",
+          "description": "TransactionEvent Ended sent"
+        }
+      ]
+    },
+    {
+      "id": "cert201-charging-plugin-first",
+      "aliases": [],
+      "name": "OCPP 2.x CP: Charging Session (Plug-In First)",
+      "description": "CP-side flow for OCPP 2.0.1 / 2.1: Charging Session (Plug-In First). The graph of cert16-tc003-charging-plugin-first with 2.x payloads, CSMS expectations and assertions.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "occupied",
+          "type": "state_transition",
+          "description": "connector reaches Occupied"
+        },
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "TransactionEvent Started carries idToken CERT003"
+        },
+        {
+          "id": "ended",
+          "type": "payload_match",
+          "description": "TransactionEvent Ended sent"
+        }
+      ]
+    },
+    {
+      "id": "cert201-clear-cache",
+      "aliases": [],
+      "name": "OCPP 2.x CP: Clear Authorization Cache",
+      "description": "CP-side flow for OCPP 2.0.1 / 2.1: Clear Authorization Cache. The graph of cert16-tc061-clear-cache with 2.x payloads, CSMS expectations and assertions.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "clear_cache"
+      ],
+      "expectedCalls": [
+        {
+          "action": "ClearCache",
+          "node": "trigger-clear-cache"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "clear-cache-received",
+          "type": "ocpp_received",
+          "description": "ClearCache received from the CSMS"
+        }
+      ]
+    },
+    {
+      "id": "cert201-cold-boot",
+      "aliases": [],
+      "name": "OCPP 2.x CP: Cold Boot",
+      "description": "CP-side flow for OCPP 2.0.1 / 2.1: Cold Boot. The graph of cert16-tc001-cold-boot with 2.x payloads, CSMS expectations and assertions.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "idle-no-transaction",
+          "type": "no_unexpected",
+          "description": "No transaction event while idling"
+        }
+      ]
+    },
+    {
+      "id": "cert201-data-transfer",
+      "aliases": [],
+      "name": "OCPP 2.x CP: Data Transfer to CSMS",
+      "description": "CP-side flow for OCPP 2.0.1 / 2.1: Data Transfer to CSMS. The graph of cert16-tc064-data-transfer with 2.x payloads, CSMS expectations and assertions.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [
+        "P02.FR.06"
+      ],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "data-transfer-sent",
+          "type": "payload_match",
+          "description": "DataTransfer carries the expected payload"
+        },
+        {
+          "id": "data-transfer-accepted",
+          "type": "response_status",
+          "description": "DataTransfer answered with a status of DataTransferStatus (a CSMS that does not know the vendor id may answer UnknownVendorId or Rejected)"
+        },
+        {
+          "id": "data-transfer-unknown-vendor-not-accepted",
+          "type": "response_status",
+          "description": "A CSMS that does not know the vendor id should not accept the DataTransfer (UnknownVendorId, or Rejected)"
+        }
+      ]
+    },
+    {
+      "id": "cert201-ev-side-disconnect",
+      "aliases": [],
+      "name": "OCPP 2.x CP: EV Side Disconnected",
+      "description": "CP-side flow for OCPP 2.0.1 / 2.1: EV Side Disconnected. The graph of cert16-tc005-ev-side-disconnect with 2.x payloads, CSMS expectations and assertions.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "TransactionEvent Started carries idToken CERT005"
+        },
+        {
+          "id": "stopped-by-ev",
+          "type": "payload_match",
+          "description": "TransactionEvent Ended with stoppedReason EVDisconnected"
+        }
+      ]
+    },
+    {
+      "id": "cert201-remote-start",
+      "aliases": [],
+      "name": "OCPP 2.x CP: Remote Start Transaction",
+      "description": "CP-side flow for OCPP 2.0.1 / 2.1: Remote Start Transaction. The graph of cert16-tc010-remote-start with 2.x payloads, CSMS expectations and assertions.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "remote_start"
+      ],
+      "expectedCalls": [
+        {
+          "action": "RequestStartTransaction",
+          "node": "trigger-remote-start",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "remote-start-accepted",
+          "type": "response_status",
+          "description": "RequestStartTransaction answered Accepted"
+        },
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "TransactionEvent Started carries idToken CERT010"
+        },
+        {
+          "id": "start-after-request",
+          "type": "message_after",
+          "description": "TransactionEvent after RequestStartTransaction"
+        }
+      ]
+    },
+    {
+      "id": "cert201-remote-start-rejected",
+      "aliases": [],
+      "name": "OCPP 2.x CP: Remote Start — Rejected",
+      "description": "CP-side flow for OCPP 2.0.1 / 2.1: Remote Start — Rejected. The graph of cert16-tc026-remote-start-rejected with 2.x payloads, CSMS expectations and assertions.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "remote_start"
+      ],
+      "expectedCalls": [
+        {
+          "action": "RequestStartTransaction",
+          "node": "trigger-remote-start",
+          "expectedStatus": "Rejected"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "remote-start-received",
+          "type": "ocpp_received",
+          "description": "RequestStartTransaction received from the CSMS"
+        },
+        {
+          "id": "remote-start-rejected",
+          "type": "response_status",
+          "description": "RequestStartTransaction answered Rejected"
+        },
+        {
+          "id": "no-start-event",
+          "type": "ocpp_absent",
+          "description": "no TransactionEvent sent"
+        }
+      ]
+    },
+    {
+      "id": "cert201-remote-start-stop",
+      "aliases": [],
+      "name": "OCPP 2.x CP: Remote Start + Remote Stop Transaction",
+      "description": "CP-side flow for OCPP 2.0.1 / 2.1: Remote Start + Remote Stop Transaction. The graph of cert16-tc011-remote-start-stop with 2.x payloads, CSMS expectations and assertions.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "remote_start",
+        "remote_stop"
+      ],
+      "expectedCalls": [
+        {
+          "action": "RequestStartTransaction",
+          "node": "trigger-remote-start",
+          "expectedStatus": "Accepted"
+        },
+        {
+          "action": "RequestStopTransaction",
+          "node": "trigger-remote-stop",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "remote-start-accepted",
+          "type": "response_status",
+          "description": "RequestStartTransaction answered Accepted"
+        },
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "TransactionEvent Started carries idToken CERT011"
+        },
+        {
+          "id": "remote-stop-accepted",
+          "type": "response_status",
+          "description": "RequestStopTransaction answered Accepted"
+        },
+        {
+          "id": "ended-after-request",
+          "type": "message_after",
+          "description": "TransactionEvent after RequestStopTransaction"
+        },
+        {
+          "id": "ended",
+          "type": "payload_match",
+          "description": "TransactionEvent Ended sent"
+        }
+      ]
+    },
+    {
+      "id": "cert201-remote-stop",
+      "aliases": [],
+      "name": "OCPP 2.x CP: Remote Stop Transaction",
+      "description": "CP-side flow for OCPP 2.0.1 / 2.1: Remote Stop Transaction. The graph of cert16-tc012-remote-stop with 2.x payloads, CSMS expectations and assertions.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "remote_stop"
+      ],
+      "expectedCalls": [
+        {
+          "action": "RequestStopTransaction",
+          "node": "trigger-remote-stop",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "TransactionEvent Started carries idToken CERT012"
+        },
+        {
+          "id": "remote-stop-accepted",
+          "type": "response_status",
+          "description": "RequestStopTransaction answered Accepted"
+        },
+        {
+          "id": "ended-remote",
+          "type": "payload_match",
+          "description": "TransactionEvent Ended with stoppedReason Remote"
+        }
+      ]
+    },
+    {
+      "id": "cert201-remote-stop-rejected",
+      "aliases": [],
+      "name": "OCPP 2.x CP: Remote Stop — Rejected",
+      "description": "CP-side flow for OCPP 2.0.1 / 2.1: Remote Stop — Rejected. The graph of cert16-tc028-remote-stop-rejected with 2.x payloads, CSMS expectations and assertions.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "remote_stop"
+      ],
+      "expectedCalls": [
+        {
+          "action": "RequestStopTransaction",
+          "node": "trigger-remote-stop",
+          "expectedStatus": "Rejected"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "remote-stop-received",
+          "type": "ocpp_received",
+          "description": "RequestStopTransaction received from the CSMS"
+        },
+        {
+          "id": "remote-stop-rejected",
+          "type": "response_status",
+          "description": "RequestStopTransaction answered Rejected"
+        },
+        {
+          "id": "ended-after-refusal",
+          "type": "message_after",
+          "description": "TransactionEvent follows RequestStopTransaction"
+        }
+      ]
+    },
+    {
+      "id": "cert201-reserve-now-faulted",
+      "aliases": [],
+      "name": "OCPP 2.x CP: Reserve Now — Faulted",
+      "description": "CP-side flow for OCPP 2.0.1 / 2.1: Reserve Now — Faulted. The graph of cert16-tc048-1-reserve-now-faulted with 2.x payloads, CSMS expectations and assertions.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "reserve_now"
+      ],
+      "expectedCalls": [
+        {
+          "action": "ReserveNow",
+          "node": "trigger-reserve-now",
+          "expectedStatus": "Faulted"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "reserve-received",
+          "type": "ocpp_received",
+          "description": "ReserveNow received from the CSMS"
+        },
+        {
+          "id": "reserve-faulted",
+          "type": "response_status",
+          "description": "ReserveNow answered Faulted"
+        }
+      ]
+    },
+    {
+      "id": "cert201-reserve-now-occupied",
+      "aliases": [],
+      "name": "OCPP 2.x CP: Reserve Now — Occupied",
+      "description": "CP-side flow for OCPP 2.0.1 / 2.1: Reserve Now — Occupied. The graph of cert16-tc048-2-reserve-now-occupied with 2.x payloads, CSMS expectations and assertions.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "reserve_now"
+      ],
+      "expectedCalls": [
+        {
+          "action": "ReserveNow",
+          "node": "trigger-reserve-now",
+          "expectedStatus": "Occupied"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "reserve-received",
+          "type": "ocpp_received",
+          "description": "ReserveNow received from the CSMS"
+        },
+        {
+          "id": "reserve-occupied",
+          "type": "response_status",
+          "description": "ReserveNow answered Occupied"
+        }
+      ]
+    },
+    {
+      "id": "cert201-reserve-now-rejected",
+      "aliases": [],
+      "name": "OCPP 2.x CP: Reserve Now — Rejected",
+      "description": "CP-side flow for OCPP 2.0.1 / 2.1: Reserve Now — Rejected. The graph of cert16-tc048-4-reserve-now-rejected with 2.x payloads, CSMS expectations and assertions.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "reserve_now"
+      ],
+      "expectedCalls": [
+        {
+          "action": "ReserveNow",
+          "node": "trigger-reserve-now",
+          "expectedStatus": "Rejected"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "reserve-received",
+          "type": "ocpp_received",
+          "description": "ReserveNow received from the CSMS"
+        },
+        {
+          "id": "reserve-rejected",
+          "type": "response_status",
+          "description": "ReserveNow answered Rejected"
+        }
+      ]
+    },
+    {
+      "id": "cert201-reserve-now-unavailable",
+      "aliases": [],
+      "name": "OCPP 2.x CP: Reserve Now — Unavailable",
+      "description": "CP-side flow for OCPP 2.0.1 / 2.1: Reserve Now — Unavailable. The graph of cert16-tc048-3-reserve-now-unavailable with 2.x payloads, CSMS expectations and assertions.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "reserve_now"
+      ],
+      "expectedCalls": [
+        {
+          "action": "ReserveNow",
+          "node": "trigger-reserve-now",
+          "expectedStatus": "Unavailable"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "reserve-received",
+          "type": "ocpp_received",
+          "description": "ReserveNow received from the CSMS"
+        },
+        {
+          "id": "reserve-unavailable",
+          "type": "response_status",
+          "description": "ReserveNow answered Unavailable"
+        }
+      ]
+    },
+    {
+      "id": "cert201-reset-immediate",
+      "aliases": [],
+      "name": "OCPP 2.x CP: Reset (Immediate)",
+      "description": "CP-side flow for OCPP 2.0.1 / 2.1: Reset (Immediate). The graph of cert16-tc013-hard-reset with 2.x payloads, CSMS expectations and assertions.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "reset_immediate"
+      ],
+      "expectedCalls": [
+        {
+          "action": "Reset",
+          "node": "trigger-reset",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "reset-immediate",
+          "type": "payload_match",
+          "description": "Reset from the CSMS carries the expected payload"
+        },
+        {
+          "id": "reset-accepted",
+          "type": "response_status",
+          "description": "Reset answered Accepted"
+        },
+        {
+          "id": "ended-by-reset",
+          "type": "payload_match",
+          "description": "TransactionEvent Ended sent"
+        }
+      ]
+    },
+    {
+      "id": "cert201-reset-onidle",
+      "aliases": [],
+      "name": "OCPP 2.x CP: Reset (OnIdle)",
+      "description": "CP-side flow for OCPP 2.0.1 / 2.1: Reset (OnIdle). The graph of cert16-tc014-soft-reset with 2.x payloads, CSMS expectations and assertions.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "reset_on_idle"
+      ],
+      "expectedCalls": [
+        {
+          "action": "Reset",
+          "node": "trigger-reset",
+          "expectedStatus": "Scheduled"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "reset-on-idle",
+          "type": "payload_match",
+          "description": "Reset from the CSMS carries the expected payload"
+        },
+        {
+          "id": "reset-scheduled",
+          "type": "response_status",
+          "description": "Reset answered Scheduled"
+        }
+      ]
+    },
+    {
+      "id": "cert201-trigger-message",
+      "aliases": [],
+      "name": "OCPP 2.x CP: Trigger Message",
+      "description": "CP-side flow for OCPP 2.0.1 / 2.1: Trigger Message. The graph of cert16-tc054-trigger-message with 2.x payloads, CSMS expectations and assertions.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "trigger_status_notification"
+      ],
+      "expectedCalls": [
+        {
+          "action": "TriggerMessage",
+          "node": "trigger-message",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "trigger-received",
+          "type": "ocpp_received",
+          "description": "TriggerMessage received from the CSMS"
+        },
+        {
+          "id": "trigger-accepted",
+          "type": "response_status",
+          "description": "TriggerMessage answered Accepted"
+        },
+        {
+          "id": "status-after-trigger",
+          "type": "message_after",
+          "description": "StatusNotification after TriggerMessage"
+        }
+      ]
+    },
+    {
+      "id": "cert201-trigger-message-rejected",
+      "aliases": [],
+      "name": "OCPP 2.x CP: Trigger Message — Rejected",
+      "description": "CP-side flow for OCPP 2.0.1 / 2.1: Trigger Message — Rejected. The graph of cert16-tc055-trigger-message-rejected with 2.x payloads, CSMS expectations and assertions.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "trigger_message"
+      ],
+      "expectedCalls": [
+        {
+          "action": "TriggerMessage",
+          "node": "trigger-message",
+          "expectedStatus": "Rejected"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "trigger-received",
+          "type": "ocpp_received",
+          "description": "TriggerMessage received from the CSMS"
+        },
+        {
+          "id": "trigger-rejected",
+          "type": "response_status",
+          "description": "TriggerMessage answered Rejected"
+        }
+      ]
+    },
+    {
+      "id": "cert201-unlock-ongoing-transaction",
+      "aliases": [],
+      "name": "OCPP 2.x CP: Unlock Connector (Ongoing Authorized Transaction)",
+      "description": "Unlock the connector during an authorized transaction: the charge point answers OngoingAuthorizedTransaction.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [
+        "unlock_connector"
+      ],
+      "expectedCalls": [
+        {
+          "action": "UnlockConnector",
+          "node": "trigger-unlock",
+          "expectedStatus": "OngoingAuthorizedTransaction"
+        }
+      ],
+      "tokenRoles": [
+        "valid"
+      ],
+      "assertions": [
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "TransactionEvent Started carries idToken CERT017"
+        },
+        {
+          "id": "unlock-received",
+          "type": "ocpp_received",
+          "description": "UnlockConnector received from the CSMS"
+        },
+        {
+          "id": "unlock-refused",
+          "type": "response_status",
+          "description": "UnlockConnector answered OngoingAuthorizedTransaction"
+        }
+      ]
+    },
+    {
+      "id": "dataflow-authorize-branch-16",
+      "aliases": [],
+      "name": "Data flow: Authorize, then branch on the answer (OCPP 1.6)",
+      "description": "Plugs in, sends Authorize for DEMO-TAG-1 and branches on response.payload.idTagInfo.status with a switch. Accepted starts a short session and stops it; Blocked, Invalid or Expired (one case, a $match in) and every other status unplug without starting. Shows $from root response and $match in; the one template covers what the three cert16-tc023 variants fake with three files, whatever the CSMS answers. Needs a CSMS that knows DEMO-TAG-1; OCPP 1.6 payloads.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "authorize-tag",
+          "type": "payload_match",
+          "description": "Authorize carries the expected payload"
+        },
+        {
+          "id": "authorize-accepted",
+          "type": "idtag_info_status",
+          "description": "Authorize answered Accepted"
+        },
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "StartTransaction carries idTag DEMO-TAG-1"
+        },
+        {
+          "id": "stop-after-start",
+          "type": "message_after",
+          "description": "StopTransaction after StartTransaction"
+        }
+      ]
+    },
+    {
+      "id": "dataflow-authorize-branch-201",
+      "aliases": [],
+      "name": "Data flow: Authorize, then branch on the answer (OCPP 2.0.1)",
+      "description": "Plugs in, sends Authorize for DEMO-TAG-1 and branches on response.payload.idTokenInfo.status with a switch. Accepted starts a short session and stops it; Blocked, Invalid or Expired (one case, a $match in) and every other status unplug without starting. Shows $from root response and $match in; the one template covers what the three cert16-tc023 variants fake with three files, whatever the CSMS answers. Needs a CSMS that knows DEMO-TAG-1; OCPP 2.0.1 payloads.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "authorize-token",
+          "type": "payload_match",
+          "description": "Authorize carries the expected payload"
+        },
+        {
+          "id": "authorize-accepted",
+          "type": "idtag_info_status",
+          "description": "Authorize answered Accepted"
+        },
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "TransactionEvent carries the expected payload"
+        },
+        {
+          "id": "ended",
+          "type": "payload_match",
+          "description": "TransactionEvent Ended sent"
+        }
+      ]
+    },
+    {
+      "id": "dataflow-call-error-handling",
+      "aliases": [],
+      "name": "Data flow: Handle a CALLERROR (DataTransfer probe)",
+      "description": "Sends a DataTransfer probe (vendorId org.example.dataflow, messageId probe) and branches on response.kind. A CALLRESULT is sorted by response.payload.status (Accepted, or a $match in UnknownVendorId / UnknownMessageId, or Rejected). A CALLERROR is sorted by response.errorCode: a $match in NotImplemented / NotSupported, a $match endsWith Violation, a $match startsWith Internal, anything else. Each outcome reports itself with its own DataTransfer messageId (ok, unknown, rejected, unsupported, malformed, internal, other-error), so the branch taken shows in the message log. Version-agnostic; a CSMS that answers the unknown vendor with a CALLERROR drives the error side.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6",
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "probe-sent",
+          "type": "payload_match",
+          "description": "DataTransfer carries the expected payload"
+        },
+        {
+          "id": "probe-accepted",
+          "type": "response_status",
+          "description": "DataTransfer answered Accepted"
+        },
+        {
+          "id": "ok-branch",
+          "type": "payload_match",
+          "description": "The result / Accepted branch reported itself"
+        }
+      ]
+    },
+    {
+      "id": "dataflow-charge-to-soc",
+      "aliases": [],
+      "name": "Data flow: Charge in a loop until the SoC reaches 80%",
+      "description": "Starts a session on a 60 kWh EV at 70% and charges in a loop: each pass meters 7 s (2.5 kWh, about 4 points of SoC). The meter step has a loop edge back to itself that exits when connector.power.soc matches a $match gte 80 (an `until` bound) or after 2 hours (`forSeconds` 7200), whichever comes first, and then stops the transaction. Shows $from root connector with a numeric $match in a bounded loop edge. Plug in, run, and watch the SoC rise pass by pass.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "StartTransaction carries idTag DEMO-TAG-1"
+        },
+        {
+          "id": "stop-after-start",
+          "type": "message_after",
+          "description": "StopTransaction after StartTransaction"
+        }
+      ]
+    },
+    {
+      "id": "dataflow-remote-start-reauthorize-16",
+      "aliases": [],
+      "name": "Data flow: Remote start, re-authorize the tag (OCPP 1.6)",
+      "description": "Owns the CSMS's RemoteStartTransaction (csmsCallTrigger replace), answers it Accepted with a callResponse, then sends Authorize with the tag read from the CALL ($from call.payload.idTag) and branches on response.payload.idTagInfo.status. Accepted starts a short session; anything else unplugs without charging. Plug in first; the CSMS sends RemoteStartTransaction (timeout 5 min). The session starts with the tag the CSMS sent (the one just authorized). OCPP 1.6 payloads.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [
+        {
+          "action": "RemoteStartTransaction",
+          "node": "wait",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "remote-start-accepted",
+          "type": "response_status",
+          "description": "RemoteStartTransaction answered Accepted"
+        },
+        {
+          "id": "authorize-call-tag",
+          "type": "payload_match",
+          "description": "Authorize carries the expected payload"
+        },
+        {
+          "id": "authorize-accepted",
+          "type": "idtag_info_status",
+          "description": "Authorize answered Accepted"
+        },
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "StartTransaction carries idTag DEMO-TAG-2"
+        },
+        {
+          "id": "stop-after-start",
+          "type": "message_after",
+          "description": "StopTransaction after StartTransaction"
+        }
+      ]
+    },
+    {
+      "id": "dataflow-remote-start-reauthorize-201",
+      "aliases": [],
+      "name": "Data flow: Remote start, re-authorize the tag (OCPP 2.0.1)",
+      "description": "Owns the CSMS's RequestStartTransaction (csmsCallTrigger replace), answers it Accepted with a callResponse, then sends Authorize with the tag read from the CALL ($from call.payload.idToken.idToken) and branches on response.payload.idTokenInfo.status. Accepted starts a short session; anything else unplugs without charging. Plug in first; the CSMS sends RequestStartTransaction (timeout 5 min). The session starts with the tag the CSMS sent (the one just authorized). OCPP 2.0.1 payloads.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [
+        {
+          "action": "RequestStartTransaction",
+          "node": "wait",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "remote-start-accepted",
+          "type": "response_status",
+          "description": "RequestStartTransaction answered Accepted"
+        },
+        {
+          "id": "authorize-call-token",
+          "type": "payload_match",
+          "description": "Authorize carries the expected payload"
+        },
+        {
+          "id": "authorize-accepted",
+          "type": "idtag_info_status",
+          "description": "Authorize answered Accepted"
+        },
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "TransactionEvent carries the expected payload"
+        },
+        {
+          "id": "ended",
+          "type": "payload_match",
+          "description": "TransactionEvent Ended sent"
+        }
+      ]
+    },
+    {
+      "id": "essential-cp-behavior",
+      "aliases": [],
+      "name": "Essential CP Behavior",
+      "description": "Auto-start on connect: plug in, wait for RemoteStart, run a transaction with auto-meter (stops at the EV's target SoC), then plug out.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [
+        {
+          "action": "RemoteStartTransaction",
+          "node": "trigger-remote-start",
+          "expectedStatus": "Accepted"
+        },
+        {
+          "action": "RemoteStopTransaction",
+          "node": "trigger-remote-stop",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "remote-start-accepted",
+          "type": "response_status",
+          "description": "RemoteStartTransaction answered Accepted"
+        },
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "StartTransaction carries idTag TAG001"
+        },
+        {
+          "id": "remote-stop-accepted",
+          "type": "response_status",
+          "description": "RemoteStopTransaction answered Accepted"
+        },
+        {
+          "id": "stop-after-remote-stop",
+          "type": "message_after",
+          "description": "StopTransaction after RemoteStopTransaction"
+        }
+      ]
+    },
+    {
+      "id": "essential-cp-behavior-201",
+      "aliases": [],
+      "name": "Essential CP Behavior (OCPP 2.0.1 / 2.1)",
+      "description": "Auto-start on connect: plug in, wait for RequestStartTransaction, run a transaction with auto-meter (stops at the EV's target SoC), wait for RequestStopTransaction, then plug out. OCPP 2.0.1 / 2.1 variant of Essential CP Behavior.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [
+        {
+          "action": "RequestStartTransaction",
+          "node": "trigger-remote-start",
+          "expectedStatus": "Accepted"
+        },
+        {
+          "action": "RequestStopTransaction",
+          "node": "trigger-remote-stop",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "remote-start-accepted",
+          "type": "response_status",
+          "description": "RequestStartTransaction answered Accepted"
+        },
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "TransactionEvent Started carries idToken TAG001"
+        },
+        {
+          "id": "remote-stop-accepted",
+          "type": "response_status",
+          "description": "RequestStopTransaction answered Accepted"
+        },
+        {
+          "id": "ended",
+          "type": "payload_match",
+          "description": "TransactionEvent Ended sent"
+        }
+      ]
+    },
+    {
+      "id": "full-charging-cycle",
+      "aliases": [],
+      "name": "Full Charging Cycle",
+      "description": "Complete charging cycle with AutoMeterValue",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "StartTransaction carries idTag USER001"
+        },
+        {
+          "id": "stop-after-start",
+          "type": "message_after",
+          "description": "StopTransaction after StartTransaction"
+        }
+      ]
+    },
+    {
+      "id": "full-charging-cycle-201",
+      "aliases": [],
+      "name": "Full Charging Cycle (OCPP 2.0.1 / 2.1)",
+      "description": "Complete charging cycle with AutoMeterValue. OCPP 2.0.1 / 2.1 variant of Full Charging Cycle.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "TransactionEvent Started carries idToken USER001"
+        },
+        {
+          "id": "ended",
+          "type": "payload_match",
+          "description": "TransactionEvent Ended sent"
+        }
+      ]
+    },
+    {
+      "id": "multi-status-monitor",
+      "aliases": [],
+      "name": "Multi-Status Monitor (Parallel)",
+      "description": "Monitor multiple statuses in parallel and execute different actions",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "heartbeat",
+          "type": "ocpp_sent",
+          "description": "Heartbeat sent on Available"
+        },
+        {
+          "id": "faulted-reported",
+          "type": "payload_match",
+          "description": "StatusNotification carries the expected payload"
+        }
+      ]
+    },
+    {
+      "id": "parallel-heartbeat-session",
+      "aliases": [],
+      "name": "Heartbeat in Parallel with a Remote-Started Session",
+      "description": "A parallel node fans out into two branches: one sends three Heartbeats 5 s apart, the other waits for RemoteStartTransaction, starts the transaction and sends bounded MeterValues. A join (mode all) waits for both branches, then the run ends.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [
+        {
+          "action": "RemoteStartTransaction",
+          "node": "trigger-remote-start",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "heartbeat-first",
+          "type": "ocpp_sent",
+          "description": "Heartbeat sent"
+        },
+        {
+          "id": "heartbeat-third",
+          "type": "payload_match",
+          "description": "Three Heartbeats sent"
+        },
+        {
+          "id": "remote-start-accepted",
+          "type": "response_status",
+          "description": "RemoteStartTransaction answered Accepted"
+        },
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "StartTransaction carries idTag PARALLEL-TAG"
+        }
+      ]
+    },
+    {
+      "id": "remote-start-auto-meter",
+      "aliases": [],
+      "name": "Remote Start + Auto MeterValue",
+      "description": "Wait RemoteStartTransaction → Start charging → AutoMeterValue",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [
+        {
+          "action": "RemoteStartTransaction",
+          "node": "trigger-remote",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "remote-start-accepted",
+          "type": "response_status",
+          "description": "RemoteStartTransaction answered Accepted"
+        },
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "StartTransaction carries idTag REMOTE001"
+        }
+      ]
+    },
+    {
+      "id": "remote-start-auto-meter-201",
+      "aliases": [],
+      "name": "Remote Start + Auto MeterValue (OCPP 2.0.1 / 2.1)",
+      "description": "Wait RequestStartTransaction → Start charging → AutoMeterValue. OCPP 2.0.1 / 2.1 variant of Remote Start + Auto MeterValue.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [
+        {
+          "action": "RequestStartTransaction",
+          "node": "trigger-remote",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "remote-start-accepted",
+          "type": "response_status",
+          "description": "RequestStartTransaction answered Accepted"
+        },
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "TransactionEvent Started carries idToken REMOTE001"
+        }
+      ]
+    },
+    {
+      "id": "remote-start-timeout-fallback",
+      "aliases": [],
+      "name": "Remote Start with Timeout Fallback",
+      "description": "Wait up to 30 s for a RemoteStartTransaction. If it arrives, start the transaction and send bounded MeterValues. If the wait times out, follow the timeout edge: set the connector back to Available (StatusNotification) and end instead of failing the run.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [
+        {
+          "action": "RemoteStartTransaction",
+          "node": "trigger-remote-start",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "remote-start-accepted",
+          "type": "response_status",
+          "description": "RemoteStartTransaction answered Accepted"
+        },
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "StartTransaction carries idTag TIMEOUT-TAG"
+        }
+      ]
+    },
+    {
+      "id": "resilience-authorization-rejected",
+      "aliases": [],
+      "name": "Resilience: Authorization Rejected",
+      "description": "Operator-prepared: the idTag RESIL-BLK must be Blocked on the CSMS. Plugs in, tries to start with it, and passes when Authorize was answered Blocked, no transaction started, and the connector is Available again after the cable was pulled (the run waits for it; OCPP 1.6 shape for the idTagInfo check).",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "authorize-sent",
+          "type": "ocpp_sent",
+          "description": "Authorize sent"
+        },
+        {
+          "id": "authorize-blocked",
+          "type": "idtag_info_status",
+          "description": "Authorize answered Blocked"
+        },
+        {
+          "id": "no-start",
+          "type": "ocpp_absent",
+          "description": "No StartTransaction for a rejected idTag"
+        }
+      ]
+    },
+    {
+      "id": "resilience-authorization-rejected-201",
+      "aliases": [],
+      "name": "Resilience: Authorization Rejected (OCPP 2.0.1 / 2.1)",
+      "description": "Operator-prepared: the token RESIL-BLK must be Blocked on the CSMS. Plugs in, tries to start with it, and passes when Authorize was answered Blocked (idTokenInfo), no TransactionEvent was sent, and the connector is Available again after the cable was pulled. OCPP 2.0.1 / 2.1 variant.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "authorize-blocked",
+          "type": "idtag_info_status",
+          "description": "Authorize answered Blocked"
+        },
+        {
+          "id": "no-start-event",
+          "type": "ocpp_absent",
+          "description": "No transaction after a denied Authorize"
+        },
+        {
+          "id": "available-again",
+          "type": "state_transition",
+          "description": "connector reaches Available"
+        }
+      ]
+    },
+    {
+      "id": "resilience-communication-loss-recovery",
+      "aliases": [],
+      "name": "Resilience: Communication Loss Recovery",
+      "description": "Operator-driven. Cut the connection (network_sim.disconnect.trigger with a manual-disconnect rule, or any socket drop) while the connector is Available. The run waits for the drop and the reconnect, then for Available, then sends a DataTransfer probe (vendorId org.ocpp-cp-sim.resilience, messageId link-probe) and passes when the probe went out over the recovered link. It does not assert a BootNotification: OCPP-J says a station SHOULD NOT send one when it reconnects unless its boot data changed, so whether one follows depends on the OCPP version and settings. Version-agnostic.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6",
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "link-probe-sent",
+          "type": "payload_match",
+          "description": "The probe went out after the connection was lost and came back (no BootNotification is required: OCPP-J 1.6 §5.4, 2.x Part 4 §5.4)"
+        }
+      ]
+    },
+    {
+      "id": "resilience-connector-fault-recovery",
+      "aliases": [],
+      "name": "Resilience: Connector Fault Recovery",
+      "description": "Self-contained (OCPP 1.6 payload checks). Reports a Faulted connector with errorCode GroundFailure, holds it for 3 s, clears it with Available/NoError, and passes when both StatusNotifications were sent in that order.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "fault-reported",
+          "type": "state_transition",
+          "description": "StatusNotification Faulted sent"
+        },
+        {
+          "id": "fault-code",
+          "type": "payload_match",
+          "description": "The fault carries errorCode GroundFailure"
+        },
+        {
+          "id": "recovered",
+          "type": "state_transition",
+          "description": "StatusNotification Available sent after the fault"
+        }
+      ]
+    },
+    {
+      "id": "resilience-connector-fault-recovery-201",
+      "aliases": [],
+      "name": "Resilience: Connector Fault Recovery (OCPP 2.0.1 / 2.1)",
+      "description": "Self-contained. Reports a Faulted connector, holds it for 3 s, clears it with Available, and passes when both StatusNotifications were sent in that order. OCPP 2.0.1 / 2.1 variant (connectorStatus payload checks).",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "faulted-first",
+          "type": "payload_match",
+          "description": "The fault is reported first"
+        },
+        {
+          "id": "available-second",
+          "type": "payload_match",
+          "description": "The connector is Available again"
+        }
+      ]
+    },
+    {
+      "id": "resilience-ev-disconnect-recovery",
+      "aliases": [],
+      "name": "Resilience: EV Disconnect Recovery",
+      "description": "Self-contained (OCPP 1.6 payload checks). Starts a session, pulls the cable mid-charge and passes when the transaction stopped with reason EVDisconnected (StopTransactionOnEVSideDisconnect=true, 1.6 §4.10) and the connector came back to Available.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "stopped-by-ev",
+          "type": "payload_match",
+          "description": "StopTransaction reason EVDisconnected"
+        },
+        {
+          "id": "available-again",
+          "type": "state_transition",
+          "description": "Connector Available after the session"
+        },
+        {
+          "id": "stop-after-start",
+          "type": "message_after",
+          "description": "StopTransaction follows StartTransaction"
+        }
+      ]
+    },
+    {
+      "id": "resilience-ev-disconnect-recovery-201",
+      "aliases": [],
+      "name": "Resilience: EV Disconnect Recovery (OCPP 2.0.1 / 2.1)",
+      "description": "Self-contained. Starts a session, pulls the cable mid-charge and passes when the transaction ended with stoppedReason EVDisconnected (TransactionEvent Ended) and the connector came back to Available. OCPP 2.0.1 / 2.1 variant.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "started",
+          "type": "payload_match",
+          "description": "TransactionEvent Started carries idToken RESIL-EV"
+        },
+        {
+          "id": "stopped-by-ev",
+          "type": "payload_match",
+          "description": "TransactionEvent Ended with stoppedReason EVDisconnected"
+        },
+        {
+          "id": "available-again",
+          "type": "state_transition",
+          "description": "connector reaches Available"
+        }
+      ]
+    },
+    {
+      "id": "resilience-power-loss-recovery",
+      "aliases": [],
+      "name": "Resilience: Power Loss Recovery",
+      "description": "Operator-driven, uses the power-loss primitive (#455). Plugs in and starts a session; then trigger power.loss (the transaction survives it) and power.restore (or power.loss with restoreAfterMs). Passes when the charge point booted again after the loss and reported its connector status. What happens to the transaction depends on the recovery chosen (resume, or end with PowerLoss; docs/concepts/charging-sessions.md), so the verdict does not depend on it.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6",
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "rebooted",
+          "type": "ocpp_sent",
+          "description": "BootNotification sent after the power came back (1.6 §4.2; 2.x B01.FR.03)"
+        },
+        {
+          "id": "status-after-boot",
+          "type": "message_after",
+          "description": "Connector status reported after the reboot"
+        }
+      ]
+    },
+    {
+      "id": "resilience-temporary-unavailable-recovery",
+      "aliases": [],
+      "name": "Resilience: Temporary Unavailable Recovery",
+      "description": "Operator-driven. Send ChangeAvailability(Inoperative) then ChangeAvailability(Operative) for the connector. Passes when both calls arrived and the connector reported Unavailable and then Available (OCPP 1.6 payload checks for the statuses).",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [
+        {
+          "action": "ChangeAvailability",
+          "node": "wait-inop",
+          "expectedStatus": "Accepted"
+        },
+        {
+          "action": "ChangeAvailability",
+          "node": "wait-op",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "inoperative-received",
+          "type": "ocpp_received",
+          "description": "ChangeAvailability received"
+        },
+        {
+          "id": "went-unavailable",
+          "type": "state_transition",
+          "description": "Connector reported Unavailable"
+        },
+        {
+          "id": "back-available",
+          "type": "state_transition",
+          "description": "Connector reported Available again"
+        }
+      ]
+    },
+    {
+      "id": "resilience-temporary-unavailable-recovery-201",
+      "aliases": [],
+      "name": "Resilience: Temporary Unavailable Recovery (OCPP 2.0.1 / 2.1)",
+      "description": "Operator-driven. Send ChangeAvailability(Inoperative) then ChangeAvailability(Operative) for the connector. Passes when both calls were accepted and the connector reported Unavailable and then Available. OCPP 2.0.1 / 2.1 variant.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1",
+        "2.1"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [
+        {
+          "action": "ChangeAvailability",
+          "node": "wait-inop",
+          "expectedStatus": "Accepted"
+        },
+        {
+          "action": "ChangeAvailability",
+          "node": "wait-op",
+          "expectedStatus": "Accepted"
+        }
+      ],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "inoperative-accepted",
+          "type": "response_status",
+          "description": "ChangeAvailability answered Accepted"
+        },
+        {
+          "id": "unavailable",
+          "type": "state_transition",
+          "description": "connector reaches Unavailable"
+        },
+        {
+          "id": "operative-accepted",
+          "type": "response_status",
+          "description": "ChangeAvailability answered Accepted"
+        },
+        {
+          "id": "available-again",
+          "type": "state_transition",
+          "description": "connector reaches Available"
+        }
+      ]
+    },
+    {
+      "id": "rpc-invalid-payload-16",
+      "aliases": [],
+      "name": "RPC robustness (1.6): Invalid payload",
+      "description": "Sends an Authorize CALL without its mandatory field (an empty payload) and expects a CALLERROR (OccurenceConstraintViolation / FormationViolation / ProtocolError); the other violation codes pass with a warning. A CALLRESULT fails (OCPP-J 1.6 4.2.3 (Table 7, missing mandatory fields) with errata 3.3 and 5.1; closing or silence fail). Then checks that the station is still usable: a Heartbeat is answered, after a reconnect if the CSMS closed the socket. Opt-in: tag rpc, not part of the default suite set.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [
+        "rpc"
+      ],
+      "specRefs": [
+        "1.6J:4.2.3",
+        "1.6J:errata-3.3"
+      ],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "bad-message-answered",
+          "type": "callerror_code",
+          "description": "Invalid payload: the CSMS answers with CALLERROR OccurenceConstraintViolation / FormationViolation / ProtocolError"
+        },
+        {
+          "id": "station-still-usable",
+          "type": "callresult_received",
+          "description": "After the bad message a Heartbeat is answered with a CALLRESULT"
+        }
+      ]
+    },
+    {
+      "id": "rpc-invalid-payload-201",
+      "aliases": [],
+      "name": "RPC robustness (2.0.1): Invalid payload",
+      "description": "Sends an Authorize CALL without its mandatory field (an empty payload) and expects a CALLERROR (OccurrenceConstraintViolation / FormatViolation / ProtocolError); the other violation codes pass with a warning. A CALLRESULT fails (OCPP 2.0.1 Part 4 4.1.7 says the server responds with a CALLERROR, 4.2.3 allows it to drop such a message, so closing or silence only warn). Then checks that the station is still usable: a Heartbeat is answered, after a reconnect if the CSMS closed the socket. Opt-in: tag rpc, not part of the default suite set.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1"
+      ],
+      "tags": [
+        "rpc"
+      ],
+      "specRefs": [
+        "2.0.1J:4.1.7",
+        "2.0.1J:4.2.3",
+        "2.0.1J:4.3"
+      ],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "bad-message-answered",
+          "type": "callerror_code",
+          "description": "Invalid payload: the CSMS answers with CALLERROR OccurrenceConstraintViolation / FormatViolation / ProtocolError"
+        },
+        {
+          "id": "station-still-usable",
+          "type": "callresult_received",
+          "description": "After the bad message a Heartbeat is answered with a CALLRESULT"
+        }
+      ]
+    },
+    {
+      "id": "rpc-malformed-frame-16",
+      "aliases": [],
+      "name": "RPC robustness (1.6): Malformed frame",
+      "description": "Sends a truncated JSON frame and expects a CALLERROR (FormationViolation / ProtocolError / GenericError). The CSMS closing the socket or staying silent is a warning, because the specification leaves it open (OCPP-J 1.6 4.2.3 (Table 7) with errata 3.3; the specification does not say what a corrupt frame is answered with); a CALLRESULT fails. The CALLERROR carries the id of the frame or -1, which a CSMS that cannot read the id uses. Then checks that the station is still usable: a Heartbeat is answered, after a reconnect if the CSMS closed the socket. Opt-in: tag rpc, not part of the default suite set.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [
+        "rpc"
+      ],
+      "specRefs": [
+        "1.6J:4.2.3"
+      ],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "bad-message-answered",
+          "type": "callerror_code",
+          "description": "Malformed frame: the CSMS answers with CALLERROR FormationViolation / ProtocolError / GenericError"
+        },
+        {
+          "id": "station-still-usable",
+          "type": "callresult_received",
+          "description": "After the bad message a Heartbeat is answered with a CALLRESULT"
+        }
+      ]
+    },
+    {
+      "id": "rpc-malformed-frame-201",
+      "aliases": [],
+      "name": "RPC robustness (2.0.1): Malformed frame",
+      "description": "Sends a truncated JSON frame and expects a CALLERROR (RpcFrameworkError / FormatViolation / ProtocolError). The CSMS closing the socket or staying silent is a warning, because the specification leaves it open (OCPP 2.0.1 Part 4 4.2.3 (a corrupt message, message id -1 when unreadable) and 4.3 (Table 8)); a CALLRESULT fails. The CALLERROR carries the id of the frame or -1, which a CSMS that cannot read the id uses. Then checks that the station is still usable: a Heartbeat is answered, after a reconnect if the CSMS closed the socket. Opt-in: tag rpc, not part of the default suite set.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1"
+      ],
+      "tags": [
+        "rpc"
+      ],
+      "specRefs": [
+        "2.0.1J:4.2.3",
+        "2.0.1J:4.3"
+      ],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "bad-message-answered",
+          "type": "callerror_code",
+          "description": "Malformed frame: the CSMS answers with CALLERROR RpcFrameworkError / FormatViolation / ProtocolError"
+        },
+        {
+          "id": "station-still-usable",
+          "type": "callresult_received",
+          "description": "After the bad message a Heartbeat is answered with a CALLRESULT"
+        }
+      ]
+    },
+    {
+      "id": "rpc-reconnect-after-reboot-16",
+      "aliases": [],
+      "name": "RPC robustness (1.6): Reconnect after reboot",
+      "description": "Reboots the station (the socket closes and reconnects as after a local reset), waits until it is connected and Available, then sends a Heartbeat. Passes when the CSMS accepts the new BootNotification and answers the Heartbeat with a CALLRESULT (OCPP 1.6 Part 2 4.2 (Boot Notification: a BootNotification each time it boots or reboots)). It needs no CSMS action, but a CSMS that accepts this station at once: Pending or Rejected fails the check. Opt-in: tag rpc, not part of the default suite set.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [
+        "rpc"
+      ],
+      "specRefs": [
+        "1.6:4.2",
+        "1.6:4.6"
+      ],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "boot-sent",
+          "type": "ocpp_sent",
+          "description": "The station sends a BootNotification after the reconnect"
+        },
+        {
+          "id": "boot-accepted",
+          "type": "response_status",
+          "description": "The CSMS accepts the BootNotification"
+        },
+        {
+          "id": "station-usable",
+          "type": "callresult_received",
+          "description": "After the reboot a Heartbeat is answered with a CALLRESULT"
+        }
+      ]
+    },
+    {
+      "id": "rpc-reconnect-after-reboot-201",
+      "aliases": [],
+      "name": "RPC robustness (2.0.1): Reconnect after reboot",
+      "description": "Reboots the station (the socket closes and reconnects as after a local reset), waits until it is connected and Available, then sends a Heartbeat. Passes when the CSMS accepts the new BootNotification and answers the Heartbeat with a CALLRESULT (OCPP 2.0.1 Part 2 B01.FR.02 and B01.FR.03 (a BootNotification after every reboot, which the CSMS answers)). It needs no CSMS action, but a CSMS that accepts this station at once: Pending or Rejected fails the check. Opt-in: tag rpc, not part of the default suite set.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1"
+      ],
+      "tags": [
+        "rpc"
+      ],
+      "specRefs": [
+        "B01.FR.02",
+        "G02.FR.03"
+      ],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "boot-sent",
+          "type": "ocpp_sent",
+          "description": "The station sends a BootNotification after the reconnect"
+        },
+        {
+          "id": "boot-accepted",
+          "type": "response_status",
+          "description": "The CSMS accepts the BootNotification"
+        },
+        {
+          "id": "station-usable",
+          "type": "callresult_received",
+          "description": "After the reboot a Heartbeat is answered with a CALLRESULT"
+        }
+      ]
+    },
+    {
+      "id": "rpc-unknown-action-16",
+      "aliases": [],
+      "name": "RPC robustness (1.6): Unknown action",
+      "description": "Sends a CALL for an action that does not exist (NoSuchAction) and expects a CALLERROR NotImplemented (NotSupported is tolerated with a warning). A CALLRESULT fails; the specification requires an answer (OCPP-J 1.6 4.2.3 (Table 7, NotImplemented) with errata 3.3), so a closed socket and silence fail. Then checks that the station is still usable: a Heartbeat is answered, after a reconnect if the CSMS closed the socket. Opt-in: tag rpc, not part of the default suite set.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [
+        "rpc"
+      ],
+      "specRefs": [
+        "1.6J:4.2.3",
+        "1.6J:errata-3.3"
+      ],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "bad-message-answered",
+          "type": "callerror_code",
+          "description": "Unknown action: the CSMS answers with CALLERROR NotImplemented"
+        },
+        {
+          "id": "station-still-usable",
+          "type": "callresult_received",
+          "description": "After the bad message a Heartbeat is answered with a CALLRESULT"
+        }
+      ]
+    },
+    {
+      "id": "rpc-unknown-action-201",
+      "aliases": [],
+      "name": "RPC robustness (2.0.1): Unknown action",
+      "description": "Sends a CALL for an action that does not exist (NoSuchAction) and expects a CALLERROR NotImplemented (NotSupported is tolerated with a warning). A CALLRESULT fails; OCPP 2.0.1 Part 4 4.1.7 says the server responds with a CALLERROR, 4.2.3 allows it to drop a message that is not valid OCPP, so a closed socket and silence only warn (4.3 Table 8, NotImplemented). Then checks that the station is still usable: a Heartbeat is answered, after a reconnect if the CSMS closed the socket. Opt-in: tag rpc, not part of the default suite set.",
+      "targetType": "connector",
+      "ocppVersions": [
+        "2.0.1"
+      ],
+      "tags": [
+        "rpc"
+      ],
+      "specRefs": [
+        "2.0.1J:4.1.7",
+        "2.0.1J:4.2.3",
+        "2.0.1J:4.3"
+      ],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "bad-message-answered",
+          "type": "callerror_code",
+          "description": "Unknown action: the CSMS answers with CALLERROR NotImplemented"
+        },
+        {
+          "id": "station-still-usable",
+          "type": "callresult_received",
+          "description": "After the bad message a Heartbeat is answered with a CALLRESULT"
+        }
+      ]
+    },
+    {
+      "id": "smart-charging",
+      "aliases": [],
+      "name": "Smart Charging (Auto MeterValue)",
+      "description": "Auto-increment MeterValue when Charging, stop when Finishing",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "charging",
+          "type": "state_transition",
+          "description": "connector reaches Charging"
+        },
+        {
+          "id": "finishing",
+          "type": "state_transition",
+          "description": "connector reaches Finishing"
+        },
+        {
+          "id": "stopped",
+          "type": "ocpp_sent",
+          "description": "StopTransaction sent"
+        }
+      ]
+    },
+    {
+      "id": "status-triggered-actions",
+      "aliases": [],
+      "name": "Status-Triggered Auto Actions",
+      "description": "Auto-execute on status change (Heartbeat loop when Available)",
+      "targetType": "connector",
+      "ocppVersions": [
+        "1.6"
+      ],
+      "tags": [],
+      "specRefs": [],
+      "hooks": [],
+      "expectedCalls": [],
+      "tokenRoles": [],
+      "assertions": [
+        {
+          "id": "heartbeat",
+          "type": "ocpp_sent",
+          "description": "Heartbeat sent while Available"
+        }
+      ]
+    }
+  ]
+}

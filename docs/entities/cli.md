@@ -1188,6 +1188,16 @@ described, with the seam it uses, in
 In the Docker image, `suite` and `cp` as first argument run the CLI, like
 `analyze` does ([Docker image](docker-image.md)).
 
+#### suite catalog
+
+`ocpp-cp-sim suite catalog [--provenance]` prints the versioned catalog of the
+bundled templates as one JSON document (ids, aliases, OCPP versions, tags,
+specification references, the hooks a run needs, assertion ids). It reads the
+registry the build ships, so a released CLI or image needs no checkout and no
+network, and its output equals `packages/core/schema/template-catalog.json`.
+`--provenance` adds `build.simulatorVersion`. Shape, versioning and the CI
+check: [Built-in scenario templates → catalog](scenario-templates.md#the-template-catalog-1114).
+
 ### Behavior code: `--behavior` and `behavior build`
 
 > Needs Bun: on Node, `--behavior` and `behavior build` fail with a "needs Bun" message (see [Runtimes](#runtimes)).

@@ -30,6 +30,7 @@ import type { StationDriver } from "@ocpp-cp-simulator/suite/driver";
 import type { GateOptions } from "@ocpp-cp-simulator/suite/gate";
 import { createInProcessDriver, type DriverExtras } from "./inProcessDriver";
 import { parseSuiteArgs, SUITE_USAGE } from "./parseSuiteArgs";
+import { runCatalogCommand } from "./catalogCommand";
 
 export interface SuiteCommandDeps {
   /** Replaceable for tests; the in-process driver by default. */
@@ -70,6 +71,7 @@ export async function runSuiteCommand(
 ): Promise<number> {
   const out = deps.stdout ?? ((t: string) => void process.stdout.write(t));
   const err = deps.stderr ?? ((t: string) => void process.stderr.write(t));
+  if (argv[0] === "catalog") return runCatalogCommand(argv.slice(1), out, err);
   if (argv[0] !== "run") {
     err(
       argv[0] === undefined

@@ -563,8 +563,17 @@ export const scenarioTemplates: ScenarioTemplate[] = [
   ),
 ];
 
+/**
+ * Old template id to the id that replaced it (#1114, #346). A renamed template
+ * keeps answering to its old id for at least one minor release; the catalog
+ * lists the alias under the template that replaced it. Empty until a template
+ * is renamed.
+ */
+export const TEMPLATE_ALIASES: Readonly<Record<string, string>> = {};
+
 export function getTemplateById(
   templateId: string,
 ): ScenarioTemplate | undefined {
-  return scenarioTemplates.find((t) => t.id === templateId);
+  const id = TEMPLATE_ALIASES[templateId] ?? templateId;
+  return scenarioTemplates.find((t) => t.id === id);
 }

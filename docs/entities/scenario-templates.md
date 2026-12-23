@@ -14,6 +14,10 @@ sources:
   - "issue #1169"
   - "issue #1170"
   - scripts/spec-coverage.ts
+  - scripts/template-catalog.ts
+  - packages/core/src/utils/templateCatalog.ts
+  - packages/core/schema/template-catalog.schema.json
+  - "issue #1114"
   - docs/spec-requirements/ocpp-201.json
   - docs/spec-requirements/ocpp-j-201.json
 related:
@@ -358,6 +362,36 @@ The templates provoke a lost connection on purpose (the CSMS may close the socke
 allows that for a template that declares it with a `connectionTrigger` node (`expectsDisconnect`) and keeps failing every other template on
 a lost connection. The CSMS answers are still [validated](../concepts/scenario-format.md#assertions--verdicts) (#1167); a CALLRESULT to a
 call with no known response schema is not judged.
+
+## The template catalog (#1114)
+
+The catalog is the versioned, machine-readable list of every built-in template:
+one entry per published id with its `aliases`, name, `targetType`,
+`ocppVersions`, `tags`, `specRefs`, the `hooks` a run needs (the
+[hook names](#hook-names) its nodes use), the CSMS calls it waits for, the
+id-token roles it uses and its assertion ids. It is generated from the same
+registry the daemon, the console and `list_scenario_templates` read, so the
+outputs cannot drift.
+
+| Piece                                               | What it is                                                                                                                                                                                                                                                                          |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/core/schema/template-catalog.schema.json` | The JSON Schema. `catalogVersion` is `"major.minor"` and independent of the scenario schema version: a new optional member bumps the minor, a removed, renamed or retyped member the major. A consumer fails early on a major it does not know and ignores members it does not know |
+| `packages/core/schema/template-catalog.json`        | The generated catalog, checked in. It holds nothing build- or time-dependent, so the same sources give the same bytes                                                                                                                                                               |
+| `bun run catalog:templates [--write \| --check]`    | Prints, regenerates or checks the file. CI runs `--check`: a template change goes with the regenerated file                                                                                                                                                                         |
+| `ocpp-cp-sim suite catalog [--provenance]`          | Prints the catalog from the registry the build ships, so a released CLI or image needs no checkout or network. `--provenance` adds `build.simulatorVersion` to tie the catalog to the image that printed it                                                                         |
+
+Every id appears exactly once. A renamed template keeps its old id as an alias
+(`TEMPLATE_ALIASES` in `scenarioTemplates.ts`, empty today): `getTemplateById`,
+`load_scenario_template` and `run_scenario_template` resolve it, and the catalog
+lists it under the template that replaced it, for at least one minor release.
+
+The catalog's `assertions` and `expectedCalls` are self-test hints of the
+simulator. A PASS of a template is not evidence that a CSMS conforms to the OCA
+tests; `specRefs` are provenance only.
+
+Not built yet: a daemon / MCP method that returns the whole catalog (the
+existing `list_scenario_templates` and `scenario_templates` answers are
+unchanged), and a catalog asset inside the extracted scenario package (#1113).
 
 ## Specification coverage
 

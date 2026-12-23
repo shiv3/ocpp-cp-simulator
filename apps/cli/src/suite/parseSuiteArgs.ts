@@ -52,6 +52,8 @@ one CSMS, each on a fresh station, and prints one outcome per template.
   --html <file>             write one self-contained HTML report
   --log-level <level>       station log lines on stderr, default warn
 
+"ocpp-cp-sim suite catalog" prints the catalog of the bundled templates as JSON.
+
 Exit status: 0 no template failed, 1 at least one failed (or was skipped, with
 --fail-on-skip), 2 the run could not
 be completed (setup error, bad arguments, nothing selected).

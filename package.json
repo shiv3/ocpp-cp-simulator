@@ -57,6 +57,7 @@
     "lint": "eslint . --report-unused-disable-directives --max-warnings 0",
     "typecheck": "tsc -b",
     "coverage:spec": "bun run scripts/spec-coverage.ts",
+    "catalog:templates": "bun run scripts/template-catalog.ts",
     "check:boundaries": "bun run scripts/check-package-boundaries.ts && bun run scripts/check-direct-time.ts && bun run scripts/check-single-writer.ts && bun run scripts/check-file-size.ts",
     "preview": "vite preview",
     "format": "prettier --write .",

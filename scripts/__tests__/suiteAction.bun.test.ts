@@ -200,6 +200,16 @@ describe("the action's script (#1171)", () => {
         );
       }
     });
+    it("exclude values are --exclude arguments, one per value", () => {
+      const r = run({ EXCLUDE: "cert16-tc07, =cert16-tc01\nrpc-*" });
+      expect(r.status).toBe(0);
+      expect(r.docker!.filter((a) => a.startsWith("--exclude="))).toEqual([
+        "--exclude=cert16-tc07",
+        "--exclude==cert16-tc01",
+        "--exclude=rpc-*",
+      ]);
+      expect(run({ EXCLUDE: "-x" }).status).not.toBe(0);
+    });
     it("a url or cp-id with spaces, quotes and $() is one argument", () => {
       const r = run({
         WS_URL: "ws://h/o cp\"'$(touch PWNED)`x`",

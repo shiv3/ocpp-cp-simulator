@@ -176,6 +176,7 @@ export async function runSuiteCommand(
       csms: args.options.wsUrl,
       select: args.select,
       tags: args.tags,
+      exclude: args.exclude,
       templateTimeoutMs: args.templateTimeoutMs,
       signal: abort.signal,
       validateResponses: args.lenient ? "warning" : "failing",

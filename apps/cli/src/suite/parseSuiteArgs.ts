@@ -8,6 +8,8 @@ export interface SuiteArgs {
   readonly version: SuiteOcppVersion;
   readonly select: readonly string[];
   readonly tags: readonly string[];
+  /** `--exclude <text>`: drop templates matching it (rules of `--select`). */
+  readonly exclude: readonly string[];
   readonly templateTimeoutMs: number;
   readonly json: boolean;
   /** `--junit <file>` and `--html <file>` (#1165). */
@@ -30,7 +32,8 @@ export type ParsedSuiteArgs =
   | { readonly ok: false; readonly message: string; readonly help?: boolean };
 
 export const SUITE_USAGE = `Usage: ocpp-cp-sim suite run --ws-url <url> --cp-id <id> [--ocpp 1.6|2.0.1|2.1]
-                            [--select <text>]... [--tag <tag>]...
+                            [--select <text>]... [--exclude <text>]...
+                            [--tag <tag>]...
                             [--template-timeout <seconds>] [--json]
                             [--junit <file>] [--html <file>] [--summary <file>]
                             [--profile <file>] [--lenient] [--fail-on-skip]
@@ -41,6 +44,8 @@ one CSMS, each on a fresh station, and prints one outcome per template.
 
   --select <text>           keep templates whose id contains the text (repeatable);
                             =<id> matches the whole id, a * or ? makes a glob over it
+  --exclude <text>          drop templates matching the text, same matching as --select
+                            (repeatable); applies to the default set too
   --tag <tag>               keep templates carrying every given tag (repeatable)
   --ocpp <1.6|2.0.1|2.1>    OCPP version; same as --ocpp-version OCPP-1.6J|...
   --template-timeout <s>    cap per template, default ${DEFAULT_TEMPLATE_TIMEOUT_MS / 1000}
@@ -60,6 +65,7 @@ be completed (setup error, bad arguments, nothing selected).
 
 const SUITE_FLAGS: ReadonlySet<string> = new Set([
   "--select",
+  "--exclude",
   "--tag",
   "--ocpp",
   "--junit",
@@ -160,6 +166,7 @@ export function parseSuiteArgs(
 ): ParsedSuiteArgs {
   const select: string[] = [];
   const tags: string[] = [];
+  const exclude: string[] = [];
   let ocpp: string | undefined;
   let timeoutSeconds: number | undefined;
   let junitFile: string | undefined;
@@ -222,6 +229,7 @@ export function parseSuiteArgs(
     }
     const takesValue =
       flag === "--select" ||
+      flag === "--exclude" ||
       flag === "--tag" ||
       flag === "--ocpp" ||
       flag === "--junit" ||
@@ -241,6 +249,7 @@ export function parseSuiteArgs(
       return { ok: false, message: `Error: ${flag} needs a non-empty value` };
     }
     if (flag === "--select") select.push(value);
+    else if (flag === "--exclude") exclude.push(value);
     else if (flag === "--tag") tags.push(value);
     else if (flag === "--ocpp") ocpp = value;
     else if (flag === "--junit") junitFile = value;
@@ -382,6 +391,7 @@ export function parseSuiteArgs(
       version,
       select,
       tags,
+      exclude,
       templateTimeoutMs:
         (timeoutSeconds ?? DEFAULT_TEMPLATE_TIMEOUT_MS / 1000) * 1000,
       json: options.jsonMode,

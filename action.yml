@@ -27,6 +27,10 @@ inputs:
     description: "Template ids to run (substring match; =<id> for an exact id; * and ? for a glob over the whole id). Several: separate with commas or line breaks."
     required: false
     default: ""
+  exclude:
+    description: "Template ids to leave out (same matching as select; applied to the default set too). A value that matches no template fails the step. Commas or line breaks."
+    required: false
+    default: ""
   tag:
     description: "Run the templates carrying every one of these tags. Commas or line breaks."
     required: false
@@ -114,6 +118,7 @@ runs:
         SUITE_IN_OCPP: ${{ inputs.ocpp }}
         SUITE_IN_PROFILE: ${{ inputs.profile }}
         SUITE_IN_SELECT: ${{ inputs.select }}
+        SUITE_IN_EXCLUDE: ${{ inputs.exclude }}
         SUITE_IN_TAG: ${{ inputs.tag }}
         SUITE_IN_LENIENT: ${{ inputs.lenient }}
         SUITE_IN_FAIL_ON_SKIP: ${{ inputs.fail-on-skip }}

@@ -65,6 +65,8 @@ export interface RunSuiteOptions {
   readonly csms: string;
   readonly select?: readonly string[];
   readonly tags?: readonly string[];
+  /** `--exclude`: drop templates matching any value (rules of `select`). */
+  readonly exclude?: readonly string[];
   /** Cap per template, milliseconds. Default 120 000. */
   readonly templateTimeoutMs?: number;
   /** How long closing a station may take, milliseconds. Default 10 000. */

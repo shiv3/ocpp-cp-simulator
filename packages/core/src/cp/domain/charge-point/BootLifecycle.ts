@@ -347,6 +347,15 @@ export class BootLifecycle {
     this.host.chargePoint.status = OCPPStatus.Available;
 
     if (interval > 0) {
+      // OCPP 1.6 §4.2: the station adjusts "the heartbeat interval", which is
+      // the HeartbeatInterval key (§9.1.10), so GetConfiguration reports the
+      // interval in use. A runtime value: the next boot answer sets it again,
+      // and no stored override is written.
+      if (this.host.ocppVersion().startsWith("OCPP-1.6")) {
+        this.host
+          .configuration()
+          .setRuntimeValue("HeartbeatInterval", interval);
+      }
       this.host.chargePoint.startHeartbeat(interval);
       this.host
         .logger()

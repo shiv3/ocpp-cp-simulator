@@ -1,5 +1,5 @@
 import type { CallHandler, HandlerContext } from "../MessageHandlerRegistry";
-import type { HandlerOutcome } from "../../network-sim/ResponseEffectQueue";
+import type { HandlerOutcome } from "../HandlerOutcome";
 import type {
   ResetRequestV16,
   ResetResponseV16,

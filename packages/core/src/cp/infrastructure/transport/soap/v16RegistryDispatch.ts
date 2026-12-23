@@ -20,7 +20,7 @@ import { OCPP_1_6_SOAP } from "../../../domain/types/OcppVersion";
 import {
   normalizeHandlerResult,
   type HandlerResult,
-} from "../network-sim/ResponseEffectQueue";
+} from "../handlers/HandlerOutcome";
 
 /**
  * Map operation names to their v16 schema and validator.

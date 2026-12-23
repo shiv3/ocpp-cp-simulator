@@ -1,5 +1,5 @@
 import type { ChargePoint } from "../../../../domain/charge-point/ChargePoint";
-import type { HandlerOutcome } from "../../network-sim/ResponseEffectQueue";
+import type { HandlerOutcome } from "../HandlerOutcome";
 
 /**
  * What a 1.6 handler returns for an action whose default behavior lives in

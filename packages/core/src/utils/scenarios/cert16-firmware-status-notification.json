@@ -1,0 +1,96 @@
+{
+  "id": "cert16-firmware-status-notification",
+  "name": "OCPP 1.6 CP: FirmwareStatusNotification Answered",
+  "description": "CP-side flow for OCPP 1.6: the charge point sends a FirmwareStatusNotification (DownloadFailed) and the Central System must answer it with FirmwareStatusNotification.conf.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "firmware-status",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "FirmwareStatusNotification (DownloadFailed)",
+        "action": "FirmwareStatusNotification",
+        "payload": {
+          "status": "DownloadFailed"
+        }
+      }
+    },
+    {
+      "id": "delay-1",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "Wait 1s",
+        "delaySeconds": 1
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "firmware-status"
+    },
+    {
+      "id": "e2",
+      "source": "firmware-status",
+      "target": "delay-1"
+    },
+    {
+      "id": "e3",
+      "source": "delay-1",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["1.6"],
+  "specRefs": ["1.6:4.5"],
+  "csmsExpectations": {
+    "calls": [],
+    "note": "No Central System call; the Central System must answer the FirmwareStatusNotification.req with a FirmwareStatusNotification.conf (section 4.5). The status is DownloadFailed because section 4.5 lets a charge point send Idle only after a TriggerMessage."
+  },
+  "assertions": [
+    {
+      "id": "firmware-status-answered",
+      "type": "callresult_received",
+      "action": "FirmwareStatusNotification",
+      "occurrence": 0,
+      "description": "The FirmwareStatusNotification is answered with a CALLRESULT"
+    }
+  ]
+}

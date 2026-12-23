@@ -264,5 +264,13 @@
   "templates.cert201-sampled-values-ended.name": "OCPP 2.x CP: Sampled Meter Values in the Ended Event",
   "templates.cert201-sampled-values-ended.description": "CP-side flow for OCPP 2.0.1 / 2.1: the TransactionEvent Ended carries the sampled meter values of the transaction (context Sample.Periodic, the last one Transaction.End); the CSMS must answer each TransactionEvent.",
   "templates.cert201-sampled-values-signed.name": "OCPP 2.x CP: Signed Sampled Meter Values in the Ended Event",
-  "templates.cert201-sampled-values-signed.description": "CP-side flow for OCPP 2.0.1 / 2.1: the TransactionEvent Ended carries signed sampled meter values (signedMeterValue in every sampled value); the CSMS must answer each TransactionEvent."
+  "templates.cert201-sampled-values-signed.description": "CP-side flow for OCPP 2.0.1 / 2.1: the TransactionEvent Ended carries signed sampled meter values (signedMeterValue in every sampled value); the CSMS must answer each TransactionEvent.",
+  "templates.cert16-diagnostics-status-notification.name": "OCPP 1.6 CP: DiagnosticsStatusNotification Answered",
+  "templates.cert16-diagnostics-status-notification.description": "CP-side flow for OCPP 1.6: the charge point sends a DiagnosticsStatusNotification (UploadFailed) and the Central System must answer it with DiagnosticsStatusNotification.conf.",
+  "templates.cert16-firmware-status-notification.name": "OCPP 1.6 CP: FirmwareStatusNotification Answered",
+  "templates.cert16-firmware-status-notification.description": "CP-side flow for OCPP 1.6: the charge point sends a FirmwareStatusNotification (DownloadFailed) and the Central System must answer it with FirmwareStatusNotification.conf.",
+  "templates.cert16-transaction-delivered-late.name": "OCPP 1.6 CP: Transaction Messages Delivered Late",
+  "templates.cert16-transaction-delivered-late.description": "CP-side flow for OCPP 1.6: the charge point delivers a transaction it recorded earlier, as after an offline period: a StartTransaction and a StopTransaction (with transactionData) whose timestamps lie in the past; the Central System must answer both.",
+  "templates.cert16-time-notation.name": "OCPP 1.6 CP: Time Offsets and Fractions Accepted",
+  "templates.cert16-time-notation.description": "CP-side flow for OCPP 1.6: the charge point sends a StatusNotification and a MeterValues whose timestamps carry fractional seconds and a time zone offset, then a Heartbeat; the Central System must answer each, with currentTime in ISO 8601."
 }

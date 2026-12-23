@@ -1,0 +1,164 @@
+{
+  "id": "cert16-time-notation",
+  "name": "OCPP 1.6 CP: Time Offsets and Fractions Accepted",
+  "description": "CP-side flow for OCPP 1.6: the charge point sends a StatusNotification and a MeterValues whose timestamps carry fractional seconds and a time zone offset, then a Heartbeat; the Central System must answer each, with currentTime in ISO 8601.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "status-offset",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "StatusNotification (timestamp +09:00, fractional)",
+        "action": "StatusNotification",
+        "payload": {
+          "connectorId": 1,
+          "errorCode": "NoError",
+          "status": "Available",
+          "timestamp": "2026-01-01T09:00:00.123+09:00"
+        }
+      }
+    },
+    {
+      "id": "meter-values-offset",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "MeterValues (timestamp -05:30, fractional)",
+        "action": "MeterValues",
+        "payload": {
+          "connectorId": 1,
+          "meterValue": [
+            {
+              "timestamp": "2025-12-31T18:30:00.5-05:30",
+              "sampledValue": [
+                {
+                  "value": "0",
+                  "context": "Sample.Clock",
+                  "measurand": "Energy.Active.Import.Register",
+                  "unit": "Wh"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "heartbeat",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "Heartbeat",
+        "action": "Heartbeat",
+        "payload": {}
+      }
+    },
+    {
+      "id": "delay-1",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 450
+      },
+      "data": {
+        "label": "Wait 1s",
+        "delaySeconds": 1
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 550
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "status-offset"
+    },
+    {
+      "id": "e2",
+      "source": "status-offset",
+      "target": "meter-values-offset"
+    },
+    {
+      "id": "e3",
+      "source": "meter-values-offset",
+      "target": "heartbeat"
+    },
+    {
+      "id": "e4",
+      "source": "heartbeat",
+      "target": "delay-1"
+    },
+    {
+      "id": "e5",
+      "source": "delay-1",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["1.6"],
+  "specRefs": ["1.6:3.15"],
+  "csmsExpectations": {
+    "calls": [],
+    "note": "No Central System call; a message receiver must handle fractional seconds and time zone offsets, and implementations must use ISO 8601 (section 3.15): the StatusNotification and MeterValues carry such timestamps and must be answered, and the suite's response check requires the Heartbeat answer's currentTime to be an ISO 8601 date-time."
+  },
+  "assertions": [
+    {
+      "id": "status-offset-answered",
+      "type": "callresult_received",
+      "action": "StatusNotification",
+      "occurrence": 0,
+      "description": "The StatusNotification with a +09:00 offset and fractional seconds is answered with a CALLRESULT"
+    },
+    {
+      "id": "meter-values-offset-answered",
+      "type": "callresult_received",
+      "action": "MeterValues",
+      "occurrence": 0,
+      "description": "The MeterValues with a -05:30 offset and fractional seconds is answered with a CALLRESULT"
+    },
+    {
+      "id": "heartbeat-answered",
+      "type": "callresult_received",
+      "action": "Heartbeat",
+      "occurrence": 0,
+      "description": "The Heartbeat is answered with a CALLRESULT (its currentTime is checked as an ISO 8601 date-time)"
+    }
+  ]
+}

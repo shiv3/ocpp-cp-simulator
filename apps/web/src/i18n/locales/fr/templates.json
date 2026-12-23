@@ -264,5 +264,13 @@
   "templates.cert201-sampled-values-ended.name": "OCPP 2.x CP: Valeurs échantillonnées dans l'événement Ended",
   "templates.cert201-sampled-values-ended.description": "Scénario côté borne pour OCPP 2.0.1 / 2.1 : le TransactionEvent Ended porte les valeurs de compteur échantillonnées de la transaction (contexte Sample.Periodic, la dernière Transaction.End) ; le CSMS doit répondre à chaque TransactionEvent.",
   "templates.cert201-sampled-values-signed.name": "OCPP 2.x CP: Valeurs échantillonnées signées dans l'événement Ended",
-  "templates.cert201-sampled-values-signed.description": "Scénario côté borne pour OCPP 2.0.1 / 2.1 : le TransactionEvent Ended porte des valeurs de compteur échantillonnées signées (signedMeterValue dans chaque valeur échantillonnée) ; le CSMS doit répondre à chaque TransactionEvent."
+  "templates.cert201-sampled-values-signed.description": "Scénario côté borne pour OCPP 2.0.1 / 2.1 : le TransactionEvent Ended porte des valeurs de compteur échantillonnées signées (signedMeterValue dans chaque valeur échantillonnée) ; le CSMS doit répondre à chaque TransactionEvent.",
+  "templates.cert16-diagnostics-status-notification.name": "OCPP 1.6 CP: Réponse à DiagnosticsStatusNotification",
+  "templates.cert16-diagnostics-status-notification.description": "Scénario côté borne pour OCPP 1.6 : la borne envoie un DiagnosticsStatusNotification (UploadFailed) et le Central System doit y répondre par un DiagnosticsStatusNotification.conf.",
+  "templates.cert16-firmware-status-notification.name": "OCPP 1.6 CP: Réponse à FirmwareStatusNotification",
+  "templates.cert16-firmware-status-notification.description": "Scénario côté borne pour OCPP 1.6 : la borne envoie un FirmwareStatusNotification (DownloadFailed) et le Central System doit y répondre par un FirmwareStatusNotification.conf.",
+  "templates.cert16-transaction-delivered-late.name": "OCPP 1.6 CP: Messages de transaction livrés en retard",
+  "templates.cert16-transaction-delivered-late.description": "Scénario côté borne pour OCPP 1.6 : comme après une période hors ligne, la borne livre une transaction enregistrée plus tôt : un StartTransaction et un StopTransaction (avec transactionData) dont les horodatages sont dans le passé ; le Central System doit répondre aux deux.",
+  "templates.cert16-time-notation.name": "OCPP 1.6 CP: Décalages horaires et fractions acceptés",
+  "templates.cert16-time-notation.description": "Scénario côté borne pour OCPP 1.6 : la borne envoie un StatusNotification et un MeterValues dont les horodatages portent des fractions de seconde et un décalage horaire, puis un Heartbeat ; le Central System doit répondre à chacun, avec un currentTime en ISO 8601."
 }

@@ -141,6 +141,12 @@ import cert201AuthorizeExpiredJson from "./scenarios/cert201-authorize-expired.j
 import cert201AuthorizeInvalidJson from "./scenarios/cert201-authorize-invalid.json";
 import cert201CancelReservationJson from "./scenarios/cert201-cancel-reservation.json";
 import cert201CancelReservationRejectedJson from "./scenarios/cert201-cancel-reservation-rejected.json";
+import cert201SendLocalListFullEntriesJson from "./scenarios/cert201-send-local-list-full-entries.json";
+import cert201SendLocalListDifferentialUpdateJson from "./scenarios/cert201-send-local-list-differential-update.json";
+import cert201SendLocalListDifferentialRemoveJson from "./scenarios/cert201-send-local-list-differential-remove.json";
+import cert201SendLocalListFullEmptyJson from "./scenarios/cert201-send-local-list-full-empty.json";
+import cert201ReservationExpiredJson from "./scenarios/cert201-reservation-expired.json";
+import cert201ReservationRemovedFaultedJson from "./scenarios/cert201-reservation-removed-faulted.json";
 import cert201ChargingIdFirstJson from "./scenarios/cert201-charging-id-first.json";
 import cert201ChargingPluginFirstJson from "./scenarios/cert201-charging-plugin-first.json";
 import cert201ClearCacheJson from "./scenarios/cert201-clear-cache.json";
@@ -541,6 +547,24 @@ export const scenarioTemplates: ScenarioTemplate[] = [
   ),
   templateFromJson(
     cert201CancelReservationRejectedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201SendLocalListFullEntriesJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201SendLocalListDifferentialUpdateJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201SendLocalListDifferentialRemoveJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201SendLocalListFullEmptyJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201ReservationExpiredJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201ReservationRemovedFaultedJson as unknown as ScenarioDefinition,
   ),
   templateFromJson(cert201ChargingIdFirstJson as unknown as ScenarioDefinition),
   templateFromJson(

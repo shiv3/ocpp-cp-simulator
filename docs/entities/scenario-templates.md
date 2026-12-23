@@ -609,6 +609,30 @@ table, an unknown id, a duplicate or a bad citation.
 
 <!-- spec-coverage:end -->
 
+## Hook-driven CSMS test cases: local list and reservations
+
+**Issue #1324.** OCPP 2.0.1 Part 6 CSMS test cases of blocks D and H, driven by existing hook names (the 2.x column of
+[Hook names](#hook-names)). The `SendLocalList` ones ask only that the CSMS sends the list, so they test the simulator's
+side and fail only when the call never comes. The reservation ones also judge the CSMS: it must answer, with a CALLRESULT
+that passes the response schema check, the `StatusNotification` `Reserved` the station sends after accepting and, where
+the reservation ends, the `ReservationStatusUpdate`. No CSMS-side requirement of block H is in the requirement list, so
+none of them cites one. The reservation token is `CERT-RES02` with role `valid`.
+
+| Template id                                   | Hook                           | Comparable Part 6 case | What happens                                                                                     |
+| --------------------------------------------- | ------------------------------ | ---------------------- | ------------------------------------------------------------------------------------------------ |
+| `cert201-send-local-list-full-entries`        | `send_local_list_full`         | TC_D_01_CSMS           | a Full list with one entry, answered `Accepted`                                                  |
+| `cert201-send-local-list-differential-update` | `send_local_list_differential` | TC_D_02_CSMS           | a Differential list adding an entry, `Accepted`                                                  |
+| `cert201-send-local-list-differential-remove` | `send_local_list_differential` | TC_D_03_CSMS           | a Differential list whose entry has no `idTokenInfo` (a removal), `Accepted`                     |
+| `cert201-send-local-list-full-empty`          | `send_local_list_full`         | TC_D_04_CSMS           | a Full list without `localAuthorizationList` (the schema allows no empty array), `Accepted`      |
+| `cert201-reservation-expired`                 | `reserve_now`                  | TC_H_07_CSMS           | a reservation of EVSE 1 that expires after 4 s: `ReservationStatusUpdate` `Expired`, `Available` |
+| `cert201-reservation-removed-faulted`         | `reserve_now`                  | TC_H_20_CSMS           | the reserved connector becomes `Faulted`: `ReservationStatusUpdate` `Removed` (H01.FR.16)        |
+
+The `GetLocalListVersion` that a CSMS may send before the list (TC_D_01) is answered by the station and not required.
+
+TC_H_08, TC_H_14 and TC_H_15 (a reservation without `evseId`, or by connector type) have no template: the station answers
+them `Rejected` unless `ReservationCtrlr.NonEvseSpecific` is true (H01.FR.18, H01.FR.19), that variable is `ReadOnly`
+and `false` by default, and a template cannot set the station's own configuration yet.
+
 ## Template instances
 
 Loading a template does not hand you the template file: it produces an

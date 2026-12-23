@@ -206,6 +206,16 @@ and 2.x does not, and 1.6 reservation / availability change the connector while 
 2.x does it once the answer settled. Both are the behavior of the simulator before the engine existed, and
 the [golden wire test](../analyses/testing-strategy.md#golden-wire-test) holds them.
 
+On 2.x the station, its EVSEs and its connectors keep separate availability states (G03/G04 Note 1). A
+station-wide `Inoperative` holds each connector's own availability and makes the operative connectors
+`Unavailable`; a `Faulted` one stays `Faulted` (G04.FR.07). The station-wide `Operative` gives each held
+connector its own availability back, so an EVSE set `Inoperative` before stays `Unavailable` (G04.FR.08), and
+lifts no EVSE-level `Inoperative` when the station was never `Inoperative`. Both survive a restart
+(G04.FR.09): the station's row and each connector's own row are saved. An EVSE-level change while the
+station is `Inoperative` still applies to that EVSE at once (the G03 postcondition and the G04 definition
+of an Inoperative station disagree there; the behavior is unchanged). 1.6 applies a connector-0 change to
+every connector (§5.2).
+
 ## Actions with no default
 
 These actions are answered directly by the OCPP handlers of

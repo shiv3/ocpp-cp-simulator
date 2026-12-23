@@ -1,4 +1,5 @@
 import type { VehicleBehaviorDriver } from "./VehicleBehaviorDriver";
+import type { ConnectorWiring } from "./ConnectorWiring";
 import type {
   DiagnosticsStatus,
   FirmwareStatus,
@@ -101,7 +102,6 @@ import {
   type BootNotification,
   type BootReason,
   type ChargePointStatus,
-  type OCPPAvailability,
 } from "../types/OcppTypes";
 import { isSoapVersion } from "../types/OcppVersion";
 import { DeviceModelTargets } from "./DeviceModelTargets";
@@ -744,15 +744,14 @@ export class ChargePoint {
   }
 
   /** Snapshot every connector's and the CP's `availability` flag so §5.2
-   *  "Unavailable persists across reboots" holds (ChangeAvailability).
-   *  @see ConnectorWiring.persistAvailability */
+   *  "Unavailable persists across reboots" holds (ChangeAvailability). */
   persistAvailability(): void {
     this._parts.connectorWiring.persistAvailability();
   }
 
-  /** @see ConnectorWiring.persistAvailabilityAs (the firmware hold, #1069) */
-  persistAvailabilityAs(id: number, as: OCPPAvailability | null): void {
-    this._parts.connectorWiring.persistAvailabilityAs(id, as);
+  /** The availability bookkeeping: station hold (G04 Note 1), firmware hold. */
+  get connectorWiring(): ConnectorWiring {
+    return this._parts.connectorWiring;
   }
 
   get status(): ChargePointStatus {

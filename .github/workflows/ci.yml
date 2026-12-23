@@ -11,6 +11,13 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Read-only token: the jobs check out code, read @open-ocpp-trace/* from
+# GitHub Packages and upload artifacts, nothing more. Without this block a push
+# to main would run with the repository's default (read and write) token.
+permissions:
+  contents: read
+  packages: read
+
 jobs:
   # Static checks and the packaging smokes. The test suites run in the jobs
   # below, in parallel: they used to run one after the other here, and then a

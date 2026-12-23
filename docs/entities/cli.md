@@ -48,7 +48,7 @@ related:
   - ../concepts/log-format.md
   - ../concepts/local-authorization.md
   - ../concepts/charger-engine.md
-updated: 2026-12-21
+updated: 2026-12-24
 ---
 
 # CLI (`ocpp-cp-sim`)
@@ -823,8 +823,12 @@ Limits, all consequences of only the charge point's clock being accelerated:
   meter node adds per interval is unchanged, so a transaction accrues N times the energy per real second. A CSMS that
   rate-limits or disconnects a chatty station will react.
 - **CSMS-side timeouts do not accelerate**, the charge point's do: its own wait for an answer (the call timeout of the
-  serial CALL queue, retry intervals, reconnect back-off) shrinks to `ms / N` real milliseconds, so a CSMS that answers
+  serial CALL queue, retry intervals) shrinks to `ms / N` real milliseconds, so a CSMS that answers
   slowly looks unresponsive at a high N. Keep N small (20 or less) against a real CSMS; a local mock tolerates more.
+- **The transport layer stays on the wall clock**: the WebSocket reconnect back-off (up to its 30 s cap), the handshake
+  timeout, network-simulation delays and periodic disconnects, and a fault rule's `reconnectDelayMs` do not shrink. A
+  scenario that drops the link and waits for the reconnect with a station-time timeout needs that timeout to cover the
+  real back-off: at N = 20 a 30 s back-off is 600 station seconds.
 - Scenario `forSeconds` loops, `delay` nodes, wait timeouts and `maxDurationSeconds` count station time, so they speed up
   with it. The run history's `startedAt` / `endedAt` and `durationMs` are wall-clock.
 - It is read once at startup; there is no command to change it while the process runs.

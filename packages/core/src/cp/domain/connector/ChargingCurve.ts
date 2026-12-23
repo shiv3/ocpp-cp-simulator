@@ -1,4 +1,12 @@
 import type { ChargingCurvePoint, EVSettings } from "./EVSettings";
+import {
+  normalizeChargingCurve,
+  powerFractionAtSoc,
+} from "@ocpp-cp-simulator/vehicle/curve";
+
+// The battery-side curve lives in the vehicle package (#835) so it moves with
+// it on extraction; re-exported here so every existing import keeps working.
+export { normalizeChargingCurve, powerFractionAtSoc };
 
 /** Default phase-to-neutral volts when settings name none. */
 export const DEFAULT_VOLTAGE_V = 230;
@@ -12,45 +20,6 @@ export type ElectricalSettings = Pick<
   EVSettings,
   "currentType" | "phases" | "voltageV" | "powerFactor"
 >;
-
-/**
- * Sort a curve by SoC and drop points that cannot be interpolated.
- *
- * Done once, at the boundary, so every evaluation can assume a monotone x-axis
- * rather than re-sorting per sample.
- *
- * Takes `unknown` deliberately. `packages/contracts/src/methods.ts` types `evSettings`
- * as an opaque object and validates none of its fields, and scenario-file
- * schema validation is advisory (the file loads past the warning), so a
- * `chargingCurve` that is not an array — or an array of nulls, strings or
- * objects missing `socPercent` — genuinely reaches this function from
- * `set_ev_settings`, a hand-written scenario file or a browser import. Every
- * such value is **discarded**, exactly like a point that fails the range
- * checks; none of them throws. An empty result is flat acceptance at
- * `maxChargingPowerKw`, the same as no curve at all.
- */
-export function normalizeChargingCurve(points: unknown): ChargingCurvePoint[] {
-  if (!Array.isArray(points)) return [];
-  return points
-    .filter(isChargingCurvePoint)
-    .sort((a, b) => a.socPercent - b.socPercent);
-}
-
-/** A curve entry we can interpolate: an object with two in-range numbers. */
-function isChargingCurvePoint(value: unknown): value is ChargingCurvePoint {
-  if (typeof value !== "object" || value === null) return false;
-  const { socPercent, powerFraction } = value as Record<string, unknown>;
-  return (
-    typeof socPercent === "number" &&
-    typeof powerFraction === "number" &&
-    Number.isFinite(socPercent) &&
-    Number.isFinite(powerFraction) &&
-    socPercent >= 0 &&
-    socPercent <= 100 &&
-    powerFraction >= 0 &&
-    powerFraction <= 1
-  );
-}
 
 /**
  * EV settings with their `chargingCurve` normalized — the one guard every
@@ -76,59 +45,6 @@ export function withNormalizedChargingCurve<
     ...settings,
     chargingCurve: normalizeChargingCurve(settings.chargingCurve),
   };
-}
-
-/**
- * The fraction of maximum power the battery accepts at this SoC.
- *
- * Piecewise-linear between the given points, clamped to the first and last —
- * a curve that starts at 20% says nothing about 10%, and extrapolating there
- * would invent a number rather than admit the curve does not cover it.
- *
- * A curve may repeat a SoC to step: at a SoC the curve names more than once,
- * the **last** point at that SoC is the answer, so the value after the step is
- * what a battery sitting exactly on it sees.
- *
- * Returns 1 for an empty curve, which is the historical flat behaviour.
- */
-export function powerFractionAtSoc(
-  curve: readonly ChargingCurvePoint[],
-  socPercent: number,
-): number {
-  if (curve.length === 0) return 1;
-  const soc = Number.isFinite(socPercent) ? socPercent : 0;
-
-  // An exact hit on a SoC the curve names: the last point at that SoC wins.
-  // This is what makes a step work. For 0/1.0, 50/1.0, 50/0.0, 100/0.0,
-  // evaluating exactly 50 has to give 0.0 — the value after the step — but
-  // interpolation reaches the *first* 50 point first, where t = 1 lands on
-  // 1.0, so a battery pinned exactly at the step stayed at full power instead
-  // of pausing (#301). Duplicates are not coalesced at normalization because
-  // both points carry meaning: the earlier one ends the ramp into the step,
-  // the later one begins the run after it.
-  for (let i = curve.length - 1; i >= 0; i--) {
-    const point = curve[i]!;
-    if (point.socPercent === soc) return point.powerFraction;
-    if (point.socPercent < soc) break;
-  }
-
-  const first = curve[0]!;
-  const last = curve[curve.length - 1]!;
-  if (soc <= first.socPercent) return first.powerFraction;
-  if (soc >= last.socPercent) return last.powerFraction;
-
-  for (let i = 1; i < curve.length; i++) {
-    const lo = curve[i - 1]!;
-    const hi = curve[i]!;
-    if (soc > hi.socPercent) continue;
-    const span = hi.socPercent - lo.socPercent;
-    // Unreachable for an exact match, which the scan above already answered;
-    // kept so an interpolation step can never divide by zero.
-    if (span <= 0) return hi.powerFraction;
-    const t = (soc - lo.socPercent) / span;
-    return lo.powerFraction + t * (hi.powerFraction - lo.powerFraction);
-  }
-  return last.powerFraction;
 }
 
 /**

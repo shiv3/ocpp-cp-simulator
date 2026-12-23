@@ -5,6 +5,9 @@ import {
   isValidNotifyChargingLimitRequestV201,
   isValidReportChargingProfilesRequestV201,
   isValidTransactionEventRequestV201,
+  isValidClearedChargingLimitRequestV21,
+  isValidNotifyChargingLimitRequestV21,
+  isValidReportChargingProfilesRequestV21,
 } from "@ocpp-cp-simulator/ocpp/index";
 import { OCPPStatus } from "../../cp/domain/types/OcppTypes";
 import { externalLimitsOf } from "../../cp/domain/charge-point/ExternalLimitStore";
@@ -300,6 +303,38 @@ describe("external limits on the OCPP 2.0.1 wire (K11-K13)", () => {
       chargingProfilePurpose: "ChargingStationExternalConstraints",
       chargingProfileKind: "Absolute",
     });
+  });
+
+  it("OCPP 2.1: the same messages, valid against the 2.1 schemas", async () => {
+    const { rig, settle } = await rigOf("2.1");
+    await setVariable(rig, "ExternalControlSignalsEnabled", "true");
+    await setVariable(rig, "NotifyChargingLimitWithSchedules", "true");
+    const from = rig.csms.mark();
+    externalLimitsOf(rig.cp).set({
+      connectorId: 1,
+      source: "site-ems",
+      maxPowerW: 6000,
+      maxCurrentA: 16,
+    });
+    await settle();
+    await rig.csms.call("GetChargingProfiles", {
+      requestId: 3,
+      chargingProfile: {
+        chargingProfilePurpose: "ChargingStationExternalConstraints",
+      },
+    });
+    await settle();
+    externalLimitsOf(rig.cp).clear(1);
+    await settle();
+    const [notify] = sentSince(rig, from, "NotifyChargingLimit");
+    const [report] = sentSince(rig, from, "ReportChargingProfiles");
+    const [cleared] = sentSince(rig, from, "ClearedChargingLimit");
+    expect(isValidNotifyChargingLimitRequestV21(notify?.payload)).toBe(true);
+    expect(
+      (notify!.payload as { chargingSchedule: unknown[] }).chargingSchedule,
+    ).toHaveLength(2);
+    expect(isValidReportChargingProfilesRequestV21(report?.payload)).toBe(true);
+    expect(isValidClearedChargingLimitRequestV21(cleared?.payload)).toBe(true);
   });
 
   it("OCPP 1.6 has no equivalent: a limit sends nothing", async () => {

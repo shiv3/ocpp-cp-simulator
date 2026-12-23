@@ -115,7 +115,14 @@ export function setAutoTrafficConfig(
         const connection = connector.evConnection;
         const behaved =
           autoTrafficSessionBehavior(current, vehicle) !== undefined;
-        if (behaved) connector.markEvPluggedIn();
+        if (behaved) {
+          connector.markEvPluggedIn();
+          // A vehicle that does not ask yet (waiting, paused) is not ready
+          // when the transaction starts, so it opens SuspendedEV rather than
+          // Charging first (1.6 §4.9 B4, #871).
+          const wants = connector.vehicleSnapshot()?.demand.readyToCharge;
+          if (wants === false) connector.markEvReady(false);
+        }
         // #846: a start that does not begin gives the connector back the
         // vehicle it had, and the override only if it had one.
         restore = () => {

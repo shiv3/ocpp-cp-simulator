@@ -434,7 +434,9 @@ of the traffic follows: a `preset` or a `policy`, as in
 vehicle, before the start, and stays there afterwards like the vehicle. Each
 session is a new vehicle: the cable state is recorded as plugged in and ready
 at the start (no status is written and nothing is sent), so the behavior's
-clock counts from that session, not from the first. A start that does not
+clock counts from that session, not from the first. A vehicle that does not
+ask yet (a delay, outside its window) is recorded not ready, so its transaction
+opens `SuspendedEV` rather than `Charging` first (1.6 §4.9 B4). A start that does not
 begin also takes back that plug-in. It draws nothing, so a seed gives the same
 gaps, durations, intents and vehicles with or without it. Absent on both, the
 traffic leaves the connector's own behavior alone, as before. Validation: the

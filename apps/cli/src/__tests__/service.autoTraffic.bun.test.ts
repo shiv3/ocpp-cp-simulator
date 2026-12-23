@@ -450,9 +450,28 @@ describe("auto-traffic vehicle behavior (#835)", () => {
     // The delay counts from each session's start, not from the first one.
     expect(new Set(seen)).toEqual(
       new Set([
-        '{"policy":{"type":"delayed","delayMs":60000}}|connected-ready|waiting|true',
+        '{"policy":{"type":"delayed","delayMs":60000}}|connected-not-ready|waiting|true',
       ]),
     );
+  });
+
+  it("a vehicle that asks at once starts ready", async () => {
+    const { svc } = station();
+    const cp = probe(svc);
+    const seen: string[] = [];
+    cp.startTransaction = async () => {
+      seen.push(cp.getConnector(1).evConnection);
+      return { started: true };
+    };
+    const config: AutoTrafficConfig = {
+      ...CONFIG,
+      vehicleBehavior: { preset: "immediate" },
+    };
+    svc.setAutoTrafficConfig(1, config);
+    await wait(1_500);
+    svc.setAutoTrafficConfig(1, { ...config, enabled: false });
+    expect(seen.length).toBeGreaterThan(0);
+    expect(new Set(seen)).toEqual(new Set(["connected-ready"]));
   });
 
   it("a pool vehicle's own behavior wins over the traffic's", async () => {

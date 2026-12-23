@@ -6,6 +6,7 @@ import type { Outbox } from "../transport/Outbox";
 import { OCPPStatus } from "../types/OcppTypes";
 import type { BootReason } from "../types/OcppTypes";
 import { bootNotificationFor } from "../modem/bootIdentifiers";
+import { isOcpp2Version } from "../types/OcppVersion";
 import type { BootNotification } from "../types/OcppTypes";
 import type { CellularLinkController } from "./CellularLinkController";
 import type { ChargePoint } from "./ChargePoint";
@@ -152,6 +153,7 @@ export class BootLifecycle {
   sendBootNotification(reason?: BootReason): void {
     this.host.assertPowered();
     if (reason) this.host.state.bootReason = reason;
+    this.reportResetOrReboot(reason);
     // A boot asked for while the socket is down (a Reset, a retry timer) is
     // lost on the wire: the next open must send it (#702).
     if (!this.host.chargePoint.isOnline())
@@ -167,6 +169,22 @@ export class BootLifecycle {
       .outbox()
       .sendBootNotification(this.bootPayload(), this.host.state.bootReason);
     this.host.chargePoint.error = "";
+  }
+
+  /**
+   * OCPP 2.x: a reset the CSMS asked for (B11 RemoteReset, B12 a Reset
+   * OnIdle that came due) is the critical security event ResetOrReboot
+   * (Part 2 Appendices), queued and sent after the reboot's Accepted boot.
+   * On security profile 0 nothing is reported, as on 1.6 (#734), where
+   * `ResetOnIdle` raises it.
+   */
+  private reportResetOrReboot(reason?: BootReason): void {
+    if (reason !== "RemoteReset" && reason !== "ScheduledReset") return;
+    if (!isOcpp2Version(this.host.ocppVersion())) return;
+    if ((this.host.configuration().getInteger("SecurityProfile") ?? 0) < 1) {
+      return;
+    }
+    this.host.outbox().queueSecurityEventNotification("ResetOrReboot", reason);
   }
 
   /** Boot-notification gate accessors used by BootNotificationResultHandler. */

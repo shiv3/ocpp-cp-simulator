@@ -2,6 +2,7 @@ import type { ChargePointDeps } from "./ChargePointDeps";
 import type { ConfigurationStore } from "./ConfigurationStore";
 import type { DiagnosticsSources } from "./DiagnosticsSources";
 import type { FileUploader } from "./FileUploader";
+import { SecurityLog } from "../security/SecurityLog";
 import {
   SCENARIO_CONFIG_KEYS,
   scenarioConfigValues,
@@ -19,6 +20,8 @@ export class StationDiagnostics {
   readonly fileUploader: FileUploader;
   /** Uploads the GetLog file when `RealLogUpload` is on (#926). */
   readonly logUploader: FileUploader;
+  /** The security log (A04.FR.04), uploaded by GetLog SecurityLog. */
+  readonly securityLog = new SecurityLog();
   private _sources: DiagnosticsSources = {};
 
   constructor(

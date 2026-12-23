@@ -622,6 +622,9 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
   ): Promise<void> {
     return this._eventQueues.sendSecurityEventNotification(type, techInfo);
   }
+  public queueSecurityEventNotification(type: string, techInfo?: string): void {
+    this._eventQueues.queueSecurityEventNotification(type, techInfo);
+  }
 
   public sendSignCertificate(csr?: string): Promise<void> {
     return this._certificates.sendSignCertificate(csr);

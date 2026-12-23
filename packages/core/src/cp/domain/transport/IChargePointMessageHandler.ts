@@ -110,8 +110,8 @@ export interface IChargePointMessageHandler {
    */
   sendSecurityEventNotification(type: string, techInfo?: string): Promise<void>;
   /**
-   * 1.6 (#734): raise a critical security event now and send it after the
-   * next Accepted boot (A04.FR.02). Absent on the other handlers.
+   * 1.6 (#734) and 2.x: raise a critical security event now and send it
+   * after the next Accepted boot (A04.FR.02). Absent on SOAP.
    */
   queueSecurityEventNotification?(type: string, techInfo?: string): void;
   /** 1.6 (#734): send the queued security events, oldest first. */

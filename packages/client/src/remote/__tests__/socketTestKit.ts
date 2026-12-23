@@ -42,7 +42,7 @@ export const socketMockState = (() => {
     readonly handlers = new Map<string, Set<Handler>>();
     readonly managerHandlers = new Map<string, Set<Handler>>();
     readonly acks: PendingAck[] = [];
-    private timeoutMs: number | null = null;
+    timeoutMs: number | null = null;
 
     readonly io = {
       on: vi.fn((event: string, handler: Handler) => {
@@ -108,11 +108,7 @@ export const socketMockState = (() => {
       this.trigger("event", envelope);
     }
 
-    private add(
-      map: Map<string, Set<Handler>>,
-      event: string,
-      handler: Handler,
-    ): void {
+    add(map: Map<string, Set<Handler>>, event: string, handler: Handler): void {
       const handlers = map.get(event) ?? new Set<Handler>();
       handlers.add(handler);
       map.set(event, handlers);

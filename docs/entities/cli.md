@@ -656,9 +656,9 @@ ocpp-cp-sim --daemon --web-console
 
 #### Server Files
 
-| File                   | Description                               |
-| ---------------------- | ----------------------------------------- |
-| `/tmp/ocpp-server.pid` | PID file for duplicate detection (daemon) |
+| File                   | Description                                                                                                                                                                                                                                                                                                                            |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/tmp/ocpp-server.pid` | PID file for duplicate detection (daemon). Start refuses while the recorded PID is alive (including a process of another user); a file holding the daemon's own PID (a restarted container) counts as stale. The file is written to a temporary name and renamed into place, so a symlink at the path is replaced, not written through |
 
 There is no Unix-domain socket listener. `--unix-socket <path|none>` is still
 accepted for launcher compatibility, prints a deprecation warning, and is

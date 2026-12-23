@@ -485,7 +485,7 @@
       "then": { "$ref": "#/$defs/matcher" }
     },
     "matcher": {
-      "$comment": "v1.7. A switch case that matches by operators instead of JSON equality: { \"$match\": { \"in\": [\"Blocked\", \"Invalid\"] } }. The operators are ANDed. gt/gte/lt/lte compare numbers numerically, strings lexicographically, and a canonical decimal string as a number; other pairings do not match. equals/in are strict JSON equality. not takes a body of the same operators without another not. minItems/maxItems (v1.14) hold for an array of at least / at most that many items. An unknown operator or a wrongly typed argument fails the run when the switch runs.",
+      "$comment": "v1.7. A switch case that matches by operators instead of JSON equality: { \"$match\": { \"in\": [\"Blocked\", \"Invalid\"] } }. The operators are ANDed. gt/gte/lt/lte compare numbers numerically, strings lexicographically, and a canonical decimal string as a number; other pairings do not match. equals/in are strict JSON equality. not takes a body of the same operators without another not. minItems/maxItems (v1.14) hold for an array of at least / at most that many items. minLength/maxLength (v1.14) hold for a string of at least / at most that many UTF-16 code units. An unknown operator or a wrongly typed argument fails the run when the switch runs.",
       "type": "object",
       "required": ["$match"],
       "properties": {
@@ -505,6 +505,8 @@
             "includes": { "type": "string" },
             "minItems": { "type": "integer", "minimum": 0 },
             "maxItems": { "type": "integer", "minimum": 0 },
+            "minLength": { "type": "integer", "minimum": 0 },
+            "maxLength": { "type": "integer", "minimum": 0 },
             "not": {
               "type": "object",
               "minProperties": 1,
@@ -520,7 +522,9 @@
                 "endsWith": { "type": "string" },
                 "includes": { "type": "string" },
                 "minItems": { "type": "integer", "minimum": 0 },
-                "maxItems": { "type": "integer", "minimum": 0 }
+                "maxItems": { "type": "integer", "minimum": 0 },
+                "minLength": { "type": "integer", "minimum": 0 },
+                "maxLength": { "type": "integer", "minimum": 0 }
               },
               "additionalProperties": false
             }

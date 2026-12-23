@@ -1,6 +1,7 @@
 import { DEFAULT_HTTP_PORT } from "../../server/startServer";
 import { parseTrustedProxy } from "../../server/accessGuard";
 import { parseLogLevel, parseSize } from "../../logSink";
+import { requireFlagValue } from "../flagValues";
 import type { ParseState } from "./parseState";
 
 /**
@@ -16,27 +17,27 @@ export function parseServerFlag(
 ): boolean {
   switch (arg) {
     case "--scenario":
-      s.scenario = next ?? "";
+      s.scenario = requireFlagValue(arg, next);
       cur.i++;
       break;
     case "--scenario-template":
-      s.scenarioTemplate = next ?? "";
+      s.scenarioTemplate = requireFlagValue(arg, next);
       cur.i++;
       break;
     case "--scenario-template-file":
-      s.scenarioTemplateFile = next ?? "";
+      s.scenarioTemplateFile = requireFlagValue(arg, next);
       cur.i++;
       break;
     case "--scenario-connector":
-      s.scenarioConnector = next ?? "1";
+      s.scenarioConnector = requireFlagValue(arg, next);
       cur.i++;
       break;
     case "--http-port":
-      s.httpPort = parseInt(next ?? "", 10);
+      s.httpPort = parseInt(requireFlagValue(arg, next), 10);
       cur.i++;
       break;
     case "--http-host":
-      s.httpHost = next ?? "";
+      s.httpHost = requireFlagValue(arg, next);
       cur.i++;
       break;
     case "--unix-socket":
@@ -51,7 +52,7 @@ export function parseServerFlag(
       if (next && !next.startsWith("--")) cur.i++;
       break;
     case "--http-url":
-      s.httpUrl = next ?? "";
+      s.httpUrl = requireFlagValue(arg, next);
       cur.i++;
       break;
     case "--all":

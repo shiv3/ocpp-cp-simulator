@@ -263,7 +263,7 @@ Options:
                            the wait of cp.delete / disconnect with
                            stopTransactions.
   --no-connect-restored    Restore charge points from --state-db without dialling
-                           them (connect with cp.connect).
+                           them (connect with the connect method).
   --cp-bulk-wait-ms <ms>   Per-charge-point wait of cp.bulk, cp.scenario.run and
                            cp.network_sim.save (default 10000).
   --web-console [<port>]   Serve the bundled browser UI alongside socket.io.
@@ -332,6 +332,10 @@ Options:
                            exits 1 unless ok. The budget is
                            --ws-handshake-timeout-ms (default 8000).
                            --http-url runs it on that daemon (cp.probe).
+  suite run --cp-id <id> --ws-url <url> [--ocpp 1.6|2.0.1|2.1] [suite options]
+                           Run the bundled templates against one CSMS and
+                           exit with a code for CI; "suite run --help" lists
+                           its options. See docs/entities/cli.md -> suite run.
   export-k6 (--scenario <file.json> | --behavior <file>...) [-o <dir>] [--chargers-per-vu <n>] [--ocpp-version 1.6] [--force]
                            Export a scenario and/or behavior code (OCPP 1.6J)
                            as a runnable k6 load-test bundle: the simulator's

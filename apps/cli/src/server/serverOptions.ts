@@ -133,7 +133,7 @@ export interface ServerOptions {
   readonly shutdownWaitMs?: number;
   /**
    * #622: `false` rebuilds the charge points of `--state-db` without dialling
-   * them (operators connect them with `cp.connect`). Default `true`.
+   * them (operators connect them with `connect`). Default `true`.
    */
   readonly connectRestored?: boolean;
   /** #622: `cp.bulk` per-charge-point wait (ms). Default `CP_BULK_WAIT_MS`. */

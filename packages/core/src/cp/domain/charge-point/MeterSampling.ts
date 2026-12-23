@@ -397,18 +397,25 @@ export class MeterSampling {
    * with the `MeterValuesSampledData` measurands goes out every interval,
    * whatever drives the register. The connector's configured meter strategy
    * (auto-meter curve, increment fallback) then only moves the register, so
-   * there is one sample per tick, not two schedules. 1.x only (SOAP
-   * included): on 2.x the existing sampling is unchanged.
+   * there is one sample per tick, not two schedules.
+   *
+   * 2.x the same way: 2.0.1 E02.FR.10 and J02.FR.11 ask for a
+   * TransactionEvent(Updated, MeterValuePeriodic) with the
+   * `SampledDataCtrlr.TxUpdatedMeasurands` "at every
+   * SampledDataCtrlr.TxUpdatedInterval" (the canonical key
+   * `MeterValueSampleInterval`), and for none at 0. The tick goes through
+   * {@link sendScheduledMeterValue}, so the `txUpdatedMeterValues` opt-out
+   * (#551) still turns it into a MeterValues. Clock-aligned data keeps its
+   * own timer and variables (#454).
    *
    * The interval is read when the sampler starts (the transaction's start,
-   * or its restore after a restart) and again when a ChangeConfiguration of
-   * `MeterValueSampleInterval` re-arms the running samplers (#839); at 0
-   * none runs. Called again for the same running transaction (the
-   * `transactionChange` that persists a `startCallError` or an id), it keeps
-   * the timer and so the phase.
+   * or its restore after a restart) and again when a change of
+   * `MeterValueSampleInterval` / `TxUpdatedInterval` re-arms the running
+   * samplers (#839); at 0 none runs. Called again for the same running
+   * transaction (the `transactionChange` that persists a `startCallError`
+   * or an id), it keeps the timer and so the phase.
    */
   startPeriodicSampling(connector: Connector): void {
-    if (isOcpp2Version(this.host.chargePoint.ocppVersion)) return;
     if (this.samplers.has(connector.id)) return;
     connector.setStationOwnsMeterSampling(true);
     const seconds = this.host.configuration().meterValueSampleInterval();

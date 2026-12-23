@@ -1078,6 +1078,17 @@ setting of the shared config, so it applies to every browser charge point.
 | Transaction running        | `TransactionEvent(Updated)`, `MeterValuePeriodic` | `MeterValues`        |
 | No transaction             | `MeterValues`                                     | `MeterValues`        |
 
+**The interval is `SampledDataCtrlr.TxUpdatedInterval`** (configuration key
+`MeterValueSampleInterval`, default 60 s): while a 2.x transaction runs, the
+station takes one sample at every interval from the transaction's start and
+sends it as above (2.0.1 E02.FR.10, J02.FR.11), whatever drives the register.
+At `0` no periodic sample goes out. A `SetVariables` of the interval re-arms
+the running transactions from the change. A running auto-meter curve or
+increment fallback then only moves the register, as on 1.x (#722); a scenario
+meter node with `sendMessage` keeps sending at its own interval. Before this,
+2.x sent periodic samples only at the auto-meter or scenario node interval
+and none at all without one.
+
 With the option on (the default), the Updated event shares the transaction's `seqNo` and
 goes through the [transaction message retries](#transaction-message-retries-ocpp-2x);
 its sampled values carry `context` `Sample.Periodic`, and a sample with no

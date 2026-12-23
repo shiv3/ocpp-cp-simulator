@@ -338,8 +338,8 @@ export class ConfigurationWiring {
         case "MeterValueSampleInterval":
           // §3.16.1 / §9.1.19 ask for a sample "every MeterValueSampleInterval
           // seconds" and, at 0, for none: the samplers of the running
-          // transactions are re-armed with the new value (#839, #722). 2.x
-          // does not run them.
+          // transactions are re-armed with the new value (#839, #722). On
+          // 2.x this is SampledDataCtrlr.TxUpdatedInterval (E02.FR.10).
           this.host
             .logger()
             .info(

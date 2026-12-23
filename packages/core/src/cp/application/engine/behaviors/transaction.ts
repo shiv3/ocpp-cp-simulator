@@ -104,7 +104,9 @@ export function transactionBehavior(cp: ChargePoint): Behavior {
               after: () => remoteStart(cp, resolved, idTag, undefined),
             };
           }
-          void remoteStart(cp, resolved, idTag, undefined);
+          void remoteStart(cp, resolved, idTag, undefined).catch((error) =>
+            warnRemoteStartFailed(cp, resolved, error),
+          );
           return { response: { status: "Accepted" } };
         },
       },
@@ -359,12 +361,30 @@ async function remoteStart(
   // Note it so a scenario that arms on this connector shortly after can tell
   // it raced this exact call (ScenarioRuntime.waitForRemoteStart).
   cp.noteDefaultHandledRemoteStart(connectorId);
-  void cp.startTransaction(idTag, connectorId, undefined, undefined, {
-    triggerReason: "RemoteStart",
-    ...(remoteStartId !== undefined ? { remoteStartId } : {}),
-    ...(idTokenType !== undefined ? { idTokenType } : {}),
-    ...(groupIdToken !== undefined ? { groupIdToken } : {}),
-  });
+  // The answer is already Accepted: a start that throws (a listener, the
+  // send, power lost during the Authorize wait) is logged, never left as an
+  // unhandled rejection that would end the whole process.
+  void cp
+    .startTransaction(idTag, connectorId, undefined, undefined, {
+      triggerReason: "RemoteStart",
+      ...(remoteStartId !== undefined ? { remoteStartId } : {}),
+      ...(idTokenType !== undefined ? { idTokenType } : {}),
+      ...(groupIdToken !== undefined ? { groupIdToken } : {}),
+    })
+    .catch((error) => warnRemoteStartFailed(cp, connectorId, error));
+}
+
+function warnRemoteStartFailed(
+  cp: ChargePoint,
+  connectorId: number,
+  error: unknown,
+): void {
+  cp.logger.warn(
+    `Connector ${connectorId}: the transaction start after a remote start failed: ${
+      error instanceof Error ? error.message : String(error)
+    }`,
+    LogType.TRANSACTION,
+  );
 }
 
 /**

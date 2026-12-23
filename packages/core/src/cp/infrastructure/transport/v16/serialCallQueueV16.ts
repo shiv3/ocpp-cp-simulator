@@ -596,10 +596,14 @@ export class SerialCallQueueV16 {
 
   /** Per-CALL watchdog. §4.1.1 says implementations choose the timeout;
    *  on expiry we proceed to the next CALL so a stuck CSMS doesn't deadlock
-   *  the queue forever. The dead CALL is dropped (transaction-related
-   *  ones are also tracked via the persistent PendingMessageQueue). This timer
-   *  only fires when the slot is in "written" phase (that is the only phase
-   *  with an armed timer). */
+   *  the queue forever. The dead CALL is dropped, transaction-related ones
+   *  included: a CALL is only put in the PendingMessageQueue when it cannot
+   *  be written (salvageOrDiscard), not once it is on the wire, so a
+   *  StopTransaction or MeterValues that times out is not resent. Only a
+   *  StartTransaction gives its id up (#727). Whether a timeout counts as a
+   *  "failure to process" for the 1.6 §3.7.1 retry is open (2.0.1 E13 and
+   *  the 2.x path of this repo count it). This timer only fires when the slot
+   *  is in "written" phase (that is the only phase with an armed timer). */
   private handleSerialTimeout(messageId: string): void {
     const cur = this._serialInFlight;
     if (!cur || cur.id !== messageId) return;

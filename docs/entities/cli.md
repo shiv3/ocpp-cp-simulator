@@ -579,7 +579,7 @@ names of the daemon — `connect`, `status`, `start_transaction`,
 `run_scenario`, … — and take the same `params`. The single canonical table
 (params, constraints, notes) lives in
 [Control plane → CP command methods](../concepts/control-plane.md#cp-command-methods);
-the server routes both surfaces through the same command handler.
+the daemon and `--json` mode each dispatch them with their own handler.
 
 #### TCK contract
 

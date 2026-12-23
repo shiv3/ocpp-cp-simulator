@@ -95,6 +95,7 @@ function emitCp(io: SocketIoServer, env: BusEventEnvelope): void {
     kind: "cp",
     cpId: env.cpId,
     evt: eventToWire(env.evt),
+    seq: env.seq,
   });
   io.to(env.cpId).to("*").emit("event", envelope);
 }

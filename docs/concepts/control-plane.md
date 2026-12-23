@@ -1170,9 +1170,18 @@ CP event envelope (the `evt` payloads are the CLI [event list](../entities/cli.m
     "event": "transaction_started",
     "data": { "connectorId": 1, "transactionId": 1234, "tagId": "TAG001" },
     "timestamp": "2026-05-25T10:00:00.000Z"
-  }
+  },
+  "seq": 42
 }
 ```
+
+`seq` (optional) numbers the CP envelopes of one charge point: 1 for the
+first event the daemon publishes for that `cpId` after it starts, one more for
+each later one, whichever room carries it. A client can use it to order
+events and to notice a gap. It is not persisted (a daemon restart starts again
+at 1), the `events.subscribe` snapshot carries no matching revision yet, and
+JSON Lines mode (`--json`) does not print it; the `--events` client prints
+envelopes as received, so it shows `seq`. Older daemons do not send it.
 
 Commissioning state for an orchestrator — `Connecting → Booting → Online` —
 reads two events and nothing else: `connected` means the WebSocket opened (the

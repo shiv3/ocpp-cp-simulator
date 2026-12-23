@@ -275,6 +275,24 @@ describe("redaction (Sec-2)", () => {
 });
 
 describe("envelopes", () => {
+  it("eventEnvelopeSchema keeps an optional positive integer seq on cp envelopes (ARCH-08)", () => {
+    const base = {
+      kind: "cp",
+      cpId: "CP1",
+      evt: { event: "status_change", data: { status: "Charging" } },
+    };
+    expect(eventEnvelopeSchema.parse({ ...base, seq: 7 })).toMatchObject({
+      seq: 7,
+    });
+    expect(eventEnvelopeSchema.parse(base)).not.toHaveProperty("seq");
+    expect(eventEnvelopeSchema.safeParse({ ...base, seq: 0 }).success).toBe(
+      false,
+    );
+    expect(eventEnvelopeSchema.safeParse({ ...base, seq: 1.5 }).success).toBe(
+      false,
+    );
+  });
+
   it("eventEnvelopeSchema discriminates on kind", () => {
     expect(
       eventEnvelopeSchema.safeParse({

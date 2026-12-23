@@ -115,6 +115,33 @@ describe("socket.io registry event bridge", () => {
     }
   });
 
+  it("stamps CP pushes with a per-CP seq (ARCH-08)", async () => {
+    const server = await serverWithCp("cp-seq", 1);
+    const socket = await connectTestClient(server);
+    try {
+      await subscribe(socket, "*");
+      const pushed = await collectEvents(socket, () => {
+        for (const cpId of ["cp-seq", "cp-seq", "cp-other", "cp-seq"]) {
+          server.bus.publish(cpId, {
+            event: "meter_value",
+            data: { connectorId: 1, meterValue: 1 },
+          });
+        }
+      });
+      const seqs = (cpId: string) =>
+        cpEvents(pushed)
+          .filter((e) => e.cpId === cpId && e.evt.event === "meter_value")
+          .map((e) => e.seq);
+      const own = seqs("cp-seq");
+      expect(own).toHaveLength(3);
+      expect(own[1] - own[0]).toBe(1);
+      expect(own[2] - own[1]).toBe(1);
+      expect(seqs("cp-other")).toEqual([1]);
+    } finally {
+      socket.disconnect();
+    }
+  });
+
   it("pushes an inbound CSMS CALL and its answer to CP subscribers (#396)", async () => {
     const server = await serverWithCp("cp-csms-call", 1);
     const socket = await connectTestClient(server);

@@ -186,12 +186,12 @@ describe("HTTP boundary (#979)", () => {
       new Request("http://localhost/metrics"),
       null as any,
     );
-    expect(ok.status).toBe(200);
+    expect(ok?.status).toBe(200);
     const refused = await metricsHandlers(viewer).fetch(
       new Request("http://localhost/metrics"),
       null as any,
     );
-    expect(refused.status).toBe(403);
+    expect(refused?.status).toBe(403);
   });
 });
 
@@ -216,6 +216,7 @@ async function serverWithCp(principal?: Principal): Promise<TestServer> {
       connectors: 1,
       vendor: "TestVendor",
       model: "TestModel",
+      basicAuth: null,
       ocppVersion: "OCPP-1.6J",
     },
     { seedDefault: false },

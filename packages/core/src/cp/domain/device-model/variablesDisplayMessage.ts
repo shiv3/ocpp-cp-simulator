@@ -4,6 +4,7 @@ import type { DeviceModelVariableDef } from "./DeviceModelRegistry";
 import {
   DEFAULT_MAX_DISPLAY_MESSAGES,
   MESSAGE_FORMATS_V201,
+  MESSAGE_FORMATS_V21,
   MESSAGE_PRIORITIES,
 } from "../display/DisplayMessageStore";
 import { persistent, runtime } from "./deviceModelVariableHelpers";
@@ -36,7 +37,9 @@ export const DISPLAY_MESSAGE_VARIABLES: readonly DeviceModelVariableDef[] = [
     DISPLAY_MESSAGES_COUNT_KEY,
     { dataType: "integer", min: 0, max: DEFAULT_MAX_DISPLAY_MESSAGES },
   ),
-  // §2.12.4: on 2.1 the value also lists QRCODE.
+  // §2.12.4: on 2.1 the value also lists QRCODE. The table has one
+  // valuesList for both versions, so it names every format either has: the
+  // 2.1 value must stay inside it.
   persistent(
     "DisplayMessageCtrlr",
     "SupportedFormats",
@@ -45,7 +48,7 @@ export const DISPLAY_MESSAGE_VARIABLES: readonly DeviceModelVariableDef[] = [
       sharedWith16: false,
       mutability: "ReadOnly",
       dataType: "MemberList",
-      valuesList: MESSAGE_FORMATS_V201,
+      valuesList: MESSAGE_FORMATS_V21,
       default: MESSAGE_FORMATS_V201,
     },
   ),

@@ -27,12 +27,12 @@ import {
 import {
   ScenarioFlowNodeType,
   ScenarioNodeType,
-} from "../cp/application/scenario/ScenarioTypes";
+} from "../cp/application/scenario/types/nodeData";
 import {
   containsCallReference,
   containsRootReference,
   isFromReference,
-} from "../cp/application/scenario/resolveFrom";
+} from "./fromReference";
 import {
   jsonEquals,
   matcherProblem,

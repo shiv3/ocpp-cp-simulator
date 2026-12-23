@@ -51,11 +51,8 @@ import {
   type OcppCallNodeData,
   type SetStateNodeData,
   type SwitchNodeData,
-} from "../cp/application/scenario/ScenarioTypes";
-import {
-  containsCallReference,
-  containsRootReference,
-} from "../cp/application/scenario/resolveFrom";
+} from "../cp/application/scenario/types/nodeData";
+import { containsCallReference, containsRootReference } from "./fromReference";
 import type { Diagnostic } from "./diagnostic";
 
 /**

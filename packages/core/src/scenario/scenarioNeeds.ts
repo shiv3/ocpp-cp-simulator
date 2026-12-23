@@ -1,4 +1,4 @@
-import { isFromReference } from "../cp/application/scenario/resolveFrom";
+import { isFromReference } from "./fromReference";
 
 /**
  * What a scenario needs from outside the simulator (#1166): the hooks that

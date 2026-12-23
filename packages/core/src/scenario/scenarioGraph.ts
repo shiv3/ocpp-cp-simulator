@@ -29,7 +29,7 @@
 import {
   ScenarioFlowNodeType,
   ScenarioNodeType,
-} from "../cp/application/scenario/ScenarioTypes";
+} from "../cp/application/scenario/types/nodeData";
 import {
   connectionRule,
   type GraphIssue,

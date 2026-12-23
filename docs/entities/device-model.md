@@ -28,7 +28,7 @@ related:
   - ../concepts/local-authorization.md
   - default-behaviors.md
   - ../sources/github-issues.md
-updated: 2026-12-21
+updated: 2026-12-24
 ---
 
 # Device Model registry
@@ -95,6 +95,26 @@ or `Authorized` alone) is `Rejected` / `InvalidValue` and changes nothing
 §2.1.14, 2.1 Edition 2 §2.1.15; #914). The simulated reset never fails, so the
 value is stored and reported but nothing retries. A value stored while the key
 was briefly read-only on 2.x (#569) is applied again on restart.
+
+OCPP 1.6 keys that have no 2.x variable, or whose behaviour the simulator
+cannot have:
+
+- `MinimumStatusDuration` (§9.1.20, default 0) holds each connector (and
+  connector 0) status change until it has been stable that long; a shorter
+  status is not reported (§4.9 "MAY omit"), nor a change back to the status
+  last reported. A TriggerMessage answer is sent at once. 1.6 only.
+- `BlinkRepeat` and `LightIntensity` (§9.1.4, §9.1.11, optional) are not
+  supported: the simulated station has no lighting. GetConfiguration lists
+  them in `unknownKey` (§5.8) and ChangeConfiguration answers `NotSupported`
+  (§5.3).
+- `UnlockConnectorOnEVSideDisconnect` (§9.1.33, required, RW) is stored and
+  reported; the simulated connector has no cable lock, so `false` cannot be
+  observed. On 2.x the variable is ReadOnly for that reason.
+- `GetConfigurationMaxKeys` (§9.1.9, 50) is reported only: a longer
+  GetConfiguration.req is answered whole, because §5.8 does not say what a
+  station does with more keys.
+- `CertificateSignedMaxChainSize` (security whitepaper) is reported only, see
+  [security profiles](../concepts/security-profiles.md#security-extension-messages-and-keys).
 
 `AuthCtrlr.AuthorizeRemoteStart` (1.6 `AuthorizeRemoteTxRequests`) is
 `ReadWrite` on both versions (#921): OCPP 1.6 §9.1.3 and 2.0.1 Part 2 §2.3.4

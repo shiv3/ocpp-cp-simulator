@@ -18,6 +18,7 @@ import {
   type StatusNotificationOptions,
 } from "../types/OcppTypes";
 import { isOcpp2Version } from "../types/OcppVersion";
+import type { TimerHandle } from "../../shared/clock";
 import type { ChargePoint } from "./ChargePoint";
 import type { ChargePointEvents } from "./ChargePointEvents";
 import type { ConnectionTimeouts } from "./ConnectionTimeouts";
@@ -51,7 +52,55 @@ export interface ConnectorStatusHost {
  * methods as thin delegates.
  */
 export class ConnectorStatusControl {
+  /** 1.6 MinimumStatusDuration: the status change waiting to be stable, per
+   *  connector (0 = the station). */
+  private readonly _heldStatus = new Map<number, TimerHandle>();
+  /** The status last reported per connector, while a duration is set. */
+  private readonly _lastReported = new Map<number, OCPPStatus>();
+
   constructor(private readonly host: ConnectorStatusHost) {}
+
+  /**
+   * OCPP 1.6 §9.1.20 MinimumStatusDuration: a status change is reported only
+   * once it has been stable that long; a shorter one is omitted (§4.9 "MAY
+   * omit sending a StatusNotification.req if it was active for less time"),
+   * and so is a change back to the status last reported. 0 (default) and
+   * OCPP 2.x, which has no such variable, report at once. A TriggerMessage
+   * answer does not come here.
+   */
+  private reportStatusChange(
+    connectorId: number,
+    status: OCPPStatus,
+    send: () => void,
+  ): void {
+    const clock = this.host.chargePoint.clock;
+    const held = this._heldStatus.get(connectorId);
+    if (held !== undefined) {
+      clock.clearTimeout(held);
+      this._heldStatus.delete(connectorId);
+    }
+    const seconds = isOcpp2Version(this.host.ocppVersion())
+      ? 0
+      : (this.host.chargePoint.configuration.getInteger(
+          "MinimumStatusDuration",
+        ) ?? 0);
+    if (seconds <= 0) {
+      this._lastReported.delete(connectorId);
+      send();
+      return;
+    }
+    if (held !== undefined && this._lastReported.get(connectorId) === status) {
+      return;
+    }
+    this._heldStatus.set(
+      connectorId,
+      clock.setTimeout(() => {
+        this._heldStatus.delete(connectorId);
+        this._lastReported.set(connectorId, status);
+        send();
+      }, seconds * 1000),
+    );
+  }
 
   /**
    * A reservation lapsed (its expiry timer, or the ReservationManager sweep)
@@ -238,7 +287,9 @@ export class ConnectorStatusControl {
       // CP-level Faulted: send via the same path, no specific connector
       // errorCode available, so we'd pass NoError by default. Callers that
       // want to set a CP-level fault should use sendCpFaultedNotification.
-      this.host.outbox().sendStatusNotification(0, status);
+      this.reportStatusChange(0, status, () =>
+        this.host.outbox().sendStatusNotification(0, status),
+      );
       // The station is out of service: no reservation survives (after the
       // status, which the CSMS sees first: H01.FR.16/17).
       if (status !== OCPPStatus.Available) this.terminateReservationsOf(0);
@@ -310,11 +361,17 @@ export class ConnectorStatusControl {
     const useErrorCode =
       connector.currentErrorCode !== "NoError" || status === OCPPStatus.Faulted;
     if (sendNotification) {
-      this.host.outbox().sendStatusNotification(connectorId, status, {
-        errorCode: useErrorCode ? connector.currentErrorCode : "NoError",
+      const errorCode: ChargePointErrorCode = useErrorCode
+        ? connector.currentErrorCode
+        : "NoError";
+      const opts = {
+        errorCode,
         info: connector.errorInfo ?? undefined,
         vendorErrorCode: connector.vendorErrorCode ?? undefined,
-      });
+      };
+      this.reportStatusChange(connectorId, status, () =>
+        this.host.outbox().sendStatusNotification(connectorId, status, opts),
+      );
     }
 
     // A connector that is Faulted or Unavailable holds no reservation: it is

@@ -4,7 +4,6 @@ import type {
   GetDERControlRequestV21,
   GetDERControlResponseV21,
   ReportDERControlRequestV21,
-  SetDERControlRequestV21,
   SetDERControlResponseV21,
 } from "@ocpp-cp-simulator/ocpp/v21/index";
 import type {
@@ -96,7 +95,7 @@ export function buildDerControlHandlersV21(
       return { response: NOT_SUPPORTED satisfies SetDERControlResponseV21 };
     }
     const result = store.set(
-      payload as SetDERControlRequestV21,
+      payload as Parameters<typeof store.set>[0],
       stationNow(ctx.chargePoint).getTime(),
     );
     const response: SetDERControlResponseV21 = { status: result.status };

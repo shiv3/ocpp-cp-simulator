@@ -32,7 +32,11 @@ export function wirePeriodOf(period: ChargingSchedulePeriod): unknown {
  *  update (K28.FR.05, K28.FR.09) and its update interval. */
 export function wireKindOf<Kind extends string>(
   profile: ActiveChargingProfile & { chargingProfileKind: Kind },
-): { chargingProfileKind: Kind } {
+): {
+  chargingProfileKind: Kind;
+  dynUpdateInterval?: number;
+  dynUpdateTime?: string;
+} {
   if (!profile.dynamic) {
     return { chargingProfileKind: profile.chargingProfileKind };
   }

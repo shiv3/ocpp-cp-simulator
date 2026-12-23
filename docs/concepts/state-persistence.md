@@ -55,6 +55,8 @@ sqlite3 ./state.db ".tables"
 ocpp-cp-sim --daemon ...
 ```
 
+For the state of one station slice by slice (owner, table, write timing, restoring host, what a restart loses), see [Station state inventory](station-state.md).
+
 ## Where the code lives
 
 The store follows the layer direction of `packages/core/src/cp/`

@@ -14,6 +14,13 @@ import { runMigrations } from "@ocpp-cp-simulator/core/cp/infrastructure/persist
 import { createDurableFlusher } from "./durableFlush";
 import { loadBlob, saveBlob } from "./IndexedDbBlobStore";
 
+export interface SqlJsDatabaseOptions {
+  /** Called when a background flush (debounced write-back or page hide)
+   *  fails, e.g. quota exceeded or IndexedDB unavailable. Explicit `flush()`
+   *  calls reject to their caller instead. */
+  onPersistError?: (err: unknown) => void;
+}
+
 /**
  * Browser-side adapter for the domain `Database` interface, backed by
  * sql.js (WASM SQLite) for the query engine and IndexedDB for durable
@@ -21,15 +28,22 @@ import { loadBlob, saveBlob } from "./IndexedDbBlobStore";
  *
  * Lifecycle:
  *   1. `create()` resolves once the WASM is loaded and the schema is
- *      ensured. It first tries to restore the DB from IndexedDB; failing
- *      that, it starts from an empty DB and runs migrations.
+ *      ensured. It first tries to restore the DB from IndexedDB; when
+ *      nothing is stored yet, it starts from an empty DB and runs
+ *      migrations. When the stored DB cannot be READ, it rejects with
+ *      {@link StorageReadError} and writes nothing: starting empty and
+ *      flushing would overwrite the user's data.
  *   2. Subsequent `run`/`exec` calls operate in-memory.
  *   3. Every write schedules a debounced `flush()` — exports the in-memory
  *      DB to a `Uint8Array` and writes it back to IndexedDB. The debounce
  *      keeps a flurry of writes (e.g. a scenario tick storm) to one IDB
  *      transaction.
  *   4. `flush()` can also be awaited explicitly when a caller cares about
- *      durability (e.g. before unload).
+ *      durability. A pending debounced flush is also started on `pagehide`
+ *      and when the page becomes hidden, so the last writes before the tab
+ *      closes are not lost.
+ *   5. A failed background flush (debounce or page hide) is reported to
+ *      `onPersistError`; it never becomes an unhandled rejection.
  *
  * The WASM file ships at `/sql-wasm.wasm` (copied from `public/`), and
  * `locateFile` returns that path. Hosting under a non-root base path is
@@ -47,17 +61,48 @@ export class SqlJsDatabase implements Database {
   );
   private static readonly FLUSH_DEBOUNCE_MS = 200;
 
-  private constructor(private db: SqlJsBackingDb) {}
+  private readonly onPersistError: (err: unknown) => void;
+  private readonly onPageHide = (): void => {
+    // Only a pending debounce holds writes that are not on their way to
+    // storage yet; an in-flight save already captured everything before it.
+    if (this.flushHandle) this.backgroundFlush();
+  };
+  private readonly onVisibilityChange = (): void => {
+    if (document.visibilityState === "hidden") this.onPageHide();
+  };
 
-  static async create(): Promise<SqlJsDatabase> {
+  private constructor(
+    private db: SqlJsBackingDb,
+    options: SqlJsDatabaseOptions,
+  ) {
+    this.onPersistError =
+      options.onPersistError ??
+      ((err) => console.error("Failed to persist the SQLite database", err));
+    if (typeof window !== "undefined") {
+      window.addEventListener("pagehide", this.onPageHide);
+    }
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", this.onVisibilityChange);
+    }
+  }
+
+  /**
+   * Rejects with {@link StorageReadError} when the stored database exists
+   * but cannot be read; nothing is written to storage in that case.
+   */
+  static async create(
+    options: SqlJsDatabaseOptions = {},
+  ): Promise<SqlJsDatabase> {
     // Whatever filename the sql.js wrapper asks for
     // (`sql-wasm.wasm` / `sql-wasm-browser.wasm`), point it at the single
     // fingerprinted URL vite emitted for us. The bytes are identical.
     const SQL = await initSqlJs({ locateFile: () => wasmUrl });
 
+    // Throws StorageReadError on a failed read: never fall through to an
+    // empty database that the flush below would write over the stored one.
     const existing = await loadBlob();
     const db = existing ? new SQL.Database(existing) : new SQL.Database();
-    const adapter = new SqlJsDatabase(db);
+    const adapter = new SqlJsDatabase(db, options);
     runMigrations(adapter);
     // If we just initialised an empty DB, flush immediately so the schema
     // is on disk even before the first user-driven write.
@@ -98,6 +143,12 @@ export class SqlJsDatabase implements Database {
   close(): void {
     if (this.flushHandle) clearTimeout(this.flushHandle);
     this.flushHandle = null;
+    if (typeof window !== "undefined") {
+      window.removeEventListener("pagehide", this.onPageHide);
+    }
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", this.onVisibilityChange);
+    }
     this.db.close();
   }
 
@@ -121,8 +172,12 @@ export class SqlJsDatabase implements Database {
     if (this.flushHandle) clearTimeout(this.flushHandle);
     this.flushHandle = setTimeout(() => {
       this.flushHandle = null;
-      void this.flush();
+      this.backgroundFlush();
     }, SqlJsDatabase.FLUSH_DEBOUNCE_MS);
+  }
+
+  private backgroundFlush(): void {
+    this.flush().catch((err: unknown) => this.onPersistError(err));
   }
 
   // sql.js refuses booleans; coerce upfront so callers can pass them

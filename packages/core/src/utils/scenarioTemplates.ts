@@ -178,6 +178,15 @@ import cert201ExternalLimitSetJson from "./scenarios/cert201-external-limit-set.
 import cert201ExternalLimitClearedJson from "./scenarios/cert201-external-limit-cleared.json";
 import cert201ExternalLimitClearedTransactionJson from "./scenarios/cert201-external-limit-cleared-transaction.json";
 import cert201CustomDataJson from "./scenarios/cert201-custom-data.json";
+import cert201TransactionStartEvDetectedJson from "./scenarios/cert201-transaction-start-ev-detected.json";
+import cert201TransactionStopEvConnectTimeoutJson from "./scenarios/cert201-transaction-stop-ev-connect-timeout.json";
+import cert201TransactionStopEvDepartedJson from "./scenarios/cert201-transaction-stop-ev-departed.json";
+import cert201TransactionStopEnergyTransferEndedJson from "./scenarios/cert201-transaction-stop-energy-transfer-ended.json";
+import cert201TransactionStopSuspendedEvJson from "./scenarios/cert201-transaction-stop-suspended-ev.json";
+import cert201TransactionStopLocalAuthorizedJson from "./scenarios/cert201-transaction-stop-local-authorized.json";
+import cert201TransactionStartEvNotReadyJson from "./scenarios/cert201-transaction-start-ev-not-ready.json";
+import cert201TransactionSeqnoRestartJson from "./scenarios/cert201-transaction-seqno-restart.json";
+import cert201TransactionEvSideDisconnectSuspendJson from "./scenarios/cert201-transaction-ev-side-disconnect-suspend.json";
 
 export interface ScenarioTemplateAssertionInfo {
   id: string;
@@ -581,6 +590,33 @@ export const scenarioTemplates: ScenarioTemplate[] = [
     cert201ExternalLimitClearedTransactionJson as unknown as ScenarioDefinition,
   ),
   templateFromJson(cert201CustomDataJson as unknown as ScenarioDefinition),
+  templateFromJson(
+    cert201TransactionStartEvDetectedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201TransactionStopEvConnectTimeoutJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201TransactionStopEvDepartedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201TransactionStopEnergyTransferEndedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201TransactionStopSuspendedEvJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201TransactionStopLocalAuthorizedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201TransactionStartEvNotReadyJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201TransactionSeqnoRestartJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201TransactionEvSideDisconnectSuspendJson as unknown as ScenarioDefinition,
+  ),
 
   // RPC robustness (#1169): opt-in, `--tag rpc`.
   templateFromJson(rpcUnknownAction16Json as unknown as ScenarioDefinition),

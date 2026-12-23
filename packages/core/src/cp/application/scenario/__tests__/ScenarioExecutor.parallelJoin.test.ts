@@ -460,6 +460,20 @@ describe("parallel and join (schema 1.9)", () => {
     expect(h.statuses).toEqual([]);
   });
 
+  it("a stopped delay leaves no timer behind (CODE-S08)", async () => {
+    const h = harness();
+    const executor = new ScenarioExecutor(
+      scenario([delay("D", 3600)], edges("start>D")),
+      h.callbacks,
+    );
+    const timersBefore = vi.getTimerCount();
+    const run = executor.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    executor.stop();
+    await run;
+    expect(vi.getTimerCount()).toBe(timersBefore);
+  });
+
   it("a join no parallel started is a plain step", async () => {
     const h = harness();
     const executor = new ScenarioExecutor(

@@ -107,4 +107,19 @@ describe("ScenarioRuntime cancellable status / reservation waits (#240)", () => 
     );
     expect(vi.getTimerCount()).toBe(timersBefore);
   });
+
+  it("a cancelled delay clears its timer (CODE-S08)", () => {
+    vi.useFakeTimers();
+    const chargePoint = newChargePoint();
+    const connector = chargePoint.getConnector(1)!;
+    const callbacks = createScenarioExecutorCallbacks({
+      chargePoint,
+      connector,
+    });
+    const timersBefore = vi.getTimerCount();
+    const delay = callbacks.onDelay!(3600);
+    expect(vi.getTimerCount()).toBe(timersBefore + 1);
+    cancelIfCancellable(delay);
+    expect(vi.getTimerCount()).toBe(timersBefore);
+  });
 });

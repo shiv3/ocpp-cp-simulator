@@ -34,7 +34,7 @@ function autoMeterThenStopScenario(): ScenarioDefinition {
           incrementInterval: 1,
           incrementAmount: 10,
           maxValue: 999999,
-          maxTime: 1,
+          maxTime: 0.2,
         },
       },
       {
@@ -79,8 +79,8 @@ describe("ScenarioExecutor stop during auto-meter", () => {
     executor.stop();
     expect(onStopAutoMeterValue).toHaveBeenCalled();
 
-    // Wait well past maxTime (1s) to prove the stale timer never advances.
-    await new Promise((r) => setTimeout(r, 1200));
+    // Wait well past maxTime (0.2s) to prove the stale timer never advances.
+    await new Promise((r) => setTimeout(r, 600));
     await execution.catch(() => {});
 
     expect(onStopTransaction).not.toHaveBeenCalled();

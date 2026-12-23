@@ -7,6 +7,7 @@ import { SqliteConnectorRuntimeRepository } from "../../../infrastructure/persis
 import { DefaultBootNotification, OCPPStatus } from "../../types/OcppTypes";
 import { Connector } from "../Connector";
 import { Logger, LogLevel } from "../../../shared/Logger";
+import { VirtualClock } from "../../../shared/clock";
 
 /**
  * `Transaction.targetSoc` and `Transaction.stopAtTarget` have one writer, the
@@ -14,7 +15,7 @@ import { Logger, LogLevel } from "../../../shared/Logger";
  * `connector_runtime.transaction_json` column. No migration: the column holds
  * the whole transaction.
  */
-function makeChargePoint(): ChargePoint {
+function makeChargePoint(clock?: VirtualClock): ChargePoint {
   return createChargePoint(
     "cp-intent",
     DefaultBootNotification,
@@ -22,6 +23,16 @@ function makeChargePoint(): ChargePoint {
     "ws://127.0.0.1:65534/never",
     null,
     null,
+    null,
+    {},
+    [],
+    "OCPP-1.6J",
+    {},
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    clock ? { clock } : {},
   );
 }
 
@@ -85,7 +96,10 @@ describe("session intent on the transaction (#327)", () => {
   });
 
   it("stops at the session's target, not the connector's default, without stopAtTargetSoc set", async () => {
-    const cp = makeChargePoint();
+    // The meter ticks on the station's clock: a virtual one makes the 4.3 s of
+    // charging cost nothing.
+    const clock = new VirtualClock();
+    const cp = makeChargePoint(clock);
     const connector = cp.getConnector(1)!;
     connector.evSettings = {
       ...connector.evSettings,
@@ -105,7 +119,7 @@ describe("session intent on the transaction (#327)", () => {
       intervalSeconds: 1,
       incrementValue: 10_000,
     });
-    await new Promise((resolve) => setTimeout(resolve, 4_300));
+    await clock.advanceBy(4_300);
     // 20 % -> 60 % of 100 kWh = 40 kWh = four 10 kWh ticks.
     expect(connector.meterValue).toBe(40_000);
     expect(stops).toBe(1);

@@ -203,3 +203,47 @@ describe("sendOcppCall refusals", () => {
     expect(calls).toEqual([{ action: "Heartbeat", payload: {} }]);
   });
 });
+
+describe("sendCallResultError", () => {
+  // OCPP 2.1 Part 2 FR.06 (2.1): an invalid response is answered with an RPC
+  // Framework CALLRESULTERROR, a message type earlier versions do not have.
+  it.each(["OCPP-1.6J", "OCPP-2.0.1"])(
+    "a %s station refuses it as unsupported_action and writes nothing",
+    async (version) => {
+      const { messaging, frames } = build(version);
+      const err = await rejection(
+        messaging.sendCallResultError({ messageId: "m1" }),
+      );
+      expect(err.reason).toBe("unsupported_action");
+      expect(frames).toEqual([]);
+    },
+  );
+
+  it("needs the id of the CALL that was answered", async () => {
+    const { messaging, frames } = build("OCPP-2.1");
+    const err = await rejection(
+      messaging.sendCallResultError({ messageId: "" }),
+    );
+    expect(err.reason).toBe("invalid_payload");
+    expect(frames).toEqual([]);
+  });
+
+  it("writes [5, messageId, errorCode, errorDescription, errorDetails] and awaits nothing", async () => {
+    const { messaging, frames } = build("OCPP-2.1");
+    const out = await messaging.sendCallResultError({
+      messageId: "m1",
+      errorCode: "FormatViolation",
+      errorDescription: "bad",
+      errorDetails: { field: "status" },
+    });
+    expect(JSON.parse(frames[0].frame)).toEqual([
+      5,
+      "m1",
+      "FormatViolation",
+      "bad",
+      { field: "status" },
+    ]);
+    expect(frames[0].waitMs).toBe(0);
+    expect(out).toEqual({ sentFrame: frames[0].frame, messageId: "m1" });
+  });
+});

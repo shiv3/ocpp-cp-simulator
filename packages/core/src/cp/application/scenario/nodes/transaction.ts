@@ -102,7 +102,15 @@ export async function executeDelay(
   data: DelayNodeData,
   scope: BranchScope,
 ): Promise<void> {
-  let seconds = data.delaySeconds;
+  // SCN-20: a missing or invalid delay used to become NaN (no delay at all on
+  // platform timers, a delay that never ends on a virtual clock).
+  const raw: unknown = data.delaySeconds;
+  if (typeof raw !== "number" || !Number.isFinite(raw) || raw < 0) {
+    throw new Error(
+      `delay: delaySeconds must be a number of at least 0, got ${JSON.stringify(raw ?? null)}`,
+    );
+  }
+  let seconds = raw;
   if (data.until !== undefined) {
     // Schema 1.6 (#654): not before an instant on the station's clock.
     const at =

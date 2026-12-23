@@ -25,7 +25,10 @@ import type { UrlDistribution } from "@ocpp-cp-simulator/core/cp/domain/transpor
 import type { IdTagDistribution } from "@ocpp-cp-simulator/core/cp/domain/auth/IdTagPool";
 import type { Labels } from "@ocpp-cp-simulator/contracts/labels";
 import type { ModemConfig } from "@ocpp-cp-simulator/core/cp/domain/modem/CellularModem";
-import type { ModemWire } from "@ocpp-cp-simulator/contracts/events";
+import type {
+  DisplayMessageWire,
+  ModemWire,
+} from "@ocpp-cp-simulator/contracts/events";
 import type { ReadonlyChargerCapabilities } from "@ocpp-cp-simulator/contracts/chargerCapabilities";
 
 export interface ConnectorSnapshot {
@@ -65,6 +68,9 @@ export interface ChargePointSnapshot {
   /** Cellular modem and SIM, identifiers masked (#928); absent when the
    *  station has no modem model. */
   modem?: ModemWire;
+  /** OCPP 2.x display messages the station stores (O01-O06); absent when
+   *  there are none. */
+  displayMessages?: DisplayMessageWire[];
   /** Init the CP was constructed with — exposed in Remote mode so the web
    *  console can prefill the "Edit CP" modal. Undefined in Local mode
    *  (the browser already owns the config) and on older daemons that

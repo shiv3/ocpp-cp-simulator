@@ -11,7 +11,17 @@ export interface CpStatusHost {
   init: ChargePointInitOptions;
 }
 
+/** The stored 2.x display messages as the status reports them. */
+function displayMessagesOf(chargePoint: ChargePoint) {
+  // A test double may lack the store; 1.6 stations never fill it.
+  return (chargePoint.displayMessages?.views() ?? []).map((view) => ({
+    displayed: view.displayed,
+    message: { ...view.message },
+  }));
+}
+
 export function getStatus(host: CpStatusHost): ChargePointStatus {
+  const displayMessages = displayMessagesOf(host.chargePoint);
   const connectors: ConnectorStatus[] = [];
   host.chargePoint.connectors.forEach((connector) => {
     const tx = connector.transaction;
@@ -57,6 +67,7 @@ export function getStatus(host: CpStatusHost): ChargePointStatus {
     ...(host.chargePoint.modemState()
       ? { modem: host.chargePoint.modemState()! }
       : {}),
+    ...(displayMessages.length > 0 ? { displayMessages } : {}),
     config: {
       wsUrl: host.init.wsUrl,
       connectors: host.init.connectors,

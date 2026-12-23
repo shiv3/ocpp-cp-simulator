@@ -34,6 +34,9 @@ export function toChargePointSnapshot(
     heartbeat: status.heartbeat,
     networkSim: status.networkSim,
     ...(status.modem ? { modem: status.modem } : {}),
+    ...(status.displayMessages
+      ? { displayMessages: status.displayMessages }
+      : {}),
     config: status.config
       ? {
           wsUrl: status.config.wsUrl,

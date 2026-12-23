@@ -13,7 +13,8 @@ import {
 // the web console. One case per CLI event kind the union has a member for;
 // every other kind is not forwarded (null).
 
-type Case = [CLIEvent["event"], CLIEvent["data"], unknown];
+// Data loosely typed: the cases carry only the fields the mapping reads.
+type Case = [string, unknown, unknown];
 
 const PROFILE = { id: 7, stackLevel: 0 };
 

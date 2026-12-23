@@ -371,8 +371,7 @@ export class ChargePoint {
     return this._capabilityGate.profile;
   }
 
-  /** Is the inbound `action` disabled by the capability profile (#618)?
-   *  @see CapabilityGate.isActionDisabled */
+  /** Is the inbound `action` disabled by the capability profile (#618)? */
   isActionDisabled(action: string): boolean {
     return this._capabilityGate.isActionDisabled(action);
   }

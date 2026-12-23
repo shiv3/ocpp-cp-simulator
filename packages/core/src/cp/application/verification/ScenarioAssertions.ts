@@ -40,35 +40,7 @@ import {
   redactSensitiveValue,
 } from "../../shared/redaction";
 import { deepPartialMatch } from "../../../scenario/deepPartialMatch";
-import {
-  connectorScopeOf,
-  connectorScopeProblem,
-  describeConnectorScope,
-  payloadInConnectorScope,
-  type ConnectorScope,
-} from "../../../scenario/connectorScope";
-
-/** Assertion types that read `connectorId` / `evseId`; every other type
- *  refuses them instead of ignoring them. */
-const SCOPED_TYPES: ReadonlySet<string> = new Set([
-  "ocpp_sent",
-  "ocpp_received",
-  "ocpp_absent",
-  "state_transition",
-]);
-
-/** The first CALL of `action` in `direction`, within `scope` when given. */
-function firstCall(
-  frames: readonly Frame[],
-  direction: Direction,
-  action: string,
-  scope: ConnectorScope | undefined,
-): CallFrame | undefined {
-  if (!scope) return findCall(frames, direction, action);
-  return findAllCalls(frames, direction, action).find((f) =>
-    payloadInConnectorScope(scope, f.payload),
-  );
-}
+import { assertionScope, firstCall, inScope } from "./assertionScope";
 
 /** A frame "matches" a message_order/message_after reference when it's a
  *  CALL for the given action in the given direction (default "sent"). */
@@ -105,20 +77,8 @@ function evaluateOne(
     );
   }
 
-  const scope = connectorScopeOf(spec);
-  if (scope) {
-    const problem = connectorScopeProblem(scope);
-    if (problem || !SCOPED_TYPES.has(spec.type)) {
-      return makeResult(
-        spec,
-        "failed",
-        fallbackDescription,
-        problem ??
-          `connectorId/evseId are only supported by ${[...SCOPED_TYPES].join(", ")}, not ${spec.type}`,
-      );
-    }
-  }
-  const where = describeConnectorScope(scope);
+  const { scope, where, refused } = assertionScope(spec, fallbackDescription);
+  if (refused) return refused;
 
   switch (spec.type) {
     case "ocpp_sent": {
@@ -419,7 +379,7 @@ function evaluateOne(
       const description = `StatusNotification -> ${spec.targetStatus}${where}`;
       const matched = findAllCalls(frames, "sent", "StatusNotification").find(
         (f) => {
-          if (scope && !payloadInConnectorScope(scope, f.payload)) return false;
+          if (!inScope(scope, f)) return false;
           // 1.6 carries the connector state in `status`, 2.x in `connectorStatus`.
           const p = f.payload as {
             status?: unknown;

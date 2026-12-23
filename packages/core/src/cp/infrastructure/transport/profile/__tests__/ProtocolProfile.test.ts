@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { PROTOCOL_TRAITS } from "../../../../domain/protocol/ProtocolTraits";
 import { parseOcppVersion } from "../../../../domain/types/OcppVersion";
 import { outgoingV16Warning } from "../../codec/validateV16";
 import { outgoingV201Warning } from "../../codec/validateV201";
@@ -8,6 +9,15 @@ import { getProtocolProfile } from "../profiles";
 import { ocppVersionToSubprotocol } from "../subprotocols";
 
 describe("ProtocolProfile", () => {
+  it("carries the version's protocol traits", () => {
+    for (const v of ["OCPP-1.6J", "OCPP-2.0.1", "OCPP-2.1"] as const) {
+      expect(getProtocolProfile(v).traits).toBe(PROTOCOL_TRAITS[v]);
+    }
+    expect(getProtocolProfile("OCPP-1.6S").traits).toBe(
+      PROTOCOL_TRAITS["OCPP-1.6J"],
+    );
+  });
+
   it("selects the OCPP 2.0.1 profile", () => {
     const profile = getProtocolProfile("OCPP-2.0.1");
 

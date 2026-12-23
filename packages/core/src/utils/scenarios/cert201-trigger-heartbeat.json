@@ -1,0 +1,122 @@
+{
+  "id": "cert201-trigger-heartbeat",
+  "name": "OCPP 2.x CP: Trigger Message — Heartbeat",
+  "description": "The CSMS triggers a Heartbeat (comparable to TC_F_20_CSMS): the charge point answers Accepted and sends a Heartbeat, which the CSMS must answer with its current time.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "trigger-message",
+      "type": "csmsCallTrigger",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "Wait for TriggerMessage",
+        "action": "TriggerMessage",
+        "hook": "trigger_message",
+        "timeout": 0
+      }
+    },
+    {
+      "id": "delay-cp-sends",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "CP sends the requested message",
+        "delaySeconds": 2
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "trigger-message"
+    },
+    {
+      "id": "e2",
+      "source": "trigger-message",
+      "target": "delay-cp-sends"
+    },
+    {
+      "id": "e3",
+      "source": "delay-cp-sends",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["2.0.1", "2.1"],
+  "csmsExpectations": {
+    "calls": [
+      {
+        "action": "TriggerMessage",
+        "node": "trigger-message",
+        "example": {
+          "requestedMessage": "Heartbeat"
+        },
+        "expectedStatus": "Accepted",
+        "note": "The charge point answers Accepted and then sends Heartbeat; the CSMS must answer it."
+      }
+    ]
+  },
+  "assertions": [
+    {
+      "id": "trigger-accepted",
+      "type": "response_status",
+      "action": "TriggerMessage",
+      "status": "Accepted",
+      "description": "TriggerMessage answered Accepted"
+    },
+    {
+      "id": "heartbeat-after-trigger",
+      "type": "message_after",
+      "before": {
+        "action": "TriggerMessage",
+        "direction": "received"
+      },
+      "after": {
+        "action": "Heartbeat"
+      },
+      "description": "Heartbeat sent after TriggerMessage"
+    },
+    {
+      "id": "heartbeat-answered",
+      "type": "callresult_received",
+      "action": "Heartbeat",
+      "occurrence": 0,
+      "description": "The CSMS answers the triggered Heartbeat with a CALLRESULT"
+    }
+  ]
+}

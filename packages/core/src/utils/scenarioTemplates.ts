@@ -161,6 +161,14 @@ import cert201ResetOnidleJson from "./scenarios/cert201-reset-onidle.json";
 import cert201TriggerMessageJson from "./scenarios/cert201-trigger-message.json";
 import cert201TriggerMessageRejectedJson from "./scenarios/cert201-trigger-message-rejected.json";
 import cert201UnlockOngoingTransactionJson from "./scenarios/cert201-unlock-ongoing-transaction.json";
+import cert201TriggerMeterValuesEvseJson from "./scenarios/cert201-trigger-meter-values-evse.json";
+import cert201TriggerMeterValuesAllJson from "./scenarios/cert201-trigger-meter-values-all.json";
+import cert201TriggerTransactionEventEvseJson from "./scenarios/cert201-trigger-transaction-event-evse.json";
+import cert201TriggerTransactionEventAllJson from "./scenarios/cert201-trigger-transaction-event-all.json";
+import cert201TriggerLogStatusJson from "./scenarios/cert201-trigger-log-status.json";
+import cert201TriggerFirmwareStatusJson from "./scenarios/cert201-trigger-firmware-status.json";
+import cert201TriggerHeartbeatJson from "./scenarios/cert201-trigger-heartbeat.json";
+import cert201ResetNoTransactionOnidleJson from "./scenarios/cert201-reset-no-transaction-onidle.json";
 import essentialCpBehavior201Json from "./scenarios/essential-cp-behavior-201.json";
 import fullChargingCycle201Json from "./scenarios/full-charging-cycle-201.json";
 import remoteStartAutoMeter201Json from "./scenarios/remote-start-auto-meter-201.json";
@@ -548,6 +556,30 @@ export const scenarioTemplates: ScenarioTemplate[] = [
   ),
   templateFromJson(
     cert201UnlockOngoingTransactionJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201TriggerMeterValuesEvseJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201TriggerMeterValuesAllJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201TriggerTransactionEventEvseJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201TriggerTransactionEventAllJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201TriggerLogStatusJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201TriggerFirmwareStatusJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201TriggerHeartbeatJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201ResetNoTransactionOnidleJson as unknown as ScenarioDefinition,
   ),
   templateFromJson(essentialCpBehavior201Json as unknown as ScenarioDefinition),
   templateFromJson(fullChargingCycle201Json as unknown as ScenarioDefinition),

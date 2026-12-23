@@ -180,6 +180,8 @@ export const CONNECTION_RULES: ConnectionRuleTable = {
   // reboot only starts the reconnect, the flow goes on at once.
   [ScenarioNodeType.RAW_FRAME]: pause,
   [ScenarioNodeType.STATION_REBOOT]: step,
+  // #931: sets or clears an external limit and goes on at once.
+  [ScenarioNodeType.EXTERNAL_LIMIT]: step,
   [ScenarioNodeType.DATA_TRANSFER]: step,
   [ScenarioNodeType.RESPONSE_OVERRIDE]: step,
   [ScenarioNodeType.INBOUND_POLICY]: step,

@@ -86,6 +86,7 @@ export const STEP_CATEGORIES: ReadonlyArray<{
     types: [
       ScenarioNodeType.CONFIG_SET,
       ScenarioNodeType.STATION_REBOOT,
+      ScenarioNodeType.EXTERNAL_LIMIT,
       ScenarioNodeType.USE_BEHAVIOR,
       ScenarioNodeType.UNLOCK_OUTCOME,
       ScenarioNodeType.RESPONSE_OVERRIDE,
@@ -129,6 +130,7 @@ export const STEP_HELP: Readonly<
   [ScenarioNodeType.OCPP_CALL]: "scenarios.stepHelp.ocppCall",
   [ScenarioNodeType.RAW_FRAME]: "scenarios.stepHelp.rawFrame",
   [ScenarioNodeType.STATION_REBOOT]: "scenarios.stepHelp.stationReboot",
+  [ScenarioNodeType.EXTERNAL_LIMIT]: "scenarios.stepHelp.externalLimit",
   [ScenarioNodeType.CALL_RESPONSE]: "scenarios.stepHelp.callResponse",
   [ScenarioNodeType.NOTIFICATION]: "scenarios.stepHelp.notification",
   [ScenarioNodeType.NOTIFY]: "scenarios.stepHelp.notify",

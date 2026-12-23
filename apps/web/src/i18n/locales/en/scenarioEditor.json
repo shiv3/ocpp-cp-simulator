@@ -112,6 +112,7 @@
   "scenarioEditor.node.ocppCall": "OCPP Call (expert)",
   "scenarioEditor.node.rawFrame": "Raw frame (expert)",
   "scenarioEditor.node.stationReboot": "Reboot the station",
+  "scenarioEditor.node.externalLimit": "External limit",
   "scenarioEditor.node.remoteStartTrigger": "Remote Start Trigger",
   "scenarioEditor.node.remoteStopTrigger": "Remote Stop Trigger",
   "scenarioEditor.node.reservationTrigger": "Reservation Trigger",

@@ -1,7 +1,7 @@
 ---
 title: Scenario file format (v1.14)
 type: concept
-summary: The node-graph JSON format for scripted charge-point behavior — 34 node types, edges, triggers, EV settings, assertions with a two-axis verdict, `useBehavior` params and disable, the 1.6 decision and notify nodes with the read-only `$from` roots, the 1.8 timeout edges, the 1.9 parallel and join nodes, the 1.10 loop edges, the 1.11 `statusChange` `allowInvalidTransition`, the 1.12 `ocppVersions` / `csmsExpectations` template metadata, the 1.13 `maxDurationSeconds` bound, and the limits of the format — as exported by the editor and accepted by the CLI, daemon and MCP; JSON Schema is the source of truth.
+summary: The node-graph JSON format for scripted charge-point behavior — 35 node types, edges, triggers, EV settings, assertions with a two-axis verdict, `useBehavior` params and disable, the 1.6 decision and notify nodes with the read-only `$from` roots, the 1.8 timeout edges, the 1.9 parallel and join nodes, the 1.10 loop edges, the 1.11 `statusChange` `allowInvalidTransition`, the 1.12 `ocppVersions` / `csmsExpectations` template metadata, the 1.13 `maxDurationSeconds` bound, and the limits of the format — as exported by the editor and accepted by the CLI, daemon and MCP; JSON Schema is the source of truth.
 sources:
   - packages/core/schema/scenario.schema.json
   - packages/core/src/cp/application/verification/csmsResponseValidation.ts
@@ -186,6 +186,7 @@ shape depends on `type`).
 | `setState`           | `key`, `value`                                                               | 1.6. See [note](#the-schema-16-nodes).                                                                                                                                                                                                                                                                                             |
 | `parallel`           | —                                                                            | Runs every outgoing edge as its own branch. 1.9. See [note](#parallel-and-join-schema-19).                                                                                                                                                                                                                                         |
 | `join`               | —                                                                            | `mode` (`"all"` (default) \| `"any"`). 1.9. See [note](#parallel-and-join-schema-19).                                                                                                                                                                                                                                              |
+| `externalLimit`      | `action` (`"set"` \| `"clear"`)                                              | `connectorId`, `source` (required for `set`), `maxPowerW`, `maxCurrentA`, `side`, `ttlMs`, `limitSource`, `gridCritical`. #931. See [note](#externallimit-notes).                                                                                                                                                                  |
 
 `status` / `targetStatus` fields use the `OCPPStatus` enum: `Available`,
 `Preparing`, `Charging`, `SuspendedEVSE`, `SuspendedEV`, `Finishing`,
@@ -466,6 +467,17 @@ The k6 export runs the same engine, so a plug-out behaves as above there too.
   connection starts with a BootNotification, on 1.6 and on 2.x. It returns at once, once the reconnect is under way; follow it
   with a `connectionTrigger` for `connected` and a `statusTrigger` for `Available` (the boot was accepted). Under `suite run`
   a template with a `connectionTrigger` is allowed to lose its connection; every other template still fails on one.
+
+### `externalLimit` notes
+
+**Issue #931.** Sets (`action: "set"`) or clears (`action: "clear"`) an external electrical limit on the station: the
+lease `electrical.limit.set` / `.clear` write ([External electrical limits](control-plane.md#external-electrical-limits-931)),
+on the scenario's connector unless `connectorId` names another. `set` needs `source` and `maxPowerW` or `maxCurrentA`;
+`ttlMs` defaults to 60 000. `clear` without `source` removes every source's limit on the connector. A request the
+limit store refuses fails the run. The node returns at once. On OCPP 2.x, with
+`SmartChargingCtrlr.ExternalControlSignalsEnabled` set (for example by a `configSet` step before it), the station
+reports the limit: `NotifyChargingLimit`, `ClearedChargingLimit` and, during a transaction, `TransactionEvent`
+`ChargingRateChanged` (K11-K13). The schema version is not raised by this node yet (see the PR of #931).
 
 ### `connectionTrigger` notes
 

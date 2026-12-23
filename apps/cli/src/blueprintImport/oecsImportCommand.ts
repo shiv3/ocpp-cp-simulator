@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
+import { basename } from "node:path";
 
 import {
   blueprintFromOecs,
@@ -16,7 +17,7 @@ export const OECS_IMPORT_USAGE = `Usage: ocpp-cp-sim blueprint import-oecs <file
   --ocpp-version  OCPP-1.6J | OCPP-1.6S | OCPP-2.0.1 | OCPP-2.1; required when
                   the document declares several
   --uri           where the document came from, recorded in the provenance
-                  (default: the file path)
+                  (default: file:<file name>)
   Exit status: 0 converted, 1 refused (with the JSON Pointer of each problem).`;
 
 const OCPP_VERSIONS: readonly OecsOcppVersion[] = [
@@ -149,7 +150,9 @@ export function runOecsImport(
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   const result = blueprintFromOecs(document, {
     sha256,
-    uri: args.uri ?? args.file,
+    // The file name only: a local directory says nothing about the source
+    // and should not travel inside a shared blueprint.
+    uri: args.uri ?? `file:${basename(args.file)}`,
     retrievedAt: deps.today(),
     ...(args.ocppVersion ? { ocppVersion: args.ocppVersion } : {}),
     ...(args.id !== undefined ? { id: args.id } : {}),

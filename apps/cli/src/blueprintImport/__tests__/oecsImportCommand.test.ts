@@ -73,7 +73,7 @@ describe("blueprint import-oecs (#331)", () => {
     );
     expect(b.source.documents[0].sha256).not.toBe(a.source.documents[0].sha256);
     expect(a.params).toEqual(b.params);
-    expect(a.source.documents[0].uri).toBe("c.json");
+    expect(a.source.documents[0].uri).toBe("file:c.json");
   });
 
   it("writes the blueprint to --output and the report to stderr", () => {

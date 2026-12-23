@@ -29,31 +29,8 @@ function entry(
 }
 
 describe("StateHistory.export", () => {
-  // BUG TT-C1 (see findings/t-top20-bugs.md)
-  it.fails(
-    "escapes a double quote inside a field by doubling it (RFC 4180 section 2 rule 7)",
-    () => {
-      const history = new StateHistory();
-      history.recordTransition(
-        entry(0, { success: false, errorMessage: 'bad "state" here' }),
-      );
-      const [, row] = history.export("csv").split("\n");
-      // RFC 4180 2.7: a quote inside an escaped field is preceded by another quote.
-      expect(row.endsWith(',"bad ""state"" here"')).toBe(true);
-    },
-  );
-
-  // BUG TT-C1: fields are wrapped in quotes without doubling inner quotes.
-  it.fails("round-trips a quoted errorMessage through a CSV parser", () => {
-    const history = new StateHistory();
-    history.recordTransition(
-      entry(0, { success: false, errorMessage: 'say "hi", ok' }),
-    );
-    const [, row] = history.export("csv").split("\n");
-    const fields = parseCsvRow(row);
-    expect(fields[10]).toBe('say "hi", ok');
-    expect(fields).toHaveLength(11);
-  });
+  // Quote escaping (RFC 4180 section 2 rule 7) is pinned with its fix in
+  // StateHistory.csvEscaping.test.ts (#1318).
 
   it("writes the documented header and one quoted row per entry", () => {
     const history = new StateHistory();

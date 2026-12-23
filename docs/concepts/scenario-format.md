@@ -939,7 +939,7 @@ Each entry in the report's `assertions` array also carries `frameRefs` (#240): t
 }
 ```
 
-A scenario with no `assertions` produces a `SKIPPED` verdict and runs exactly as before.
+A scenario with no `assertions` produces a `SKIPPED` verdict and runs exactly as before, unless the run errored or was blocked (for example stopped while parked on a wait): then the overall verdict is `BLOCKED`, so the error is not hidden behind `SKIPPED`. The two axes stay `SKIPPED`.
 
 ### CSMS answers are checked (#1167)
 

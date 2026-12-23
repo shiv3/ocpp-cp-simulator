@@ -648,12 +648,12 @@ describe("computeVerdictSummary", () => {
     expect(summary.verdict).toBe("PASS");
   });
 
-  it("assertion-less errored run → verdict SKIPPED (legacy priority: SKIPPED outranks BLOCKED)", () => {
+  it("assertion-less errored run → verdict BLOCKED, axes SKIPPED (SCN-10)", () => {
     const summary = computeVerdictSummary([], {
       executionState: "error",
       strict: false,
     });
-    expect(summary.verdict).toBe("SKIPPED");
+    expect(summary.verdict).toBe("BLOCKED");
     expect(summary.conformanceVerdict).toBe("SKIPPED");
     expect(summary.compatibilityVerdict).toBe("SKIPPED");
   });

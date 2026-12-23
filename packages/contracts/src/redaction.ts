@@ -1,3 +1,4 @@
+import { redactXmlText } from "./xmlRedaction";
 export const REDACTED_VALUE = "[redacted]";
 
 const SENSITIVE_KEY_NAMES = new Set([
@@ -27,8 +28,7 @@ const SENSITIVE_KEY_NAMES = new Set([
  * The escapable form also takes an escaped closing quote, in JSON logged
  * inside a string (`\"password\":`, #531). The assignment names and the
  * opening-line guard use it; the multi-line and PEM guards keep the plain
- * form: there it would end a value early and leave its later lines
- * readable.
+ * form: there it would end a value early and leave its later lines readable.
  */
 const SENSITIVE_NAME_VARIANTS = [...SENSITIVE_KEY_NAMES]
   .map((name) => name.split("").join("[-_]*"))
@@ -402,7 +402,7 @@ export function isSensitiveKeyName(key: string): boolean {
 }
 
 /** The text redactor's name rule: `apiPassword` as well as `password`. */
-function endsWithSensitiveKeyName(key: string): boolean {
+export function endsWithSensitiveKeyName(key: string): boolean {
   const normalized = normalizeKeyName(key);
   return [...SENSITIVE_KEY_NAMES].some((name) => normalized.endsWith(name));
 }
@@ -444,7 +444,7 @@ const URL_SECRET_QUERY =
   /([?&](?:ocpp_ws_secret|password|passwd|secret|token|access_token|api[-_]?key|auth(?:orization)?[-_]?key)=)([^&#\s"'<>]+)/gi;
 
 export function redactSensitiveText(text: string): string {
-  return redactAssignments(redactOcppKeyValueText(text))
+  return redactAssignments(redactXmlText(redactOcppKeyValueText(text)))
     .replace(URL_USERINFO, `$1:${REDACTED_VALUE}@`)
     .replace(URL_SECRET_QUERY, `$1${REDACTED_VALUE}`)
     .replace(BEARER_TOKEN, `$1${REDACTED_VALUE}`);

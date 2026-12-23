@@ -1382,3 +1382,63 @@ describe("long quoted values on every runtime (#547)", () => {
     );
   });
 });
+
+describe("SOAP envelopes in log lines (CODE-10)", () => {
+  it("redacts a ChangeConfiguration value in XML as the JSON frame is", () => {
+    const json = redactSensitiveText(
+      `Received: [2,"1","ChangeConfiguration",{"key":"AuthorizationKey","value":"s3cr3t-json"}]`,
+    );
+    const xml = redactSensitiveText(
+      `SOAP request ChangeConfiguration: <s:Envelope><s:Body><changeConfigurationRequest xmlns="urn://Ocpp/Cp/2015/10/"><key>AuthorizationKey</key><value>s3cr3t-xml</value></changeConfigurationRequest></s:Body></s:Envelope>`,
+    );
+
+    expect(json).not.toContain("s3cr3t-json");
+    expect(xml).not.toContain("s3cr3t-xml");
+    expect(xml).toContain(
+      `<key>AuthorizationKey</key><value>${REDACTED_VALUE}</value>`,
+    );
+  });
+
+  it("redacts prefixed elements and a configurationKey with readonly between key and value", () => {
+    const xml = redactSensitiveText(
+      `SOAP reply GetConfiguration: <cp:getConfigurationResponse><cp:configurationKey><cp:key>HeartbeatInterval</cp:key><cp:readonly>false</cp:readonly><cp:value>300</cp:value></cp:configurationKey><cp:configurationKey><cp:key>authorization_key</cp:key><cp:readonly>false</cp:readonly><cp:value>s3cr3t</cp:value></cp:configurationKey></cp:getConfigurationResponse>`,
+    );
+
+    expect(xml).not.toContain("s3cr3t");
+    expect(xml).toContain("<cp:value>300</cp:value>");
+    expect(xml).toContain(`<cp:value>${REDACTED_VALUE}</cp:value>`);
+  });
+
+  it("redacts the text of a sensitive-named element", () => {
+    const xml = redactSensitiveText(
+      `<cs:dataTransferRequest><cs:basicAuthPassword>hunter2</cs:basicAuthPassword><cs:vendorId>V</cs:vendorId></cs:dataTransferRequest>`,
+    );
+
+    expect(xml).not.toContain("hunter2");
+    expect(xml).toContain("<cs:vendorId>V</cs:vendorId>");
+  });
+
+  it("stays linear on long runs of unclosed tags", { timeout: 2000 }, () => {
+    const texts = [
+      "<key ".repeat(40_000),
+      "<key>a</key>".repeat(20_000),
+      `<key>AuthorizationKey</key>${"<r/>".repeat(40_000)}`,
+      "<key>AuthorizationKey</key><r ".repeat(10_000),
+      "<a:password ".repeat(20_000),
+      `<password${" a".repeat(100_000)}`,
+      `<password x="${"a".repeat(200_000)}`,
+    ];
+    for (const text of texts) {
+      expect(typeof redactSensitiveText(text)).toBe("string");
+    }
+  });
+
+  it("redacts a sensitive element that carries a namespace attribute", () => {
+    const xml = redactSensitiveText(
+      `<password xmlns="urn://Ocpp/Cp/2015/10/">hunter2</password>`,
+    );
+    expect(xml).toBe(
+      `<password xmlns="urn://Ocpp/Cp/2015/10/">${REDACTED_VALUE}</password>`,
+    );
+  });
+});

@@ -492,9 +492,9 @@ export class TransactionMessagesV201 {
                   ]),
             },
           ];
-    return (
-      entries.length === 0 ? undefined : entries
-    ) as unknown as TransactionEventRequestV201["meterValue"];
+    return (entries.length === 0
+      ? undefined
+      : entries) as unknown as TransactionEventRequestV201["meterValue"];
   }
 
   public sendTransactionEvent(event: TransactionLifecycleEvent): void {

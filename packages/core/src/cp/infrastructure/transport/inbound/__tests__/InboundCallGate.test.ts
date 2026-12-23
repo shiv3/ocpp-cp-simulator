@@ -424,3 +424,31 @@ describe("InboundCallGate response override modes", () => {
     expect(rec.frames).toEqual(['result:{"setVariableResult":[]}']);
   });
 });
+
+describe("InboundCallGate refusal (#1338, 2.0.1 B03.FR.08)", () => {
+  it("answers the refusal's CALLERROR before any policy or override", () => {
+    const rec: Recorder = { events: [], frames: [], timers: [] };
+    const cp = chargePointDouble(rec);
+    cp.policies.set("GetVariables", { kind: "ignore" });
+    let refused = true;
+    const g = new InboundCallGate({
+      ports: portsAliased(cp, new Set(["GetVariables"])),
+      refusal: () =>
+        refused
+          ? { errorCode: "SecurityError", errorDescription: "rejected" }
+          : undefined,
+      info: () => {},
+      warn: () => {},
+    });
+    expect(g.admit(exchangeFor("GetVariables", rec), {})).toEqual({
+      kind: "settled",
+    });
+    expect(rec.events).toEqual(["received:GetVariables", "announce:CallError"]);
+    expect(rec.frames).toEqual(["error:SecurityError"]);
+
+    refused = false;
+    rec.frames.length = 0;
+    g.admit(exchangeFor("GetVariables", rec), {});
+    expect(rec.frames).not.toContain("error:SecurityError");
+  });
+});

@@ -253,6 +253,8 @@ export interface V201InboundContext {
    * Accepted. Absent in contexts built without a message handler.
    */
   readonly bootAccepted?: () => boolean;
+  /** Whether that answer was Pending (B02.FR.05). Absent as above. */
+  readonly bootPending?: () => boolean;
 }
 
 export interface V201HandlerResult {

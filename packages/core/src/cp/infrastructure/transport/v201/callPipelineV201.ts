@@ -8,6 +8,7 @@ import type { OCPPWebSocket } from "../OCPPWebSocket";
 import type { ProtocolCodec } from "../profile/ProtocolProfile";
 import { behaviorTapOf } from "../behaviorTap";
 import type { V201Action, V201RequestPayload } from "./inboundRegistryV201";
+import type { BootGateV201 } from "./bootGateV201";
 import type {
   TransactionEventDelivery,
   TransactionEventDeliveryV201,
@@ -65,6 +66,8 @@ export interface CallPipelineContext {
   >;
   /** A CALL was written: the outage is over (#528). */
   markOutageOver(): void;
+  /** The boot gate (B02.FR.02, B03.FR.02, #1338); absent: all pass. */
+  readonly bootGate?: Pick<BootGateV201, "isCallAllowed" | "status">;
 }
 
 /**
@@ -121,6 +124,15 @@ export class CallPipelineV201 {
         LogType.WEBSOCKET,
       );
       onDropped?.("not_connected");
+      return;
+    }
+    const gate = this.ctx.bootGate;
+    if (gate && !gate.isCallAllowed(action)) {
+      this._logger.warn(
+        `[v2.0.1] Suppressing ${action}: blocked by the boot gate — BootNotification not yet Accepted (status=${gate.status.status})`,
+        LogType.OCPP,
+      );
+      onDropped?.("boot_gate");
       return;
     }
     // The CALL as built: answers are matched with it, not with the copy a

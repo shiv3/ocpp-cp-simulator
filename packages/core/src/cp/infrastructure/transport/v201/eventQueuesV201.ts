@@ -172,7 +172,9 @@ export class EventQueuesV201 {
           // disposed handler stay dropped.
           if (
             isCriticalSecurityEvent(type) &&
-            (reason === "socket_closed" || reason === "write_failed")
+            (reason === "socket_closed" ||
+              reason === "write_failed" ||
+              reason === "boot_gate")
           ) {
             this.queueSecurityEvent(payload);
             resolve();

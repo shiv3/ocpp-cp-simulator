@@ -77,6 +77,11 @@ export class BootGate {
     }
   }
 
+  /** True inside a {@link runTriggered} scope. */
+  get triggered(): boolean {
+    return this._triggered > 0;
+  }
+
   /**
    * Check whether an outgoing CALL with the given action is allowed.
    *

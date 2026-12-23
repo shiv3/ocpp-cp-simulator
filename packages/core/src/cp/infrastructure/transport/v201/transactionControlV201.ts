@@ -21,10 +21,17 @@ function runTransactionDefault(
   return { response, ...(effect ? { afterResult: effect } : {}) };
 }
 
+/** B02.FR.05: while the boot is Pending, RequestStartTransaction and
+ *  RequestStopTransaction are Rejected, whatever the station could do. */
+const REJECTED_WHILE_PENDING: V201HandlerResult = {
+  response: { status: "Rejected" },
+};
+
 export function handleRequestStartTransactionV201(
   payload: unknown,
   ctx: V201InboundContext,
 ): V201HandlerResult {
+  if (ctx.bootPending?.()) return REJECTED_WHILE_PENDING;
   return runTransactionDefault("RequestStartTransaction", payload, ctx);
 }
 
@@ -32,6 +39,7 @@ export function handleRequestStopTransactionV201(
   payload: unknown,
   ctx: V201InboundContext,
 ): V201HandlerResult {
+  if (ctx.bootPending?.()) return REJECTED_WHILE_PENDING;
   return runTransactionDefault("RequestStopTransaction", payload, ctx);
 }
 

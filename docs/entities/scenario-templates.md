@@ -205,14 +205,14 @@ The [steve-verify](../sources/steve-verify-readme.md) harness drives all 47
 | `clear_cache`                                          | `ClearCache`                          | `ClearCache`                          | tc061, `cert201-clear-cache`                                                                                     |
 | `reserve_now`                                          | `ReserveNow`                          | `ReserveNow`                          | `cert16-reservation-basic`, tc048-1..4, tc051, `cert201-cancel-reservation`, `cert201-reserve-now-*`             |
 | `cancel_reservation`                                   | `CancelReservation`                   | `CancelReservation`                   | tc051, tc052, `cert201-cancel-reservation*`                                                                      |
-| `send_local_list`                                      | `SendLocalList`                       |                                       | tc043-1, -3, -4                                                                                                  |
-| `send_local_list_full`, `send_local_list_differential` | `SendLocalList` Full / Differential   |                                       | tc043-5 (two nodes)                                                                                              |
-| `get_local_list_version`                               | `GetLocalListVersion`                 |                                       | tc042-1, tc042-2                                                                                                 |
-| `update_firmware`                                      | `UpdateFirmware`                      |                                       | tc044-1..3                                                                                                       |
+| `send_local_list`                                      | `SendLocalList`                       | `SendLocalList`                       | tc043-1, -3, -4                                                                                                  |
+| `send_local_list_full`, `send_local_list_differential` | `SendLocalList` Full / Differential   | `SendLocalList` Full / Differential   | tc043-5 (two nodes)                                                                                              |
+| `get_local_list_version`                               | `GetLocalListVersion`                 | `GetLocalListVersion`                 | tc042-1, tc042-2                                                                                                 |
+| `update_firmware`                                      | `UpdateFirmware`                      | `UpdateFirmware`                      | tc044-1..3                                                                                                       |
 | `get_diagnostics`                                      | `GetDiagnostics`                      |                                       | tc045-1                                                                                                          |
-| `set_charging_profile`                                 | `SetChargingProfile`                  |                                       | tc056, tc057, tc066, tc067                                                                                       |
-| `clear_charging_profile`                               | `ClearChargingProfile`                |                                       | tc067                                                                                                            |
-| `get_composite_schedule`                               | `GetCompositeSchedule`                |                                       | tc066                                                                                                            |
+| `set_charging_profile`                                 | `SetChargingProfile`                  | `SetChargingProfile`                  | tc056, tc057, tc066, tc067                                                                                       |
+| `clear_charging_profile`                               | `ClearChargingProfile`                | `ClearChargingProfile`                | tc067                                                                                                            |
+| `get_composite_schedule`                               | `GetCompositeSchedule`                | `GetCompositeSchedule`                | tc066                                                                                                            |
 
 A `statusTrigger` waits for a connector status, not for a call. In `cert16-tc051` and `cert201-cancel-reservation` its `Available` follows the `CancelReservation` call that the `cancel_reservation` hook causes, so it needs no hook of its own; `templateHooks.test.ts` checks that every bundled template with a `statusTrigger` has a hooked node before it. With a hook, a `reservationTrigger` ignores a reservation that already stands (only a new one counts), and a `remoteStartTrigger` / `remoteStopTrigger` is event-driven, so a call that arrived before the wait was armed never satisfies it.
 
@@ -269,6 +269,29 @@ relying on a pre-registered tag per outcome. Each template is run by
 `packages/core/src/test/goldenWire/dataflowTemplates.bun.test.ts` against the fake CSMS
 with several answers, asserting the branch taken, and is validated with
 `validateScenarioGraph` (no findings).
+
+## Hook-driven CSMS test cases: firmware outcomes
+
+**Issue #1324.** OCPP 2.0.1 Part 6 CSMS test cases of block L (and TC_K_44), driven by the existing `update_firmware`
+and `get_composite_schedule` hook names. Each firmware template starts with a `useBehavior` node that sets
+`default.firmware` (`train: true`, `stepMs: 1000`, and `failAt` or `reboot` where the case needs it), so the station
+walks the 2.x status train to the outcome of the case. They judge the CSMS: it must answer every
+`FirmwareStatusNotification`, and the `SecurityEventNotification` where one follows, with a CALLRESULT that passes the
+response schema check. After `Installed` with a reboot the CSMS must answer the BootNotification; that it answers
+`Accepted` (the case's validation) is a warning, since a CSMS may answer `Pending` to any boot. The dates and the
+signing certificate are what our hook asks for, so L01.FR.11 and L01.FR.15 are not cited. TC_L_04 (RevokedCertificate)
+is not built: the station has no revocation check to report it.
+
+| Template id                                           | Hook(s)                  | Comparable Part 6 case | What happens                                                                                     |
+| ----------------------------------------------------- | ------------------------ | ---------------------- | ------------------------------------------------------------------------------------------------ |
+| `cert201-update-firmware-install-scheduled`           | `update_firmware`        | TC_L_02_CSMS           | `installDateTime` 5 s ahead: ..., `InstallScheduled`, `Installing`, `Installed`, then a boot     |
+| `cert201-update-firmware-download-scheduled`          | `update_firmware`        | TC_L_03_CSMS           | `retrieveDateTime` 3 s ahead: `DownloadScheduled`, `Downloading`, ..., `Installed`, then a boot  |
+| `cert201-update-firmware-invalid-certificate`         | `update_firmware`        | TC_L_05_CSMS           | answered `InvalidCertificate`; an `InvalidFirmwareSigningCertificate` security event follows     |
+| `cert201-update-firmware-invalid-signature`           | `update_firmware`        | TC_L_06_CSMS           | `Downloading`, `Downloaded`, `InvalidSignature` and an `InvalidFirmwareSignature` security event |
+| `cert201-update-firmware-download-failed`             | `update_firmware`        | TC_L_07_CSMS           | `Downloading`, `DownloadFailed`                                                                  |
+| `cert201-update-firmware-install-verification-failed` | `update_firmware`        | TC_L_08_CSMS           | `Downloading`, `Downloaded`, `Installing`, `InstallVerificationFailed`                           |
+| `cert201-update-firmware-installation-failed`         | `update_firmware`        | TC_L_09_CSMS           | `Downloading`, `Downloaded`, `Installing`, `InstallationFailed`                                  |
+| `cert201-get-composite-schedule-station`              | `get_composite_schedule` | TC_K_44_CSMS           | the composite schedule of the whole station (`evseId` 0) for 300 s in A, `Accepted`              |
 
 ## `remote-start-timeout-fallback` (timeout edge, schema 1.8)
 

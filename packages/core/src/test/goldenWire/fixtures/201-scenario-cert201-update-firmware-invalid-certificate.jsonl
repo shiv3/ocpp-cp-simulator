@@ -1,0 +1,8 @@
+{"d":"CP>","k":"call","id":"id-1","a":"BootNotification","p":{"reason":"PowerUp","chargingStation":{"model":"Model","vendorName":"Vendor","serialNumber":"123456","firmwareVersion":"1.0"}}}
+{"d":"CSMS>","k":"result","id":"id-1","p":{"status":"Accepted","currentTime":"<ts>","interval":3600}}
+{"d":"CP>","k":"call","id":"id-2","a":"StatusNotification","p":{"timestamp":"<ts>","connectorStatus":"Available","evseId":1,"connectorId":1}}
+{"d":"CSMS>","k":"result","id":"id-2","p":{}}
+{"d":"CSMS>","k":"call","id":"id-3","a":"UpdateFirmware","p":{"requestId":201,"firmware":{"location":"https://fw.example.test/fw.bin","retrieveDateTime":"<ts>","signingCertificate":"-----BEGIN CERTIFICATE-----\nnot-a-certificate\n-----END CERTIFICATE-----"}}}
+{"d":"CP>","k":"result","id":"id-3","p":{"status":"InvalidCertificate"}}
+{"d":"CP>","k":"call","id":"id-4","a":"SecurityEventNotification","p":{"type":"InvalidFirmwareSigningCertificate","timestamp":"<ts>","techInfo":"the signingCertificate is not a parsable PEM X.509 certificate"}}
+{"d":"CSMS>","k":"result","id":"id-4","p":{}}

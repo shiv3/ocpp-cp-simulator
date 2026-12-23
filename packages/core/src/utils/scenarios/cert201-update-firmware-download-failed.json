@@ -1,0 +1,154 @@
+{
+  "id": "cert201-update-firmware-download-failed",
+  "name": "OCPP 2.x CP: Update Firmware — download failed",
+  "description": "The CSMS asks for a firmware update and the download fails (comparable to TC_L_07_CSMS): the charge point reports Downloading and DownloadFailed, each of which the CSMS must answer.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "use-firmware-train",
+      "type": "useBehavior",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "Walk the 2.x firmware status train",
+        "behaviorId": "default.firmware",
+        "params": {
+          "train": true,
+          "stepMs": 1000,
+          "failAt": "DownloadFailed"
+        }
+      }
+    },
+    {
+      "id": "trigger-update-firmware",
+      "type": "csmsCallTrigger",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "Wait for UpdateFirmware",
+        "action": "UpdateFirmware",
+        "hook": "update_firmware",
+        "timeout": 0
+      }
+    },
+    {
+      "id": "delay-firmware",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "CP reports DownloadFailed",
+        "delaySeconds": 5
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 450
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "use-firmware-train"
+    },
+    {
+      "id": "e2",
+      "source": "use-firmware-train",
+      "target": "trigger-update-firmware"
+    },
+    {
+      "id": "e3",
+      "source": "trigger-update-firmware",
+      "target": "delay-firmware"
+    },
+    {
+      "id": "e4",
+      "source": "delay-firmware",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["2.0.1", "2.1"],
+  "csmsExpectations": {
+    "calls": [
+      {
+        "action": "UpdateFirmware",
+        "node": "trigger-update-firmware",
+        "example": {
+          "requestId": 201,
+          "firmware": {
+            "location": "<firmwareUrl>",
+            "retrieveDateTime": "<now+0s>"
+          }
+        },
+        "expectedStatus": "Accepted",
+        "note": "The station is set to end the update with DownloadFailed (useBehavior failAt); the statuses follow 1 s apart."
+      }
+    ]
+  },
+  "assertions": [
+    {
+      "id": "update-firmware-accepted",
+      "type": "response_status",
+      "action": "UpdateFirmware",
+      "status": "Accepted",
+      "description": "UpdateFirmware answered Accepted"
+    },
+    {
+      "id": "firmware-downloadfailed",
+      "type": "payload_match",
+      "action": "FirmwareStatusNotification",
+      "payload": {
+        "status": "DownloadFailed",
+        "requestId": 201
+      },
+      "occurrence": "any",
+      "description": "FirmwareStatusNotification reports DownloadFailed"
+    },
+    {
+      "id": "firmware-downloading-answered",
+      "type": "callresult_received",
+      "action": "FirmwareStatusNotification",
+      "occurrence": 0,
+      "description": "The CSMS answers FirmwareStatusNotification Downloading with a CALLRESULT"
+    },
+    {
+      "id": "firmware-downloadfailed-answered",
+      "type": "callresult_received",
+      "action": "FirmwareStatusNotification",
+      "occurrence": 1,
+      "description": "The CSMS answers FirmwareStatusNotification DownloadFailed with a CALLRESULT"
+    }
+  ]
+}

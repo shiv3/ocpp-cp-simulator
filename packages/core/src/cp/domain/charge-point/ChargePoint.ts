@@ -102,7 +102,6 @@ import {
   type BootNotification,
   type BootReason,
   type ChargePointStatus,
-  type OCPPAvailability,
 } from "../types/OcppTypes";
 import { isSoapVersion } from "../types/OcppVersion";
 import { DeviceModelTargets } from "./DeviceModelTargets";

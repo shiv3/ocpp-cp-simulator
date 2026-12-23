@@ -309,4 +309,22 @@ describe("withScenarioSchemaVersion", () => {
     expect(stamped.assertions).toEqual(assertions);
     expect(validateScenarioSchema(stamped).errors).toEqual([]);
   });
+
+  it("keeps the of field of a payload_match assertion through import and stamping (v1.14)", () => {
+    const assertions = [
+      {
+        id: "group",
+        type: "payload_match",
+        action: "Authorize",
+        of: "response",
+        payload: { idTokenInfo: { groupIdToken: { idToken: "G1" } } },
+      },
+    ];
+    const parsed = parseScenarioJSON(
+      JSON.stringify(createValidScenario({ assertions } as never)),
+    );
+    const stamped = withScenarioSchemaVersion(parsed);
+    expect(stamped.assertions).toEqual(assertions);
+    expect(validateScenarioSchema(stamped).errors).toEqual([]);
+  });
 });

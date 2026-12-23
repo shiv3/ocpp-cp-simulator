@@ -175,3 +175,44 @@ describe("schema 1.14 statuses of response_status", () => {
     ).toBe(false);
   });
 });
+
+describe("schema 1.14 of on payload_match", () => {
+  const withOf = (extra: Record<string, unknown>) => ({
+    assertions: [
+      {
+        id: "a",
+        type: "payload_match",
+        action: "Heartbeat",
+        payload: { currentTime: "2026-12-24T00:00:00Z" },
+        ...extra,
+      },
+    ],
+  });
+  it("accepts of call and of response", () => {
+    for (const of of ["call", "response"]) {
+      expect(validateScenarioSchema(scenario(withOf({ of }))).errors).toEqual(
+        [],
+      );
+    }
+  });
+  it("flags another value and of on another type", () => {
+    expect(
+      validateScenarioSchema(scenario(withOf({ of: "answer" }))).valid,
+    ).toBe(false);
+    expect(
+      validateScenarioSchema(
+        scenario({
+          assertions: [
+            {
+              id: "a",
+              type: "response_status",
+              action: "Heartbeat",
+              status: "Accepted",
+              of: "response",
+            },
+          ],
+        }),
+      ).valid,
+    ).toBe(false);
+  });
+});

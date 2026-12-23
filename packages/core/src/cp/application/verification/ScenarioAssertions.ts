@@ -27,6 +27,7 @@ import {
   evaluateCallResultReceived,
 } from "./callErrorCodeAssertion";
 import { evaluateResponseStatus } from "./responseStatusAssertion";
+import { evaluateAnswerPayloadMatch } from "./answerPayloadAssertion";
 import type { RawFrameOutcomeRecord } from "./rawFrameOutcome";
 import type {
   AssertionResult,
@@ -64,6 +65,17 @@ function evaluateOne(
   rawOutcomes: readonly RawFrameOutcomeRecord[],
 ): AssertionResult {
   const fallbackDescription = spec.description ?? `assertion ${spec.id}`;
+
+  // `of` only means something to payload_match; elsewhere it would be ignored
+  // without saying so.
+  if (spec.of !== undefined && spec.type !== "payload_match") {
+    return makeResult(
+      spec,
+      "failed",
+      fallbackDescription,
+      `'of' is only supported by payload_match, not ${spec.type}`,
+    );
+  }
 
   // `"all"` only means something to response_time; elsewhere it used to fall
   // back to the first CALL without saying so.
@@ -240,6 +252,28 @@ function evaluateOne(
           "failed",
           fallbackDescription,
           "payload_match requires 'action' and 'payload'",
+        );
+      }
+      if (spec.of !== undefined && spec.of !== "call") {
+        if (spec.of !== "response") {
+          return makeResult(
+            spec,
+            "failed",
+            fallbackDescription,
+            `payload_match 'of' must be "call" or "response", got ${JSON.stringify(spec.of)}`,
+          );
+        }
+        if (typeof spec.payload !== "object" || Array.isArray(spec.payload)) {
+          return makeResult(
+            spec,
+            "failed",
+            fallbackDescription,
+            "payload_match requires 'payload' to be an object",
+          );
+        }
+        return evaluateAnswerPayloadMatch(
+          { ...spec, action: spec.action, payload: spec.payload },
+          frames,
         );
       }
       const direction = spec.direction ?? "sent";

@@ -71,6 +71,14 @@ export interface AssertionSpec {
   maxMs?: number;
   /** Partial subset match against the matched CALL's payload (payload_match). */
   payload?: Record<string, unknown>;
+  /**
+   * Schema 1.14: payload_match only. Which frame `payload` is matched
+   * against: `"call"` (default) the CALL itself, `"response"` the CALLRESULT
+   * that answered it (paired by uniqueId). `direction` and `occurrence` still
+   * pick the CALL; with `"response"` a CALLERROR or no answer fails, and a
+   * failure names the first field that differs.
+   */
+  of?: "call" | "response";
   /** Expected connector status for state_transition. */
   targetStatus?: string;
   /** Set of actions that must not appear as a sent CALL (no_unexpected). */

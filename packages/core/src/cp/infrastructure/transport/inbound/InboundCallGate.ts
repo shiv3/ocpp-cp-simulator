@@ -4,7 +4,7 @@ import { BehaviorRegistry as DefaultBehaviorRegistry } from "../../../applicatio
 import type {
   InboundCallPolicy,
   ResponseOverrideSpec,
-} from "../../../domain/charge-point/ChargePoint";
+} from "../../../domain/charge-point/ChargePointTypes";
 import { csmsActionAliases } from "../../../domain/types/csmsActionNames";
 import type { CallExchange } from "./CallExchange";
 import type { StationTopology } from "../../../domain/topology/StationTopology";

@@ -1,4 +1,4 @@
-import type { ChargePointTransportOptions } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
+import type { ChargePointTransportOptions } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePointTypes";
 
 /**
  * The opt-in station behaviours of an init or a command line, as the charge

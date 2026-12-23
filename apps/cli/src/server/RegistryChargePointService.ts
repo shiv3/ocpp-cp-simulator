@@ -7,7 +7,7 @@ import {
 import type { ResponseOverrideRequest } from "@ocpp-cp-simulator/core/cp/domain/charge-point/responseOverrideRequest";
 import type { CellularPolicySet } from "@ocpp-cp-simulator/core/cp/domain/modem/cellularLink";
 import type { ModemCommand as ModemCommandInput } from "@ocpp-cp-simulator/contracts/modem";
-import type { StartTransactionOutcome } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
+import type { StartTransactionOutcome } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePointTypes";
 import type {
   ConfigurationKeyList,
   ConfigurationSetStatus,
@@ -74,7 +74,7 @@ import type { ScenarioRepository } from "@ocpp-cp-simulator/core/cp/application/
 import {
   type PowerLossOptions,
   type PowerRestoreOptions,
-} from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
+} from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePointTypes";
 import { clearStartupProvenance } from "./startupScenarioRows";
 import { resetSimulatorState } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/resetState";
 import type {

@@ -30,6 +30,13 @@ const evse = (id: number, operationalStatus: "Operative" | "Inoperative") => ({
   evse: { id },
 });
 
+/** A ChangeAvailability, with the StatusNotifications that follow it. */
+async function change(r: BehaviorRun, payload: unknown): Promise<string | undefined> {
+  const answer = await r.call("ChangeAvailability", payload);
+  await r.settle();
+  return reply(answer);
+}
+
 /** The connector statuses StatusNotification reported for an EVSE since `from`. */
 function reported(r: BehaviorRun, evseId: number, from: number): string[] {
   return r
@@ -43,12 +50,12 @@ for (const version of ["2.0.1", "2.1"] as const) {
   describe(`station-wide ChangeAvailability keeps the EVSE and connector states (${version})`, () => {
     test("an EVSE set Inoperative stays Unavailable when the station comes back (Note 1, G04.FR.08)", async () => {
       run = await runBehavior({ version, connectors: 2 });
-      expect(reply(await run.call("ChangeAvailability", evse(1, "Inoperative")))).toBe("Accepted");
-      expect(reply(await run.call("ChangeAvailability", station("Inoperative")))).toBe("Accepted");
+      expect(await change(run, evse(1, "Inoperative"))).toBe("Accepted");
+      expect(await change(run, station("Inoperative"))).toBe("Accepted");
       expect(run.cp.getConnector(2)?.status).toBe(OCPPStatus.Unavailable);
       const before = run.callsOf("StatusNotification").length;
 
-      expect(reply(await run.call("ChangeAvailability", station("Operative")))).toBe("Accepted");
+      expect(await change(run, station("Operative"))).toBe("Accepted");
       expect(run.cp.getConnector(2)?.status).toBe(OCPPStatus.Available);
       expect(reported(run, 2, before)).toEqual(["Available"]);
       // EVSE 1 keeps its own Inoperative and reports it.
@@ -57,15 +64,15 @@ for (const version of ["2.0.1", "2.1"] as const) {
       expect(reported(run, 1, before)).toEqual(["Unavailable"]);
 
       // Its own Operative gives it back.
-      expect(reply(await run.call("ChangeAvailability", evse(1, "Operative")))).toBe("Accepted");
+      expect(await change(run, evse(1, "Operative"))).toBe("Accepted");
       expect(run.cp.getConnector(1)?.status).toBe(OCPPStatus.Available);
     });
 
     test("a station-wide Operative does not lift an EVSE's Inoperative (Note 1, G04.FR.04)", async () => {
       run = await runBehavior({ version, connectors: 2 });
-      expect(reply(await run.call("ChangeAvailability", evse(1, "Inoperative")))).toBe("Accepted");
+      expect(await change(run, evse(1, "Inoperative"))).toBe("Accepted");
       const before = run.callsOf("StatusNotification").length;
-      expect(reply(await run.call("ChangeAvailability", station("Operative")))).toBe("Accepted");
+      expect(await change(run, station("Operative"))).toBe("Accepted");
       expect(run.cp.getConnector(1)?.availability).toBe("Inoperative");
       expect(reported(run, 1, before)).toEqual(["Unavailable"]);
     });
@@ -76,10 +83,10 @@ for (const version of ["2.0.1", "2.1"] as const) {
       await run.settle();
       const before = run.callsOf("StatusNotification").length;
 
-      expect(reply(await run.call("ChangeAvailability", station("Inoperative")))).toBe("Accepted");
+      expect(await change(run, station("Inoperative"))).toBe("Accepted");
       expect(run.cp.getConnector(1)?.status).toBe(OCPPStatus.Faulted);
       expect(run.cp.getConnector(2)?.status).toBe(OCPPStatus.Unavailable);
-      expect(reply(await run.call("ChangeAvailability", station("Operative")))).toBe("Accepted");
+      expect(await change(run, station("Operative"))).toBe("Accepted");
       expect(run.cp.getConnector(1)?.status).toBe(OCPPStatus.Faulted);
       expect(run.cp.getConnector(2)?.status).toBe(OCPPStatus.Available);
       expect(reported(run, 1, before)).toEqual([]);
@@ -89,8 +96,8 @@ for (const version of ["2.0.1", "2.1"] as const) {
     test("the states survive a restart (G03.FR.08, G04.FR.09)", async () => {
       db = BunSqliteDatabase.open(":memory:");
       run = await runBehavior({ version, connectors: 2, database: db });
-      expect(reply(await run.call("ChangeAvailability", evse(1, "Inoperative")))).toBe("Accepted");
-      expect(reply(await run.call("ChangeAvailability", station("Inoperative")))).toBe("Accepted");
+      expect(await change(run, evse(1, "Inoperative"))).toBe("Accepted");
+      expect(await change(run, station("Inoperative"))).toBe("Accepted");
       await run.dispose();
 
       run = await runBehavior({ version, connectors: 2, database: db });
@@ -98,7 +105,7 @@ for (const version of ["2.0.1", "2.1"] as const) {
       for (const id of [1, 2]) {
         expect(run.cp.getConnector(id)?.status).toBe(OCPPStatus.Unavailable);
       }
-      expect(reply(await run.call("ChangeAvailability", station("Operative")))).toBe("Accepted");
+      expect(await change(run, station("Operative"))).toBe("Accepted");
       expect(run.cp.getConnector(2)?.status).toBe(OCPPStatus.Available);
       expect(run.cp.getConnector(1)?.status).toBe(OCPPStatus.Unavailable);
     });

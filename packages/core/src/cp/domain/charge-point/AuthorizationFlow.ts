@@ -46,6 +46,13 @@ export interface AuthorizationFlowHost {
  *  (#839); the least recently recorded one goes first. */
 export const MAX_AUTHORIZED_PARENTS = DEFAULT_AUTHORIZATION_CACHE_MAX_ENTRIES;
 
+/** How {@link AuthorizationFlow.recordAuthorizationResult} records a verdict. */
+export interface RecordAuthorizationOptions {
+  /** `false`: remember the parent only, never write the Authorization Cache
+   *  (a 2.x `Central` token, C03.FR.02). Default true. */
+  cache?: boolean;
+}
+
 export class AuthorizationFlow {
   /** Parent id / groupIdToken of the tags the CSMS authorized (reservations),
    *  in recording order, bounded by {@link MAX_AUTHORIZED_PARENTS}. */
@@ -78,6 +85,7 @@ export class AuthorizationFlow {
   recordAuthorizationResult(
     idToken: string,
     result: CsmsAuthorizationResult,
+    options: RecordAuthorizationOptions = {},
   ): void {
     // Delete first so a new verdict moves the tag to the newest position.
     this._authorizedParents.delete(idToken);
@@ -88,7 +96,10 @@ export class AuthorizationFlow {
         if (oldest !== undefined) this._authorizedParents.delete(oldest);
       }
     }
-    if (this.host.authorization().recordCsmsResult(idToken, result)) {
+    if (
+      options.cache !== false &&
+      this.host.authorization().recordCsmsResult(idToken, result)
+    ) {
       this.host
         .logger()
         .debug(

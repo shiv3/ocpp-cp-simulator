@@ -10,10 +10,7 @@ import {
   type Frame,
 } from "./ocpp";
 import { makeResult } from "./assertionResult";
-import type {
-  AssertionResult,
-  AssertionSpec,
-} from "../scenario/ScenarioTypes";
+import type { AssertionResult, AssertionSpec } from "../scenario/ScenarioTypes";
 import {
   connectorScopeOf,
   connectorScopeProblem,
@@ -72,7 +69,5 @@ export function firstCall(
   scope: ConnectorScope | undefined,
 ): CallFrame | undefined {
   if (!scope) return findCall(frames, direction, action);
-  return findAllCalls(frames, direction, action).find((f) =>
-    inScope(scope, f),
-  );
+  return findAllCalls(frames, direction, action).find((f) => inScope(scope, f));
 }

@@ -58,6 +58,7 @@
     { "id": "e5", "source": "delay-verify", "target": "end-1" }
   ],
   "ocppVersions": ["1.6"],
+  "specRefs": ["1.6:5.11"],
   "csmsExpectations": {
     "tokens": {
       "CERT026": "valid"

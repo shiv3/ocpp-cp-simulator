@@ -81,6 +81,7 @@
     { "id": "e6", "source": "status-available", "target": "end-timeout" }
   ],
   "ocppVersions": ["1.6"],
+  "specRefs": ["1.6:5.11"],
   "csmsExpectations": {
     "calls": [
       {

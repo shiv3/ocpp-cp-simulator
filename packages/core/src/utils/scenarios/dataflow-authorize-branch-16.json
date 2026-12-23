@@ -259,6 +259,7 @@
     }
   ],
   "ocppVersions": ["1.6"],
+  "specRefs": ["1.6:4.1"],
   "csmsExpectations": {
     "calls": [],
     "answers": [

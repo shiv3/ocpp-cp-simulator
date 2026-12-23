@@ -521,9 +521,9 @@ table, an unknown id, a duplicate or a bad citation.
 | Block     | CSMS-side, wire-testable | Covered | Left out: station only | Left out: not wire-testable |
 | --------- | -----------------------: | ------: | ---------------------: | --------------------------: |
 | 1.6:3     |                        3 |       0 |                     20 |                           0 |
-| 1.6:4     |                        9 |       5 |                      2 |                           0 |
-| 1.6:5     |                       21 |       0 |                      0 |                           2 |
-| **Total** |                   **33** |   **5** |                 **22** |                       **2** |
+| 1.6:4     |                        9 |       8 |                      2 |                           0 |
+| 1.6:5     |                       21 |      16 |                      0 |                           2 |
+| **Total** |                   **33** |  **24** |                 **22** |                       **2** |
 
 **OCPP 2.0.1** (1300 requirement ids)
 
@@ -533,8 +533,8 @@ table, an unknown id, a duplicate or a bad citation.
 | B         |                       13 |       1 |                    125 |                           1 |
 | C         |                       28 |       1 |                     93 |                           3 |
 | D         |                        5 |       0 |                     14 |                           0 |
-| E         |                        6 |       0 |                    155 |                           0 |
-| F         |                       12 |       0 |                     77 |                           5 |
+| E         |                        6 |       1 |                    155 |                           0 |
+| F         |                       12 |       1 |                     77 |                           5 |
 | G         |                        2 |       2 |                     35 |                           1 |
 | H         |                        0 |       0 |                     37 |                           0 |
 | I         |                        5 |       0 |                     10 |                           4 |
@@ -545,7 +545,7 @@ table, an unknown id, a duplicate or a bad citation.
 | N         |                       13 |       1 |                    100 |                           3 |
 | O         |                        3 |       0 |                     50 |                           1 |
 | P         |                        4 |       1 |                      4 |                           7 |
-| **Total** |                  **189** |   **7** |               **1034** |                      **77** |
+| **Total** |                  **189** |   **9** |               **1034** |                      **77** |
 
 **OCPP 1.6J** (16 sections)
 

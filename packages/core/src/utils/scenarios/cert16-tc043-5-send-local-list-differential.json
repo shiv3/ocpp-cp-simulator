@@ -83,6 +83,7 @@
     }
   ],
   "ocppVersions": ["1.6"],
+  "specRefs": ["1.6:5.15"],
   "csmsExpectations": {
     "tokens": {
       "LIST-A": "list_a",

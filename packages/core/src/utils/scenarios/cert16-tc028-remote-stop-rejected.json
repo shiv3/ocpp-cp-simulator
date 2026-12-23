@@ -103,6 +103,7 @@
     { "id": "e8", "source": "tx-stop", "target": "end-1" }
   ],
   "ocppVersions": ["1.6"],
+  "specRefs": ["1.6:5.12", "1.6:4.1", "1.6:4.8", "1.6:4.10"],
   "csmsExpectations": {
     "tokens": {
       "CERT028": "valid"

@@ -52,7 +52,7 @@ describe("parseValue", () => {
   });
 
   it("fails on a key type it does not know", () => {
-    expect(parseValue(key({ type: "float" }), "1")).toBe(PARSE_FAILED);
+    expect(parseValue(key({ type: "float" as never }), "1")).toBe(PARSE_FAILED);
   });
 });
 
@@ -76,7 +76,7 @@ describe("isValueAssignable", () => {
   });
 
   it("assigns nothing to an unknown key type", () => {
-    expect(isValueAssignable(key({ type: "float" }), 1)).toBe(false);
+    expect(isValueAssignable(key({ type: "float" as never }), 1)).toBe(false);
   });
 });
 

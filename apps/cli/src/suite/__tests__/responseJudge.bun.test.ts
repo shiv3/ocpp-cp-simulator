@@ -110,7 +110,8 @@ describe("withBootValidation", () => {
       run(),
       report("report"),
       [violation("BootNotification")],
-      "report",
+      // "report" is the core report's mode; the suite option has no such value.
+      undefined,
     );
     expect(out.verdict).toBe("PASS");
     expect(out.compatibilityVerdict).toBe("PASS");

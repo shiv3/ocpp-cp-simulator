@@ -258,7 +258,9 @@ describe("mapServerEventToChargePointEvent", () => {
     });
     it("defaults level, type and message and stamps the arrival time when there is no timestamp", () => {
       const before = Date.now();
-      const out = map("log", {}) as { entry: Record<string, unknown> };
+      const out = map("log", {}) as unknown as {
+        entry: Record<string, unknown>;
+      };
       expect(out.entry.message).toBe("");
       expect(out.entry.level).toBeDefined();
       expect(out.entry.type).toBeDefined();
@@ -272,7 +274,7 @@ describe("mapServerEventToChargePointEvent", () => {
     it("turns the timestamp text into a Date and keeps the other fields", () => {
       const out = map("state_history_entry", {
         entry: { timestamp: "2026-12-24T00:00:00.000Z", state: "x" },
-      }) as { entry: { timestamp: Date; state: string } };
+      }) as unknown as { entry: { timestamp: Date; state: string } };
       expect(out.entry.timestamp).toBeInstanceOf(Date);
       expect(out.entry.timestamp.toISOString()).toBe(
         "2026-12-24T00:00:00.000Z",

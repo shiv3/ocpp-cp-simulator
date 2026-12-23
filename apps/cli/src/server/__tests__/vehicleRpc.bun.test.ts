@@ -77,7 +77,7 @@ describe("vehicle profiles", () => {
     const e = await failure(() =>
       saveVehicleProfile(d, { profile: {} } as never),
     );
-    expect(e).toBe(boom);
+    expect(e as unknown).toBe(boom);
   });
 
   test("delete answers ok, or not_found when nothing was deleted", async () => {
@@ -191,6 +191,6 @@ describe("catalog calls", () => {
         },
       },
     });
-    expect(await failure(() => listCatalogMakes(d))).toBe(boom);
+    expect((await failure(() => listCatalogMakes(d))) as unknown).toBe(boom);
   });
 });

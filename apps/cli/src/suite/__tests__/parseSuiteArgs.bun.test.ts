@@ -182,8 +182,8 @@ describe("parseSuiteArgs: OCPP version", () => {
     ["2.1", "OCPP-2.1"],
   ])("--ocpp %s selects %s", (alias, version) => {
     const a = ok([...base, "--ocpp", alias]);
-    expect(a.version).toBe(version);
-    expect(a.options.ocppVersion).toBe(version);
+    expect(a.version as string).toBe(version);
+    expect(a.options.ocppVersion as string).toBe(version);
   });
 
   it("an unknown alias lists the accepted ones", () => {

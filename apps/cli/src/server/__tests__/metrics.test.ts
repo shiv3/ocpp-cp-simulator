@@ -103,6 +103,29 @@ describe("MetricsRecorder (#298)", () => {
     expect(recorder.callDurations.get("DataTransfer")?.count).toBe(1);
   });
 
+  it("keeps a CSMS CALL and a station CALL with the same id apart", () => {
+    // Message ids are only unique per sender: a CSMS counting from 1 and the
+    // station counting from 1 can have both in flight at once.
+    const recorder = new MetricsRecorder();
+    recorder.observe(call("Heartbeat", "1", "2026-01-01T00:00:00.000Z"));
+    recorder.observe({
+      ...call("GetConfiguration", "1", "2026-01-01T00:00:00.010Z"),
+      direction: "csms-to-cp",
+    });
+    recorder.observe({
+      ...result("1", "2026-01-01T00:00:00.020Z"),
+      direction: "cp-to-csms",
+    });
+    recorder.observe(result("1", "2026-01-01T00:00:00.500Z"));
+
+    expect(recorder.callDurations.get("GetConfiguration")?.count).toBe(1);
+    expect(recorder.callDurations.get("GetConfiguration")?.sum).toBeCloseTo(
+      0.01,
+    );
+    expect(recorder.callDurations.get("Heartbeat")?.count).toBe(1);
+    expect(recorder.callDurations.get("Heartbeat")?.sum).toBeCloseTo(0.5);
+  });
+
   it("ignores an answer to a CALL it never saw", () => {
     const recorder = new MetricsRecorder();
     recorder.observe(result("never-seen", "2026-01-01T00:00:00.000Z"));

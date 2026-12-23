@@ -1,5 +1,6 @@
 import type { Database } from "@ocpp-cp-simulator/core/cp/domain/persistence/Database";
 import { perChargePointTables } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/schema";
+import { withTransaction } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/transaction";
 import { buildUpsert } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/upsert";
 import type { ChargePointInitOptions } from "../../types";
 import { labelsColumn } from "./rowMapping";
@@ -146,15 +147,14 @@ export function persistRemove(database: Database | null, cpId: string): void {
   // desired-connected flag) came back when the same cpId was re-created.
   // #314's watch rows ride the same list, whether or not this daemon runs
   // with `--watch`.
-  for (const table of perChargePointTables()) {
-    try {
+  // One transaction, and a failure reaches the caller: a DELETE that fails
+  // half-way (busy, disk full, read-only) must not leave a running
+  // transaction or queued CALLs behind a deleted `charge_points` row, for the
+  // next station under this id to restore. Every table exists after
+  // `runMigrations`, so there is no "older DB" case to skip.
+  withTransaction(database, () => {
+    for (const table of perChargePointTables()) {
       database.run(`DELETE FROM ${table} WHERE cp_id = ?`, [cpId]);
-    } catch (err) {
-      // A DB from before a table existed: keep deleting the rest.
-      console.warn(
-        `[CPRegistry] could not delete ${cpId} rows from ${table}:`,
-        err,
-      );
     }
-  }
+  });
 }

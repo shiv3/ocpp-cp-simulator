@@ -15,6 +15,7 @@ import type { IdTagDistribution } from "../auth/IdTagPool";
 import type { UrlDistribution } from "../transport/UrlDistribution";
 import type { WsClientOptions } from "../../shared/WsClientOptions";
 import type { ReconnectPolicy } from "../../shared/ReconnectPolicy";
+import type { StationTopologyConfig } from "../topology/stationTopologyConfig";
 
 /**
  * #537: how long the reconnect that presents a renewed Charging Station
@@ -256,6 +257,10 @@ export type InboundValidationMode = "off" | "warn" | "enforce";
 export const DEFAULT_INBOUND_VALIDATION: InboundValidationMode = "warn";
 
 export interface ChargePointTransportOptions {
+  /** How the connectors group into EVSEs on 2.x (#628). Absent: one
+   *  connector per EVSE. OCPP 1.6 keeps its flat connector view either way.
+   *  The connectors listed must be exactly the station's connectors. */
+  readonly topology?: StationTopologyConfig;
   /** What the charger hardware delivers per connector (#327). Absent:
    *  no connector is capped. */
   readonly chargerCapabilities?: ChargerCapabilities;

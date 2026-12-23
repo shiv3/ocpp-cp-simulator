@@ -13,9 +13,9 @@
  * EVSE 1 holding two connectors and EVSE 2 one, connectors 1 and 2 belong to
  * EVSE 1 and connector 3 to EVSE 2.
  *
- * Today every station is {@link StationTopology.identity}: each connector has
- * an EVSE of its own, so EVSE k holds exactly domain connector k as its
- * connector 1.
+ * A station is {@link StationTopology.identity} (each connector has an EVSE of
+ * its own, so EVSE k holds exactly domain connector k as its connector 1)
+ * unless it is given a topology (`stationTopologyConfig.ts`).
  */
 
 export type TopologyAddress =
@@ -27,8 +27,7 @@ export type TopologyAddress =
       readonly connectorId: number;
     };
 
-/** The hardware of one connector. Empty for now; the connector type and the
- *  lock mechanism land with the configurable topology. */
+/** The hardware of one connector. */
 export interface ConnectorSpec {
   /** OCPP 2.x connector type name (2.1 ConnectorEnumStringType, at most 20
    *  characters). Absent: not declared. */
@@ -52,7 +51,7 @@ const NONE: readonly number[] = Object.freeze([]);
 
 /**
  * How the domain connectors group into EVSEs (#628). The 1:1 station
- * (`StationTopology.identity`) today. A connector removed at run time stays
+ * (`StationTopology.identity`) unless configured. A connector removed at run time stays
  * in the topology; whether it exists is still `ChargePoint.getConnector`'s
  * answer.
  */
@@ -86,13 +85,22 @@ export class StationTopology {
 
   /**
    * The 1:1 station: domain connector k is EVSE k, connector 1. Every
-   * station is built this way until the topology is configurable.
+   * station without a configured topology is built this way.
    */
   static identity(connectorCount: number): StationTopology {
     const count = Math.max(0, Math.floor(connectorCount));
     return new StationTopology(
       Array.from({ length: count }, () => ({ connectors: [NO_SPEC] })),
     );
+  }
+
+  /**
+   * An arbitrary grouping, already validated (`stationTopologyFromConfig`
+   * is the checked entry point). EVSE order and order within an EVSE fix the
+   * flat domain ids.
+   */
+  static of(evses: readonly EvseSpec[]): StationTopology {
+    return new StationTopology(evses);
   }
 
   /** Number of domain connectors. */

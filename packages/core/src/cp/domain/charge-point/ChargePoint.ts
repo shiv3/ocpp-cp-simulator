@@ -156,6 +156,7 @@ import type {
 } from "../services/ChargePointTimeline";
 import type { Behavior } from "@ocpp-cp-simulator/contracts/behavior";
 import { StationTopology } from "../topology/StationTopology";
+import { stationTopologyFromConfig } from "../topology/stationTopologyConfig";
 import {
   DEFAULT_INBOUND_VALIDATION,
   PowerStateError,
@@ -436,9 +437,11 @@ export class ChargePoint {
   ) {
     this._parts.boot.bootNotification = _bootNotification;
     this._clock = simulation.clock ?? realClock;
-    // #628: the 1:1 station until the topology is configurable. Before the
-    // engine and the transport, which read it.
-    this._topology = StationTopology.identity(connectorCount);
+    // #628: the 1:1 station unless `transportOptions.topology` groups the
+    // connectors. Before the engine and the transport, which read it.
+    this._topology = transportOptions.topology
+      ? stationTopologyFromConfig(transportOptions.topology, connectorCount)
+      : StationTopology.identity(connectorCount);
     // #575: before the connectors are attached and before the transport is
     // built (the message handlers read `behaviors` when they are built).
     this._behaviors = deps.createBehaviorRegistry({

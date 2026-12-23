@@ -99,6 +99,7 @@ Start at [Overview](overview.md). Conventions for pages are in
 | [Scenario or behavior?](analyses/scenario-or-behavior.md)                                     | Choosing between a response override, a schema 1.6 scenario and a TypeScript behavior, with recipes (override, extend, disable) and the node to `ctx` mapping                                                                         |
 | [Reusable OCPP protocol stack](analyses/ocpp-protocol-stack.md)                               | Design for #978: protocol code today and its simulator couplings, target modules, seams, what `packages/ocpp-rpc` proves, decisions, phase → issue table                                                                              |
 | [OCPP scenario coverage](analyses/ocpp-scenario-coverage.md)                                  | Whether the simulator and its scenarios can run the 424 OCA OCPP 2.0.1 Charging Station test cases: counts per block and profile, the planned work that changes them, the gaps ranked by test cases unlocked, an implementation order |
+| [Several connectors per EVSE](analyses/multi-connector-evse-design.md) | Design for #628: how EVSE and connector ids are modelled on 1.6 and 2.x, the sites that assume one connector per EVSE, the 2.0.1 rules, the migration slices |
 
 ## Raw assets kept under `docs/`
 

@@ -977,7 +977,13 @@ binding). On 2.0.1 / 2.1 the station maps each one to `(evseId, connectorId)`
 through its station topology (`StationTopology`, #628): StatusNotification,
 TransactionEvent `evse`, MeterValues `evseId`, the device model's `EVSE` /
 `Connector` components and every CSMS CALL that names an EVSE go through it.
-Every station is 1:1 today: connector N is EVSE N, connector 1. A CALL that
+A station is 1:1 by default: connector N is EVSE N, connector 1. The
+`topology` transport option groups connectors differently (EVSEs listed in
+order, each with its connectors and an optional `connectorType`; the flat ids
+run across them, so `[[a, b], [c]]` makes connectors 1 and 2 EVSE 1 and
+connector 3 EVSE 2). Experimental: only the wire addressing is complete, see
+[Several connectors per EVSE](../analyses/multi-connector-evse-design.md).
+OCPP 1.6 ignores it and keeps the flat view. A CALL that
 names a connector the EVSE does not have is refused where the action has an
 answer for it: UnlockConnector `UnknownConnector` (F05.FR.03),
 ChangeAvailability `Rejected` with `UnknownConnectorId` (G03). Code:

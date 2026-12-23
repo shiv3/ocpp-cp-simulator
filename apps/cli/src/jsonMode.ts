@@ -5,7 +5,6 @@ import {
 } from "@ocpp-cp-simulator/core/cp/domain/types/FirmwareLogStatus";
 import type { DataTransferData } from "@ocpp-cp-simulator/core/cp/domain/types/DataTransfer";
 import type { AuthorizationCacheSeedEntry } from "@ocpp-cp-simulator/core/cp/domain/auth/AuthorizationCacheSeed";
-import * as readline from "readline";
 import * as fs from "fs";
 import {
   hasStatusNotificationOptions,
@@ -33,7 +32,8 @@ import {
   requireBoolean,
   requireObject,
 } from "./jsonModeParams";
-import { toJsonResponse, toJsonEvent } from "./output";
+import { toJsonEvent } from "./output";
+import { readJsonCommands } from "./jsonModeStdin";
 import { writeLine } from "./jsonLines";
 import type { JsonCommand } from "./types";
 import type {
@@ -73,43 +73,10 @@ export async function startJsonMode(
     writeLine(toJsonEvent(evt.event, evt.data));
   });
 
-  const rl = readline.createInterface({
-    input: process.stdin,
-    terminal: false,
-  });
-
-  rl.on("line", async (line: string) => {
-    const trimmed = line.trim();
-    if (!trimmed) return;
-
-    let parsed: JsonCommand;
-    try {
-      parsed = JSON.parse(trimmed) as JsonCommand;
-    } catch {
-      writeLine(toJsonResponse(null, false, "Invalid JSON"));
-      return;
-    }
-
-    const id = parsed.id ?? null;
-
-    try {
-      const result = await handleJsonCommand(service, parsed);
-      writeLine(toJsonResponse(id, true, result));
-    } catch (err) {
-      writeLine(
-        toJsonResponse(
-          id,
-          false,
-          err instanceof Error ? err.message : String(err),
-        ),
-      );
-    }
-  });
-
-  rl.on("close", () => {
-    cleanupSingleCpTarget(service);
-    process.exit(0);
-  });
+  readJsonCommands(
+    (cmd) => handleJsonCommand(service, cmd),
+    () => cleanupSingleCpTarget(service),
+  );
 }
 
 export async function handleJsonCommand(

@@ -215,6 +215,10 @@
   "template:rpc-reconnect-after-reboot-16:c1": [],
   "template:rpc-reconnect-after-reboot-201": [],
   "template:rpc-reconnect-after-reboot-201:c1": [],
+  "template:tariff-running-cost-201": [],
+  "template:tariff-running-cost-201:c1": [],
+  "template:tariff-final-cost-201": [],
+  "template:tariff-final-cost-201:c1": [],
   "example:all-cases.json": [],
   "example:demo-charging.json": [],
   "fuzz:0": [

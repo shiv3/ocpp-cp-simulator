@@ -96,6 +96,12 @@ limits is `Rejected`. With them the display also:
 
 An empty message shows nothing.
 
+## Templates
+
+`tariff-running-cost-201` and `tariff-final-cost-201` (tag `tariff`, opt-in)
+check a CSMS against I02.FR.01 and I03.FR.02 by reading `connector.tariffCost`
+in a `switch`; see [Built-in scenario templates](../entities/scenario-templates.md#tariff-and-cost-templates-tariff-).
+
 ## Not built yet
 
 - OCPP 2.1 local cost calculation and its tariff messages (SetDefaultTariff,

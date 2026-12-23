@@ -214,5 +214,9 @@
   "templates.rpc-reconnect-after-reboot-16.name": "RPC 堅牢性 (1.6): 再起動後の再接続",
   "templates.rpc-reconnect-after-reboot-16.description": "ステーションを再起動し (ローカルリセットと同様にソケットを閉じて再接続)、接続済みで Available になるまで待ってから Heartbeat を送ります。CSMS が新しい BootNotification を受理し、Heartbeat に CALLRESULT で応答すれば合格です。CSMS 側の操作は不要ですが、この充電器をすぐに受理する CSMS が必要です (Pending や Rejected では不合格)。オプトイン: タグ rpc、既定のスイートには含まれません。",
   "templates.rpc-reconnect-after-reboot-201.name": "RPC 堅牢性 (2.0.1): 再起動後の再接続",
-  "templates.rpc-reconnect-after-reboot-201.description": "ステーションを再起動し (ローカルリセットと同様にソケットを閉じて再接続)、接続済みで Available になるまで待ってから Heartbeat を送ります。CSMS が新しい BootNotification を受理し、Heartbeat に CALLRESULT で応答すれば合格です。CSMS 側の操作は不要ですが、この充電器をすぐに受理する CSMS が必要です (Pending や Rejected では不合格)。オプトイン: タグ rpc、既定のスイートには含まれません。"
+  "templates.rpc-reconnect-after-reboot-201.description": "ステーションを再起動し (ローカルリセットと同様にソケットを閉じて再接続)、接続済みで Available になるまで待ってから Heartbeat を送ります。CSMS が新しい BootNotification を受理し、Heartbeat に CALLRESULT で応答すれば合格です。CSMS 側の操作は不要ですが、この充電器をすぐに受理する CSMS が必要です (Pending や Rejected では不合格)。オプトイン: タグ rpc、既定のスイートには含まれません。",
+  "templates.tariff-running-cost-201.name": "料金とコスト (2.0.1): 充電中の途中料金",
+  "templates.tariff-running-cost-201.description": "取引 (認証が先、その後プラグインと充電) を実行し、停止前に CSMS が途中料金を報告したことを確認します。CostUpdatedRequest か TransactionEventResponse の totalCost のどちらでも構いません (I02.FR.01)。ステーションは CostUpdated に空の CostUpdatedResponse で応答し、料金をコネクターに保持します (tariffCost.runningCost)。コネクターに途中料金がなければ不合格です。TC_I_01_CSMS の流れです。トークンに料金設定のある CSMS が必要です。オプトイン: タグ tariff、既定のスイートには含まれません。",
+  "templates.tariff-final-cost-201.name": "料金とコスト (2.0.1): 充電後の最終料金",
+  "templates.tariff-final-cost-201.description": "短い取引を実行し、CSMS が Ended の TransactionEvent に totalCost で応答したことを確認します (I03.FR.02、無料の取引は 0.00、I03.FR.04)。ステーションは停止後もそれをコネクターに保持します (tariffCost.finalCost)。応答に totalCost がなければ不合格です。TC_I_02_CSMS の流れです。トークンに電力量料金のある CSMS が必要です。オプトイン: タグ tariff、既定のスイートには含まれません。"
 }

@@ -214,5 +214,9 @@
   "templates.rpc-reconnect-after-reboot-16.name": "RPC 健壮性 (1.6)：重启后重连",
   "templates.rpc-reconnect-after-reboot-16.description": "重启站点 (像本地重置一样关闭套接字并重连)，等待其连接并变为 Available，然后发送 Heartbeat。当 CSMS 接受新的 BootNotification 并以 CALLRESULT 应答 Heartbeat 时通过。无需 CSMS 侧操作，但需要立即接受该站点的 CSMS (Pending 或 Rejected 会判为失败)。可选启用：标签 rpc，不属于默认套件。",
   "templates.rpc-reconnect-after-reboot-201.name": "RPC 健壮性 (2.0.1)：重启后重连",
-  "templates.rpc-reconnect-after-reboot-201.description": "重启站点 (像本地重置一样关闭套接字并重连)，等待其连接并变为 Available，然后发送 Heartbeat。当 CSMS 接受新的 BootNotification 并以 CALLRESULT 应答 Heartbeat 时通过。无需 CSMS 侧操作，但需要立即接受该站点的 CSMS (Pending 或 Rejected 会判为失败)。可选启用：标签 rpc，不属于默认套件。"
+  "templates.rpc-reconnect-after-reboot-201.description": "重启站点 (像本地重置一样关闭套接字并重连)，等待其连接并变为 Available，然后发送 Heartbeat。当 CSMS 接受新的 BootNotification 并以 CALLRESULT 应答 Heartbeat 时通过。无需 CSMS 侧操作，但需要立即接受该站点的 CSMS (Pending 或 Rejected 会判为失败)。可选启用：标签 rpc，不属于默认套件。",
+  "templates.tariff-running-cost-201.name": "费率与费用 (2.0.1)：充电中的实时费用",
+  "templates.tariff-running-cost-201.description": "运行一个交易 (先认证，再插枪充电)，并检查 CSMS 在停止前报告了实时费用：CostUpdatedRequest 或 TransactionEventResponse 中的 totalCost，两者皆可 (I02.FR.01)。站点以空的 CostUpdatedResponse 应答 CostUpdated，并把费用保存在连接器上 (tariffCost.runningCost)；连接器没有实时费用时判为失败。TC_I_01_CSMS 的流程。需要为该令牌配置了费率的 CSMS。可选启用：标签 tariff，不属于默认套件。",
+  "templates.tariff-final-cost-201.name": "费率与费用 (2.0.1)：充电后的最终费用",
+  "templates.tariff-final-cost-201.description": "运行一个短交易，并检查 CSMS 以 totalCost 应答 Ended 的 TransactionEvent (I03.FR.02；免费交易为 0.00，I03.FR.04)。站点在停止后仍把它保存在连接器上 (tariffCost.finalCost)；应答中没有 totalCost 时判为失败。TC_I_02_CSMS 的流程。需要为该令牌配置了电量费率的 CSMS。可选启用：标签 tariff，不属于默认套件。"
 }

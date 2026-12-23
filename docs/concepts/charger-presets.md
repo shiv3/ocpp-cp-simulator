@@ -7,7 +7,7 @@ sources:
   - docs/examples/blueprints/abb-terra-ac-22kw-socket-fw1.6.6.sources.json
   - apps/cli/src/server/blueprintFiles.ts
   - apps/cli/src/server/__tests__/blueprintExamples.test.ts
-  - packages/contracts/src/methods.ts (blueprintSchema, blueprintSourceSchema)
+  - packages/contracts/src/schemas/fleet.ts (blueprintSchema, blueprintSourceSchema)
   - "issue #331"
   - "issue #241"
 related:
@@ -77,7 +77,7 @@ these values are recorded, not applied.
 ## Provenance: `source` and the sources file
 
 A preset carries `schemaVersion: 1` and a `source` block
-([`blueprintSourceSchema`](../../packages/contracts/src/methods.ts)):
+([`blueprintSourceSchema`](../../packages/contracts/src/schemas/fleet.ts)):
 
 | Field            | Meaning                                                                                                       |
 | ---------------- | ------------------------------------------------------------------------------------------------------------- |

@@ -279,10 +279,26 @@ export class PendingMessageQueue<A extends string = OCPPAction> {
           this.deleteRow(r.messageId);
           continue;
         }
+        // Every OCPP request payload is a JSON object. A row that does not
+        // parse as one (a damaged or foreign row) can never be replayed: kept
+        // at the head of the queue it would fail at every boot and hold back
+        // the rows behind it.
+        const payload = safeParse(r.payload);
+        if (
+          payload === null ||
+          typeof payload !== "object" ||
+          Array.isArray(payload)
+        ) {
+          console.warn(
+            `Dropping queued ${action} ${r.messageId}: its stored payload is not a JSON object`,
+          );
+          this.deleteRow(r.messageId);
+          continue;
+        }
         this.items.push({
           messageId: r.messageId,
           action,
-          payload: safeParse(r.payload),
+          payload,
           connectorId: r.connectorId ?? undefined,
           queuedAt: Date.parse(r.createdAt) || this.clock.now(),
           attempts: r.attempts,

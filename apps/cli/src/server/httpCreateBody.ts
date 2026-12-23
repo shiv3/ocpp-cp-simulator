@@ -17,6 +17,8 @@ import {
   behaviorParamsSchema,
 } from "@ocpp-cp-simulator/contracts/methods";
 import { MAX_ID_TAGS, readIdTagsFile } from "./idTagFile";
+import { reservedCpIdRejection } from "./eventScopes";
+import { RpcFailure } from "@ocpp-cp-simulator/contracts/errors";
 import { normalizeSoapPath } from "../soapPath";
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -51,6 +53,8 @@ export function parseCreateBody(
   if (typeof cpId !== "string" || cpId.length === 0) {
     throw new Error("cpId is required (string)");
   }
+  const reserved = reservedCpIdRejection(cpId);
+  if (reserved) throw new RpcFailure("invalid_params", reserved);
   // `wsUrl` may be one URL or several. Several is an OCPP-J concept — the
   // check that it is not SOAP happens below, once the version is known — and
   // the list is kept beside a single `wsUrl` rather than replacing it, so the

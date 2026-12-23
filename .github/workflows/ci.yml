@@ -3,7 +3,17 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, "integ/**"]
+
+# Stacked pull requests (base is not `main`, for example `integ/**`) run only
+# the core gates: `test` (lint, format, typecheck, boundaries, packaging
+# smokes), `vitest` and the `bun` shards, the last two without coverage
+# instrumentation. The heavier groups (`cli-runtimes`, `k6-export`,
+# `bench-slow`, `docker-build`) and coverage run for a pull request to `main`,
+# for pushes to `main` and for pushes to `integ/**`, which is where an
+# integration branch gets its full gate after each merge. No job here is a
+# required status check (the repository has no required checks), and a skipped
+# job counts as passed if one is ever made required.
 
 # A new push to a pull request makes the run for the previous push useless:
 # cancel it. Runs on main are never cancelled, so every merge commit is tested.
@@ -173,6 +183,7 @@ jobs:
   # this: they stay on Bun.
   cli-runtimes:
     name: ${{ matrix.name }}
+    if: github.event_name != 'pull_request' || github.base_ref == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -249,8 +260,18 @@ jobs:
           # @open-ocpp-trace/* is on GitHub Packages (bunfig.toml).
           GITHUB_TOKEN: ${{ github.token }}
 
-      - name: Unit tests with coverage (vitest)
-        run: bun run test:coverage
+      # Coverage only where it is reported: pull requests to main and pushes.
+      # A stacked pull request runs the plain suite (the JUnit report is
+      # written either way, see vite.config.ts).
+      - name: Unit tests (vitest, coverage on main and its pull requests)
+        env:
+          WITH_COVERAGE: ${{ github.event_name != 'pull_request' || github.base_ref == 'main' }}
+        run: |
+          if [ "$WITH_COVERAGE" = true ]; then
+            bun run test:coverage
+          else
+            bun run test:vitest
+          fi
 
       # `test:bun` filters on `*.bun.test.ts`, so it never runs the whole
       # apps/cli/src/__tests__ directory in one process — and that is where the
@@ -277,7 +298,7 @@ jobs:
         run: bun run test:bun:cli
 
       - name: Upload coverage to Codecov
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.base_ref == 'main') }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -322,14 +343,21 @@ jobs:
           # @open-ocpp-trace/* is on GitHub Packages (bunfig.toml).
           GITHUB_TOKEN: ${{ github.token }}
 
-      - name: Runtime tests with coverage (bun, shard ${{ matrix.shard }} of 3)
-        run: >-
-          ./scripts/bun-test-shard.sh ${{ matrix.shard }} 3
-          --coverage --coverage-reporter=text --coverage-reporter=lcov
-          --coverage-dir=./coverage/bun
+      - name: Runtime tests (bun, shard ${{ matrix.shard }} of 3, coverage on main and its pull requests)
+        env:
+          WITH_COVERAGE: ${{ github.event_name != 'pull_request' || github.base_ref == 'main' }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          if [ "$WITH_COVERAGE" = true ]; then
+            ./scripts/bun-test-shard.sh "$SHARD" 3 \
+              --coverage --coverage-reporter=text --coverage-reporter=lcov \
+              --coverage-dir=./coverage/bun
+          else
+            ./scripts/bun-test-shard.sh "$SHARD" 3
+          fi
 
       - name: Upload coverage to Codecov
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.base_ref == 'main') }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -346,6 +374,7 @@ jobs:
   # once and completed one cycle, no id used twice, k6's frame metrics equal to
   # the CALLs the CSMS saw. Takes about 30 s of run time.
   k6-export:
+    if: github.event_name != 'pull_request' || github.base_ref == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -383,6 +412,7 @@ jobs:
   # cache is shared with docker-publish.yml, which uses the same cache
   # scope.
   docker-build:
+    if: github.event_name != 'pull_request' || github.base_ref == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -470,6 +500,7 @@ jobs:
   # the file name avoids the `bun.test` substring `test:bun` filters on, so
   # this is the only place it runs. Same toolchain as `test`, nothing else.
   bench-slow:
+    if: github.event_name != 'pull_request' || github.base_ref == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

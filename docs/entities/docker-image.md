@@ -23,7 +23,7 @@ related:
   - ../concepts/access-control.md
   - ../sources/reverse-proxy-sso-example.md
   - ../analyses/testing-strategy.md
-updated: 2026-12-21
+updated: 2026-12-24
 ---
 
 # Docker image
@@ -116,7 +116,7 @@ red release job rather than something a registry query turns up later.
 docker pull ghcr.io/shiv3/ocpp-cp-simulator:latest
 
 # Run with an ephemeral state DB (state wiped on container exit)
-docker run --rm -p 9700:9700 \
+docker run --rm -p 127.0.0.1:9700:9700 \
   -e STATE_DB=:memory: \
   ghcr.io/shiv3/ocpp-cp-simulator:latest \
   --cp-id CP001 --connectors 2 \
@@ -135,7 +135,7 @@ restart/recreate, mount a host directory or named volume there:
 ```sh
 # Host bind mount — easy to inspect with sqlite3
 mkdir -p ./.state
-docker run --rm -p 9700:9700 \
+docker run --rm -p 127.0.0.1:9700:9700 \
   -v "$PWD/.state:/data" \
   ghcr.io/shiv3/ocpp-cp-simulator:latest \
   --cp-id CP001 --connectors 2 \
@@ -153,7 +153,7 @@ Or use a named volume for cross-machine portability:
 
 ```sh
 docker volume create ocpp-state
-docker run --rm -p 9700:9700 -v ocpp-state:/data ghcr.io/shiv3/ocpp-cp-simulator:latest …
+docker run --rm -p 127.0.0.1:9700:9700 -v ocpp-state:/data ghcr.io/shiv3/ocpp-cp-simulator:latest …
 ```
 
 To opt out of persistence entirely:
@@ -187,6 +187,7 @@ Variables read by the compose file (all optional):
 | Variable      | Default                              | Purpose                                                                                                                                                                                                                                                                                        |
 | ------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `HTTP_PORT`   | `9700`                               | Host port forwarded to the container's port 9700                                                                                                                                                                                                                                               |
+| `HTTP_BIND`   | `127.0.0.1`                          | Host address the port is published on. `0.0.0.0` publishes it on every interface; the daemon in the container takes control-plane calls without authentication, so pair that with web-console Basic Auth or a trusted network                                                                  |
 | `CP_ID`       | `cp1`                                | Bootstrap charge point id                                                                                                                                                                                                                                                                      |
 | `CONNECTORS`  | `1`                                  | Number of connectors                                                                                                                                                                                                                                                                           |
 | `WS_URL`      | `wss://example.invalid/chargepoint/` | CSMS WebSocket URL                                                                                                                                                                                                                                                                             |
@@ -202,7 +203,7 @@ policy. See [Access control → CORS](../concepts/access-control.md#cors).
 ## Mounting a scenario template
 
 ```sh
-docker run --rm -p 9700:9700 \
+docker run --rm -p 127.0.0.1:9700:9700 \
   -v "$PWD/.state:/data" \
   -v "$PWD/docs/examples/scenarios:/scenarios:ro" \
   ghcr.io/shiv3/ocpp-cp-simulator:latest \
@@ -223,7 +224,7 @@ by the browser's **Download Logs** button all share the same shape, so one
 `jq` pipeline consumes all three:
 
 ```sh
-docker run --rm -p 9700:9700 \
+docker run --rm -p 127.0.0.1:9700:9700 \
   -v "$PWD/.state:/data" \
   ghcr.io/shiv3/ocpp-cp-simulator:latest \
   --cp-id CP001 --ws-url wss://example.invalid/chargepoint/ \
@@ -330,9 +331,16 @@ Notes:
   routing is a non-issue.
 - The image's `HEALTHCHECK` hits `$HEALTH_PATH` (default `/v1/healthz`), so
   `docker ps` shows `healthy` / `unhealthy` once the daemon is up.
+- The examples publish the port on `127.0.0.1` only (`-p 127.0.0.1:9700:9700`,
+  and `HTTP_BIND` in the compose file). A bare `-p 9700:9700` publishes it on
+  every interface of the host, past most host firewalls, and the daemon in the
+  container answers control-plane calls without authentication. Publish it
+  wider only together with
+  [web-console Basic Auth](../concepts/access-control.md#basic-auth-gate) or on
+  a trusted network.
 - Override the port the daemon listens on inside the container with the
   `HTTP_PORT` env var. The container-side half of `-p` must match it:
-  `-e HTTP_PORT=8080 -p 9700:8080` keeps the console at
+  `-e HTTP_PORT=8080 -p 127.0.0.1:9700:8080` keeps the console at
   `http://localhost:9700/` while the daemon listens on 8080 internally.
 
 The image **doesn't** contain Vite / Tauri / dev dependencies, sources or
@@ -356,7 +364,7 @@ OCPP validators and schemas.
 ```sh
 export GITHUB_TOKEN=${GITHUB_TOKEN:-$(gh auth token)}   # any token with read:packages
 docker build --secret id=github_token,env=GITHUB_TOKEN -t ocpp-cp-sim:dev .
-docker run --rm -p 9700:9700 -v "$PWD/.state:/data" ocpp-cp-sim:dev \
+docker run --rm -p 127.0.0.1:9700:9700 -v "$PWD/.state:/data" ocpp-cp-sim:dev \
   --cp-id CP001 --ws-url wss://example.invalid/chargepoint/
 ```
 
@@ -389,7 +397,7 @@ docker build --secret id=github_token,env=GITHUB_TOKEN \
 
 # 2) Run with the same path exported as env so the entrypoint passes
 #    `--health-path /internal/healthz` to ocpp-cp-sim.
-docker run --rm -p 9700:9700 \
+docker run --rm -p 127.0.0.1:9700:9700 \
   -e HEALTH_PATH=/internal/healthz \
   ocpp-cp-sim:custom-health \
   --cp-id CP001 --ws-url wss://example.invalid/chargepoint/
@@ -406,7 +414,7 @@ baked in at build time. With the built-in Sentry adapter:
 
 ```sh
 # Daemon only: any image.
-docker run --rm -p 9700:9700 -e OCPP_SIM_ERROR_REPORTER=sentry \
+docker run --rm -p 127.0.0.1:9700:9700 -e OCPP_SIM_ERROR_REPORTER=sentry \
   -e SENTRY_DSN=https://…@….ingest.sentry.io/… \
   ghcr.io/shiv3/ocpp-cp-simulator:latest --cp-id CP001 --ws-url wss://…
 

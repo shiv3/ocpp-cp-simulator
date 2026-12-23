@@ -1,5 +1,8 @@
 import type { Database } from "@ocpp-cp-simulator/core/cp/domain/persistence/Database";
-import { joinIdTagEntries } from "@ocpp-cp-simulator/core/cp/domain/auth/IdTagPool";
+import {
+  joinIdTagEntries,
+  type IdTagTypes,
+} from "@ocpp-cp-simulator/core/cp/domain/auth/IdTagPool";
 import { perChargePointTables } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/schema";
 import { buildUpsert } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/upsert";
 import type { ChargePointInitOptions } from "../../types";
@@ -141,6 +144,20 @@ export function persistCreate(
     ["created_at"],
   );
   database.run(sql, params);
+}
+
+/** The pool after an `idTagPool.file` reload (#314): plain strings, or
+ *  `{ idToken, type }` objects for the entries that declare a type. */
+export function persistIdTags(
+  database: Database | null,
+  cpId: string,
+  tags: readonly string[],
+  types: IdTagTypes | undefined,
+): void {
+  database?.run("UPDATE charge_points SET id_tags = ? WHERE cp_id = ?", [
+    JSON.stringify(joinIdTagEntries(tags, types)),
+    cpId,
+  ]);
 }
 
 export function persistRemove(database: Database | null, cpId: string): void {

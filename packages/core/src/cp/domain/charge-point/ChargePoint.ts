@@ -135,11 +135,7 @@ import { MonitoringStore } from "../monitoring/MonitoringStore";
 import { DEFAULT_MONITOR_CATALOG } from "../monitoring/monitorCatalog";
 import type { MonitorEvaluation } from "../monitoring/MonitorEvaluation";
 import type { OcmfMeter } from "../connector/SignedMeterData";
-import {
-  IdTagPool,
-  type IdTagDistribution,
-  type IdTagTypes,
-} from "../auth/IdTagPool";
+import type { IdTagDistribution, IdTagTypes } from "../auth/IdTagPool";
 import { assertWsClientOptions } from "../../shared/WsClientOptions";
 import { meterQuirksOf, type MeterQuirks } from "../connector/meterQuirks";
 import {
@@ -572,17 +568,9 @@ export class ChargePoint {
 
     // #299: a charge point that draws from a pool when a call names no tag.
     // An explicit tagId always wins, so this only ever fills a gap.
-    this._idTags = new IdTagSource(
-      transportOptions.idTags && transportOptions.idTags.length > 0
-        ? new IdTagPool(
-            transportOptions.idTags,
-            transportOptions.idTagDistribution,
-            this._id,
-            transportOptions.idTagTypes,
-          )
-        : null,
-      { chargePoint: this },
-    );
+    this._idTags = IdTagSource.fromOptions(transportOptions, this._id, {
+      chargePoint: this,
+    });
 
     this._reservationManager = new ReservationManager(
       this._logger,
@@ -828,18 +816,6 @@ export class ChargePoint {
     distribution: IdTagDistribution;
   } | null {
     return this._idTags.idTagPoolInfo();
-  }
-
-  /** The `IdToken.type` the pool declares for `tag` (NEED-34).
-   *  @see IdTagSource.idTokenTypeOf */
-  idTokenTypeOfPoolTag(tag: string): IdTokenTypeName | undefined {
-    return this._idTags.idTokenTypeOf(tag);
-  }
-
-  /** The pool's declared types, for persistence.
-   *  @see IdTagSource.idTagTypes */
-  idTagTypes(): IdTagTypes | undefined {
-    return this._idTags.idTagTypes();
   }
 
   /** The idTag a control-plane call presents (#299): an explicit tag wins, the
@@ -1190,7 +1166,7 @@ export class ChargePoint {
     return this._parts.authorizationFlow.authorizeAndWait(
       tagId,
       timeoutMs,
-      idTokenType ?? this._idTags.idTokenTypeOf(tagId),
+      this._idTags.typeFor(tagId, idTokenType),
       options,
     );
   }
@@ -1578,9 +1554,7 @@ export class ChargePoint {
     idTokenType?: IdTokenTypeName,
     hooks?: AuthorizeSendHooks,
   ): void {
-    // NEED-34: a pool token with a declared type presents it unless the call
-    // names one; without declared types this is `idTokenType` unchanged.
-    const type = idTokenType ?? this._idTags.idTokenTypeOf(tagId);
+    const type = this._idTags.typeFor(tagId, idTokenType); // NEED-34
     if (hooks !== undefined) this._outbox.authorize(tagId, type, hooks);
     else if (type === undefined) this._outbox.authorize(tagId);
     else this._outbox.authorize(tagId, type);
@@ -1601,11 +1575,6 @@ export class ChargePoint {
     options: StartTransactionOptions = {},
   ): Promise<StartTransactionOutcome> {
     this.assertPowered();
-    // NEED-34: the pool's declared type for this token, unless the call has one.
-    const poolType =
-      options.idTokenType === undefined
-        ? this._idTags.idTokenTypeOf(tagId)
-        : undefined;
     return this._transactions.start(
       this,
       this.transactionPorts,
@@ -1613,7 +1582,7 @@ export class ChargePoint {
       connectorId,
       batteryCapacityKwh,
       initialSoc,
-      poolType === undefined ? options : { ...options, idTokenType: poolType },
+      this._idTags.withPoolType(tagId, options),
     );
   }
 

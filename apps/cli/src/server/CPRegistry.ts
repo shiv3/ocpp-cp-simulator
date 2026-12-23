@@ -6,10 +6,6 @@ import type {
 } from "@ocpp-cp-simulator/contracts/behavior";
 import { BehaviorLibrary } from "../behavior/BehaviorLibrary";
 import type { ChargePointInitOptions } from "../types";
-import {
-  joinIdTagEntries,
-  type IdTagTypes,
-} from "@ocpp-cp-simulator/core/cp/domain/auth/IdTagPool";
 import type { AutoTrafficConfig } from "@ocpp-cp-simulator/core/cp/domain/connector/AutoTraffic";
 import type { EventBus } from "./eventBus";
 import { SqliteModemRepository } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/SqliteModemRepository";
@@ -48,6 +44,7 @@ import {
 import {
   persistBootNotification,
   persistCreate,
+  persistIdTags,
   persistRemove,
   persistSecurityCredentials,
 } from "./registry/persistence";
@@ -368,7 +365,7 @@ export class CPRegistry {
   applyIdTagReload(
     cpId: string,
     tags: readonly string[],
-    types?: IdTagTypes,
+    types?: ChargePointInitOptions["idTagTypes"],
   ): boolean {
     const svc = this.services.get(cpId);
     if (!svc) return false;
@@ -385,10 +382,7 @@ export class CPRegistry {
     // two in step at rest, but a rollback exposes a window in which a
     // concurrent draw can present a tag that is not durable; ordering it this
     // way means no reader ever sees one.
-    this.database?.run("UPDATE charge_points SET id_tags = ? WHERE cp_id = ?", [
-      JSON.stringify(joinIdTagEntries(tags, types)),
-      cpId,
-    ]);
+    persistIdTags(this.database, cpId, tags, types);
     return svc.replaceIdTags(tags, types);
   }
 

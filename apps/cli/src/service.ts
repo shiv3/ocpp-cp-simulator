@@ -1,5 +1,4 @@
 import { forgetStationSecrets, noteStationSecrets } from "./suite/secrets";
-import type { IdTagTypes } from "@ocpp-cp-simulator/core/cp/domain/auth/IdTagPool";
 import type { ResponseOverrideRequest } from "@ocpp-cp-simulator/core/cp/domain/charge-point/responseOverrideRequest";
 import type { StartTransactionOutcome } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
 import type {
@@ -157,6 +156,7 @@ import type {
 } from "./service/cliEvents";
 import { attachEventForwarders } from "./service/eventForwarders";
 import { stationOptionsOf } from "./service/stationOptions";
+import { idTagPoolOptionsOf, type IdTagTypes } from "./service/idTagPool";
 import {
   getAutoTrafficConfig,
   getAutoTrafficCounters,
@@ -485,11 +485,7 @@ export class CLIChargePointService {
           : {}),
         ...(init.modem ? { modem: init.modem } : {}),
         ...(init.transport?.ws ? { ws: init.transport.ws } : {}),
-        ...(init.idTags ? { idTags: init.idTags } : {}),
-        ...(init.idTagTypes ? { idTagTypes: init.idTagTypes } : {}),
-        ...(init.idTagDistribution
-          ? { idTagDistribution: init.idTagDistribution }
-          : {}),
+        ...idTagPoolOptionsOf(init),
       },
       init.securityProfile,
       init.authorizationKey,

@@ -870,6 +870,25 @@ ocpp-cp-sim cp probe --cp-id CP001 --ws-url wss://csms.example.com/ocpp \
 The verdict fields and every `code` / `stage` are listed under
 [cp.probe](../concepts/control-plane.md#cpprobe--connection-check-before-creating-1132).
 
+### suite list
+
+`ocpp-cp-sim suite list [--ocpp <1.6|2.0.1|2.1>] [--select <text>]... [--tag <tag>]... [--json]`
+prints the bundled templates without connecting to any CSMS, so a team can see
+what `suite run` can select before it writes a profile. One line per template:
+id, the OCPP versions it is written for, the versions whose run without filters
+starts it (`DEFAULT`), its tags, what it needs from a profile (`hook:<name>`
+and `profile:<key>`, `?` when unknown) and the specification requirement ids it
+checks. `--json` prints `{ version, templates[] }` with the same fields
+(`hooks` and `profileKeys` are `null` when unknown).
+
+Selection is the one of `suite run` (same `selectTemplates` and
+`unmatchedFilters`): with `--ocpp` and a filter, exactly the templates a run
+would select for that version. Two differences, both because nothing runs:
+without any filter every template of the version is listed (not only the
+default set), and without `--ocpp` the selections of all three versions are
+united, so a value is unmatched only when no version has a match. A value that
+matches nothing, a bad `--ocpp` or any other flag exits 2; a listing exits 0.
+
 ### suite run
 
 `ocpp-cp-sim suite run` runs the bundled templates against one CSMS and exits

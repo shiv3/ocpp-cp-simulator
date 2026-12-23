@@ -410,8 +410,8 @@ is the station's duty, so nothing is cited. Each uses a stack level of its own (
 templates and may refuse a second one with the same purpose, EVSE and stack level), and the clear criteria use stack
 levels from 1, the minimum of `ClearChargingProfileType.stackLevel`. The firmware one judges the CSMS: it must answer
 every `FirmwareStatusNotification` of both requests with a CALLRESULT that passes the response schema check. Its
-`useBehavior` node sets `default.firmware` `train: true` and `stepMs: 3000`, so the second request arrives while the
-first downloads and is answered `AcceptedCanceled` (L01.FR.24). TC_K_02 (a TxProfile with no transaction) is not built:
+`useBehavior` node sets `default.firmware` `train: true` and `stepMs: 3000`, and a 1 s delay after the first request
+lets it report `Downloading`, so the second request arrives while the first downloads and is answered `AcceptedCanceled` (L01.FR.24). TC_K_02 (a TxProfile with no transaction) is not built:
 a TxProfile carries the `transactionId` it applies to, and the case has none to give.
 
 | Template id                                  | Hook(s)                                          | Comparable Part 6 case | What happens                                                                     |

@@ -15,12 +15,62 @@ export interface Deviation {
   readonly expected: (typeof DEVIATION_OUTCOMES)[number];
   readonly reason: string;
   readonly link?: string;
+  /**
+   * The ids of the template's assertions that fail as the deviation describes
+   * (`FAIL` / `WARN` only), sorted. The template matches the entry only when
+   * exactly these fail, so a new failure in a listed template is not hidden
+   * behind the old one. Absent: any failure with the expected outcome matches
+   * (deprecated, see {@link ledgerDeprecations}).
+   */
+  readonly assertions?: readonly string[];
+}
+
+/** One template's result as the check reads it. */
+export interface CheckedTemplate {
+  readonly outcome: CheckedOutcome;
+  /** The ids of its assertions that failed or were blocked; absent when the
+   *  report does not carry them (JUnit). */
+  readonly failing?: readonly string[];
+}
+
+/** The ids of the assertions that failed or were blocked, sorted. */
+export function failingAssertionIds(
+  assertions: ReadonlyArray<{ readonly id: string; readonly status: string }>,
+): string[] {
+  return [
+    ...new Set(
+      assertions
+        .filter((a) => a.status === "failed" || a.status === "blocked")
+        .map((a) => a.id),
+    ),
+  ].sort();
+}
+
+const sameIds = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((id, i) => id === b[i]);
+
+/** One line per entry that matches any failure of its template (no
+ *  `assertions`): still accepted, but it can hide a new failure. */
+export function ledgerDeprecations(ledger: readonly Deviation[]): string[] {
+  return ledger
+    .filter((d) => d.expected !== "SKIP" && d.assertions === undefined)
+    .map(
+      (d) =>
+        `${d.template} (${d.ocpp}): the entry has no "assertions", so any ${d.expected} of the template matches it; list the ids of the assertions that fail (an entry without them is deprecated)`,
+    );
 }
 
 /** A ledger or report that cannot be used (exit 2), as opposed to a failed check. */
 export class LedgerError extends Error {}
 
-const ENTRY_KEYS = new Set(["template", "ocpp", "expected", "reason", "link"]);
+const ENTRY_KEYS = new Set([
+  "template",
+  "ocpp",
+  "expected",
+  "reason",
+  "link",
+  "assertions",
+]);
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -88,6 +138,7 @@ export function parseLedger(text: string): Deviation[] {
     if (link !== undefined && !/^https?:\/\/\S+$/.test(link)) {
       throw new LedgerError(`${where}: "link" must be an http(s) URL`);
     }
+    const assertions = assertionIds(raw.assertions, where, expected);
     const key = `${ocpp}\u0000${template}`;
     if (seen.has(key))
       throw new LedgerError(`${where}: ${template} (${ocpp}) is listed twice`);
@@ -98,9 +149,39 @@ export function parseLedger(text: string): Deviation[] {
       expected: expected as Deviation["expected"],
       reason,
       ...(link === undefined ? {} : { link }),
+      ...(assertions === undefined ? {} : { assertions }),
     });
   });
   return out;
+}
+
+/** A ledger entry's `assertions`: a non-empty list of distinct non-empty
+ *  strings, for a FAIL or WARN only. */
+function assertionIds(
+  value: unknown,
+  where: string,
+  expected: string,
+): string[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (expected === "SKIP") {
+    throw new LedgerError(
+      `${where}: "assertions" is for FAIL and WARN (a SKIP has no failing assertion)`,
+    );
+  }
+  if (
+    !Array.isArray(value) ||
+    value.length === 0 ||
+    !value.every((id) => typeof id === "string" && id.trim() !== "")
+  ) {
+    throw new LedgerError(
+      `${where}: "assertions" must be a non-empty list of assertion ids`,
+    );
+  }
+  const ids = value as string[];
+  if (new Set(ids).size !== ids.length) {
+    throw new LedgerError(`${where}: "assertions" lists an id twice`);
+  }
+  return [...ids].sort();
 }
 
 export interface CheckResult {
@@ -112,7 +193,7 @@ export interface CheckResult {
 }
 
 export function check(
-  actual: ReadonlyMap<string, CheckedOutcome>,
+  actual: ReadonlyMap<string, CheckedOutcome | CheckedTemplate>,
   ledger: readonly Deviation[],
   ocpp: string,
 ): CheckResult {
@@ -125,7 +206,11 @@ export function check(
   const listed = new Map(
     ledger.filter((d) => d.ocpp === ocpp).map((d) => [d.template, d]),
   );
-  for (const [id, got] of actual) {
+  for (const [id, value] of actual) {
+    const { outcome: got, failing } =
+      typeof value === "string"
+        ? { outcome: value, failing: undefined }
+        : value;
     const entry = listed.get(id);
     if (entry === undefined) {
       if (got !== "PASS") {
@@ -137,6 +222,16 @@ export function check(
       stale.push(entry);
     } else if (got !== entry.expected) {
       failures.push(`${id}: ${got}, the ledger lists ${entry.expected}`);
+    } else if (entry.assertions !== undefined) {
+      if (failing === undefined) {
+        failures.push(
+          `${id}: the ledger lists the failing assertions, and this report does not carry them (read the --json report)`,
+        );
+      } else if (!sameIds(failing, entry.assertions)) {
+        failures.push(
+          `${id}: ${got} with failing assertions ${describeIds(failing)}, the ledger lists ${describeIds(entry.assertions)}`,
+        );
+      }
     }
   }
   for (const [id, entry] of listed) {
@@ -171,6 +266,9 @@ export function entriesFor(
   );
 }
 
+const describeIds = (ids: readonly string[]): string =>
+  ids.length === 0 ? "none" : `[${ids.join(", ")}]`;
+
 export type Judgement =
   /** Ends as listed: a known deviation, the run does not fail for it. */
   | { readonly kind: "known"; readonly note: DeviationNote }
@@ -178,12 +276,24 @@ export type Judgement =
   | { readonly kind: "stale"; readonly stale: StaleDeviation }
   /** Listed with another outcome than the one it ended with: still a failure. */
   | { readonly kind: "mismatch"; readonly expected: Deviation["expected"] }
+  /** Ends with the listed outcome, but other assertions fail than the listed
+   *  ones: still a failure. */
+  | {
+      readonly kind: "assertionMismatch";
+      readonly listed: readonly string[];
+      readonly failing: readonly string[];
+      /** One line for a reason. */
+      readonly message: string;
+    }
   | { readonly kind: "unlisted" };
 
-/** How one template's outcome relates to its ledger entry, if it has one. */
+/** How one template's outcome relates to its ledger entry, if it has one.
+ *  `failing`: the ids of the assertions that failed (`failingAssertionIds`),
+ *  checked against an entry that lists them. */
 export function judge(
   got: CheckedOutcome,
   entry: Deviation | undefined,
+  failing: readonly string[] = [],
 ): Judgement {
   if (entry === undefined) return { kind: "unlisted" };
   const note: DeviationNote = {
@@ -194,9 +304,19 @@ export function judge(
   if (got === "PASS") {
     return { kind: "stale", stale: { template: entry.template, ...note } };
   }
-  return got === entry.expected
-    ? { kind: "known", note }
-    : { kind: "mismatch", expected: entry.expected };
+  if (got !== entry.expected) {
+    return { kind: "mismatch", expected: entry.expected };
+  }
+  const sorted = [...new Set(failing)].sort();
+  if (entry.assertions !== undefined && !sameIds(sorted, entry.assertions)) {
+    return {
+      kind: "assertionMismatch",
+      listed: entry.assertions,
+      failing: sorted,
+      message: `the ledger lists failing assertions ${describeIds(entry.assertions)}, the run failed ${describeIds(sorted)}`,
+    };
+  }
+  return { kind: "known", note };
 }
 
 /** Why `--fail-on-stale-deviation` made the exit status 1, or undefined. */

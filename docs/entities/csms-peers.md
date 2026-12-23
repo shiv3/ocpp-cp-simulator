@@ -144,24 +144,41 @@ deviations:
     reason: >- # what the peer does, and who is at fault
       ...
     link: https://example.test/issue # optional: the upstream issue
+    assertions: [data-transfer-accepted] # optional, FAIL / WARN only: the ids that fail
 ```
+
+`assertions` pins the deviation itself, not only the outcome: the template matches
+the entry only when exactly these of its assertions fail (or are blocked). Without
+it, any `FAIL` (or `WARN`) of the template matches, so a new failure of a listed
+template, a simulator regression or another CSMS bug, stays hidden behind the old
+one. An entry without `assertions` still works but is **deprecated**: `suite run
+--deviations` and the script print a warning for it. A failure that no assertion
+records (a timeout, a lost connection) cannot be pinned this way yet; such an
+entry stays in the old form.
 
 The ledger code ships in `packages/suite` (`deviations.ts`), so everyone can use the
 same file: `suite run --deviations <file>` and the Action's `deviations` input turn a
 listed outcome into `KNOWN` and fail only on anything new (see
 [the CLI](cli.md#suite-run)). That check is per selected template. The repo script
-`scripts/check-suite-deviations.ts <junit.xml> <deviations.yaml> <ocpp>` stays for the
-peer jobs and checks a **full** run's JUnit report, where every template that is not
-listed must PASS and a listed one must be in the report:
+`scripts/check-suite-deviations.ts <report> <deviations.yaml> <ocpp>` stays for the
+peer jobs and checks a **full** run, where every template that is not listed must
+PASS and a listed one must be in the report. `<report>` is the `suite run --json`
+output, read as data (outcome, failing assertion ids, OCPP version). A JUnit file is
+still accepted with a deprecation warning: its outcomes are inferred from the
+elements present, and it carries no assertion ids, so an entry with `assertions`
+fails the check against it. The peer jobs still pass the Action's `junit.xml`
+until the Action writes the JSON report:
 
-| Situation                                                  | Result                                                                           |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| a template that is not listed and does not PASS            | the job fails                                                                    |
-| a listed template with another outcome than the listed one | the job fails                                                                    |
-| a listed template that is not in the report                | the job fails                                                                    |
-| an empty report                                            | the job fails                                                                    |
-| a listed deviation that now PASSES                         | passes, with a warning annotation and a step summary line: **remove this entry** |
-| malformed YAML, an unknown key, a wrong value              | exit 2 (the file is the problem, not the peer)                                   |
+| Situation                                                           | Result                                                                           |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| a template that is not listed and does not PASS                     | the job fails                                                                    |
+| a listed template with another outcome than the listed one          | the job fails                                                                    |
+| a listed template whose failing assertions are not its `assertions` | the job fails                                                                    |
+| a report of another OCPP version than `<ocpp>`                      | exit 2                                                                           |
+| a listed template that is not in the report                         | the job fails                                                                    |
+| an empty report                                                     | the job fails                                                                    |
+| a listed deviation that now PASSES                                  | passes, with a warning annotation and a step summary line: **remove this entry** |
+| malformed YAML, an unknown key, a wrong value                       | exit 2 (the file is the problem, not the peer)                                   |
 
 The ledger is for deviations of the **peer**. A template that fails because of the
 simulator is a bug to fix, not an entry. Do not weaken a template or use `--lenient`

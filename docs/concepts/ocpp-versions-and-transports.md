@@ -41,7 +41,7 @@ related:
   - operational-timeline.md
   - expert-ocpp-calls.md
   - variable-monitoring.md
-updated: 2026-12-21
+updated: 2026-12-24
 ---
 
 # OCPP versions and transports
@@ -789,6 +789,13 @@ reboot). The CALL is announced, logged (`Boot Rejected (§4.2): ignored …`) an
 shown on the timeline as unanswered. When the retry BootNotification is due the
 station answers again. Pending and Accepted answer as usual. There is no
 opt-out.
+
+An `Accepted` answer with `interval > 0` sets the heartbeat interval, and on
+OCPP-J / -S 1.6 also the `HeartbeatInterval` key (§4.2, §9.1.10), so a
+`GetConfiguration` reports the interval in use rather than the default `300`.
+It is a runtime value: nothing is persisted, and the next accepted boot sets it
+again. A `Pending` or `Rejected` interval is the retry wait and leaves the key
+alone, as does `interval: 0`.
 
 Transaction MeterValues are queued, not dropped (#1050). §3.7: "When offline,
 the Charge Point MUST queue any transaction-related messages", periodic and

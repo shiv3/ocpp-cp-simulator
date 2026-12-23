@@ -27,7 +27,7 @@ import {
   evaluateCallResultReceived,
 } from "./callErrorCodeAssertion";
 import { evaluateResponseStatus } from "./responseStatusAssertion";
-import { evaluateAnswerPayloadMatch } from "./answerPayloadAssertion";
+import { evaluatePayloadMatch } from "./payloadMatchAssertion";
 import type { RawFrameOutcomeRecord } from "./rawFrameOutcome";
 import type {
   AssertionResult,
@@ -40,7 +40,6 @@ import {
   redactSensitiveText,
   redactSensitiveValue,
 } from "../../shared/redaction";
-import { deepPartialMatch } from "../../../scenario/deepPartialMatch";
 
 /** A frame "matches" a message_order/message_after reference when it's a
  *  CALL for the given action in the given direction (default "sent"). */
@@ -77,14 +76,18 @@ function evaluateOne(
     );
   }
 
-  // `"all"` only means something to response_time; elsewhere it used to fall
-  // back to the first CALL without saying so.
-  if (spec.occurrence === "all" && spec.type !== "response_time") {
+  // `"all"` only means something to response_time and payload_match;
+  // elsewhere it used to fall back to the first CALL without saying so.
+  if (
+    spec.occurrence === "all" &&
+    spec.type !== "response_time" &&
+    spec.type !== "payload_match"
+  ) {
     return makeResult(
       spec,
       "failed",
       fallbackDescription,
-      `occurrence "all" is only supported by response_time, not ${spec.type}`,
+      `occurrence "all" is only supported by response_time and payload_match, not ${spec.type}`,
     );
   }
 
@@ -254,74 +257,30 @@ function evaluateOne(
           "payload_match requires 'action' and 'payload'",
         );
       }
-      if (spec.of !== undefined && spec.of !== "call") {
-        if (spec.of !== "response") {
-          return makeResult(
-            spec,
-            "failed",
-            fallbackDescription,
-            `payload_match 'of' must be "call" or "response", got ${JSON.stringify(spec.of)}`,
-          );
-        }
-        if (typeof spec.payload !== "object" || Array.isArray(spec.payload)) {
-          return makeResult(
-            spec,
-            "failed",
-            fallbackDescription,
-            "payload_match requires 'payload' to be an object",
-          );
-        }
-        return evaluateAnswerPayloadMatch(
-          { ...spec, action: spec.action, payload: spec.payload },
-          frames,
-        );
-      }
-      const direction = spec.direction ?? "sent";
-      const description = `${spec.action} payload matches`;
-      if (spec.occurrence === "any") {
-        const calls = findAllCalls(frames, direction, spec.action);
-        const hit = calls.find((c) =>
-          deepPartialMatch(spec.payload, c.payload),
-        );
-        if (hit) {
-          return makeResult(
-            spec,
-            "passed",
-            description,
-            undefined,
-            frameIndices(frames, hit),
-          );
-        }
+      if (
+        spec.of !== undefined &&
+        spec.of !== "call" &&
+        spec.of !== "response"
+      ) {
         return makeResult(
           spec,
           "failed",
-          description,
-          calls.length === 0
-            ? `no ${direction} CALL found for action=${spec.action}`
-            : `none of the ${calls.length} ${direction} ${spec.action} CALL(s) matched the expected subset`,
-          frameIndices(frames, ...calls),
+          fallbackDescription,
+          `payload_match 'of' must be "call" or "response", got ${JSON.stringify(spec.of)}`,
         );
       }
-      const occurrence = numericOccurrence(spec);
-      const call = findCall(frames, direction, spec.action, occurrence);
-      if (!call) {
+      if (typeof spec.payload !== "object" || Array.isArray(spec.payload)) {
         return makeResult(
           spec,
           "failed",
-          description,
-          `no ${direction} CALL found for action=${spec.action} (occurrence ${occurrence})`,
+          fallbackDescription,
+          "payload_match requires 'payload' to be an object",
         );
       }
-      const payloadRefs = frameIndices(frames, call);
-      return deepPartialMatch(spec.payload, call.payload)
-        ? makeResult(spec, "passed", description, undefined, payloadRefs)
-        : makeResult(
-            spec,
-            "failed",
-            description,
-            `payload for ${spec.action} (uniqueId=${call.uniqueId}) did not match expected subset`,
-            payloadRefs,
-          );
+      return evaluatePayloadMatch(
+        { ...spec, action: spec.action, payload: spec.payload },
+        frames,
+      );
     }
 
     case "message_order": {

@@ -129,5 +129,47 @@ for (const version of ["1.6", "2.0.1"] as const) {
       const recovered = await triggerMeterValues(rig);
       expect(sample(recovered, "Power.Active.Import")).toBe(9000);
     });
+
+    it("the limit keeps applying through a WebSocket outage", async () => {
+      const rig = await Rig.create({
+        version,
+        transportOptions: {
+          reconnect: { mode: "fixed", baseDelayMs: 50, maxAttempts: 20 },
+        },
+      });
+      rigs.push(rig);
+      const connector = rig.cp.getConnector(1)!;
+      connector.evSettings = {
+        ...connector.evSettings,
+        maxChargingPowerKw: 22,
+        currentType: "AC",
+        voltageV: 230,
+        phases: 3,
+        powerFactor: 1,
+      };
+      rig.plugIn();
+      await rig.csms.settle();
+      await rig.cp.startTransaction("TAG-1", 1);
+      await rig.csms.settle();
+      rig.cp.updateConnectorStatus(1, OCPPStatus.Charging);
+      await rig.csms.settle();
+
+      externalLimitsOf(rig.cp).set({
+        connectorId: 1,
+        source: "site-ems",
+        maxPowerW: 6000,
+        ttlMs: 600_000,
+      });
+      rig.csms.dropConnection();
+      await rig.until(() => !rig.csms.connected, "the drop");
+      // Offline: the cap still binds and the lease is untouched.
+      expect(connector.operatingPoint().boundW).toBe(6000);
+      expect(externalLimitsOf(rig.cp).list(1)).toHaveLength(1);
+
+      await rig.reconnected(2);
+      await rig.csms.settle();
+      const after = await triggerMeterValues(rig);
+      expect(sample(after, "Power.Active.Import")).toBe(6000);
+    });
   });
 }

@@ -22,7 +22,8 @@ afterEach(async () => {
 
 const boots = (rig: Rig) =>
   rig.csms.frames.filter(
-    (f) => f.dir === "CP>" && f.kind === "call" && f.action === "BootNotification",
+    (f) =>
+      f.dir === "CP>" && f.kind === "call" && f.action === "BootNotification",
   );
 
 /** The identifiers a BootNotification carried, in the version's place. */

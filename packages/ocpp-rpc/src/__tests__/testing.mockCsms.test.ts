@@ -120,6 +120,17 @@ describe.each(["1.6", "2.0.1", "2.1"] as const)(
       });
     });
 
+    it("records a CALL it never answers, and the station times out", async () => {
+      const { csms, clock, station } = rig(version);
+      csms.noAnswer("StatusNotification");
+      const call = station.call("StatusNotification", {});
+      await settle();
+      expect(csms.calls("StatusNotification")).toHaveLength(1);
+      expect(csms.frames.filter((f) => f.direction === "out")).toEqual([]);
+      clock.advance(1_000);
+      await expect(call).rejects.toBeInstanceOf(RpcTimeoutError);
+    });
+
     it("uses the fallback for actions without an answer", async () => {
       const { station } = rig(version, {
         answers: { Heartbeat: { currentTime: CURRENT_TIME } },

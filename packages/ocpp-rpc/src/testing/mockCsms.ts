@@ -159,6 +159,12 @@ export class MockCsms {
     );
   }
 
+  /** Take CALLs for `action` and never answer them: they are recorded,
+   *  and the station's own timeout decides what happens next. */
+  noAnswer(action: string): void {
+    this.answer(action, () => new Promise<never>(() => {}));
+  }
+
   /** Answer CALLs for `action` with a CALLERROR. */
   answerError(
     action: string,

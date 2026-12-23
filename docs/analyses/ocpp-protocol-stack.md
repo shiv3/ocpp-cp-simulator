@@ -447,11 +447,28 @@ const lost = station.call("Heartbeat", {});
 clock.advance(30_000); // rejects with RpcTimeoutError, no real wait
 ```
 
-Tests: `src/__tests__/testing.memoryLink.test.ts` and
-`src/__tests__/testing.mockCsms.test.ts` (every case on 1.6, 2.0.1 and 2.1).
-Not covered: SOAP, and a full simulator station, which opens its connection
-with the global `WebSocket` and needs a WebSocket-shaped adapter to run on a
-memory link.
+`noAnswer(action)` records a CALL and never answers it, leaving the
+station's own timeout to act.
+
+**A WebSocket client on a link.** Code that opens its connection with the
+WebSocket API takes `memoryWebSocketConstructor(accept)`: a constructor called
+like the DOM client (`new C(url, protocols)`) or like Bun's
+(`new C(url, { protocols, … })`, other options ignored) whose every
+connection is a `LinkWebSocket` on the link end `accept({ url, protocols })`
+returns (the selected subprotocol defaults to the first offered; `null`
+refuses with `error`, then `close` 1006). The simulator's transport takes it
+through its host seam `setOcppWebSocketConstructor`: core's
+`transport/__tests__/memoryCsms.ts` (`startMemoryCsms`) runs a real
+`ChargePoint` against a `MockCsms` with no `Bun.serve` and no port, and the
+boot-handshake and unknown-action tests for 1.6 and 2.0.1
+(`bootHandshake`, `v201BootHandshake`, `unknownAction`,
+`v201UnknownAction`) use it with their golden snapshots unchanged.
+
+Tests: `src/__tests__/testing.memoryLink.test.ts`,
+`src/__tests__/testing.mockCsms.test.ts` (every case on 1.6, 2.0.1 and 2.1)
+and `src/__tests__/testing.linkWebSocket.test.ts`. Not covered: SOAP, and the
+WebSocket handshake itself (headers, TLS, refusal status codes), which the
+real-socket tests keep.
 
 ## Decisions
 

@@ -20,6 +20,7 @@ import {
   DEFAULT_HTTP_PORT,
   DEFAULT_PID_PATH,
 } from "./server/startServer";
+import { withStationValues } from "./cli/stationValues";
 import { sendCommand, subscribeEvents, stopDaemon } from "./client";
 import { installLogSink } from "./logSink";
 import type { ClientLocation } from "./client";
@@ -189,7 +190,18 @@ async function main(): Promise<void> {
       process.stderr.write("Error: --cp-id is required for --send\n");
       process.exit(1);
     }
-    await sendCommand(clientLoc, options.cpId, options.send);
+    let payload = options.send;
+    if (options.stationValuesFile !== null) {
+      try {
+        payload = withStationValues(payload, options.stationValuesFile);
+      } catch (err) {
+        process.stderr.write(
+          `Error: ${err instanceof Error ? err.message : String(err)}\n`,
+        );
+        process.exit(1);
+      }
+    }
+    await sendCommand(clientLoc, options.cpId, payload);
     return;
   }
 

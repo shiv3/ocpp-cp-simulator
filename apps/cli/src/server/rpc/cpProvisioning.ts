@@ -28,10 +28,17 @@ import {
 import type { CLIChargePointService } from "../../service";
 import { fleetTemplateNetworkSimulationError } from "../fleetTemplateFiles";
 import { parseCreateBody } from "../httpServer";
-import { SOAP_CHARGE_POINT_SERVICE_ROUTE } from "../../soapPath";
 import { soapCallbackUrlSuffixWarning } from "../../soapCallbackUrl";
 import type { RuntimeSocketIoDeps } from "../socketServer";
 import { runFacadeOperation } from "./facadeErrors";
+export { soapCallbackRouteCpId, stripUndefined };
+import { soapCallbackRouteCpId, stripUndefined } from "./provisioningHelpers";
+import {
+  expandSoapUrl,
+  expandStationParams,
+  stationExpansion,
+  type BatchPlanRow,
+} from "./stationFields";
 
 /**
  * Create exactly one charge point from an already-shaped params object.
@@ -88,19 +95,6 @@ export async function createCp(
  *   order, which a subscriber can rely on. Bulk creation is not on a hot path,
  *   so there is nothing to win by racing them.
  */
-/**
- * Drop keys whose value is `undefined` so a spread cannot un-set a blueprint
- * field. `{ ...blueprint, ...requested }` with `requested.vendor === undefined`
- * would otherwise erase the blueprint's vendor.
- */
-export function stripUndefined<T extends Record<string, unknown>>(value: T): T {
-  const out: Record<string, unknown> = {};
-  for (const [key, v] of Object.entries(value)) {
-    if (v !== undefined) out[key] = v;
-  }
-  return out as T;
-}
-
 export function saveBlueprint(
   deps: RuntimeSocketIoDeps,
   { blueprint }: Params<"blueprint.save">,
@@ -175,27 +169,6 @@ const MAX_FAILURE_REASON_LENGTH = 2_000;
 /** Bounds an expanded `soapCallbackUrl`; generous for a real URL. */
 const MAX_SOAP_CALLBACK_URL_LENGTH = 2_048;
 
-/**
- * The charge point id a callback URL's path would route to, or `null` if the
- * path is not a `ChargePointService` route at all. Uses the router's own
- * pattern and percent-decoding so this check and the router cannot disagree.
- */
-export function soapCallbackRouteCpId(callbackUrl: string): string | null {
-  let pathname: string;
-  try {
-    pathname = new URL(callbackUrl).pathname;
-  } catch {
-    return null;
-  }
-  const match = SOAP_CHARGE_POINT_SERVICE_ROUTE.exec(pathname);
-  if (!match?.[2]) return null;
-  try {
-    return decodeURIComponent(match[2]);
-  } catch {
-    return null;
-  }
-}
-
 export async function createManyCps(
   deps: RuntimeSocketIoDeps,
   params: Params<"cp.create_many">,
@@ -240,8 +213,16 @@ export async function createManyCps(
       validated.error.issues[0]?.message ?? "",
     );
   }
-  const { count, idPattern, startIndex, ...shared } = validated.data;
+  const {
+    count,
+    idPattern,
+    startIndex,
+    stationValues,
+    expandStationFields,
+    ...shared
+  } = validated.data;
   const first = startIndex ?? 1;
+  const expansion = stationExpansion(expandStationFields, stationValues, count);
 
   const soapCallbackUrl = shared.soapCallbackUrl;
 
@@ -249,7 +230,7 @@ export async function createManyCps(
   // and failing partway would leave charge points registered under ids the
   // result cannot even report — the schema caps the result strings — so the
   // parameters are rejected outright instead, before any side effect.
-  const plan: Array<{ cpId: string; soapCallbackUrl?: string }> = [];
+  const plan: Array<BatchPlanRow<typeof shared>> = [];
   for (let i = 0; i < count; i++) {
     const index = first + i;
     const cpId = expandIdPattern(idPattern, index);
@@ -261,8 +242,10 @@ export async function createManyCps(
         `idPattern expands to a charge point id longer than ${MAX_GENERATED_CP_ID_LENGTH} characters`,
       );
     }
+    // Expanded with the same index as the id, before anything is created.
+    const fields = expandStationParams(shared, index, i, expansion);
     if (!soapCallbackUrl) {
-      plan.push({ cpId });
+      plan.push({ cpId, fields });
       continue;
     }
     // A SOAP charge point advertises the address the CSMS calls back on, and
@@ -273,7 +256,7 @@ export async function createManyCps(
     // `SOAP{n}` against ids generated as `SOAP{n:03}` — the station registers
     // as SOAP001 while advertising SOAP1, and every inbound call 404s. Both
     // creates succeed either way, so the check has to be here.
-    const expanded = expandIdPattern(soapCallbackUrl, index);
+    const expanded = expandSoapUrl(expansion, soapCallbackUrl, index, i);
     // Bounded for the same reason the id is: a template repeating the
     // placeholder expands far past what any string limit allows, and this
     // value is retained and persisted per charge point.
@@ -293,7 +276,7 @@ export async function createManyCps(
         `soapCallbackUrl must expand to a route whose charge point segment is "${cpId}" and which ends in /ChargePointService; the daemon routes inbound SOAP calls by that segment`,
       );
     }
-    plan.push({ cpId, soapCallbackUrl: expanded });
+    plan.push({ cpId, soapCallbackUrl: expanded, fields });
   }
 
   const connectors = validated.data.connectors ?? 1;
@@ -302,7 +285,7 @@ export async function createManyCps(
   for (const entry of plan) {
     try {
       const cpId = await createOneCp(deps, {
-        ...shared,
+        ...entry.fields,
         cpId: entry.cpId,
         ...(entry.soapCallbackUrl
           ? { soapCallbackUrl: entry.soapCallbackUrl }
@@ -451,6 +434,12 @@ function planFleet(
       }
       const count = member.count ?? 1;
       const first = member.startIndex ?? 1;
+      const expansion = stationExpansion(
+        member.expandStationFields,
+        member.stationValues,
+        count,
+        where,
+      );
       for (let i = 0; i < count; i++) {
         const index = first + i;
         const cpId =
@@ -471,20 +460,25 @@ function planFleet(
           );
         }
         seen.add(cpId);
-        const merged: Record<string, unknown> = {
-          ...blueprint.params,
-          ...(call.wsUrl !== undefined ? { wsUrl: call.wsUrl } : {}),
-          ...stripUndefined(member.overrides ?? {}),
-          cpId,
-          labels: labels.data,
-        };
+        const merged: Record<string, unknown> = expandStationParams(
+          {
+            ...blueprint.params,
+            ...(call.wsUrl !== undefined ? { wsUrl: call.wsUrl } : {}),
+            ...stripUndefined(member.overrides ?? {}),
+            cpId,
+            labels: labels.data,
+          },
+          index,
+          i,
+          expansion,
+        );
         // A SOAP callback is routed by the id inside it, so a range expands the
         // URL with the same index as its id and every result is checked, as in
         // cp.create_many.
         if (typeof merged.soapCallbackUrl === "string") {
           const url =
-            member.idPattern !== undefined
-              ? expandIdPattern(merged.soapCallbackUrl, index)
+            member.idPattern !== undefined || expansion.enabled
+              ? expandSoapUrl(expansion, merged.soapCallbackUrl, index, i)
               : merged.soapCallbackUrl;
           if (soapCallbackRouteCpId(url) !== cpId) {
             throw new RpcFailure(

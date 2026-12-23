@@ -27,6 +27,7 @@ export interface ParseState {
   jsonMode: boolean;
   daemon: boolean;
   send: string | null;
+  stationValuesFile: string | null;
   events: boolean;
   stop: boolean;
   basicAuthUser: string;
@@ -143,6 +144,7 @@ export function createParseState(): ParseState {
     jsonMode: false,
     daemon: false,
     send: null,
+    stationValuesFile: null,
     events: false,
     stop: false,
     basicAuthUser: "",

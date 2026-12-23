@@ -398,6 +398,13 @@ export function parseArgs(argv: string[]): CLIOptions {
     process.exit(1);
   }
 
+  if (s.stationValuesFile !== null && s.send === null) {
+    process.stderr.write(
+      "Error: --station-values is used with --send of cp.create_many\n",
+    );
+    process.exit(1);
+  }
+
   if (isClientMode) {
     if ((s.send !== null || s.events) && !s.cpId && !s.allEvents) {
       process.stderr.write(
@@ -661,6 +668,7 @@ export function parseArgs(argv: string[]): CLIOptions {
     jsonMode: s.jsonMode,
     daemon: s.daemon,
     send: s.send,
+    stationValuesFile: s.stationValuesFile,
     events: s.events,
     stop: s.stop,
     basicAuth,

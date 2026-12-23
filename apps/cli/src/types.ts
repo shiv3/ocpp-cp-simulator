@@ -133,6 +133,8 @@ export interface CLIOptions {
   readonly jsonMode: boolean;
   readonly daemon: boolean;
   readonly send: string | null;
+  /** `--station-values <file>`: per-station rows for `--send` cp.create_many. */
+  readonly stationValuesFile: string | null;
   readonly events: boolean;
   readonly stop: boolean;
   readonly basicAuth: {

@@ -10,5 +10,5 @@
 {"d":"CSMS>","k":"result","id":"id-5","p":{"currentTime":"<ts>"}}
 {"d":"CSMS>","k":"call","id":"id-6","a":"TriggerMessage","p":{"requestedMessage":"MeterValues","connectorId":1}}
 {"d":"CP>","k":"result","id":"id-6","p":{"status":"Accepted"}}
-{"d":"CP>","k":"call","id":"id-7","a":"MeterValues","p":{"connectorId":1,"meterValue":[{"timestamp":"<ts>","sampledValue":[{"value":"0","context":"Sample.Periodic","measurand":"Energy.Active.Import.Register","unit":"Wh"},{"value":"0","context":"Sample.Periodic","measurand":"Power.Active.Import","unit":"W"}]}]}}
+{"d":"CP>","k":"call","id":"id-7","a":"MeterValues","p":{"connectorId":1,"meterValue":[{"timestamp":"<ts>","sampledValue":[{"value":"0","context":"Trigger","measurand":"Energy.Active.Import.Register","unit":"Wh"},{"value":"0","context":"Trigger","measurand":"Power.Active.Import","unit":"W"}]}]}}
 {"d":"CSMS>","k":"result","id":"id-7","p":{}}

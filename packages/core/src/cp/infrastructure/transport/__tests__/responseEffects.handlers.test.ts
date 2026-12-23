@@ -193,7 +193,7 @@ describe("responseEffects.handlers", () => {
       }
     });
 
-    it("MeterValues with no connectorId calls sendMeterValue for all connectors", () => {
+    it("MeterValues with no connectorId calls sendMeterValue for all connectors, context Trigger (§7.30)", () => {
       const { ctx, chargePointCalls } = buildContext();
       const handler = new TriggerMessageHandler();
       const result = handler.handle({ requestedMessage: "MeterValues" }, ctx);
@@ -202,7 +202,10 @@ describe("responseEffects.handlers", () => {
       if (isHandlerOutcome(result)) {
         expect(result.payload).toEqual({ status: "Accepted" });
         result.afterResponseSettled();
-        expect(chargePointCalls.sendMeterValue).toEqual([[1], [2]]);
+        expect(chargePointCalls.sendMeterValue).toEqual([
+          [1, "Trigger"],
+          [2, "Trigger"],
+        ]);
       }
     });
 
@@ -217,7 +220,7 @@ describe("responseEffects.handlers", () => {
       expect(isHandlerOutcome(result)).toBe(true);
       if (isHandlerOutcome(result)) {
         result.afterResponseSettled();
-        expect(chargePointCalls.sendMeterValue).toEqual([[2]]);
+        expect(chargePointCalls.sendMeterValue).toEqual([[2, "Trigger"]]);
       }
     });
 
@@ -320,7 +323,10 @@ describe("responseEffects.handlers", () => {
       expect(isHandlerOutcome(result)).toBe(true);
       if (isHandlerOutcome(result)) {
         result.afterResponseSettled();
-        expect(chargePointCalls.sendMeterValue).toEqual([[1], [2]]);
+        expect(chargePointCalls.sendMeterValue).toEqual([
+          [1, "Trigger"],
+          [2, "Trigger"],
+        ]);
       }
     });
 

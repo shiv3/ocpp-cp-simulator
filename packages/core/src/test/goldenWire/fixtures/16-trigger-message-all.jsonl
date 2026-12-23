@@ -22,7 +22,7 @@
 {"d":"CSMS>","k":"result","id":"id-11","p":{}}
 {"d":"CSMS>","k":"call","id":"id-12","a":"TriggerMessage","p":{"requestedMessage":"MeterValues","connectorId":1}}
 {"d":"CP>","k":"result","id":"id-12","p":{"status":"Accepted"}}
-{"d":"CP>","k":"call","id":"id-13","a":"MeterValues","p":{"connectorId":1,"meterValue":[{"timestamp":"<ts>","sampledValue":[{"value":"0","context":"Sample.Periodic","measurand":"Energy.Active.Import.Register","unit":"Wh"},{"value":"0","context":"Sample.Periodic","measurand":"Power.Active.Import","unit":"W"}]}]}}
+{"d":"CP>","k":"call","id":"id-13","a":"MeterValues","p":{"connectorId":1,"meterValue":[{"timestamp":"<ts>","sampledValue":[{"value":"0","context":"Trigger","measurand":"Energy.Active.Import.Register","unit":"Wh"},{"value":"0","context":"Trigger","measurand":"Power.Active.Import","unit":"W"}]}]}}
 {"d":"CSMS>","k":"result","id":"id-13","p":{}}
 {"d":"CSMS>","k":"call","id":"id-14","a":"TriggerMessage","p":{"requestedMessage":"FirmwareStatusNotification"}}
 {"d":"CP>","k":"result","id":"id-14","p":{"status":"Accepted"}}

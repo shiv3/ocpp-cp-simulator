@@ -104,3 +104,23 @@ Start at [Overview](overview.md). Conventions for pages are in
 
 - `docs/examples/` — scenario JSON and reverse-proxy examples (raw layer; summarized above).
 - `docs/images/` — screenshots referenced by pages and the README.
+
+## Find a feature by task
+
+Features that exist but sit on a page you would not open for the task. Each line
+links to the section that documents it.
+
+| You want to                                                                    | Where it is                                                                                                                                                                                                              |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Send signed meter values (OCMF), valid or deliberately tampered                | [OCPP versions and transports → Signed meter values](concepts/ocpp-versions-and-transports.md#signed-meter-values-ocmf-315) (`SampledDataSignReadings`, `SignedMeterDataMode`)                                           |
+| Keep a CSMS's known deviations so a suite run stays green except for new ones  | [CSMS peers → The known-deviations ledger](entities/csms-peers.md#the-known-deviations-ledger) (today a repo script, `scripts/check-suite-deviations.ts`)                                                                |
+| Measure how many stations one daemon carries, against a mock CSMS              | [scripts/bench/README.md](sources/bench-readme.md) (repo checkout only, not in the npm package)                                                                                                                          |
+| Turn a behavior run into a scenario file to read or hand over                  | [Scenario or behavior? → Record a run as a scenario](analyses/scenario-or-behavior.md#record-a-run-as-a-scenario) (`scripts/record-behavior.ts`, repo checkout only)                                                     |
+| Send a malformed frame, a 2.1 SEND or a CALLRESULTERROR                        | [Expert OCPP calls → Raw frames](concepts/expert-ocpp-calls.md#raw-frames-level-c-393), [SEND](concepts/expert-ocpp-calls.md#send-messages-ocpp-21), [CALLRESULTERROR](concepts/expert-ocpp-calls.md#callresulterror-21) |
+| Make the station answer a CSMS CALL with an error, a delay or nothing          | [Who answers an inbound CALL → Response override modes](concepts/call-precedence.md#response-override-modes), control-plane method `set_response_override`                                                               |
+| Check that a CSMS URL and credentials work before creating a station           | [Control plane → `cp.probe`](concepts/control-plane.md#cpprobe--connection-check-before-creating-1132), CLI [`cp probe`](entities/cli.md#cp-probe)                                                                       |
+| Step through a scenario one node at a time                                     | `defaultExecutionMode: "step"` in the [scenario format](concepts/scenario-format.md), then **Next** on the run ([Web console → Scenario runs](entities/web-console.md#scenario-runs-panel-and-page))                     |
+| Run hours of charging in minutes                                               | [CLI → Time scale](entities/cli.md#time-scale) (`--time-scale <N>`)                                                                                                                                                      |
+| Check every answer the CSMS gives against the OCPP schema and rules            | [Scenario format → CSMS answers are checked](concepts/scenario-format.md#csms-answers-are-checked-1167) (`validateCsmsResponses`, the report's `responseValidation`)                                                     |
+| Keep connectors charging at random with a pool of vehicles, without a scenario | [Control plane → Background traffic](concepts/control-plane.md#background-traffic) (control plane and MCP only; no console screen)                                                                                       |
+| See what the CSMS side received, from a test CSMS                              | gocpp's [`gocpp-csms` → Message log](https://github.com/shiv3/gocpp/blob/main/docs/gocpp-csms.md#message-log) (`/messages`, `/messages/stream`)                                                                          |

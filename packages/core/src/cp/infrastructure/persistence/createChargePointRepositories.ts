@@ -7,6 +7,7 @@ import type { Database } from "../../domain/persistence/Database";
 import { NoopModemRepository } from "../../domain/persistence/ModemRepository";
 import { NoopPendingMessageRepository } from "../../domain/persistence/PendingMessageRepository";
 import { NoopVariableMonitorRepository } from "../../domain/persistence/VariableMonitorRepository";
+import { NoopDisplayMessageRepository } from "../../domain/persistence/DisplayMessageRepository";
 import { SqliteAuthorizationCacheRepository } from "./SqliteAuthorizationCacheRepository";
 import { SqliteCertificateRepository } from "./SqliteCertificateRepository";
 import { SqliteConfigurationOverrideRepository } from "./SqliteConfigurationOverrideRepository";
@@ -14,6 +15,7 @@ import { SqliteConnectorSettingsRepository } from "./SqliteConnectorSettingsRepo
 import { SqliteModemRepository } from "./SqliteModemRepository";
 import { SqlitePendingMessageRepository } from "./SqlitePendingMessageRepository";
 import { SqliteVariableMonitorRepository } from "./SqliteVariableMonitorRepository";
+import { SqliteDisplayMessageRepository } from "./SqliteDisplayMessageRepository";
 
 /** The repositories of charge point `cpId` (#878): its rows on `database`,
  *  or no-op stores without one (state kept in memory only). */
@@ -30,6 +32,7 @@ export function createChargePointRepositories(
       modem: new NoopModemRepository(),
       pendingMessages: new NoopPendingMessageRepository(),
       variableMonitors: new NoopVariableMonitorRepository(),
+      displayMessages: new NoopDisplayMessageRepository(),
     };
   }
   return {
@@ -40,5 +43,6 @@ export function createChargePointRepositories(
     modem: new SqliteModemRepository(cpId, database),
     pendingMessages: new SqlitePendingMessageRepository(cpId, database),
     variableMonitors: new SqliteVariableMonitorRepository(cpId, database),
+    displayMessages: new SqliteDisplayMessageRepository(cpId, database),
   };
 }

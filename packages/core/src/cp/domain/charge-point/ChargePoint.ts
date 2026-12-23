@@ -103,7 +103,7 @@ import {
   type ChargePointStatus,
   type OCPPAvailability,
 } from "../types/OcppTypes";
-import { isSoapVersion } from "../types/OcppVersion";
+import { isOcpp2Version, isSoapVersion } from "../types/OcppVersion";
 import { DeviceModelTargets } from "./DeviceModelTargets";
 import type {
   IdTokenTypeName,
@@ -606,6 +606,18 @@ export class ChargePoint {
       }),
       this._clock,
     );
+    // O01.FR.10: the messages survive a restart. Restored as stored; the
+    // ones of a transaction that did not come back go at the first CSMS
+    // call that reads them (the connectors are restored after this).
+    if (isOcpp2Version(this._ocppVersion)) {
+      const repository = this._repositories.displayMessages;
+      // Listening first: an expired stored message is deleted on restore.
+      this._displayMessages.onChange((change) => {
+        if (change.kind === "set") repository.save(change.message);
+        else repository.delete(change.message.id);
+      });
+      this._displayMessages.restore(repository.load());
+    }
     // #452: the policy is read on every decision, so ChangeConfiguration
     // applies at once. `_configuration` is assigned further down; nothing
     // reads the policy before the constructor returns.

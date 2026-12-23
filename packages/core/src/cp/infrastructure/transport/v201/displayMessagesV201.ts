@@ -30,12 +30,21 @@ type MessageInfo = NonNullable<
   NotifyDisplayMessagesRequestV201["messageInfo"]
 >[number];
 
+/**
+ * O02.FR.02 for messages restored after a restart (O01.FR.10): a message of a
+ * transaction that did not come back goes before the CSMS sees the store.
+ */
+function forgetEndedTransactions(ctx: V201InboundContext): void {
+  ctx.chargePoint.displayMessages.pruneTransactions();
+}
+
 /** SetDisplayMessage (O01, O02, O06). */
 export function handleSetDisplayMessageV201(
   payload: unknown,
   ctx: V201InboundContext,
 ): V201HandlerResult {
   const req = payload as SetDisplayMessageRequestV201;
+  forgetEndedTransactions(ctx);
   const outcome = ctx.chargePoint.displayMessages.set(
     req.message as unknown as DisplayMessage,
   );
@@ -75,6 +84,7 @@ export function handleGetDisplayMessagesV201(
   ctx: V201InboundContext,
 ): V201HandlerResult {
   const req = payload as GetDisplayMessagesRequestV201;
+  forgetEndedTransactions(ctx);
   const selected = ctx.chargePoint.displayMessages.select({
     ...(req.id !== undefined ? { ids: req.id } : {}),
     ...(req.priority !== undefined ? { priority: req.priority } : {}),
@@ -110,6 +120,7 @@ export function handleClearDisplayMessageV201(
   ctx: V201InboundContext,
 ): V201HandlerResult {
   const req = payload as ClearDisplayMessageRequestV201;
+  forgetEndedTransactions(ctx);
   const cleared = ctx.chargePoint.displayMessages.clear(req.id);
   if (cleared) {
     ctx.logger.info(`Display message ${req.id} cleared`, LogType.GENERAL);

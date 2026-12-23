@@ -369,6 +369,10 @@ CREATE TABLE IF NOT EXISTS variable_monitors (
   triggered   INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (cp_id, monitor_id)
 );
+
+-- OCPP 2.x display messages set by SetDisplayMessage, persistent across
+-- reboots (O01.FR.10): the MessageInfoType as JSON, one row per id.
+${DISPLAY_MESSAGES_TABLE_SQL}
 `;
 
 /**
@@ -417,6 +421,7 @@ export const TABLES: readonly TableSpec[] = [
   { name: "vehicle_profiles", perCp: false, resetOnStateReset: true },
   { name: "certificates", perCp: true, resetOnStateReset: true },
   { name: "variable_monitors", perCp: true, resetOnStateReset: true },
+  { name: "display_messages", perCp: true, resetOnStateReset: true },
 ];
 
 /** Names of the tables `state.reset` truncates, in `TABLES` order. */
@@ -433,6 +438,7 @@ import type { Database } from "../../domain/persistence/Database";
 import { latestVersion, MIGRATIONS, type Migration } from "./migrations";
 import { FLEET_TEMPLATES_TABLE_SQL } from "./migrations/0027-fleet-templates";
 import { TX_ENDED_SAMPLES_TABLE_SQL } from "./migrations/0033-tx-ended-samples";
+import { DISPLAY_MESSAGES_TABLE_SQL } from "./migrations/0034-display-messages";
 import {
   LEGACY_STARTUP_SOURCE_PREFIX,
   legacyGeneratedBaseId,

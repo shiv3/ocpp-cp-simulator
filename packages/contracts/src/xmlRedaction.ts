@@ -7,7 +7,7 @@ import {
 } from "./redaction";
 
 /**
- * OCPP-S envelopes are logged as XML (CODE-10), so the JSON rules in `redaction.ts` never
+ * OCPP-S envelopes are logged as XML, so the JSON rules in `redaction.ts` never
  * see their secrets. Two rules mirror the JSON ones: a `<key>` naming a
  * sensitive key redacts the text of the next sibling `<value>` (up to three
  * simple siblings such as `<readonly>` may sit between, as in GetConfiguration's

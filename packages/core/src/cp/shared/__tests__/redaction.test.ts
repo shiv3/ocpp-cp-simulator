@@ -1383,7 +1383,7 @@ describe("long quoted values on every runtime (#547)", () => {
   });
 });
 
-describe("SOAP envelopes in log lines (CODE-10)", () => {
+describe("SOAP envelopes in log lines", () => {
   it("redacts a ChangeConfiguration value in XML as the JSON frame is", () => {
     const json = redactSensitiveText(
       `Received: [2,"1","ChangeConfiguration",{"key":"AuthorizationKey","value":"s3cr3t-json"}]`,

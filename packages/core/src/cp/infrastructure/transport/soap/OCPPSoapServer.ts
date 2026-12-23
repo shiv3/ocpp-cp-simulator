@@ -245,7 +245,7 @@ export class OCPPSoapServer {
           outcome: "CallResult",
         });
       }
-      // CODE-D02: the caller writes this Response only after handleRequest
+      // The caller writes this Response only after handleRequest
       // resolves, which takes further microtask turns. Running the effect
       // here (or in a microtask) would start a Reset before the Accepted reply
       // is handed to the HTTP server, so defer it to the next macrotask.

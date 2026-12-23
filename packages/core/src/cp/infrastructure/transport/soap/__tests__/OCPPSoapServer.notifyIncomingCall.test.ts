@@ -176,7 +176,7 @@ describe("OCPPSoapServer reports the answer to an inbound call (#396)", () => {
       "CP",
       callXml("Reset", "uuid:reset-ok", { type: "Soft" }),
     );
-    // CODE-D02: the HTTP layer writes the reply once handleRequest resolves;
+    // The HTTP layer writes the reply once handleRequest resolves;
     // the reboot must not have started by then.
     order.push("reply");
     await new Promise((resolve) => setTimeout(resolve, 0));

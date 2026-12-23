@@ -6,13 +6,27 @@ import type { IdTagTypes } from "../../../domain/auth/IdTagPool";
 
 /** NEED-34: a pool token with a declared type presents it on 2.x. */
 
-async function bootAccepted(csms: MockCsms): Promise<void> {
+async function bootAccepted(csms: MockCsms, version: string): Promise<void> {
   const boot = await csms.waitForCall("BootNotification");
   csms.replyCallResult(boot.messageId, {
     status: "Accepted",
     currentTime: "2026-06-24T00:00:00.000Z",
     interval: 300,
   });
+  if (version === "OCPP-1.6J") {
+    // The mock answers only the 2.x StatusNotification shape; on 1.6 the
+    // serial CALL queue waits for each answer (connector 0, then 1).
+    for (const connectorId of [0, 1]) {
+      const frame = await csms.waitForFrame(
+        (f) =>
+          f[0] === 2 &&
+          f[2] === "StatusNotification" &&
+          (f[3] as { connectorId?: number }).connectorId === connectorId,
+      );
+      csms.replyCallResult(frame[1] as string, {});
+    }
+    return;
+  }
   await csms.waitForFrame(
     (f) =>
       f[0] === 2 &&
@@ -48,7 +62,7 @@ async function authorizeDrawn(
   cp.events.on("error", () => undefined);
   try {
     cp.connect();
-    await bootAccepted(csms);
+    await bootAccepted(csms, version);
     const sent: { idToken: unknown }[] = [];
     for (let i = 0; i < draws; i++) {
       // The draw is what a control-plane `authorize` without a tagId does.

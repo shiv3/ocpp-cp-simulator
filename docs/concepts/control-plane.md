@@ -1003,6 +1003,35 @@ Guarantees a conformance driver can rely on:
 configured, authenticated }` (#458): whether the daemon has a catalog URL and
 an API key — never the key. A daemon older than #458 omits it.
 
+`server.info` also reports `contractVersion` (#111), the version of the
+control-plane contract as `MAJOR.MINOR` (currently `1.0`), independent of the
+app `version`. A new method, a new optional parameter or a new result field
+raises MINOR; a removal, a rename past its alias period or a parameter that
+becomes required raises MAJOR. A client compares the MAJOR part. A daemon older
+than #111 omits it.
+
+### Machine-readable contract (JSON Schema)
+
+`packages/contracts/schema/control-plane.schema.json` describes the whole
+surface in JSON Schema (draft-07), generated from the zod contracts, so a
+harness in any language can validate what it sends and receives (#111, #1162):
+
+- `definitions["<method>.params"]` and `["<method>.result"]` for every method
+  (a method whose parameters or result is a shared shape points at
+  `input.*` / `output.*` instead; follow `x-methods`);
+- `x-methods`: every method in contract order with `explicit` (daemon-level,
+  no `cpId`), `socketOnly` (not reachable through MCP `call_method`) and the
+  `$ref` of its parameters and result;
+- `rpc.request`, `rpc.ack` and `event.envelope`, the Socket.IO envelopes;
+- `x-contractVersion`, the same value `server.info` reports.
+
+Parameters are described as a client sends them (defaults may be omitted),
+results as the daemon answers. Refinements zod cannot express (cross-field
+rules) are not in the file; the daemon still enforces them. The file is
+regenerated with `bun run scripts/control-plane-schema.ts --write`;
+`--check` exits 1 when it is stale, and a test fails on a stale file. A test
+also validates a live daemon session against it.
+
 `ev_settings.apply_default` merges its `settings` onto the built-in default EV
 settings (#333), as `set_ev_settings` merges its patch onto the connector's
 current settings. After a partial payload, `get_ev_settings` reads an omitted

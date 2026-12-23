@@ -3,6 +3,7 @@ import {
   LedgerError,
   check,
   judge,
+  ledgerDeprecations,
   parseLedger,
   staleDeviationReason,
 } from "../deviations";
@@ -220,5 +221,87 @@ describe("runSuite with a ledger", () => {
     expect(toMarkdown(result)).toContain("### KNOWN (1)");
     expect(toMarkdown(result)).toContain("Stale deviations");
     expect(toHtml(result)).toContain('<td class="KNOWN">KNOWN</td>');
+  });
+});
+
+describe("an entry pins the failing assertions (SPEC-08)", () => {
+  const pinned = (ids: string) =>
+    `deviations:\n  - {template: t-fail, ocpp: "1.6", expected: FAIL, reason: r, assertions: [${ids}]}\n`;
+
+  it("matches only when exactly the listed assertions fail", async () => {
+    const same = await suiteWith({ ledger: pinned("a1") });
+    expect(same.results.find((r) => r.templateId === "t-fail")?.outcome).toBe(
+      "KNOWN",
+    );
+    // t-fail fails a1; an entry for another assertion no longer hides it.
+    const other = await suiteWith({ ledger: pinned("a9") });
+    const t = other.results.find((r) => r.templateId === "t-fail")!;
+    expect(t.outcome).toBe("FAIL");
+    expect(t.reason).toContain(
+      "the ledger lists failing assertions [a9], the run failed [a1]",
+    );
+  });
+
+  it("judge compares the sets, order and duplicates aside", () => {
+    const [entry] = parseLedger(
+      `deviations:\n  - {template: t, ocpp: "1.6", expected: FAIL, reason: r, assertions: [b, a]}\n`,
+    );
+    expect(entry!.assertions).toEqual(["a", "b"]);
+    expect(judge("FAIL", entry, ["b", "a", "a"]).kind).toBe("known");
+    expect(judge("FAIL", entry, ["a"])).toMatchObject({
+      kind: "assertionMismatch",
+      listed: ["a", "b"],
+      failing: ["a"],
+    });
+    // A failure without failed assertions (a timeout) is not the listed one.
+    expect(judge("FAIL", entry).kind).toBe("assertionMismatch");
+  });
+
+  it("check reads the failing assertions when the report carries them", () => {
+    const ledger = parseLedger(pinned("a1"));
+    expect(
+      check(
+        new Map([["t-fail", { outcome: "FAIL", failing: ["a1"] }]]),
+        ledger,
+        "1.6",
+      ).failures,
+    ).toEqual([]);
+    expect(
+      check(
+        new Map([["t-fail", { outcome: "FAIL", failing: ["a2"] }]]),
+        ledger,
+        "1.6",
+      ).failures,
+    ).toEqual([
+      "t-fail: FAIL with failing assertions [a2], the ledger lists [a1]",
+    ]);
+    // An outcome without ids (JUnit) cannot be checked against the list.
+    expect(
+      check(new Map([["t-fail", "FAIL" as const]]), ledger, "1.6").failures[0],
+    ).toContain("does not carry them");
+  });
+
+  it("keeps an entry without assertions valid, with a deprecation warning", () => {
+    const ledger = parseLedger(LEDGER);
+    expect(ledgerDeprecations(ledger)).toHaveLength(5);
+    expect(ledgerDeprecations(ledger)[0]).toContain(
+      't-fail (1.6): the entry has no "assertions"',
+    );
+    expect(ledgerDeprecations(parseLedger(pinned("a1")))).toEqual([]);
+  });
+
+  it("refuses a malformed assertions list", () => {
+    const bad =
+      (value: string, expected = "FAIL") =>
+      () =>
+        parseLedger(
+          `deviations:\n  - {template: t, ocpp: "1.6", expected: ${expected}, reason: r, assertions: ${value}}\n`,
+        );
+    expect(bad("[]")).toThrow("non-empty list of assertion ids");
+    expect(bad('[""]')).toThrow("non-empty list of assertion ids");
+    expect(bad("a1")).toThrow("non-empty list of assertion ids");
+    expect(bad("[a, a]")).toThrow("lists an id twice");
+    expect(bad("[a]", "SKIP")).toThrow('"assertions" is for FAIL and WARN');
+    expect(bad("[a]")).not.toThrow(LedgerError);
   });
 });

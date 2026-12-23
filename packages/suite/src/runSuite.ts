@@ -9,6 +9,7 @@ import {
 } from "./driver";
 import {
   entriesFor,
+  failingAssertionIds,
   judge,
   staleDeviationReason,
   type Deviation,
@@ -203,7 +204,11 @@ export async function runSuite(options: RunSuiteOptions): Promise<SuiteResult> {
   /** Holds a result against the ledger: KNOWN, stale (noted) or a failure that says so. */
   const judged = (r: TemplateResult): TemplateResult => {
     if (r.outcome === "KNOWN") return r;
-    const j = judge(r.outcome, ledger?.get(r.templateId));
+    const j = judge(
+      r.outcome,
+      ledger?.get(r.templateId),
+      failingAssertionIds(r.run?.assertions ?? []),
+    );
     switch (j.kind) {
       case "known":
         return { ...r, outcome: "KNOWN", deviation: j.note };
@@ -215,6 +220,8 @@ export async function runSuite(options: RunSuiteOptions): Promise<SuiteResult> {
           ...r,
           reason: `${r.reason ?? r.outcome} (the ledger lists ${j.expected} for it, not ${r.outcome})`,
         };
+      case "assertionMismatch":
+        return { ...r, reason: `${r.reason ?? r.outcome} (${j.message})` };
       default:
         return r;
     }

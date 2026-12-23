@@ -2,11 +2,13 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { toJsonReport } from "../../packages/suite/src/format";
 import { toJunit } from "../../packages/suite/src/junit";
 import type { SuiteResult } from "../../packages/suite/src/runSuite";
 import {
   LedgerError,
   check,
+  outcomesOfJsonReport,
   outcomesOfJunit,
   parseLedger,
 } from "../check-suite-deviations";
@@ -271,5 +273,120 @@ describe("the ledger of known deviations (#1172)", () => {
           .exitCode,
       ).toBe(2);
     });
+  });
+});
+
+describe("the --json report (SPEC-08)", () => {
+  const withRun = (
+    templateId: string,
+    outcome: "PASS" | "FAIL",
+    failing: string[],
+  ) => ({
+    templateId,
+    outcome,
+    durationMs: 1,
+    run: {
+      runId: "r",
+      verdict: outcome,
+      compatibilityVerdict: "PASS" as const,
+      executionState: "completed",
+      durationMs: 1,
+      transcript: [],
+      errors: [],
+      assertions: failing.map((id) => ({
+        id,
+        type: "ocpp_present",
+        status: "failed" as const,
+        description: id,
+        severity: "failure" as const,
+      })),
+    },
+  });
+  const report = (
+    rows: ReturnType<typeof withRun>[],
+    version = "OCPP-2.0.1",
+  ): string =>
+    JSON.stringify(
+      toJsonReport({
+        version,
+        csms: "ws://x/ocpp",
+        summary: { pass: 0, fail: 0, warn: 0, skip: 0 },
+        results: rows,
+      } as SuiteResult),
+    );
+  const PINNED = `deviations:\n  - {template: b, ocpp: "2.0.1", expected: FAIL, reason: the CSMS answers Accepted, assertions: [rejected]}\n`;
+
+  it("reads outcomes, failing assertion ids and the version as data", () => {
+    const read = outcomesOfJsonReport(
+      report([
+        withRun("a", "PASS", []),
+        withRun("b", "FAIL", ["x", "rejected"]),
+      ]),
+    );
+    expect(read.ocpp).toBe("2.0.1");
+    expect([...read.outcomes]).toEqual([
+      ["a", { outcome: "PASS", failing: [] }],
+      ["b", { outcome: "FAIL", failing: ["rejected", "x"] }],
+    ]);
+  });
+
+  const runScript = (text: string, ledger: string, ocpp = "2.0.1") => {
+    const dir = mkdtempSync(join(tmpdir(), "ledger-json-"));
+    dirs.push(dir);
+    const f = join(dir, "report.json");
+    const l = join(dir, "deviations.yaml");
+    writeFileSync(f, text);
+    writeFileSync(l, ledger);
+    const r = Bun.spawnSync(["bun", SCRIPT, f, l, ocpp], {
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    return {
+      status: r.exitCode,
+      out: r.stdout.toString(),
+      err: r.stderr.toString(),
+    };
+  };
+
+  it("passes when exactly the listed assertions fail, and fails on another one", () => {
+    const ok = runScript(
+      report([withRun("a", "PASS", []), withRun("b", "FAIL", ["rejected"])]),
+      PINNED,
+    );
+    expect(ok.status).toBe(0);
+    expect(ok.out).not.toContain("deprecated");
+    const other = runScript(
+      report([withRun("a", "PASS", []), withRun("b", "FAIL", ["timeout"])]),
+      PINNED,
+    );
+    expect(other.status).toBe(1);
+    expect(other.err).toContain(
+      "b: FAIL with failing assertions [timeout], the ledger lists [rejected]",
+    );
+  });
+
+  it("refuses a report of another OCPP version than asked (exit 2)", () => {
+    const r = runScript(
+      report([withRun("a", "PASS", [])], "OCPP-1.6J"),
+      "deviations: []",
+      "2.0.1",
+    );
+    expect(r.status).toBe(2);
+    expect(r.err).toContain("the report is of OCPP 1.6");
+  });
+
+  it("still reads JUnit and an entry without assertions, each with a deprecation warning", () => {
+    const r = runScript(
+      toJunit(
+        result([
+          ["a", "PASS"],
+          ["b", "FAIL"],
+        ]),
+      ),
+      LEDGER,
+    );
+    expect(r.status).toBe(0);
+    expect(r.out).toContain("::warning title=deprecated report::");
+    expect(r.out).toContain("::warning title=deprecated entry::b (2.0.1)");
   });
 });

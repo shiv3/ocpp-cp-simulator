@@ -29,7 +29,10 @@ import {
   loadLedgerFile,
   loadProfileFile,
 } from "./profileSetup";
-import type { Deviation } from "@ocpp-cp-simulator/suite/deviations";
+import {
+  ledgerDeprecations,
+  type Deviation,
+} from "@ocpp-cp-simulator/suite/deviations";
 import { secretsOf } from "./secrets";
 import { escapeControl } from "@ocpp-cp-simulator/suite/terminal";
 import type { Profile } from "@ocpp-cp-simulator/suite/profile";
@@ -130,6 +133,9 @@ export async function runSuiteCommand(
       return 2;
     }
     ledger = loaded.ledger;
+    for (const w of ledgerDeprecations(ledger)) {
+      err(`Warning: ${escapeControl(w)}\n`);
+    }
   }
   const failOnStale =
     args.failOnStaleDeviation || profile?.fail_on_stale_deviation === true;

@@ -1078,16 +1078,20 @@ deviations:
     expected: FAIL # FAIL, WARN or SKIP
     reason: the CSMS answers Accepted for an unknown vendor id
     link: https://example.test/issue/12 # optional
+    assertions: [data-transfer-rejected] # optional (FAIL / WARN): the ids that fail
 ```
 
-- A template that ends with its listed outcome becomes `KNOWN`: it is counted
+- A template that ends with its listed outcome (and, when the entry lists
+  `assertions`, with exactly those assertions failing) becomes `KNOWN`: it is counted
   apart (`known` in `summary` of `--json`, a column in the Markdown summary), shown
   with the ledger's reason and link in the table, `--json` (`deviation`), JUnit
   (a `<skipped>` element, so a CI viewer shows it as not run rather than red),
   the HTML and the Markdown summary, and does not fail the run.
-- A template with **another** non-PASS outcome than the listed one stays a
-  failure, and its reason says what the ledger lists. A template that is not
-  listed is judged as before.
+- A template with **another** non-PASS outcome than the listed one, or with
+  other failing assertions than the entry's `assertions`, stays a failure, and
+  its reason says what the ledger lists. A template that is not listed is judged
+  as before. An entry without `assertions` matches any failure of its outcome; it
+  is deprecated, and the run prints a `Warning:` line for it.
 - A listed template that now **PASSes** is stale: a `WARNING` line in the summary
   and a `staleDeviations` list in `--json`. It does not fail the run unless
   `--fail-on-stale-deviation` is given, which exits 1.

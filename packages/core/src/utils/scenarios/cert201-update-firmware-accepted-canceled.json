@@ -53,11 +53,23 @@
       }
     },
     {
+      "id": "delay-downloading",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "CP starts downloading",
+        "delaySeconds": 1
+      }
+    },
+    {
       "id": "trigger-update-firmware-again",
       "type": "csmsCallTrigger",
       "position": {
         "x": 400,
-        "y": 350
+        "y": 450
       },
       "data": {
         "label": "Wait for the UpdateFirmware that replaces it",
@@ -71,7 +83,7 @@
       "type": "delay",
       "position": {
         "x": 400,
-        "y": 450
+        "y": 550
       },
       "data": {
         "label": "CP walks the new update",
@@ -83,7 +95,7 @@
       "type": "end",
       "position": {
         "x": 400,
-        "y": 550
+        "y": 650
       },
       "data": {
         "label": "End"
@@ -104,7 +116,7 @@
     {
       "id": "e3",
       "source": "trigger-update-firmware",
-      "target": "trigger-update-firmware-again"
+      "target": "delay-downloading"
     },
     {
       "id": "e4",
@@ -115,6 +127,11 @@
       "id": "e5",
       "source": "delay-firmware",
       "target": "end-1"
+    },
+    {
+      "id": "e-downloading",
+      "source": "delay-downloading",
+      "target": "trigger-update-firmware-again"
     }
   ],
   "ocppVersions": ["2.0.1", "2.1"],

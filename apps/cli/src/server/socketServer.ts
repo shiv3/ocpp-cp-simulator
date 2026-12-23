@@ -57,6 +57,7 @@ import {
 } from "./rpc/facadeErrors";
 import { snapshotToFullCp, snapshotToWireStatus } from "./rpc/wireSnapshot";
 import { registerSocketAuth } from "./rpc/socketAuth";
+import { CONTROL_PLANE_CONTRACT_VERSION } from "@ocpp-cp-simulator/contracts/contractVersion";
 import {
   createCp,
   createFleet,
@@ -731,6 +732,7 @@ export function buildServerInfo(soap: {
 }): ServerInfo {
   return {
     version: appVersion(),
+    contractVersion: CONTROL_PLANE_CONTRACT_VERSION,
     soap: {
       publicBaseUrl: soap.soapPublicBaseUrl,
       path: soap.soapPath,

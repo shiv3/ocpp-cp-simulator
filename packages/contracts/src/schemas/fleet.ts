@@ -210,6 +210,12 @@ export const serverInfoSchema = z.object({
   }),
   /** #458: the vehicle catalog an import can read. Absent from older daemons. */
   vehicleCatalog: vehicleCatalogInfoSchema.optional(),
+  /** #111: `CONTROL_PLANE_CONTRACT_VERSION` (MAJOR.MINOR). Absent from older
+   *  daemons. */
+  contractVersion: z
+    .string()
+    .regex(/^\d+\.\d+$/)
+    .optional(),
 });
 export type ServerInfo = z.infer<typeof serverInfoSchema>;
 

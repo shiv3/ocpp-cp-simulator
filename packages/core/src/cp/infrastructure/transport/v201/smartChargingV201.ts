@@ -33,6 +33,7 @@ import type {
   V201HandlerResult,
   V201InboundContext,
 } from "./inboundRegistryV201";
+import { externalConstraintProfilesV201 } from "./externalLimitsV201";
 
 const REPORT_SOURCE = "CSO";
 const REPRESENTABLE_PERIOD_KEYS = new Set([
@@ -510,27 +511,45 @@ function groupByEvseId(
   return groups;
 }
 
+/** The external-constraint profiles (#931, K11.FR.06, K12.FR.05) a
+ *  GetChargingProfiles selects: they sit on an EVSE (never EVSE 0), at stack
+ *  level 0, with the source of their external system. */
+function externalMatches(
+  ctx: V201InboundContext,
+  evseId: number | undefined,
+  criteria: GetCriteria,
+) {
+  return externalConstraintProfilesV201(ctx.chargePoint).filter(
+    (e) =>
+      (evseId === undefined || evseId === e.evseId) &&
+      (criteria.chargingProfilePurpose === undefined ||
+        criteria.chargingProfilePurpose ===
+          "ChargingStationExternalConstraints") &&
+      (criteria.stackLevel === undefined || criteria.stackLevel === 0) &&
+      (criteria.chargingProfileId === undefined ||
+        criteria.chargingProfileId.includes(e.profile.id)) &&
+      (criteria.chargingLimitSource === undefined ||
+        criteria.chargingLimitSource.includes(e.limitSource)),
+  );
+}
+
+type Report = Omit<ReportChargingProfilesRequestV201, "requestId">;
+
 export function handleGetChargingProfilesV201(
   payload: unknown,
   ctx: V201InboundContext,
 ): V201HandlerResult {
   const req = payload as GetChargingProfilesRequestV201;
   const criteria = req.chargingProfile;
-  if (
+  const external = externalMatches(ctx, req.evseId, criteria);
+  const matches =
     criteria.chargingLimitSource !== undefined &&
     !criteria.chargingLimitSource.includes(REPORT_SOURCE)
-  ) {
-    return {
-      response: {
-        status: "NoProfiles",
-      } satisfies GetChargingProfilesResponseV201,
-    };
-  }
-
-  const matches = getCandidateProfiles(ctx, req.evseId).filter((profile) =>
-    matchesGetCriteria(profile, criteria),
-  );
-  if (matches.length === 0) {
+      ? []
+      : getCandidateProfiles(ctx, req.evseId).filter((profile) =>
+          matchesGetCriteria(profile, criteria),
+        );
+  if (matches.length === 0 && external.length === 0) {
     return {
       response: {
         status: "NoProfiles",
@@ -543,18 +562,32 @@ export function handleGetChargingProfilesV201(
       status: "Accepted",
     } satisfies GetChargingProfilesResponseV201,
     afterResult: () => {
-      // One report per EVSE; K09.FR.02: every report but the last says more
-      // follow, so the CSMS can tell when the answer is complete.
-      const groups = [...groupByEvseId(ctx, matches)];
-      groups.forEach(([evseId, profiles], index) => {
-        const chargingProfile = profiles.map(domainProfileToV201) as [
-          ReportChargingProfileType,
-          ...ReportChargingProfileType[],
-        ];
+      // One report per EVSE and source (the CSMS's own profiles are CSO, an
+      // external limit has the source of its system); K09.FR.02: every
+      // report but the last says more follow, so the CSMS can tell when the
+      // answer is complete.
+      const reports: Report[] = [...groupByEvseId(ctx, matches)].map(
+        ([evseId, profiles]): Report => ({
+          chargingLimitSource: REPORT_SOURCE,
+          evseId,
+          chargingProfile: profiles.map(domainProfileToV201) as [
+            ReportChargingProfileType,
+            ...ReportChargingProfileType[],
+          ],
+        }),
+      );
+      for (const e of external) {
+        reports.push({
+          chargingLimitSource: e.limitSource,
+          evseId: e.evseId,
+          chargingProfile: [e.profile],
+        });
+      }
+      reports.forEach(({ chargingLimitSource, evseId, chargingProfile }, i) => {
         ctx.sendCall("ReportChargingProfiles", {
           requestId: req.requestId,
-          chargingLimitSource: REPORT_SOURCE,
-          ...(index < groups.length - 1 && { tbc: true }),
+          chargingLimitSource,
+          ...(i < reports.length - 1 && { tbc: true }),
           evseId,
           chargingProfile,
         } satisfies ReportChargingProfilesRequestV201);

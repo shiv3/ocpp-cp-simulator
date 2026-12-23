@@ -1156,16 +1156,17 @@ charging profile, the charger's hardware cap and the vehicle: the tightest
 binds, and the profile, the EV settings and the OCPP configuration are never
 written, so nothing changes on the wire except what the lower power itself
 changes (`Power.Active.Import`, `Power.Offered`, `Current.Import`, the energy
-register). With no limit the station behaves exactly as before. Design and
+register) and, on OCPP 2.x with `ExternalControlSignalsEnabled`, the K11-K13
+reports below. With no limit the station behaves exactly as before. Design and
 the deferred parts: [EMS / LMS co-simulation](../analyses/ems-lms-cosimulation-interop.md).
 
-| Method                   | Params                                                                                                  | Answer                                   |
-| ------------------------ | ------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| `electrical.limit.set`   | `cpId`, `connectorId` (≥ 1), `source`, `maxPowerW?`, `maxCurrentA?`, `side?`, `ttlMs?` or `validUntil?` | `{ limit, effective }`                   |
-| `electrical.limit.renew` | `cpId`, `connectorId`, `source`, `ttlMs?` or `validUntil?`                                              | `{ limit, effective }`                   |
-| `electrical.limit.clear` | `cpId`, `connectorId`, `source?` (absent: every source)                                                 | `{ cleared, effective }`                 |
-| `electrical.limit.get`   | `cpId`, `connectorId?`                                                                                  | `{ limits[], connectors[] }` (effective) |
-| `electrical.snapshot`    | `cpId`, `connectorId?`                                                                                  | `{ version: 1, cpId, at, connectors[] }` |
+| Method                   | Params                                                                                                                                                | Answer                                   |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| `electrical.limit.set`   | `cpId`, `connectorId` (≥ 1), `source`, `maxPowerW?`, `maxCurrentA?`, `side?`, `ttlMs?` or `validUntil?`, `onExpiry?`, `limitSource?`, `gridCritical?` | `{ limit, effective }`                   |
+| `electrical.limit.renew` | `cpId`, `connectorId`, `source`, `ttlMs?` or `validUntil?`                                                                                            | `{ limit, effective }`                   |
+| `electrical.limit.clear` | `cpId`, `connectorId`, `source?` (absent: every source)                                                                                               | `{ cleared, effective }`                 |
+| `electrical.limit.get`   | `cpId`, `connectorId?`                                                                                                                                | `{ limits[], connectors[] }` (effective) |
+| `electrical.snapshot`    | `cpId`, `connectorId?`                                                                                                                                | `{ version: 1, cpId, at, connectors[] }` |
 
 - **Owners.** `source` (`[a-z0-9._-]{1,64}`) owns its limit; the same source
   writing again replaces it, other sources are untouched (at most 8 per
@@ -1210,8 +1211,25 @@ the deferred parts: [EMS / LMS co-simulation](../analyses/ems-lms-cosimulation-i
 - **Errors.** Unknown charge point or connector, or `renew` of a limit that
   does not exist: `not_found`. A request that breaks a rule above:
   `invalid_params` with the reason.
+- **OCPP 2.x reporting (K11-K13).** Off until the CSMS (or `cp.config_keys.set`) sets
+  `SmartChargingCtrlr.ExternalControlSignalsEnabled` to `true` (default `false`); OCPP 1.6 has no
+  equivalent and sends nothing. `limitSource` (`EMS` default, `SO`, `Other`; `CSO` is refused, K11.FR.05 /
+  K12.FR.04) is the `chargingLimitSource` the CSMS sees, `gridCritical` its `isGridCritical`. The limits of a
+  connector are grouped by `limitSource`; a group's limit is the tightest of its sources. When a group appears
+  or its W or A limit changes by more than `SmartChargingCtrlr.LimitChangeSignificance` percent (default 0:
+  any change) the station sends `NotifyChargingLimit` (`evseId`, and the limit as a one-period
+  `chargingSchedule` when `NotifyChargingLimitWithSchedules` is true; K11.FR.02/03, K12.FR.02/03). When a
+  group disappears (clear, or a lease ran out without `onExpiry`) it sends `ClearedChargingLimit` (K13.FR.02).
+  Then, while a transaction runs on the connector and its bound changed by more than the same percentage, a
+  `TransactionEvent` `Updated` with `triggerReason` `ChargingRateChanged` follows (K11.FR.04, K13.FR.03). A
+  smaller change is not reported and the last reported value stays the baseline. `GetChargingProfiles`
+  reports each group as a `ChargingStationExternalConstraints` profile (negative id, stack level 0, one
+  constant period) in its own `ReportChargingProfiles` with that `chargingLimitSource` (K11.FR.06,
+  K12.FR.05); the filters `chargingLimitSource`, `chargingProfilePurpose`, `stackLevel` and
+  `chargingProfileId` apply to it. Turning the switch on reports only later changes.
 - **Not yet:** a station-wide (EVSE 0) limit, phase switching, a pause below the minimum current, step-mode
-  time.
+  time, the external cap in `GetCompositeSchedule` (SC.04), K14 (a Local Controller; the simulator is a
+  station).
 
 ## Event push and rooms
 

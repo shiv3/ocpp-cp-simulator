@@ -369,4 +369,40 @@ describe("electrical.limit.* (#931)", () => {
       registry.remove(CP_ID);
     }
   });
+
+  it("carries the OCPP 2.x limitSource and gridCritical; CSO is refused (K11.FR.05)", async () => {
+    const { deps, registry } = setup();
+    try {
+      const set = await runRpc(deps, {
+        method: "electrical.limit.set",
+        params: {
+          cpId: CP_ID,
+          connectorId: 1,
+          source: "dso",
+          maxPowerW: 4000,
+          limitSource: "SO",
+          gridCritical: true,
+        },
+      });
+      expect(set).toMatchObject({
+        limit: { source: "dso", limitSource: "SO", gridCritical: true },
+      });
+      expect(
+        await rpcError(
+          runRpc(deps, {
+            method: "electrical.limit.set",
+            params: {
+              cpId: CP_ID,
+              connectorId: 1,
+              source: "cso",
+              maxPowerW: 4000,
+              limitSource: "CSO",
+            },
+          }),
+        ),
+      ).toBe("invalid_params");
+    } finally {
+      registry.remove(CP_ID);
+    }
+  });
 });

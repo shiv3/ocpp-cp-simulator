@@ -326,4 +326,32 @@ export const CustomConfigurationKeys = {
     type: "string",
     allowed: SIGNED_METER_MODES,
   } as StringConfigurationKey,
+  // #931 (UC-05): `SmartChargingCtrlr.ExternalControlSignalsEnabled`. While
+  // true a 2.x station reports its external limit leases to the CSMS
+  // (NotifyChargingLimit, ClearedChargingLimit, K11-K13). 2.x only.
+  ExternalControlSignalsEnabled: {
+    name: "ExternalControlSignalsEnabled",
+    required: false,
+    readonly: false,
+    type: "boolean",
+  } as BooleanConfigurationKey,
+  // `SmartChargingCtrlr.NotifyChargingLimitWithSchedules` (K11.FR.03,
+  // K12.FR.03): NotifyChargingLimit carries the limit as a schedule. 2.x only.
+  NotifyChargingLimitWithSchedules: {
+    name: "NotifyChargingLimitWithSchedules",
+    required: false,
+    readonly: false,
+    type: "boolean",
+  } as BooleanConfigurationKey,
+  // `SmartChargingCtrlr.LimitChangeSignificance`, a decimal percentage: a
+  // smaller change of an external limit or of the charging rate is not
+  // reported (Part 2 SC.03). The store has no decimal type: SetVariables
+  // checks the value as a decimal before it is stored. 2.x only.
+  LimitChangeSignificance: {
+    name: "LimitChangeSignificance",
+    required: false,
+    readonly: false,
+    type: "string",
+    min: 0,
+  } as StringConfigurationKey,
 };

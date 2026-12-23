@@ -125,7 +125,8 @@ measurand list against the station version's `MeasurandEnumType` and answers
 `LocalAuthListCtrlr`, `AuthCtrlr`, `AuthCacheCtrlr`, `ReservationCtrlr`, `MonitoringCtrlr`,
 `ChargingStation`, `SecurityCtrlr`, `SimulatorCtrlr` (read-only scenario read model on a station with a scenario runtime, #927), and the EVSE-scoped `EVSE` and `Connector`
 (which need `component.evse`). `ClockCtrlr` publishes `DateTime` and `TimeSource` (#704). `TariffCostCtrlr` and `ISO15118Ctrlr` exist with no variable yet: a request for
-one of their variables answers `UnknownVariable`, not `UnknownComponent`.
+one of their variables answers `UnknownVariable`, not `UnknownComponent`. `SmartChargingCtrlr` publishes the three switches of the external
+limit reporting (#931, [Control plane](../concepts/control-plane.md#external-electrical-limits-931)); its other variables are not published yet.
 
 ## Variables
 
@@ -201,6 +202,9 @@ one of their variables answers `UnknownVariable`, not `UnknownComponent`.
 | `EVSE.Power`                                               | `EVSEPower`                               | ReadOnly   | decimal    | unit W                                                 | runtime                                           | Volatile    |
 | `EVSE.AvailabilityState`                                   | `EVSEAvailabilityState`                   | ReadOnly   | OptionList | one of Available/Occupied/Reserved/Unavailable/Faulted | runtime                                           | Volatile    |
 | `Connector.AvailabilityState`                              | `ConnectorAvailabilityState`              | ReadOnly   | OptionList | one of Available/Occupied/Reserved/Unavailable/Faulted | runtime                                           | Volatile    |
+| `SmartChargingCtrlr.ExternalControlSignalsEnabled`         | `ExternalControlSignalsEnabled`           | ReadWrite  | boolean    | –                                                      | false                                             | Persistent  |
+| `SmartChargingCtrlr.NotifyChargingLimitWithSchedules`      | `NotifyChargingLimitWithSchedules`        | ReadWrite  | boolean    | –                                                      | false                                             | Persistent  |
+| `SmartChargingCtrlr.LimitChangeSignificance`               | `LimitChangeSignificance`                 | ReadWrite  | decimal    | min 0 (percent; kept in a string key)                  | 0                                                 | Persistent  |
 
 ### Required variables (#704)
 

@@ -5,6 +5,7 @@ import { COMM_AND_METERING_VARIABLES } from "./variablesCommAndMetering";
 import { AUTH_AND_TRANSACTION_VARIABLES } from "./variablesAuthAndTransaction";
 import { REQUIRED_AND_MONITORING_VARIABLES } from "./variablesRequiredAndMonitoring";
 import { SECURITY_AND_EVSE_VARIABLES } from "./variablesSecurityAndEvse";
+import { SMART_CHARGING_VARIABLES } from "./variablesSmartCharging";
 
 /** `MutabilityEnumType`. */
 export type DeviceModelMutability = "ReadOnly" | "ReadWrite" | "WriteOnly";
@@ -299,6 +300,7 @@ const COMPONENTS: readonly DeviceModelComponentDef[] = [
   { name: "ClockCtrlr", summary: "Station clock." },
   { name: "TariffCostCtrlr", summary: "Tariff and cost." },
   { name: "ISO15118Ctrlr", summary: "ISO 15118 communication." },
+  { name: "SmartChargingCtrlr", summary: "Smart charging (#931)." },
 ];
 
 const VARIABLES: readonly DeviceModelVariableDef[] = [
@@ -306,6 +308,7 @@ const VARIABLES: readonly DeviceModelVariableDef[] = [
   ...AUTH_AND_TRANSACTION_VARIABLES,
   ...REQUIRED_AND_MONITORING_VARIABLES,
   ...SECURITY_AND_EVSE_VARIABLES,
+  ...SMART_CHARGING_VARIABLES,
 ];
 
 /** The Device Model of the simulator's OCPP 2.x stations. */

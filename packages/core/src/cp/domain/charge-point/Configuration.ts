@@ -376,6 +376,21 @@ export const defaultConfiguration: (cp: ChargePoint) => Configuration = (
           boolVal(ConfigurationKeys.Custom.AlignedDataSendDuringIdle, false),
         ]
       : []),
+    // #931 (UC-05): 2.x only (SmartChargingCtrlr); external limits are not
+    // reported until ExternalControlSignalsEnabled is set.
+    ...(isOcpp2Version(cp.ocppVersion)
+      ? [
+          boolVal(
+            ConfigurationKeys.Custom.ExternalControlSignalsEnabled,
+            false,
+          ),
+          boolVal(
+            ConfigurationKeys.Custom.NotifyChargingLimitWithSchedules,
+            false,
+          ),
+          strVal(ConfigurationKeys.Custom.LimitChangeSignificance, "0"),
+        ]
+      : []),
     boolVal(ConfigurationKeys.Custom.SampledDataSignReadings, false),
     strVal(ConfigurationKeys.Custom.SignedMeterDataMode, "valid"),
   ];

@@ -1,3 +1,4 @@
+import { publishFeatureAvailability } from "../device-model/variablesFeatureCtrlrs";
 import type { EventEmitter } from "../../shared/EventEmitter";
 import type { Logger } from "../../shared/Logger";
 import type { ReconnectPolicy } from "../../shared/ReconnectPolicy";
@@ -70,6 +71,8 @@ export function completeConstruction(
     readonly powerSharing: PowerSharingConfig | undefined;
     /** #1093: the initial `WebSocketPingInterval`. */
     readonly webSocketPingIntervalSeconds?: number;
+    /** #618: whether the capability profile disables an inbound action. */
+    readonly isActionDisabled?: (action: string) => boolean;
   },
 ): void {
   const configuration = ctx.configuration();
@@ -116,6 +119,11 @@ export function completeConstruction(
     ctx.setStatus(OCPPStatus.Unavailable);
   }
   if (ocpp2) {
+    // Before the monitors start, so they see the values.
+    publishFeatureAvailability(
+      configuration,
+      options.isActionDisabled ?? (() => false),
+    );
     parts.deviceModel.wireVariableMonitoring();
     parts.configWiring.wireCertificateEntries();
     parts.configWiring.wireClockAndLocalList();

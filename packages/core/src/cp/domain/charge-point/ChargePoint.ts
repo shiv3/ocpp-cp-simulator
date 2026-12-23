@@ -633,6 +633,7 @@ export class ChargePoint {
       cpoName,
       powerSharing: transportOptions.chargerCapabilities?.powerSharing,
       webSocketPingIntervalSeconds: wsClientOptions.pingIntervalSeconds,
+      isActionDisabled: (action) => this.isActionDisabled(action),
     });
   }
 

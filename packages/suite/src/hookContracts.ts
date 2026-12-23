@@ -64,10 +64,16 @@ export const HOOK_CONTRACTS: Readonly<Record<string, HookContract>> = {
     ocpp16: "CancelReservation",
     ocpp2: "CancelReservation",
   },
-  send_local_list: { ocpp16: "SendLocalList" },
-  send_local_list_full: { ocpp16: "SendLocalList" },
-  send_local_list_differential: { ocpp16: "SendLocalList" },
-  get_local_list_version: { ocpp16: "GetLocalListVersion" },
+  send_local_list: { ocpp16: "SendLocalList", ocpp2: "SendLocalList" },
+  send_local_list_full: { ocpp16: "SendLocalList", ocpp2: "SendLocalList" },
+  send_local_list_differential: {
+    ocpp16: "SendLocalList",
+    ocpp2: "SendLocalList",
+  },
+  get_local_list_version: {
+    ocpp16: "GetLocalListVersion",
+    ocpp2: "GetLocalListVersion",
+  },
   // These four served 1.6 only; they now name the 2.x call too.
   update_firmware: {
     ocpp16: "UpdateFirmware",

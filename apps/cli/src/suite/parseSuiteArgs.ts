@@ -39,7 +39,8 @@ export const SUITE_USAGE = `Usage: ocpp-cp-sim suite run --ws-url <url> --cp-id 
 Runs the bundled cert16-* / cert201-* templates (or the ones selected) against
 one CSMS, each on a fresh station, and prints one outcome per template.
 
-  --select <text>           keep templates whose id contains the text (repeatable)
+  --select <text>           keep templates whose id contains the text (repeatable);
+                            =<id> matches the whole id, a * or ? makes a glob over it
   --tag <tag>               keep templates carrying every given tag (repeatable)
   --ocpp <1.6|2.0.1|2.1>    OCPP version; same as --ocpp-version OCPP-1.6J|...
   --template-timeout <s>    cap per template, default ${DEFAULT_TEMPLATE_TIMEOUT_MS / 1000}

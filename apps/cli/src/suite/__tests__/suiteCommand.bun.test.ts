@@ -47,6 +47,22 @@ describe("suite run against a scripted CSMS", () => {
     expect(code).toBe(0);
   }, 30_000);
 
+  it("--select takes =<id> and globs over the whole id", async () => {
+    const server = csms({ boot: accepted });
+    const exact = await suite(
+      connect(server, ["--select", "=cert16-tc001-cold-boot"]),
+    );
+    expect(exact.out).toContain("PASS  cert16-tc001-cold-boot");
+    expect(exact.out).toContain("1 passed, 0 failed");
+    expect(exact.code).toBe(0);
+    const glob = await suite(connect(server, ["--select", "cert16-tc001-*"]));
+    expect(glob.out).toContain("PASS  cert16-tc001-cold-boot");
+    expect(glob.code).toBe(0);
+    // A prefix is not a whole id: nothing matches, so the run does not start.
+    const partial = await suite(connect(server, ["--select", "=cert16-tc001"]));
+    expect(partial.code).toBe(2);
+  }, 60_000);
+
   it("exit 1 and --json: an Authorize answer the template does not expect fails it", async () => {
     const server = csms({ boot: accepted, authorizeStatus: "Accepted" });
     const { code, out } = await suite(

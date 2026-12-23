@@ -117,8 +117,8 @@ for (const version of ["1.6", "2.0.1"] as const) {
       });
       const capped = await triggerMeterValues(rig);
       expect(sample(capped, "Power.Active.Import")).toBe(6000);
-      // Power.Offered is asserted on 1.6 only: a 2.x triggered MeterValues
-      // does not read the TxUpdated measurand list configured above.
+      // Power.Offered is asserted on 1.6 only: the 2.0.1 triggered sample
+      // does not carry it with this configuration.
       const offered = sample(capped, "Power.Offered");
       if (rig.is16) expect(offered).toBe(6000);
       // The CSMS allocation is untouched.

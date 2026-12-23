@@ -31,7 +31,7 @@ import { parseCreateBody } from "../httpServer";
 import { SOAP_CHARGE_POINT_SERVICE_ROUTE } from "../../soapPath";
 import { soapCallbackUrlSuffixWarning } from "../../soapCallbackUrl";
 import type { RuntimeSocketIoDeps } from "../socketServer";
-import { runFacadeOperation } from "./facadeErrors";
+import { refuseProvidedBlueprint, runFacadeOperation } from "./facadeErrors";
 
 /**
  * Create exactly one charge point from an already-shaped params object.
@@ -113,16 +113,8 @@ export function saveBlueprint(
       `"${blueprint.id}" is a built-in blueprint and cannot be replaced; choose another id`,
     );
   }
-  if (deps.blueprints.isProvided(blueprint.id)) {
-    // Refused rather than shadowed, like a built-in: the file wins at every
-    // start, so a stored copy would be dead the next time the daemon runs.
-    throw new RpcFailure(
-      "invalid_params",
-      `"${blueprint.id}" comes from a --blueprint file and cannot be replaced; choose another id`,
-    );
-  }
-  // Checked before the write: the list result carries the built-ins (and the
-  // --blueprint files, which `list()` includes) too, so an
+  refuseProvidedBlueprint(deps.blueprints, blueprint.id, "replaced");
+  // Checked before the write: the list result carries the built-ins too, so an
   // unbounded store would make `blueprint.list` fail validation for everyone
   // rather than refuse the one save that crossed the line.
   const stored = deps.blueprints.list();
@@ -149,12 +141,7 @@ export function deleteBlueprint(
       `"${id}" is a built-in blueprint and cannot be deleted`,
     );
   }
-  if (deps.blueprints.isProvided(id)) {
-    throw new RpcFailure(
-      "invalid_params",
-      `"${id}" comes from a --blueprint file and cannot be deleted`,
-    );
-  }
+  refuseProvidedBlueprint(deps.blueprints, id, "deleted");
   // `not_found` rather than a silent success: a delete that reports ok for an
   // id that was never there hides a typo until the instantiate fails.
   if (!deps.blueprints.delete(id)) throw new RpcFailure("not_found", "");

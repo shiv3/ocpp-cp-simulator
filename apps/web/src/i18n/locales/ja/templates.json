@@ -214,5 +214,21 @@
   "templates.rpc-reconnect-after-reboot-16.name": "RPC 堅牢性 (1.6): 再起動後の再接続",
   "templates.rpc-reconnect-after-reboot-16.description": "ステーションを再起動し (ローカルリセットと同様にソケットを閉じて再接続)、接続済みで Available になるまで待ってから Heartbeat を送ります。CSMS が新しい BootNotification を受理し、Heartbeat に CALLRESULT で応答すれば合格です。CSMS 側の操作は不要ですが、この充電器をすぐに受理する CSMS が必要です (Pending や Rejected では不合格)。オプトイン: タグ rpc、既定のスイートには含まれません。",
   "templates.rpc-reconnect-after-reboot-201.name": "RPC 堅牢性 (2.0.1): 再起動後の再接続",
-  "templates.rpc-reconnect-after-reboot-201.description": "ステーションを再起動し (ローカルリセットと同様にソケットを閉じて再接続)、接続済みで Available になるまで待ってから Heartbeat を送ります。CSMS が新しい BootNotification を受理し、Heartbeat に CALLRESULT で応答すれば合格です。CSMS 側の操作は不要ですが、この充電器をすぐに受理する CSMS が必要です (Pending や Rejected では不合格)。オプトイン: タグ rpc、既定のスイートには含まれません。"
+  "templates.rpc-reconnect-after-reboot-201.description": "ステーションを再起動し (ローカルリセットと同様にソケットを閉じて再接続)、接続済みで Available になるまで待ってから Heartbeat を送ります。CSMS が新しい BootNotification を受理し、Heartbeat に CALLRESULT で応答すれば合格です。CSMS 側の操作は不要ですが、この充電器をすぐに受理する CSMS が必要です (Pending や Rejected では不合格)。オプトイン: タグ rpc、既定のスイートには含まれません。",
+  "templates.cert201-lock-failure-event.name": "OCPP 2.x CP: コネクタのロック失敗の通知",
+  "templates.cert201-lock-failure-event.description": "OCPP 2.0.1 / 2.1のCP側フロー: 充電ポイントがコネクタをロックできなかったことをNotifyEvent（ConnectorPlugRetentionLockのProblemがtrue）で通知し、CSMSはNotifyEventResponseで応答しなければなりません。",
+  "templates.cert201-alert-event-hardwired-monitor.name": "OCPP 2.x CP: HardWiredMonitorのアラートへの応答",
+  "templates.cert201-alert-event-hardwired-monitor.description": "OCPP 2.0.1 / 2.1のCP側フロー: 充電ポイントがHardWiredMonitorによるアラートのNotifyEventを送信し、CSMSは空のNotifyEventResponseで応答しなければなりません。",
+  "templates.cert201-alert-event-write-only.name": "OCPP 2.x CP: 書き込み専用変数のアラートへの応答",
+  "templates.cert201-alert-event-write-only.description": "OCPP 2.0.1 / 2.1のCP側フロー: 充電ポイントが書き込み専用変数のアラートのNotifyEvent（actualValueは空）を送信し、CSMSは空のNotifyEventResponseで応答しなければなりません。",
+  "templates.cert201-alert-event-cleared.name": "OCPP 2.x CP: 解除されたしきい値アラートへの応答",
+  "templates.cert201-alert-event-cleared.description": "OCPP 2.0.1 / 2.1のCP側フロー: 充電ポイントがしきい値アラートの解除（clearedがtrue）を伝えるNotifyEventを送信し、CSMSは空のNotifyEventResponseで応答しなければなりません。",
+  "templates.cert201-external-limit-set.name": "OCPP 2.x CP: 外部の充電制限の通知",
+  "templates.cert201-external-limit-set.description": "OCPP 2.0.1 / 2.1のCP側フロー: 充電ポイントがエネルギー管理システム（ソースEMS）がトランザクション外で設定した充電制限をNotifyChargingLimitで通知し、CSMSはNotifyChargingLimitResponseで応答しなければなりません。",
+  "templates.cert201-external-limit-cleared.name": "OCPP 2.x CP: 外部の充電制限の解除",
+  "templates.cert201-external-limit-cleared.description": "OCPP 2.0.1 / 2.1のCP側フロー: トランザクションのない状態で、充電ポイントがエネルギー管理システム（ソースEMS）による制限の解除をClearedChargingLimitで通知し、CSMSはClearedChargingLimitResponseで応答しなければなりません。",
+  "templates.cert201-external-limit-cleared-transaction.name": "OCPP 2.x CP: トランザクション中の外部充電制限の解除",
+  "templates.cert201-external-limit-cleared-transaction.description": "OCPP 2.0.1 / 2.1のCP側フロー: トランザクション中に、充電ポイントがエネルギー管理システム（ソースEMS）による制限の解除をClearedChargingLimitで通知し、続いてtriggerReasonがChargingRateChangedのTransactionEvent Updatedを送信します。CSMSはそれぞれのメッセージに応答しなければなりません。",
+  "templates.cert201-custom-data.name": "OCPP 2.x CP: customDataを含むメッセージへの応答",
+  "templates.cert201-custom-data.description": "OCPP 2.0.1 / 2.1のCP側フロー: 充電ポイントがcustomData（transactionInfoの中にも）を含むStatusNotificationとTransactionEventを送信し、CSMSは両方に応答しなければなりません。"
 }

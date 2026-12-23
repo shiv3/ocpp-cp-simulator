@@ -1,0 +1,114 @@
+import { afterEach, describe, expect, it } from "bun:test";
+import { runSuiteCommand } from "../suiteCommand";
+import { startScriptedCsms, type ScriptedCsms } from "./scriptedCsms";
+
+// The templates that send station-initiated messages and judge only the
+// CSMS's answers (#1213): each passes against a CSMS that answers everything,
+// and fails when the CSMS answers one of the judged messages with a CALLERROR.
+
+const servers: ScriptedCsms[] = [];
+afterEach(() => {
+  for (const s of servers.splice(0)) s.stop();
+});
+
+interface Case {
+  readonly id: string;
+  readonly version: "OCPP-1.6J" | "OCPP-2.0.1";
+  /** Each action, answered with a CALLERROR in a run of its own, fails it. */
+  readonly fails: readonly string[];
+}
+
+const CASES: readonly Case[] = [
+  {
+    id: "cert201-lock-failure-event",
+    version: "OCPP-2.0.1",
+    fails: ["NotifyEvent"],
+  },
+  {
+    id: "cert201-alert-event-hardwired-monitor",
+    version: "OCPP-2.0.1",
+    fails: ["NotifyEvent"],
+  },
+  {
+    id: "cert201-alert-event-write-only",
+    version: "OCPP-2.0.1",
+    fails: ["NotifyEvent"],
+  },
+  {
+    id: "cert201-alert-event-cleared",
+    version: "OCPP-2.0.1",
+    fails: ["NotifyEvent"],
+  },
+  {
+    id: "cert201-external-limit-set",
+    version: "OCPP-2.0.1",
+    fails: ["NotifyChargingLimit"],
+  },
+  {
+    id: "cert201-external-limit-cleared",
+    version: "OCPP-2.0.1",
+    fails: ["ClearedChargingLimit"],
+  },
+  {
+    id: "cert201-external-limit-cleared-transaction",
+    version: "OCPP-2.0.1",
+    fails: ["ClearedChargingLimit", "TransactionEvent"],
+  },
+  {
+    id: "cert201-custom-data",
+    version: "OCPP-2.0.1",
+    fails: ["StatusNotification", "TransactionEvent"],
+  },
+];
+
+async function run(
+  c: Case,
+  failActions: readonly string[],
+): Promise<{ outcome: string; actions: string[] }> {
+  const server = startScriptedCsms({
+    boot: () => ({ status: "Accepted", interval: 300 }),
+    ocpp201: c.version === "OCPP-2.0.1",
+    failActions,
+  });
+  servers.push(server);
+  let out = "";
+  await runSuiteCommand(
+    [
+      "run",
+      "--ws-url",
+      server.url,
+      "--cp-id",
+      "SC01",
+      "--ocpp-version",
+      c.version,
+      "--select",
+      c.id,
+      "--json",
+    ],
+    { stdout: (t) => void (out += t), stderr: () => undefined },
+  );
+  const json = JSON.parse(out) as {
+    results: Array<{ templateId: string; outcome: string }>;
+  };
+  // `--select` matches by prefix: keep the one template under test.
+  const mine = json.results.filter((r) => r.templateId === c.id);
+  expect(mine).toHaveLength(1);
+  return { outcome: mine[0].outcome, actions: server.actions.flat() };
+}
+
+describe.each(CASES)("$id", (c) => {
+  it("passes against a CSMS that answers every message", async () => {
+    const got = await run(c, []);
+    expect(got.outcome).toBe("PASS");
+  }, 40_000);
+
+  it.each(c.fails)(
+    "fails when the CSMS answers %s with a CALLERROR",
+    async (action) => {
+      const got = await run(c, [action]);
+      expect(got.actions).toContain(action);
+      expect(got.outcome).toBe("FAIL");
+    },
+    40_000,
+  );
+});

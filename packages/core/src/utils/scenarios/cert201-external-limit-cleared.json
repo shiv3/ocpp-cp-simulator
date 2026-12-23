@@ -1,0 +1,97 @@
+{
+  "id": "cert201-external-limit-cleared",
+  "name": "OCPP 2.x CP: External Charging Limit Released",
+  "description": "CP-side flow for OCPP 2.0.1 / 2.1: the charge point reports with ClearedChargingLimit that the energy management system (source EMS) released its limit, with no transaction running, and the CSMS must answer it with a ClearedChargingLimitResponse.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "cleared-limit",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "ClearedChargingLimit (EMS)",
+        "action": "ClearedChargingLimit",
+        "payload": {
+          "chargingLimitSource": "EMS",
+          "evseId": 1
+        }
+      }
+    },
+    {
+      "id": "delay-1",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "Wait 1s",
+        "delaySeconds": 1
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "cleared-limit"
+    },
+    {
+      "id": "e2",
+      "source": "cleared-limit",
+      "target": "delay-1"
+    },
+    {
+      "id": "e3",
+      "source": "delay-1",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["2.0.1", "2.1"],
+  "specRefs": [],
+  "csmsExpectations": {
+    "calls": [],
+    "note": "No CSMS call; the CSMS must answer the ClearedChargingLimit with a ClearedChargingLimitResponse. The K13 requirements bind only the charge point, so the template cites none."
+  },
+  "assertions": [
+    {
+      "id": "cleared-limit-answered",
+      "type": "callresult_received",
+      "action": "ClearedChargingLimit",
+      "occurrence": 0,
+      "description": "The ClearedChargingLimit is answered with a CALLRESULT"
+    }
+  ]
+}

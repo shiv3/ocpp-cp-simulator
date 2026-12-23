@@ -214,5 +214,21 @@
   "templates.rpc-reconnect-after-reboot-16.name": "RPC 健壮性 (1.6)：重启后重连",
   "templates.rpc-reconnect-after-reboot-16.description": "重启站点 (像本地重置一样关闭套接字并重连)，等待其连接并变为 Available，然后发送 Heartbeat。当 CSMS 接受新的 BootNotification 并以 CALLRESULT 应答 Heartbeat 时通过。无需 CSMS 侧操作，但需要立即接受该站点的 CSMS (Pending 或 Rejected 会判为失败)。可选启用：标签 rpc，不属于默认套件。",
   "templates.rpc-reconnect-after-reboot-201.name": "RPC 健壮性 (2.0.1)：重启后重连",
-  "templates.rpc-reconnect-after-reboot-201.description": "重启站点 (像本地重置一样关闭套接字并重连)，等待其连接并变为 Available，然后发送 Heartbeat。当 CSMS 接受新的 BootNotification 并以 CALLRESULT 应答 Heartbeat 时通过。无需 CSMS 侧操作，但需要立即接受该站点的 CSMS (Pending 或 Rejected 会判为失败)。可选启用：标签 rpc，不属于默认套件。"
+  "templates.rpc-reconnect-after-reboot-201.description": "重启站点 (像本地重置一样关闭套接字并重连)，等待其连接并变为 Available，然后发送 Heartbeat。当 CSMS 接受新的 BootNotification 并以 CALLRESULT 应答 Heartbeat 时通过。无需 CSMS 侧操作，但需要立即接受该站点的 CSMS (Pending 或 Rejected 会判为失败)。可选启用：标签 rpc，不属于默认套件。",
+  "templates.cert201-lock-failure-event.name": "OCPP 2.x CP: 报告连接器锁定失败",
+  "templates.cert201-lock-failure-event.description": "OCPP 2.0.1 / 2.1 的 CP 端流程：充电桩用 NotifyEvent（ConnectorPlugRetentionLock 的 Problem 为 true）报告连接器无法锁定，CSMS 必须用 NotifyEventResponse 应答。",
+  "templates.cert201-alert-event-hardwired-monitor.name": "OCPP 2.x CP: 应答 HardWiredMonitor 告警",
+  "templates.cert201-alert-event-hardwired-monitor.description": "OCPP 2.0.1 / 2.1 的 CP 端流程：充电桩发送由 HardWiredMonitor 触发的告警 NotifyEvent，CSMS 必须用空的 NotifyEventResponse 应答。",
+  "templates.cert201-alert-event-write-only.name": "OCPP 2.x CP: 应答只写变量的告警",
+  "templates.cert201-alert-event-write-only.description": "OCPP 2.0.1 / 2.1 的 CP 端流程：充电桩发送只写变量的告警 NotifyEvent（actualValue 为空），CSMS 必须用空的 NotifyEventResponse 应答。",
+  "templates.cert201-alert-event-cleared.name": "OCPP 2.x CP: 应答已清除的阈值告警",
+  "templates.cert201-alert-event-cleared.description": "OCPP 2.0.1 / 2.1 的 CP 端流程：充电桩发送报告阈值告警已清除（cleared 为 true）的 NotifyEvent，CSMS 必须用空的 NotifyEventResponse 应答。",
+  "templates.cert201-external-limit-set.name": "OCPP 2.x CP: 报告外部充电限制",
+  "templates.cert201-external-limit-set.description": "OCPP 2.0.1 / 2.1 的 CP 端流程：充电桩用 NotifyChargingLimit 报告能源管理系统（来源 EMS）在交易之外设置的充电限制，CSMS 必须用 NotifyChargingLimitResponse 应答。",
+  "templates.cert201-external-limit-cleared.name": "OCPP 2.x CP: 解除外部充电限制",
+  "templates.cert201-external-limit-cleared.description": "OCPP 2.0.1 / 2.1 的 CP 端流程：在没有交易时，充电桩用 ClearedChargingLimit 报告能源管理系统（来源 EMS）解除了其限制，CSMS 必须用 ClearedChargingLimitResponse 应答。",
+  "templates.cert201-external-limit-cleared-transaction.name": "OCPP 2.x CP: 交易中解除外部充电限制",
+  "templates.cert201-external-limit-cleared-transaction.description": "OCPP 2.0.1 / 2.1 的 CP 端流程：在交易进行中，充电桩用 ClearedChargingLimit 报告能源管理系统（来源 EMS）解除了其限制，然后发送 triggerReason 为 ChargingRateChanged 的 TransactionEvent Updated；CSMS 必须应答每一条消息。",
+  "templates.cert201-custom-data.name": "OCPP 2.x CP: 应答带 customData 的消息",
+  "templates.cert201-custom-data.description": "OCPP 2.0.1 / 2.1 的 CP 端流程：充电桩发送带 customData（transactionInfo 内也有）的 StatusNotification 和 TransactionEvent，CSMS 必须应答这两条消息。"
 }

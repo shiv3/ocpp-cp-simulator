@@ -1,0 +1,112 @@
+{
+  "id": "cert201-alert-event-write-only",
+  "name": "OCPP 2.x CP: Alert on a Write-Only Variable Answered",
+  "description": "CP-side flow for OCPP 2.0.1 / 2.1: the charge point sends an alert NotifyEvent for a write-only variable, so its actualValue is empty, and the CSMS must answer it with an empty NotifyEventResponse.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "notify-write-only",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "NotifyEvent (empty actualValue)",
+        "action": "NotifyEvent",
+        "payload": {
+          "generatedAt": "2026-01-01T00:00:00.000Z",
+          "seqNo": 0,
+          "eventData": [
+            {
+              "eventId": 1,
+              "timestamp": "2026-01-01T00:00:00.000Z",
+              "trigger": "Alerting",
+              "actualValue": "",
+              "eventNotificationType": "CustomMonitor",
+              "component": {
+                "name": "SecurityCtrlr"
+              },
+              "variable": {
+                "name": "BasicAuthPassword"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "delay-1",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "Wait 1s",
+        "delaySeconds": 1
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "notify-write-only"
+    },
+    {
+      "id": "e2",
+      "source": "notify-write-only",
+      "target": "delay-1"
+    },
+    {
+      "id": "e3",
+      "source": "delay-1",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["2.0.1", "2.1"],
+  "specRefs": ["N07.FR.03"],
+  "csmsExpectations": {
+    "calls": [],
+    "note": "No CSMS call; the CSMS must answer the NotifyEvent, whose actualValue is empty, with an empty NotifyEventResponse (N07.FR.03)."
+  },
+  "assertions": [
+    {
+      "id": "notify-write-only-answered",
+      "type": "callresult_received",
+      "action": "NotifyEvent",
+      "occurrence": 0,
+      "description": "The alert with an empty actualValue is answered with a CALLRESULT"
+    }
+  ]
+}

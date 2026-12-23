@@ -8,7 +8,7 @@ sources:
   - packages/core/src/loadBenchmark/bounds.ts
   - packages/core/src/loadBenchmark/scenarios.ts
   - packages/core/src/loadBenchmark/sampler.ts
-  - packages/core/src/loadBenchmark/__tests__/plan.test.ts
+  - packages/core/src/loadBenchmark/__tests__/plan.bun.test.ts
   - packages/core/src/loadBenchmark/__tests__/run.bun.test.ts
   - "issue #1161"
   - "issue #835"

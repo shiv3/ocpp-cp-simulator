@@ -13,14 +13,15 @@ function source(pool: IdTagPool | null) {
     chargePoint: {
       // Public members go through the host so a spy on the charge point
       // sees them; here the host forwards to the source itself.
-      canReplaceIdTags: (tags: readonly string[]) => {
+      canReplaceIdTags: (tags: readonly string[]): boolean => {
         asked.push(tags);
         return src.canReplaceIdTags(tags);
       },
-      nextIdTag: (connectorId?: number) => src.nextIdTag(connectorId),
+      nextIdTag: (connectorId?: number): string | null =>
+        src.nextIdTag(connectorId),
     },
   };
-  const src = new IdTagSource(pool, host);
+  const src: IdTagSource = new IdTagSource(pool, host);
   return { src, asked };
 }
 

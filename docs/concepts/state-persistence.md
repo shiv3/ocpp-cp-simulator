@@ -21,7 +21,7 @@ related:
   - local-authorization.md
   - security-profiles.md
   - variable-monitoring.md
-updated: 2026-12-21
+updated: 2026-12-24
 ---
 
 # State persistence
@@ -54,6 +54,29 @@ sqlite3 ./state.db ".tables"
 # In-memory (default)
 ocpp-cp-sim --daemon ...
 ```
+
+## The DB holds credentials
+
+The `charge_points` table stores each charge point's CSMS credentials **in plain
+text**: the OCPP 1.6 `AuthorizationKey` (`authorization_key`) and the Basic Auth
+password (`basic_auth`). Private keys are the exception: only the paths of the
+TLS files are stored (`tls_*_path`), never their contents. Treat a state DB as
+a secret:
+
+- **File mode.** When the daemon creates a **new** state DB it creates the file
+  with mode `0600` on POSIX systems (owner read/write; a stricter `umask` is
+  respected), and SQLite gives the `-wal` and `-shm` files the same mode. The
+  empty file is created before SQLite opens it, and only when it does not exist.
+  An **existing** file is never changed, so a DB created by an earlier version
+  keeps its mode: tighten it yourself with `chmod 600 state.db*` (stop the daemon
+  first). If the mode cannot be set the daemon warns and starts anyway. Windows
+  has no POSIX modes, so nothing is set there.
+- **Do not share it.** Do not attach a `state.db` (or a copy, or its `-wal`) to a
+  bug report, an issue or a shared bucket; export a scenario or a trace
+  instead. A bind-mounted volume on a shared host is readable by whoever can read
+  the mount.
+- Credentials are not kept outside the DB (for example in environment variables
+  or a secret store); that is not built.
 
 ## Where the code lives
 

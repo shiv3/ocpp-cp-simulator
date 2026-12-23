@@ -281,6 +281,9 @@ Options:
                            messages to a SQLite file (or ":memory:").
                            Without this flag the daemon is fully in-memory
                            and forgets everything at exit.
+                           The file holds CSMS credentials in plain text: a
+                           new one is created with mode 0600; keep it
+                           private (docs/concepts/state-persistence.md).
   --log-format <fmt>       "plain" (default) or "json" — output one JSON
                            object per stderr line for structured-log
                            collectors (Loki, jq, etc.).

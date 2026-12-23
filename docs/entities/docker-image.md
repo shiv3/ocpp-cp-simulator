@@ -23,7 +23,7 @@ related:
   - ../concepts/access-control.md
   - ../sources/reverse-proxy-sso-example.md
   - ../analyses/testing-strategy.md
-updated: 2026-12-21
+updated: 2026-12-24
 ---
 
 # Docker image
@@ -148,6 +148,14 @@ sqlite3 ./.state/state.db ".tables"
 # kv                   logs                 pending_messages     scenario_runs
 # scenarios            schema_meta          vehicle_profiles     watched_scenario_files
 ```
+
+The state DB holds each charge point's CSMS credentials (the 1.6
+`AuthorizationKey` and the Basic Auth password) **in plain text**. The image
+creates a new `state.db` with mode `0600`, owned by the container user, so on a
+bind mount the host user may need `sudo` or a matching `--user` to read it with
+`sqlite3`. Treat the volume as a secret and do not attach `state.db` (or its
+`-wal` file) to a bug report. An existing file keeps its mode; see
+[State persistence](../concepts/state-persistence.md#the-db-holds-credentials).
 
 Or use a named volume for cross-machine portability:
 

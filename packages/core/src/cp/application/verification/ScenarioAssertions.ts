@@ -54,6 +54,11 @@ function matchesFrameRef(
   );
 }
 
+/** " (occurrence N)" for an `occurrence` past the first, else "". */
+function nthLabel(nth: number): string {
+  return nth > 0 ? ` (occurrence ${nth})` : "";
+}
+
 /** Evaluates a single {@link AssertionSpec}. A malformed spec (missing a
  *  field its `type` requires) never throws -- it resolves to a "failed"
  *  result with an explanatory detail, since a scenario JSON hand-edited by
@@ -76,6 +81,30 @@ function evaluateOne(
     );
   }
 
+  // Fields the presence types used to accept and ignore: a check that reads
+  // as "sent with this payload" or "not sent the second time" passed on any
+  // CALL of the action.
+  const presence =
+    spec.type === "ocpp_sent" ||
+    spec.type === "ocpp_received" ||
+    spec.type === "ocpp_absent";
+  if (presence && spec.payload !== undefined) {
+    return makeResult(
+      spec,
+      "failed",
+      fallbackDescription,
+      `'payload' is only supported by payload_match, not ${spec.type}`,
+    );
+  }
+  if (spec.type === "ocpp_absent" && spec.occurrence !== undefined) {
+    return makeResult(
+      spec,
+      "failed",
+      fallbackDescription,
+      "'occurrence' is only supported by the types that find one CALL, not ocpp_absent",
+    );
+  }
+
   switch (spec.type) {
     case "ocpp_sent": {
       if (!spec.action) {
@@ -86,8 +115,9 @@ function evaluateOne(
           "ocpp_sent requires 'action'",
         );
       }
-      const description = `${spec.action}.req sent`;
-      const call = findCall(frames, "sent", spec.action);
+      const nth = numericOccurrence(spec);
+      const description = `${spec.action}.req sent${nthLabel(nth)}`;
+      const call = findCall(frames, "sent", spec.action, nth);
       return call
         ? makeResult(
             spec,
@@ -100,7 +130,7 @@ function evaluateOne(
             spec,
             "failed",
             description,
-            `no Sent CALL found for action=${spec.action}`,
+            `no Sent CALL found for action=${spec.action}${nthLabel(nth)}`,
           );
     }
 
@@ -113,8 +143,9 @@ function evaluateOne(
           "ocpp_received requires 'action'",
         );
       }
-      const description = `${spec.action}.req received`;
-      const call = findCall(frames, "received", spec.action);
+      const nth = numericOccurrence(spec);
+      const description = `${spec.action}.req received${nthLabel(nth)}`;
+      const call = findCall(frames, "received", spec.action, nth);
       return call
         ? makeResult(
             spec,
@@ -127,7 +158,7 @@ function evaluateOne(
             spec,
             "failed",
             description,
-            `no Received CALL found for action=${spec.action}`,
+            `no Received CALL found for action=${spec.action}${nthLabel(nth)}`,
           );
     }
 

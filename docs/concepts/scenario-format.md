@@ -885,6 +885,9 @@ type-dependent fields (`action`, `direction`, `status`, `statuses`, `occurrence`
 `payload_match` it may also be `"any"` (v1.12): the assertion passes when any CALL of the action matches.
 `occurrence: "all"` is only valid on `response_time` (the schema flags it elsewhere): on any other assertion type the assertion
 fails with a reason saying so, instead of silently checking the first CALL.
+`ocpp_sent` and `ocpp_received` pass when the CALL at that `occurrence` exists (default 0, the first). `ocpp_sent`,
+`ocpp_received` and `ocpp_absent` read neither the payload nor the answer: a `payload` on them fails with a reason that
+points to `payload_match` (it used to be ignored), and so does an `occurrence` on `ocpp_absent`.
 `response_time` (v1.14) says how fast the CSMS answered: it takes `action`, `maxMs` and optionally `direction`
 (default `sent`, the CALLs the station made) and `occurrence` (an index, `"any"` or `"all"`). It reads the capture times of
 the CALL and of its answer (matched by `uniqueId`; if the same id is used by a later CALL in the same direction, an answer after

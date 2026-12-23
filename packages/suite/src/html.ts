@@ -1,11 +1,13 @@
 import { escapeHtml } from "./escape";
 import { frameLine, framesAroundFailure } from "./frames";
-import { isNotPassed, type Outcome } from "./outcome";
+import { staleDeviationReason } from "./deviations";
+import { isNotPassed } from "./outcome";
 import { defaultRedactor, redactResult, type Redactor } from "./redact";
 import { versionLabel } from "./select";
 import {
   failOnSkipReason,
   skipReport,
+  type ResultOutcome,
   type SuiteResult,
   type TemplateResult,
 } from "./runSuite";
@@ -66,7 +68,9 @@ function details(result: TemplateResult): string {
   return `<details><summary>${e(result.templateId)}: ${e(result.reason ?? result.outcome)}</summary>${parts.join("")}</details>`;
 }
 
-const OUTCOMES: readonly Outcome[] = ["FAIL", "WARN", "SKIP", "PASS"];
+const OUTCOMES: readonly ResultOutcome[] = ["FAIL", "WARN", "SKIP", "PASS"];
+/** Only in a run given a ledger, so a run without one renders as before. */
+const KNOWN_CSS = ".KNOWN{color:#8250df;font-weight:600}\n";
 
 /**
  * One self-contained HTML page: summary, one row per template with its
@@ -84,7 +88,11 @@ export function toHtml(
   const rows = result.results
     .map(
       (r) =>
-        `<tr><td class="${r.outcome}">${r.outcome}</td><td><code>${e(r.templateId)}</code></td><td>${e(r.reason ?? "")}</td><td>${(r.durationMs / 1000).toFixed(1)} s</td></tr>`,
+        `<tr><td class="${r.outcome}">${r.outcome}</td><td><code>${e(r.templateId)}</code></td><td>${e(
+          r.deviation === undefined
+            ? (r.reason ?? "")
+            : `known deviation (${r.deviation.expected}): ${r.deviation.reason.trim()}${r.deviation.link ? ` ${r.deviation.link}` : ""}`,
+        )}</td><td>${(r.durationMs / 1000).toFixed(1)} s</td></tr>`,
     )
     .join("\n");
   const failing = result.results
@@ -98,9 +106,19 @@ export function toHtml(
     `<html lang="en"><head><meta charset="utf-8">`,
     `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">`,
     `<meta name="viewport" content="width=device-width,initial-scale=1">`,
-    `<title>${e(title)}</title><style>${CSS}</style></head><body>`,
+    `<title>${e(title)}</title><style>${CSS}${s.known === undefined ? "" : KNOWN_CSS}</style></head><body>`,
     `<h1>${e(title)}</h1>`,
-    `<div class="meta">CSMS <code>${e(result.csms)}</code>: ${OUTCOMES.map((o) => `<span class="${o}">${s[o.toLowerCase() as "pass" | "fail" | "warn" | "skip"]} ${o}</span>`).join(", ")}</div>`,
+    `<div class="meta">CSMS <code>${e(result.csms)}</code>: ${(s.known === undefined ? OUTCOMES : [...OUTCOMES, "KNOWN" as const]).map((o) => `<span class="${o}">${s[o.toLowerCase() as "pass" | "fail" | "warn" | "skip" | "known"]} ${o}</span>`).join(", ")}</div>`,
+    ...(result.staleDeviations ?? []).map(
+      (d) =>
+        `<div class="setup"><strong>${e(d.template)}</strong> now passes: remove its entry from the deviations ledger.</div>`,
+    ),
+    staleDeviationReason(
+      result.staleDeviations,
+      result.failOnStaleDeviation,
+    ) === undefined
+      ? ""
+      : `<div class="setup"><strong>FAILED by ${e(staleDeviationReason(result.staleDeviations, result.failOnStaleDeviation) ?? "")}</strong></div>`,
     skipReport(result).skipped === 0
       ? ""
       : `<div class="setup"><strong>${skipReport(result).skipped} of ${skipReport(result).total} templates were skipped</strong>, so this run does not cover them: ${skipReport(

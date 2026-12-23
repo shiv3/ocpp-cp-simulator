@@ -41,25 +41,27 @@ The workflow that tests the action itself is
 
 ## Inputs
 
-| Input                           | Default                    | Meaning                                                                                                                                                |
-| ------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ws-url`                        | (required)                 | CSMS URL. No credentials in it: the action refuses `wss://user:pw@…`, see Secrets.                                                                     |
-| `cp-id`                         | (required)                 | Charge point id.                                                                                                                                       |
-| `ocpp`                          | suite default (1.6)        | `1.6`, `2.0.1` or `2.1`.                                                                                                                               |
-| `profile`                       |                            | [Run profile](cli.md#suite-run) (YAML / JSON), a path in the workspace.                                                                                |
-| `select`, `tag`                 |                            | Template filters; several values separated by commas or line breaks. `select` also takes `=<id>` (exact) and `*` / `?` globs over the whole id.        |
-| `exclude`                       |                            | Templates to leave out, same matching as `select`, applied to the default set too; a value that matches nothing fails the step. Commas or line breaks. |
-| `lenient`                       | `false`                    | A CSMS answer that breaks the protocol is a WARN, not a FAIL.                                                                                          |
-| `fail-on-skip`                  | `false`                    | A skipped template fails the step (exit 1). **Recommended**: without it a run that skipped half the templates is green.                                |
-| `security-profile`              |                            | `0`-`3`.                                                                                                                                               |
-| `basic-auth-user`               |                            | Basic Auth user; the password is an environment variable.                                                                                              |
-| `tls-ca`, `tls-cert`, `tls-key` |                            | PEM files in the workspace, each mounted read-only. The key must be mode 0600 (`chmod 600`), as for the CLI.                                           |
-| `template-timeout`              | suite default (120)        | Seconds per template.                                                                                                                                  |
-| `hook-env`                      |                            | Names of environment variables the profile's hooks use (see Hooks).                                                                                    |
-| `results-dir`                   | `ocpp-cp-sim-results`      | Directory in the workspace for the reports.                                                                                                            |
-| `junit`, `html`                 | `junit.xml`, `report.html` | File names inside `results-dir`; empty turns that report off.                                                                                          |
-| `docker-network`                | `host`                     | Docker network of the container (see Networking).                                                                                                      |
-| `image`                         |                            | Image to run instead of the one of the action's release (see below).                                                                                   |
+| Input                           | Default                    | Meaning                                                                                                                                                                                       |
+| ------------------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ws-url`                        | (required)                 | CSMS URL. No credentials in it: the action refuses `wss://user:pw@…`, see Secrets.                                                                                                            |
+| `cp-id`                         | (required)                 | Charge point id.                                                                                                                                                                              |
+| `ocpp`                          | suite default (1.6)        | `1.6`, `2.0.1` or `2.1`.                                                                                                                                                                      |
+| `profile`                       |                            | [Run profile](cli.md#suite-run) (YAML / JSON), a path in the workspace.                                                                                                                       |
+| `select`, `tag`                 |                            | Template filters; several values separated by commas or line breaks. `select` also takes `=<id>` (exact) and `*` / `?` globs over the whole id.                                               |
+| `exclude`                       |                            | Templates to leave out, same matching as `select`, applied to the default set too; a value that matches nothing fails the step. Commas or line breaks.                                        |
+| `lenient`                       | `false`                    | A CSMS answer that breaks the protocol is a WARN, not a FAIL.                                                                                                                                 |
+| `fail-on-skip`                  | `false`                    | A skipped template fails the step (exit 1). **Recommended**: without it a run that skipped half the templates is green.                                                                       |
+| `deviations`                    |                            | [Known-deviations ledger](cli.md#suite-run) (YAML / JSON), a path in the workspace: a template that ends as listed is `KNOWN` and does not fail the step.                                     |
+| `fail-on-stale-deviation`       | `false`                    | A listed template that now passes fails the step (needs `deviations`). Inside the action, name the ledger with `deviations`, not with a profile key: only the profile file itself is mounted. |
+| `security-profile`              |                            | `0`-`3`.                                                                                                                                                                                      |
+| `basic-auth-user`               |                            | Basic Auth user; the password is an environment variable.                                                                                                                                     |
+| `tls-ca`, `tls-cert`, `tls-key` |                            | PEM files in the workspace, each mounted read-only. The key must be mode 0600 (`chmod 600`), as for the CLI.                                                                                  |
+| `template-timeout`              | suite default (120)        | Seconds per template.                                                                                                                                                                         |
+| `hook-env`                      |                            | Names of environment variables the profile's hooks use (see Hooks).                                                                                                                           |
+| `results-dir`                   | `ocpp-cp-sim-results`      | Directory in the workspace for the reports.                                                                                                                                                   |
+| `junit`, `html`                 | `junit.xml`, `report.html` | File names inside `results-dir`; empty turns that report off.                                                                                                                                 |
+| `docker-network`                | `host`                     | Docker network of the container (see Networking).                                                                                                                                             |
+| `image`                         |                            | Image to run instead of the one of the action's release (see below).                                                                                                                          |
 
 Outputs: `exit-code` (the suite's) and `results-dir` (absolute path).
 
@@ -214,7 +216,7 @@ action and one caught by the suite (exit 2) a hostile input and a Basic
 Auth password from the environment, checking each exit status and the reports. A second
 job runs the full `cert16-*` and `cert201-*` sets and checks them against the
 known-deviations ledger `e2e/csms-peers/gocpp/deviations.yaml`
-(`scripts/check-suite-deviations.ts`, see [CSMS peers](csms-peers.md#the-known-deviations-ledger)):
+(`scripts/check-suite-deviations.ts`, the full-set check behind the shipped `deviations` input; see [CSMS peers](csms-peers.md#the-known-deviations-ledger)):
 a template that does not pass and is not listed, or that ends differently from its
 entry, fails the job. It has read-only permissions and
 no secrets, so it runs for pull requests from forks.

@@ -352,6 +352,26 @@ describe("the action's script (#1171)", () => {
       expect(writable).toHaveLength(1);
       expect(writable[0]).toContain(":/results");
     });
+    it("the deviations ledger is mounted read-only and passed with the stale flag", () => {
+      const r = run(
+        { DEVIATIONS: "ci/dev.yaml", FAIL_ON_STALE_DEVIATION: "true" },
+        {},
+        (ws) => {
+          mkdirSync(join(ws, "ci"));
+          writeFileSync(join(ws, "ci", "dev.yaml"), "deviations: []\n");
+        },
+      );
+      expect(r.status).toBe(0);
+      expect(
+        r.docker!.some((m) =>
+          m.endsWith("/ci/dev.yaml:/run/ocpp/deviations:ro"),
+        ),
+      ).toBe(true);
+      expect(r.docker).toContain("--deviations=/run/ocpp/deviations");
+      expect(r.docker).toContain("--fail-on-stale-deviation");
+      expect(run({ DEVIATIONS: "nope.yaml" }).status).toBe(2);
+      expect(run({ FAIL_ON_STALE_DEVIATION: "maybe" }).status).toBe(2);
+    });
     it("a missing profile file is refused", () => {
       const r = run({ PROFILE: "nope.yaml" });
       expect(r.status).toBe(2);

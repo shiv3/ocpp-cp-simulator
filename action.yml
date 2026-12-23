@@ -43,6 +43,14 @@ inputs:
     description: "true: a skipped template makes the step fail (recommended in CI)."
     required: false
     default: "false"
+  deviations:
+    description: "Known-deviations ledger (YAML or JSON), a path relative to the workspace. A template that ends as listed is KNOWN and does not fail the step."
+    required: false
+    default: ""
+  fail-on-stale-deviation:
+    description: "true: a listed template that now passes makes the step fail (needs deviations)."
+    required: false
+    default: "false"
   security-profile:
     description: "OCPP security profile 0-3. Secrets come from the environment, see the docs."
     required: false
@@ -122,6 +130,8 @@ runs:
         SUITE_IN_TAG: ${{ inputs.tag }}
         SUITE_IN_LENIENT: ${{ inputs.lenient }}
         SUITE_IN_FAIL_ON_SKIP: ${{ inputs.fail-on-skip }}
+        SUITE_IN_DEVIATIONS: ${{ inputs.deviations }}
+        SUITE_IN_FAIL_ON_STALE_DEVIATION: ${{ inputs.fail-on-stale-deviation }}
         SUITE_IN_SECURITY_PROFILE: ${{ inputs.security-profile }}
         SUITE_IN_BASIC_AUTH_USER: ${{ inputs.basic-auth-user }}
         SUITE_IN_TLS_CA: ${{ inputs.tls-ca }}

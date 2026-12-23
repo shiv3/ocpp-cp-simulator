@@ -26,6 +26,10 @@ export interface Profile {
   readonly upload_url?: string;
   /** Where the CSMS may fetch firmware: fills `<firmwareUrl>`. */
   readonly firmware_url?: string;
+  /** The known-deviations ledger, a path relative to the profile file; `--deviations` wins. */
+  readonly deviations?: string;
+  /** true: a listed template that now passes exits 1 (`--fail-on-stale-deviation`). */
+  readonly fail_on_stale_deviation?: boolean;
 }
 
 /**
@@ -113,6 +117,8 @@ const TOP_KEYS: ReadonlySet<string> = new Set([
   "hooks",
   "upload_url",
   "firmware_url",
+  "deviations",
+  "fail_on_stale_deviation",
 ]);
 const STATION_KEYS: ReadonlySet<string> = new Set([
   "vendor",
@@ -236,6 +242,12 @@ export function parseProfile(text: string): ProfileParse {
   }
   if ("upload_url" in root) text1(root.upload_url, "upload_url");
   if ("firmware_url" in root) text1(root.firmware_url, "firmware_url");
+  if ("deviations" in root) text1(root.deviations, "deviations");
+  if ("fail_on_stale_deviation" in root) {
+    if (typeof root.fail_on_stale_deviation !== "boolean") {
+      errors.push("fail_on_stale_deviation: must be true or false");
+    }
+  }
   if ("hooks_timeout" in root) {
     positiveNumber(root.hooks_timeout, "hooks_timeout");
   }

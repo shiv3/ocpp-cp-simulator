@@ -32,6 +32,8 @@ export interface ConnectorWiringHost {
     ChargePoint,
     | "evSetReady"
     | "clearChargingProfiles"
+    | "configuration"
+    | "connectorNumber"
     | "getConnector"
     | "poweredOff"
     | "runPendingResetOnIdle"
@@ -230,6 +232,11 @@ export class ConnectorWiring {
     const removed = this.host.connectors().delete(connectorId);
     if (removed) {
       this.host.events().emit("connectorRemoved", { connectorId });
+      // 1.6 §9.1.16: the key is the number of connectors the station has.
+      this.host.chargePoint.configuration.setRuntimeValue(
+        "NumberOfConnectors",
+        this.host.chargePoint.connectorNumber,
+      );
       // Removing a busy connector may make a station-wide OnIdle reset
       // runnable. runPendingResetOnIdle still waits if any remaining target
       // has a running transaction.

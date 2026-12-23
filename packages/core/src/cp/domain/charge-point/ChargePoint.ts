@@ -1753,15 +1753,7 @@ export class ChargePoint {
   }
 
   removeConnector(connectorId: number): boolean {
-    const removed = this._parts.connectorWiring.removeConnector(connectorId);
-    // 1.6 §9.1.16: the key is the number of connectors the station has.
-    if (removed) {
-      this.configuration.setRuntimeValue(
-        "NumberOfConnectors",
-        this.connectorNumber,
-      );
-    }
-    return removed;
+    return this._parts.connectorWiring.removeConnector(connectorId);
   }
 
   updateAllConnectorsStatus(status: OCPPStatus): void {

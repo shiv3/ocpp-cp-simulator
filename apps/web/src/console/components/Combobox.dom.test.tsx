@@ -234,4 +234,161 @@ describe("Combobox", () => {
     });
     expect(container.querySelector('[role="listbox"]')).toBeNull();
   });
+
+  const activeId = () => input().getAttribute("aria-activedescendant");
+  const activeOption = () => options().find((o) => o.id === activeId());
+
+  it("ArrowDown/ArrowUp move the active option and name it with aria-activedescendant", async () => {
+    await mount();
+    await act(async () => {
+      input().focus();
+    });
+    expect(activeId()).toBeNull();
+
+    await key("ArrowDown");
+    expect(activeOption()?.textContent).toBe("CP-ALPHA1.6J");
+    expect(activeOption()?.getAttribute("aria-selected")).toBe("true");
+    expect(
+      options().filter((o) => o.getAttribute("aria-selected") === "true"),
+    ).toHaveLength(1);
+    await key("ArrowDown");
+    expect(activeOption()?.textContent).toBe("CP-BETA2.0.1");
+    await key("ArrowUp");
+    expect(activeOption()?.textContent).toBe("CP-ALPHA1.6J");
+    // Focus never leaves the input.
+    expect(document.activeElement).toBe(input());
+  });
+
+  it("ArrowDown wraps from the last option to the first, ArrowUp from the first to the last", async () => {
+    await mount();
+    await act(async () => {
+      input().focus();
+    });
+    await key("ArrowUp");
+    expect(activeOption()?.textContent).toBe("Other1.6J");
+    await key("ArrowDown");
+    expect(activeOption()?.textContent).toBe("CP-ALPHA1.6J");
+  });
+
+  it("ArrowDown on a closed list opens it without choosing a row", async () => {
+    await mount();
+    await key("ArrowDown");
+    expect(input().getAttribute("aria-expanded")).toBe("true");
+    expect(activeId()).toBeNull();
+  });
+
+  it("ArrowUp on a closed list opens it", async () => {
+    await mount();
+    await key("Escape");
+    await key("ArrowUp");
+    expect(input().getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("Home and End jump to the first and last row once a row is active", async () => {
+    await mount();
+    await act(async () => {
+      input().focus();
+    });
+    await key("ArrowDown");
+    await key("End");
+    expect(activeOption()?.textContent).toBe("Other1.6J");
+    await key("Home");
+    expect(activeOption()?.textContent).toBe("CP-ALPHA1.6J");
+  });
+
+  it("Home and End are left to the text cursor while no row is active", async () => {
+    await mount();
+    await act(async () => {
+      input().focus();
+    });
+    const ev = new KeyboardEvent("keydown", {
+      key: "End",
+      bubbles: true,
+      cancelable: true,
+    });
+    await act(async () => {
+      input().dispatchEvent(ev);
+    });
+    expect(ev.defaultPrevented).toBe(false);
+    expect(activeId()).toBeNull();
+  });
+
+  it("Enter picks the active option", async () => {
+    await mount();
+    await act(async () => {
+      input().focus();
+    });
+    await key("ArrowDown");
+    await key("ArrowDown");
+    await key("Enter");
+    expect(changes.at(-1)).toBe("CP-BETA");
+    expect(input().value).toBe("CP-BETA");
+    expect(container.querySelector('[role="listbox"]')).toBeNull();
+    expect(activeId()).toBeNull();
+  });
+
+  it("the Clear row is part of the arrow-key order and Enter on it empties the value", async () => {
+    await mount("CP-ALPHA");
+    await act(async () => {
+      input().focus();
+    });
+    await key("ArrowDown");
+    expect(activeOption()?.textContent).toBe("Clear");
+    await key("Enter");
+    expect(changes).toEqual([""]);
+    expect(input().value).toBe("");
+  });
+
+  it("typing narrows the list and drops the active row", async () => {
+    await mount();
+    await act(async () => {
+      input().focus();
+    });
+    await key("ArrowDown");
+    expect(activeId()).not.toBeNull();
+    await type("be");
+    expect(activeId()).toBeNull();
+    // Typeahead: the filtered list is navigable from its first match.
+    await key("ArrowDown");
+    expect(activeOption()?.textContent).toBe("Clear");
+    await key("ArrowDown");
+    expect(activeOption()?.textContent).toBe("CP-BETA2.0.1");
+    await key("Enter");
+    expect(input().value).toBe("CP-BETA");
+  });
+
+  it("Escape and Tab close the list and clear the active descendant", async () => {
+    await mount();
+    await act(async () => {
+      input().focus();
+    });
+    await key("ArrowDown");
+    await key("Escape");
+    expect(activeId()).toBeNull();
+    await key("ArrowDown");
+    await key("ArrowDown");
+    await key("Tab");
+    expect(container.querySelector('[role="listbox"]')).toBeNull();
+    expect(activeId()).toBeNull();
+  });
+
+  it("with no match only the Clear row is reachable", async () => {
+    await mount();
+    await type("zzz");
+    await key("ArrowDown");
+    expect(activeOption()?.textContent).toBe("Clear");
+    await key("ArrowDown");
+    expect(activeOption()?.textContent).toBe("Clear");
+  });
+
+  it("every option has an id and none is a tab stop", async () => {
+    await mount();
+    await act(async () => {
+      input().focus();
+    });
+    const ids = options().map((o) => o.id);
+    expect(ids.every(Boolean)).toBe(true);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(options().every((o) => o.tabIndex === -1)).toBe(true);
+  });
 });

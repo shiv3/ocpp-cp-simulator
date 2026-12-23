@@ -28,7 +28,10 @@ const EVENTS: readonly StationEventKind[] = [
 const isNonNegative = (v: unknown): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= 0;
 
-function boundsProblem(spec: AssertionSpec, requireMax: boolean): string | null {
+function boundsProblem(
+  spec: AssertionSpec,
+  requireMax: boolean,
+): string | null {
   if (spec.minMs !== undefined && !isNonNegative(spec.minMs)) {
     return `${spec.type} 'minMs' must be a number of at least 0`;
   }
@@ -55,7 +58,9 @@ function boundText(spec: AssertionSpec): string {
   if (spec.minMs !== undefined && spec.maxMs !== undefined) {
     return `[${spec.minMs}, ${spec.maxMs}] ms`;
   }
-  return spec.minMs !== undefined ? `>= ${spec.minMs} ms` : `<= ${spec.maxMs} ms`;
+  return spec.minMs !== undefined
+    ? `>= ${spec.minMs} ms`
+    : `<= ${spec.maxMs} ms`;
 }
 
 const within = (spec: AssertionSpec, ms: number): boolean =>
@@ -119,7 +124,8 @@ export function evaluateMessageInterval(
   const description = `${action} every ${bound} (at least ${minCount})`;
   const scale = obs && obs.timeScale > 0 ? obs.timeScale : 1;
   const calls = findAllCalls(frames, direction, action).filter(
-    (c) => spec.payload === undefined || deepPartialMatch(spec.payload, c.payload),
+    (c) =>
+      spec.payload === undefined || deepPartialMatch(spec.payload, c.payload),
   );
   const times = calls.map(frameTimeMs);
   if (times.some(Number.isNaN)) {

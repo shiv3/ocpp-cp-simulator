@@ -88,7 +88,10 @@ describe("message_interval", () => {
   });
 
   it("fails with fewer CALLs than minCount", () => {
-    const r = judge({ action: "MeterValues", maxMs: 11_000, minCount: 5 }, meterValues);
+    const r = judge(
+      { action: "MeterValues", maxMs: 11_000, minCount: 5 },
+      meterValues,
+    );
     expect(r.status).toBe("failed");
     expect(r.detail).toBe(
       "only 4 matching sent MeterValues CALL(s), at least 5 needed",
@@ -133,8 +136,14 @@ describe("message_interval", () => {
   it.each([
     [{ maxMs: 1 }, "message_interval requires 'action'"],
     [{ action: "A" }, "message_interval requires 'minMs' or 'maxMs'"],
-    [{ action: "A", minMs: 5, maxMs: 1 }, "message_interval 'minMs' is above 'maxMs'"],
-    [{ action: "A", maxMs: 1, minCount: 1 }, "message_interval 'minCount' must be a whole number of at least 2"],
+    [
+      { action: "A", minMs: 5, maxMs: 1 },
+      "message_interval 'minMs' is above 'maxMs'",
+    ],
+    [
+      { action: "A", maxMs: 1, minCount: 1 },
+      "message_interval 'minCount' must be a whole number of at least 2",
+    ],
   ])("refuses a malformed spec %#", (extra, detail) => {
     const r = judge(extra as Partial<AssertionSpec>, meterValues);
     expect(r.status).toBe("failed");
@@ -164,7 +173,10 @@ const dropped = obs({
     { kind: "reconnected", t: T0 + 4000 },
   ],
 });
-const boot = [call("b0", 0, "BootNotification"), call("b1", 4200, "BootNotification")];
+const boot = [
+  call("b0", 0, "BootNotification"),
+  call("b1", 4200, "BootNotification"),
+];
 
 describe("recovery_time", () => {
   it("measures from the event to the first CALL at or after it", () => {
@@ -214,7 +226,12 @@ describe("recovery_time", () => {
     // occurrence picks one event
     expect(
       recovery(
-        { event: "reconnected", action: "BootNotification", maxMs: 500, occurrence: 0 },
+        {
+          event: "reconnected",
+          action: "BootNotification",
+          maxMs: 500,
+          occurrence: 0,
+        },
         boot,
         twice,
       ).status,
@@ -243,7 +260,10 @@ describe("recovery_time", () => {
     // emits "connected" afterwards: Boot at 3.999 s, event noted at 4 s
     // after 2 frames. The drop was noted after 1 frame, so b0 (frame 0)
     // belongs to the old connection and b1 (frame 1) to the new one.
-    const early = [call("b0", 0, "BootNotification"), call("b1", 3999, "BootNotification")];
+    const early = [
+      call("b0", 0, "BootNotification"),
+      call("b1", 3999, "BootNotification"),
+    ];
     const ordered = obs({
       events: [
         { kind: "disconnected", t: T0 + 1000, seq: 1 },
@@ -269,27 +289,42 @@ describe("recovery_time", () => {
         early,
         timesOnly,
       ).detail,
-    ).toBe("no sent BootNotification after reconnected #0 before the run ended");
+    ).toBe(
+      "no sent BootNotification after reconnected #0 before the run ended",
+    );
   });
 
   it("no event, or no observations, fails", () => {
     expect(
-      recovery({ event: "power_restored", action: "StatusNotification", maxMs: 1 }, boot, dropped)
-        .detail,
+      recovery(
+        { event: "power_restored", action: "StatusNotification", maxMs: 1 },
+        boot,
+        dropped,
+      ).detail,
     ).toBe("no power_restored in the run");
     expect(
-      recovery({ event: "reconnected", action: "BootNotification", maxMs: 1 }, boot, undefined)
-        .detail,
+      recovery(
+        { event: "reconnected", action: "BootNotification", maxMs: 1 },
+        boot,
+        undefined,
+      ).detail,
     ).toMatch(/^not evaluated: this run recorded no station events/);
   });
 
   it("refuses a spec without maxMs or with an unknown event", () => {
     expect(
-      recovery({ event: "reconnected", action: "BootNotification" }, boot, dropped).detail,
+      recovery(
+        { event: "reconnected", action: "BootNotification" },
+        boot,
+        dropped,
+      ).detail,
     ).toBe("recovery_time requires 'maxMs'");
     expect(
-      recovery({ event: "boot" as never, action: "BootNotification", maxMs: 1 }, boot, dropped)
-        .detail,
+      recovery(
+        { event: "boot" as never, action: "BootNotification", maxMs: 1 },
+        boot,
+        dropped,
+      ).detail,
     ).toMatch(/^recovery_time requires 'event'/);
   });
 });

@@ -7,6 +7,7 @@
 import { expect, test } from "bun:test";
 import { OCPPStatus } from "../../cp/domain/types/OcppTypes";
 import { VirtualClock } from "../../cp/shared/clock";
+import { LogType } from "../../cp/shared/Logger";
 import { ScenarioRunRecorder } from "../../cp/application/verification/ScenarioRunRecorder";
 import { InMemoryScenarioRunRepository } from "../../cp/application/verification/ScenarioRunRepository";
 import type {
@@ -27,6 +28,9 @@ function record(rig: Rig, assertions: AssertionSpec[]) {
   });
   const connector = rig.cp.connectors.get(1);
   if (!connector) throw new Error("connector 1 missing");
+  // The rig silences the logger; the transcript is built from its
+  // WebSocket lines.
+  rig.cp.logger.setEnabledTypes(LogType.WEBSOCKET);
   recorder.begin("observations", connector, { assertions });
   return {
     finish(): Record<string, AssertionResult> {

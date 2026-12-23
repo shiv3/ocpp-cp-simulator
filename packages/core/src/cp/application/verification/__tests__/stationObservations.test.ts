@@ -162,7 +162,9 @@ describe("ScenarioRunRecorder with observation assertions", () => {
     );
     const recorder = recorderOf(s.chargePoint);
     recorder.begin("s", s.connector, {
-      assertions: [{ id: "x", type: "message_interval", action: "MeterValues" }],
+      assertions: [
+        { id: "x", type: "message_interval", action: "MeterValues" },
+      ],
     });
     expect(lines).toEqual([
       "Scenario s: assertion x will fail: message_interval requires 'minMs' or 'maxMs'",

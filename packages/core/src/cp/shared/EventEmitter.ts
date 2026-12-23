@@ -24,6 +24,54 @@ export type EventMap = object;
 export class EventEmitter<T extends EventMap> {
   private emitter: EventEmitter2;
 
+  /**
+   * Each subscribed listener runs inside its own try/catch, so one throwing
+   * listener is logged and the later listeners of the same event still run
+   * (EventEmitter2 calls them in a plain loop: the first throw would end it).
+   * One wrapper per listener function, so `off` with the original finds it.
+   */
+  private readonly guarded = new WeakMap<ListenerFn, ListenerFn>();
+  private readonly guardedAny = new WeakMap<
+    (event: string | string[], data: unknown) => void,
+    (event: string | string[], data: unknown) => void
+  >();
+
+  private guard(listener: ListenerFn): ListenerFn {
+    let wrapped = this.guarded.get(listener);
+    if (!wrapped) {
+      wrapped = function (this: unknown, ...args: unknown[]) {
+        try {
+          return listener.apply(this, args);
+        } catch (error) {
+          console.error(
+            `Error in event listener for "${String((this as { event?: unknown } | undefined)?.event)}":`,
+            error,
+          );
+          return undefined;
+        }
+      };
+      this.guarded.set(listener, wrapped);
+    }
+    return wrapped;
+  }
+
+  private guardAny(
+    listener: (event: string | string[], data: unknown) => void,
+  ): (event: string | string[], data: unknown) => void {
+    let wrapped = this.guardedAny.get(listener);
+    if (!wrapped) {
+      wrapped = (event, data) => {
+        try {
+          listener(event, data);
+        } catch (error) {
+          console.error(`Error in event listener for "${String(event)}":`, error);
+        }
+      };
+      this.guardedAny.set(listener, wrapped);
+    }
+    return wrapped;
+  }
+
   constructor() {
     this.emitter = new EventEmitter2({
       wildcard: true,
@@ -42,11 +90,12 @@ export class EventEmitter<T extends EventMap> {
   on<K extends keyof T>(event: K, listener: EventListener<T[K]>): () => void;
   on(event: string, listener: EventListener<unknown>): () => void;
   on(event: string | keyof T, listener: ListenerFn): () => void {
-    this.emitter.on(event as string, listener);
+    const guarded = this.guard(listener);
+    this.emitter.on(event as string, guarded);
 
     // Return unsubscribe function
     return () => {
-      this.emitter.off(event as string, listener);
+      this.emitter.off(event as string, guarded);
     };
   }
 
@@ -57,11 +106,12 @@ export class EventEmitter<T extends EventMap> {
   once<K extends keyof T>(event: K, listener: EventListener<T[K]>): () => void;
   once(event: string, listener: EventListener<unknown>): () => void;
   once(event: string | keyof T, listener: ListenerFn): () => void {
-    this.emitter.once(event as string, listener);
+    const guarded = this.guard(listener);
+    this.emitter.once(event as string, guarded);
 
     // Return unsubscribe function
     return () => {
-      this.emitter.off(event as string, listener);
+      this.emitter.off(event as string, guarded);
     };
   }
 
@@ -82,7 +132,7 @@ export class EventEmitter<T extends EventMap> {
   off<K extends keyof T>(event: K, listener: EventListener<T[K]>): void;
   off(event: string, listener: EventListener<unknown>): void;
   off(event: string | keyof T, listener: ListenerFn): void {
-    this.emitter.off(event as string, listener);
+    this.emitter.off(event as string, this.guarded.get(listener) ?? listener);
   }
 
   /**
@@ -118,9 +168,10 @@ export class EventEmitter<T extends EventMap> {
   onAny(
     listener: (event: string | string[], data: unknown) => void,
   ): () => void {
-    this.emitter.onAny(listener);
+    const guarded = this.guardAny(listener);
+    this.emitter.onAny(guarded);
     return () => {
-      this.emitter.offAny(listener);
+      this.emitter.offAny(guarded);
     };
   }
 
@@ -128,7 +179,7 @@ export class EventEmitter<T extends EventMap> {
    * Remove a listener from all events
    */
   offAny(listener: (event: string | string[], data: unknown) => void): void {
-    this.emitter.offAny(listener);
+    this.emitter.offAny(this.guardedAny.get(listener) ?? listener);
   }
 
   /**

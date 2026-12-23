@@ -281,6 +281,36 @@ describe("CallExchange", () => {
     });
   });
 
+  describe("delayed answer whose write throws", () => {
+    it("runs the response effect once", () => {
+      let later: (() => void) | null = null;
+      const effect = vi.fn();
+      const exchange = new CallExchange({
+        action: "Reset",
+        messageId: "m-1",
+        generation: gen(1),
+        isGenerationCurrent: (g) => g.gen === h.currentGen,
+        announce: (c) => h.announced.push(c),
+        writeResult: () => {
+          throw new Error("cannot encode");
+        },
+        writeError: () => {},
+        schedule: (_ms, run) => {
+          later = run;
+        },
+        effects: h.effects,
+        warn: (m) => h.warnings.push(m),
+      });
+      exchange.delayAnswer(100);
+      exchange.reply({ status: "Accepted" }, { effect });
+      expect(later).not.toBeNull();
+      later!();
+      h.runDeferred();
+      expect(effect).toHaveBeenCalledTimes(1);
+      expect(h.warnings).toHaveLength(1);
+    });
+  });
+
   describe("stale generation", () => {
     it("an answer on a changed connection is not sent and settles stale", async () => {
       const ex = h.exchange(gen(1));

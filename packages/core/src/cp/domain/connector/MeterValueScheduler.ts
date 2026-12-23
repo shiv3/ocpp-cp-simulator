@@ -108,6 +108,17 @@ export class MeterValueScheduler {
    *  energy; null before the first tick. */
   private lastIdealWh: number | null = null;
 
+  /**
+   * Set once a charging-profile or charger cap held a curve tick below the
+   * curve (a 0 W profile, SuspendedEVSE, a cap under the curve's slope). From
+   * then on every tick adds the curve's own increment to what was delivered
+   * instead of jumping to the curve's absolute trajectory: the energy a pause
+   * withheld is lost, not owed, so the register never catches up in one tick
+   * at a power nothing reports. A session that was never held keeps the
+   * absolute trajectory, value for value. Reset on start and stop.
+   */
+  private behindCurve = false;
+
   constructor(
     private readonly connectorId: number,
     private readonly callbacks: MeterValueSchedulerCallbacks,
@@ -268,6 +279,7 @@ export class MeterValueScheduler {
     this.carryWh = 0;
     this.curveOffsetWh = 0;
     this.lastIdealWh = null;
+    this.behindCurve = false;
   }
 
   isActive(): boolean {
@@ -294,9 +306,10 @@ export class MeterValueScheduler {
     let rawNext = idealWh;
     // A ramp or a fluctuation scales the energy of this tick, not the curve's
     // absolute trajectory: the register then adds the integral of the power
-    // reported (#614). Untouched when the factor is exactly 1.
+    // reported (#614). Untouched when the factor is exactly 1 and no cap has
+    // held the register below the curve yet.
     const factor = this.callbacks.getDeliveryFactor?.() ?? 1;
-    if (factor !== 1) {
+    if (factor !== 1 || this.behindCurve) {
       const previousIdeal = this.lastIdealWh ?? idealWh;
       const delivered = this.callbacks.getCurrentValue() + this.carryWh;
       rawNext = delivered + Math.max(0, idealWh - previousIdeal) * factor;
@@ -318,9 +331,11 @@ export class MeterValueScheduler {
       // freezing the meter under a low cap (#301).
       const delivered = this.callbacks.getCurrentValue() + this.carryWh;
       const maxIncrement = Math.max(0, (cap * intervalSec) / 3600);
-      rawNext =
-        delivered +
-        Math.min((factor !== 1 ? rawNext : idealWh) - delivered, maxIncrement);
+      // `rawNext` is the absolute trajectory on an untouched tick and the
+      // relative one otherwise; either way it is the uncapped target.
+      const wanted = rawNext - delivered;
+      if (maxIncrement < wanted) this.behindCurve = true;
+      rawNext = delivered + Math.min(wanted, maxIncrement);
       // Guards the *capped* arithmetic only: a cap below the trajectory's
       // slope must not be read as a negative delta. It is deliberately not
       // the curve's monotonicity guarantee — that lives at the boundary, in
@@ -343,13 +358,12 @@ export class MeterValueScheduler {
       return 10 * 1000; // default 10s
     }
 
-    const durationMinutes =
+    // Curve times are seconds (`CurvePoint.time`): about 100 samples over the
+    // curve, between 5 s and 60 s apart.
+    const durationSeconds =
       points[points.length - 1].time - points[0].time || 1;
 
-    const intervalSeconds = Math.max(
-      5,
-      Math.min(60, (durationMinutes * 60) / 100),
-    );
+    const intervalSeconds = Math.max(5, Math.min(60, durationSeconds / 100));
 
     return intervalSeconds * 1000;
   }

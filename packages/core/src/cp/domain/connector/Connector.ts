@@ -45,6 +45,7 @@ import {
   type OperatingPoint,
 } from "./OperatingPoint";
 import { evConnectionOf, type EvConnectionState } from "./EvConnection";
+import { externalTermOf } from "./ExternalLimit";
 import type {
   VehicleBehaviorSpec,
   VehicleSnapshot,
@@ -422,18 +423,16 @@ export class Connector {
   }
 
   /**
-   * Every physical quantity for this instant, resolved once (#327): the
-   * schedule limit and phase count from one timestamp, then acceptance,
-   * offer, currents, voltage, power factor and SoC from those. The energy
-   * register ({@link MeterValueScheduler}) and the MeterValues builder both
-   * read this record and never re-derive, so they cannot disagree and a new
-   * limit term has exactly one place to go: {@link resolveOperatingPoint}.
+   * Every physical quantity for this instant, resolved once (#327): schedule
+   * limit and phases from one timestamp, then acceptance, offer, currents,
+   * voltage, power factor and SoC. The energy register
+   * ({@link MeterValueScheduler}) and the MeterValues builder read this record
+   * and never re-derive, so they cannot disagree, and a new limit term (the
+   * external one, #931) has one place to go: {@link resolveOperatingPoint}.
    *
-   * Pure, and the only resolver path: any reader (the console, behaviors'
-   * snapshot, `EVSE.Power` #538) calls this and has no bookkeeping. A schedule
-   * crossing is announced by the tick owners instead, with
-   * {@link announceScheduleCrossingNow}: the register tick and the code that
-   * sends a sample set.
+   * Pure, the only resolver path: any reader (console, behaviors' snapshot,
+   * `EVSE.Power` #538) calls this. The tick owners (register tick, sample
+   * sender) announce schedule crossings: {@link announceScheduleCrossingNow}.
    */
   operatingPoint(): OperatingPoint {
     const now = this.nowDate();
@@ -451,6 +450,7 @@ export class Connector {
         conversionEfficiency: this._dcEfficiency,
       }),
       demand: this.vehicle.vehicleDemandTerm(now.getTime()),
+      external: externalTermOf(this),
       meter: {
         realism: this._meterRealism,
         sessionStartedAt: this.hasRunningTransaction

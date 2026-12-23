@@ -6,6 +6,7 @@ import {
   resolveSocForCurve,
 } from "./ChargingCurve";
 import type { EVSettings } from "./EVSettings";
+import { externalCapWOf, type ExternalTerm } from "./ExternalLimit";
 import {
   rampFactor,
   secondBucket,
@@ -31,9 +32,13 @@ export interface OperatingPoint {
   /** The charger's delivery cap for this connector in watts (hardware, not
    *  the CSMS), `Infinity` when none is declared (#327). */
   chargerCapW: number;
-  /** The tightest limit the report is bounded by: the schedule limit and the
-   *  charger cap, `Infinity` when neither exists. Samples round against this,
-   *  never past it. */
+  /** The external cap (#931) in watts on the vehicle side, `Infinity` when
+   *  no external limit is active. Grid-side limits are already multiplied by
+   *  {@link conversionEfficiency}. */
+  externalCapW: number;
+  /** The tightest limit the report is bounded by: the schedule limit, the
+   *  charger cap and the external cap, `Infinity` when none exists. Samples
+   *  round against this, never past it. */
   boundW: number;
   /** Phases in use: the wiring (1 for DC) narrowed by the profile. */
   activePhases: number;
@@ -81,7 +86,8 @@ export interface OperatingPoint {
    * `"schedule"` when the profile cap is below what the vehicle would take,
    * `"vehicle"` when the vehicle's ceiling or curve is the tightest known
    * term, `"charger"` when the charger cap is below the schedule limit and
-   * the vehicle's ceiling, `"none"` when nothing is known to bind.
+   * the vehicle's ceiling, `"external"` when an external limit (#931) is
+   * below all of those, `"none"` when nothing is known to bind.
    */
   limitedBy: OperatingPointLimit;
   /**
@@ -137,7 +143,7 @@ export interface MeterTerm {
 }
 
 export type OperatingPointLimit =
-  "schedule" | "charger" | "vehicle" | "suspended" | "none";
+  "schedule" | "charger" | "vehicle" | "external" | "suspended" | "none";
 
 /** The CSMS allocation, resolved from one instant. */
 export interface ScheduleTerm {
@@ -262,6 +268,9 @@ export interface OperatingPointInputs {
   /** The vehicle's demand (#835); absent for a vehicle without a behavior,
    *  which asks for all it can take. */
   demand?: DemandTerm;
+  /** External electrical limits (#931), leases already applied; absent or
+   *  empty for none, which leaves every output as it was without the term. */
+  external?: ExternalTerm;
 }
 
 /** The vehicle term for the connector's resolved EV settings (`undefined`:
@@ -289,10 +298,21 @@ export function resolveOperatingPoint(
     charger.stationShareW ?? Infinity,
   );
   const demandW = inputs.demand?.requestedW ?? Infinity;
-  // The one narrowing of the CSMS allocation by the hardware: every term
-  // below (acceptance, offer, register bound, report bound) reads it, so a
-  // cap cannot bind one and not another.
-  const boundW = Math.min(scheduleLimitW, chargerCapW);
+  const conversionEfficiency = conversionEfficiencyOf(
+    vehicle.electrical.currentType,
+    charger.conversionEfficiency,
+  );
+  // An outside controller's cap (#931), on the vehicle side.
+  const externalCapW = externalCapWOf(
+    inputs.external,
+    vehicle.electrical,
+    activePhases,
+    conversionEfficiency,
+  );
+  // The one narrowing of the CSMS allocation by the hardware and by an
+  // external limit: every term below (acceptance, offer, register bound,
+  // report bound) reads it, so a cap cannot bind one and not another.
+  const boundW = Math.min(scheduleLimitW, chargerCapW, externalCapW);
   const { maxW: evMaxW, curve } = vehicle;
   const realism = meter.realism;
   const seed = realism?.seed ?? 0;
@@ -413,15 +433,11 @@ export function resolveOperatingPoint(
   // Jitter of the current as a meter reads it, on top of the load (#614).
   const currentFactor = draw(3, realism?.fluctuation?.currentPct);
 
-  const conversionEfficiency = conversionEfficiencyOf(
-    vehicle.electrical.currentType,
-    charger.conversionEfficiency,
-  );
-
   return {
     at,
     scheduleLimitW,
     chargerCapW,
+    externalCapW,
     boundW,
     activePhases,
     acceptedW,
@@ -456,6 +472,7 @@ export function resolveOperatingPoint(
       fault.energyOfferSuspended,
       scheduleLimitW,
       chargerCapW,
+      externalCapW,
       withDemand(
         effectiveChargingPowerW({
           evMaxW,
@@ -477,14 +494,22 @@ function limitedByOf(
   suspended: boolean,
   scheduleLimitW: number,
   chargerCapW: number,
+  externalCapW: number,
   vehicleW: number,
   evMaxW: number,
 ): OperatingPointLimit {
   if (suspended) return "suspended";
-  const capW = Math.min(scheduleLimitW, chargerCapW);
-  // Equal limits are attributed to the CSMS allocation: it is the term a
-  // user can change at run time.
-  const capBy = chargerCapW < scheduleLimitW ? "charger" : "schedule";
+  const internalCapW = Math.min(scheduleLimitW, chargerCapW);
+  const capW = Math.min(internalCapW, externalCapW);
+  // Equal limits are attributed to the CSMS allocation, then to the
+  // hardware: an external limit is named only when it is strictly tighter,
+  // so a station without one reads exactly as before (#931).
+  const capBy: OperatingPointLimit =
+    externalCapW < internalCapW
+      ? "external"
+      : chargerCapW < scheduleLimitW
+        ? "charger"
+        : "schedule";
   if (Number.isFinite(evMaxW)) return capW < vehicleW ? capBy : "vehicle";
   return Number.isFinite(capW) ? capBy : "none";
 }

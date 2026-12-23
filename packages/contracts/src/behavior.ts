@@ -257,9 +257,10 @@ export interface ConnectorSnapshot {
     readonly offeredW: number;
     /** State of charge in percent, `null` before the first synced tick. */
     readonly soc: number | null;
-    /** What binds the offer: `schedule`, `charger`, `vehicle`, `suspended` or `none`. */
+    /** What binds the offer: `schedule`, `charger`, `vehicle`, `external`
+     *  (an external electrical limit, #931), `suspended` or `none`. */
     readonly limitedBy:
-      "schedule" | "charger" | "vehicle" | "suspended" | "none";
+      "schedule" | "charger" | "vehicle" | "external" | "suspended" | "none";
   };
 }
 

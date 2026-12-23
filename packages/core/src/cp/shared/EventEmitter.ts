@@ -64,7 +64,10 @@ export class EventEmitter<T extends EventMap> {
         try {
           listener(event, data);
         } catch (error) {
-          console.error(`Error in event listener for "${String(event)}":`, error);
+          console.error(
+            `Error in event listener for "${String(event)}":`,
+            error,
+          );
         }
       };
       this.guardedAny.set(listener, wrapped);

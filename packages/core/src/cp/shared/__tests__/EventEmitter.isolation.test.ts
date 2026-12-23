@@ -25,7 +25,8 @@ describe("EventEmitter: a throwing listener does not skip the others", () => {
 
     e.emit("connector.status", { id: 1 });
 
-    expect(calls).toEqual(["any", "first", "wildcard", "last"]);
+    // EventEmitter2's order: onAny, exact listeners, then wildcard ones.
+    expect(calls).toEqual(["any", "first", "last", "wildcard"]);
     expect(error).toHaveBeenCalledTimes(1);
     expect(String(error.mock.calls[0][0])).toContain("connector.status");
   });

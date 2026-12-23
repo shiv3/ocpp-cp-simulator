@@ -164,16 +164,48 @@ const CASES: readonly Case[] = [
     version: "OCPP-1.6J",
     fails: ["StatusNotification", "MeterValues", "Heartbeat"],
   },
+  {
+    id: "cert201-transaction-start-power-path-closed",
+    version: "OCPP-2.0.1",
+    fails: [
+      "Authorize",
+      "StatusNotification",
+      "NotifyEvent",
+      "TransactionEvent",
+    ],
+  },
+  {
+    id: "cert201-transaction-start-energy-transfer",
+    version: "OCPP-2.0.1",
+    fails: ["Authorize", "TransactionEvent"],
+  },
+  {
+    id: "cert201-transaction-start-data-signed",
+    version: "OCPP-2.0.1",
+    fails: ["Authorize", "TransactionEvent"],
+  },
+  {
+    id: "cert201-transaction-stop-ev-side-deauthorized",
+    version: "OCPP-2.0.1",
+    fails: ["TransactionEvent"],
+  },
+  {
+    id: "cert201-transaction-stop-ev-disconnected-station-side",
+    version: "OCPP-2.0.1",
+    fails: ["TransactionEvent", "StatusNotification", "NotifyEvent"],
+  },
 ];
 
 async function run(
   c: Case,
   failActions: readonly string[],
+  authorizeStatus?: string,
 ): Promise<{ outcome: string; actions: string[] }> {
   const server = startScriptedCsms({
     boot: () => ({ status: "Accepted", interval: 300 }),
     ocpp201: c.version === "OCPP-2.0.1",
     failActions,
+    ...(authorizeStatus ? { authorizeStatus } : {}),
   });
   servers.push(server);
   let out = "";
@@ -217,3 +249,14 @@ describe.each(CASES)("$id", (c) => {
     40_000,
   );
 });
+
+// The templates that authorize the profile's valid token first: a CSMS that
+// does not accept it fails them (C01.FR.07, as in the authorize templates).
+describe.each(CASES.filter((c) => c.fails.includes("Authorize")))(
+  "$id",
+  (c) => {
+    it("fails when the CSMS answers the valid token's Authorize Invalid", async () => {
+      expect((await run(c, [], "Invalid")).outcome).toBe("FAIL");
+    }, 40_000);
+  },
+);

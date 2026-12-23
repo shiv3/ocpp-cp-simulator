@@ -199,6 +199,11 @@ import cert16DiagnosticsStatusNotificationJson from "./scenarios/cert16-diagnost
 import cert16FirmwareStatusNotificationJson from "./scenarios/cert16-firmware-status-notification.json";
 import cert16TransactionDeliveredLateJson from "./scenarios/cert16-transaction-delivered-late.json";
 import cert16TimeNotationJson from "./scenarios/cert16-time-notation.json";
+import cert201TransactionStartPowerPathClosedJson from "./scenarios/cert201-transaction-start-power-path-closed.json";
+import cert201TransactionStartEnergyTransferJson from "./scenarios/cert201-transaction-start-energy-transfer.json";
+import cert201TransactionStartDataSignedJson from "./scenarios/cert201-transaction-start-data-signed.json";
+import cert201TransactionStopEvSideDeauthorizedJson from "./scenarios/cert201-transaction-stop-ev-side-deauthorized.json";
+import cert201TransactionStopEvDisconnectedStationSideJson from "./scenarios/cert201-transaction-stop-ev-disconnected-station-side.json";
 
 export interface ScenarioTemplateAssertionInfo {
   id: string;
@@ -663,6 +668,21 @@ export const scenarioTemplates: ScenarioTemplate[] = [
     cert16TransactionDeliveredLateJson as unknown as ScenarioDefinition,
   ),
   templateFromJson(cert16TimeNotationJson as unknown as ScenarioDefinition),
+  templateFromJson(
+    cert201TransactionStartPowerPathClosedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201TransactionStartEnergyTransferJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201TransactionStartDataSignedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201TransactionStopEvSideDeauthorizedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201TransactionStopEvDisconnectedStationSideJson as unknown as ScenarioDefinition,
+  ),
 
   // RPC robustness (#1169): opt-in, `--tag rpc`.
   templateFromJson(rpcUnknownAction16Json as unknown as ScenarioDefinition),

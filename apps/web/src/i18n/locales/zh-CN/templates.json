@@ -272,5 +272,15 @@
   "templates.cert16-transaction-delivered-late.name": "OCPP 1.6 CP: 延迟送达的交易消息",
   "templates.cert16-transaction-delivered-late.description": "OCPP 1.6 的 CP 端流程：如同离线一段时间之后，充电桩送达先前记录的交易：时间戳在过去的 StartTransaction 和 StopTransaction（带 transactionData）；Central System 必须应答这两条消息。",
   "templates.cert16-time-notation.name": "OCPP 1.6 CP: 接受时区偏移和小数秒",
-  "templates.cert16-time-notation.description": "OCPP 1.6 的 CP 端流程：充电桩发送时间戳带小数秒和时区偏移的 StatusNotification 与 MeterValues，然后发送 Heartbeat；Central System 必须应答每一条，currentTime 须为 ISO 8601。"
+  "templates.cert16-time-notation.description": "OCPP 1.6 的 CP 端流程：充电桩发送时间戳带小数秒和时区偏移的 StatusNotification 与 MeterValues，然后发送 Heartbeat；Central System 必须应答每一条，currentTime 须为 ISO 8601。",
+  "templates.cert201-transaction-start-power-path-closed.name": "OCPP 2.x CP: 电力通路闭合时开始交易",
+  "templates.cert201-transaction-start-power-path-closed.description": "OCPP 2.0.1 / 2.1 的 CP 端流程：驾驶员获得授权、EV 插枪，交易在电力通路闭合时开始（TransactionEvent Started，triggerReason 为 ChargingStateChanged，chargingState 为 SuspendedEVSE），随后开始充电；CSMS 必须接受有效令牌并应答每一条消息。",
+  "templates.cert201-transaction-start-energy-transfer.name": "OCPP 2.x CP: 能量传输开始时开始交易",
+  "templates.cert201-transaction-start-energy-transfer.description": "OCPP 2.0.1 / 2.1 的 CP 端流程：驾驶员获得授权、EV 插枪，交易随能量传输开始（TransactionEvent Started，triggerReason 为 ChargingStateChanged，chargingState 为 Charging）；CSMS 必须接受有效令牌并应答每一条消息。",
+  "templates.cert201-transaction-start-data-signed.name": "OCPP 2.x CP: 收到签名电表数据时开始交易",
+  "templates.cert201-transaction-start-data-signed.description": "OCPP 2.0.1 / 2.1 的 CP 端流程：驾驶员获得授权、EV 插枪，交易在收到签名电表数据时开始（TransactionEvent Started，triggerReason 为 SignedDataReceived，带签名的 Transaction.Begin 值），随后开始充电；CSMS 必须接受有效令牌并应答每一条消息。",
+  "templates.cert201-transaction-stop-ev-side-deauthorized.name": "OCPP 2.x CP: EV 端断开结束交易",
+  "templates.cert201-transaction-stop-ev-side-deauthorized.description": "OCPP 2.0.1 / 2.1 的 CP 端流程：在能量传输暂停时 EV 端拔出电缆，充电桩结束交易（TransactionEvent Ended，triggerReason 为 EVCommunicationLost，chargingState 为 Idle，stoppedReason 为 EVDisconnected）；CSMS 必须应答每个 TransactionEvent。",
+  "templates.cert201-transaction-stop-ev-disconnected-station-side.name": "OCPP 2.x CP: 在充电桩端拔出电缆时结束交易",
+  "templates.cert201-transaction-stop-ev-disconnected-station-side.description": "OCPP 2.0.1 / 2.1 的 CP 端流程：停止被授权后在充电桩端拔出电缆：充电桩报告连接器为 Available（StatusNotification、NotifyEvent AvailabilityState）并结束交易（TransactionEvent Ended，triggerReason 为 EVCommunicationLost，stoppedReason 为 EVDisconnected）；CSMS 必须应答每一条消息。"
 }

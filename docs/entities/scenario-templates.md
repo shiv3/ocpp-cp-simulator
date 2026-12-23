@@ -205,14 +205,14 @@ The [steve-verify](../sources/steve-verify-readme.md) harness drives all 47
 | `clear_cache`                                          | `ClearCache`                          | `ClearCache`                          | tc061, `cert201-clear-cache`                                                                                     |
 | `reserve_now`                                          | `ReserveNow`                          | `ReserveNow`                          | `cert16-reservation-basic`, tc048-1..4, tc051, `cert201-cancel-reservation`, `cert201-reserve-now-*`             |
 | `cancel_reservation`                                   | `CancelReservation`                   | `CancelReservation`                   | tc051, tc052, `cert201-cancel-reservation*`                                                                      |
-| `send_local_list`                                      | `SendLocalList`                       |                                       | tc043-1, -3, -4                                                                                                  |
-| `send_local_list_full`, `send_local_list_differential` | `SendLocalList` Full / Differential   |                                       | tc043-5 (two nodes)                                                                                              |
-| `get_local_list_version`                               | `GetLocalListVersion`                 |                                       | tc042-1, tc042-2                                                                                                 |
-| `update_firmware`                                      | `UpdateFirmware`                      |                                       | tc044-1..3                                                                                                       |
+| `send_local_list`                                      | `SendLocalList`                       | `SendLocalList`                       | tc043-1, -3, -4                                                                                                  |
+| `send_local_list_full`, `send_local_list_differential` | `SendLocalList` Full / Differential   | `SendLocalList` Full / Differential   | tc043-5 (two nodes)                                                                                              |
+| `get_local_list_version`                               | `GetLocalListVersion`                 | `GetLocalListVersion`                 | tc042-1, tc042-2                                                                                                 |
+| `update_firmware`                                      | `UpdateFirmware`                      | `UpdateFirmware`                      | tc044-1..3                                                                                                       |
 | `get_diagnostics`                                      | `GetDiagnostics`                      |                                       | tc045-1                                                                                                          |
-| `set_charging_profile`                                 | `SetChargingProfile`                  |                                       | tc056, tc057, tc066, tc067                                                                                       |
-| `clear_charging_profile`                               | `ClearChargingProfile`                |                                       | tc067                                                                                                            |
-| `get_composite_schedule`                               | `GetCompositeSchedule`                |                                       | tc066                                                                                                            |
+| `set_charging_profile`                                 | `SetChargingProfile`                  | `SetChargingProfile`                  | tc056, tc057, tc066, tc067                                                                                       |
+| `clear_charging_profile`                               | `ClearChargingProfile`                | `ClearChargingProfile`                | tc067                                                                                                            |
+| `get_composite_schedule`                               | `GetCompositeSchedule`                | `GetCompositeSchedule`                | tc066                                                                                                            |
 
 A `statusTrigger` waits for a connector status, not for a call. In `cert16-tc051` and `cert201-cancel-reservation` its `Available` follows the `CancelReservation` call that the `cancel_reservation` hook causes, so it needs no hook of its own; `templateHooks.test.ts` checks that every bundled template with a `statusTrigger` has a hooked node before it. With a hook, a `reservationTrigger` ignores a reservation that already stands (only a new one counts), and a `remoteStartTrigger` / `remoteStopTrigger` is event-driven, so a call that arrived before the wait was armed never satisfies it.
 
@@ -286,6 +286,24 @@ A `parallel` node runs a three-Heartbeat branch next to a `RemoteStartTransactio
 ends. Not a certification case. Its golden frames pin one run (the fake CSMS answers the
 heartbeats and sends the remote start); see
 [Scenario format](../concepts/scenario-format.md) for `parallel` / `join`.
+
+## Hook-driven CSMS test cases: smart charging and firmware
+
+**Issue #1324.** OCPP 2.0.1 Part 6 CSMS test cases of blocks K and L, driven by existing hook names (the 2.x column of
+[Hook names](#hook-names)). The smart-charging ones ask only that the CSMS sends the calls; the profile, the id and the
+schedule request are what our own hook asks for, so K01.FR.31, K10.FR.02 and K08.FR.01 are not cited. The firmware one
+also judges the CSMS: it must answer each of the four `FirmwareStatusNotification`s the station sends with a CALLRESULT
+that passes the response schema check. L01.FR.11 (the CSMS includes the signing certificate) is about the call our hook
+dictates and is not cited either; the example has no `signingCertificate`, so the simulated update runs without a
+manufacturer root certificate. The 2.x firmware status train is opt-in, so the template starts with a `useBehavior`
+node that sets `default.firmware` `train: true` and `stepMs: 1000`.
+
+| Template id                               | Hook(s)                                          | Comparable Part 6 case | What happens                                                                      |
+| ----------------------------------------- | ------------------------------------------------ | ---------------------- | --------------------------------------------------------------------------------- |
+| `cert201-set-charging-profile-tx-default` | `set_charging_profile`                           | TC_K_01_CSMS           | a `TxDefaultProfile` (id 201, 10 A) for EVSE 1, answered `Accepted`               |
+| `cert201-clear-charging-profile-by-id`    | `set_charging_profile`, `clear_charging_profile` | TC_K_05_CSMS           | the profile installed first is cleared by `chargingProfileId` only, `Accepted`    |
+| `cert201-get-composite-schedule-evse`     | `get_composite_schedule`                         | TC_K_43_CSMS           | the composite schedule of EVSE 1 for 300 s in A, `Accepted`                       |
+| `cert201-update-firmware-installed`       | `update_firmware`                                | TC_L_01_CSMS           | `Downloading`, `Downloaded`, `Installing`, `Installed`, each answered by the CSMS |
 
 ## Resilience templates (`resilience-*`)
 

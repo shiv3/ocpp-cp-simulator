@@ -152,6 +152,10 @@ import cert201RemoteStartRejectedJson from "./scenarios/cert201-remote-start-rej
 import cert201RemoteStartStopJson from "./scenarios/cert201-remote-start-stop.json";
 import cert201RemoteStopJson from "./scenarios/cert201-remote-stop.json";
 import cert201RemoteStopRejectedJson from "./scenarios/cert201-remote-stop-rejected.json";
+import cert201SetChargingProfileTxDefaultJson from "./scenarios/cert201-set-charging-profile-tx-default.json";
+import cert201ClearChargingProfileByIdJson from "./scenarios/cert201-clear-charging-profile-by-id.json";
+import cert201GetCompositeScheduleEvseJson from "./scenarios/cert201-get-composite-schedule-evse.json";
+import cert201UpdateFirmwareInstalledJson from "./scenarios/cert201-update-firmware-installed.json";
 import cert201ReserveNowFaultedJson from "./scenarios/cert201-reserve-now-faulted.json";
 import cert201ReserveNowOccupiedJson from "./scenarios/cert201-reserve-now-occupied.json";
 import cert201ReserveNowRejectedJson from "./scenarios/cert201-reserve-now-rejected.json";
@@ -508,6 +512,18 @@ export const scenarioTemplates: ScenarioTemplate[] = [
   templateFromJson(cert201RemoteStopJson as unknown as ScenarioDefinition),
   templateFromJson(
     cert201RemoteStopRejectedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201SetChargingProfileTxDefaultJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201ClearChargingProfileByIdJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201GetCompositeScheduleEvseJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201UpdateFirmwareInstalledJson as unknown as ScenarioDefinition,
   ),
   templateFromJson(
     cert201ReserveNowFaultedJson as unknown as ScenarioDefinition,

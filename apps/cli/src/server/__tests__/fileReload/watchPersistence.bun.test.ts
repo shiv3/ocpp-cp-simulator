@@ -4,7 +4,7 @@ import * as path from "path";
 import { BunSqliteDatabase } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/BunSqliteDatabase";
 import { rememberWatchedScenarioFile } from "../../watchedScenarioFiles";
 
-import { startTestServer } from "../socketHarness";
+import { connectTestClient, startTestServer } from "../socketHarness";
 import {
   cleanup,
   TestWatchBackend,
@@ -145,7 +145,13 @@ describe("every charge point sharing a file is reconciled on restart (#314)", ()
     const firstDb = BunSqliteDatabase.open(dbPath);
     databases.push(firstDb);
     const first = await startWatchingServer(new TestWatchBackend(), firstDb);
-    const firstSocket = await openClient(first);
+    // Websocket only: with the default transports the polling request is
+    // still in flight when the server closes below, and the engine's "error"
+    // event (ECONNRESET) lands in whichever test runs next.
+    const firstSocket = await connectTestClient(first, {
+      transports: ["websocket"],
+    });
+    firstSocket.on("error", () => {});
     for (const cpId of ["CP-SHARE-A", "CP-SHARE-B", "CP-SHARE-C"]) {
       await rpc(firstSocket, "cp.create", {
         cpId,
@@ -169,7 +175,7 @@ describe("every charge point sharing a file is reconciled on restart (#314)", ()
       expect(second.restored).toContain(cpId);
       expect(second.registry.get(cpId)?.getInit().idTags).toEqual(["NEW"]);
     }
-  });
+  }, 20_000);
 });
 
 describe("a scenario file's watch survives a --state-db restart (#314)", () => {

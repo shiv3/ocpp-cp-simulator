@@ -107,6 +107,13 @@ function change16(cp: ChargePoint, req: ChangeAvailability16Request) {
     return { response: { status: "Rejected" } };
   }
   if (connector.transaction) {
+    // §5.2: a request for the state the connector is already in is
+    // Accepted, also during a transaction, and drops a pending opposite
+    // change; only a real change waits (Scheduled).
+    if (connector.availability === target) {
+      connector.scheduledAvailability = null;
+      return { response: { status: "Accepted" } };
+    }
     connector.scheduledAvailability = target;
     return { response: { status: "Scheduled" } };
   }

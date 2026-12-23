@@ -41,7 +41,7 @@ related:
   - operational-timeline.md
   - expert-ocpp-calls.md
   - variable-monitoring.md
-updated: 2026-12-21
+updated: 2026-12-24
 ---
 
 # OCPP versions and transports
@@ -1475,6 +1475,9 @@ Validation runs after the [inbound gate](call-precedence.md): an inbound policy,
 
 - **Replacement.** A profile replaces the installed one with the same `chargingProfileId`, or with the same `stackLevel` and `chargingProfilePurpose`, in the same scope (the connector's profiles, or the station store for `connectorId` 0). The `charging_profile_applied` timeline event reports `replaced: true` only when the **same id** was updated; a profile displaced by the same-slot rule is named in `replacedIds` (and in the summary: "… applied …, replacing profile 1"), see [Operational timeline](operational-timeline.md#smart-charging-profiles). OCPP 2.x keeps replacing by id only.
 - **TxProfile preconditions.** A `TxProfile` for a connector without a **running** transaction (one whose `stopTime` is still unset; a closed transaction that is still attached does not count) answers `Rejected`, and so does one whose `transactionId` is not the id of the connector's active transaction. A `TxProfile` without `transactionId` binds to the active transaction. Other purposes need no transaction.
+- **Schedule checks.** The first `chargingSchedulePeriod` must start at `0` (errata 3.45 / 3.70) and every later `startPeriod` must be greater than the one before (§7.14: a `startPeriod` "also defines the stop time of the previous period"); a schedule may not have more periods than `ChargingScheduleMaxPeriods` (§9.4.3, default 24), and its `chargingRateUnit` must be listed in `ChargingScheduleAllowedChargingRateUnit` (`Current` = A, `Power` = W, §9.4.2). Each failure answers `Rejected` and installs nothing.
+- **Installed-profile limit.** A profile that would bring the profiles installed on the station store and all connectors together above `MaxChargingProfilesInstalled` (§9.4.5, default 16) answers `Rejected`; the profiles it replaces (same id, or same stackLevel and purpose in its scope) do not count. `ChargeProfileMaxStackLevel`, `ChargingScheduleMaxPeriods` and `MaxChargingProfilesInstalled` are read from the live configuration, so a value an operator or a scenario set applies.
+- **Unknown connector.** A `connectorId` that names no connector of the station (or is negative) answers the CALLERROR `PropertyConstraintViolation` (errata 3.39), not `Rejected`. On 1.6-S the refusal becomes the generic SOAP Fault of the dispatcher, not the `Sender` / `ProtocolError` Fault the errata names.
 - **Smart Charging disabled.** When the configuration key `SupportedFeatureProfiles` no longer lists `SmartCharging`, `SetChargingProfile`, `ClearChargingProfile` and `GetCompositeSchedule` are all answered with the CALLERROR `NotSupported` (OCPP-J 1.6 §4.2.3) rather than a `Rejected` / `Unknown` status. On **1.6-S** there is no CALLERROR: the SOAP server turns the same refusal into a generic SOAP Fault, `Dispatch error for SetChargingProfile: SmartCharging is not supported` (likewise for the other two operations). The key is read-only for a CSMS, so this is a station setting; the default list includes `SmartCharging`.
 
 ## Inbound CALL validation on OCPP 2.0.1 / 2.1

@@ -26,10 +26,6 @@ export function setProcessTimeScale(scale: number): void {
   processTimeScale = scale;
 }
 
-export function getProcessTimeScale(): number {
-  return processTimeScale;
-}
-
 /** The `simulation` argument of a new charge point: the process clock when sped up, else none. */
 export function processSimulationOptions(): { clock?: SimClock } {
   return processTimeScale === 1 ? {} : { clock: processClock() };

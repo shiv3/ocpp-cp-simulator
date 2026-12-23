@@ -668,14 +668,6 @@ export function setLaneLink(
   return rebuildLaneScenario(def, shape);
 }
 
-/** The step a lane's loop link returns to (null: the lane runs to END). */
-export function laneLinkTarget(
-  layout: StepLayout,
-  nodeId: string,
-): string | null {
-  return layout.links.find((l) => l.source === nodeId)?.target ?? null;
-}
-
 export function updateStepData(
   def: ScenarioDefinition,
   nodeId: string,

@@ -112,8 +112,19 @@ export const handleSendLocalListAckV201 = ((
   const items: SendLocalListItem[] | undefined =
     req.localAuthorizationList?.map((ad) => ({
       idTag: ad.idToken.idToken,
+      // cacheExpiryDateTime is the entry's expiry (C14.FR.05, C13.FR.05) and
+      // groupIdToken its group, as the 1.6 idTagInfo's expiryDate and
+      // parentIdTag are.
       idTagInfo: ad.idTokenInfo
-        ? { status: toDomainAuthStatus(ad.idTokenInfo.status) }
+        ? {
+            status: toDomainAuthStatus(ad.idTokenInfo.status),
+            ...(ad.idTokenInfo.cacheExpiryDateTime !== undefined
+              ? { expiryDate: ad.idTokenInfo.cacheExpiryDateTime }
+              : {}),
+            ...(ad.idTokenInfo.groupIdToken !== undefined
+              ? { parentIdTag: ad.idTokenInfo.groupIdToken.idToken }
+              : {}),
+          }
         : undefined,
     }));
   const status =

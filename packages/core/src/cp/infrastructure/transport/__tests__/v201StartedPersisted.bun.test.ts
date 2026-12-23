@@ -4,14 +4,14 @@ import { answerEverythingElse } from "./stationHarness";
 import type { Transaction } from "../../../domain/connector/Transaction";
 
 /**
- * CODE-E08: persistence follows the connector's `transactionChange` events.
+ * Persistence follows the connector's `transactionChange` events.
  * The Started TransactionEvent stamps `cpTransactionId` / `cpNextSeqNo` on the
  * transaction after `beginTransaction` emitted, so the last snapshot a
  * listener saw had neither: a hard kill before the next event restored a
  * transaction without its id, and the next Updated minted a fresh one at
  * seqNo 0. The Started send now announces the change, as Updated does.
  */
-describe("OCPP 2.0.1 Started TransactionEvent and the persisted transaction (CODE-E08)", () => {
+describe("OCPP 2.0.1 Started TransactionEvent and the persisted transaction", () => {
   it("the last transactionChange after a start carries the id and the next seqNo", async () => {
     const csms = startMockCsms();
     const cp = await bootedV201ChargePoint(csms, "CP201-E08");

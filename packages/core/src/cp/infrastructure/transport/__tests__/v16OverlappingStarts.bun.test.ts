@@ -3,7 +3,7 @@ import { startMockCsms } from "./mockCsms";
 import { answerEverythingElse, bootedChargePoint } from "./stationHarness";
 
 /**
- * CODE-E01: the "one transaction per connector" check ran only before the
+ * The "one transaction per connector" check ran only before the
  * Authorize wait. Two local starts on one connector that overlap in that wait
  * (a double API call, a scenario start next to an operator start), or a
  * remote start that begins while a local start waits, both passed it, and the
@@ -11,7 +11,7 @@ import { answerEverythingElse, bootedChargePoint } from "./stationHarness";
  * StartTransaction.req was already on the wire. The checks now run again once
  * the wait is over.
  */
-describe("OCPP 1.6 starts that overlap in the Authorize wait (CODE-E01)", () => {
+describe("OCPP 1.6 starts that overlap in the Authorize wait", () => {
   it("starts one transaction for two local starts that wake together", async () => {
     const csms = startMockCsms();
     const cp = await bootedChargePoint(csms, "CP16-E01-A", "OCPP-1.6J");

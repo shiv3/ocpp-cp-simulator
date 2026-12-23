@@ -343,11 +343,11 @@ describe("OCPP 1.6 remote start of a child idTag on a parent's reservation (#839
   }, 5000);
 });
 
-// CODE-E02: the station-side start after an accepted RemoteStartTransaction
+// The station-side start after an accepted RemoteStartTransaction
 // was a floating promise; a start that throws (a listener, the send, a power
 // loss during the Authorize wait) must be logged, not escape as an unhandled
 // rejection that ends the process.
-describe("OCPP 1.6 remote start whose start throws (CODE-E02)", () => {
+describe("OCPP 1.6 remote start whose start throws", () => {
   for (const authorizeRemoteTxRequests of [false, true]) {
     it(`logs the failure instead of rejecting unhandled (AuthorizeRemoteTxRequests ${authorizeRemoteTxRequests})`, async () => {
       const unhandled: unknown[] = [];
@@ -357,8 +357,8 @@ describe("OCPP 1.6 remote start whose start throws (CODE-E02)", () => {
         await withStation(
           `CP016-E02-${authorizeRemoteTxRequests}`,
           async (csms, cp) => {
-            const start = spyOn(cp, "startTransaction").mockImplementation(
-              () => Promise.reject(new Error("start blew up")),
+            const start = spyOn(cp, "startTransaction").mockImplementation(() =>
+              Promise.reject(new Error("start blew up")),
             );
             const warn = spyOn(cp.logger, "warn");
             expect(await remoteStart(csms, "TAG-E02")).toEqual({

@@ -1,0 +1,569 @@
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { connectionRule } from "../scenarioConnectionRules";
+import { validateScenarioGraph } from "../scenarioGraphValidator";
+import {
+  node,
+  edge,
+  codes,
+  issuesAfterStart,
+} from "./scenarioConnectionRulesKit";
+
+describe("validateScenarioGraph: the CALL a branch holds", () => {
+  const replace = (id: string) =>
+    node(id, "csmsCallTrigger", { action: "Reset", behavior: "replace" });
+  const respond = (id: string) => node(id, "callResponse", { kind: "result" });
+  const issuesOf = (
+    nodes: ReturnType<typeof node>[],
+    edges: ReturnType<typeof edge>[],
+  ) => validateScenarioGraph({ nodes, edges });
+
+  it("accepts a replace trigger answered later in its branch, also in a loop", () => {
+    expect(
+      issuesOf(
+        [node("s", "start"), replace("t"), node("d"), respond("r")],
+        [edge("s", "t"), edge("t", "d"), edge("d", "r")],
+      ),
+    ).toEqual([]);
+    expect(
+      issuesOf(
+        [node("s", "start"), replace("t"), respond("r")],
+        [edge("s", "t"), edge("t", "r"), edge("r", "t")],
+      ),
+    ).toEqual([]);
+  });
+
+  it("flags a callResponse no replace trigger precedes, e.g. right after START", () => {
+    expect(
+      issuesOf([node("s", "start"), respond("r")], [edge("s", "r")]),
+    ).toEqual([{ code: "noCallHeld", nodeId: "r", severity: "error" }]);
+    // An observe trigger hands the branch nothing.
+    expect(
+      codes({
+        nodes: [
+          node("s", "start"),
+          node("t", "csmsCallTrigger", { action: "Reset" }),
+          respond("r"),
+        ],
+        edges: [edge("s", "t"), edge("t", "r")],
+      }),
+    ).toEqual(["noCallHeld"]);
+  });
+
+  it("scopes the CALL to its branch from START", () => {
+    expect(
+      codes({
+        nodes: [node("s", "start"), replace("t"), node("d"), respond("r")],
+        edges: [
+          edge("s", "t"),
+          edge("s", "d"),
+          edge("t", "r"),
+          edge("d", "r"), // join: this path holds no CALL
+        ],
+      }),
+    ).toEqual(["noCallHeld"]);
+  });
+
+  it("flags a second callResponse for one CALL", () => {
+    expect(
+      issuesOf(
+        [node("s", "start"), replace("t"), respond("r1"), respond("r2")],
+        [edge("s", "t"), edge("t", "r1"), edge("r1", "r2")],
+      ),
+    ).toEqual([
+      { code: "callAlreadyAnswered", nodeId: "r2", severity: "error" },
+    ]);
+  });
+
+  it("flags a $from in an ocppCall without a CALL, not one after an answer", () => {
+    const call = node("c", "ocppCall", {
+      action: "DataTransfer",
+      payload: { messageId: { $from: "call.messageId" } },
+    });
+    expect(
+      codes({ nodes: [node("s", "start"), call], edges: [edge("s", "c")] }),
+    ).toEqual(["noCallHeld"]);
+    expect(
+      codes({
+        nodes: [node("s", "start"), replace("t"), respond("r"), call],
+        edges: [edge("s", "t"), edge("t", "r"), edge("r", "c")],
+      }),
+    ).toEqual([]);
+  });
+
+  it("warns on a replace trigger whose CALL its branch never answers", () => {
+    expect(
+      issuesOf(
+        [node("s", "start"), replace("t"), node("e", "end")],
+        [edge("s", "t"), edge("t", "e")],
+      ),
+    ).toEqual([{ code: "callLeftOpen", nodeId: "t", severity: "warning" }]);
+    // Taking over a second CALL drops the first one.
+    expect(
+      codes({
+        nodes: [node("s", "start"), replace("t1"), replace("t2"), respond("r")],
+        edges: [edge("s", "t1"), edge("t1", "t2"), edge("t2", "r")],
+      }),
+    ).toEqual(["callLeftOpen"]);
+  });
+
+  it("follows only the edge the executor takes", () => {
+    // `a` forks: only its first edge runs, so the answer on the second
+    // edge does not count and the CALL stays open.
+    expect(
+      codes({
+        nodes: [
+          node("s", "start"),
+          replace("t"),
+          node("e", "end"),
+          respond("r"),
+        ],
+        edges: [edge("s", "t"), edge("t", "e"), edge("t", "r")],
+      }),
+    ).toEqual(["extraOutgoing", "callLeftOpen"]);
+  });
+});
+
+describe("validateScenarioGraph: decision nodes and the roots of $from (schema 1.6)", () => {
+  it("lets a switch or choice leave by several edges: one per handle", () => {
+    const nodes = [
+      node("s", "start"),
+      node("sw", "switch", { value: 0, cases: [0] }),
+      node("a"),
+      node("b"),
+      node("e", "end"),
+    ];
+    const edges = [
+      edge("s", "sw"),
+      edge("sw", "a", "case-0"),
+      edge("sw", "b", "default"),
+      edge("a", "e"),
+      edge("b", "e"),
+    ];
+    expect(codes({ nodes, edges })).toEqual([]);
+    expect(connectionRule("switch").out).toBe("select");
+    expect(connectionRule("choice").out).toBe("select");
+    // A plain step with the same shape still half runs.
+    expect(
+      codes({
+        nodes: nodes.map((n) => (n.id === "sw" ? node("sw") : n)),
+        edges,
+      }),
+    ).toEqual(["extraOutgoing"]);
+    expect(
+      codes({
+        nodes: [
+          node("s", "start"),
+          node("c", "choice", { options: [{}, {}] }),
+          node("a"),
+          node("b"),
+        ],
+        edges: [
+          edge("s", "c"),
+          edge("c", "a", "option-0"),
+          edge("c", "b", "option-1"),
+        ],
+      }),
+    ).toEqual([]);
+  });
+
+  it("follows every handle of a switch when it checks the CALL", () => {
+    const nodes = [
+      node("s", "start"),
+      node("sw", "switch", { value: 0, cases: [0] }),
+      node("ok", "callResponse", { kind: "result" }),
+      node("other"),
+    ];
+    // Both handles lead on without a CALL: the callResponse one cannot run.
+    expect(
+      codes({
+        nodes,
+        edges: [
+          edge("s", "sw"),
+          edge("sw", "ok", "case-0"),
+          edge("sw", "other", "default"),
+        ],
+      }),
+    ).toEqual(["noCallHeld"]);
+  });
+
+  // executeSwitch / executeChoice always set flow.handle and nextStep keeps
+  // only the edges with it: an edge without a handle, or with one the node
+  // cannot pick, never runs.
+  it("never follows a switch / choice edge whose handle the node cannot pick", () => {
+    const respond = node("r", "callResponse", { kind: "result" });
+    expect(
+      validateScenarioGraph({
+        nodes: [
+          node("s", "start"),
+          node("sw", "switch", { value: 0, cases: [0] }),
+          respond,
+        ],
+        edges: [edge("s", "sw"), edge("sw", "r")],
+      }),
+    ).toEqual([
+      {
+        code: "unpickableHandle",
+        nodeId: "sw",
+        edgeId: "sw>r",
+        severity: "warning",
+      },
+      { code: "unreachable", nodeId: "r", severity: "warning" },
+    ]);
+    const unpickable = (
+      sw: ReturnType<typeof node>,
+      handle: string,
+    ): string[] =>
+      codes({
+        nodes: [node("s", "start"), sw, node("a")],
+        edges: [edge("s", sw.id), edge(sw.id, "a", handle)],
+      });
+    const sw = node("sw", "switch", { value: 0, cases: [0, 1] });
+    expect(unpickable(sw, "case-1")).toEqual([]);
+    expect(unpickable(sw, "default")).toEqual([]);
+    expect(unpickable(sw, "case-2")).toEqual([
+      "unpickableHandle",
+      "unreachable",
+    ]);
+    expect(unpickable(sw, "option-0")).toEqual([
+      "unpickableHandle",
+      "unreachable",
+    ]);
+    const choice = node("c", "choice", { options: [{}, { weight: 2 }] });
+    expect(unpickable(choice, "option-1")).toEqual([]);
+    expect(unpickable(choice, "option-2")).toEqual([
+      "unpickableHandle",
+      "unreachable",
+    ]);
+    expect(unpickable(choice, "default")).toEqual([
+      "unpickableHandle",
+      "unreachable",
+    ]);
+    // A choice that fails the run before it picks picks nothing.
+    expect(
+      unpickable(node("c", "choice", { options: [{}] }), "option-0"),
+    ).toEqual(["unpickableHandle", "unreachable"]);
+  });
+
+  it("follows only the first edge of a handle when it checks the CALL", () => {
+    expect(
+      codes({
+        nodes: [
+          node("s", "start"),
+          node("sw", "switch", { value: 0, cases: [] }),
+          node("a"),
+          node("r", "callResponse", { kind: "result" }),
+        ],
+        edges: [
+          edge("s", "sw"),
+          edge("sw", "a", "default"),
+          edge("sw", "r", "default"),
+        ],
+      }),
+      // No CALL issue: `r` is behind the second `default` edge, never taken.
+      // That edge is reported, and `r` (reached only through it) is too.
+    ).toEqual(["duplicateHandle", "unreachable"]);
+  });
+
+  it("reports every later edge of a handle and follows only the first", () => {
+    const issues = validateScenarioGraph({
+      nodes: [
+        node("s", "start"),
+        node("sw", "switch", { value: 0, cases: [0] }),
+        node("a"),
+        node("b"),
+        node("c"),
+        node("d"),
+      ],
+      edges: [
+        edge("s", "sw"),
+        edge("sw", "a", "case-0"),
+        edge("sw", "b", "case-0"),
+        edge("sw", "c", "default"),
+        edge("sw", "d", "case-0"),
+        // c → b: b is still reachable, but not through sw's second case-0.
+        edge("c", "b"),
+      ],
+    });
+    expect(issues).toEqual([
+      {
+        code: "duplicateHandle",
+        nodeId: "sw",
+        edgeId: "sw>b:case-0",
+        severity: "warning",
+        data: { handle: "case-0" },
+      },
+      {
+        code: "duplicateHandle",
+        nodeId: "sw",
+        edgeId: "sw>d:case-0",
+        severity: "warning",
+        data: { handle: "case-0" },
+      },
+      { code: "unreachable", nodeId: "d", severity: "warning" },
+    ]);
+  });
+
+  it("notify and setState are plain steps", () => {
+    expect(connectionRule("notify").out).toBe("next");
+    expect(connectionRule("setState").out).toBe("next");
+    expect(connectionRule("notify").call(undefined)).toBe("none");
+  });
+
+  it("only a $from on the call root needs the CALL", () => {
+    const read = (path: string) =>
+      node("c", "ocppCall", {
+        action: "DataTransfer",
+        payload: { x: { $from: path } },
+      });
+    const run = (path: string) =>
+      codes({
+        nodes: [node("s", "start"), read(path)],
+        edges: [edge("s", "c")],
+      });
+    expect(run("call.payload.requestId")).toEqual(["noCallHeld"]);
+    expect(run("state.attempts")).toEqual([]);
+    expect(run("charger.status")).toEqual([]);
+    expect(run("connector.transactionId")).toEqual([]);
+  });
+
+  // executeSwitch / executeSetState / executeNotify resolve these fields
+  // through fromScope(flow) like ocppCall's payload: a call.* path throws
+  // without a CALL.
+  describe.each([
+    ["switch", (from: unknown) => ({ value: from, cases: [1] })],
+    ["setState", (from: unknown) => ({ key: "k", value: from })],
+    [
+      "notify",
+      (from: unknown) => ({
+        kind: "firmwareStatus",
+        status: "Installed",
+        requestId: from,
+      }),
+    ],
+  ] as const)("a $from in %s", (type, dataOf) => {
+    // A switch with one case leaves by `case-0` or `default`.
+    const out = type === "switch" ? "default" : undefined;
+    const reader = (path: string) => node("n", type, dataOf({ $from: path }));
+
+    it("needs a CALL on the call root", () => {
+      expect(
+        connectionRule(type).call(dataOf({ $from: "call.messageId" })),
+      ).toBe("reads");
+      expect(issuesAfterStart(reader("call.payload.requestId"))).toEqual([
+        { code: "noCallHeld", nodeId: "n", severity: "error" },
+      ]);
+    });
+
+    it("needs none on the state and charger roots", () => {
+      expect(issuesAfterStart(reader("state.x"))).toEqual([]);
+      expect(issuesAfterStart(reader("charger.status"))).toEqual([]);
+    });
+
+    it("is fine after a replace trigger", () => {
+      expect(
+        validateScenarioGraph({
+          nodes: [
+            node("s", "start"),
+            node("t", "csmsCallTrigger", {
+              action: "Reset",
+              behavior: "replace",
+            }),
+            reader("call.payload.requestId"),
+            node("r", "callResponse", { kind: "result" }),
+          ],
+          edges: [edge("s", "t"), edge("t", "n"), edge("n", "r", out)],
+        }),
+      ).toEqual([]);
+    });
+  });
+});
+
+// Schema 1.7: the answer to an ocppCall that a branch holds (`response`).
+describe("a $from on the response root", () => {
+  const call = (id: string, payload?: unknown) =>
+    node(id, "ocppCall", { action: "Authorize", payload });
+  const sw = (id: string) =>
+    node(id, "switch", {
+      value: { $from: "response.kind" },
+      cases: ["result"],
+    });
+  const noHeld = { code: "noResponseHeld", nodeId: "sw", severity: "error" };
+
+  it("is flagged right after START and when no ocppCall precedes it", () => {
+    expect(issuesAfterStart(sw("n"))).toEqual([{ ...noHeld, nodeId: "n" }]);
+    expect(
+      validateScenarioGraph({
+        nodes: [node("s", "start"), node("d"), sw("sw")],
+        edges: [edge("s", "d"), edge("d", "sw")],
+      }),
+    ).toEqual([noHeld]);
+  });
+
+  it("is fine after an ocppCall in the same branch, whatever the switch picks", () => {
+    expect(
+      validateScenarioGraph({
+        nodes: [node("s", "start"), call("c"), sw("sw"), node("a"), node("b")],
+        edges: [
+          edge("s", "c"),
+          edge("c", "sw"),
+          edge("sw", "a", "case-0"),
+          edge("sw", "b", "default"),
+        ],
+      }),
+    ).toEqual([]);
+  });
+
+  it("is flagged when only one path through a join has an ocppCall", () => {
+    expect(
+      validateScenarioGraph({
+        nodes: [node("s", "start"), call("c"), node("d"), sw("sw")],
+        edges: [
+          edge("s", "c"),
+          edge("s", "d"),
+          edge("c", "sw"),
+          edge("d", "sw"),
+        ],
+      }).map((i) => i.code),
+    ).toEqual(["noResponseHeld"]);
+  });
+
+  it("an ocppCall payload reads the answer of an earlier call, not its own", () => {
+    const reads = call("c2", {
+      id: { $from: "response.payload.transactionId" },
+    });
+    expect(
+      validateScenarioGraph({
+        nodes: [node("s", "start"), reads],
+        edges: [edge("s", "c2")],
+      }).map((i) => i.code),
+    ).toEqual(["noResponseHeld"]);
+    expect(
+      validateScenarioGraph({
+        nodes: [node("s", "start"), call("c1"), reads],
+        edges: [edge("s", "c1"), edge("c1", "c2")],
+      }),
+    ).toEqual([]);
+  });
+
+  it("reports setState / notify / callResponse readers and ignores other roots", () => {
+    expect(
+      connectionRule("setState").response?.({
+        key: "k",
+        value: { $from: "response.payload.x" },
+      } as never),
+    ).toEqual({ reads: true, produces: false });
+    expect(
+      connectionRule("setState").response?.({
+        key: "k",
+        value: { $from: "state.x" },
+      } as never),
+    ).toEqual({ reads: false, produces: false });
+    expect(connectionRule("delay").response).toBeUndefined();
+  });
+
+  it("a node reading both roots gets both diagnostics", () => {
+    expect(
+      issuesAfterStart(
+        node("n", "setState", {
+          key: "k",
+          value: {
+            a: { $from: "call.payload.x" },
+            b: { $from: "response.kind" },
+          },
+        }),
+      ).map((i) => i.code),
+    ).toEqual(["noCallHeld", "noResponseHeld"]);
+  });
+});
+
+// Schema 1.7: $match cases of a switch.
+describe("switch $match case diagnostics", () => {
+  const withCases = (cases: unknown[]) =>
+    validateScenarioGraph({
+      nodes: [
+        node("s", "start"),
+        node("sw", "switch", { value: 1, cases }),
+        ...cases.map((_, i) => node(`t${i}`)),
+      ],
+      edges: [
+        edge("s", "sw"),
+        ...cases.map((_, i) => edge("sw", `t${i}`, `case-${i}`)),
+      ],
+    });
+
+  it("is quiet for well-formed matchers", () => {
+    expect(
+      withCases([
+        "Accepted",
+        { $match: { in: ["Blocked", "Invalid"] } },
+        { $match: { gte: 20, lt: 80 } },
+        { $match: { not: { equals: "Charging" } } },
+        { $match: { exists: false } },
+      ]),
+    ).toEqual([]);
+  });
+
+  it("warns on an unknown operator with the case's handle", () => {
+    expect(withCases(["a", { $match: { regex: "x" } }])).toEqual([
+      {
+        code: "unknownMatcher",
+        nodeId: "sw",
+        severity: "warning",
+        data: { handle: "case-1", operator: "regex" },
+      },
+    ]);
+  });
+
+  it("warns on a badly typed argument, an empty $match and a nested not", () => {
+    const found = withCases([
+      { $match: { in: "Blocked" } },
+      { $match: {} },
+      { $match: { not: { not: { equals: 1 } } } },
+    ]);
+    expect(found.map((i) => [i.code, i.data])).toEqual([
+      ["badMatcherArgument", { handle: "case-0", operator: "in" }],
+      ["badMatcherArgument", { handle: "case-1", operator: "" }],
+      ["badMatcherArgument", { handle: "case-2", operator: "not" }],
+    ]);
+  });
+
+  it("leaves a $match beside other keys alone: it is a constant", () => {
+    expect(withCases([{ $match: { regex: "x" }, other: 1 }])).toEqual([]);
+  });
+
+  it("warns on a case identical to an earlier one", () => {
+    expect(
+      withCases([{ $match: { gte: 80 } }, "x", { $match: { gte: 80 } }]),
+    ).toEqual([
+      {
+        code: "unreachableCase",
+        nodeId: "sw",
+        severity: "warning",
+        data: { handle: "case-2", shadowedBy: "case-0" },
+      },
+    ]);
+  });
+
+  it("warns on every case after an always-true matcher, except a missing-only one", () => {
+    const found = withCases([
+      { $match: { exists: true } },
+      "x",
+      { $match: { gte: 1 } },
+      { $match: { exists: false } },
+    ]);
+    expect(found.map((i) => [i.code, i.data?.handle])).toEqual([
+      ["unreachableCase", "case-1"],
+      ["unreachableCase", "case-2"],
+    ]);
+    expect(
+      withCases([{ $match: { not: { exists: false } } }, "x"]).map(
+        (i) => i.code,
+      ),
+    ).toEqual(["unreachableCase"]);
+  });
+
+  it("does not call a narrowing matcher always-true", () => {
+    expect(withCases([{ $match: { exists: true, gte: 1 } }, "x"])).toEqual([]);
+  });
+});

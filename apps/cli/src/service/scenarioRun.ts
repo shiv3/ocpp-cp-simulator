@@ -11,7 +11,8 @@ import type {
 import type { ScenarioRunRepository } from "@ocpp-cp-simulator/core/cp/application/verification/ScenarioRunRepository";
 import { type ScenarioPositionSnapshot } from "@ocpp-cp-simulator/core/cp/domain/persistence/ConnectorRuntimeRepository";
 import type { ScenarioRunRecorder } from "@ocpp-cp-simulator/core/cp/application/verification/ScenarioRunRecorder";
-import { makeScenarioRunId } from "@ocpp-cp-simulator/core/cp/application/verification/ScenarioRunRecorder";
+import { clockOf } from "@ocpp-cp-simulator/core/cp/shared/clock";
+import { rngOf } from "@ocpp-cp-simulator/core/cp/shared/rng";
 import { redactSensitiveText } from "@ocpp-cp-simulator/core/cp/shared/redaction";
 import type { ScenarioHooks } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioHooks";
 import type { ResponseValidationMode } from "@ocpp-cp-simulator/core/cp/application/verification/csmsResponseValidation";
@@ -256,7 +257,7 @@ export function runScenario(
   // #179: mint a stable run id for this invocation, threaded into every
   // lifecycle event (and echoed on scenario_status) so a headless runner can
   // correlate a specific run.
-  const runId = makeScenarioRunId(scenarioId, Date.now(), Math.random());
+  const runId = host.recorder.newRunId(scenarioId);
   host.runIdByScenario.set(scenarioId, runId);
 
   // #179 Phase 2b/3: capture the OCPP wire transcript for this run so its
@@ -460,10 +461,20 @@ export function runScenario(
     }
   }
 
+  // Wait timeouts, `maxDurationSeconds`, `forSeconds` loops and the
+  // executor's random draws follow the station, as in the browser host: the
+  // station clock (scaled under `--time-scale`) and its seeded rng.
   const executor = new ScenarioExecutor(
     entry.definition,
     callbacks,
     eventEmitter,
+    {
+      clock: clockOf(host.chargePoint),
+      rng: rngOf(
+        host.chargePoint,
+        `scenario:${entry.definition.targetId ?? ""}`,
+      ),
+    },
   );
   host.executors.set(scenarioId, executor);
   host.executorConnectorIds.set(scenarioId, connectorId);

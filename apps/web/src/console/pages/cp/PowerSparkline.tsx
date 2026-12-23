@@ -1,7 +1,12 @@
 import { useTranslation } from "react-i18next";
 import React from "react";
 
-import { curveDurationMin, curvePeakKw, type PowerPoint } from "./powerCurve";
+import {
+  curveDurationMin,
+  curvePeakKw,
+  formatKw,
+  type PowerPoint,
+} from "./powerCurve";
 import type { PowerSample } from "./useConnectorPower";
 
 export interface PowerSparklineProps {
@@ -24,8 +29,6 @@ const TOP = 16;
 const BASE = H - 16;
 const X0 = 10;
 const X1 = W - 10;
-
-const formatKw = (kw: number) => String(Number(kw.toFixed(1)));
 
 /**
  * Power this session: the readings' power as a line over a 14 % area, the

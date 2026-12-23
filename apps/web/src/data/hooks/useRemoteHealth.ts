@@ -3,31 +3,10 @@ import { useEffect, useState } from "react";
 
 import { useDataContext } from "../providers/DataProvider";
 import type { RemoteConnectionState } from "@ocpp-cp-simulator/client/remote/RemoteChargePointService";
+import { isConnectionStateService } from "./connectionAware";
 
 /** The daemon connection as the UI shows it. */
 export type RemoteHealth = "checking" | "ok" | "down";
-
-interface ConnectionAwareService {
-  getConnectionState(): RemoteConnectionState;
-  onConnectionChange(
-    handler: (state: RemoteConnectionState) => void,
-  ): () => void;
-}
-
-function isConnectionAwareService(
-  service: unknown,
-): service is ConnectionAwareService {
-  return (
-    typeof service === "object" &&
-    service !== null &&
-    "getConnectionState" in service &&
-    "onConnectionChange" in service &&
-    typeof (service as { getConnectionState?: unknown }).getConnectionState ===
-      "function" &&
-    typeof (service as { onConnectionChange?: unknown }).onConnectionChange ===
-      "function"
-  );
-}
 
 function healthFromConnectionState(state: RemoteConnectionState): RemoteHealth {
   if (state === "connected") return "ok";
@@ -46,7 +25,7 @@ export function useRemoteHealth(): RemoteHealth {
   const [health, setHealth] = useState<RemoteHealth>("checking");
 
   useEffect(() => {
-    if (!isRemote || !isConnectionAwareService(chargePointService)) {
+    if (!isRemote || !isConnectionStateService(chargePointService)) {
       setHealth("checking");
       return;
     }

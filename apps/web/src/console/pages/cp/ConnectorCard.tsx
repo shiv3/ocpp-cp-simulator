@@ -25,7 +25,7 @@ import { batteryTone, evDisplayName } from "./connectorCardModel";
 import EvBattery from "./EvBattery";
 import Figure from "./Figure";
 import PowerSparkline from "./PowerSparkline";
-import { curvePointsToPower, describePowerCurve } from "./powerCurve";
+import { curvePointsToPower, describePowerCurve, formatKw } from "./powerCurve";
 import SessionFlow from "./SessionFlow";
 import { formatSessionDuration } from "@/lib/connectorFormat";
 import { useConnectorPower } from "./useConnectorPower";
@@ -39,8 +39,6 @@ export interface ConnectorCardProps {
   /** Clicking the header (not its controls) selects the connector. */
   onSelect?: () => void;
 }
-
-const formatKw = (kw: number) => String(Number(kw.toFixed(1)));
 
 const BAR_CLASS = {
   charging: "bg-cx-accent",

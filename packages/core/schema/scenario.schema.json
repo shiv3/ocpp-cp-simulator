@@ -315,12 +315,16 @@
       "required": ["id", "type"],
       "allOf": [
         {
-          "description": "occurrence \"all\" is only meaningful for response_time (v1.14); any other type fails the assertion.",
+          "description": "occurrence \"all\" is only meaningful for response_time and payload_match (v1.14); any other type fails the assertion.",
           "if": {
             "required": ["occurrence"],
             "properties": { "occurrence": { "const": "all" } }
           },
-          "then": { "properties": { "type": { "const": "response_time" } } }
+          "then": {
+            "properties": {
+              "type": { "enum": ["response_time", "payload_match"] }
+            }
+          }
         },
         {
           "description": "statuses is only meaningful for response_status (v1.14), and is given instead of status, not with it.",
@@ -372,7 +376,7 @@
           "description": "v1.14. response_status only: every status that passes, for an answer the specification leaves open (a DataTransfer for a vendor id the CSMS does not know). Instead of status, not with it; a CALLERROR, no answer or a status not in the list fails."
         },
         "occurrence": {
-          "description": "Nth (0-indexed) occurrence of the action. payload_match also takes \"any\" (v1.12): any CALL of the action may match. response_time takes \"any\" and \"all\" (v1.14): any, or every, CALL of the action answered within maxMs.",
+          "description": "Nth (0-indexed) occurrence of the action. payload_match also takes \"any\" (v1.12): any CALL of the action may match, and \"all\" (v1.14): every CALL of the action must match. response_time takes \"any\" and \"all\" (v1.14): any, or every, CALL of the action answered within maxMs.",
           "oneOf": [
             { "type": "number" },
             { "const": "any" },
@@ -409,7 +413,10 @@
           "enum": ["failure", "warning"],
           "description": "v1.14. callerror_code: what silence (no answer, socket still open) counts as. Default failure."
         },
-        "payload": { "type": "object" },
+        "payload": {
+          "type": "object",
+          "description": "payload_match: the subset the payload must hold. Since v1.14 a value may be a matcher ({ \"$match\": { ... } }, the operators of a switch case, e.g. { \"$match\": { \"maxItems\": 4 } }); an absent key matches only { \"exists\": false }."
+        },
         "of": {
           "type": "string",
           "enum": ["call", "response"],
@@ -478,7 +485,7 @@
       "then": { "$ref": "#/$defs/matcher" }
     },
     "matcher": {
-      "$comment": "v1.7. A switch case that matches by operators instead of JSON equality: { \"$match\": { \"in\": [\"Blocked\", \"Invalid\"] } }. The operators are ANDed. gt/gte/lt/lte compare numbers numerically, strings lexicographically, and a canonical decimal string as a number; other pairings do not match. equals/in are strict JSON equality. not takes a body of the same operators without another not. An unknown operator or a wrongly typed argument fails the run when the switch runs.",
+      "$comment": "v1.7. A switch case that matches by operators instead of JSON equality: { \"$match\": { \"in\": [\"Blocked\", \"Invalid\"] } }. The operators are ANDed. gt/gte/lt/lte compare numbers numerically, strings lexicographically, and a canonical decimal string as a number; other pairings do not match. equals/in are strict JSON equality. not takes a body of the same operators without another not. minItems/maxItems (v1.14) hold for an array of at least / at most that many items. An unknown operator or a wrongly typed argument fails the run when the switch runs.",
       "type": "object",
       "required": ["$match"],
       "properties": {
@@ -496,6 +503,8 @@
             "startsWith": { "type": "string" },
             "endsWith": { "type": "string" },
             "includes": { "type": "string" },
+            "minItems": { "type": "integer", "minimum": 0 },
+            "maxItems": { "type": "integer", "minimum": 0 },
             "not": {
               "type": "object",
               "minProperties": 1,
@@ -509,7 +518,9 @@
                 "exists": { "type": "boolean" },
                 "startsWith": { "type": "string" },
                 "endsWith": { "type": "string" },
-                "includes": { "type": "string" }
+                "includes": { "type": "string" },
+                "minItems": { "type": "integer", "minimum": 0 },
+                "maxItems": { "type": "integer", "minimum": 0 }
               },
               "additionalProperties": false
             }

@@ -1,3 +1,15 @@
+import { isMatcher, matchCase, MISSING } from "./valueMatch";
+
+export interface PartialMatchOptions {
+  /**
+   * Schema 1.14, `payload_match` only: a value of `subset` that is a matcher
+   * (`{ "$match": { ... } }`, the operators of a `switch` case) matches by its
+   * operators instead of by equality; an absent key is the missing value. A
+   * malformed matcher throws a `MatcherError`.
+   */
+  readonly matchers?: boolean;
+}
+
 /**
  * Deep partial match shared by assertion `payload_match` checks and the
  * #240 payload-conditioned csmsCallTrigger wait: every key in `subset` must
@@ -6,7 +18,14 @@
  * element-by-element and must be the same length — an author pinning an
  * array generally means the whole array, not just a prefix.
  */
-export function deepPartialMatch(subset: unknown, actual: unknown): boolean {
+export function deepPartialMatch(
+  subset: unknown,
+  actual: unknown,
+  options: PartialMatchOptions = {},
+): boolean {
+  if (options.matchers && isMatcher(subset)) {
+    return matchCase(actual === undefined ? MISSING : actual, subset);
+  }
   if (subset === actual) return true;
   if (
     typeof subset !== "object" ||
@@ -20,13 +39,15 @@ export function deepPartialMatch(subset: unknown, actual: unknown): boolean {
     if (!Array.isArray(actual) || subset.length !== actual.length) {
       return false;
     }
-    return subset.every((item, i) => deepPartialMatch(item, actual[i]));
+    return subset.every((item, i) =>
+      deepPartialMatch(item, actual[i], options),
+    );
   }
   if (Array.isArray(actual)) return false;
   const subsetObj = subset as Record<string, unknown>;
   const actualObj = actual as Record<string, unknown>;
   return Object.keys(subsetObj).every((key) =>
-    deepPartialMatch(subsetObj[key], actualObj[key]),
+    deepPartialMatch(subsetObj[key], actualObj[key], options),
   );
 }
 
@@ -35,8 +56,9 @@ export interface PartialMismatch {
   /** Dotted path from the payload root, `[i]` for array items; "" for the root. */
   readonly path: string;
   /** `missing`: the key is absent; `length`: arrays of different lengths;
-   *  `value`: a different value or type. */
-  readonly kind: "missing" | "length" | "value";
+   *  `value`: a different value or type; `matcher`: a `$match` that does not
+   *  hold (with {@link PartialMatchOptions.matchers}). */
+  readonly kind: "missing" | "length" | "value" | "matcher";
   readonly expected: unknown;
   readonly actual: unknown;
 }
@@ -51,7 +73,13 @@ export function firstPartialMismatch(
   subset: unknown,
   actual: unknown,
   path = "",
+  options: PartialMatchOptions = {},
 ): PartialMismatch | undefined {
+  if (options.matchers && isMatcher(subset)) {
+    return matchCase(actual === undefined ? MISSING : actual, subset)
+      ? undefined
+      : { path, kind: "matcher", expected: subset, actual };
+  }
   if (subset === actual) return undefined;
   if (
     typeof subset !== "object" ||
@@ -74,7 +102,12 @@ export function firstPartialMismatch(
       return { path, kind: "length", expected: subset, actual };
     }
     for (let i = 0; i < subset.length; i++) {
-      const m = firstPartialMismatch(subset[i], actual[i], `${path}[${i}]`);
+      const m = firstPartialMismatch(
+        subset[i],
+        actual[i],
+        `${path}[${i}]`,
+        options,
+      );
       if (m) return m;
     }
     return undefined;
@@ -89,6 +122,7 @@ export function firstPartialMismatch(
       subsetObj[key],
       actualObj[key],
       path === "" ? key : `${path}.${key}`,
+      options,
     );
     if (m) return m;
   }

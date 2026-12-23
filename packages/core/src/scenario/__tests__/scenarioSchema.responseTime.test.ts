@@ -216,3 +216,55 @@ describe("schema 1.14 of on payload_match", () => {
     ).toBe(false);
   });
 });
+
+describe("schema 1.14 bounds in payload_match", () => {
+  const pm = (extra: Record<string, unknown>) => ({
+    assertions: [
+      { id: "a", type: "payload_match", action: "GetVariables", ...extra },
+    ],
+  });
+  it("accepts occurrence all and a matcher with maxItems in the payload", () => {
+    expect(
+      validateScenarioSchema(
+        scenario(
+          pm({
+            direction: "received",
+            occurrence: "all",
+            payload: { getVariableData: { $match: { maxItems: 4 } } },
+          }),
+        ),
+      ).errors,
+    ).toEqual([]);
+  });
+  it("accepts minItems and maxItems in a switch case and flags a negative bound", () => {
+    const withCase = (c: unknown) => ({
+      schemaVersion: "1.14",
+      id: "s",
+      name: "s",
+      targetType: "connector",
+      targetId: 1,
+      nodes: [
+        {
+          id: "start",
+          type: "start",
+          position: { x: 0, y: 0 },
+          data: { label: "Start" },
+        },
+        {
+          id: "sw",
+          type: "switch",
+          position: { x: 0, y: 0 },
+          data: { label: "Switch", value: [1], cases: [c] },
+        },
+      ],
+      edges: [{ id: "e", source: "start", target: "sw" }],
+    });
+    expect(
+      validateScenarioSchema(withCase({ $match: { minItems: 1, maxItems: 4 } }))
+        .errors,
+    ).toEqual([]);
+    expect(
+      validateScenarioSchema(withCase({ $match: { maxItems: -1 } })).valid,
+    ).toBe(false);
+  });
+});

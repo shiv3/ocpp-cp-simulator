@@ -268,3 +268,121 @@ describe("firstPartialMismatch", () => {
     }
   });
 });
+
+describe("payload_match bounds: $match values and occurrence all (schema 1.14)", () => {
+  const gv = (id: string, n: number): Frame =>
+    call("received", id, "GetVariables", {
+      getVariableData: Array.from({ length: n }, (_, i) => ({
+        component: { name: "C" },
+        variable: { name: `V${i}` },
+      })),
+    });
+  const bounded: Frame[] = [gv("g1", 2), gv("g2", 4), gv("g3", 5)];
+  const runOn = (fs: Frame[], spec: Partial<AssertionSpec>) =>
+    evaluateAssertions(
+      [{ id: "b", type: "payload_match", ...spec } as AssertionSpec],
+      fs,
+    )[0];
+
+  it("a matcher value bounds an array, and occurrence all names the first CALL over the bound", () => {
+    const spec = {
+      action: "GetVariables",
+      direction: "received" as const,
+      payload: { getVariableData: { $match: { maxItems: 4 } } },
+    };
+    expect(runOn(bounded, spec).status).toBe("passed");
+    expect(runOn(bounded, { ...spec, occurrence: 2 }).status).toBe("failed");
+    const all = runOn(bounded, { ...spec, occurrence: "all" });
+    expect(all.status).toBe("failed");
+    expect(all.detail).toBe(
+      "1 of the 3 received GetVariables CALL(s) did not match; first: GetVariables (uniqueId=g3): field getVariableData: expected ≤ 4 items, got " +
+        JSON.stringify(
+          (bounded[2] as { payload: { getVariableData: unknown } }).payload
+            .getVariableData,
+        ).slice(0, 120) +
+        "...",
+    );
+    expect(all.frameRefs).toEqual([2]);
+    const ok = runOn(bounded, {
+      ...spec,
+      occurrence: "all",
+      payload: { getVariableData: { $match: { minItems: 1, maxItems: 5 } } },
+    });
+    expect(ok.status).toBe("passed");
+    expect(ok.frameRefs).toEqual([0, 1, 2]);
+  });
+
+  it("occurrence all fails when there is no such CALL", () => {
+    expect(
+      runOn(bounded, { action: "SetVariables", payload: {}, occurrence: "all" })
+        .detail,
+    ).toBe("no sent CALL found for action=SetVariables");
+  });
+
+  it("matchers hold in answers too, and exists false matches an absent key", () => {
+    expect(
+      run({
+        action: "Authorize",
+        of: "response",
+        occurrence: "all",
+        payload: {
+          idTokenInfo: {
+            status: { $match: { in: ["Accepted", "Blocked"] } },
+            cacheExpiryDateTime: { $match: { exists: false } },
+          },
+        },
+      }).status,
+    ).toBe("passed");
+    const r = run({
+      action: "Authorize",
+      of: "response",
+      occurrence: "all",
+      payload: { idTokenInfo: { evseId: { $match: { exists: true } } } },
+    });
+    expect(r.status).toBe("failed");
+    expect(r.detail).toBe(
+      "1 of the 2 sent Authorize CALL(s) did not match; first: answer to Authorize (uniqueId=a2): field idTokenInfo.evseId: expected exists, got nothing (missing)",
+    );
+  });
+
+  it("a malformed matcher fails the assertion with its reason", () => {
+    const r = runOn(bounded, {
+      action: "GetVariables",
+      direction: "received",
+      payload: { getVariableData: { $match: { maxItems: -1 } } },
+    });
+    expect(r.status).toBe("failed");
+    expect(r.detail).toBe(
+      'payload_match: $match: "maxItems" takes a whole number of at least 0, got -1',
+    );
+  });
+
+  it("firstPartialMismatch agrees with deepPartialMatch when matchers count", () => {
+    const opts = { matchers: true };
+    const subsets: unknown[] = [
+      { a: { $match: { maxItems: 1 } } },
+      { a: { $match: { exists: false } } },
+      { a: { $match: { gte: 2 } } },
+      [{ $match: { in: [1, 2] } }],
+    ];
+    const actuals: unknown[] = [
+      {},
+      { a: [] },
+      { a: [1, 2] },
+      { a: 3 },
+      [1],
+      [3],
+    ];
+    for (const s of subsets) {
+      for (const a of actuals) {
+        expect(firstPartialMismatch(s, a, "", opts) === undefined).toBe(
+          deepPartialMatch(s, a, opts),
+        );
+      }
+    }
+    // Without the option a matcher is a literal object, as before.
+    expect(deepPartialMatch({ a: { $match: { exists: false } } }, {})).toBe(
+      false,
+    );
+  });
+});

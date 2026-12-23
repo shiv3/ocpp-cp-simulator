@@ -228,3 +228,32 @@ describe("jsonEquals", () => {
     expect(jsonEquals(1, "1")).toBe(false);
   });
 });
+
+describe("matchCase: minItems and maxItems (schema 1.14)", () => {
+  it("bound the length of an array, ends included", () => {
+    expect(matchCase([1, 2], m({ maxItems: 2 }))).toBe(true);
+    expect(matchCase([1, 2, 3], m({ maxItems: 2 }))).toBe(false);
+    expect(matchCase([], m({ minItems: 1 }))).toBe(false);
+    expect(matchCase([1], m({ minItems: 1, maxItems: 1 }))).toBe(true);
+    expect(matchCase([], m({ maxItems: 0 }))).toBe(true);
+  });
+  it("do not match what is not an array", () => {
+    expect(matchCase("ab", m({ maxItems: 5 }))).toBe(false);
+    expect(matchCase({ length: 1 }, m({ maxItems: 5 }))).toBe(false);
+    expect(matchCase(MISSING, m({ maxItems: 5 }))).toBe(false);
+    expect(matchCase([1, 2, 3], m({ not: { maxItems: 2 } }))).toBe(true);
+  });
+  it("take a whole number of at least 0", () => {
+    for (const bad of [-1, 1.5, "2", null]) {
+      expect(matcherProblem(m({ maxItems: bad }))?.kind).toBe(
+        "badMatcherArgument",
+      );
+      expect(matcherProblem(m({ minItems: bad }))?.operator).toBe("minItems");
+    }
+  });
+  it("describe themselves", () => {
+    expect(describeMatcher(m({ minItems: 1, maxItems: 4 }))).toBe(
+      "≥ 1 items, ≤ 4 items",
+    );
+  });
+});

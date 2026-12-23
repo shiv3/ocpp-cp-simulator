@@ -377,6 +377,24 @@ export function endFormToNodeData(formData: NodeFormData): BaseNodeData {
   return baseFromForm(formData);
 }
 
+/** Schema 1.15 station-verb steps (no form yet): every field is carried
+ *  through unchanged; only the label and description are edited. */
+export function passthroughNodeDataToForm(
+  nodeData: ScenarioNodeData,
+): NodeFormData {
+  return { ...(nodeData as NodeFormData), ...baseToForm(nodeData) };
+}
+
+export function passthroughFormToNodeData(
+  formData: NodeFormData,
+): ScenarioNodeData {
+  const { label: _label, description: _description, ...rest } = formData;
+  return {
+    ...compactDefined(rest),
+    ...baseFromForm(formData),
+  } as ScenarioNodeData;
+}
+
 export function joinNodeDataToForm(nodeData: ScenarioNodeData): NodeFormData {
   const data = nodeData as Partial<JoinNodeData>;
   return compactDefined({

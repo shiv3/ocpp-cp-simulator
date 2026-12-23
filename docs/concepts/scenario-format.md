@@ -56,7 +56,7 @@ related:
   - ../entities/cli.md
   - vehicle-profiles.md
   - charger-engine.md
-updated: 2026-12-21
+updated: 2026-12-24
 ---
 
 # Scenario File Format (v1.14)
@@ -107,7 +107,7 @@ Mirrors the [OCPP trace format](./trace-format.md#versioning)'s rules:
 
 | Field                   | Type                                                                            | Required | Notes                                                                                                                                                                                                                                                                                                                                                                            |
 | ----------------------- | ------------------------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `schemaVersion`         | string                                                                          | No       | e.g. `"1.14"` (current); `"1.13"`, `"1.12"`, `"1.11"`, `"1.10"`, `"1.9"`, `"1.8"`, `"1.7"`, `"1.6"`, `"1.5"`, `"1.4"`, `"1.3"`, `"1.2"`, `"1.1"` and `"1.0"` remain valid — additive. Absent on files predating issue #214 — still valid.                                                                                                                                        |
+| `schemaVersion`         | string                                                                          | No       | e.g. `"1.15"` (current); `"1.14"`, `"1.13"`, `"1.12"`, `"1.11"`, `"1.10"`, `"1.9"`, `"1.8"`, `"1.7"`, `"1.6"`, `"1.5"`, `"1.4"`, `"1.3"`, `"1.2"`, `"1.1"` and `"1.0"` remain valid — additive. Absent on files predating issue #214 — still valid.                                                                                                                              |
 | `id`                    | string                                                                          | Yes      | Stable scenario identifier.                                                                                                                                                                                                                                                                                                                                                      |
 | `templateId`            | string                                                                          | No       | Set automatically when a built-in template is instantiated; absent on hand-authored scenarios. See [Template instances](#template-instances).                                                                                                                                                                                                                                    |
 | `libraryId`             | string                                                                          | No       | Set by the web console on a connector's copy of a [Library](../entities/web-console.md#scenario-library) scenario: that scenario's `id` (v1.4). Absent on Library entries and on scenarios loaded by hand.                                                                                                                                                                       |
@@ -144,7 +144,7 @@ Mirrors the [OCPP trace format](./trace-format.md#versioning)'s rules:
 ```
 
 Every node has `id` (string), `type` (the discriminator — a closed
-enum of the 32 values below), `position` (`{ x: number, y: number }`), and
+enum of the 36 values below), `position` (`{ x: number, y: number }`), and
 `data` (an object requiring at least `label: string`; the rest of `data`'s
 shape depends on `type`).
 
@@ -186,6 +186,10 @@ shape depends on `type`).
 | `setState`           | `key`, `value`                                                               | 1.6. See [note](#the-schema-16-nodes).                                                                                                                                                                                                                                                                                             |
 | `parallel`           | —                                                                            | Runs every outgoing edge as its own branch. 1.9. See [note](#parallel-and-join-schema-19).                                                                                                                                                                                                                                         |
 | `join`               | —                                                                            | `mode` (`"all"` (default) \| `"any"`). 1.9. See [note](#parallel-and-join-schema-19).                                                                                                                                                                                                                                              |
+| `evReady`            | `ready` (boolean)                                                            | The EV is ready or not ready (`ev_ready`). 1.15. See [note](#station-verb-nodes-schema-115).                                                                                                                                                                                                                                       |
+| `presentToken`       | `tagId`                                                                      | `idTokenType`. Authorize.req for the token (`authorize`). 1.15. See [note](#station-verb-nodes-schema-115).                                                                                                                                                                                                                        |
+| `powerCycle`         | `restoreAfterMs`                                                             | `transactions`, `txResumptionTimeoutSeconds`. Power loss with a timed restore (`power.loss`). 1.15. See [note](#station-verb-nodes-schema-115).                                                                                                                                                                                    |
+| `setVehicle`         | `settings`                                                                   | Vehicle settings merged for the run (`set_ev_settings`). 1.15. See [note](#station-verb-nodes-schema-115).                                                                                                                                                                                                                         |
 
 `status` / `targetStatus` fields use the `OCPPStatus` enum: `Available`,
 `Preparing`, `Charging`, `SuspendedEVSE`, `SuspendedEV`, `Finishing`,
@@ -466,6 +470,28 @@ The k6 export runs the same engine, so a plug-out behaves as above there too.
   connection starts with a BootNotification, on 1.6 and on 2.x. It returns at once, once the reconnect is under way; follow it
   with a `connectionTrigger` for `connected` and a `statusTrigger` for `Available` (the boot was accepted). Under `suite run`
   a template with a `connectionTrigger` is allowed to lose its connection; every other template still fails on one.
+
+### Station-verb nodes (schema 1.15)
+
+Nodes that each run **one control-plane operation the station already has**, so a scenario can cause the physical
+event it tests instead of describing it for an operator. They add no station behaviour: what the operation does
+on the [control plane](control-plane.md) is what the node does, its data is checked with that operation's own parameter
+schema (a schema warning on load, a run failure when the node is reached), and a host that does not offer the operation
+fails the run naming the node type. None of them waits longer than its operation: each returns at once.
+
+| Node           | Operation                                                        | Notes                                                                                                                                                                                                                              |
+| -------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `evReady`      | `ev_ready` on the scenario's connector                           | `ready: false` during a running transaction suspends it (`SuspendedEV`), `true` resumes it. Without a plugged-in cable the run fails.                                                                                              |
+| `presentToken` | `authorize`                                                      | Authorize.req for `tagId` (`idTokenType` on 2.x, default `ISO14443`); the answer is handled as for a token an operator presents. It does not start or stop a transaction by itself.                                                |
+| `powerCycle`   | `power.loss` with `restoreAfterMs` ([power loss](power-loss.md)) | The socket vanishes with the transactions kept; power returns after `restoreAfterMs` of the station clock, with `transactions` / `txResumptionTimeoutSeconds` as `power.restore` takes them. Follow it with a `connectionTrigger`. |
+| `setVehicle`   | `set_ev_settings`, the way the top-level `evSettings` applies    | `settings` is merged onto the connector's EV settings and released with them when the run ends.                                                                                                                                    |
+
+- **`powerCycle`** fails on OCPP-S (`unsupported_transport`) and while the power is already off (`already_powered_off`).
+  The run goes on while the station is without power; its frames wait for the reboot like the station's own.
+- **`presentToken`** is the control plane's `authorize`, nothing more: presenting a token to stop a running transaction,
+  or as the second step of a start, is not modelled (the station does not do it on the control plane either).
+- The web editor shows these steps with a label field only; their settings are written in the scenario JSON and kept
+  when the step is edited.
 
 ### `connectionTrigger` notes
 
@@ -2054,10 +2080,17 @@ is a behavior.
 cover. Schema 1.8 adds [timeout edges](#timeout-edges-schema-18): a wait's other outcome, not a new verb or value. Schema 1.9 adds
 [`parallel` and `join`](#parallel-and-join-schema-19): sequencing, as Start's fan-out already was, with no shared variables or
 event handlers between branches (the run's `setState` state was already shared). Schema 1.10 adds
-[loop edges](#loop-edges-schema-110): the exit a loop lacked, not a new verb or value. The parity of scenario nodes and `ctx` members is kept in
+[loop edges](#loop-edges-schema-110): the exit a loop lacked, not a new verb or value. Schema 1.15 adds the
+[station-verb nodes](#station-verb-nodes-schema-115): operations the station already has on the control plane, which a
+scenario could only describe for an operator before (a maintainer decision is open on whether this case meets the rule). The parity of scenario nodes and `ctx` members is kept in
 [Scenario or behavior?](../analyses/scenario-or-behavior.md#node--ctx-parity).
 
 ## Changelog
+
+- **v1.15**: Four node types, `evReady`, `presentToken`, `powerCycle` and `setVehicle`, each one
+  control-plane operation the station already has ([Station-verb nodes](#station-verb-nodes-schema-115)). The graph
+  validator reports `newerConstruct` for them in a file that declares an older version. Purely additive — a file
+  without them means what it always meant, and `1.14` and older files remain valid.
 
 - **v1.14**: A `csmsCallTrigger` may carry `hook` (#1166; a hint without a hook runner), and `$from` gains the read-only root `profile`. A scenario may carry `tags` (an array of strings, for selecting scenarios; the runtime ignores them) and `specRefs` (specification requirement ids, #1170; the runtime ignores them), and the
   template catalogue reports them. An assertion may be of type `response_time` (`action`, `maxMs`, `occurrence` an index, `"any"` or `"all"`): the CSMS

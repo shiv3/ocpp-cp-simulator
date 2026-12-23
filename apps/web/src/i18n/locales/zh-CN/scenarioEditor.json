@@ -283,5 +283,10 @@
   "scenarioEditor.palette.join": "汇合",
   "scenarioEditor.join.mode": "继续条件",
   "scenarioEditor.join.modeAll": "所有分支都已到达或结束",
-  "scenarioEditor.join.modeAny": "第一个分支到达(取消其余分支)"
+  "scenarioEditor.join.modeAny": "第一个分支到达(取消其余分支)",
+  "scenarioEditor.node.evReady": "EV 就绪 / 未就绪",
+  "scenarioEditor.node.presentToken": "出示 ID 令牌",
+  "scenarioEditor.node.powerCycle": "断电重启",
+  "scenarioEditor.node.setVehicle": "设置车辆",
+  "scenarioEditor.jsonOnlyConfig": "此步骤还没有表单：请在场景 JSON 中填写其设置。修改标签时编辑器会保留这些设置。"
 }

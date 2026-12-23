@@ -17,7 +17,7 @@ related:
   - ocpp-versions-and-transports.md
   - ../entities/scenario-templates.md
   - ../entities/mcp-endpoint.md
-updated: 2026-11-15
+updated: 2026-12-24
 ---
 
 # Power loss and transaction recovery
@@ -131,4 +131,6 @@ refused with `unsupported_transport` and changes nothing.
 1.6 and 2.0.1 only.
 
 See also the [resilience templates](../entities/scenario-templates.md#resilience-templates-resilience-),
-which wait for the loss and assert the recovery.
+which wait for the loss and assert the recovery. A scenario can cause the loss
+itself with the [`powerCycle` node](scenario-format.md#station-verb-nodes-schema-115)
+(schema 1.15): `power.loss` with `restoreAfterMs` on the station clock.

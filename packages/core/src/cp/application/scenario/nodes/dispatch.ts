@@ -29,6 +29,10 @@ import type {
   TransactionNodeData,
   UnlockOutcomeNodeData,
   UseBehaviorNodeData,
+  EvReadyNodeData,
+  PresentTokenNodeData,
+  PowerCycleNodeData,
+  SetVehicleNodeData,
 } from "../ScenarioTypes";
 import { ScenarioFlowNodeType, ScenarioNodeType } from "../ScenarioTypes";
 import type { Flow, NodeRunContext } from "./context";
@@ -55,6 +59,12 @@ import {
   executeUnlockOutcome,
   executeUseBehavior,
 } from "./calls";
+import {
+  executeEvReady,
+  executePowerCycle,
+  executePresentToken,
+  executeSetVehicle,
+} from "./stationVerbs";
 import {
   executeConnectorPlug,
   executeDelay,
@@ -248,6 +258,23 @@ export async function executeNode(
         node.data as ConnectionTriggerNodeData,
         flow,
       );
+      break;
+
+    // Schema 1.15: station verbs over existing control-plane operations.
+    case ScenarioNodeType.EV_READY:
+      executeEvReady(ctx, node.data as EvReadyNodeData);
+      break;
+
+    case ScenarioNodeType.PRESENT_TOKEN:
+      executePresentToken(ctx, node.data as PresentTokenNodeData);
+      break;
+
+    case ScenarioNodeType.POWER_CYCLE:
+      executePowerCycle(ctx, node.data as PowerCycleNodeData);
+      break;
+
+    case ScenarioNodeType.SET_VEHICLE:
+      await executeSetVehicle(ctx, node.data as SetVehicleNodeData);
       break;
 
     // Schema 1.9: control flow only; the walk forks and meets.

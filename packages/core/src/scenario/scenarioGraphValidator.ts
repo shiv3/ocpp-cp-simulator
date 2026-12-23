@@ -39,6 +39,14 @@ import {
   matchesEveryPresentValue,
 } from "./valueMatch";
 
+/** Schema 1.15: the station-verb node types (`stationVerbData.ts`). */
+const STATION_VERB_TYPES: ReadonlySet<string> = new Set([
+  ScenarioNodeType.EV_READY,
+  ScenarioNodeType.PRESENT_TOKEN,
+  ScenarioNodeType.POWER_CYCLE,
+  ScenarioNodeType.SET_VEHICLE,
+]);
+
 /** A branch's CALL: none yet, answered, or open (held since `open:<trigger id>`). */
 type CallState = "none" | "answered" | `open:${string}`;
 
@@ -382,6 +390,15 @@ export function validateScenarioGraph(def: {
   if (flowNode) {
     issues.push(
       ...newerConstruct(def.schemaVersion, "1.9", { nodeId: flowNode.id }),
+    );
+  }
+  // Schema 1.15: the station-verb nodes.
+  const verbNode = def.nodes.find((n) =>
+    STATION_VERB_TYPES.has(n.type as string),
+  );
+  if (verbNode) {
+    issues.push(
+      ...newerConstruct(def.schemaVersion, "1.15", { nodeId: verbNode.id }),
     );
   }
 

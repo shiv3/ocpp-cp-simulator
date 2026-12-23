@@ -12,7 +12,8 @@
  * A handful of rules the schema states in prose but Draft 2020-12 cannot
  * express are checked here alongside Ajv and reported in the same
  * `<instancePath> <message>` shape, so that every caller gets them for free:
- * currently just the auto-meter curve's non-decreasing ordinates (#332).
+ * the auto-meter curve's non-decreasing ordinates (#332) and, schema 1.15,
+ * the data of the station-verb nodes (`stationVerbData.ts`).
  *
  * Uses the same Ajv Draft 2020-12 build (`ajv/dist/2020`) already vendored
  * for this project's generated OCPP payload schemas, with the same
@@ -24,6 +25,7 @@ import Ajv2020 from "ajv/dist/2020";
 import type { ValidateFunction } from "ajv";
 import scenarioSchema from "../../schema/scenario.schema.json";
 import { normalizeCurvePoints } from "../cp/domain/connector/MeterValueCurve";
+import { stationVerbSchemaErrors } from "./stationVerbData";
 
 export interface ScenarioSchemaValidationResult {
   valid: boolean;
@@ -55,7 +57,12 @@ export function validateScenarioSchema(
 ): ScenarioSchemaValidationResult {
   const validate = getValidator();
   const valid = validate(value) === true;
-  const curveErrors = descendingCurveErrors(value);
+  // Schema 1.15: the station-verb nodes' data, checked with the schemas of
+  // the control-plane operations they wrap.
+  const curveErrors = [
+    ...descendingCurveErrors(value),
+    ...stationVerbSchemaErrors(value),
+  ];
   if (valid && curveErrors.length === 0) {
     return { valid: true, errors: [] };
   }

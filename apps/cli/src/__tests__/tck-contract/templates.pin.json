@@ -1,0 +1,1100 @@
+{
+  "cert16-octt-strictness-probe": {
+    "assertions": [
+      "no-auto-get-configuration",
+      "no-get-diagnostics"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-reservation-basic": {
+    "assertions": [
+      "reserve-received",
+      "reserve-accepted",
+      "started-with-reserved-tag",
+      "start-after-reserve",
+      "stop-after-start"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc001-cold-boot": {
+    "assertions": [
+      "idle-no-transaction"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc003-charging-plugin-first": {
+    "assertions": [
+      "preparing",
+      "started",
+      "charging",
+      "stop-after-start"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc004-charging-id-first": {
+    "assertions": [
+      "authorize-tag",
+      "authorize-accepted",
+      "started",
+      "authorize-first",
+      "stop-after-start"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc005-ev-side-disconnect": {
+    "assertions": [
+      "started",
+      "stopped-by-ev",
+      "stop-after-start"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc010-remote-start": {
+    "assertions": [
+      "remote-start-received",
+      "remote-start-accepted",
+      "started",
+      "start-after-remote-start"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc011-remote-start-stop": {
+    "assertions": [
+      "remote-start-accepted",
+      "started",
+      "remote-stop-accepted",
+      "stop-after-remote-stop"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc012-remote-stop": {
+    "assertions": [
+      "started",
+      "remote-stop-accepted",
+      "stop-after-remote-stop"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc013-hard-reset": {
+    "assertions": [
+      "reset-hard",
+      "reset-accepted",
+      "stopped-by-reset"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc014-soft-reset": {
+    "assertions": [
+      "reset-soft",
+      "reset-accepted",
+      "stopped-by-reset"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc017-unlock-occupied": {
+    "assertions": [
+      "started",
+      "unlock-received",
+      "unlocked"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc018-unlock-failure": {
+    "assertions": [
+      "started",
+      "unlock-received",
+      "unlock-failed"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc019-get-configuration-all": {
+    "assertions": [
+      "get-configuration-received"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc019-get-configuration-key": {
+    "assertions": [
+      "key-requested"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc021-change-configuration": {
+    "assertions": [
+      "change-configuration-received",
+      "change-configuration-accepted"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc023-1-authorize-invalid": {
+    "assertions": [
+      "authorize-tag",
+      "authorize-invalid",
+      "no-start"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc023-2-authorize-expired": {
+    "assertions": [
+      "authorize-tag",
+      "authorize-expired",
+      "no-start"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc023-3-authorize-blocked": {
+    "assertions": [
+      "authorize-tag",
+      "authorize-blocked",
+      "no-start"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc024-lock-failure": {
+    "assertions": [
+      "lock-failure-reported",
+      "no-start",
+      "available-again"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc026-remote-start-rejected": {
+    "assertions": [
+      "remote-start-received",
+      "remote-start-rejected",
+      "no-start"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc028-remote-stop-rejected": {
+    "assertions": [
+      "remote-stop-received",
+      "remote-stop-rejected",
+      "stop-after-refusal"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc031-unlock-unknown-connector": {
+    "assertions": [
+      "unknown-connector",
+      "unlock-not-supported"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc042-1-get-local-list-version-not-supported": {
+    "assertions": [
+      "get-local-list-version-received"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc042-2-get-local-list-version-empty": {
+    "assertions": [
+      "get-local-list-version-received"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc043-1-send-local-list-not-supported": {
+    "assertions": [
+      "send-local-list-received",
+      "not-supported"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc043-3-send-local-list-failed": {
+    "assertions": [
+      "send-local-list-received",
+      "failed"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc043-4-send-local-list-full": {
+    "assertions": [
+      "full-update",
+      "accepted"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc043-5-send-local-list-differential": {
+    "assertions": [
+      "full-update",
+      "full-accepted",
+      "differential-update",
+      "differential-accepted"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc044-1-firmware-update": {
+    "assertions": [
+      "update-firmware-received",
+      "firmware-0",
+      "firmware-1",
+      "firmware-2",
+      "firmware-3"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc044-2-firmware-download-failed": {
+    "assertions": [
+      "update-firmware-received",
+      "firmware-0",
+      "firmware-1"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc044-3-firmware-install-failed": {
+    "assertions": [
+      "update-firmware-received",
+      "firmware-0",
+      "firmware-1",
+      "firmware-2",
+      "firmware-3"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc045-1-get-diagnostics": {
+    "assertions": [
+      "get-diagnostics-received",
+      "diagnostics-0",
+      "diagnostics-1"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc048-1-reserve-now-faulted": {
+    "assertions": [
+      "reserve-received",
+      "reserve-faulted"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc048-2-reserve-now-occupied": {
+    "assertions": [
+      "reserve-received",
+      "reserve-occupied"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc048-3-reserve-now-unavailable": {
+    "assertions": [
+      "reserve-received",
+      "reserve-unavailable"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc048-4-reserve-now-rejected": {
+    "assertions": [
+      "reserve-received",
+      "reserve-rejected"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc051-cancel-reservation": {
+    "assertions": [
+      "reserve-accepted",
+      "reserved",
+      "cancel-accepted",
+      "cancel-after-reserve",
+      "available-again"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc052-cancel-reservation-rejected": {
+    "assertions": [
+      "cancel-received",
+      "cancel-rejected"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc054-trigger-message": {
+    "assertions": [
+      "trigger-received",
+      "trigger-accepted",
+      "status-after-trigger"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc055-trigger-message-rejected": {
+    "assertions": [
+      "trigger-received",
+      "trigger-rejected"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc056-central-smart-charging-txdefault": {
+    "assertions": [
+      "started",
+      "txdefault-profile",
+      "profile-accepted"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc057-central-smart-charging-txprofile": {
+    "assertions": [
+      "started",
+      "tx-profile",
+      "profile-accepted"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc059-remote-start-with-profile": {
+    "assertions": [
+      "profile-in-remote-start",
+      "remote-start-accepted",
+      "started"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc061-clear-cache": {
+    "assertions": [
+      "clear-cache-received",
+      "clear-cache-accepted"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc064-data-transfer": {
+    "assertions": [
+      "data-transfer-sent",
+      "data-transfer-accepted",
+      "data-transfer-unknown-vendor-not-accepted"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc066-get-composite-schedule": {
+    "assertions": [
+      "profile-accepted",
+      "composite-schedule-received",
+      "composite-accepted",
+      "schedule-after-profile"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-tc067-clear-charging-profile": {
+    "assertions": [
+      "profile-accepted",
+      "clear-received",
+      "clear-accepted",
+      "clear-after-set"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert201-authorize-blocked": {
+    "assertions": [
+      "authorize-token",
+      "authorize-blocked",
+      "no-start-event"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-authorize-expired": {
+    "assertions": [
+      "authorize-token",
+      "authorize-expired",
+      "no-start-event"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-authorize-invalid": {
+    "assertions": [
+      "authorize-token",
+      "authorize-invalid",
+      "no-start-event"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-cancel-reservation": {
+    "assertions": [
+      "reserve-accepted",
+      "reserved",
+      "cancel-accepted",
+      "cancel-after-reserve",
+      "available-again"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-cancel-reservation-rejected": {
+    "assertions": [
+      "cancel-received",
+      "cancel-rejected"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-charging-id-first": {
+    "assertions": [
+      "authorize-token",
+      "authorize-accepted",
+      "started",
+      "authorize-first",
+      "ended"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-charging-plugin-first": {
+    "assertions": [
+      "occupied",
+      "started",
+      "ended"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-clear-cache": {
+    "assertions": [
+      "clear-cache-received"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-cold-boot": {
+    "assertions": [
+      "idle-no-transaction"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-data-transfer": {
+    "assertions": [
+      "data-transfer-sent",
+      "data-transfer-accepted",
+      "data-transfer-unknown-vendor-not-accepted"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-ev-side-disconnect": {
+    "assertions": [
+      "started",
+      "stopped-by-ev"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-remote-start": {
+    "assertions": [
+      "remote-start-accepted",
+      "started",
+      "start-after-request"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-remote-start-rejected": {
+    "assertions": [
+      "remote-start-received",
+      "remote-start-rejected",
+      "no-start-event"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-remote-start-stop": {
+    "assertions": [
+      "remote-start-accepted",
+      "started",
+      "remote-stop-accepted",
+      "ended-after-request",
+      "ended"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-remote-stop": {
+    "assertions": [
+      "started",
+      "remote-stop-accepted",
+      "ended-remote"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-remote-stop-rejected": {
+    "assertions": [
+      "remote-stop-received",
+      "remote-stop-rejected",
+      "ended-after-refusal"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-reserve-now-faulted": {
+    "assertions": [
+      "reserve-received",
+      "reserve-faulted"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-reserve-now-occupied": {
+    "assertions": [
+      "reserve-received",
+      "reserve-occupied"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-reserve-now-rejected": {
+    "assertions": [
+      "reserve-received",
+      "reserve-rejected"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-reserve-now-unavailable": {
+    "assertions": [
+      "reserve-received",
+      "reserve-unavailable"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-reset-immediate": {
+    "assertions": [
+      "reset-immediate",
+      "reset-accepted",
+      "ended-by-reset"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-reset-onidle": {
+    "assertions": [
+      "reset-on-idle",
+      "reset-scheduled"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-trigger-message": {
+    "assertions": [
+      "trigger-received",
+      "trigger-accepted",
+      "status-after-trigger"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-trigger-message-rejected": {
+    "assertions": [
+      "trigger-received",
+      "trigger-rejected"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-unlock-ongoing-transaction": {
+    "assertions": [
+      "started",
+      "unlock-received",
+      "unlock-refused"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "dataflow-authorize-branch-16": {
+    "assertions": [
+      "authorize-tag",
+      "authorize-accepted",
+      "started",
+      "stop-after-start"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "dataflow-authorize-branch-201": {
+    "assertions": [
+      "authorize-token",
+      "authorize-accepted",
+      "started",
+      "ended"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "dataflow-call-error-handling": {
+    "assertions": [
+      "probe-sent",
+      "probe-accepted",
+      "ok-branch"
+    ],
+    "ocppVersions": [
+      "1.6",
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "dataflow-charge-to-soc": {
+    "assertions": [
+      "started",
+      "stop-after-start"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "dataflow-remote-start-reauthorize-16": {
+    "assertions": [
+      "remote-start-accepted",
+      "authorize-call-tag",
+      "authorize-accepted",
+      "started",
+      "stop-after-start"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "dataflow-remote-start-reauthorize-201": {
+    "assertions": [
+      "remote-start-accepted",
+      "authorize-call-token",
+      "authorize-accepted",
+      "started",
+      "ended"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "essential-cp-behavior": {
+    "assertions": [
+      "remote-start-accepted",
+      "started",
+      "remote-stop-accepted",
+      "stop-after-remote-stop"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "essential-cp-behavior-201": {
+    "assertions": [
+      "remote-start-accepted",
+      "started",
+      "remote-stop-accepted",
+      "ended"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "full-charging-cycle": {
+    "assertions": [
+      "started",
+      "stop-after-start"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "full-charging-cycle-201": {
+    "assertions": [
+      "started",
+      "ended"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "multi-status-monitor": {
+    "assertions": [
+      "heartbeat",
+      "faulted-reported"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "parallel-heartbeat-session": {
+    "assertions": [
+      "heartbeat-first",
+      "heartbeat-third",
+      "remote-start-accepted",
+      "started"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "remote-start-auto-meter": {
+    "assertions": [
+      "remote-start-accepted",
+      "started"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "remote-start-auto-meter-201": {
+    "assertions": [
+      "remote-start-accepted",
+      "started"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "remote-start-timeout-fallback": {
+    "assertions": [
+      "remote-start-accepted",
+      "started"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "resilience-authorization-rejected": {
+    "assertions": [
+      "authorize-sent",
+      "authorize-blocked",
+      "no-start"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "resilience-authorization-rejected-201": {
+    "assertions": [
+      "authorize-blocked",
+      "no-start-event",
+      "available-again"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "resilience-communication-loss-recovery": {
+    "assertions": [
+      "link-probe-sent"
+    ],
+    "ocppVersions": [
+      "1.6",
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "resilience-connector-fault-recovery": {
+    "assertions": [
+      "fault-reported",
+      "fault-code",
+      "recovered"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "resilience-connector-fault-recovery-201": {
+    "assertions": [
+      "faulted-first",
+      "available-second"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "resilience-ev-disconnect-recovery": {
+    "assertions": [
+      "stopped-by-ev",
+      "available-again",
+      "stop-after-start"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "resilience-ev-disconnect-recovery-201": {
+    "assertions": [
+      "started",
+      "stopped-by-ev",
+      "available-again"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "resilience-power-loss-recovery": {
+    "assertions": [
+      "rebooted",
+      "status-after-boot"
+    ],
+    "ocppVersions": [
+      "1.6",
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "resilience-temporary-unavailable-recovery": {
+    "assertions": [
+      "inoperative-received",
+      "went-unavailable",
+      "back-available"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "resilience-temporary-unavailable-recovery-201": {
+    "assertions": [
+      "inoperative-accepted",
+      "unavailable",
+      "operative-accepted",
+      "available-again"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "rpc-invalid-payload-16": {
+    "assertions": [
+      "bad-message-answered",
+      "station-still-usable"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "rpc-invalid-payload-201": {
+    "assertions": [
+      "bad-message-answered",
+      "station-still-usable"
+    ],
+    "ocppVersions": [
+      "2.0.1"
+    ]
+  },
+  "rpc-malformed-frame-16": {
+    "assertions": [
+      "bad-message-answered",
+      "station-still-usable"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "rpc-malformed-frame-201": {
+    "assertions": [
+      "bad-message-answered",
+      "station-still-usable"
+    ],
+    "ocppVersions": [
+      "2.0.1"
+    ]
+  },
+  "rpc-reconnect-after-reboot-16": {
+    "assertions": [
+      "boot-sent",
+      "boot-accepted",
+      "station-usable"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "rpc-reconnect-after-reboot-201": {
+    "assertions": [
+      "boot-sent",
+      "boot-accepted",
+      "station-usable"
+    ],
+    "ocppVersions": [
+      "2.0.1"
+    ]
+  },
+  "rpc-unknown-action-16": {
+    "assertions": [
+      "bad-message-answered",
+      "station-still-usable"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "rpc-unknown-action-201": {
+    "assertions": [
+      "bad-message-answered",
+      "station-still-usable"
+    ],
+    "ocppVersions": [
+      "2.0.1"
+    ]
+  },
+  "smart-charging": {
+    "assertions": [
+      "charging",
+      "finishing",
+      "stopped"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "status-triggered-actions": {
+    "assertions": [
+      "heartbeat"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  }
+}

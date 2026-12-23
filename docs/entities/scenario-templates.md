@@ -9,6 +9,7 @@ sources:
   - packages/core/src/utils/scenarios/README.md
   - packages/core/src/test/goldenWire/templateExpectations.bun.test.ts
   - packages/core/src/utils/tckContract.templateIds.test.ts
+  - apps/cli/src/__tests__/tck-contract/tck.templatePins.golden.bun.test.ts
   - "issue #346"
   - "issue #1166"
   - "issue #1169"
@@ -34,7 +35,9 @@ updated: 2026-12-21
 > templates by id, so the set of ids only grows: a rename or removal keeps the
 > old id working as an alias for at least one minor release, and
 > `tckContract.templateIds.test.ts` fails otherwise. See
-> [CLI → TCK contract](cli.md#tck-contract) (#346).
+> [CLI → TCK contract](cli.md#tck-contract) (#346). The assertion ids of every template and the OCPP versions it
+> declares are pinned too (`tck.templatePins.golden.bun.test.ts`); see
+> [Contract stability](../concepts/contract-stability.md).
 
 Every built-in template is a flat `ScenarioDefinition` JSON file under
 [`packages/core/src/utils/scenarios/`](../../packages/core/src/utils/scenarios/) — the same

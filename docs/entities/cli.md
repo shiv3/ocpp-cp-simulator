@@ -610,6 +610,10 @@ arrives, without waiting for a `Started` event. The reply carries
 `denialStatus` is the non-Accepted Authorize status when that was the reason.
 `data` is an optional addition to the envelope.
 
+The frames and the `suite run --json` report also have JSON Schemas, and the
+whole policy (what is stable, the alias period, the pins) is on
+[Contract stability](../concepts/contract-stability.md).
+
 Rules when changing these:
 
 - New parameters are optional. A command or parameter is not renamed or

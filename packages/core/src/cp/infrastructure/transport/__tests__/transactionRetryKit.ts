@@ -1,4 +1,4 @@
-import { vi } from "vitest";
+import { vi, type Mock } from "vitest";
 import { OCPPMessageHandler } from "../OCPPMessageHandler";
 import { OCPPMessageType, OCPPStatus } from "../../../domain/types/OcppTypes";
 import { Logger, LogLevel } from "../../../shared/Logger";
@@ -77,6 +77,10 @@ export function transaction(overrides: Partial<Transaction> = {}): Transaction {
     ...overrides,
   } as Transaction;
 }
+
+/** The kit's spies, named here so the exported `setup` has a portable type
+ *  (TS2742: vitest's `Mock` lives in an internal chunk). */
+export type KitMock = Mock;
 
 export function setup(config: { attempts?: number; interval?: number } = {}) {
   const socket = new FakeSocket();

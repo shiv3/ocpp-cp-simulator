@@ -50,6 +50,9 @@ export async function runHookTemplate(
     profile,
     JSON.stringify({
       id_tokens: { valid: "HOOK-VALID" },
+      // Fill <firmwareUrl> / <uploadUrl>; without them such a template is skipped.
+      firmware_url: "https://fw.example.test/fw.bin",
+      upload_url: "https://logs.example.test/upload",
       hooks_timeout: 5,
       // A run whose call never comes ends here, not at the default limit.
       default_timeout: 15,

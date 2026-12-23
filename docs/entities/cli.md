@@ -1054,7 +1054,7 @@ hooks:
 ```
 
 A complete example for a REST-driven CSMS, covering the calls of
-`scripts/steve-verify`, is `docs/examples/suite-profile-rest.yaml`.
+`scripts/steve-verify`, is `docs/examples/suite-profile-rest.yaml`. Its hooks use `curl` and `jq`, so it is meant for a host that has both; in the GitHub Action or the Docker image, which have neither, see [the hook notes](github-action.md#hooks).
 
 - **Checked before anything connects.** An unknown key at any level, a value of
   the wrong type (an id token must be a string: quote `0123`), a duplicate key,

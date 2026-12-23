@@ -184,6 +184,8 @@
   "scenarioEditor.params.signedFirmware.stepMs": "Délai entre les statuts (ms)",
   "scenarioEditor.params.logs.uploadMs": "Durée du téléversement (ms)",
   "scenarioEditor.params.reset.delayMs": "Délai avant la réinitialisation (ms)",
+  "scenarioEditor.params.lifecycle.rebootDelayMs": "Délai d'arrêt avant le redémarrage (ms)",
+  "scenarioEditor.params.lifecycle.queueResumeDelayMs": "Attente avant l'envoi de la file après le démarrage (ms)",
   "scenarioEditor.params.unlock.outcome": "Résultat",
   "scenarioEditor.params.transaction.remoteStart": "Démarrage à distance",
   "scenarioEditor.node.notify": "Notification d'état",

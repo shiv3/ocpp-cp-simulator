@@ -22,6 +22,10 @@ const BUILTIN_TITLE_KEYS = {
     "scenarioEditor.params.signedFirmware.stepMs",
   "default.logs.uploadMs": "scenarioEditor.params.logs.uploadMs",
   "default.reset.delayMs": "scenarioEditor.params.reset.delayMs",
+  "default.lifecycle.rebootDelayMs":
+    "scenarioEditor.params.lifecycle.rebootDelayMs",
+  "default.lifecycle.queueResumeDelayMs":
+    "scenarioEditor.params.lifecycle.queueResumeDelayMs",
   "default.unlock.outcome": "scenarioEditor.params.unlock.outcome",
   "default.transaction.remoteStart":
     "scenarioEditor.params.transaction.remoteStart",

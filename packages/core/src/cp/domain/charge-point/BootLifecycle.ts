@@ -19,6 +19,7 @@ import type { ConfigurationStore } from "./ConfigurationStore";
 import type { OutageLifecycle } from "./OutageLifecycle";
 import type { PowerLossController } from "./PowerLossController";
 import type { ReconnectPolicy } from "../../shared/ReconnectPolicy";
+import { lifecycleDelayMs } from "./lifecycleTimings";
 
 /** The boot facts the charge point shares with the boot lifecycle: they are
  *  also read and written by `boot()`, the socket open and the teardown, so
@@ -197,7 +198,21 @@ export class BootLifecycle {
     // §4.7/§4.8/§4.10 + errata 3.18: flush queued transaction-related
     // messages now that the boot gate is open. Run via queueMicrotask so
     // any post-boot StatusNotification fan-out goes first.
-    queueMicrotask(() => this.host.outbox().flushPendingQueue());
+    // #1153: `queueResumeDelayMs` of `default.lifecycle` (0 by default) holds
+    // the flush back; a close or power loss in between leaves the queue for the
+    // next Accepted boot.
+    const resumeMs = lifecycleDelayMs(
+      this.host.chargePoint.engine,
+      "queueResumeDelayMs",
+    );
+    if (resumeMs > 0) {
+      this.host.clock().setTimeout(() => {
+        if (!this.host.state.bootAccepted) return;
+        this.host.outbox().flushPendingQueue();
+      }, resumeMs);
+    } else {
+      queueMicrotask(() => this.host.outbox().flushPendingQueue());
+    }
     // After the post-boot status fan-out, and with the gate already open.
     queueMicrotask(() => this.host.chargePoint.engine.bootAccepted());
   }

@@ -5,6 +5,9 @@ import type { ConfigurationStore } from "./ConfigurationStore";
 import type { ChargePointResetType } from "./ChargePointTypes";
 import type { ChargePoint } from "./ChargePoint";
 import type { IdentityRename } from "./IdentityRename";
+import type { SimClock, TimerHandle } from "../../shared/clock";
+import type { ChargePointEngine } from "../engine/ChargePointEngine";
+import { lifecycleDelayMs } from "./lifecycleTimings";
 
 /** What the pending-reset queue needs from its charge point. */
 export interface ResetOnIdleHost {
@@ -15,12 +18,15 @@ export interface ResetOnIdleHost {
     | "boot"
     | "connectors"
     | "id"
+    | "poweredOff"
     | "isSoapChargePoint"
     | "reset"
     | "resetEvse"
     | "stopTransaction"
   >;
   readonly connectors: () => Map<number, Connector>;
+  readonly clock: () => SimClock;
+  readonly engine: () => ChargePointEngine;
   readonly configuration: () => ConfigurationStore;
   readonly logger: () => Logger;
   readonly ocppVersion: () => string;
@@ -40,6 +46,8 @@ export interface ResetOnIdleHost {
  */
 export class ResetOnIdle {
   private _pending: { evseId?: number }[] = [];
+  /** #1153: the shutdown gap of a reset that waits to reboot. */
+  private _rebootTimer: TimerHandle | null = null;
 
   constructor(private readonly host: ResetOnIdleHost) {}
 
@@ -87,8 +95,40 @@ export class ResetOnIdle {
       }
     };
     // #924: a pending identity is applied instead of rebooting this instance.
-    if (this.host.identityRename().applyPendingAtReboot(reboot)) return;
-    reboot();
+    this.rebootAfterGap(() => {
+      if (this.host.identityRename().applyPendingAtReboot(reboot)) return;
+      reboot();
+    });
+  }
+
+  /**
+   * #1153: run a reset's reboot after the `rebootDelayMs` shutdown gap of
+   * `default.lifecycle`. A gap of 0 (the default) runs it now, in the same
+   * turn. A power loss during the gap cancels the reboot (#798); a later reset
+   * replaces a reboot still waiting.
+   */
+  rebootAfterGap(reboot: () => void): void {
+    if (this._rebootTimer !== null) {
+      this.host.clock().clearTimeout(this._rebootTimer);
+      this._rebootTimer = null;
+    }
+    const gapMs = lifecycleDelayMs(this.host.engine(), "rebootDelayMs");
+    if (gapMs <= 0) {
+      reboot();
+      return;
+    }
+    this._rebootTimer = this.host.clock().setTimeout(() => {
+      this._rebootTimer = null;
+      if (this.host.chargePoint.poweredOff) return;
+      reboot();
+    }, gapMs);
+  }
+
+  /** #1153: drop a reboot still waiting out its shutdown gap (teardown). */
+  cancelRebootGap(): void {
+    if (this._rebootTimer === null) return;
+    this.host.clock().clearTimeout(this._rebootTimer);
+    this._rebootTimer = null;
   }
 
   /**
@@ -140,8 +180,10 @@ export class ResetOnIdle {
     // A station-wide reset reboots everything and subsumes EVSE resets.
     if (runnable.some((pending) => pending.evseId === undefined)) {
       const reboot = (): void => this.host.chargePoint.boot("ScheduledReset");
-      if (this.host.identityRename().applyPendingAtReboot(reboot)) return;
-      reboot();
+      this.rebootAfterGap(() => {
+        if (this.host.identityRename().applyPendingAtReboot(reboot)) return;
+        reboot();
+      });
       return;
     }
     for (const evseId of new Set(runnable.map((pending) => pending.evseId))) {

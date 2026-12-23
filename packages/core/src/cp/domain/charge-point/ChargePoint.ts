@@ -1546,7 +1546,14 @@ export class ChargePoint {
    */
   dispose(): void {
     this._parts.identityRename.stop(); // #924
+    this._parts.resetOnIdle.cancelRebootGap(); // #1153
     this._parts.outage.dispose();
+  }
+
+  /** #1153: run a reboot after the `default.lifecycle` shutdown gap.
+   *  @see ResetOnIdle.rebootAfterGap */
+  rebootAfterGap(reboot: () => void): void {
+    this._parts.resetOnIdle.rebootAfterGap(reboot);
   }
 
   applyRemoteReset(

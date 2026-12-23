@@ -66,7 +66,33 @@ function acceptOnlyLog(cp: ChargePoint, action: string, connectorId: number) {
  * does not replace it without changing the traffic of existing scenarios
  * (see the design doc, stage C2).
  */
+/**
+ * 1.6 §4.2: "While in pending state, the following Central System initiated
+ * messages are not allowed: RemoteStartTransaction.req and
+ * RemoteStopTransaction.req". The station answers them Rejected until its
+ * BootNotification is Accepted (a Rejected station answers nothing at all,
+ * the inbound gate silences it before this runs).
+ */
+function pendingRejected(cp: ChargePoint, kind: "Start" | "Stop") {
+  cp.logger.warn(
+    `Remote${kind}Transaction rejected: the BootNotification is not Accepted (OCPP 1.6 §4.2)`,
+    LogType.OCPP,
+  );
+  return { response: { status: "Rejected" } } as const;
+}
+
 export function transactionBehavior(cp: ChargePoint): Behavior {
+  // The last BootNotification answer: Pending until a later boot is Accepted
+  // (a station that never sent one is not Pending). Unit-test stand-ins of
+  // the charge point may come without events.
+  let lastBoot: string | null = null;
+  (cp.events as ChargePoint["events"] | undefined)?.on(
+    "bootNotificationResult",
+    (e) => {
+      lastBoot = e.status;
+    },
+  );
+  const bootPending = () => !cp.bootAccepted && lastBoot === "Pending";
   return {
     api: 1,
     id: "default.transaction",
@@ -79,6 +105,7 @@ export function transactionBehavior(cp: ChargePoint): Behavior {
             idTag: string;
             connectorId?: number;
           };
+          if (bootPending()) return pendingRejected(cp, "Start");
           // 1.6 §5.11 (errata 3.32): `Accepted` means a start will be
           // attempted. A named connector must be able to start; without one
           // the lowest connector that can start is used.
@@ -112,6 +139,7 @@ export function transactionBehavior(cp: ChargePoint): Behavior {
         mode: "replace",
         handle: (request) => {
           const { transactionId } = request as { transactionId: number };
+          if (bootPending()) return pendingRejected(cp, "Stop");
           // #491, #527: a transaction whose StartTransaction.req was answered
           // with a CALLERROR runs on the `0` placeholder the CSMS never
           // issued; a request naming it is not about this transaction, and

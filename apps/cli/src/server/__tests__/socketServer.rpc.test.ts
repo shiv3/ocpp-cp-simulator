@@ -426,6 +426,43 @@ describe("socket.io rpc dispatch", () => {
     ).toBeUndefined();
   });
 
+  it.each([
+    "*",
+    "registry",
+    "config",
+    "scenario-definitions",
+    "file-reload",
+    "__library__",
+  ])(
+    "cp.create refuses the reserved subscription scope %s as a cpId",
+    async (cpId) => {
+      const bus = new EventBus();
+      const registry = new CPRegistry(bus, null);
+      const io = new FakeIo();
+      const socket = new FakeSocket();
+      registerSocketHandlers(io as never, { registry, bus, database: null });
+      io.connect(socket);
+
+      const ack = await socket.emitRpc({
+        method: "cp.create",
+        params: {
+          cpId,
+          wsUrl: "ws://127.0.0.1:1/ocpp",
+          ocppVersion: "OCPP-1.6J",
+        },
+      });
+
+      expect(ack).toEqual({
+        ok: false,
+        error: expect.objectContaining({
+          code: "invalid_params",
+          message: expect.stringContaining("reserved"),
+        }),
+      });
+      expect(registry.has(cpId)).toBe(false);
+    },
+  );
+
   it("cp.create still refuses a SOAP charge point without a callback URL when there is no public base", async () => {
     const bus = new EventBus();
     const registry = new CPRegistry(bus, null);

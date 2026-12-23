@@ -129,6 +129,11 @@ import {
   RegistryChargePointService,
   type RegistryConfigRepository,
 } from "./RegistryChargePointService";
+import {
+  CONFIG_EVENTS_SCOPE,
+  FILE_RELOAD_EVENTS_SCOPE,
+  SCENARIO_DEFINITIONS_EVENTS_SCOPE,
+} from "./eventScopes";
 export const SOCKET_IO_PATH = "/socket.io/";
 export const SOCKET_IO_PING_INTERVAL_MS = 25_000;
 export const SOCKET_IO_PING_TIMEOUT_MS = 20_000;
@@ -213,9 +218,6 @@ type DirectAckFn = (ack: unknown) => void;
 type RpcMethod = keyof typeof METHODS;
 
 const CONFIG_KEY = "global_config";
-const CONFIG_EVENTS_SCOPE = "config";
-const SCENARIO_DEFINITIONS_EVENTS_SCOPE = "scenario-definitions";
-const FILE_RELOAD_EVENTS_SCOPE = "file-reload";
 
 export interface SocketConfigRepository extends RegistryConfigRepository {}
 

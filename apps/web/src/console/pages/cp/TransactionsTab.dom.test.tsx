@@ -157,5 +157,7 @@ describe("TransactionsTab", () => {
       () => rendered.container.textContent!.includes("No charging session"),
       "the empty state",
     );
+    expect(rendered.container.textContent).toContain("No charging session");
+    expect(rows(rendered.container)).toHaveLength(0);
   });
 });

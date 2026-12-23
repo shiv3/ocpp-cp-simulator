@@ -260,3 +260,38 @@ describe("driver notes on stderr", () => {
     expect(err).not.toContain("\r");
   }, 30_000);
 });
+
+describe("a closed terminal", () => {
+  it("SIGHUP stops the run like SIGTERM, so its hooks are killed too", async () => {
+    const handlers = new Map<string, () => void>();
+    let listed: () => void = () => undefined;
+    const listing = new Promise<void>((resolve) => (listed = resolve));
+    const done = runSuiteCommand(
+      ["run", "--ws-url", "ws://127.0.0.1:1/", "--cp-id", "C"],
+      {
+        stdout: () => undefined,
+        stderr: () => undefined,
+        signals: {
+          on: (sig, h) => void handlers.set(sig, h),
+          off: (sig) => void handlers.delete(sig),
+        },
+        exit: () => undefined,
+        driverFor: (_options, context) => ({
+          listTemplates: () =>
+            new Promise((_resolve, reject) => {
+              listed();
+              context.signal?.addEventListener("abort", () =>
+                reject(new SetupError("interrupted")),
+              );
+            }),
+          open: () => Promise.reject(new Error("unused")),
+        }),
+      },
+    );
+    await listing;
+    expect(handlers.has("SIGHUP")).toBe(true);
+    handlers.get("SIGHUP")?.();
+    expect(await done).toBe(2);
+    expect(handlers.size).toBe(0);
+  }, 30_000);
+});

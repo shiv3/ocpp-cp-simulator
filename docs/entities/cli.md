@@ -916,7 +916,7 @@ that would do nothing here (`--trace-output`, `--log-file`,
 
 A template whose connection to the CSMS drops during the run FAILs ("connection
 lost"), unless the template causes or expects it (a Reset call, a
-`connectionTrigger` node). SIGINT/SIGTERM stops the running template, closes the
+`connectionTrigger` node). SIGINT/SIGTERM (and SIGHUP, a closed terminal) stops the running template, closes the
 station, prints the results gathered so far and exits 2; a second signal exits
 at once. Text that came from the CSMS is printed with control characters
 escaped (`\n`, `\x1b`), so it cannot forge lines or colours.
@@ -1098,7 +1098,7 @@ them.` and the reasons grouped with counts, `--json` has `coverage:
   arrive after the hook started count. The command is run as `sh -c`, in its own
   process group, with no stdin and stdout discarded. The whole group is killed
   after `hooks_timeout` (default 30 s), when the node stops waiting, when the
-  run is stopped or interrupted (SIGINT/SIGTERM), and when the shell exits, so a
+  run is stopped or interrupted (SIGINT/SIGTERM/SIGHUP), and when the shell exits, so a
   child left in the background does not outlive it (a child that calls `setsid`
   escapes, and nothing can follow it). A non-zero exit or a timeout fails the
   template with the exit code and the last 2000 characters of stderr, escaped

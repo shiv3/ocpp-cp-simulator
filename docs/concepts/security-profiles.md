@@ -12,6 +12,7 @@ sources:
   - packages/core/src/cp/domain/security/SignCertificateBackoff.ts (A02.FR.17-19 resend back-off, issue #537)
   - packages/core/src/cp/domain/security/networkProfiles.ts (2.x SetNetworkProfile checks and slots, B09)
   - packages/core/src/cp/infrastructure/transport/v201/certificateSigningV201.ts (2.x SignCertificate, GetCertificateStatus, issue #537)
+  - packages/core/src/cp/infrastructure/transport/v201/certificateSigningV201.ts (`checkRenewal`, A03.FR.02, issue #1157)
   - packages/core/src/cp/infrastructure/transport/v201/eventQueuesV201.ts (2.x SecurityEventNotification, issues #537, #552)
   - packages/core/src/cp/infrastructure/transport/handlers/call/CertificateManagementHandlers.ts (1.6 DeleteCertificate M04.FR.06, issue #537)
   - packages/core/src/cp/domain/security/get15118EVCertificate.ts (Get15118EVCertificate relay, issue #537)
@@ -25,7 +26,7 @@ related:
   - access-control.md
   - scenario-format.md
   - state-persistence.md
-updated: 2026-11-15
+updated: 2026-12-24
 ---
 
 # OCPP 1.6 security profiles
@@ -833,25 +834,70 @@ What became of each item of
 [#537](https://github.com/shiv3/ocpp-cp-simulator/issues/537). Requirement
 ids are the 2.0.1 and 2.1 Part 2 ones unless marked.
 
-| Item                                                                  | Outcome                                                        | Requirement                                  |
-| --------------------------------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------- |
-| `GetCertificateStatus` and OCSP fixtures                              | Implemented                                                    | M06.FR.02/03/04/06/07/10                     |
-| `Get15118EVCertificate`                                               | Implemented, as a control-plane relay                          | M01.FR.01, M02.FR.01; 2.1 M01.FR.06          |
-| Rewrite `remainingContracts` into the EXI answer                      | Declined: no EXI codec                                         | 2.1 M01.FR.05                                |
-| Indicate a failure to the EV                                          | Declined: no EV link                                           | M01 / M02 error handling (no FR id)          |
-| Renewed Charging Station certificate as the TLS client one            | Implemented: 2.x, security profile 3                           | A02.FR.08; 2.1 A02.FR.28, A02.FR.10          |
-| `DiscardedRenewedClientCertificate` security event                    | Implemented on 2.1                                             | 2.1 A02.FR.29 (SHOULD)                       |
-| V2G certificate as the TLS server one towards the EV                  | Declined: no EV link, no ISO 15118 stack                       | A00.FR.428, A00.FR.513                       |
-| `V2G20Certificate` chains under `V2GCertificateChain`                 | Implemented on 2.1                                             | M03.FR.05                                    |
-| TriggerMessage `SignChargingStationCertificate`, `SignV2GCertificate` | Implemented                                                    | F06.FR.04, A02.FR.02/03/13                   |
-| TriggerMessage `SignV2G20Certificate`, `SignCombinedCertificate`      | Implemented on 2.1                                             | F06.FR.08 (#553)                             |
-| Resend SignCertificate with back-off                                  | Implemented                                                    | A02.FR.17-20                                 |
-| 2.x `security_event_notification`                                     | Implemented                                                    | A04.FR.01                                    |
-| Queue critical SecurityEventNotification while offline                | Implemented on 1.6 (#734) and 2.x (critical events only, #552) | A04.FR.02, Part 2 Appendices ch. 1           |
-| `SecurityCtrlr.CertificateEntries`                                    | Implemented                                                    | variable; the limit of M05.FR.06             |
-| `MaxCertificateChainSize`                                             | Implemented                                                    | A02.FR.16                                    |
-| `serialNumber` without leading zeroes                                 | Implemented                                                    | `CertificateHashDataType.serialNumber` field |
-| 1.6: keep the CSMS root the connection uses                           | Implemented                                                    | whitepaper M04.FR.06                         |
+| Item                                                                   | Outcome                                                              | Requirement                                  |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------- |
+| `GetCertificateStatus` and OCSP fixtures                               | Implemented                                                          | M06.FR.02/03/04/06/07/10                     |
+| `Get15118EVCertificate`                                                | Implemented, as a control-plane relay                                | M01.FR.01, M02.FR.01; 2.1 M01.FR.06          |
+| Rewrite `remainingContracts` into the EXI answer                       | Declined: no EXI codec                                               | 2.1 M01.FR.05                                |
+| Indicate a failure to the EV                                           | Declined: no EV link                                                 | M01 / M02 error handling (no FR id)          |
+| Renewed Charging Station certificate as the TLS client one             | Implemented: 2.x, security profile 3                                 | A02.FR.08; 2.1 A02.FR.28, A02.FR.10          |
+| `DiscardedRenewedClientCertificate` security event                     | Implemented on 2.1                                                   | 2.1 A02.FR.29 (SHOULD)                       |
+| V2G certificate as the TLS server one towards the EV                   | Declined: no EV link, no ISO 15118 stack                             | A00.FR.428, A00.FR.513                       |
+| `V2G20Certificate` chains under `V2GCertificateChain`                  | Implemented on 2.1                                                   | M03.FR.05                                    |
+| TriggerMessage `SignChargingStationCertificate`, `SignV2GCertificate`  | Implemented                                                          | F06.FR.04, A02.FR.02/03/13                   |
+| TriggerMessage `SignV2G20Certificate`, `SignCombinedCertificate`       | Implemented on 2.1                                                   | F06.FR.08 (#553)                             |
+| Resend SignCertificate with back-off                                   | Implemented                                                          | A02.FR.17-20                                 |
+| 2.x `security_event_notification`                                      | Implemented                                                          | A04.FR.01                                    |
+| Queue critical SecurityEventNotification while offline                 | Implemented on 1.6 (#734) and 2.x (critical events only, #552)       | A04.FR.02, Part 2 Appendices ch. 1           |
+| `SecurityCtrlr.CertificateEntries`                                     | Implemented                                                          | variable; the limit of M05.FR.06             |
+| `MaxCertificateChainSize`                                              | Implemented                                                          | A02.FR.16                                    |
+| `serialNumber` without leading zeroes                                  | Implemented                                                          | `CertificateHashDataType.serialNumber` field |
+| 1.6: keep the CSMS root the connection uses                            | Implemented                                                          | whitepaper M04.FR.06                         |
+| Renew a certificate on expiry, on the station's own initiative (#1157) | Implemented on 2.x, opt-in ([below](#station-initiated-renewal-a03)) | A03.FR.02/03/17-19                           |
+
+### Station-initiated renewal (A03)
+
+2.0.1 and 2.1 A03 has the station start the update of a certificate that
+"will expire in one month" (A03.FR.02) with a new key pair (A03.FR.02) and a
+`SignCertificateRequest` carrying the `certificateType` (A03.FR.03). The
+station never did that on its own: it only answered the CSMS's
+TriggerMessage (A02). Since #1157 it can, **off by default**, so nothing
+changes on the wire unless a scenario arms it:
+
+- The `certQuirks` node ([Scenario format](scenario-format.md)) takes
+  `renewBeforeExpirySeconds`. One month, the figure of A03.FR.02, is
+  `2592000`. Unset or `0` leaves the behaviour as before. A `clear` node, the
+  end of the run or `stop()` removes it with the other quirks.
+- While the station is booted (accepted `BootNotification`), it looks at its
+  stored `ChargingStationCertificate`, `V2GCertificate` and, on 2.1,
+  `V2G20Certificate` once a minute, and once right after the boot. The
+  certificate of a use is the leaf of its newest chain by start of validity
+  (A02.FR.15). The check reads the charge point's clock, so a replayable run
+  (`ChargePointSimulationOptions.clock`) drives it deterministically. It
+  stops when the connection closes.
+- A certificate that expires within the lead time, or already has, starts the
+  A02.FR.02/03 sequence for that use: a new key pair and CSR, then
+  `SignCertificate` with the matching `certificateType`. The rest is the
+  existing machinery: the A02.FR.17-19 resend back-off, the A02.FR.06/07
+  checks of the returned chain (an expired, not-yet-valid or wrongly keyed
+  chain is `Rejected`, the old certificate stays, an
+  `InvalidChargingStationCertificate` event is raised), and the A02.FR.08
+  switch to the renewed client certificate on reconnect.
+- **One renewal per certificate.** The leaf that was renewed is remembered
+  until the station restarts, so a failed round is not retried every minute.
+  A03.FR.19 ends the resends after `CertSigningRepeatTimes` "until it is
+  requested by the CSMS via a TriggerMessageRequest", and the CSMS's trigger
+  (A02) is how a failed renewal is retried. A use that already has a CSR
+  awaiting its CertificateSigned is skipped.
+- The renewed chain replaces the old one and has a later expiry, so the
+  check goes quiet again. The private key stays in the store, as for A02.
+
+Limits: the certificate given with `--tls-cert` is not in the store and is
+not watched; the OCSP check of an expiring V2G certificate (M06) is the
+existing weekly refresh, unrelated to this renewal; 1.6 has no such rule in
+the station-side requirements of the Security Whitepaper that the simulator
+implements, so the quirk does nothing there. The runtime TLS trust handling
+(`--tls-ca`, installed roots) is not touched.
 
 ### Persistence
 

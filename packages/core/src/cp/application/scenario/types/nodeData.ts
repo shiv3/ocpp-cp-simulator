@@ -600,6 +600,10 @@ export type CertQuirksNodeData = BaseNodeData & {
   requiredCertificateSignatureAlgorithms?: string[];
   /** Hidden configuration keys (only for mode="set" and optional). */
   hiddenConfigurationKeys?: string[];
+  /** 2.x only (A03.FR.02): renew the Charging Station and V2G certificates
+   *  by itself once one expires within this many seconds (only for
+   *  mode="set" and optional; default: never). */
+  renewBeforeExpirySeconds?: number;
 };
 
 /**

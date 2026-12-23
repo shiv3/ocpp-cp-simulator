@@ -12,6 +12,7 @@ import type { SimClock, TimerHandle } from "../../../shared/clock";
 import { OCPP_2_1 } from "../../../domain/types/OcppVersion";
 import { SignCertificateBackoff } from "../../../domain/security/SignCertificateBackoff";
 import {
+  SIGNED_CERTIFICATE_USES,
   V2G_CERTIFICATE_USES,
   type SignedCertificateUse,
 } from "../../../domain/security/certificateUse";
@@ -28,6 +29,10 @@ import type {
 
 /** M06.FR.10: the cached OCSP data is refreshed at least once a week. */
 const CERTIFICATE_STATUS_REFRESH_MS = 7 * 24 * 3600 * 1000;
+
+/** #1157: how often the station looks at the expiry of its own certificates
+ *  while connected, when `renewBeforeExpirySeconds` is armed. */
+const RENEWAL_CHECK_MS = 60 * 1000;
 
 /** What the outbound certificate signing needs from the handler. */
 export interface CertificateSigningContext {
@@ -103,6 +108,13 @@ export class CertificateSigningV201 {
   private _renewedClientCertificateDiscarded = false;
   /** #537 M06.FR.10: the weekly OCSP refresh, running while booted. */
   private _certificateStatusRefresh: TimerHandle | null = null;
+  /** #1157 A03.FR.02: the expiry check, running while booted. */
+  private _renewalCheck: TimerHandle | null = null;
+  /** #1157: the leaf certificates (`use` + PEM) a renewal was already
+   *  started for. A03.FR.19 ends the resends until the CSMS triggers a new
+   *  request, so the same certificate is not renewed twice on the
+   *  station's own initiative, whatever became of the first request. */
+  private readonly _renewalStarted = new Set<string>();
 
   constructor(private readonly ctx: CertificateSigningContext) {
     this._chargePoint = ctx.chargePoint;
@@ -344,6 +356,50 @@ export class CertificateSigningV201 {
     );
   }
 
+  /**
+   * A03.FR.02 (#1157): the certificate in use expires within
+   * `renewBeforeExpirySeconds`, so the station generates a new key pair and
+   * sends a SignCertificateRequest for that use (A03.FR.02/03). Armed by the
+   * `renewBeforeExpirySeconds` certificate quirk; off otherwise. Skipped
+   * while a CSR for the use still awaits its CertificateSigned (an A02 or an
+   * earlier A03 round is running) and for a certificate already renewed
+   * once. A certificate that has already expired is renewed too.
+   */
+  private checkRenewal(): void {
+    const lead = this._chargePoint.certificateQuirks.renewBeforeExpirySeconds;
+    if (lead === undefined || !(lead > 0)) return;
+    const store = this._chargePoint.certificateStore;
+    const mapping = this.certificateMapping();
+    for (const use of SIGNED_CERTIFICATE_USES) {
+      if (mapping.signedUseTo(use) === undefined) continue;
+      if (store.pendingCsr(use) !== undefined) continue;
+      const validity = store.currentLeafValidity(use);
+      if (!validity) continue;
+      if (validity.notAfter.getTime() - this.clock.now() > lead * 1000)
+        continue;
+      const key = `${use}\n${validity.leaf}`;
+      if (this._renewalStarted.has(key)) continue;
+      this._renewalStarted.add(key);
+      this._logger.info(
+        `[v2.0.1] ${use} expires ${validity.notAfter.toISOString()}, within ${lead} s: renewing it (A03.FR.02)`,
+        LogType.OCPP,
+      );
+      this.requestSignature(use).catch((err: unknown) => {
+        this._logger.warn(
+          `[v2.0.1] ${use} renewal not started: ${err instanceof Error ? err.message : String(err)}`,
+          LogType.OCPP,
+        );
+      });
+    }
+  }
+
+  private stopRenewalCheck(): void {
+    if (this._renewalCheck !== null) {
+      this.clock.clearInterval(this._renewalCheck);
+      this._renewalCheck = null;
+    }
+  }
+
   private stopCertificateStatusRefresh(): void {
     if (this._certificateStatusRefresh !== null) {
       this.clock.clearInterval(this._certificateStatusRefresh);
@@ -377,6 +433,14 @@ export class CertificateSigningV201 {
       unrefTimerHandle(refresh);
       this._certificateStatusRefresh = refresh;
       this._signBackoff.resumeAll();
+      this.stopRenewalCheck();
+      this.checkRenewal();
+      const renewal = this.clock.setInterval(
+        () => this.checkRenewal(),
+        RENEWAL_CHECK_MS,
+      );
+      unrefTimerHandle(renewal);
+      this._renewalCheck = renewal;
       // #537 2.1 A02.FR.29: the connection that discarded a renewed
       // certificate is the one now booted.
       if (this._renewedClientCertificateDiscarded) {
@@ -400,5 +464,6 @@ export class CertificateSigningV201 {
     // still holds for a CSR the CSMS accepted before this close.
     this._signBackoff.holdAll();
     this.stopCertificateStatusRefresh();
+    this.stopRenewalCheck();
   }
 }

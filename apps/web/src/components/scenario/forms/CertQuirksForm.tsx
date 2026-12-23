@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { SelectField, TextField } from "./FormFields";
+import { NumberField, SelectField, TextField } from "./FormFields";
 import type { NodeFormComponentProps, NodeFormData } from "./types";
 import { CERT_SIGNATURE_ALGORITHMS } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioTypes";
 
@@ -65,6 +65,7 @@ export default function CertQuirksForm({
       delete updated.csrPemLineEndings;
       delete updated.requiredCertificateSignatureAlgorithms;
       delete updated.hiddenConfigurationKeys;
+      delete updated.renewBeforeExpirySeconds;
     }
     onChange(updated);
   };
@@ -173,6 +174,23 @@ export default function CertQuirksForm({
               value={currentHiddenKeys.join(", ")}
               onChange={(e) => handleHiddenKeysChange(e.target.value)}
             />
+          </div>
+          <div>
+            <NumberField
+              label={t("scenarioEditor.certQuirks.renewBeforeExpiry")}
+              value={
+                typeof value.renewBeforeExpirySeconds === "number"
+                  ? value.renewBeforeExpirySeconds
+                  : ""
+              }
+              onChange={(seconds) =>
+                onChange({ ...value, renewBeforeExpirySeconds: seconds })
+              }
+              min={0}
+            />
+            <p className="text-xs text-muted mt-1">
+              {t("scenarioEditor.certQuirks.renewBeforeExpiryHelp")}
+            </p>
           </div>
         </>
       )}

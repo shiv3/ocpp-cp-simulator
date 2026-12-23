@@ -9,6 +9,8 @@
   "scenarioEditor.certQuirks.mode": "Mode",
   "scenarioEditor.certQuirks.octtPreset": "OCTT (legacy SHA256withRSA)",
   "scenarioEditor.certQuirks.preset": "Preset (optional)",
+  "scenarioEditor.certQuirks.renewBeforeExpiry": "Renew before expiry, seconds (optional, 2.x; e.g. 2592000 = one month)",
+  "scenarioEditor.certQuirks.renewBeforeExpiryHelp": "Renew certificates by itself once one expires within this time (A03). Empty: never.",
   "scenarioEditor.certQuirks.requiredAlgorithms": "Required Signature Algorithms (optional, comma-separated)",
   "scenarioEditor.certQuirks.requiredAlgorithmsPlaceholder": "e.g., RSASSA-PKCS1-v1_5, ECDSA",
   "scenarioEditor.certQuirks.setQuirks": "Set Quirks",

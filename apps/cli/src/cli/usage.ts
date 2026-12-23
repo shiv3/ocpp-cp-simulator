@@ -19,6 +19,12 @@ Server modes (HTTP/WebSocket, multi-CP):
 
 Client modes (talk to a running server):
   --send <json> --cp-id <id> [target]        Send command to a CP
+  --send <json> --cp-id <id> --station-values <file.csv|file.json> [target]
+                                             cp.create_many with one row of
+                                             {v:key} values per station (CSV
+                                             header row = keys, or a JSON
+                                             array of string objects); read
+                                             here, sent inline
   --events --cp-id <id> [target]             Subscribe per-CP events
   --events --all [target]                    Subscribe all-CP events
   --stop [target]                            Shut down the server

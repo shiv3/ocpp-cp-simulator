@@ -757,11 +757,32 @@ nothing would be worse than either.
 `cp.create_many` takes the table above **without `cpId`** (ids are generated),
 plus:
 
-| Field        | Type                 | Notes                                                                                                                                                                                                               |
-| ------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `count`      | number, **required** | How many to create. `1`–`200` (`CP_CREATE_MANY_MAX`), enforced by the schema.                                                                                                                                       |
-| `idPattern`  | string               | Id template. `{n}` is the index, `{n:03}` zero-pads it — `CP{n:03}` → `CP001`, … **Required, unless `blueprintId` is given** — a blueprint batch defaults it to `<blueprintId>-{n:03}` ([Blueprints](#blueprints)). |
-| `startIndex` | number               | First index substituted (default `1`).                                                                                                                                                                              |
+| Field                 | Type                        | Notes                                                                                                                                                                                                                |
+| --------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `count`               | number, **required**        | How many to create. `1`–`200` (`CP_CREATE_MANY_MAX`), enforced by the schema.                                                                                                                                        |
+| `idPattern`           | string                      | Id template. `{n}` is the index, `{n:03}` zero-pads it — `CP{n:03}` → `CP001`, … **Required, unless `blueprintId` is given** — a blueprint batch defaults it to `<blueprintId>-{n:03}` ([Blueprints](#blueprints)).  |
+| `startIndex`          | number                      | First index substituted (default `1`).                                                                                                                                                                               |
+| `stationValues`       | array of objects of strings | Optional. Row _i_ belongs to the _i_-th station; `count` must not exceed the number of rows. Keys match `[A-Za-z0-9_.-]{1,64}`, values are at most 1024 characters, at most 200 rows. Implies `expandStationFields`. |
+| `expandStationFields` | boolean                     | Optional, default `false`. Expand placeholders per station in the fields listed under "Per-station values" below; off, those fields are sent as written.                                                             |
+
+##### Per-station values (credentials and serial numbers)
+
+By default every station of a batch shares every field but the id. With
+`expandStationFields: true`, or with `stationValues`, the id pattern's own
+placeholders (`{n}`, `{n:03}`) are also expanded in `wsUrl`,
+`basicAuth.username`, `basicAuth.password`, `authorizationKey`, `vendor`,
+`model`, every string value of `bootNotification` (`chargePointSerialNumber`,
+`chargeBoxSerialNumber`, `meterSerialNumber`, `iccid`, …) and `soapCallbackUrl`.
+With `stationValues`, `{v:key}` in those fields is replaced by `key` of the
+station's row. A substituted value is never scanned again. A key the row lacks,
+too few rows, or a field that expands past 65,536 characters fails the whole
+call with `invalid_params` before any charge point is created; the message
+names the field and key, never the expanded text, so passwords and
+`authorizationKey` values do not appear in errors, results or logs. The rows
+are sent inline: the daemon never reads a file named in params. With the CLI,
+`--send '{"command":"cp.create_many","params":{...}}' --cp-id x --station-values
+rows.csv` reads a CSV (header row = keys) or a JSON array of string objects on
+the client and adds it as `stationValues`.
 
 Two guarantees worth relying on:
 

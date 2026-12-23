@@ -515,4 +515,51 @@ describe("ScenarioExecutor control flow", () => {
     expect(completed).not.toHaveBeenCalled();
     expect(onSetMeterValue).not.toHaveBeenCalled();
   });
+
+  it("step mode releases every parallel branch in turn (CODE-S05)", async () => {
+    const eventEmitter = new EventEmitter<ScenarioEvents>();
+    const meter = (id: string, value: number) =>
+      node(id, ScenarioNodeType.METER_VALUE, {
+        label: id,
+        value,
+        sendMessage: false,
+      });
+    const base = linearScenario("step-parallel", []);
+    const executor = new ScenarioExecutor(
+      {
+        ...base,
+        nodes: [
+          node("start", ScenarioNodeType.START, { label: "Start" }),
+          meter("a", 100),
+          meter("b", 200),
+        ],
+        edges: [
+          { id: "e1", source: "start", target: "a" },
+          { id: "e2", source: "start", target: "b" },
+        ],
+      },
+      { onSetMeterValue: vi.fn() },
+      eventEmitter,
+    );
+
+    const execution = executor.start({ mode: "step" });
+    const startComplete = waitForNodeComplete(eventEmitter, "start");
+    executor.step();
+    await startComplete;
+    await flushMicrotasks(10);
+
+    const aComplete = waitForNodeComplete(eventEmitter, "a");
+    const bComplete = waitForNodeComplete(eventEmitter, "b");
+    executor.step();
+    await flushMicrotasks(10);
+    executor.step();
+    await Promise.all([aComplete, bComplete]);
+    await withTimeout(execution);
+
+    expect([...executor.getContext().executedNodes].sort()).toEqual([
+      "a",
+      "b",
+      "start",
+    ]);
+  });
 });

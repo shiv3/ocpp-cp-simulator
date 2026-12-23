@@ -233,18 +233,16 @@ export async function waitForStep(
     return;
   }
 
-  let localResolve: (() => void) | null = null;
+  let localResolve: () => void = () => {};
   const stepPromise = new Promise<void>((resolve) => {
     localResolve = () => resolve();
-    ctx.stepResolve = localResolve;
   });
+  ctx.stepWaiters.push(localResolve);
 
   try {
     await Promise.race([stepPromise, scope.ended]);
   } finally {
-    if (ctx.stepResolve === localResolve) {
-      ctx.stepResolve = null;
-    }
+    removeWaiter(ctx.stepWaiters, localResolve);
   }
 }
 
@@ -259,19 +257,23 @@ export async function waitWithOptionalForceSkip(
     return;
   }
 
-  let localResolve: (() => void) | null = null;
+  let localResolve: () => void = () => {};
   const forcePromise = new Promise<void>((resolve) => {
-    localResolve = resolve;
+    localResolve = () => resolve();
   });
-  ctx.forceSkipResolve = localResolve;
+  ctx.forceSkipWaiters.push(localResolve);
 
   try {
     await Promise.race([waitPromise, forcePromise, scope.ended]);
   } finally {
-    if (ctx.forceSkipResolve === localResolve) {
-      ctx.forceSkipResolve = null;
-    }
+    removeWaiter(ctx.forceSkipWaiters, localResolve);
   }
+}
+
+/** Drops `waiter` from `waiters` if a step or skip did not take it yet. */
+function removeWaiter(waiters: Array<() => void>, waiter: () => void): void {
+  const index = waiters.indexOf(waiter);
+  if (index >= 0) waiters.splice(index, 1);
 }
 
 /**

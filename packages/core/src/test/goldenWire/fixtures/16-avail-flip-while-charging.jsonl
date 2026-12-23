@@ -28,9 +28,7 @@
 {"d":"CSMS>","k":"result","id":"id-14","p":{}}
 {"d":"CP>","k":"call","id":"id-15","a":"StatusNotification","p":{"connectorId":1,"errorCode":"NoError","status":"Unavailable"}}
 {"d":"CSMS>","k":"result","id":"id-15","p":{}}
-{"d":"CP>","k":"call","id":"id-16","a":"StatusNotification","p":{"connectorId":1,"errorCode":"NoError","status":"Available"}}
-{"d":"CSMS>","k":"result","id":"id-16","p":{}}
-{"d":"CSMS>","k":"call","id":"id-17","a":"ChangeAvailability","p":{"connectorId":1,"type":"Inoperative"}}
-{"d":"CP>","k":"call","id":"id-18","a":"StatusNotification","p":{"connectorId":1,"errorCode":"NoError","status":"Unavailable"}}
-{"d":"CSMS>","k":"result","id":"id-18","p":{}}
-{"d":"CP>","k":"result","id":"id-17","p":{"status":"Accepted"}}
+{"d":"CSMS>","k":"call","id":"id-16","a":"ChangeAvailability","p":{"connectorId":1,"type":"Inoperative"}}
+{"d":"CP>","k":"call","id":"id-17","a":"StatusNotification","p":{"connectorId":1,"errorCode":"NoError","status":"Unavailable"}}
+{"d":"CSMS>","k":"result","id":"id-17","p":{}}
+{"d":"CP>","k":"result","id":"id-16","p":{"status":"Accepted"}}

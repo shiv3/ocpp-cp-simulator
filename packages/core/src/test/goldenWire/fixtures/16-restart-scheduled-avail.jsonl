@@ -30,5 +30,3 @@
 {"d":"CSMS>","k":"result","id":"id-15","p":{}}
 {"d":"CP>","k":"call","id":"id-16","a":"StatusNotification","p":{"connectorId":1,"errorCode":"NoError","status":"Unavailable"}}
 {"d":"CSMS>","k":"result","id":"id-16","p":{}}
-{"d":"CP>","k":"call","id":"id-17","a":"StatusNotification","p":{"connectorId":1,"errorCode":"NoError","status":"Available"}}
-{"d":"CSMS>","k":"result","id":"id-17","p":{}}

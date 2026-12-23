@@ -40,8 +40,10 @@ export function vehicleCatalogConfigOrExit(
  *   - Explicit `--cors-origin "*"` (literal star)       → `any` (operator
  *     deliberately opted into open CORS).
  *   - No `--cors-origin` flag + binding to a loopback host (127.0.0.1
- *     / ::1 / localhost) → `any`. Loopback can't be reached from anyone
- *     else's browser, so open CORS is fine.
+ *     / ::1 / localhost) → `loopback`. Other machines cannot reach the
+ *     daemon, but every page in the operator's own browser can, so only
+ *     origins on this machine are accepted and the Host must not be a
+ *     foreign DNS name (rebinding).
  *   - No `--cors-origin` flag + binding to a non-loopback host
  *     (0.0.0.0, LAN IP, hostname) → `same-origin` AND a warning to
  *     stderr. The daemon is exposed on the LAN; defaulting to open
@@ -49,6 +51,7 @@ export function vehicleCatalogConfigOrExit(
  */
 export function resolveCorsPolicy(rawOptions: CLIOptions):
   | { kind: "any" }
+  | { kind: "loopback"; allowedHosts: string[] }
   | { kind: "allowlist"; origins: string[] }
   | {
       kind: "same-origin";
@@ -85,7 +88,11 @@ export function resolveCorsPolicy(rawOptions: CLIOptions):
       allowedHosts: [host],
     };
   }
-  if (isLoopbackHost(host)) return { kind: "any" };
+  // Behind a reverse proxy the browser's Origin is the proxy's public URL,
+  // so the same-origin check against the forwarded headers below applies.
+  if (isLoopbackHost(host) && !options.trustForwardedHeaders) {
+    return { kind: "loopback", allowedHosts: [...options.allowedHosts] };
+  }
   if (!options.trustForwardedHeaders) {
     process.stderr.write(
       `[server] WARNING: binding to ${host} without --cors-origin; ` +

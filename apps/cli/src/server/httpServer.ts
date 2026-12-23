@@ -20,6 +20,7 @@ import { appVersion } from "../appVersion";
 import {
   applyCors,
   forbidden,
+  isHostAllowed,
   isOriginAllowed,
   type CorsPolicy,
 } from "./httpCors";
@@ -534,6 +535,9 @@ export function createHttpHandlers(deps: {
       // POSTs / socket upgrades / GETs don't trigger side effects under a tightened
       // --cors-origin allowlist. CORS response headers alone are not enough,
       // since simple requests bypass preflight and reach the handler regardless.
+      if (!isHostAllowed(req, cors)) {
+        return new Response("host not allowed", { status: 403 });
+      }
       if (!isOriginAllowed(req, cors)) {
         return applyCors(forbidden(), req, cors);
       }

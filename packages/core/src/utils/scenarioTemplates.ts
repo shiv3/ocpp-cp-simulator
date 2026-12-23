@@ -187,6 +187,14 @@ import cert201TransactionStopLocalAuthorizedJson from "./scenarios/cert201-trans
 import cert201TransactionStartEvNotReadyJson from "./scenarios/cert201-transaction-start-ev-not-ready.json";
 import cert201TransactionSeqnoRestartJson from "./scenarios/cert201-transaction-seqno-restart.json";
 import cert201TransactionEvSideDisconnectSuspendJson from "./scenarios/cert201-transaction-ev-side-disconnect-suspend.json";
+import cert201ClockAlignedValuesTransactionJson from "./scenarios/cert201-clock-aligned-values-transaction.json";
+import cert201ClockAlignedValuesEndedJson from "./scenarios/cert201-clock-aligned-values-ended.json";
+import cert201ClockAlignedValuesSignedJson from "./scenarios/cert201-clock-aligned-values-signed.json";
+import cert201TransactionBeginMeterValueJson from "./scenarios/cert201-transaction-begin-meter-value.json";
+import cert201TransactionBeginEvseUnknownJson from "./scenarios/cert201-transaction-begin-evse-unknown.json";
+import cert201SampledValuesUpdatedJson from "./scenarios/cert201-sampled-values-updated.json";
+import cert201SampledValuesEndedJson from "./scenarios/cert201-sampled-values-ended.json";
+import cert201SampledValuesSignedJson from "./scenarios/cert201-sampled-values-signed.json";
 
 export interface ScenarioTemplateAssertionInfo {
   id: string;
@@ -616,6 +624,30 @@ export const scenarioTemplates: ScenarioTemplate[] = [
   ),
   templateFromJson(
     cert201TransactionEvSideDisconnectSuspendJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201ClockAlignedValuesTransactionJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201ClockAlignedValuesEndedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201ClockAlignedValuesSignedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201TransactionBeginMeterValueJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201TransactionBeginEvseUnknownJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201SampledValuesUpdatedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201SampledValuesEndedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201SampledValuesSignedJson as unknown as ScenarioDefinition,
   ),
 
   // RPC robustness (#1169): opt-in, `--tag rpc`.

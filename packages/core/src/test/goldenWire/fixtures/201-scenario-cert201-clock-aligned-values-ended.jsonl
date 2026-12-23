@@ -1,0 +1,10 @@
+{"d":"CP>","k":"call","id":"id-1","a":"BootNotification","p":{"reason":"PowerUp","chargingStation":{"model":"Model","vendorName":"Vendor","serialNumber":"123456","firmwareVersion":"1.0"}}}
+{"d":"CSMS>","k":"result","id":"id-1","p":{"status":"Accepted","currentTime":"<ts>","interval":3600}}
+{"d":"CP>","k":"call","id":"id-2","a":"StatusNotification","p":{"timestamp":"<ts>","connectorStatus":"Available","evseId":1,"connectorId":1}}
+{"d":"CSMS>","k":"result","id":"id-2","p":{}}
+{"d":"CP>","k":"call","id":"id-3","a":"TransactionEvent","p":{"eventType":"Started","timestamp":"<ts>","triggerReason":"CablePluggedIn","seqNo":0,"transactionInfo":{"transactionId":"tc-j03-tx-1","chargingState":"EVConnected"},"evse":{"id":1,"connectorId":1}}}
+{"d":"CSMS>","k":"result","id":"id-3","p":{}}
+{"d":"CP>","k":"call","id":"id-4","a":"TransactionEvent","p":{"eventType":"Updated","timestamp":"<ts>","triggerReason":"ChargingStateChanged","seqNo":1,"transactionInfo":{"transactionId":"tc-j03-tx-1","chargingState":"Charging"}}}
+{"d":"CSMS>","k":"result","id":"id-4","p":{}}
+{"d":"CP>","k":"call","id":"id-5","a":"TransactionEvent","p":{"eventType":"Ended","timestamp":"<ts>","triggerReason":"EVCommunicationLost","seqNo":2,"transactionInfo":{"transactionId":"tc-j03-tx-1","chargingState":"Idle","stoppedReason":"EVDisconnected"},"meterValue":[{"timestamp":"<ts>","sampledValue":[{"value":500,"context":"Sample.Clock","measurand":"Energy.Active.Import.Register","unitOfMeasure":{"unit":"Wh"}},{"value":1000,"context":"Sample.Clock","measurand":"Energy.Active.Import.Register","unitOfMeasure":{"unit":"Wh"}}]},{"timestamp":"<ts>","sampledValue":[{"value":1200,"context":"Transaction.End","measurand":"Energy.Active.Import.Register","unitOfMeasure":{"unit":"Wh"}}]}]}}
+{"d":"CSMS>","k":"result","id":"id-5","p":{}}

@@ -248,5 +248,21 @@
   "templates.cert201-transaction-seqno-restart.name": "OCPP 2.x CP: トランザクションごとに0から始まるシーケンス番号",
   "templates.cert201-transaction-seqno-restart.description": "OCPP 2.0.1 / 2.1のCP側フロー: 2つのトランザクションを続けて行い、それぞれseqNo 0から始めます（TransactionEvent Started、Updated、Ended）。CSMSは両方のすべてのTransactionEventに応答しなければなりません。",
   "templates.cert201-transaction-ev-side-disconnect-suspend.name": "OCPP 2.x CP: EV側のケーブル抜去によるトランザクションの中断",
-  "templates.cert201-transaction-ev-side-disconnect-suspend.description": "OCPP 2.0.1 / 2.1のCP側フロー: EV側でケーブルが抜かれてもトランザクションは続きます（TransactionEvent Updated、triggerReasonはEVCommunicationLost、chargingStateはIdle。コネクタはAvailableと通知）。その後EVが再接続され充電が再開します。CSMSは各メッセージに応答しなければなりません。"
+  "templates.cert201-transaction-ev-side-disconnect-suspend.description": "OCPP 2.0.1 / 2.1のCP側フロー: EV側でケーブルが抜かれてもトランザクションは続きます（TransactionEvent Updated、triggerReasonはEVCommunicationLost、chargingStateはIdle。コネクタはAvailableと通知）。その後EVが再接続され充電が再開します。CSMSは各メッセージに応答しなければなりません。",
+  "templates.cert201-clock-aligned-values-transaction.name": "OCPP 2.x CP: トランザクション中の時刻同期メーター値",
+  "templates.cert201-clock-aligned-values-transaction.description": "OCPP 2.0.1 / 2.1のCP側フロー: トランザクション中に充電ポイントが時刻同期のメーター値を送信します。EVSE 0のMeterValues（contextはSample.Clock）、FiscalMeteringの定期NotifyEvent、triggerReasonがMeterValueClockのTransactionEvent Updatedです。CSMSは各メッセージに応答しなければなりません。",
+  "templates.cert201-clock-aligned-values-ended.name": "OCPP 2.x CP: 終了イベントに含まれる時刻同期メーター値",
+  "templates.cert201-clock-aligned-values-ended.description": "OCPP 2.0.1 / 2.1のCP側フロー: TransactionEvent Endedがトランザクションの時刻同期メーター値（contextはSample.Clock、最後はTransaction.End）を含みます。CSMSは各TransactionEventに応答しなければなりません。",
+  "templates.cert201-clock-aligned-values-signed.name": "OCPP 2.x CP: 終了イベントに含まれる署名付き時刻同期メーター値",
+  "templates.cert201-clock-aligned-values-signed.description": "OCPP 2.0.1 / 2.1のCP側フロー: TransactionEvent Endedが署名付きの時刻同期メーター値（すべてのサンプル値にsignedMeterValue）を含みます。CSMSは各TransactionEventに応答しなければなりません。",
+  "templates.cert201-transaction-begin-meter-value.name": "OCPP 2.x CP: 開始イベントのTransaction.Beginメーター値",
+  "templates.cert201-transaction-begin-meter-value.description": "OCPP 2.0.1 / 2.1のCP側フロー: TransactionEvent StartedがEVSEを示し、contextがTransaction.Beginのメーター値を含みます。CSMSはこれに応答しなければなりません。",
+  "templates.cert201-transaction-begin-evse-unknown.name": "OCPP 2.x CP: EVSE判明後のTransaction.Beginメーター値",
+  "templates.cert201-transaction-begin-evse-unknown.description": "OCPP 2.0.1 / 2.1のCP側フロー: 認可で開始したトランザクションはEVSEを示しません。EVが接続されると、TransactionEvent UpdatedがEVSEを示しTransaction.Beginのメーター値を含みます。CSMSは各TransactionEventに応答しなければなりません。",
+  "templates.cert201-sampled-values-updated.name": "OCPP 2.x CP: 更新イベントのサンプリングメーター値",
+  "templates.cert201-sampled-values-updated.description": "OCPP 2.0.1 / 2.1のCP側フロー: トランザクション中に充電ポイントがtriggerReasonがMeterValuePeriodic（contextはSample.Periodic）のTransactionEvent Updatedを3回送信します。CSMSは各TransactionEventに応答しなければなりません。",
+  "templates.cert201-sampled-values-ended.name": "OCPP 2.x CP: 終了イベントに含まれるサンプリングメーター値",
+  "templates.cert201-sampled-values-ended.description": "OCPP 2.0.1 / 2.1のCP側フロー: TransactionEvent Endedがトランザクションのサンプリングメーター値（contextはSample.Periodic、最後はTransaction.End）を含みます。CSMSは各TransactionEventに応答しなければなりません。",
+  "templates.cert201-sampled-values-signed.name": "OCPP 2.x CP: 終了イベントに含まれる署名付きサンプリングメーター値",
+  "templates.cert201-sampled-values-signed.description": "OCPP 2.0.1 / 2.1のCP側フロー: TransactionEvent Endedが署名付きのサンプリングメーター値（すべてのサンプル値にsignedMeterValue）を含みます。CSMSは各TransactionEventに応答しなければなりません。"
 }

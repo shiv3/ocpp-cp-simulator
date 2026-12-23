@@ -248,5 +248,21 @@
   "templates.cert201-transaction-seqno-restart.name": "OCPP 2.x CP: 每笔交易的序号从 0 重新开始",
   "templates.cert201-transaction-seqno-restart.description": "OCPP 2.0.1 / 2.1 的 CP 端流程：连续两笔交易，每笔都从 seqNo 0 开始（TransactionEvent Started、Updated、Ended）；CSMS 必须应答两笔交易的每个 TransactionEvent。",
   "templates.cert201-transaction-ev-side-disconnect-suspend.name": "OCPP 2.x CP: EV 端拔枪使交易暂停",
-  "templates.cert201-transaction-ev-side-disconnect-suspend.description": "OCPP 2.0.1 / 2.1 的 CP 端流程：在 EV 端拔出电缆后交易保持开启（TransactionEvent Updated，triggerReason 为 EVCommunicationLost，chargingState 为 Idle；连接器报告为 Available），随后 EV 重新插枪并恢复充电；CSMS 必须应答每一条消息。"
+  "templates.cert201-transaction-ev-side-disconnect-suspend.description": "OCPP 2.0.1 / 2.1 的 CP 端流程：在 EV 端拔出电缆后交易保持开启（TransactionEvent Updated，triggerReason 为 EVCommunicationLost，chargingState 为 Idle；连接器报告为 Available），随后 EV 重新插枪并恢复充电；CSMS 必须应答每一条消息。",
+  "templates.cert201-clock-aligned-values-transaction.name": "OCPP 2.x CP: 交易中的时钟对齐电表值",
+  "templates.cert201-clock-aligned-values-transaction.description": "OCPP 2.0.1 / 2.1 的 CP 端流程：交易进行中充电桩发送时钟对齐的电表值：EVSE 0 的 MeterValues（context 为 Sample.Clock）、FiscalMetering 的周期性 NotifyEvent，以及 triggerReason 为 MeterValueClock 的 TransactionEvent Updated；CSMS 必须应答每一条消息。",
+  "templates.cert201-clock-aligned-values-ended.name": "OCPP 2.x CP: 结束事件中的时钟对齐电表值",
+  "templates.cert201-clock-aligned-values-ended.description": "OCPP 2.0.1 / 2.1 的 CP 端流程：TransactionEvent Ended 携带交易的时钟对齐电表值（context 为 Sample.Clock，最后一个为 Transaction.End）；CSMS 必须应答每个 TransactionEvent。",
+  "templates.cert201-clock-aligned-values-signed.name": "OCPP 2.x CP: 结束事件中的签名时钟对齐电表值",
+  "templates.cert201-clock-aligned-values-signed.description": "OCPP 2.0.1 / 2.1 的 CP 端流程：TransactionEvent Ended 携带签名的时钟对齐电表值（每个采样值都有 signedMeterValue）；CSMS 必须应答每个 TransactionEvent。",
+  "templates.cert201-transaction-begin-meter-value.name": "OCPP 2.x CP: 开始事件中的 Transaction.Begin 电表值",
+  "templates.cert201-transaction-begin-meter-value.description": "OCPP 2.0.1 / 2.1 的 CP 端流程：TransactionEvent Started 指明 EVSE 并携带 context 为 Transaction.Begin 的电表值；CSMS 必须应答。",
+  "templates.cert201-transaction-begin-evse-unknown.name": "OCPP 2.x CP: EVSE 确定后的 Transaction.Begin 电表值",
+  "templates.cert201-transaction-begin-evse-unknown.description": "OCPP 2.0.1 / 2.1 的 CP 端流程：由授权开始的交易未指明 EVSE；EV 插枪后，TransactionEvent Updated 指明 EVSE 并携带 Transaction.Begin 电表值；CSMS 必须应答每个 TransactionEvent。",
+  "templates.cert201-sampled-values-updated.name": "OCPP 2.x CP: 更新事件中的采样电表值",
+  "templates.cert201-sampled-values-updated.description": "OCPP 2.0.1 / 2.1 的 CP 端流程：交易进行中充电桩发送三次 triggerReason 为 MeterValuePeriodic 的 TransactionEvent Updated（context 为 Sample.Periodic）；CSMS 必须应答每个 TransactionEvent。",
+  "templates.cert201-sampled-values-ended.name": "OCPP 2.x CP: 结束事件中的采样电表值",
+  "templates.cert201-sampled-values-ended.description": "OCPP 2.0.1 / 2.1 的 CP 端流程：TransactionEvent Ended 携带交易的采样电表值（context 为 Sample.Periodic，最后一个为 Transaction.End）；CSMS 必须应答每个 TransactionEvent。",
+  "templates.cert201-sampled-values-signed.name": "OCPP 2.x CP: 结束事件中的签名采样电表值",
+  "templates.cert201-sampled-values-signed.description": "OCPP 2.0.1 / 2.1 的 CP 端流程：TransactionEvent Ended 携带签名的采样电表值（每个采样值都有 signedMeterValue）；CSMS 必须应答每个 TransactionEvent。"
 }

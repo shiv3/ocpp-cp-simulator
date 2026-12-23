@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { CPRegistry } from "../CPRegistry";
 import { EventBus } from "../eventBus";
 import { createHttpHandlers } from "../httpServer";
+import { stubServer } from "./httpTestKit";
 import { createLifecycle } from "../lifecycle";
 
 /**
@@ -17,10 +18,6 @@ import { createLifecycle } from "../lifecycle";
  * reload, deep link).
  */
 const tempDirs: string[] = [];
-type FetchServer = Parameters<
-  ReturnType<typeof createHttpHandlers>["fetch"]
->[1];
-const stubServer = null as unknown as FetchServer;
 const INDEX = "<!doctype html><p>web console</p>";
 
 afterEach(async () => {

@@ -6,13 +6,10 @@ import { tmpdir } from "node:os";
 import { CPRegistry } from "../CPRegistry";
 import { EventBus } from "../eventBus";
 import { createHttpHandlers } from "../httpServer";
+import { stubServer } from "./httpTestKit";
 import { createLifecycle } from "../lifecycle";
 
 const tempDirs: string[] = [];
-type FetchServer = Parameters<
-  ReturnType<typeof createHttpHandlers>["fetch"]
->[1];
-const stubServer = null as unknown as FetchServer;
 
 afterEach(async () => {
   while (tempDirs.length > 0) {

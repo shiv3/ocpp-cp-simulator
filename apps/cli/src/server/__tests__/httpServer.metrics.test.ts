@@ -1,16 +1,12 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- Bun Server stub */
 import { describe, expect, it } from "vitest";
 
 import { CPRegistry } from "../CPRegistry";
 import { EventBus } from "../eventBus";
 import { createLifecycle } from "../lifecycle";
 import { createHttpHandlers } from "../httpServer";
+import { stubServer } from "./httpTestKit";
 import { MetricsRecorder } from "../metrics/MetricsRecorder";
 import { renderMetrics } from "../metrics/render";
-
-// These tests never reach socket.io, so an opaque cast for the Bun `Server`
-// argument is enough.
-const stubServer = null as any;
 
 function makeHandlers(opts: {
   metrics?: boolean;

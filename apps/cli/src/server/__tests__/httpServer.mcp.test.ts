@@ -1,16 +1,11 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect } from "vitest";
 import { createHttpHandlers, MAX_MCP_REQUEST_BODY_BYTES } from "../httpServer";
+import { stubServer } from "./httpTestKit";
 import { CPRegistry } from "../CPRegistry";
 import { EventBus } from "../eventBus";
 import { createLifecycle } from "../lifecycle";
 import { createRuntimeDeps } from "../socketServer";
 import { createMcpHandler } from "../mcp/mcpServer";
-
-// The fetch handler's signature wants a Bun `Server` for socket.io transport
-// requests. These tests don't hit socket.io, so an opaque cast is enough.
-//
-const stubServer = null as any;
 
 function basicAuthHeader(user: string, pass: string): string {
   const utf8 = unescape(encodeURIComponent(`${user}:${pass}`));

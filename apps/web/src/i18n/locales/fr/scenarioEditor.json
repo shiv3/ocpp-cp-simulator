@@ -289,6 +289,8 @@
   "scenarioEditor.node.evReady": "VE prêt / pas prêt",
   "scenarioEditor.node.presentToken": "Présenter un badge",
   "scenarioEditor.node.powerCycle": "Coupure de courant",
+  "scenarioEditor.node.networkFault": "Panne réseau",
+  "scenarioEditor.node.modem": "Commande du modem",
   "scenarioEditor.node.setVehicle": "Définir le véhicule",
   "scenarioEditor.jsonOnlyConfig": "Cette étape n’a pas encore de formulaire : écrivez ses réglages dans le JSON du scénario. L’éditeur les conserve quand vous changez le libellé."
 }

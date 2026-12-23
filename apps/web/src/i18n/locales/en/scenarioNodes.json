@@ -69,5 +69,7 @@
   "scenarioNodes.title.evReady": "EV ready / not ready",
   "scenarioNodes.title.presentToken": "Present an id token",
   "scenarioNodes.title.powerCycle": "Power cycle",
+  "scenarioNodes.title.networkFault": "Network fault",
+  "scenarioNodes.title.modem": "Modem command",
   "scenarioNodes.title.setVehicle": "Set the vehicle"
 }

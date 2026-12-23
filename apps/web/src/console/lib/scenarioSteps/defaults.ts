@@ -36,6 +36,8 @@ import {
   type EvReadyNodeData,
   type PresentTokenNodeData,
   type PowerCycleNodeData,
+  type NetworkFaultNodeData,
+  type ModemNodeData,
   type SetVehicleNodeData,
 } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioTypes";
 import { OCPPStatus } from "@ocpp-cp-simulator/core/cp/domain/types/OcppTypes";
@@ -416,6 +418,27 @@ export function createDefaultNode(type: AnyScenarioNodeType): ScenarioNode {
           label: "Power cycle",
           restoreAfterMs: 5000,
         } satisfies PowerCycleNodeData,
+      };
+    case ScenarioNodeType.NETWORK_FAULT:
+      return {
+        id,
+        type,
+        position,
+        data: {
+          label: "Fire a manual disconnect",
+          action: "trigger",
+          ruleId: "disconnect",
+        } satisfies NetworkFaultNodeData,
+      };
+    case ScenarioNodeType.MODEM:
+      return {
+        id,
+        type,
+        position,
+        data: {
+          label: "Suspend the SIM subscription",
+          command: "suspend_subscription",
+        } satisfies ModemNodeData,
       };
     case ScenarioNodeType.SET_VEHICLE:
       return {

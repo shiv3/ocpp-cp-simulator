@@ -1,6 +1,6 @@
 // Scenario schema 1.15: the station-verb nodes. Each runs one control-plane
 // operation of a real station on the virtual clock against the in-process fake
-// CSMS: evReady, presentToken, powerCycle, setVehicle.
+// CSMS: evReady, presentToken, powerCycle, networkFault, modem, setVehicle.
 import { afterEach, describe, expect, test } from "bun:test";
 import { OCPPStatus } from "../../cp/domain/types/OcppTypes";
 import { runBehavior, type BehaviorRun } from "./runBehavior";
@@ -161,6 +161,104 @@ describe("powerCycle", () => {
     expect(end.state).toBe("error");
     expect(end.error).toContain("powerCycle: restoreAfterMs:");
     expect(run.cp.poweredOff).toBe(false);
+  });
+});
+
+describe("networkFault", () => {
+  test("trigger takes the station offline and it reconnects", async () => {
+    run = await runBehavior({
+      version: "1.6",
+      // The reconnect timer of the transport runs on real time.
+      transportOptions: {
+        reconnect: { mode: "fixed", baseDelayMs: 20, maxAttempts: 5 },
+      },
+    });
+    run.cp.setNetworkSimConfig({
+      enabled: true,
+      seed: 1,
+      rules: { cut: { type: "manual-disconnect", reconnectDelayMs: 20 } },
+    });
+    const opens = run.csms.openCount;
+    const scenario = startScenario(
+      run,
+      definition([
+        step("networkFault", "drop", { action: "trigger", ruleId: "cut" }),
+        waitFor("disconnected", "down"),
+        waitFor("connected", "up"),
+      ]),
+    );
+    for (let i = 0; i < 200 && scenario.state() === "running"; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      await run.advance(100);
+    }
+    await scenario.finished;
+    expect(scenario.state()).toBe("completed");
+    expect(run.csms.closeCount).toBeGreaterThanOrEqual(1);
+    expect(run.csms.openCount).toBe(opens + 1);
+  });
+
+  test("a rule that is not a manual disconnect fails the run", async () => {
+    run = await runBehavior({ version: "1.6" });
+    run.cp.setNetworkSimConfig({
+      enabled: true,
+      seed: 1,
+      rules: { slow: { type: "latency", delayMs: 10 } },
+    });
+    const end = await runToEnd(run, [
+      step("networkFault", "drop", { action: "trigger", ruleId: "slow" }),
+    ]);
+    expect(end.state).toBe("error");
+    expect(end.error).toContain("networkFault: rule slow: rule_not_manual");
+  });
+
+  test("without a network simulation the run fails", async () => {
+    run = await runBehavior({ version: "1.6" });
+    const end = await runToEnd(run, [
+      step("networkFault", "drop", { action: "trigger", ruleId: "cut" }),
+    ]);
+    expect(end.state).toBe("error");
+    expect(end.error).toContain("networkFault: rule cut: sim_disabled");
+  });
+
+  test("an action other than trigger is refused", async () => {
+    run = await runBehavior({ version: "1.6" });
+    const end = await runToEnd(run, [
+      step("networkFault", "drop", { action: "apply", ruleId: "cut" }),
+    ]);
+    expect(end.state).toBe("error");
+    expect(end.error).toContain('networkFault: action: expected "trigger"');
+  });
+});
+
+describe("modem", () => {
+  const modem = {
+    networkInterface: "ethernet" as const,
+    sim: { iccid: "8944501234567890123", operator: "acme" },
+  };
+
+  test("runs a modem command and fails on a refused one with its code", async () => {
+    run = await runBehavior({ version: "1.6", transportOptions: { modem } });
+    const end = await runToEnd(run, [
+      step("modem", "policy", {
+        command: "set_reporting_policy",
+        reporting: "none",
+      }),
+      step("modem", "out", { command: "remove_sim" }),
+      step("modem", "again", { command: "remove_sim" }),
+    ]);
+    expect(run.cp.modemState()?.reporting).toBe("none");
+    expect(run.cp.modemState()?.sim).toBeNull();
+    expect(end.state).toBe("error");
+    expect(end.error).toContain("modem remove_sim: slot_empty");
+  });
+
+  test("a station without a modem model fails the run", async () => {
+    run = await runBehavior({ version: "1.6" });
+    const end = await runToEnd(run, [
+      step("modem", "suspend", { command: "suspend_subscription" }),
+    ]);
+    expect(end.state).toBe("error");
+    expect(end.error).toContain("modem suspend_subscription: no_modem_model");
   });
 });
 

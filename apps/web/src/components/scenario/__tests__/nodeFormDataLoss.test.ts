@@ -38,6 +38,8 @@ import {
   type EvReadyNodeData,
   type PresentTokenNodeData,
   type PowerCycleNodeData,
+  type NetworkFaultNodeData,
+  type ModemNodeData,
   type SetVehicleNodeData,
 } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioTypes";
 import { NODE_FORM_REGISTRY } from "../forms/nodeFormRegistry";
@@ -282,6 +284,18 @@ const FULL: Record<ScenarioNodeType | ScenarioFlowNodeType, ScenarioNodeData> =
       transactions: "end",
       txResumptionTimeoutSeconds: 60,
     } satisfies Required<PowerCycleNodeData>,
+    [ScenarioNodeType.NETWORK_FAULT]: {
+      ...base,
+      action: "trigger",
+      ruleId: "cut",
+    } satisfies Required<NetworkFaultNodeData>,
+    [ScenarioNodeType.MODEM]: {
+      ...base,
+      command: "replace_sim",
+      sim: { iccid: "8981100000000000001", subscription: "active" },
+      networkInterface: "cellular",
+      reporting: "iccid",
+    } satisfies Required<ModemNodeData>,
     [ScenarioNodeType.SET_VEHICLE]: {
       ...base,
       settings: { maxChargingPowerKw: 7.4, targetSoc: 80 },

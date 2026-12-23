@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/shiv3/ocpp-cp-simulator/schema/scenario.schema.json",
   "title": "ScenarioDefinition (scenario schema v1.15)",
-  "$comment": "Scenario file format v1.15 (the station-verb nodes evReady, presentToken, powerCycle and setVehicle added in v1.15; optional tags and specRefs, the statuses list of response_status, assertion type response_time with maxMs and occurrence \"all\", withinMs on ocppCall, the rawFrame and stationReboot nodes and assertion types callresult_received and callerror_code with node, errorCodes, warnCodes, onClosed and onNoAnswer, added in v1.14; maxDurationSeconds added in v1.13; ocppVersions and csmsExpectations added in v1.12 by the template metadata work; statusChange allowInvalidTransition added in v1.11 by issue #618; edge kind \"loop\" with loop bounds added in v1.10; parallel and join nodes added in v1.9; edge kind \"timeout\" added in v1.8; $from root \"response\" and $match switch cases added in v1.7; useBehavior params and mode disable added by issue #654; top-level recordedFrom added in v1.6 by issue #654 step 2; csmsCallTrigger behavior / onBusy, callResponse and useBehavior nodes and the $from payload reference added by issue #566; issue #214; connectionTrigger node and csmsCallTrigger payload condition added by issue #240; evSettings charging curve and electrical fields added by issue #301; ocppCall node added by issue #389; libraryId added by the web console Library). Mirrors packages/core/src/cp/application/scenario/ScenarioTypes.ts. See docs/concepts/scenario-format.md for the field overview and versioning rules. This is a first published contract: it is STRICT on known fields (types, required-ness, closed-vocabulary enums) but PERMISSIVE on unknown keys at every object level (additionalProperties: true) — real editor exports carry xyflow UI fields (width/height/selected/style/...) that this schema deliberately does not reject. Validation against this schema is advisory only in this version: the simulator warns on a mismatch but never refuses to load a file.",
+  "$comment": "Scenario file format v1.15 (the station-verb nodes evReady, presentToken, powerCycle, networkFault, modem and setVehicle added in v1.15; optional tags and specRefs, the statuses list of response_status, assertion type response_time with maxMs and occurrence \"all\", withinMs on ocppCall, the rawFrame and stationReboot nodes and assertion types callresult_received and callerror_code with node, errorCodes, warnCodes, onClosed and onNoAnswer, added in v1.14; maxDurationSeconds added in v1.13; ocppVersions and csmsExpectations added in v1.12 by the template metadata work; statusChange allowInvalidTransition added in v1.11 by issue #618; edge kind \"loop\" with loop bounds added in v1.10; parallel and join nodes added in v1.9; edge kind \"timeout\" added in v1.8; $from root \"response\" and $match switch cases added in v1.7; useBehavior params and mode disable added by issue #654; top-level recordedFrom added in v1.6 by issue #654 step 2; csmsCallTrigger behavior / onBusy, callResponse and useBehavior nodes and the $from payload reference added by issue #566; issue #214; connectionTrigger node and csmsCallTrigger payload condition added by issue #240; evSettings charging curve and electrical fields added by issue #301; ocppCall node added by issue #389; libraryId added by the web console Library). Mirrors packages/core/src/cp/application/scenario/ScenarioTypes.ts. See docs/concepts/scenario-format.md for the field overview and versioning rules. This is a first published contract: it is STRICT on known fields (types, required-ness, closed-vocabulary enums) but PERMISSIVE on unknown keys at every object level (additionalProperties: true) — real editor exports carry xyflow UI fields (width/height/selected/style/...) that this schema deliberately does not reject. Validation against this schema is advisory only in this version: the simulator warns on a mismatch but never refuses to load a file.",
   "type": "object",
   "additionalProperties": true,
   "required": ["id", "name", "targetType", "nodes", "edges"],
@@ -603,6 +603,8 @@
             "evReady",
             "presentToken",
             "powerCycle",
+            "networkFault",
+            "modem",
             "setVehicle"
           ]
         },
@@ -1269,6 +1271,55 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 86400
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "networkFault" } } },
+          "then": {
+            "properties": {
+              "data": {
+                "$comment": "v1.15. The control plane's network_sim.disconnect.trigger: fire the manual-disconnect rule ruleId of the station's network simulation (docs/concepts/network-simulation.md). action has one value today, so that applying and clearing a layer of rules can be added later. An unknown rule, or a station without network simulation, fails the run.",
+                "required": ["action", "ruleId"],
+                "properties": {
+                  "action": { "type": "string", "enum": ["trigger"] },
+                  "ruleId": { "type": "string", "minLength": 1 }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "modem" } } },
+          "then": {
+            "properties": {
+              "data": {
+                "$comment": "v1.15. The control plane's modem.command (docs/concepts/cellular-modem.md). A station without a modem model, or a refused transition, fails the run with its code.",
+                "required": ["command"],
+                "properties": {
+                  "command": {
+                    "type": "string",
+                    "enum": [
+                      "insert_sim",
+                      "remove_sim",
+                      "replace_sim",
+                      "suspend_subscription",
+                      "activate_subscription",
+                      "set_network_interface",
+                      "set_reporting_policy"
+                    ]
+                  },
+                  "sim": { "type": "object" },
+                  "networkInterface": {
+                    "type": "string",
+                    "enum": ["ethernet", "wifi", "cellular"]
+                  },
+                  "reporting": {
+                    "type": "string",
+                    "enum": ["none", "iccid", "iccid-and-imsi"]
                   }
                 }
               }

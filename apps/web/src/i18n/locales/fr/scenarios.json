@@ -305,5 +305,7 @@
   "scenarios.stepHelp.evReady": "Le VE demande de l’énergie ou cesse de la demander, comme la commande VE prêt. Pendant une transaction, « pas prêt » la suspend (SuspendedEV) et « prêt » la reprend. Le câble doit être branché.",
   "scenarios.stepHelp.presentToken": "Présente un badge au lecteur : la borne envoie une requête Authorize et traite la réponse comme pour un opérateur. Cela ne démarre ni n’arrête une transaction à lui seul.",
   "scenarios.stepHelp.powerCycle": "Coupe le courant et le rétablit après la durée indiquée sur l’horloge de la borne, comme la commande de coupure de courant. Les transactions sont conservées. Faites-le suivre d’un Déclencheur de connexion pour connected.",
+  "scenarios.stepHelp.networkFault": "Déclenche une règle de déconnexion manuelle de la simulation réseau de la station, comme le déclencheur de déconnexion du plan de contrôle. Configurez d’abord la règle dans la simulation réseau ; faites suivre l’étape d’attentes de connexion.",
+  "scenarios.stepHelp.modem": "Exécute une commande du modem cellulaire : insérer, retirer ou remplacer la SIM, suspendre ou activer l’abonnement, changer l’interface réseau ou la politique de déclaration. Échoue sur une borne sans modèle de modem.",
   "scenarios.stepHelp.setVehicle": "Change le véhicule de ce connecteur pour le reste de l’exécution : les réglages sont fusionnés comme les réglages VE du scénario et libérés à la fin de l’exécution."
 }

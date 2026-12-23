@@ -44,6 +44,8 @@ const STATION_VERB_TYPES: ReadonlySet<string> = new Set([
   ScenarioNodeType.EV_READY,
   ScenarioNodeType.PRESENT_TOKEN,
   ScenarioNodeType.POWER_CYCLE,
+  ScenarioNodeType.NETWORK_FAULT,
+  ScenarioNodeType.MODEM,
   ScenarioNodeType.SET_VEHICLE,
 ]);
 

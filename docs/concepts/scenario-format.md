@@ -144,7 +144,7 @@ Mirrors the [OCPP trace format](./trace-format.md#versioning)'s rules:
 ```
 
 Every node has `id` (string), `type` (the discriminator — a closed
-enum of the 36 values below), `position` (`{ x: number, y: number }`), and
+enum of the 38 values below), `position` (`{ x: number, y: number }`), and
 `data` (an object requiring at least `label: string`; the rest of `data`'s
 shape depends on `type`).
 
@@ -189,6 +189,8 @@ shape depends on `type`).
 | `evReady`            | `ready` (boolean)                                                            | The EV is ready or not ready (`ev_ready`). 1.15. See [note](#station-verb-nodes-schema-115).                                                                                                                                                                                                                                       |
 | `presentToken`       | `tagId`                                                                      | `idTokenType`. Authorize.req for the token (`authorize`). 1.15. See [note](#station-verb-nodes-schema-115).                                                                                                                                                                                                                        |
 | `powerCycle`         | `restoreAfterMs`                                                             | `transactions`, `txResumptionTimeoutSeconds`. Power loss with a timed restore (`power.loss`). 1.15. See [note](#station-verb-nodes-schema-115).                                                                                                                                                                                    |
+| `networkFault`       | `action` (`"trigger"`), `ruleId`                                             | Fire a `manual-disconnect` rule of the station's network simulation (`network_sim.disconnect.trigger`). 1.15. See [note](#station-verb-nodes-schema-115).                                                                                                                                                                          |
+| `modem`              | `command`                                                                    | `sim`, `networkInterface`, `reporting`. One modem command (`modem.command`). 1.15. See [note](#station-verb-nodes-schema-115).                                                                                                                                                                                                     |
 | `setVehicle`         | `settings`                                                                   | Vehicle settings merged for the run (`set_ev_settings`). 1.15. See [note](#station-verb-nodes-schema-115).                                                                                                                                                                                                                         |
 
 `status` / `targetStatus` fields use the `OCPPStatus` enum: `Available`,
@@ -473,19 +475,25 @@ The k6 export runs the same engine, so a plug-out behaves as above there too.
 
 ### Station-verb nodes (schema 1.15)
 
-Nodes that each run **one control-plane operation the station already has**, so a scenario can cause the physical
-event it tests instead of describing it for an operator. They add no station behaviour: what the operation does
+Six nodes that each run **one control-plane operation the station already has**, so a scenario can cause the physical
+or link event it tests instead of describing it for an operator. They add no station behaviour: what the operation does
 on the [control plane](control-plane.md) is what the node does, its data is checked with that operation's own parameter
 schema (a schema warning on load, a run failure when the node is reached), and a host that does not offer the operation
 fails the run naming the node type. None of them waits longer than its operation: each returns at once.
 
-| Node           | Operation                                                        | Notes                                                                                                                                                                                                                              |
-| -------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `evReady`      | `ev_ready` on the scenario's connector                           | `ready: false` during a running transaction suspends it (`SuspendedEV`), `true` resumes it. Without a plugged-in cable the run fails.                                                                                              |
-| `presentToken` | `authorize`                                                      | Authorize.req for `tagId` (`idTokenType` on 2.x, default `ISO14443`); the answer is handled as for a token an operator presents. It does not start or stop a transaction by itself.                                                |
-| `powerCycle`   | `power.loss` with `restoreAfterMs` ([power loss](power-loss.md)) | The socket vanishes with the transactions kept; power returns after `restoreAfterMs` of the station clock, with `transactions` / `txResumptionTimeoutSeconds` as `power.restore` takes them. Follow it with a `connectionTrigger`. |
-| `setVehicle`   | `set_ev_settings`, the way the top-level `evSettings` applies    | `settings` is merged onto the connector's EV settings and released with them when the run ends.                                                                                                                                    |
+| Node           | Operation                                                                      | Notes                                                                                                                                                                                                                              |
+| -------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `evReady`      | `ev_ready` on the scenario's connector                                         | `ready: false` during a running transaction suspends it (`SuspendedEV`), `true` resumes it. Without a plugged-in cable the run fails.                                                                                              |
+| `presentToken` | `authorize`                                                                    | Authorize.req for `tagId` (`idTokenType` on 2.x, default `ISO14443`); the answer is handled as for a token an operator presents. It does not start or stop a transaction by itself.                                                |
+| `powerCycle`   | `power.loss` with `restoreAfterMs` ([power loss](power-loss.md))               | The socket vanishes with the transactions kept; power returns after `restoreAfterMs` of the station clock, with `transactions` / `txResumptionTimeoutSeconds` as `power.restore` takes them. Follow it with a `connectionTrigger`. |
+| `networkFault` | `network_sim.disconnect.trigger` ([network simulation](network-simulation.md)) | Fires the `manual-disconnect` rule `ruleId`; `sim_disabled` or `rule_not_manual` fails the run. `action` has one value, `trigger`.                                                                                                 |
+| `modem`        | `modem.command` ([cellular modem](cellular-modem.md))                          | `command` and its `sim`, `networkInterface` or `reporting`. A station without a modem model, or a refused transition, fails the run with its code (`no_modem_model`, …).                                                           |
+| `setVehicle`   | `set_ev_settings`, the way the top-level `evSettings` applies                  | `settings` is merged onto the connector's EV settings and released with them when the run ends.                                                                                                                                    |
 
+- **To take the station offline for a while**: configure a `manual-disconnect` rule with the `reconnectDelayMs` you
+  need in the station's network simulation, `trigger` it, then wait with a `connectionTrigger` for `disconnected` and
+  one for `connected`. Applying or clearing rules from the scenario is not in 1.15: it needs the station to hold a
+  run's layer apart from the operator's configuration, which it does not today.
 - **`powerCycle`** fails on OCPP-S (`unsupported_transport`) and while the power is already off (`already_powered_off`).
   The run goes on while the station is without power; its frames wait for the reboot like the station's own.
 - **`presentToken`** is the control plane's `authorize`, nothing more: presenting a token to stop a running transaction,
@@ -2087,7 +2095,7 @@ scenario could only describe for an operator before (a maintainer decision is op
 
 ## Changelog
 
-- **v1.15**: Four node types, `evReady`, `presentToken`, `powerCycle` and `setVehicle`, each one
+- **v1.15**: Six node types, `evReady`, `presentToken`, `powerCycle`, `networkFault`, `modem` and `setVehicle`, each one
   control-plane operation the station already has ([Station-verb nodes](#station-verb-nodes-schema-115)). The graph
   validator reports `newerConstruct` for them in a file that declares an older version. Purely additive — a file
   without them means what it always meant, and `1.14` and older files remain valid.

@@ -40,6 +40,7 @@ import {
   redactSensitiveValue,
 } from "../../shared/redaction";
 import { deepPartialMatch } from "../../../scenario/deepPartialMatch";
+import { ignoredPresenceField, nthLabel } from "./presenceFields";
 
 /** A frame "matches" a message_order/message_after reference when it's a
  *  CALL for the given action in the given direction (default "sent"). */
@@ -52,11 +53,6 @@ function matchesFrameRef(
     frame.action === ref.action &&
     frame.direction === (ref.direction ?? "sent")
   );
-}
-
-/** " (occurrence N)" for an `occurrence` past the first, else "". */
-function nthLabel(nth: number): string {
-  return nth > 0 ? ` (occurrence ${nth})` : "";
 }
 
 /** Evaluates a single {@link AssertionSpec}. A malformed spec (missing a
@@ -81,29 +77,8 @@ function evaluateOne(
     );
   }
 
-  // Fields the presence types used to accept and ignore: a check that reads
-  // as "sent with this payload" or "not sent the second time" passed on any
-  // CALL of the action.
-  const presence =
-    spec.type === "ocpp_sent" ||
-    spec.type === "ocpp_received" ||
-    spec.type === "ocpp_absent";
-  if (presence && spec.payload !== undefined) {
-    return makeResult(
-      spec,
-      "failed",
-      fallbackDescription,
-      `'payload' is only supported by payload_match, not ${spec.type}`,
-    );
-  }
-  if (spec.type === "ocpp_absent" && spec.occurrence !== undefined) {
-    return makeResult(
-      spec,
-      "failed",
-      fallbackDescription,
-      "'occurrence' is only supported by the types that find one CALL, not ocpp_absent",
-    );
-  }
+  const ignored = ignoredPresenceField(spec, fallbackDescription);
+  if (ignored) return ignored;
 
   switch (spec.type) {
     case "ocpp_sent": {

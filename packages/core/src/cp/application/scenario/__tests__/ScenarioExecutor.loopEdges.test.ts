@@ -38,6 +38,9 @@ const loop = (
 ) => edge(id, source, target, { kind: "loop", loop: bounds, ...extra });
 
 const start = () => node("start", ScenarioNodeType.START, { label: "Start" });
+// A flow-control node (`parallel`, `join`) is not a ScenarioNodeType member.
+const flow = (id: string, type: "parallel" | "join") =>
+  node(id, type as unknown as ScenarioNodeType, { label: id });
 const end = () => node("end", ScenarioNodeType.END, { label: "End" });
 const step = (id: string, key = id, value: unknown = true): ScenarioNode =>
   node(id, ScenarioNodeType.SET_STATE, { label: id, key, value });
@@ -455,10 +458,10 @@ describe("counters", () => {
         [
           start(),
           step("h"),
-          node("P", "parallel", { label: "P" }),
+          flow("P", "parallel"),
           step("a"),
           step("b"),
-          node("J", "join", { label: "J" }),
+          flow("J", "join"),
           step("src"),
           end(),
         ],

@@ -1,4 +1,4 @@
-import { afterEach, describe, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { WebSocketServer } from "ws";
 import type { AddressInfo } from "node:net";
 import { openOcppWebSocket } from "../wsUrlWithBasic";
@@ -30,7 +30,8 @@ describe("openOcppWebSocket ping (#406)", () => {
       onopen: () => socket.ping(),
     });
 
-    await pinged;
+    // Resolves only when the server's connection saw a ping frame.
+    await expect(pinged).resolves.toBeUndefined();
     socket.close();
   });
 });

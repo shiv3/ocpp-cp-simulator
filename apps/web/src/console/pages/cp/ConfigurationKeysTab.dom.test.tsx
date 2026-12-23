@@ -156,5 +156,7 @@ describe("ConfigurationKeysTab", () => {
       () => container.textContent?.includes("not available") === true,
       "unsupported note",
     );
+    expect(container.textContent).toContain("not available");
+    expect(container.querySelector("[role=alert]")).toBeNull();
   });
 });

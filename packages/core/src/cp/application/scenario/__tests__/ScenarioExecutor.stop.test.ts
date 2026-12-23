@@ -1,4 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
+import { EventEmitter } from "../../../shared/EventEmitter";
+import type { ScenarioEvents } from "../ScenarioTypes";
 import { ScenarioExecutor } from "../ScenarioExecutor";
 import type { ScenarioDefinition } from "../ScenarioTypes";
 import { ScenarioNodeType } from "../ScenarioTypes";
@@ -136,13 +138,29 @@ describe("ScenarioExecutor onRunEnding", () => {
   });
 
   it("stop() ends the wait", async () => {
-    const executor = new ScenarioExecutor(twoNodeScenario(), {
-      onRunEnding: () => new Promise<void>(() => undefined),
+    let enteredWait: () => void = () => undefined;
+    const inWait = new Promise<void>((resolve) => {
+      enteredWait = resolve;
     });
+    const completed = vi.fn();
+    const events = new EventEmitter<ScenarioEvents>();
+    events.on("executionCompleted", completed);
+    const executor = new ScenarioExecutor(
+      twoNodeScenario(),
+      {
+        onRunEnding: () => {
+          enteredWait();
+          return new Promise<void>(() => undefined);
+        },
+      },
+      events,
+    );
     const run = executor.start();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await inWait;
     executor.stop();
     await run;
+    expect(completed).not.toHaveBeenCalled();
+    expect(executor.getContext().state).toBe("idle");
   });
 
   it("passes the largest response_time maxMs as the answer wait, else none", async () => {

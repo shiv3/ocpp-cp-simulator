@@ -1491,18 +1491,52 @@
           "type": "object",
           "properties": {
             "tags": {
-              "description": "Inline idTags",
+              "description": "Inline idTags: a string, or { idToken, type? } where type is the OCPP 2.x IdToken.type presented for that token (1.6 uses the string only)",
               "minItems": 1,
               "maxItems": 1000,
               "type": "array",
               "items": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 256
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "idToken": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "Central",
+                          "eMAID",
+                          "ISO14443",
+                          "ISO15693",
+                          "KeyCode",
+                          "Local",
+                          "MacAddress",
+                          "NoAuthorization",
+                          "DirectPayment",
+                          "EVCCID",
+                          "VIN"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "idToken"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
               }
             },
             "file": {
-              "description": "Path to a JSON file holding a string array of idTags, resolved at creation and re-read on change only when the daemon runs with --watch",
+              "description": "Path to a JSON file holding an array of idTags (strings or { idToken, type? } objects), resolved at creation and re-read on change only when the daemon runs with --watch",
               "type": "string",
               "maxLength": 1024
             },
@@ -2433,18 +2467,52 @@
               "type": "object",
               "properties": {
                 "tags": {
-                  "description": "Inline idTags",
+                  "description": "Inline idTags: a string, or { idToken, type? } where type is the OCPP 2.x IdToken.type presented for that token (1.6 uses the string only)",
                   "minItems": 1,
                   "maxItems": 1000,
                   "type": "array",
                   "items": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "idToken": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "Central",
+                              "eMAID",
+                              "ISO14443",
+                              "ISO15693",
+                              "KeyCode",
+                              "Local",
+                              "MacAddress",
+                              "NoAuthorization",
+                              "DirectPayment",
+                              "EVCCID",
+                              "VIN"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "idToken"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
                   }
                 },
                 "file": {
-                  "description": "Path to a JSON file holding a string array of idTags, resolved at creation and re-read on change only when the daemon runs with --watch",
+                  "description": "Path to a JSON file holding an array of idTags (strings or { idToken, type? } objects), resolved at creation and re-read on change only when the daemon runs with --watch",
                   "type": "string",
                   "maxLength": 1024
                 },
@@ -3528,18 +3596,52 @@
                           "type": "object",
                           "properties": {
                             "tags": {
-                              "description": "Inline idTags",
+                              "description": "Inline idTags: a string, or { idToken, type? } where type is the OCPP 2.x IdToken.type presented for that token (1.6 uses the string only)",
                               "minItems": 1,
                               "maxItems": 1000,
                               "type": "array",
                               "items": {
-                                "type": "string",
-                                "minLength": 1,
-                                "maxLength": 256
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 256
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "idToken": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 256
+                                      },
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "Central",
+                                          "eMAID",
+                                          "ISO14443",
+                                          "ISO15693",
+                                          "KeyCode",
+                                          "Local",
+                                          "MacAddress",
+                                          "NoAuthorization",
+                                          "DirectPayment",
+                                          "EVCCID",
+                                          "VIN"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "idToken"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                ]
                               }
                             },
                             "file": {
-                              "description": "Path to a JSON file holding a string array of idTags, resolved at creation and re-read on change only when the daemon runs with --watch",
+                              "description": "Path to a JSON file holding an array of idTags (strings or { idToken, type? } objects), resolved at creation and re-read on change only when the daemon runs with --watch",
                               "type": "string",
                               "maxLength": 1024
                             },
@@ -6522,18 +6624,52 @@
           "type": "object",
           "properties": {
             "tags": {
-              "description": "Inline idTags",
+              "description": "Inline idTags: a string, or { idToken, type? } where type is the OCPP 2.x IdToken.type presented for that token (1.6 uses the string only)",
               "minItems": 1,
               "maxItems": 1000,
               "type": "array",
               "items": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 256
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "idToken": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "Central",
+                          "eMAID",
+                          "ISO14443",
+                          "ISO15693",
+                          "KeyCode",
+                          "Local",
+                          "MacAddress",
+                          "NoAuthorization",
+                          "DirectPayment",
+                          "EVCCID",
+                          "VIN"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "idToken"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
               }
             },
             "file": {
-              "description": "Path to a JSON file holding a string array of idTags, resolved at creation and re-read on change only when the daemon runs with --watch",
+              "description": "Path to a JSON file holding an array of idTags (strings or { idToken, type? } objects), resolved at creation and re-read on change only when the daemon runs with --watch",
               "type": "string",
               "maxLength": 1024
             },
@@ -7481,18 +7617,52 @@
           "type": "object",
           "properties": {
             "tags": {
-              "description": "Inline idTags",
+              "description": "Inline idTags: a string, or { idToken, type? } where type is the OCPP 2.x IdToken.type presented for that token (1.6 uses the string only)",
               "minItems": 1,
               "maxItems": 1000,
               "type": "array",
               "items": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 256
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "idToken": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "Central",
+                          "eMAID",
+                          "ISO14443",
+                          "ISO15693",
+                          "KeyCode",
+                          "Local",
+                          "MacAddress",
+                          "NoAuthorization",
+                          "DirectPayment",
+                          "EVCCID",
+                          "VIN"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "idToken"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
               }
             },
             "file": {
-              "description": "Path to a JSON file holding a string array of idTags, resolved at creation and re-read on change only when the daemon runs with --watch",
+              "description": "Path to a JSON file holding an array of idTags (strings or { idToken, type? } objects), resolved at creation and re-read on change only when the daemon runs with --watch",
               "type": "string",
               "maxLength": 1024
             },
@@ -8536,18 +8706,52 @@
           "type": "object",
           "properties": {
             "tags": {
-              "description": "Inline idTags",
+              "description": "Inline idTags: a string, or { idToken, type? } where type is the OCPP 2.x IdToken.type presented for that token (1.6 uses the string only)",
               "minItems": 1,
               "maxItems": 1000,
               "type": "array",
               "items": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 256
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "idToken": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "Central",
+                          "eMAID",
+                          "ISO14443",
+                          "ISO15693",
+                          "KeyCode",
+                          "Local",
+                          "MacAddress",
+                          "NoAuthorization",
+                          "DirectPayment",
+                          "EVCCID",
+                          "VIN"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "idToken"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
               }
             },
             "file": {
-              "description": "Path to a JSON file holding a string array of idTags, resolved at creation and re-read on change only when the daemon runs with --watch",
+              "description": "Path to a JSON file holding an array of idTags (strings or { idToken, type? } objects), resolved at creation and re-read on change only when the daemon runs with --watch",
               "type": "string",
               "maxLength": 1024
             },
@@ -12764,18 +12968,52 @@
               "type": "object",
               "properties": {
                 "tags": {
-                  "description": "Inline idTags",
+                  "description": "Inline idTags: a string, or { idToken, type? } where type is the OCPP 2.x IdToken.type presented for that token (1.6 uses the string only)",
                   "minItems": 1,
                   "maxItems": 1000,
                   "type": "array",
                   "items": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "idToken": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "Central",
+                              "eMAID",
+                              "ISO14443",
+                              "ISO15693",
+                              "KeyCode",
+                              "Local",
+                              "MacAddress",
+                              "NoAuthorization",
+                              "DirectPayment",
+                              "EVCCID",
+                              "VIN"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "idToken"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
                   }
                 },
                 "file": {
-                  "description": "Path to a JSON file holding a string array of idTags, resolved at creation and re-read on change only when the daemon runs with --watch",
+                  "description": "Path to a JSON file holding an array of idTags (strings or { idToken, type? } objects), resolved at creation and re-read on change only when the daemon runs with --watch",
                   "type": "string",
                   "maxLength": 1024
                 },
@@ -13864,18 +14102,52 @@
                           "type": "object",
                           "properties": {
                             "tags": {
-                              "description": "Inline idTags",
+                              "description": "Inline idTags: a string, or { idToken, type? } where type is the OCPP 2.x IdToken.type presented for that token (1.6 uses the string only)",
                               "minItems": 1,
                               "maxItems": 1000,
                               "type": "array",
                               "items": {
-                                "type": "string",
-                                "minLength": 1,
-                                "maxLength": 256
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 256
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "idToken": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 256
+                                      },
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "Central",
+                                          "eMAID",
+                                          "ISO14443",
+                                          "ISO15693",
+                                          "KeyCode",
+                                          "Local",
+                                          "MacAddress",
+                                          "NoAuthorization",
+                                          "DirectPayment",
+                                          "EVCCID",
+                                          "VIN"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "idToken"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                ]
                               }
                             },
                             "file": {
-                              "description": "Path to a JSON file holding a string array of idTags, resolved at creation and re-read on change only when the daemon runs with --watch",
+                              "description": "Path to a JSON file holding an array of idTags (strings or { idToken, type? } objects), resolved at creation and re-read on change only when the daemon runs with --watch",
                               "type": "string",
                               "maxLength": 1024
                             },

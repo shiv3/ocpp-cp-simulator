@@ -22,6 +22,11 @@ import { tlsKeyPermissionWarning } from "../tlsKeyPermissions";
 import { cliModuleDir, resolveBundledDist } from "../bundledDist";
 import { readPemFile, isLoopbackHost } from "./flagValues";
 import { parseTransportFlags } from "./transportFlags";
+import {
+  LOG_DB_MAX_ROWS_ENV,
+  logDbMaxRowsProblem,
+  parseLogDbMaxRows,
+} from "./logDbMaxRows";
 import { printUsage } from "./usage";
 import { createParseState } from "./flags/parseState";
 import { parseCpFlag } from "./flags/cpFlags";
@@ -645,6 +650,22 @@ export function parseArgs(argv: string[]): CLIOptions {
     }
   }
 
+  // The flag wins over the environment variable (OCPP_CP_ + the flag name).
+  let logDbMaxRowsPerCp = s.logDbMaxRowsPerCp;
+  const logDbEnv = process.env[LOG_DB_MAX_ROWS_ENV];
+  if (
+    logDbMaxRowsPerCp === undefined &&
+    logDbEnv !== undefined &&
+    logDbEnv !== ""
+  ) {
+    const rows = parseLogDbMaxRows(logDbEnv);
+    if (rows === null) {
+      process.stderr.write(logDbMaxRowsProblem(LOG_DB_MAX_ROWS_ENV));
+      process.exit(1);
+    }
+    logDbMaxRowsPerCp = rows;
+  }
+
   return {
     wsUrl: s.wsUrl,
     cpId: s.cpId,
@@ -705,6 +726,7 @@ export function parseArgs(argv: string[]): CLIOptions {
     serveStatic: s.serveStatic,
     webConsolePort,
     stateDb: s.stateDb,
+    ...(logDbMaxRowsPerCp === undefined ? {} : { logDbMaxRowsPerCp }),
     logFormat: s.logFormat,
     healthPath: s.healthPath,
     extraWsHeaders: s.extraWsHeaders,

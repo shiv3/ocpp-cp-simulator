@@ -28,6 +28,7 @@ import type { FleetTemplate } from "@ocpp-cp-simulator/contracts/index";
 import { parseArgs } from "./cli/parseArgs";
 import { runCpProbeCommand } from "./cli/cpProbeCommand";
 import { runSuiteCommand } from "./suite/suiteCommand";
+import { setDefaultLogMaxRowsPerCp } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/LogRepository";
 import {
   vehicleCatalogConfigOrExit,
   resolveCorsPolicy,
@@ -196,6 +197,11 @@ async function main(): Promise<void> {
   if (options.events) {
     await subscribeEvents(clientLoc, options.allEvents ? null : options.cpId);
     return;
+  }
+
+  // Retention of persisted log rows per charge point; unset keeps 10,000.
+  if (options.logDbMaxRowsPerCp !== undefined) {
+    setDefaultLogMaxRowsPerCp(options.logDbMaxRowsPerCp);
   }
 
   const isServerMode =

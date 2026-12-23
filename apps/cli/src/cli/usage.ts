@@ -281,6 +281,10 @@ Options:
                            messages to a SQLite file (or ":memory:").
                            Without this flag the daemon is fully in-memory
                            and forgets everything at exit.
+  --log-db-max-rows-per-cp <n>
+                           Keep at most <n> persisted log rows per charge point
+                           in --state-db (default 10000; 0 or less than 100 means
+                           100). Env: OCPP_CP_LOG_DB_MAX_ROWS_PER_CP.
   --log-format <fmt>       "plain" (default) or "json" — output one JSON
                            object per stderr line for structured-log
                            collectors (Loki, jq, etc.).

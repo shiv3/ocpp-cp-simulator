@@ -71,6 +71,8 @@ export interface ParseState {
   // here because a compiled binary cannot find `dist/` on its own (#319).
   webConsoleDist: string | null;
   stateDb: string | null;
+  /** `--log-db-max-rows-per-cp`; undefined = env or the 10,000 default. */
+  logDbMaxRowsPerCp: number | undefined;
   logFormat: "plain" | "json";
   healthPath: string;
   readonly corsOrigins: string[];
@@ -195,6 +197,7 @@ export function createParseState(): ParseState {
     shutdownWaitMs: 5000,
     connectRestored: true,
     cpBulkWaitMs: CP_BULK_WAIT_MS,
+    logDbMaxRowsPerCp: undefined,
     extraWsHeaders: {},
     extraWsSubprotocols: [],
     soapCallbackUrl: null,

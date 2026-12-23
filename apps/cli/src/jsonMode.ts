@@ -32,6 +32,7 @@ import {
   requireBoolean,
   requireObject,
 } from "./jsonModeParams";
+import { disconnectOptions, scenarioStartOptions } from "./jsonModeCpOptions";
 import { toJsonEvent } from "./output";
 import { readJsonCommands } from "./jsonModeStdin";
 import { writeLine } from "./jsonLines";
@@ -93,7 +94,7 @@ export async function handleJsonCommand(
     }
 
     case "disconnect": {
-      await ops.disconnect();
+      await ops.disconnect(disconnectOptions(params));
       return undefined;
     }
 
@@ -108,7 +109,8 @@ export async function handleJsonCommand(
 
     case "start_transaction": {
       const connectorId = requirePositiveInt(params, "connector");
-      const tagId = requireString(params, "tagId");
+      // Optional since #299: a missing one is drawn from the idTag pool.
+      const tagId = optionalString(params, "tagId");
       // Answers once the transaction exists or the start was refused (#813),
       // so the next command can follow at once.
       const outcome = await ops.startTransaction(connectorId, tagId, {
@@ -262,7 +264,7 @@ export async function handleJsonCommand(
     }
 
     case "authorize": {
-      const tagId = requireString(params, "tagId");
+      const tagId = optionalString(params, "tagId");
       await ops.authorize(
         tagId,
         optionalEnum(params, "idTokenType", ID_TOKEN_TYPE_VALUES),
@@ -394,7 +396,8 @@ export async function handleJsonCommand(
       const scenarioId = requireString(params, "scenarioId");
       // Legacy "mode" param is silently ignored — scenarios always run
       // one-shot now. Kept tolerant so old clients don't break.
-      await ops.runScenario(connectorId, scenarioId);
+      const options = scenarioStartOptions(params);
+      await ops.runScenario(connectorId, scenarioId, options);
       return undefined;
     }
 
@@ -473,7 +476,8 @@ export async function handleJsonCommand(
     case "run_scenario_file": {
       const connectorId = requirePositiveInt(params, "connector");
       const filePath = requireString(params, "file");
-      return ops.runScenarioFile(connectorId, filePath);
+      const options = scenarioStartOptions(params, ["strict"]);
+      return ops.runScenarioFile(connectorId, filePath, options);
     }
 
     case "run_scenario_template": {

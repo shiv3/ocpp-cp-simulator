@@ -189,10 +189,10 @@ describe("schema 1.14 of on payload_match", () => {
     ],
   });
   it("accepts of call and of response", () => {
-    for (const of of ["call", "response"]) {
-      expect(validateScenarioSchema(scenario(withOf({ of }))).errors).toEqual(
-        [],
-      );
+    for (const value of ["call", "response"]) {
+      expect(
+        validateScenarioSchema(scenario(withOf({ of: value }))).errors,
+      ).toEqual([]);
     }
   });
   it("flags another value and of on another type", () => {

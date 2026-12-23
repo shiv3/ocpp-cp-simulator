@@ -73,11 +73,7 @@ import type { ResolvedNetworkSimConfig } from "../transport/networkSim";
 import type { OcppSecurityProfile } from "@ocpp-cp-simulator/contracts/securityProfile";
 import type { OcppTlsOptions } from "../transport/ConnectionSecurity";
 import { Outbox } from "../transport/Outbox";
-import { csmsActionAliases } from "../types/csmsActionNames";
-import {
-  buildResponseOverride,
-  type ResponseOverrideRequest,
-} from "./responseOverrideRequest";
+import type { ResponseOverrideRequest } from "./responseOverrideRequest";
 import {
   type OcppCallOutcome,
   type OcppCallRequest,
@@ -1206,25 +1202,13 @@ export class ChargePoint {
    * needs with an `invalid_payload` {@link OcppCallRejectedError}.
    */
   setResponseOverride(request: ResponseOverrideRequest): ResponseOverrideSpec {
-    const { spec, repeat } = buildResponseOverride(request);
-    this.armResponse(request.action, spec, repeat);
-    return spec;
+    return this._parts.callOverrides.setResponseOverride(request);
   }
 
   /** Drop every armed response override, or only the one armed for `action`
    *  (under either spelling on 2.x). Returns how many were dropped. */
   clearResponseOverrides(action?: string): number {
-    if (action === undefined) {
-      return this._parts.callOverrides.clearResponseOverrides();
-    }
-    let cleared = 0;
-    for (const name of csmsActionAliases(action)) {
-      if (this.hasResponseOverride(name)) {
-        this.clearResponseOverride(name);
-        cleared += 1;
-      }
-    }
-    return cleared;
+    return this._parts.callOverrides.clearResponseOverrides(action);
   }
 
   /** Returns and clears the armed status for `action`, or null. */

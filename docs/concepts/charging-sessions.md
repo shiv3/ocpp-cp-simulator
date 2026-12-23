@@ -21,6 +21,7 @@ sources:
   - packages/core/src/cp/domain/charge-point/resumeAfterEvseSuspension.ts
   - "issue #453"
 related:
+  - tariff-and-cost.md
   - operational-timeline.md
   - state-persistence.md
   - control-plane.md
@@ -32,7 +33,7 @@ related:
   - local-authorization.md
   - power-loss.md
   - smart-charging.md
-updated: 2026-11-15
+updated: 2026-12-24
 ---
 
 # Charging sessions
@@ -70,6 +71,7 @@ it has no tariff, price or billing field, and never will.
 | `triggerReason`               | 2.x Ended-event `triggerReason`; `null` for 1.x.                                                           |
 | `authorizationStatus`         | The last id status the CSMS answered other than `Accepted`, or `null`.                                     |
 | `outcome`                     | `active`, `completed`, `interrupted` or `failed` (below).                                                  |
+| `tariffCost`                  | 2.x, when sent: the [tariff and cost](tariff-and-cost.md) the CSMS sent, final cost included.              |
 
 **Transaction ids.** 1.6 sends StartTransaction with no id and learns the
 CSMS's integer from the conf; until then the domain holds a `0` placeholder,

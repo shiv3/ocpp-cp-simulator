@@ -2,6 +2,11 @@ import type { CellularOutageReason } from "../modem/cellularLink";
 import type { OCPPStatus, OCPPAvailability } from "../types/OcppTypes";
 import type { ActiveChargingProfile } from "../connector/Connector";
 import type { IdTokenTypeName } from "../connector/Transaction";
+import type {
+  TariffCostChangeKind,
+  TariffCostView,
+  TariffMessage,
+} from "@ocpp-cp-simulator/contracts/tariffCost";
 
 /** The CSMS's answer to BootNotification.req, as every OCPP version words it. */
 export type RegistrationStatus = "Accepted" | "Pending" | "Rejected";
@@ -213,6 +218,21 @@ export interface ChargePointEvents {
     connectorId: number;
     transactionId: number;
     reason?: string;
+  };
+  /** OCPP 2.x block I: the tariff text or cost the CSMS sent for a
+   *  transaction changed what the station shows (`TariffCostDisplay`).
+   *  An Authorize answer comes before the transaction: `connectorId`,
+   *  `transactionId` and `view` are null and `idToken` / `tariff` say what
+   *  arrived. `unknownTransaction`: a CostUpdated named a transaction the
+   *  station does not know (`totalCost` set, `view` null). */
+  tariffCostChange: {
+    connectorId: number | null;
+    transactionId: string | null;
+    change: TariffCostChangeKind;
+    view: TariffCostView | null;
+    idToken?: string;
+    tariff?: TariffMessage;
+    totalCost?: number;
   };
   /** The station lost power (#455): the socket is gone and nothing is sent
    *  until power is restored. `transactions` is how many were running. */

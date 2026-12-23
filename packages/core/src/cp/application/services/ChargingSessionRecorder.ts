@@ -5,6 +5,7 @@ import {
   endedTriggerReason,
   type Transaction,
 } from "../../domain/connector/Transaction";
+import type { TariffCostView } from "@ocpp-cp-simulator/contracts/tariffCost";
 import type { ChargingSessionRepository } from "../../domain/persistence/ChargingSessionRepository";
 import {
   classifyEndedSession,
@@ -54,6 +55,8 @@ export class ChargingSessionRecorder {
   private readonly listeners = new Set<(session: ChargingSession) => void>();
   /** The running session of each connector. */
   private readonly active = new Map<number, ChargingSession>();
+  /** The session that last ended on each connector, until the next start. */
+  private readonly lastEnded = new Map<number, ChargingSession>();
   private readonly now: () => Date;
   private readonly newSessionId: () => string;
   private readonly isV2: boolean;
@@ -80,6 +83,11 @@ export class ChargingSessionRecorder {
       events.on("startTransactionNotAccepted", ({ connectorId, status }) =>
         this.onNotAccepted(connectorId, status),
       ),
+      events.on("tariffCostChange", ({ connectorId, view }) => {
+        if (connectorId !== null && view !== null) {
+          this.onTariffCost(connectorId, view);
+        }
+      }),
       // Removing a connector does not stop its transaction.
       events.on("connectorRemoved", ({ connectorId }) =>
         this.interrupt(connectorId),
@@ -163,6 +171,7 @@ export class ChargingSessionRecorder {
     if (!transaction) return;
     // A session still open here lost its end (no stop event reached us).
     this.interrupt(connectorId);
+    this.lastEnded.delete(connectorId);
     this.update(connectorId, this.newSession(connectorId, transaction));
   }
 
@@ -199,7 +208,7 @@ export class ChargingSessionRecorder {
     // transaction first, so it is here before `startTransactionNotAccepted`.
     const authorizationStatus =
       transaction.authorizationStatus ?? open.authorizationStatus;
-    this.store({
+    this.storeEnded(connectorId, {
       ...this.ended(connectorId, open, transaction),
       stopReason: this.isV2
         ? endedStoppedReason(transaction)
@@ -212,6 +221,25 @@ export class ChargingSessionRecorder {
         rejectedMidSession: transaction.authorizationRejectedMidSession,
       }),
     });
+  }
+
+  /**
+   * Block I: the tariff and cost of the running session, or of the session
+   * that just ended on the connector (the final cost answers its Ended
+   * event, after the stop).
+   */
+  private onTariffCost(connectorId: number, view: TariffCostView): void {
+    const running = this.active.get(connectorId);
+    if (running && running.transactionId === view.transactionId) {
+      this.update(connectorId, { ...running, tariffCost: view });
+      return;
+    }
+    const ended = this.lastEnded.get(connectorId);
+    if (ended && ended.transactionId === view.transactionId) {
+      const session = { ...ended, tariffCost: view };
+      this.lastEnded.set(connectorId, session);
+      this.store(session);
+    }
   }
 
   /** A rejected id the station keeps charging on (no stop follows). */
@@ -267,6 +295,8 @@ export class ChargingSessionRecorder {
       triggerReason: null,
       authorizationStatus: null,
       outcome: "active",
+      // Block I: the Authorize tariff the transaction started with.
+      ...(transaction.tariffCost ? { tariffCost: transaction.tariffCost } : {}),
     };
   }
 
@@ -277,6 +307,13 @@ export class ChargingSessionRecorder {
       return transaction.cpTransactionId;
     }
     return transaction.id !== 0 ? String(transaction.id) : null;
+  }
+
+  /** Store a session that ended normally; it stays the connector's last
+   *  ended one until the next start, for its final cost (block I). */
+  private storeEnded(connectorId: number, session: ChargingSession): void {
+    this.lastEnded.set(connectorId, session);
+    this.store(session);
   }
 
   private update(connectorId: number, session: ChargingSession): void {

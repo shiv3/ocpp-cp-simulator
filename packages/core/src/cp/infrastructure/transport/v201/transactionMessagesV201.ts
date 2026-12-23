@@ -62,6 +62,7 @@ export interface TransactionMessagesContext {
     | "recordTxEndedSample"
     | "signedMeterFor"
     | "stopTransaction"
+    | "tariffCost"
     | "topology"
   >;
   readonly logger: Logger;
@@ -135,6 +136,9 @@ export class TransactionMessagesV201 {
     response: TransactionEventResponseV201,
   ): void {
     recordIdTokenInfo(this._chargePoint, request.idToken, response.idTokenInfo);
+    // Block I: tariff text, running and final cost (I01-I03, I06). A test
+    // stand-in may have no display.
+    this._chargePoint.tariffCost?.noteTransactionEvent({ request, response });
     const status = response.idTokenInfo?.status;
     if (status === undefined || status === "Accepted") return;
     if (request.eventType === "Ended") return;

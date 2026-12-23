@@ -226,6 +226,37 @@ describe.skipIf(!canBindBunServe())("ChargingSessionRecorder (#447)", () => {
       }
     });
 
+    it("stores the running and the final cost the CSMS sent with the session (I02, I03)", async () => {
+      const s = await station("CP201-COST", "OCPP-2.0.1", ["TransactionEvent"]);
+      try {
+        void s.cp.startTransaction("TAG-201", 1);
+        const started = await s.csms.waitForFrame(transactionEvent("Started"));
+        const wireId = (started[3] as TransactionEventRequestV201)
+          .transactionInfo.transactionId;
+        s.csms.replyCallResult(started[1] as string, { totalCost: 0.5 });
+        await until(
+          () => s.sessions()[0]?.tariffCost?.runningCost?.amount === 0.5,
+          "the running cost",
+        );
+        s.cp.stopTransaction(1, "Local");
+        const ended = await s.csms.waitForFrame(transactionEvent("Ended"));
+        s.csms.replyCallResult(ended[1] as string, { totalCost: 1.25 });
+        await until(
+          () => s.sessions()[0]?.tariffCost?.finalCost?.amount === 1.25,
+          "the final cost",
+        );
+        expect(s.sessions()).toMatchObject([
+          {
+            transactionId: wireId,
+            outcome: "completed",
+            tariffCost: { transactionId: wireId, finalCost: { amount: 1.25 } },
+          },
+        ]);
+      } finally {
+        await s.stop();
+      }
+    });
+
     it("records a session stopped by a hard reset as interrupted, with the 2.x reason", async () => {
       const s = await station("CP201-RESET", "OCPP-2.0.1", []);
       try {

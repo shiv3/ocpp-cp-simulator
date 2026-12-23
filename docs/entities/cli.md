@@ -48,7 +48,7 @@ related:
   - ../concepts/log-format.md
   - ../concepts/local-authorization.md
   - ../concepts/charger-engine.md
-updated: 2026-12-21
+updated: 2026-12-24
 ---
 
 # CLI (`ocpp-cp-sim`)
@@ -1433,6 +1433,7 @@ Events are emitted in all modes:
 | `charging_session`               | the whole session (`sessionId`, …)                            | A [charging session](../concepts/charging-sessions.md) was opened, updated or closed and stored; carries the full record (#447)                                                                                                                                                                                                               |
 | `csms_call_received`             | `action`, `messageId`, `payload`                              | The CSMS sent a CALL (any OCPP-J action; a dispatchable SOAP one), announced before it is handled; see [CSMS call events](#csms-call-events) (#396)                                                                                                                                                                                           |
 | `csms_call_completed`            | `action`, `messageId`, `outcome`                              | The simulator decided its answer to that CALL: `CallResult`, `CallError` (with `errorCode`) or `NoResponse`; see [CSMS call events](#csms-call-events) (#396)                                                                                                                                                                                 |
+| `tariff_cost`                    | `connectorId`, `transactionId`, `change`, `view`              | OCPP 2.x: a tariff text or cost the CSMS sent changed what the station shows (`change`: `tariff`, `runningCost`, `finalCost`, `unknownTransaction`); see [Tariff and cost](../concepts/tariff-and-cost.md)                                                                                                                                    |
 
 ### CSMS call events
 

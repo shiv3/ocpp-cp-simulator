@@ -19,6 +19,7 @@ import {
 import { idTokenKey } from "../idTokenKey";
 import { type ScenarioMode } from "../scenario";
 import { TIMELINE_KINDS } from "../timeline";
+import { tariffCostViewSchema } from "../tariffCost";
 
 export const CONN_POS = z.number().int().min(1);
 export const CONN_NONNEG = z.number().int().min(0);
@@ -89,6 +90,8 @@ export const chargingSessionSchema = z.object({
   triggerReason: z.string().nullable(),
   authorizationStatus: z.string().nullable(),
   outcome: z.enum(CHARGING_SESSION_OUTCOMES),
+  /** 2.x block I: the tariff text and cost the CSMS sent. */
+  tariffCost: tariffCostViewSchema.optional(),
 });
 /** #612: what `cp.config_keys.set` answers when the write took. */
 export const CONFIG_KEY_SET_STATUSES = ["Accepted", "RebootRequired"] as const;

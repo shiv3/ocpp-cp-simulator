@@ -17,6 +17,7 @@ import {
   type TransactionEventTriggerReason,
   type TransactionStoppedReason,
 } from "@ocpp-cp-simulator/contracts/transactionVocabulary";
+import type { TariffCostView } from "@ocpp-cp-simulator/contracts/tariffCost";
 
 // The vocabularies are defined in `packages/contracts/src` (#578); these re-exports keep
 // the old import path working.
@@ -297,6 +298,10 @@ export interface Transaction {
   /** 2.x: that status answered an `Updated` event, i.e. the CSMS withdrew
    *  the id mid-session rather than refusing the start (#447). */
   authorizationRejectedMidSession?: boolean;
+  /** OCPP 2.x block I (I01-I06): the tariff text and cost the CSMS sent for
+   *  this transaction, as the station shows them (`TariffCostDisplay`).
+   *  Persisted with the transaction (transaction_json). */
+  tariffCost?: TariffCostView;
   batteryCapacityKwh?: number; // EV battery capacity in kWh
   initialSoc?: number; // Initial State of Charge percentage (0-100)
   /** Target SoC of this session (0-100); absent means the connector's EV

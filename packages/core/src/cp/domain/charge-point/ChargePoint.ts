@@ -296,6 +296,7 @@ export class ChargePoint {
   private readonly _parts = createCollaborators(this, this._ctx);
   /** #924: renaming this charge point through `ChargePointIdentity`. */
   readonly identityRename = this._parts.identityRename;
+  readonly tariffCost = this._parts.tariffCost; // block I (TariffCostDisplay)
   // @ts-expect-error TS6133: tests read and replace the boot data by cast
   private get _bootNotification(): BootNotification {
     return this._parts.boot.bootNotification;

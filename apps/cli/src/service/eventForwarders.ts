@@ -161,6 +161,20 @@ export function attachEventForwarders(host: ForwarderHost): void {
   );
 
   host.unsubscribes.push(
+    host.chargePoint.events.on("tariffCostChange", (data) => {
+      host.emit({ event: "tariff_cost", data });
+      // The running transaction carries its view (transaction_json).
+      const connector =
+        data.connectorId === null
+          ? undefined
+          : host.chargePoint.connectors.get(data.connectorId);
+      if (connector?.transaction) {
+        host.persistConnectorRuntime(connector, connector.id);
+      }
+    }),
+  );
+
+  host.unsubscribes.push(
     host.chargePoint.events.on(
       "connectorMeterValueChange",
       ({ connectorId, meterValue }) => {

@@ -717,6 +717,7 @@ function snapshotToCliStatus(snapshot: ChargePointSnapshot): ChargePointStatus {
       transactionTagId: connector.transactionTagId,
       transactionBatteryCapacityKwh: connector.transactionBatteryCapacityKwh,
       evConnection: connector.evConnection,
+      ...(connector.tariffCost ? { tariffCost: connector.tariffCost } : {}),
     })),
     heartbeat: snapshot.heartbeat,
     config: snapshot.config

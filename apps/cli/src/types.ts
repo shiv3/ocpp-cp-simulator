@@ -1,4 +1,5 @@
 import type { BootstrapPacing } from "./server/bootstrapPacing";
+import type { TariffCostView } from "@ocpp-cp-simulator/contracts/tariffCost";
 import type {
   OcppSecurityProfile,
   OcppTlsOptions,
@@ -440,6 +441,8 @@ export interface ConnectorStatus {
   /** The EV and cable state (#453). */
   readonly evConnection?:
     "disconnected" | "connected-ready" | "connected-not-ready";
+  /** OCPP 2.x block I: the tariff and cost the CSMS sent; absent if none. */
+  readonly tariffCost?: TariffCostView;
 }
 
 export interface ChargePointStatus {

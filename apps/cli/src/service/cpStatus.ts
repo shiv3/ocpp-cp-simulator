@@ -1,4 +1,5 @@
 import type { ChargePoint } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
+import type { TariffCostView } from "@ocpp-cp-simulator/contracts/tariffCost";
 import type {
   ChargePointInitOptions,
   ChargePointStatus,
@@ -9,6 +10,15 @@ import type {
 export interface CpStatusHost {
   readonly chargePoint: ChargePoint;
   init: ChargePointInitOptions;
+}
+
+/** The connector's block I view as an optional member (absent if none). */
+function tariffCostOf(
+  chargePoint: ChargePoint,
+  connectorId: number,
+): { tariffCost?: TariffCostView } {
+  const view = chargePoint.tariffCost?.view(connectorId) ?? null;
+  return view === null ? {} : { tariffCost: view };
 }
 
 export function getStatus(host: CpStatusHost): ChargePointStatus {
@@ -39,6 +49,7 @@ export function getStatus(host: CpStatusHost): ChargePointStatus {
       transactionTagId: tx?.tagId ?? null,
       transactionBatteryCapacityKwh: tx?.batteryCapacityKwh ?? null,
       evConnection: connector.evConnection,
+      ...tariffCostOf(host.chargePoint, connector.id),
     });
   });
 

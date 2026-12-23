@@ -263,6 +263,7 @@ export function runScenario(
   // declared assertions (if any) can be evaluated once it ends, and
   // snapshot the connector for the report's `initialState`.
   host.recorder.begin(scenarioId, connector, {
+    definition: entry.definition,
     strict: options?.strict,
     validateResponses: options?.validateResponses,
   });

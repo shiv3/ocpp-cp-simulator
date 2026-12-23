@@ -4,7 +4,7 @@ import {
   REDACTED_VALUE,
   endsWithSensitiveKeyName,
   isSensitiveKeyName,
-} from "./redaction";
+} from "./sensitiveKeyNames";
 
 /**
  * OCPP-S envelopes are logged as XML, so the JSON rules in `redaction.ts` never

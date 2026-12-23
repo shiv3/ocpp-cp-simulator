@@ -27,7 +27,7 @@ related:
   - charging-sessions.md
   - local-authorization.md
   - fleet-templates.md
-updated: 2026-12-21
+updated: 2026-12-24
 ---
 
 # Socket.IO control plane
@@ -58,19 +58,19 @@ Error codes are closed over:
 `not_found`, `invalid_params`, `internal`, `connect_failed`, `unauthorized`,
 `timeout`, `disconnected`, `rate_limited` and `unavailable`. An error object
 may also carry `retryAfterSeconds` (with `rate_limited` only, when the
-upstream said how long to wait).
+daemon's bucket or the upstream said how long to wait).
 
-| Code             | Means                                                                                                                                                                                    |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `not_found`      | The registry has no such charge point, or the method does not exist. A statement about the registry, never about the envelope.                                                           |
-| `invalid_params` | The call was malformed. A CP-scoped method called without a `cpId` answers this and says so — including when the `cpId` was placed inside `params`, which is where `cp.create` wants it. |
-| `connect_failed` | The CSMS refused or dropped the connection (#286). The message carries the close code and reason; the daemon is fine and its reconnect loop is already running.                          |
-| `internal`       | The daemon itself failed. If you see this for a connection problem, it is a bug.                                                                                                         |
-| `unauthorized`   | The web-console Basic Auth gate rejected the caller ([Access control](access-control.md)).                                                                                               |
-| `timeout`        | The 30 s deadline elapsed. The server returns it when a handler exceeds the deadline (`withRpcDeadline`), and the Socket.IO client also synthesises it when no ack arrives at all.       |
-| `disconnected`   | Socket dropped before the ack (client-side), or a dropped [`send_ocpp_call`](expert-ocpp-calls.md#errors), first `get_15118_ev_certificate` or 2.x `security_event_notification` CALL.   |
-| `rate_limited`   | An upstream service the daemon calls for you (the [vehicle catalog](vehicle-profiles.md), #458) refused for now. The daemon's own RPC bucket answers `invalid_params`, not this.         |
-| `unavailable`    | That upstream service is not configured, unreachable, failed or answered nonsense (#458). The daemon is fine.                                                                            |
+| Code             | Means                                                                                                                                                                                                                                |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `not_found`      | The registry has no such charge point, or the method does not exist. A statement about the registry, never about the envelope.                                                                                                       |
+| `invalid_params` | The call was malformed. A CP-scoped method called without a `cpId` answers this and says so — including when the `cpId` was placed inside `params`, which is where `cp.create` wants it.                                             |
+| `connect_failed` | The CSMS refused or dropped the connection (#286). The message carries the close code and reason; the daemon is fine and its reconnect loop is already running.                                                                      |
+| `internal`       | The daemon itself failed. If you see this for a connection problem, it is a bug.                                                                                                                                                     |
+| `unauthorized`   | The web-console Basic Auth gate rejected the caller ([Access control](access-control.md)).                                                                                                                                           |
+| `timeout`        | The 30 s deadline elapsed. The server returns it when a handler exceeds the deadline (`withRpcDeadline`), and the Socket.IO client also synthesises it when no ack arrives at all.                                                   |
+| `disconnected`   | Socket dropped before the ack (client-side), or a dropped [`send_ocpp_call`](expert-ocpp-calls.md#errors), first `get_15118_ev_certificate` or 2.x `security_event_notification` CALL.                                               |
+| `rate_limited`   | The daemon's own RPC limit refused the call (per-second bucket, with `retryAfterSeconds`, or the in-flight cap), or an upstream service the daemon calls for you (the [vehicle catalog](vehicle-profiles.md), #458) refused for now. |
+| `unavailable`    | That upstream service is not configured, unreachable, failed or answered nonsense (#458). The daemon is fine.                                                                                                                        |
 
 A scenario control (`stop_scenario`, `step_scenario`, the wait controls)
 aimed at an unknown scenario, or at one that is not running, not parked on a
@@ -109,7 +109,9 @@ Runtime packages for this control plane are `socket.io`,
 
 Rate limiting: a token bucket (100 calls/s refill, 64 in-flight) and a
 30-second per-call deadline apply to every RPC (the MCP endpoint has its own
-bucket with the same numbers).
+bucket with the same numbers). A call refused by the bucket or the in-flight
+cap answers `rate_limited`; the bucket adds `retryAfterSeconds` (older
+versions answered `invalid_params` for both).
 
 ### CP command methods
 

@@ -104,6 +104,62 @@ describe("socket.io rpc dispatch", () => {
     );
   });
 
+  it("answers a drained rpc bucket with rate_limited and a retry hint", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const bus = new EventBus();
+      const registry = new CPRegistry(bus, null);
+      const io = new FakeIo();
+      const socket = new FakeSocket();
+      registerSocketHandlers(io as never, { registry, bus, database: null });
+      io.connect(socket);
+
+      const acks: RpcAck[] = [];
+      for (let i = 0; i < 101; i++) {
+        acks.push(
+          await socket.emitRpc({ method: "scenario.templates", params: {} }),
+        );
+      }
+
+      expect(acks.slice(0, 100).every((a) => a.ok)).toBe(true);
+      expect(acks[100]).toEqual({
+        ok: false,
+        error: expect.objectContaining({
+          code: "rate_limited",
+          retryAfterSeconds: 1,
+        }),
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("answers a call past the in-flight cap with rate_limited", async () => {
+    const bus = new EventBus();
+    const registry = new CPRegistry(bus, null);
+    const never = new Promise<never>(() => undefined);
+    const facade = { loadConfig: vi.fn(() => never) };
+    const io = new FakeIo();
+    const socket = new FakeSocket();
+    registerSocketHandlers(io as never, {
+      registry,
+      bus,
+      database: null,
+      chargePointService: facade as never,
+    });
+    io.connect(socket);
+
+    for (let i = 0; i < 64; i++) {
+      void socket.emitRpc({ method: "config.get", params: {} });
+    }
+    const ack = await socket.emitRpc({ method: "config.get", params: {} });
+
+    expect(ack).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: "rate_limited" }),
+    });
+  });
+
   it("returns redacted config.get results", async () => {
     const bus = new EventBus();
     const registry = new CPRegistry(bus, null);

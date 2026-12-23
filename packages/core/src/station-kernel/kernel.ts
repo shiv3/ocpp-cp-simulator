@@ -8,6 +8,9 @@ import {
 } from "./connectorMachine";
 import {
   connectorRefs,
+  type Availability,
+  type AvailabilityScope,
+  type DeferredAction,
   type EvseState,
   type PendingStart,
   type SessionState,
@@ -112,6 +115,8 @@ function sessionViewOf(
     connectorId: session.connectorId,
     token: session.token,
     startedAt: session.startedAt,
+    startTrigger: session.startTrigger,
+    remoteStartId: session.remoteStartId,
     meterStartWh: session.meterStartWh,
     energyTransfer: session.energyTransfer,
     cable: connector?.cable ?? "unplugged",
@@ -131,6 +136,7 @@ function refreshedSession(
       cable: connector?.cable ?? "unplugged",
       evReady: evse.ev.ready,
       confirmed: session.confirmed,
+      evseSuspended: session.evseSuspended,
     },
     doc.policy,
   );
@@ -204,14 +210,7 @@ function beginSession(turn: Turn, evseId: number, start: PendingStart): void {
     });
     if (plugged.ok) evse = plugged.evse;
   }
-  const opened = openSession({
-    id: start.sessionId,
-    evseId,
-    connectorId: start.connectorId,
-    token: start.token,
-    at: turn.at,
-    meterStartWh: evse.meter.energyWh,
-  });
+  const opened = openSession(evseId, start, turn.at, evse.meter.energyWh);
   const session = refreshedSession(doc, evse, opened);
   // The connector's own report first, then the session: a status that leads
   // into a session is on the wire before the session's first message.
@@ -238,6 +237,132 @@ function endSession(turn: Turn, evse: EvseState, reason: StopReason): void {
   turn.commit({ ...withEvse(turn.doc, finishing), sessions });
   if (turn.doc.policy.autoVacateAfterSession) {
     turn.commit(withEvse(turn.doc, releaseEvse(finishing)));
+  }
+  applyScheduledAvailability(turn);
+}
+
+/** The session of a scope: any (station), the EVSE's, or the connector's. */
+function sessionInScope(
+  doc: StationDocument,
+  scope: AvailabilityScope,
+): boolean {
+  if (scope.evseId === null) return Object.keys(doc.sessions).length > 0;
+  const evse = doc.evses[scope.evseId];
+  if (!evse || evse.sessionId === null) return false;
+  return (
+    scope.connectorId === null || evse.activeConnectorId === scope.connectorId
+  );
+}
+
+const scopeExists = (doc: StationDocument, scope: AvailabilityScope): boolean =>
+  scope.evseId === null ||
+  (doc.evses[scope.evseId] !== undefined &&
+    (scope.connectorId === null ||
+      doc.evses[scope.evseId].connectors[scope.connectorId] !== undefined));
+
+/** `doc` with `patch` written to the station, EVSE or connector of `scope`. */
+function withScope(
+  doc: StationDocument,
+  scope: AvailabilityScope,
+  patch: {
+    readonly availability?: Availability;
+    readonly scheduledAvailability: Availability | null;
+  },
+): StationDocument {
+  if (scope.evseId === null) return { ...doc, ...patch };
+  const evse = doc.evses[scope.evseId];
+  if (scope.connectorId === null) return withEvse(doc, { ...evse, ...patch });
+  return withEvse(doc, {
+    ...evse,
+    connectors: {
+      ...evse.connectors,
+      [scope.connectorId]: { ...evse.connectors[scope.connectorId], ...patch },
+    },
+  });
+}
+
+function setAvailability(
+  turn: Turn,
+  scope: AvailabilityScope,
+  availability: Availability,
+): void {
+  const before = turn.doc.availability;
+  // The station's own report first (OCPP 1.6 connector 0), then connectors.
+  const next = withScope(turn.doc, scope, {
+    availability,
+    scheduledAvailability: null,
+  });
+  if (next.availability !== before) {
+    turn.events.push({
+      type: "StationAvailabilityChanged",
+      at: turn.at,
+      available: next.availability === "operative",
+    });
+  }
+  turn.commit(next);
+}
+
+/** After a session ended: make every change that waited for it. */
+function applyScheduledAvailability(turn: Turn): void {
+  const scopes: AvailabilityScope[] = [{ evseId: null, connectorId: null }];
+  for (const ref of connectorRefs(turn.doc)) {
+    scopes.push({ evseId: ref.evseId, connectorId: null }, ref);
+  }
+  for (const scope of scopes) {
+    const doc = turn.doc;
+    const holder =
+      scope.evseId === null
+        ? doc
+        : scope.connectorId === null
+          ? doc.evses[scope.evseId]
+          : doc.evses[scope.evseId].connectors[scope.connectorId];
+    const scheduled = holder.scheduledAvailability;
+    if (scheduled === null || sessionInScope(doc, scope)) continue;
+    setAvailability(turn, scope, scheduled);
+  }
+}
+
+function answer(
+  turn: Turn,
+  requestId: string,
+  outcome: "Accepted" | "Rejected" | "Scheduled",
+  deferred?: DeferredAction,
+): void {
+  if (deferred) {
+    turn.doc = {
+      ...turn.doc,
+      deferred: { ...turn.doc.deferred, [requestId]: deferred },
+    };
+  }
+  turn.events.push({
+    type: "RequestAnswered",
+    at: turn.at,
+    requestId,
+    outcome,
+  });
+}
+
+/** A start is already promised for the EVSE in an answer not yet delivered. */
+const startDeferred = (doc: StationDocument, evseId: number): boolean =>
+  Object.values(doc.deferred).some(
+    (action) => action.type === "beginSession" && action.evseId === evseId,
+  );
+
+function runDeferred(turn: Turn, action: DeferredAction): void {
+  switch (action.type) {
+    case "beginSession":
+      beginSession(turn, action.evseId, action.start);
+      break;
+    case "endSession": {
+      // The session may have ended by itself while the answer was on its way.
+      const session = turn.doc.sessions[action.sessionId];
+      if (!session) return turn.reject("RemoteStopRequested", "no-session");
+      endSession(turn, turn.doc.evses[session.evseId], "Remote");
+      break;
+    }
+    case "setAvailability":
+      setAvailability(turn, action.scope, action.availability);
+      break;
   }
 }
 
@@ -342,7 +467,10 @@ export function step(doc: StationDocument, command: Command): StepResult {
           evse,
           command.connectorId,
           turn.doc.availability === "operative",
-        ) ?? (evse.pendingStart ? "start-pending" : null);
+        ) ??
+        (evse.pendingStart || startDeferred(turn.doc, command.evseId)
+          ? "start-pending"
+          : null);
       if (refusal !== null) {
         turn.reject(command.type, refusal);
         break;
@@ -351,6 +479,8 @@ export function step(doc: StationDocument, command: Command): StepResult {
         sessionId: command.sessionId,
         connectorId: command.connectorId,
         token: command.token,
+        trigger: "Authorized",
+        remoteStartId: null,
       };
       if (!turn.doc.policy.authorizeBeforeStart) {
         beginSession(turn, command.evseId, start);
@@ -444,6 +574,104 @@ export function step(doc: StationDocument, command: Command): StepResult {
         view: connectorViewOf(turn.doc, command.evseId, command.connectorId),
       });
       break;
+    case "RemoteStartRequested": {
+      const evse = turn.doc.evses[command.evseId];
+      const connectorId =
+        command.connectorId ??
+        evse?.activeConnectorId ??
+        Number(Object.keys(evse?.connectors ?? {})[0]);
+      const refusal =
+        startRefusal(
+          evse,
+          connectorId,
+          turn.doc.availability === "operative",
+        ) ??
+        (evse.pendingStart || startDeferred(turn.doc, command.evseId)
+          ? "start-pending"
+          : null);
+      if (refusal !== null) {
+        turn.reject(command.type, refusal);
+        answer(turn, command.requestId, "Rejected");
+        break;
+      }
+      // Hold the connector for the session that was just promised.
+      if (
+        turn.doc.policy.effectsBeforeAnswer &&
+        evse.connectors[connectorId].cable === "unplugged"
+      ) {
+        const claimed = reduceEvse(evse, { type: "occupy", connectorId });
+        if (claimed.ok) applyEvse(turn, claimed.evse);
+      }
+      answer(turn, command.requestId, "Accepted", {
+        type: "beginSession",
+        evseId: command.evseId,
+        start: {
+          sessionId: command.sessionId,
+          connectorId,
+          token: command.token,
+          trigger: "RemoteStart",
+          remoteStartId: command.remoteStartId,
+        },
+      });
+      break;
+    }
+    case "RemoteStopRequested": {
+      const session =
+        command.sessionId === null
+          ? undefined
+          : turn.doc.sessions[command.sessionId];
+      if (!session) {
+        turn.reject(command.type, "no-session");
+        answer(turn, command.requestId, "Rejected");
+        break;
+      }
+      // The EVSE stops delivering at once; the session ends after the answer.
+      if (turn.doc.policy.effectsBeforeAnswer) {
+        applyEvse(turn, turn.doc.evses[session.evseId], {
+          ...session,
+          evseSuspended: true,
+        });
+      }
+      answer(turn, command.requestId, "Accepted", {
+        type: "endSession",
+        sessionId: session.id,
+      });
+      break;
+    }
+    case "SetAvailability": {
+      const { scope, availability } = command;
+      if (!scopeExists(turn.doc, scope)) {
+        turn.reject(command.type, "unknown-scope");
+        answer(turn, command.requestId, "Rejected");
+        break;
+      }
+      // Taking a part out of service waits for the session that uses it.
+      if (availability === "inoperative" && sessionInScope(turn.doc, scope)) {
+        turn.doc = withScope(turn.doc, scope, {
+          scheduledAvailability: availability,
+        });
+        answer(turn, command.requestId, "Scheduled");
+        break;
+      }
+      if (turn.doc.policy.effectsBeforeAnswer) {
+        setAvailability(turn, scope, availability);
+        answer(turn, command.requestId, "Accepted");
+        break;
+      }
+      answer(turn, command.requestId, "Accepted", {
+        type: "setAvailability",
+        scope,
+        availability,
+      });
+      break;
+    }
+    case "AnswerDelivered": {
+      const { [command.requestId]: action, ...deferred } = turn.doc.deferred;
+      if (!action) break;
+      turn.doc = { ...turn.doc, deferred };
+      runDeferred(turn, action);
+      break;
+    }
     case "Tick":
       fireTimers(turn);
       break;

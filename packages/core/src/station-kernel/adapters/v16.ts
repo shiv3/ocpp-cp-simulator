@@ -7,6 +7,7 @@ import {
   type Json,
   type ProtocolAdapter,
   type WireCall,
+  type WireRequest,
 } from "../adapter";
 import type { Command, KernelEvent } from "../commands";
 import type { ConnectorView } from "../connectorMachine";
@@ -19,7 +20,9 @@ import { project16Status } from "./status16";
 
 /**
  * OCPP 1.6J, the part a session needs: BootNotification, StatusNotification,
- * Authorize, StartTransaction, MeterValues, StopTransaction, Heartbeat.
+ * Authorize, StartTransaction, MeterValues, StopTransaction, Heartbeat, and
+ * from the CSMS RemoteStartTransaction, RemoteStopTransaction and
+ * ChangeAvailability.
  */
 
 export interface State16 {
@@ -64,6 +67,7 @@ export const adapter16: ProtocolAdapter<State16> = {
     sessionImpliesCable: true,
     energyRequiresStartConfirmation: true,
     autoVacateAfterSession: true,
+    effectsBeforeAnswer: true,
   },
 
   init(doc: StationDocument): State16 {
@@ -205,6 +209,21 @@ export const adapter16: ProtocolAdapter<State16> = {
       }
       case "HeartbeatDue":
         return { state, calls: [{ action: "Heartbeat", payload: {} }] };
+      case "StationAvailabilityChanged": {
+        const status = event.available ? "Available" : "Unavailable";
+        return {
+          state: { ...state, sent: { ...state.sent, 0: status } },
+          calls: [statusCall(0, status)],
+        };
+      }
+      case "RequestAnswered":
+        return {
+          state,
+          calls: [],
+          answers: [
+            { answerTo: event.requestId, payload: { status: event.outcome } },
+          ],
+        };
       // 1.6 has no message for these: the status change that comes with an
       // energy change is its report.
       case "SessionEnergyChanged":
@@ -267,6 +286,84 @@ export const adapter16: ProtocolAdapter<State16> = {
       }
     }
     return { state, commands };
+  },
+
+  decodeCall(
+    state: State16,
+    request: WireRequest,
+    at: number,
+    freshId: string,
+  ): Decoded<State16> {
+    const { id: requestId, payload } = request;
+    // A 1.6 connector id is flat; 0 (or none) is the station.
+    const flatId = Number(field(payload, "connectorId") ?? 0);
+    const key = Object.keys(state.flat).find((k) => state.flat[k] === flatId);
+    const [evseId, connectorId] = (key ?? "0:0").split(":").map(Number);
+    switch (request.action) {
+      case "RemoteStartTransaction":
+        // Without a connector the first EVSE is asked; choosing a free one
+        // is the kernel's part and not in the prototype.
+        return {
+          state,
+          commands: [
+            {
+              type: "RemoteStartRequested",
+              at,
+              requestId,
+              evseId: flatId === 0 ? 1 : evseId,
+              connectorId: flatId === 0 ? null : connectorId,
+              token: {
+                value: String(field(payload, "idTag")),
+                kind: "ISO14443",
+              },
+              remoteStartId: null,
+              sessionId: freshId,
+            },
+          ],
+        };
+      case "RemoteStopTransaction": {
+        const transactionId = field(payload, "transactionId");
+        const sessionId = Object.keys(state.transactionIds).find(
+          (s) => state.transactionIds[s] === transactionId,
+        );
+        return {
+          state,
+          commands: [
+            {
+              type: "RemoteStopRequested",
+              at,
+              requestId,
+              sessionId: sessionId ?? null,
+            },
+          ],
+        };
+      }
+      case "ChangeAvailability":
+        return {
+          state,
+          commands: [
+            {
+              type: "SetAvailability",
+              at,
+              requestId,
+              // An id the station does not have reaches the kernel as an
+              // EVSE that does not exist, and is rejected there.
+              scope:
+                flatId === 0
+                  ? { evseId: null, connectorId: null }
+                  : key === undefined
+                    ? { evseId: -1, connectorId: null }
+                    : { evseId, connectorId },
+              availability:
+                field(payload, "type") === "Operative"
+                  ? "operative"
+                  : "inoperative",
+            },
+          ],
+        };
+      default:
+        return { state, commands: [] };
+    }
   },
 };
 

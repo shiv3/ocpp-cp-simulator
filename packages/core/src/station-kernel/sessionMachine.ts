@@ -2,7 +2,7 @@ import type {
   CableState,
   EnergyTransfer,
   EvseState,
-  IdToken,
+  PendingStart,
   SessionState,
   StationPolicy,
 } from "./document";
@@ -58,6 +58,7 @@ export interface EnergyFacts {
   readonly cable: CableState;
   readonly evReady: boolean;
   readonly confirmed: boolean;
+  readonly evseSuspended: boolean;
 }
 
 /** What the energy path does, given the facts. The only place that decides. */
@@ -67,25 +68,27 @@ export function energyTransferOf(
 ): EnergyTransfer {
   if (facts.cable === "unplugged") return "idle";
   if (policy.energyRequiresStartConfirmation && !facts.confirmed) return "idle";
+  if (facts.evseSuspended) return "suspendedEVSE";
   return facts.evReady ? "charging" : "suspendedEV";
 }
 
-export function openSession(input: {
-  readonly id: string;
-  readonly evseId: number;
-  readonly connectorId: number;
-  readonly token: IdToken;
-  readonly at: number;
-  readonly meterStartWh: number;
-}): SessionState {
+export function openSession(
+  evseId: number,
+  start: PendingStart,
+  at: number,
+  meterStartWh: number,
+): SessionState {
   return {
-    id: input.id,
-    evseId: input.evseId,
-    connectorId: input.connectorId,
-    token: input.token,
-    startedAt: input.at,
-    meterStartWh: input.meterStartWh,
+    id: start.sessionId,
+    evseId,
+    connectorId: start.connectorId,
+    token: start.token,
+    startedAt: at,
+    startTrigger: start.trigger,
+    remoteStartId: start.remoteStartId,
+    meterStartWh,
     confirmed: false,
+    evseSuspended: false,
     energyTransfer: "idle",
   };
 }

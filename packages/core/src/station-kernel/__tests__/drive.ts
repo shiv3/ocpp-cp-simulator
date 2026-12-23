@@ -1,4 +1,9 @@
-import type { Json, ProtocolAdapter, WireCall } from "../adapter";
+import {
+  field,
+  type Json,
+  type ProtocolAdapter,
+  type WireCall,
+} from "../adapter";
 import {
   createStationDocument,
   type StationPolicy,
@@ -15,7 +20,9 @@ import { StationRunner, type Link, type StationSnapshot } from "../runner";
 const BOOT_TIME = Date.UTC(2026, 0, 1);
 
 /** The answers of a CSMS that accepts everything, for either version. */
-export function acceptingCsms(at: () => number): Link {
+export function acceptingCsms(
+  at: () => number,
+): (id: string, call: WireCall) => { readonly result: Json } {
   const answer = (call: WireCall): Json => {
     switch (call.action) {
       case "BootNotification":
@@ -55,12 +62,18 @@ export interface DriveOptions {
 export class Drive<S extends Json = Json> {
   private clock = BOOT_TIME;
   private sessions = 0;
+  private requests = 0;
+  readonly is16: boolean;
   readonly runner: StationRunner<S>;
 
   constructor(adapter: ProtocolAdapter<S>, options: DriveOptions = {}) {
     const accept = acceptingCsms(() => this.tick());
-    const link: Link = (id, call) =>
-      options.online?.() === false ? undefined : accept(id, call);
+    const online = () => options.online?.() !== false;
+    const link: Link = {
+      call: (id, call) => (online() ? accept(id, call) : undefined),
+      answer: () => online(),
+    };
+    this.is16 = adapter.version === "1.6";
     this.runner = new StationRunner(
       adapter,
       link,
@@ -184,6 +197,57 @@ export class Drive<S extends Json = Json> {
       reason: "Local",
     });
     return this;
+  }
+
+  /** The CSMS sends a CALL (its side of the wire, so worded per version). */
+  csms(action: string, payload: Json): this {
+    this.requests += 1;
+    this.runner.receive({ id: `c-${this.requests}`, action, payload });
+    return this;
+  }
+
+  remoteStart(tag = "TAG-R", evseId = 1): this {
+    return this.is16
+      ? this.csms("RemoteStartTransaction", { idTag: tag, connectorId: evseId })
+      : this.csms("RequestStartTransaction", {
+          idToken: { idToken: tag, type: "ISO14443" },
+          remoteStartId: 1,
+          evseId,
+        });
+  }
+
+  /** Stop the transaction the CSMS last saw start (or one it made up). */
+  remoteStop(transactionId?: number | string): this {
+    if (this.is16) {
+      const started = [...this.runner.frames]
+        .reverse()
+        .find(
+          (f) => f.dir === "CSMS>" && field(f.payload, "transactionId") != null,
+        );
+      return this.csms("RemoteStopTransaction", {
+        transactionId:
+          transactionId ?? field(started?.payload ?? null, "transactionId")!,
+      });
+    }
+    const started = [...this.runner.frames]
+      .reverse()
+      .find((f) => field(f.payload, "eventType") === "Started");
+    return this.csms("RequestStopTransaction", {
+      transactionId:
+        transactionId ??
+        field(started?.payload ?? null, "transactionInfo", "transactionId")!,
+    });
+  }
+
+  /** `evseId` null is the whole station. */
+  changeAvailability(operative: boolean, evseId: number | null = 1): this {
+    const type = operative ? "Operative" : "Inoperative";
+    return this.is16
+      ? this.csms("ChangeAvailability", { connectorId: evseId ?? 0, type })
+      : this.csms("ChangeAvailability", {
+          operationalStatus: type,
+          ...(evseId === null ? {} : { evse: { id: evseId } }),
+        });
   }
 
   advanceTo(at: number): this {

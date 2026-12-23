@@ -1,7 +1,10 @@
 import type {
+  Availability,
+  AvailabilityScope,
   CableState,
   EnergyTransfer,
   IdToken,
+  StartTrigger,
   StationIdentity,
   TokenStatus,
 } from "./document";
@@ -91,6 +94,39 @@ export type Command =
       readonly evseId: number;
       readonly connectorId: number;
     }
+  /** The CSMS asks for a session. `requestId` names the request; the kernel
+   *  answers it with a `RequestAnswered` event. */
+  | {
+      readonly type: "RemoteStartRequested";
+      readonly at: number;
+      readonly requestId: string;
+      readonly evseId: number;
+      /** Null: the EVSE's connector in use, or its first. */
+      readonly connectorId: number | null;
+      readonly token: IdToken;
+      readonly remoteStartId: number | null;
+      readonly sessionId: string;
+    }
+  | {
+      readonly type: "RemoteStopRequested";
+      readonly at: number;
+      readonly requestId: string;
+      /** Null when the adapter could not match the id the CSMS named. */
+      readonly sessionId: string | null;
+    }
+  | {
+      readonly type: "SetAvailability";
+      readonly at: number;
+      readonly requestId: string;
+      readonly scope: AvailabilityScope;
+      readonly availability: Availability;
+    }
+  /** The answer to request `requestId` is on the wire: do what was deferred. */
+  | {
+      readonly type: "AnswerDelivered";
+      readonly at: number;
+      readonly requestId: string;
+    }
   /** Time passed: fire every timer of the document that is due at `at`. */
   | { readonly type: "Tick"; readonly at: number };
 
@@ -103,6 +139,8 @@ export interface SessionView {
   readonly connectorId: number | null;
   readonly token: IdToken | null;
   readonly startedAt: number;
+  readonly startTrigger: StartTrigger;
+  readonly remoteStartId: number | null;
   readonly meterStartWh: number;
   readonly energyTransfer: EnergyTransfer;
   readonly cable: CableState;
@@ -169,6 +207,19 @@ export type KernelEvent =
       readonly powerW: number;
     }
   | { readonly type: "HeartbeatDue"; readonly at: number }
+  /** The station as a whole became operative or inoperative. */
+  | {
+      readonly type: "StationAvailabilityChanged";
+      readonly at: number;
+      readonly available: boolean;
+    }
+  /** The kernel's answer to a CSMS request. */
+  | {
+      readonly type: "RequestAnswered";
+      readonly at: number;
+      readonly requestId: string;
+      readonly outcome: "Accepted" | "Rejected" | "Scheduled";
+    }
   /** A command the current state does not allow; nothing changed. */
   | {
       readonly type: "CommandRejected";

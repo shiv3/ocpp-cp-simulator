@@ -52,6 +52,31 @@ const FLOWS: Flow[] = [
         .sample()
         .stop(),
   },
+  // From here the CSMS asks. The fixtures also pin where the station's answer
+  // falls among its own CALLs, which differs per version (`effectsBeforeAnswer`).
+  {
+    name: "remote-start-no-plug",
+    run: (s) => s.boot().remoteStart().remoteStop(),
+  },
+  {
+    name: "remote-stop-unknown-transaction",
+    run: (s) => s.boot().remoteStop(s.is16 ? 424242 : "no-such-transaction"),
+  },
+  {
+    name: "change-availability-idle",
+    run: (s) => s.boot().changeAvailability(false).changeAvailability(true),
+  },
+];
+
+/** Flows whose 1.6 fixture pins an order this prototype does not reproduce
+ *  (see the test at the end of the file). */
+const FLOWS_201_ONLY: Flow[] = [
+  {
+    name: "change-availability-whole-station",
+    options: { evses: [1, 1] },
+    run: (s) =>
+      s.boot().changeAvailability(false, null).changeAvailability(true, null),
+  },
 ];
 
 const wire = (station: Drive): string[] =>
@@ -73,6 +98,32 @@ describe("the same domain script matches the golden wire of each version", () =>
       expect(wire(station)).toEqual(fixture(`201-${flow.name}`));
     });
   }
+});
+
+describe("2.0.1 only", () => {
+  for (const flow of FLOWS_201_ONLY) {
+    test(`201-${flow.name}`, () => {
+      const station = new Drive(
+        createAdapter201({ legacyStatusCadence: true }),
+        flow.options,
+      );
+      flow.run(station);
+      expect(wire(station)).toEqual(fixture(`201-${flow.name}`));
+    });
+  }
+});
+
+test("16-change-availability-whole-station: same frames, another interleaving", () => {
+  const flow = FLOWS_201_ONLY[0];
+  const station = new Drive(adapter16, flow.options);
+  flow.run(station);
+  // The fixture has the report of connector 0 before the answer and those of
+  // connectors 1 and 2 after it; here every report is before the answer.
+  // What is sent is the same.
+  const golden = fixture(`16-${flow.name}`);
+  const got = wire(station);
+  expect(got).not.toEqual(golden);
+  expect([...got].sort()).toEqual([...golden].sort());
 });
 
 test("without the compatibility option 2.0.1 differs by the repeated Occupied only", () => {

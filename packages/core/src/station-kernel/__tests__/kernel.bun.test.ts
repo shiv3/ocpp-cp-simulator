@@ -5,7 +5,11 @@ import type { Json, ProtocolAdapter } from "../adapter";
 import { project16Status } from "../adapters/status16";
 import { adapter16 } from "../adapters/v16";
 import { createAdapter201, project201Status } from "../adapters/v201";
-import { connectorPhaseOf, type ConnectorView } from "../connectorMachine";
+import {
+  connectorPhaseOf,
+  connectorViewOf,
+  type ConnectorView,
+} from "../connectorMachine";
 import { createStationDocument } from "../document";
 import { step } from "../kernel";
 import { energyTransferOf } from "../sessionMachine";
@@ -100,7 +104,12 @@ describe("connector status is a projection of facts", () => {
 });
 
 test("the energy path is derived, and the version rule is data", () => {
-  const facts = { cable: "plugged", evReady: true, confirmed: false } as const;
+  const facts = {
+    cable: "plugged",
+    evReady: true,
+    confirmed: false,
+    evseSuspended: false,
+  } as const;
   expect(energyTransferOf(facts, adapter16.defaultPolicy)).toBe("idle");
   expect(energyTransferOf(facts, adapter201.defaultPolicy)).toBe("charging");
   expect(
@@ -109,6 +118,12 @@ test("the energy path is derived, and the version rule is data", () => {
   expect(
     energyTransferOf({ ...facts, evReady: false }, adapter201.defaultPolicy),
   ).toBe("suspendedEV");
+  expect(
+    energyTransferOf(
+      { ...facts, evseSuspended: true },
+      adapter201.defaultPolicy,
+    ),
+  ).toBe("suspendedEVSE");
   expect(
     energyTransferOf(
       { ...facts, cable: "unplugged" },
@@ -422,6 +437,97 @@ describe("snapshot and restore", () => {
     );
     expect((stop?.payload as { transactionId: number }).transactionId).toBe(1);
   });
+});
+
+describe("requests of the CSMS", () => {
+  test("the answer falls where the version puts it; the domain events are the same", () => {
+    const s16 = new Drive(adapter16).boot().remoteStart().remoteStop();
+    const s201 = new Drive(adapter201).boot().remoteStart().remoteStop();
+    // What the station sends right after the CSMS's request: 1.6 holds the
+    // connector (a status report) and then answers; 2.x answers first.
+    const next = (s: Drive<never>) => {
+      const frames = s.runner.frames;
+      const asked = frames.findIndex(
+        (f) => f.dir === "CSMS>" && f.kind === "call",
+      );
+      return frames[asked + 1].kind;
+    };
+    expect(next(s16 as Drive<never>)).toBe("call");
+    expect(next(s201 as Drive<never>)).toBe("result");
+    const kinds = (s: Drive<never>) =>
+      s.runner.events
+        .map((e) => e.type)
+        .filter((t) => t.startsWith("Session") && t !== "SessionEnergyChanged");
+    expect(kinds(s16 as Drive<never>)).toEqual([
+      "SessionStarted",
+      "SessionEnded",
+    ]);
+    expect(kinds(s201 as Drive<never>)).toEqual(kinds(s16 as Drive<never>));
+  });
+
+  for (const [version, adapter] of VERSIONS) {
+    test(`${version}: a remote start promised in an answer survives a snapshot`, () => {
+      let online = true;
+      const s = new Drive(adapter, { online: () => online }).boot();
+      online = false;
+      s.remoteStart();
+      // Accepted, but the answer could not be sent: the start waits in the
+      // document, the answer in the outbox.
+      const snapshot = JSON.parse(JSON.stringify(s.runner.snapshot()));
+      expect(Object.values(snapshot.station.deferred)).toHaveLength(1);
+      expect(snapshot.station.sessions).toEqual({});
+      const restored = new Drive(adapter, { from: snapshot });
+      restored.runner.pump();
+      expect(Object.keys(restored.runner.document.sessions)).toHaveLength(1);
+      expect(restored.runner.document.deferred).toEqual({});
+      expect(restored.calls().some((c) => c.includes("Start"))).toBe(true);
+    });
+
+    test(`${version}: a remote start for an inoperative EVSE is rejected`, () => {
+      const s = new Drive(adapter).boot().changeAvailability(false);
+      s.remoteStart();
+      expect(s.runner.frames.at(-1)).toMatchObject({
+        dir: "CP>",
+        kind: "result",
+        payload: { status: "Rejected" },
+      });
+      expect(s.runner.document.sessions).toEqual({});
+    });
+
+    test(`${version}: taking an EVSE out of service waits for its session`, () => {
+      const s = new Drive(adapter).boot().occupy().start("TAG-1");
+      s.changeAvailability(false);
+      expect(s.runner.frames.at(-1)?.payload).toEqual({ status: "Scheduled" });
+      const operative = () =>
+        connectorViewOf(s.runner.document, 1, 1).operative;
+      expect(operative()).toBe(true);
+      s.stop();
+      expect(operative()).toBe(false);
+      expect(JSON.stringify(s.runner.document)).not.toContain(
+        '"scheduledAvailability":"inoperative"',
+      );
+      expect(s.calls().at(-1)).toContain("Unavailable");
+    });
+
+    test(`${version}: a remote stop of a session that ended meanwhile does nothing`, () => {
+      let online = true;
+      const s = new Drive(adapter, { online: () => online })
+        .boot()
+        .occupy()
+        .start("TAG-1");
+      online = false;
+      s.remoteStop();
+      s.stop();
+      online = true;
+      s.runner.pump();
+      const ended = s.runner.events.filter((e) => e.type === "SessionEnded");
+      expect(ended).toHaveLength(1);
+      expect(s.runner.events.at(-1)).toMatchObject({
+        type: "CommandRejected",
+        reason: "no-session",
+      });
+    });
+  }
 });
 
 describe("timers are state", () => {

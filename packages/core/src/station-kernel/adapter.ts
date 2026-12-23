@@ -18,9 +18,27 @@ export interface WireCall {
   readonly ref?: Json;
 }
 
+/** The CALLRESULT the station sends to request `requestId` of the CSMS. */
+export interface WireAnswer {
+  readonly answerTo: string;
+  readonly payload: Json;
+}
+
+/** What waits in the outbox: our CALLs and our answers, in one order. */
+export type WireItem = WireCall | WireAnswer;
+
+/** A CALL the CSMS sent. */
+export interface WireRequest {
+  readonly id: string;
+  readonly action: string;
+  readonly payload: Json;
+}
+
 export interface Encoded<S> {
   readonly state: S;
   readonly calls: readonly WireCall[];
+  /** Answers to CSMS requests; queued after `calls`. */
+  readonly answers?: readonly WireAnswer[];
 }
 
 export interface Decoded<S> {
@@ -45,6 +63,18 @@ export interface ProtocolAdapter<S extends Json = Json> {
   encode(state: S, event: KernelEvent): Encoded<S>;
   /** The answer to one of our CALLs, as commands for the kernel. */
   decodeResult(state: S, call: WireCall, payload: Json, at: number): Decoded<S>;
+  /**
+   * A CALL of the CSMS, as commands for the kernel; the kernel answers with a
+   * `RequestAnswered` event, which `encode` turns into the CALLRESULT. No
+   * command means this adapter does not know the action. `freshId` is an id
+   * nobody used yet, for a session the request may open.
+   */
+  decodeCall(
+    state: S,
+    request: WireRequest,
+    at: number,
+    freshId: string,
+  ): Decoded<S>;
 }
 
 export const iso = (at: number): string => new Date(at).toISOString();

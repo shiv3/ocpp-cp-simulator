@@ -1,4 +1,10 @@
-import type { Json, ProtocolAdapter, WireCall } from "./adapter";
+import type {
+  Json,
+  ProtocolAdapter,
+  WireCall,
+  WireItem,
+  WireRequest,
+} from "./adapter";
 import type { Command, KernelEvent } from "./commands";
 import { migrateStationDocument, type StationDocument } from "./document";
 import { step } from "./kernel";
@@ -6,8 +12,9 @@ import { step } from "./kernel";
 /**
  * The effect side of one station: the only stateful object of the prototype.
  * It owns nothing the snapshot does not hold: the document, the adapter's
- * state and the outbox (CALLs not yet answered, in order). A CALL is sent only
- * when the one before it was answered, so wire order is the order the events
+ * state and the outbox (our CALLs and our answers to the CSMS, not yet sent,
+ * in order). A CALL is sent only when the one before it was answered, and an
+ * answer keeps its place in that order, so wire order is the order the events
  * came about.
  *
  * A real runtime does the same per station around one shared scheduler; this
@@ -23,15 +30,25 @@ export interface StationSnapshot {
   readonly protocol: { readonly version: string; readonly state: Json };
   readonly outbox: {
     readonly nextMessageId: number;
-    readonly queue: readonly WireCall[];
+    readonly nextSessionId: number;
+    readonly queue: readonly WireItem[];
   };
 }
 
-/** Sends one CALL; the answer's payload, or `undefined` while there is no link. */
-export type Link = (
-  messageId: string,
-  call: WireCall,
-) => { readonly result: Json } | undefined;
+export interface Link {
+  /** Sends one CALL; the answer's payload, or `undefined` while there is no
+   *  link. */
+  call(
+    messageId: string,
+    call: WireCall,
+  ): { readonly result: Json } | undefined;
+  /** Sends one CALLRESULT; `false` while there is no link. */
+  answer(messageId: string, payload: Json): boolean;
+}
+
+/** The id of the n-th session a station opened on a CSMS request. */
+export const remoteSessionId = (n: number): string =>
+  `00000000-0000-4000-9000-${String(n).padStart(12, "0")}`;
 
 export interface Frame {
   readonly dir: "CP>" | "CSMS>";
@@ -44,8 +61,9 @@ export interface Frame {
 export class StationRunner<S extends Json = Json> {
   private doc: StationDocument;
   private protocolState: S;
-  private queue: WireCall[];
+  private queue: WireItem[];
   private nextMessageId: number;
+  private nextSessionId: number;
   private pumping = false;
   /** Every kernel event so far: the stream a control plane would publish. */
   readonly events: KernelEvent[] = [];
@@ -68,11 +86,13 @@ export class StationRunner<S extends Json = Json> {
       this.protocolState = start.protocol.state as S;
       this.queue = [...start.outbox.queue];
       this.nextMessageId = start.outbox.nextMessageId;
+      this.nextSessionId = start.outbox.nextSessionId;
     } else {
       this.doc = start;
       this.protocolState = adapter.init(start);
       this.queue = [];
       this.nextMessageId = 1;
+      this.nextSessionId = 1;
     }
   }
 
@@ -85,7 +105,11 @@ export class StationRunner<S extends Json = Json> {
       schema: STATION_SNAPSHOT_SCHEMA,
       station: this.doc,
       protocol: { version: this.adapter.version, state: this.protocolState },
-      outbox: { nextMessageId: this.nextMessageId, queue: [...this.queue] },
+      outbox: {
+        nextMessageId: this.nextMessageId,
+        nextSessionId: this.nextSessionId,
+        queue: [...this.queue],
+      },
     };
   }
 
@@ -98,9 +122,32 @@ export class StationRunner<S extends Json = Json> {
       this.events.push(event);
       const encoded = this.adapter.encode(this.protocolState, event);
       this.protocolState = encoded.state;
-      this.queue.push(...encoded.calls);
+      this.queue.push(...encoded.calls, ...(encoded.answers ?? []));
     }
     this.pump();
+  }
+
+  /** A CALL of the CSMS arrived. Its answer takes its place in the outbox. */
+  receive(request: WireRequest): void {
+    this.frames.push({
+      dir: "CSMS>",
+      kind: "call",
+      id: request.id,
+      action: request.action,
+      payload: request.payload,
+    });
+    const decoded = this.adapter.decodeCall(
+      this.protocolState,
+      request,
+      this.now(),
+      remoteSessionId(this.nextSessionId),
+    );
+    if (decoded.commands.length === 0) {
+      throw new RangeError(`${request.action} is not in the prototype`);
+    }
+    this.nextSessionId += 1;
+    this.protocolState = decoded.state;
+    for (const command of decoded.commands) this.dispatch(command);
   }
 
   /** Send what waits in the outbox (after a reconnect or a restore). */
@@ -110,8 +157,24 @@ export class StationRunner<S extends Json = Json> {
     try {
       while (this.queue.length > 0) {
         const call = this.queue[0];
+        if ("answerTo" in call) {
+          if (!this.link.answer(call.answerTo, call.payload)) return;
+          this.queue.shift();
+          this.frames.push({
+            dir: "CP>",
+            kind: "result",
+            id: call.answerTo,
+            payload: call.payload,
+          });
+          this.dispatch({
+            type: "AnswerDelivered",
+            at: this.now(),
+            requestId: call.answerTo,
+          });
+          continue;
+        }
         const id = `m-${this.nextMessageId}`;
-        const reply = this.link(id, call);
+        const reply = this.link.call(id, call);
         if (!reply) return;
         this.queue.shift();
         this.nextMessageId += 1;

@@ -43,6 +43,8 @@ export interface ConnectorState {
   /** Id inside its EVSE, 1..n. */
   readonly id: number;
   readonly availability: Availability;
+  /** A change that waits for the session in its scope to end. */
+  readonly scheduledAvailability: Availability | null;
   readonly cable: CableState;
   readonly faulted: boolean;
 }
@@ -50,6 +52,7 @@ export interface ConnectorState {
 export interface EvseState {
   readonly id: number;
   readonly availability: Availability;
+  readonly scheduledAvailability: Availability | null;
   readonly connectors: Readonly<Record<string, ConnectorState>>;
   /**
    * The connector of this EVSE that is in use (a presence, a cable or a
@@ -68,11 +71,40 @@ export interface EvseState {
   readonly meter: { readonly energyWh: number };
 }
 
+export type StartTrigger = "Authorized" | "RemoteStart";
+
 export interface PendingStart {
   readonly sessionId: string;
   readonly connectorId: number;
   readonly token: IdToken;
+  readonly trigger: StartTrigger;
+  /** The id the CSMS gave its remote start request (2.x). */
+  readonly remoteStartId: number | null;
 }
+
+/** Which part of the station a request addresses; both null is the station. */
+export interface AvailabilityScope {
+  readonly evseId: number | null;
+  readonly connectorId: number | null;
+}
+
+/**
+ * Work accepted in the answer to a CSMS request and done once that answer is
+ * on the wire. It is state, so it survives a snapshot, and it is applied on
+ * its own turn, against the document of that turn.
+ */
+export type DeferredAction =
+  | {
+      readonly type: "beginSession";
+      readonly evseId: number;
+      readonly start: PendingStart;
+    }
+  | { readonly type: "endSession"; readonly sessionId: string }
+  | {
+      readonly type: "setAvailability";
+      readonly scope: AvailabilityScope;
+      readonly availability: Availability;
+    };
 
 export interface SessionState {
   /** Minted by the station; the 2.x transaction id, and the key 1.6 maps its
@@ -83,9 +115,13 @@ export interface SessionState {
   readonly connectorId: number | null;
   readonly token: IdToken | null;
   readonly startedAt: number;
+  readonly startTrigger: StartTrigger;
+  readonly remoteStartId: number | null;
   readonly meterStartWh: number;
   /** The CSMS answered the start (StartTransaction.conf, Started response). */
   readonly confirmed: boolean;
+  /** The EVSE holds the energy back (a stop is on its way). */
+  readonly evseSuspended: boolean;
   readonly energyTransfer: EnergyTransfer;
 }
 
@@ -105,6 +141,12 @@ export interface StationPolicy {
   /** The EVSE is left by itself when its session ends (the simulator's
    *  `autoResetToAvailable`). */
   readonly autoVacateAfterSession: boolean;
+  /**
+   * What a CSMS request changes at once is changed before its answer is sent
+   * (the current OCPP 1.6 path: `Preparing` before `Accepted`); otherwise the
+   * answer goes first and everything follows it (the current 2.x path).
+   */
+  readonly effectsBeforeAnswer: boolean;
 }
 
 export interface StationDocument {
@@ -114,6 +156,7 @@ export interface StationDocument {
   readonly identity: StationIdentity;
   readonly policy: StationPolicy;
   readonly availability: Availability;
+  readonly scheduledAvailability: Availability | null;
   readonly registration: {
     readonly phase: RegistrationPhase;
     readonly heartbeatIntervalS: number;
@@ -126,6 +169,8 @@ export interface StationDocument {
    * platform timer, so a snapshot restores every deadline.
    */
   readonly timers: Readonly<Record<string, number>>;
+  /** Deferred work by the id of the request whose answer it waits for. */
+  readonly deferred: Readonly<Record<string, DeferredAction>>;
 }
 
 export interface StationSpec {
@@ -156,6 +201,7 @@ export function createStationDocument(spec: StationSpec): StationDocument {
       connectors[c] = {
         id: c,
         availability: "operative",
+        scheduledAvailability: null,
         cable: "unplugged",
         faulted: false,
       };
@@ -163,6 +209,7 @@ export function createStationDocument(spec: StationSpec): StationDocument {
     evses[index + 1] = {
       id: index + 1,
       availability: "operative",
+      scheduledAvailability: null,
       connectors,
       activeConnectorId: null,
       occupied: false,
@@ -179,10 +226,12 @@ export function createStationDocument(spec: StationSpec): StationDocument {
     identity: { ...DEFAULT_IDENTITY, ...spec.identity },
     policy: spec.policy,
     availability: "operative",
+    scheduledAvailability: null,
     registration: { phase: "offline", heartbeatIntervalS: 0 },
     evses,
     sessions: {},
     timers: {},
+    deferred: {},
   };
 }
 

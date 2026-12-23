@@ -7,6 +7,7 @@ import {
   type Json,
   type ProtocolAdapter,
   type WireCall,
+  type WireRequest,
 } from "../adapter";
 import type { Command, KernelEvent, SessionView } from "../commands";
 import { connectorPhaseOf, type ConnectorView } from "../connectorMachine";
@@ -16,7 +17,8 @@ import { project16Status } from "./status16";
 /**
  * OCPP 2.0.1, the part a session needs: BootNotification, StatusNotification,
  * Authorize, TransactionEvent (Started, Updated, Ended), MeterValues,
- * Heartbeat.
+ * Heartbeat, and from the CSMS RequestStartTransaction,
+ * RequestStopTransaction and ChangeAvailability.
  */
 
 export type Status201 =
@@ -199,6 +201,7 @@ export function createAdapter201(
       sessionImpliesCable: false,
       energyRequiresStartConfirmation: false,
       autoVacateAfterSession: true,
+      effectsBeforeAnswer: false,
     },
 
     init(_doc: StationDocument): State201 {
@@ -270,9 +273,14 @@ export function createAdapter201(
             state,
             "Started",
             event.at,
-            "Authorized",
+            event.session.startTrigger,
             event.session,
-            { chargingState: chargingStateOf(event.session) },
+            {
+              chargingState: chargingStateOf(event.session),
+              ...(event.session.remoteStartId === null
+                ? {}
+                : { remoteStartId: event.session.remoteStartId }),
+            },
             registerReading(
               event.at,
               event.session.meterStartWh,
@@ -326,6 +334,16 @@ export function createAdapter201(
           };
         case "HeartbeatDue":
           return { state, calls: [{ action: "Heartbeat", payload: {} }] };
+        case "RequestAnswered":
+          return {
+            state,
+            calls: [],
+            answers: [
+              { answerTo: event.requestId, payload: { status: event.outcome } },
+            ],
+          };
+        // 2.x reports connectors only; the kernel reports each of them.
+        case "StationAvailabilityChanged":
         case "CommandRejected":
           return { state, calls: [] };
       }
@@ -375,6 +393,79 @@ export function createAdapter201(
         }
       }
       return { state, commands };
+    },
+
+    decodeCall(
+      state: State201,
+      request: WireRequest,
+      at: number,
+      freshId: string,
+    ): Decoded<State201> {
+      const { id: requestId, payload } = request;
+      switch (request.action) {
+        case "RequestStartTransaction":
+          // Without an EVSE the first one is asked; choosing a free one is
+          // the kernel's part and not in the prototype.
+          return {
+            state,
+            commands: [
+              {
+                type: "RemoteStartRequested",
+                at,
+                requestId,
+                evseId: Number(field(payload, "evseId") ?? 1),
+                connectorId: null,
+                token: {
+                  value: String(field(payload, "idToken", "idToken")),
+                  kind: String(field(payload, "idToken", "type")),
+                },
+                remoteStartId: Number(field(payload, "remoteStartId")),
+                sessionId: freshId,
+              },
+            ],
+          };
+        case "RequestStopTransaction": {
+          // The session id is the transaction id; a session of ours has a
+          // seqNo, anything else the CSMS names is not ours.
+          const id = String(field(payload, "transactionId"));
+          return {
+            state,
+            commands: [
+              {
+                type: "RemoteStopRequested",
+                at,
+                requestId,
+                sessionId: id in state.seqNo ? id : null,
+              },
+            ],
+          };
+        }
+        case "ChangeAvailability": {
+          const evseId = field(payload, "evse", "id");
+          const connectorId = field(payload, "evse", "connectorId");
+          return {
+            state,
+            commands: [
+              {
+                type: "SetAvailability",
+                at,
+                requestId,
+                scope: {
+                  evseId: typeof evseId === "number" ? evseId : null,
+                  connectorId:
+                    typeof connectorId === "number" ? connectorId : null,
+                },
+                availability:
+                  field(payload, "operationalStatus") === "Operative"
+                    ? "operative"
+                    : "inoperative",
+              },
+            ],
+          };
+        }
+        default:
+          return { state, commands: [] };
+      }
     },
   };
 }

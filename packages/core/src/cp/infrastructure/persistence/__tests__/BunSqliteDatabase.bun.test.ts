@@ -1,7 +1,7 @@
 // Runs under `bun test` (see package.json `test:bun`), NOT vitest — see
 // vite.config.ts `test.exclude`. The vitest runner can't resolve the
 // `bun:sqlite` built-in used by the SUT.
-import { describe, it, expect } from "bun:test";
+import { describe, it, expect, spyOn } from "bun:test";
 import { BunSqliteDatabase } from "../BunSqliteDatabase";
 import {
   SCHEMA_VERSION,
@@ -1154,4 +1154,42 @@ describe("fleet templates schema, v27 (#445)", () => {
       db.close();
     }
   });
+});
+
+describe("connector_runtime.transaction_json that cannot be read", () => {
+  const base: ConnectorRuntimeSnapshot = {
+    status: OCPPStatus.Charging,
+    availability: "Operative",
+    scheduledAvailability: null,
+    transaction: null,
+    meterValueWh: 0,
+    socPercent: null,
+    lastAutoStartedScenarioKey: null,
+  };
+
+  for (const [label, json] of [
+    ["truncated JSON", '{"id":1,'],
+    ["a JSON number", "123"],
+    ["an unparsable startTime", '{"id":1,"connectorId":1,"startTime":"garbage","stopTime":null}'],
+  ] as const) {
+    it(`restores no transaction from ${label}, with a warning`, () => {
+      const db = BunSqliteDatabase.open(":memory:");
+      const warn = spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const repo = new SqliteConnectorRuntimeRepository(db);
+        repo.save("cp-tx", 1, base);
+        db.run(
+          "UPDATE connector_runtime SET transaction_json = ? WHERE cp_id = ? AND connector_id = 1",
+          [json, "cp-tx"],
+        );
+        expect(repo.load("cp-tx", 1)?.transaction ?? null).toBeNull();
+        expect(
+          warn.mock.calls.some((call) => String(call[0]).includes("cp-tx")),
+        ).toBe(true);
+      } finally {
+        warn.mockRestore();
+        db.close();
+      }
+    });
+  }
 });

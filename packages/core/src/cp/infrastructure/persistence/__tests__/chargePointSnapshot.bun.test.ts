@@ -148,6 +148,7 @@ describe("charge point snapshot (#1085)", () => {
     const good = JSON.parse(
       JSON.stringify(exportChargePointSnapshot(a, "CP1", "test")),
     );
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const cases: Array<(s: any) => void> = [
       (s) => (s.format = "other"),
       (s) => (s.schemaVersion = 9999),

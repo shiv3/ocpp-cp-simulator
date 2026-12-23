@@ -486,7 +486,16 @@ export function runMigrations(
     "SELECT value FROM schema_meta WHERE key = 'version'",
   );
   const stored = row ? Number(row.value) : 0;
-  if (Number.isFinite(stored) && stored > targetVersion) {
+  // A version that is not a number (an edited or damaged row) would make every
+  // `stored < N` check below false: no migration would run and the version
+  // would then be stamped current. Refuse it at open instead.
+  if (!Number.isFinite(stored)) {
+    throw new Error(
+      `Refusing to open state DB: stored schema version ${JSON.stringify(row?.value)} is not a number. ` +
+        `Point --state-db at a fresh path or repair schema_meta.`,
+    );
+  }
+  if (stored > targetVersion) {
     throw new SchemaVersionMismatchError(stored, targetVersion);
   }
 

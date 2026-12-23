@@ -312,6 +312,25 @@ describe("BunSqliteDatabase", () => {
       db.close();
     }
   });
+
+  it("refuses a DB whose schema version is not a number instead of stamping it current", () => {
+    const db = BunSqliteDatabase.open(":memory:");
+    try {
+      db.run(
+        "INSERT INTO schema_meta (key, value) VALUES ('version', ?) " +
+          "ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        ["v24"],
+      );
+      expect(() => runMigrations(db)).toThrow(/not a number/);
+      expect(
+        db.get<{ value: string }>(
+          "SELECT value FROM schema_meta WHERE key = 'version'",
+        )?.value,
+      ).toBe("v24");
+    } finally {
+      db.close();
+    }
+  });
 });
 
 describe("connector_runtime.soc_awaits_next_transaction (#301)", () => {

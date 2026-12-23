@@ -95,6 +95,12 @@ composite starts, now) and a `chargingSchedule` with `duration`,
 omitted" when a ChargingSchedule is part of a `GetCompositeSchedule.conf`
 (§6.22, §7.13). The 2.x answer is a different message and is not affected.
 
+On every version the periods' `startPeriod` values are whole seconds from
+`scheduleStart` (an `integer` in the schema, 1.6 §7.15, 2.0.1
+`ChargingSchedulePeriodType`). `scheduleStart` is the instant of the request,
+so a profile boundary rarely falls on a whole second of it: the boundary is
+rounded up to the first whole second at which the new limit holds.
+
 ## SetChargingProfile preconditions (2.0.1 and 2.1)
 
 One handler serves both versions. A request the station refuses installs

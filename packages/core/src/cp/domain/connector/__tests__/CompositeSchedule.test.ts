@@ -210,6 +210,52 @@ describe("buildCompositeWattsSchedule", () => {
     // Day-2 06:00 lands at offset 12h + 6h = 18h
     expect(offsets).toContain(18 * 3600);
   });
+
+  // `startPeriod` is an integer number of seconds (1.6 §7.15
+  // ChargingSchedulePeriod, 2.0.1 ChargingSchedulePeriodType): a window that
+  // does not start on a whole second of the schedule rounds every boundary up
+  // to the next whole second, where the new limit is in effect (K08, §6.22).
+  it("emits whole-second startPeriod offsets when the anchor has milliseconds", () => {
+    const tx = profile({
+      chargingProfileKind: ChargingProfileKindType.Absolute,
+      startSchedule: "2026-01-01T00:00:00Z",
+      duration: 450,
+      chargingSchedulePeriods: [
+        { startPeriod: 0, limit: 16_000 },
+        { startPeriod: 300, limit: 8_000 },
+      ],
+    });
+    const result = buildCompositeWattsSchedule(
+      { txProfile: tx, chargePointMaxProfile: null },
+      new Date(anchor.getTime() + 24),
+      600,
+    );
+    expect(result.map((p) => p.startPeriod)).toEqual([0, 300, 450]);
+    expect(result.map((p) => p.watts)).toEqual([16_000, 8_000, Infinity]);
+  });
+
+  it("rounds a Recurring boundary up to a whole second", () => {
+    const cap = profile({
+      chargingProfilePurpose: ChargingProfilePurposeType.ChargePointMaxProfile,
+      chargingProfileKind: ChargingProfileKindType.Recurring,
+      recurrencyKind: RecurrencyKindType.Daily,
+      startSchedule: "2026-01-01T00:00:00.500Z",
+      chargingSchedulePeriods: [
+        { startPeriod: 0, limit: 5000 },
+        { startPeriod: 60, limit: 10_000 },
+      ],
+    });
+    const result = buildCompositeWattsSchedule(
+      { txProfile: null, chargePointMaxProfile: cap },
+      new Date(anchor.getTime() + 1000),
+      120,
+    );
+    for (const p of result) expect(Number.isInteger(p.startPeriod)).toBe(true);
+    expect(result.map((p) => [p.startPeriod, p.watts])).toEqual([
+      [0, 5000],
+      [60, 10_000],
+    ]);
+  });
 });
 
 describe("floorToTenth (#524)", () => {

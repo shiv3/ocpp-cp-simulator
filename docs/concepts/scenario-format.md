@@ -1000,9 +1000,15 @@ part the run did cover fails as such. A missing anchor fails (`anchor not found:
 samples (a runner that records none, such as the k6 export, which judges frames only).
 
 ```json
-{ "id": "limit-applied", "type": "station_state", "quantity": "acceptedW",
+{
+  "id": "limit-applied",
+  "type": "station_state",
+  "quantity": "acceptedW",
   "anchor": { "action": "SetChargingProfile", "direction": "received" },
-  "window": "reaches", "durationMs": 2000, "max": 3700 }
+  "window": "reaches",
+  "durationMs": 2000,
+  "max": 3700
+}
 ```
 
 **`message_interval`** takes `action`, `direction` (default `sent`), `minMs` and/or `maxMs`, `minCount` (default 2, at

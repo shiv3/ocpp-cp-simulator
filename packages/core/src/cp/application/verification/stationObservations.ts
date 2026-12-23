@@ -99,7 +99,10 @@ const finiteOrNull = (v: number): number | null =>
   Number.isFinite(v) ? v : null;
 
 /** Reads one sample of `connector` now. */
-export function sampleConnector(connector: Connector, t: number): StationSample {
+export function sampleConnector(
+  connector: Connector,
+  t: number,
+): StationSample {
   const point = connector.operatingPoint();
   return {
     t,

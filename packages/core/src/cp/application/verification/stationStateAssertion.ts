@@ -18,10 +18,7 @@ import type {
   AssertionSpec,
   StationQuantity,
 } from "../scenario/ScenarioTypes";
-import type {
-  RunObservations,
-  StationSample,
-} from "./stationObservations";
+import type { RunObservations, StationSample } from "./stationObservations";
 
 const QUANTITIES: readonly StationQuantity[] = [
   "acceptedW",
@@ -123,13 +120,13 @@ export function stationStateProblem(spec: AssertionSpec): string | null {
   }
   const window = spec.window ?? "at";
   if (window !== "at" && window !== "holds" && window !== "reaches") {
-    return "station_state 'window' must be \"at\", \"holds\" or \"reaches\"";
+    return 'station_state \'window\' must be "at", "holds" or "reaches"';
   }
   if (window !== "at" && !isNonNegative(spec.durationMs)) {
     return `station_state window "${window}" requires a non-negative 'durationMs'`;
   }
   if (window === "at" && spec.durationMs !== undefined) {
-    return "station_state 'durationMs' belongs to window \"holds\" or \"reaches\"";
+    return 'station_state \'durationMs\' belongs to window "holds" or "reaches"';
   }
   if (spec.afterMs !== undefined && !isNonNegative(spec.afterMs)) {
     return "station_state 'afterMs' must be a number of at least 0";
@@ -298,7 +295,10 @@ export function evaluateStationState(
     }
     const i = indexAt(samples, t0);
     if (i < 0) {
-      return result("failed", `not evaluated: no sample at or before ${rel(obs, anchor.t, t0)}`);
+      return result(
+        "failed",
+        `not evaluated: no sample at or before ${rel(obs, anchor.t, t0)}`,
+      );
     }
     const v = read(samples[i]);
     const evidence = `${quantity} = ${format(v)} at ${rel(obs, anchor.t, t0)} from ${anchor.label}; expected ${bound}`;

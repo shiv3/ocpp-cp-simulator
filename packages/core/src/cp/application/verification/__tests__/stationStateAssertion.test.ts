@@ -4,10 +4,7 @@ import { describe, expect, it } from "vitest";
 import { evaluateAssertions } from "../ScenarioAssertions";
 import { stationStateProblem } from "../stationStateAssertion";
 import type { CallFrame, Frame } from "../ocpp";
-import type {
-  RunObservations,
-  StationSample,
-} from "../stationObservations";
+import type { RunObservations, StationSample } from "../stationObservations";
 import type { AssertionSpec } from "../../scenario/ScenarioTypes";
 
 const T0 = Date.parse("2030-01-01T00:00:00.000Z");
@@ -104,9 +101,9 @@ describe("station_state: at one instant", () => {
     expect(
       judge({ quantity: "status", afterMs: 2000, equals: "Charging" }).status,
     ).toBe("passed");
-    expect(
-      judge({ quantity: "scheduleLimitW", equals: null }).status,
-    ).toBe("passed");
+    expect(judge({ quantity: "scheduleLimitW", equals: null }).status).toBe(
+      "passed",
+    );
     // null is not a number: a range never passes on it.
     expect(judge({ quantity: "scheduleLimitW", max: 1e9 }).status).toBe(
       "failed",
@@ -167,7 +164,13 @@ describe("station_state: holds", () => {
 
   it("converts a scaled clock: 30 s of station time at scale 10 are 3 s of capture time", () => {
     const r = judge(
-      { anchor, afterMs: 10_000, window: "holds", durationMs: 30_000, max: 7000 },
+      {
+        anchor,
+        afterMs: 10_000,
+        window: "holds",
+        durationMs: 30_000,
+        max: 7000,
+      },
       observations({ timeScale: 10 }),
     );
     expect(r.status).toBe("passed");
@@ -212,9 +215,17 @@ describe("station_state: reaches", () => {
 
 describe("station_state: what it cannot judge", () => {
   it("a run without samples fails as not evaluated", () => {
-    const r = judge({ min: 0 }, undefined);
+    // No observations at all (judge() would default them).
+    const [r] = evaluateAssertions(
+      [{ id: "s", type: "station_state", quantity: "acceptedW", min: 0 }],
+      [profileCall()],
+      [],
+      undefined,
+    );
     expect(r.status).toBe("failed");
-    expect(r.detail).toMatch(/^not evaluated: this run took no station samples/);
+    expect(r.detail).toMatch(
+      /^not evaluated: this run took no station samples/,
+    );
     expect(judge({ min: 0 }, observations({ samples: null })).status).toBe(
       "failed",
     );
@@ -243,7 +254,10 @@ describe("station_state: what it cannot judge", () => {
     [{ equals: 1, tolerance: {} }, /'tolerance' takes/],
     [{ min: 0, window: "holds" }, /requires a non-negative 'durationMs'/],
     [{ min: 0, durationMs: 5 }, /belongs to window/],
-    [{ min: 0, anchor: { action: "A", event: "connected" } }, /either 'action' or 'event'/],
+    [
+      { min: 0, anchor: { action: "A", event: "connected" } },
+      /either 'action' or 'event'/,
+    ],
     [{ min: 0, anchor: { event: "boot" } }, /'anchor.event' must be one of/],
   ])("refuses a malformed spec %#", (extra, message) => {
     const spec = {
@@ -253,6 +267,8 @@ describe("station_state: what it cannot judge", () => {
       ...extra,
     } as unknown as AssertionSpec;
     expect(stationStateProblem(spec)).toMatch(message);
-    expect(judge(extra as unknown as Partial<AssertionSpec>).status).toBe("failed");
+    expect(judge(extra as unknown as Partial<AssertionSpec>).status).toBe(
+      "failed",
+    );
   });
 });

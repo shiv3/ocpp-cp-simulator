@@ -204,7 +204,12 @@ function sampledStation() {
 describe("StationObserver samples", () => {
   it("samples at the start, every second of station clock, on connector events and at the end", async () => {
     const s = sampledStation();
-    const observer = new StationObserver(s.chargePoint, undefined, s.connector, true);
+    const observer = new StationObserver(
+      s.chargePoint,
+      undefined,
+      s.connector,
+      true,
+    );
     observer.start(); // t = 0
     await s.clock.advanceBy(1500); // periodic sample at 1000
     s.state.acceptedW = 7000;
@@ -228,7 +233,12 @@ describe("StationObserver samples", () => {
 
   it("takes no samples and arms no timer without station_state", async () => {
     const s = sampledStation();
-    const observer = new StationObserver(s.chargePoint, undefined, s.connector, false);
+    const observer = new StationObserver(
+      s.chargePoint,
+      undefined,
+      s.connector,
+      false,
+    );
     observer.start();
     expect(s.clock.pending).toBe(0);
     expect(observer.finish().samples).toBeNull();

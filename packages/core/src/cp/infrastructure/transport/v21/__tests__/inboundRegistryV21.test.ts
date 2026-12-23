@@ -123,17 +123,21 @@ describe("buildV21InboundRegistry", () => {
   });
 
   it("returns Tier-3 acknowledgements for v21 CSMS net-new actions", () => {
-    expect(responseFor("AFRRSignal")).toEqual({ status: "Rejected" });
+    // Q08.FR.11
+    expect(responseFor("AFRRSignal")).toEqual({
+      status: "Rejected",
+      statusInfo: { reasonCode: "NoSignalWattCurve" },
+    });
     expect(responseFor("AdjustPeriodicEventStream")).toEqual({
       status: "Rejected",
     });
-    expect(responseFor("ClearDERControl")).toEqual({
-      status: "NotSupported",
-    });
+    // R04.FR.44: no controlType, no controlId clears nothing, Accepted.
+    expect(responseFor("ClearDERControl")).toEqual({ status: "Accepted" });
     expect(responseFor("ClearTariffs")).toEqual({
       clearTariffsResult: [{ status: "NoTariff" }],
     });
-    expect(responseFor("GetDERControl")).toEqual({ status: "NotSupported" });
+    // R04.FR.30: nothing matches.
+    expect(responseFor("GetDERControl")).toEqual({ status: "NotFound" });
     expect(responseFor("GetPeriodicEventStream")).toEqual({});
     expect(responseFor("GetTariffs")).toEqual({ status: "NoTariff" });
     expect(responseFor("NotifyAllowedEnergyTransfer")).toEqual({
@@ -146,6 +150,70 @@ describe("buildV21InboundRegistry", () => {
     });
     expect(responseFor("UpdateDynamicSchedule")).toEqual({
       status: "Rejected",
+    });
+  });
+
+  describe("DER control (R04): no control type is supported, none is stored", () => {
+    const answer = (action: string, payload: object) => {
+      const entry = buildV21InboundRegistry().get(action)!;
+      expect(entry.validate(payload)).toBe(true);
+      return (entry.handle(payload, {} as never) as V201HandlerResult).response;
+    };
+
+    it("GetDERControl is NotSupported for a controlType (R04.FR.36)", () => {
+      expect(
+        answer("GetDERControl", { requestId: 1, controlType: "FreqDroop" }),
+      ).toEqual({ status: "NotSupported" });
+      expect(
+        answer("GetDERControl", {
+          requestId: 1,
+          controlType: "FreqDroop",
+          controlId: "c1",
+        }),
+      ).toEqual({ status: "NotSupported" });
+    });
+
+    it("GetDERControl is NotFound without a controlType (R04.FR.30)", () => {
+      expect(answer("GetDERControl", { requestId: 1 })).toEqual({
+        status: "NotFound",
+      });
+      expect(
+        answer("GetDERControl", { requestId: 1, isDefault: true }),
+      ).toEqual({ status: "NotFound" });
+      expect(
+        answer("GetDERControl", { requestId: 1, controlId: "c1" }),
+      ).toEqual({ status: "NotFound" });
+    });
+
+    it("ClearDERControl is NotFound for a controlId (R04.FR.42)", () => {
+      expect(
+        answer("ClearDERControl", { isDefault: false, controlId: "c1" }),
+      ).toEqual({ status: "NotFound" });
+    });
+
+    it("ClearDERControl is NotSupported for a controlType without controlId (R04.FR.43)", () => {
+      expect(
+        answer("ClearDERControl", {
+          isDefault: true,
+          controlType: "FreqDroop",
+        }),
+      ).toEqual({ status: "NotSupported" });
+    });
+
+    it("ClearDERControl with neither clears nothing and is Accepted (R04.FR.44)", () => {
+      expect(answer("ClearDERControl", { isDefault: true })).toEqual({
+        status: "Accepted",
+      });
+    });
+
+    it("SetDERControl stays NotSupported (R04.FR.01)", () => {
+      expect(
+        answer("SetDERControl", {
+          isDefault: true,
+          controlId: "c1",
+          controlType: "FreqDroop",
+        }),
+      ).toEqual({ status: "NotSupported" });
     });
   });
 

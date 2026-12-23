@@ -20,6 +20,8 @@ export const RUNTIME_VALUE_KEYS = {
   clockDateTime: "ClockDateTime",
   /** `LocalAuthListCtrlr.Entries`: the entries of the local list (#704). */
   localAuthListEntries: "LocalAuthListEntries",
+  /** `EVSE.AllowReset`: the EVSE can be reset on its own, prefix. */
+  evseAllowReset: "EVSEAllowReset",
 } as const;
 
 export function evseValueKey(prefix: string, evseId: number): string {

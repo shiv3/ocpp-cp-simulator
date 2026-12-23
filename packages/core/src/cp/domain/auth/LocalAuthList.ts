@@ -22,6 +22,12 @@ export type SendLocalListItem = {
   idTagInfo?: LocalAuthorizationEntry;
 };
 
+/** 2.x `LocalAuthListCtrlr.BytesPerMessage`: the store key, and the most
+ *  bytes a SendLocalListRequest payload may have (D01.FR.11). */
+export const LOCAL_AUTH_LIST_BYTES_PER_MESSAGE_KEY =
+  "BytesPerMessageSendLocalList";
+export const SEND_LOCAL_LIST_MAX_BYTES = 65536;
+
 export type SendLocalListStatus =
   "Accepted" | "Failed" | "NotSupported" | "VersionMismatch";
 

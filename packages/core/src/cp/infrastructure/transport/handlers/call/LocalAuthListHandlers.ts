@@ -81,6 +81,24 @@ export class SendLocalListHandler implements CallHandler<
     const items = payload.localAuthorizationList as
       SendLocalListItem[] | undefined;
 
+    // §5.10: GetLocalListVersion answers 0 for an empty list and -1 when
+    // the list is not supported; errata 3.52: SendLocalList uses neither.
+    // A negative version, or entries under version 0, would make that
+    // answer contradict the list, so the list stays as it was.
+    const entries = (items ?? []).filter((i) => i.idTagInfo).length;
+    if (
+      payload.listVersion < 0 ||
+      (payload.updateType === "Full" &&
+        payload.listVersion === 0 &&
+        entries > 0)
+    ) {
+      context.logger.warn(
+        `SendLocalList (${payload.updateType}, version=${payload.listVersion}, entries=${entries}) → Failed: GetLocalListVersion would contradict the list (§5.10, errata 3.52)`,
+        LogType.OCPP,
+      );
+      return { status: "Failed" };
+    }
+
     const manager = context.chargePoint.localAuthListManager;
     const status =
       payload.updateType === "Full"

@@ -28,7 +28,7 @@ related:
   - ../concepts/local-authorization.md
   - default-behaviors.md
   - ../sources/github-issues.md
-updated: 2026-12-21
+updated: 2026-12-24
 ---
 
 # Device Model registry
@@ -197,9 +197,12 @@ one of their variables answers `UnknownVariable`, not `UnknownComponent`.
 | `OCPPCommCtrlr.UnlockOnEVSideDisconnect`                   | `UnlockConnectorOnEVSideDisconnect`       | ReadOnly   | boolean    | –                                                      | true                                              | Persistent  |
 | `ClockCtrlr.DateTime`                                      | `ClockDateTime`                           | ReadOnly   | dateTime   | read live from the station clock (ISO 8601)            | runtime                                           | Volatile    |
 | `ClockCtrlr.TimeSource`                                    | `ClockTimeSource`                         | ReadOnly   | OptionList | Heartbeat                                              | Heartbeat                                         | Volatile    |
-| `LocalAuthListCtrlr.Entries`                               | `LocalAuthListEntries`                    | ReadOnly   | integer    | min 0; entries of the local list                       | 0                                                 | Volatile    |
+| `LocalAuthListCtrlr.Entries`                               | `LocalAuthListEntries`                    | ReadOnly   | integer    | min 0, max `LocalAuthListMaxLength`; list entries      | 0                                                 | Volatile    |
+| `LocalAuthListCtrlr.Available`                             | `LocalAuthListAvailable`                  | ReadOnly   | boolean    | –                                                      | true                                              | Volatile    |
+| `LocalAuthListCtrlr.BytesPerMessage`                       | `BytesPerMessageSendLocalList`            | ReadOnly   | integer    | min 1; a bigger SendLocalList is `Failed`              | 65536                                             | Volatile    |
 | `EVSE.Power`                                               | `EVSEPower`                               | ReadOnly   | decimal    | unit W                                                 | runtime                                           | Volatile    |
 | `EVSE.AvailabilityState`                                   | `EVSEAvailabilityState`                   | ReadOnly   | OptionList | one of Available/Occupied/Reserved/Unavailable/Faulted | runtime                                           | Volatile    |
+| `EVSE.AllowReset`                                          | `EVSEAllowReset`                          | ReadOnly   | boolean    | Reset with `evseId` resets that EVSE (B11.FR.10)       | true                                              | Volatile    |
 | `Connector.AvailabilityState`                              | `ConnectorAvailabilityState`              | ReadOnly   | OptionList | one of Available/Occupied/Reserved/Unavailable/Faulted | runtime                                           | Volatile    |
 
 ### Required variables (#704)

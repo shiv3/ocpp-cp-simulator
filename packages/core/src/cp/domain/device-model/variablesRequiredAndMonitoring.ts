@@ -21,6 +21,10 @@ import {
   V2_CONNECTOR_STATUSES,
 } from "../charge-point/runtimeValueKeys";
 import { persistent, runtime } from "./deviceModelVariableHelpers";
+import {
+  LOCAL_AUTH_LIST_BYTES_PER_MESSAGE_KEY,
+  SEND_LOCAL_LIST_MAX_BYTES,
+} from "../auth/LocalAuthList";
 
 export const REQUIRED_AND_MONITORING_VARIABLES: readonly DeviceModelVariableDef[] =
   [
@@ -87,7 +91,25 @@ export const REQUIRED_AND_MONITORING_VARIABLES: readonly DeviceModelVariableDef[
       "LocalAuthListCtrlr",
       "Entries",
       RUNTIME_VALUE_KEYS.localAuthListEntries,
-      { dataType: "integer", min: 0 },
+      { dataType: "integer", min: 0, maxLimitFromKey: true },
+    ),
+    // Part 2 2.5.3-2.5.5: the list is supported, and the byte limit of a
+    // SendLocalListRequest (D01.FR.11) that comes with it.
+    runtime("LocalAuthListCtrlr", "Available", "LocalAuthListAvailable", {
+      dataType: "boolean",
+      default: true,
+      constant: true,
+    }),
+    runtime(
+      "LocalAuthListCtrlr",
+      "BytesPerMessage",
+      LOCAL_AUTH_LIST_BYTES_PER_MESSAGE_KEY,
+      {
+        dataType: "integer",
+        min: 1,
+        default: SEND_LOCAL_LIST_MAX_BYTES,
+        constant: true,
+      },
     ),
     // #605: the size of the NotifyReport parts of GetBaseReport / GetReport.
     runtime(

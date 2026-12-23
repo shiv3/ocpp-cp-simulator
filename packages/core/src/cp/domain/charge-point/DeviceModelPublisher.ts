@@ -176,6 +176,11 @@ export class DeviceModelPublisher {
             def.default,
             def.min === undefined ? undefined : { min: def.min },
           );
+      } else if (typeof def.default === "boolean") {
+        // Rendered like a boolean configuration value ("true" / "false").
+        this.host
+          .configuration()
+          .defineRuntimeKey(def.valueKey, String(def.default));
       }
     }
   }
@@ -263,6 +268,10 @@ export class DeviceModelPublisher {
     for (const prefix of [keys.evseState, keys.connectorState]) {
       this.publishRuntimeString(evseValueKey(prefix, evseId), state);
     }
+    const allowReset = evseValueKey(keys.evseAllowReset, evseId);
+    if (this.host.configuration().get(allowReset) === undefined) {
+      this.host.configuration().defineRuntimeKey(allowReset, "true");
+    }
   }
 
   /**
@@ -277,6 +286,7 @@ export class DeviceModelPublisher {
       keys.evsePower,
       keys.evseState,
       keys.connectorState,
+      keys.evseAllowReset,
     ]) {
       this.host.configuration().removeRuntimeKey(evseValueKey(prefix, evseId));
     }

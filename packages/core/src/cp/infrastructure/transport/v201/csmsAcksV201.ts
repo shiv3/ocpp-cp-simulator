@@ -22,6 +22,11 @@ import type {
   SendLocalListItem,
   SendLocalListStatus,
 } from "../../../domain/auth/LocalAuthList";
+import {
+  LOCAL_AUTH_LIST_BYTES_PER_MESSAGE_KEY,
+  SEND_LOCAL_LIST_MAX_BYTES,
+} from "../../../domain/auth/LocalAuthList";
+import { LogType } from "../../../shared/Logger";
 import type { AuthorizationStatusEnumType } from "@ocpp-cp-simulator/ocpp/v201/types/send-local-list-request";
 import type { SendLocalListStatusEnumType } from "@ocpp-cp-simulator/ocpp/v201/types/send-local-list-response";
 
@@ -102,6 +107,34 @@ export const handleSendLocalListAckV201 = ((
       response: {
         status: "Failed",
       } satisfies SendLocalListResponseV201,
+    };
+  }
+
+  // D01.FR.18: versionNumber is greater than 0; a GetLocalListVersion of 0
+  // says "no list installed" (D02), so a list installed under it would be
+  // reported as absent. The list stays as it was (D01 failure postcondition).
+  if (req.versionNumber <= 0) {
+    ctx.logger.warn(
+      `SendLocalList rejected: versionNumber ${req.versionNumber} is not greater than 0 (D01.FR.18)`,
+      LogType.OCPP,
+    );
+    return {
+      response: { status: "Failed" } satisfies SendLocalListResponseV201,
+    };
+  }
+  // D01.FR.11: LocalAuthListCtrlr.BytesPerMessage limits the request, as
+  // the payload's JSON in UTF-8.
+  const maxBytes =
+    cp.configuration.getInteger(LOCAL_AUTH_LIST_BYTES_PER_MESSAGE_KEY) ??
+    SEND_LOCAL_LIST_MAX_BYTES;
+  const bytes = new TextEncoder().encode(JSON.stringify(req)).length;
+  if (bytes > maxBytes) {
+    ctx.logger.warn(
+      `SendLocalList rejected: ${bytes} bytes > BytesPerMessage ${maxBytes} (D01.FR.11)`,
+      LogType.OCPP,
+    );
+    return {
+      response: { status: "Failed" } satisfies SendLocalListResponseV201,
     };
   }
 

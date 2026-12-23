@@ -146,8 +146,13 @@ deviations:
     link: https://example.test/issue # optional: the upstream issue
 ```
 
-`scripts/check-suite-deviations.ts <junit.xml> <deviations.yaml> <ocpp>` compares a
-`suite run` report with it:
+The ledger code ships in `packages/suite` (`deviations.ts`), so everyone can use the
+same file: `suite run --deviations <file>` and the Action's `deviations` input turn a
+listed outcome into `KNOWN` and fail only on anything new (see
+[the CLI](cli.md#suite-run)). That check is per selected template. The repo script
+`scripts/check-suite-deviations.ts <junit.xml> <deviations.yaml> <ocpp>` stays for the
+peer jobs and checks a **full** run's JUnit report, where every template that is not
+listed must PASS and a listed one must be in the report:
 
 | Situation                                                  | Result                                                                           |
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------- |

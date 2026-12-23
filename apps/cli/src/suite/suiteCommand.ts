@@ -22,7 +22,14 @@ import {
   profilePrerequisite,
   profileSecrets,
 } from "@ocpp-cp-simulator/suite/profile";
-import { applyProfile, hookRunnerFor, loadProfileFile } from "./profileSetup";
+import {
+  applyProfile,
+  hookRunnerFor,
+  ledgerPath,
+  loadLedgerFile,
+  loadProfileFile,
+} from "./profileSetup";
+import type { Deviation } from "@ocpp-cp-simulator/suite/deviations";
 import { secretsOf } from "./secrets";
 import { escapeControl } from "@ocpp-cp-simulator/suite/terminal";
 import type { Profile } from "@ocpp-cp-simulator/suite/profile";
@@ -110,6 +117,25 @@ export async function runSuiteCommand(
     };
     for (const w of loaded.warnings) err(`Warning: ${escapeControl(w)}\n`);
   }
+  // The ledger is read and checked before anything connects, too.
+  let ledger: readonly Deviation[] | undefined;
+  const ledgerFile = ledgerPath(args, profile);
+  if (ledgerFile !== undefined) {
+    const loaded = loadLedgerFile(ledgerFile);
+    if (!loaded.ok) {
+      err(`${loaded.message}\n`);
+      return 2;
+    }
+    ledger = loaded.ledger;
+  }
+  const failOnStale =
+    args.failOnStaleDeviation || profile?.fail_on_stale_deviation === true;
+  if (failOnStale && ledger === undefined) {
+    err(
+      "Error: --fail-on-stale-deviation (or fail_on_stale_deviation) needs a ledger: give --deviations or a deviations path in the profile\n",
+    );
+    return 2;
+  }
   const redact = createRedactor([
     ...secretsOf(args.options),
     ...(profile ? profileSecrets(profile, process.env) : []),
@@ -180,6 +206,12 @@ export async function runSuiteCommand(
       signal: abort.signal,
       validateResponses: args.lenient ? "warning" : "failing",
       ...(args.failOnSkip ? { failOnSkip: true } : {}),
+      ...(ledger
+        ? {
+            deviations: ledger,
+            ...(failOnStale ? { failOnStaleDeviation: true } : {}),
+          }
+        : {}),
       ...(profile ? { prerequisite: profilePrerequisite(profile) } : {}),
       ...(deps.gate ? { gate: deps.gate } : {}),
       ...(args.json

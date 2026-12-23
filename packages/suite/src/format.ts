@@ -11,6 +11,7 @@ import {
   redactTemplateResult,
   type Redactor,
 } from "./redact";
+import { staleDeviationReason } from "./deviations";
 import { escapeControl as esc } from "./terminal";
 
 const LABEL = {
@@ -18,6 +19,7 @@ const LABEL = {
   FAIL: "FAIL",
   WARN: "WARN",
   SKIP: "SKIP",
+  KNOWN: "KNOWN",
 } as const;
 
 /** One line (plus problem lines) for a finished template. */
@@ -32,6 +34,13 @@ export function formatResultLine(
       result.reason ? `  ${esc(result.reason)}` : ""
     }`,
   ];
+  if (result.deviation !== undefined) {
+    lines.push(
+      `      known deviation (${result.deviation.expected}): ${esc(result.deviation.reason.trim())}${
+        result.deviation.link ? ` ${esc(result.deviation.link)}` : ""
+      }`,
+    );
+  }
   if (result.outcome !== "PASS" && result.specRefs !== undefined) {
     lines.push(`      requirements: ${result.specRefs.map(esc).join(", ")}`);
   }
@@ -51,8 +60,20 @@ export function formatSummary(
   const result = redactResult(suite, redact);
   const s = result.summary;
   const lines = [
-    `${result.version} against ${esc(result.csms)}: ${s.pass} passed, ${s.fail} failed, ${s.warn} warned, ${s.skip} skipped`,
+    `${result.version} against ${esc(result.csms)}: ${s.pass} passed, ${s.fail} failed, ${s.warn} warned, ${s.skip} skipped${
+      s.known === undefined ? "" : `, ${s.known} known deviation(s)`
+    }`,
   ];
+  for (const d of result.staleDeviations ?? []) {
+    lines.push(
+      `WARNING: ${esc(d.template)} now passes: remove its entry from the deviations ledger.`,
+    );
+  }
+  const staleGate = staleDeviationReason(
+    result.staleDeviations,
+    result.failOnStaleDeviation,
+  );
+  if (staleGate !== undefined) lines.push(`FAILED by ${esc(staleGate)}.`);
   const skips = skipReport(result);
   if (skips.skipped > 0) {
     lines.push(
@@ -112,6 +133,7 @@ export function toJsonReport(
         : {}),
       durationMs: r.durationMs,
       ...(r.specRefs === undefined ? {} : { specRefs: r.specRefs }),
+      ...(r.deviation === undefined ? {} : { deviation: r.deviation }),
       assertions: problemAssertions(r).map((a) => ({
         id: a.id,
         type: a.type,
@@ -126,6 +148,21 @@ export function toJsonReport(
     ...(result.failOnSkip === true
       ? { failOnSkip: true, exitReason: failOnSkipReason(result) }
       : {}),
+    ...(result.staleDeviations === undefined
+      ? {}
+      : { staleDeviations: result.staleDeviations }),
+    ...(staleDeviationReason(
+      result.staleDeviations,
+      result.failOnStaleDeviation,
+    ) === undefined
+      ? {}
+      : {
+          failOnStaleDeviation: true,
+          staleExitReason: staleDeviationReason(
+            result.staleDeviations,
+            result.failOnStaleDeviation,
+          ),
+        }),
   };
 }
 

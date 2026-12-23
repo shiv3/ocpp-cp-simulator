@@ -12,7 +12,7 @@ import {
 const seconds = (ms: number): string => (ms / 1000).toFixed(3);
 
 function failureType(result: TemplateResult): string {
-  if (result.run?.timedOut) return "Timeout";
+  if (result.timedOut || result.run?.timedOut) return "Timeout";
   if (result.run?.verdict === "BLOCKED") return "Blocked";
   if (result.run && result.run.assertions.some(isNotPassed)) {
     return "AssertionFailed";

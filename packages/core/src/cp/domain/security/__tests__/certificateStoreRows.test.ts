@@ -26,7 +26,7 @@ const hash = {
 } as const;
 
 function row(
-  over: Partial<StoredCertificate> & { body: unknown },
+  over: Omit<Partial<StoredCertificate>, "body"> & { body: unknown },
 ): StoredCertificate {
   return {
     seq: 4,

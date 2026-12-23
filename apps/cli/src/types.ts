@@ -234,6 +234,10 @@ export interface CLIOptions {
    *  `null`, the daemon runs entirely in memory (lost on exit) — useful
    *  for tests and one-off CSMS probes. */
   readonly stateDb: string | null;
+  /** `--log-db-max-rows-per-cp` / `OCPP_CP_LOG_DB_MAX_ROWS_PER_CP`: per-charge-
+   *  point cap of persisted log rows. Unset keeps the 10,000 default; values
+   *  below 100 are raised to 100. */
+  readonly logDbMaxRowsPerCp?: number;
   /** Console log format. `"plain"` (default) writes the legacy
    *  `[timestamp] [LEVEL] [TYPE] message` lines; `"json"` writes one JSON
    *  object per line for structured-log collectors. */

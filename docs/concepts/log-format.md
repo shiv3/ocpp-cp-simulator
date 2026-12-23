@@ -286,6 +286,8 @@ up for days.
 
 - Without `--state-db`: a bounded in-memory Logger buffer, lost on restart.
 - With `--state-db`: the `logs` table, batched writes (50 entries / 500 ms),
-  trimmed to 10 k rows per CP, cleared by `logs.clear` or `state.reset`.
+  trimmed to 10 k rows per CP by default (`--log-db-max-rows-per-cp <n>` or
+  `OCPP_CP_LOG_DB_MAX_ROWS_PER_CP`; 0 or less than 100 means 100, because
+  persistence is never switched off), cleared by `logs.clear` or `state.reset`.
 - A `--trace-output` file ([Trace format](trace-format.md)) is the only source
   guaranteed to hold every wire frame since the process last (re)started.

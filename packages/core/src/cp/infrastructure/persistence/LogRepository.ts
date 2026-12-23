@@ -13,19 +13,48 @@ import { LogLevel } from "../../shared/Logger";
  *   - `append()` queues into an in-memory buffer.
  *   - We flush either when the buffer hits `FLUSH_BATCH_SIZE` or after
  *     `FLUSH_INTERVAL_MS` of inactivity (whichever comes first).
- *   - After each flush we trim per-CP rows back to {@link MAX_PER_CP}
+ *   - After each flush we trim per-CP rows back to the per-CP cap
  *     so the on-disk size stays bounded.
  *
  * `database = null` (remote-mode browser) makes every method a no-op —
  * the daemon owns the durable log; the browser still gets the live event
  * stream through ChargePointService "log" events for its in-memory viewer.
  */
+/** Default retention: the latest 10,000 log rows per charge point. */
+export const DEFAULT_LOG_MAX_ROWS_PER_CP = 10_000;
+/**
+ * Smallest retention a caller can ask for. The trim runs only every few
+ * hundred rows and the log viewer and history readers need a usable tail, so
+ * a smaller value (including 0) is raised to this instead of switching
+ * persistence off.
+ */
+export const MIN_LOG_MAX_ROWS_PER_CP = 100;
+
+let defaultMaxRowsPerCp = DEFAULT_LOG_MAX_ROWS_PER_CP;
+
+/**
+ * Process-wide retention for repositories built without an explicit cap (the
+ * daemon sets it once at start from `--log-db-max-rows-per-cp`). Values below
+ * {@link MIN_LOG_MAX_ROWS_PER_CP} are raised to it. Throws on a non-integer
+ * or negative value.
+ */
+export function setDefaultLogMaxRowsPerCp(rows: number): void {
+  defaultMaxRowsPerCp = normalizeMaxRows(rows);
+}
+
+function normalizeMaxRows(rows: number): number {
+  if (!Number.isInteger(rows) || rows < 0) {
+    throw new RangeError(
+      `log retention must be a whole number >= 0, got ${rows}`,
+    );
+  }
+  return Math.max(rows, MIN_LOG_MAX_ROWS_PER_CP);
+}
+
 export class LogRepository {
   private static readonly FLUSH_BATCH_SIZE = 50;
   private static readonly FLUSH_INTERVAL_MS = 500;
-  /** Retention cap. ~10 k rows × ~200 B = ~2 MB per CP; fine for IndexedDB. */
-  private static readonly MAX_PER_CP = 10_000;
-  /** Trim hysteresis: only sweep when a CP exceeds this multiple of MAX. */
+  /** Trim hysteresis: only sweep when a CP exceeds this multiple of the cap. */
   private static readonly TRIM_TRIGGER_RATIO = 1.1;
 
   private readonly buffer: Array<{ cpId: string; entry: LogEntry }> = [];
@@ -34,7 +63,23 @@ export class LogRepository {
   private rowsSinceLastTrim = 0;
   private closed = false;
 
-  constructor(private readonly db: Database | null) {}
+  /** Retention cap per CP. Default 10 k rows × ~200 B = ~2 MB per CP; fine
+   *  for IndexedDB. */
+  private readonly maxPerCp: number;
+
+  /**
+   * @param maxRowsPerCp per-CP retention; omitted = the process default
+   *   ({@link setDefaultLogMaxRowsPerCp}, 10,000 unless changed).
+   */
+  constructor(
+    private readonly db: Database | null,
+    maxRowsPerCp?: number,
+  ) {
+    this.maxPerCp =
+      maxRowsPerCp === undefined
+        ? defaultMaxRowsPerCp
+        : normalizeMaxRows(maxRowsPerCp);
+  }
 
   /** Buffer a log entry; flushes implicitly when the batch threshold or
    *  the idle window fires. Safe to call frequently. */
@@ -139,7 +184,7 @@ export class LogRepository {
     this.flush();
   }
 
-  // Per-CP retention: keep the latest MAX_PER_CP rows, drop the rest.
+  // Per-CP retention: keep the latest `maxPerCp` rows, drop the rest.
   // Uses a subquery rather than NOT IN to avoid quadratic plans on
   // larger tables.
   private trimRetention(): void {
@@ -150,17 +195,14 @@ export class LogRepository {
         [cpId],
       );
       const count = row?.count ?? 0;
-      if (
-        count <=
-        LogRepository.MAX_PER_CP * LogRepository.TRIM_TRIGGER_RATIO
-      ) {
+      if (count <= this.maxPerCp * LogRepository.TRIM_TRIGGER_RATIO) {
         continue;
       }
       this.db.run(
         "DELETE FROM logs WHERE cp_id = ? AND id NOT IN (" +
           "  SELECT id FROM logs WHERE cp_id = ? ORDER BY id DESC LIMIT ?" +
           ")",
-        [cpId, cpId, LogRepository.MAX_PER_CP],
+        [cpId, cpId, this.maxPerCp],
       );
     }
     this.touchedCps.clear();

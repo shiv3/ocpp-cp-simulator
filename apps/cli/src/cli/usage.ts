@@ -41,6 +41,9 @@ Options:
   --cp-id-pattern <tpl>    Id template used with --cp-count (default:
                            <cp-id>{n:03}). {n} is the index, {n:03} zero-pads
                            it.
+  --station-values <file>  Client: with --send of cp.create_many, read one
+                           object of values per station from a CSV (header
+                           row = keys) or a JSON array; use them as {v:key}.
   --fleet-template <file>  Server mode: load fleet template(s) from a JSON file
                            (one template or an array; repeatable). Read-only;
                            list and instantiate with fleet.template.* /

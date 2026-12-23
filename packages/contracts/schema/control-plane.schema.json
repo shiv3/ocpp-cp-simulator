@@ -3438,6 +3438,26 @@
                       "minimum": 0,
                       "maximum": 9007199254740991
                     },
+                    "stationValues": {
+                      "description": "One object of string values per station (row i for the i-th station; count must not exceed the number of rows). Reference a value as {v:key} in wsUrl, basicAuth.username/password, authorizationKey, vendor, model, soapCallbackUrl or a string of bootNotification",
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                        },
+                        "additionalProperties": {
+                          "type": "string",
+                          "maxLength": 1024
+                        }
+                      }
+                    },
+                    "expandStationFields": {
+                      "description": "Expand {n} / {n:0W} (and {v:key} when stationValues is given) in wsUrl, basicAuth.username/password, authorizationKey, vendor, model and the strings of bootNotification, per station. Implied by stationValues. Default false: those fields are sent as written",
+                      "type": "boolean"
+                    },
                     "blueprintId": {
                       "type": "string",
                       "minLength": 1,
@@ -8367,6 +8387,26 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
+        },
+        "stationValues": {
+          "description": "One object of string values per station (row i for the i-th station; count must not exceed the number of rows). Reference a value as {v:key} in wsUrl, basicAuth.username/password, authorizationKey, vendor, model, soapCallbackUrl or a string of bootNotification",
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 1024
+            }
+          }
+        },
+        "expandStationFields": {
+          "description": "Expand {n} / {n:0W} (and {v:key} when stationValues is given) in wsUrl, basicAuth.username/password, authorizationKey, vendor, model and the strings of bootNotification, per station. Implied by stationValues. Default false: those fields are sent as written",
+          "type": "boolean"
         },
         "blueprintId": {
           "description": "Blueprint to instantiate. Any parameter given alongside it overrides the blueprint's. Either this or wsUrl is required",
@@ -13733,6 +13773,26 @@
                       "type": "integer",
                       "minimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "stationValues": {
+                      "description": "One object of string values per station (row i for the i-th station; count must not exceed the number of rows). Reference a value as {v:key} in wsUrl, basicAuth.username/password, authorizationKey, vendor, model, soapCallbackUrl or a string of bootNotification",
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                        },
+                        "additionalProperties": {
+                          "type": "string",
+                          "maxLength": 1024
+                        }
+                      }
+                    },
+                    "expandStationFields": {
+                      "description": "Expand {n} / {n:0W} (and {v:key} when stationValues is given) in wsUrl, basicAuth.username/password, authorizationKey, vendor, model and the strings of bootNotification, per station. Implied by stationValues. Default false: those fields are sent as written",
+                      "type": "boolean"
                     },
                     "blueprintId": {
                       "type": "string",

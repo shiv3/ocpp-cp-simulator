@@ -1298,6 +1298,16 @@ ocpp-cp-sim --http-port 8080 --allow-behavior-code --watch-behaviors --behavior 
   behavior ids (restart for that). Each reload imports a fresh bundle from a new temporary directory, which is
   removed afterwards, so the runtime's module cache never serves an old version.
 
+### blueprint import-oecs
+
+`ocpp-cp-sim blueprint import-oecs <file> [--ocpp-version <v>] [--id <id>] [--name <name>] [--uri <uri>] [--output <file>] [--json]`
+converts one OECS charger model document (2.0.0 or 2.1.0) into a blueprint
+JSON (#331). The provenance holds the SHA-256 of the file, and the report
+lists the document parts the blueprint does not carry. It reads local files
+only. Exit 1 on refusal, with the JSON Pointer of each problem and, for an
+ambiguous OCPP version, the candidates. Mapping rules:
+[OECS as a charger model source](../analyses/oecs-as-a-charger-model-source.md#the-importer-first-slice).
+
 ### export-k6
 
 Export a scenario, behavior code or both as a runnable [k6](https://k6.io) load-test bundle (#1126):

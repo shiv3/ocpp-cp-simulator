@@ -339,6 +339,13 @@ Options:
                            generated script.js, the scenario and a README.
                            Requires k6 >= v1.6 to run the generated test. See
                            docs/entities/cli.md -> export-k6.
+  blueprint import-oecs <file> [--ocpp-version <v>] [--id <id>] [--name <name>]
+          [--uri <uri>] [--output <file>] [--json]
+                           Convert one OECS charger model document (2.0.0,
+                           2.1.0) into a blueprint JSON with provenance
+                           (SHA-256 of the file) and the parts it does not
+                           carry. Local files only. See
+                           docs/analyses/oecs-as-a-charger-model-source.md.
   --health-path <path>     Absolute path the health-check JSON is served on
                            (default: /v1/healthz). Change this when running
                            behind a proxy that reserves the default path

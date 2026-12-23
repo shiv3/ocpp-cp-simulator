@@ -339,6 +339,15 @@ Options:
                            generated script.js, the scenario and a README.
                            Requires k6 >= v1.6 to run the generated test. See
                            docs/entities/cli.md -> export-k6.
+  vehicle import (--variant-file <file> [--curves-file <file>] | --variant <id>)
+          [--source-record <key>] [--curve <id> | --no-curve] [--id <id>]
+          [--name <name>] [--output <file>] [--json]
+                           Import one Open EV Directory vehicle into a
+                           vehicle profile JSON (vehicle_profiles.save), from
+                           saved answers or fetched with the key in
+                           OED_API_KEY / OED_API_KEY_FILE. Without both picks
+                           lists the candidates and exits 2. See
+                           docs/entities/open-ev-directory.md.
   --health-path <path>     Absolute path the health-check JSON is served on
                            (default: /v1/healthz). Change this when running
                            behind a proxy that reserves the default path

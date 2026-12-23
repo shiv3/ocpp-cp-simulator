@@ -1298,6 +1298,14 @@ ocpp-cp-sim --http-port 8080 --allow-behavior-code --watch-behaviors --behavior 
   behavior ids (restart for that). Each reload imports a fresh bundle from a new temporary directory, which is
   removed afterwards, so the runtime's module cache never serves an old version.
 
+### vehicle import
+
+`ocpp-cp-sim vehicle import (--variant-file <file> [--curves-file <file>] | --variant <id>) [--source-record <key>] [--curve <id> | --no-curve] [--id <id>] [--name <name>] [--output <file>] [--json]`
+imports one [Open EV Directory](open-ev-directory.md#command-line-import)
+vehicle into a vehicle profile file (#458). It reads saved API answers
+offline, or fetches them with the key from `OED_API_KEY` / `OED_API_KEY_FILE`.
+Without both picks it lists the candidates and exits 2.
+
 ### export-k6
 
 Export a scenario, behavior code or both as a runnable [k6](https://k6.io) load-test bundle (#1126):

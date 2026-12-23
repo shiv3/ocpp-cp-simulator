@@ -16,7 +16,6 @@ import {
   catalogMakesSchema,
   catalogModelPageSchema,
   catalogVariantPageSchema,
-  catalogVariantSchema,
 } from "@ocpp-cp-simulator/contracts/vehicle";
 import { REDACTED_VALUE } from "../../../shared/redaction";
 import {
@@ -27,6 +26,17 @@ import {
   variantPageSchema,
   variantSchema,
 } from "./dto";
+import {
+  toCatalogVariant,
+  withinLimits,
+  type VariantResponses,
+} from "./variantResponses";
+
+/** A checked answer and the body it was read from. */
+interface Answer<S extends z.ZodType> {
+  parsed: z.infer<S>;
+  body: unknown;
+}
 
 export const DEFAULT_OED_TIMEOUT_MS = 10_000;
 /**
@@ -159,6 +169,28 @@ export class OpenEvDirectoryClient implements VehicleCatalog {
   }
 
   async getVariant(variantId: string): Promise<CatalogVariant> {
+    const { variant, curves } = await this.readVariant(variantId);
+    return toCatalogVariant(
+      variant.parsed,
+      curves.parsed,
+      `/v1/variants/${variant.parsed.id}`,
+    );
+  }
+
+  /**
+   * The two answers of a variant exactly as the API sent them (#458), for an
+   * import that reports the fields the simulator does not carry. Same checks
+   * as {@link getVariant}: the bodies have the shape the adapter reads.
+   */
+  async getVariantResponses(variantId: string): Promise<VariantResponses> {
+    const { variant, curves } = await this.readVariant(variantId);
+    return { variant: variant.body, curves: curves.body };
+  }
+
+  private async readVariant(variantId: string): Promise<{
+    variant: Answer<typeof variantSchema>;
+    curves: Answer<typeof variantChargingCurvesSchema>;
+  }> {
     requireId(variantId, "variant");
     // Both requested at once. A former id answers with a 302 that fetch
     // follows and whose body names the current id; in that rare case the
@@ -167,7 +199,7 @@ export class OpenEvDirectoryClient implements VehicleCatalog {
     // its curves, once the variant answered, is an inconsistent catalog,
     // not a removed vehicle.
     const curvesOf = (id: string) =>
-      this.get(
+      this.getAnswer(
         `/v1/variants/${id}/charging-curves`,
         {},
         variantChargingCurvesSchema,
@@ -185,61 +217,18 @@ export class OpenEvDirectoryClient implements VehicleCatalog {
       });
     const early = curvesOf(variantId);
     early.catch(() => {});
-    const variant = await this.get(
+    const variant = await this.getAnswer(
       `/v1/variants/${variantId}`,
       {},
       variantSchema,
     );
     // The id the body names becomes a path segment too.
-    requireId(variant.id, "variant");
+    requireId(variant.parsed.id, "variant");
     const curves =
-      variant.id === variantId ? await early : await curvesOf(variant.id);
-    return withinLimits(
-      catalogVariantSchema,
-      {
-        id: variant.id,
-        name: variant.name,
-        makeName: variant.make.name,
-        modelName: variant.model.name,
-        datasetVersion: variant.datasetVersion ?? null,
-        sourceRecords: variant.sourceRecords.map((r) => ({
-          key: r.key,
-          sourceId: r.sourceId,
-          makeName: r.makeName,
-          modelName: r.modelName,
-          variantName: r.variantName ?? "",
-          year: r.year ?? null,
-          yearKind: r.yearKind ?? null,
-          markets: r.markets ?? [],
-          sourceUrl: r.sourceUrl ?? null,
-          specs: {
-            usableBatteryKwh: r.specifications.usableBatteryKwh ?? null,
-            acMaxKw: r.specifications.acMaxKw ?? null,
-            acPhases: r.specifications.acPhases ?? null,
-            dcMaxKw: r.specifications.dcMaxKw ?? null,
-            acConnectors: r.specifications.acConnectors ?? [],
-            dcConnectors: r.specifications.dcConnectors ?? [],
-          },
-          license: { ...r.license },
-        })),
-        curves: curves.items.map((c) => ({
-          id: c.id,
-          sourceId: c.sourceId,
-          sourceRecordKey: c.sourceRecord.key,
-          quality: c.quality,
-          qualityBasis: c.qualityBasis,
-          originalQuality: c.originalQuality,
-          observations: [...c.observations],
-          points: c.points.map((p) => ({
-            socPercent: p.socPercent,
-            powerKw: p.powerKw,
-          })),
-          datasetVersion: c.datasetVersion ?? null,
-          license: { ...c.license },
-        })),
-      },
-      `/v1/variants/${variant.id}`,
-    );
+      variant.parsed.id === variantId
+        ? await early
+        : await curvesOf(variant.parsed.id);
+    return { variant, curves };
   }
 
   private async get<S extends z.ZodType>(
@@ -247,6 +236,14 @@ export class OpenEvDirectoryClient implements VehicleCatalog {
     params: Record<string, string>,
     schema: S,
   ): Promise<z.infer<S>> {
+    return (await this.getAnswer(path, params, schema)).parsed;
+  }
+
+  private async getAnswer<S extends z.ZodType>(
+    path: string,
+    params: Record<string, string>,
+    schema: S,
+  ): Promise<Answer<S>> {
     if (!this.baseUrl) {
       throw new VehicleCatalogError(
         "not_configured",
@@ -286,7 +283,7 @@ export class OpenEvDirectoryClient implements VehicleCatalog {
         `Open EV Directory ${path} answered with an unexpected shape`,
       );
     }
-    return parsed.data;
+    return { parsed: parsed.data, body };
   }
 
   /** A problem `detail` is the API's text: make sure it cannot echo the key. */
@@ -311,27 +308,6 @@ function requireId(id: string, what: string): void {
       `${JSON.stringify(id)} is not an Open EV Directory ${what} id`,
     );
   }
-}
-
-/**
- * The answer, checked against the limits the simulator carries it under
- * (`packages/contracts/src/vehicle.ts`): the same schema the daemon's RPC validates
- * its result with, so a variant past them is refused the same way in both
- * console modes instead of failing only through the daemon.
- */
-function withinLimits<S extends z.ZodType>(
-  schema: S,
-  value: z.infer<S>,
-  path: string,
-): z.infer<S> {
-  const checked = schema.safeParse(value);
-  if (checked.success) return value;
-  const issue = checked.error.issues[0];
-  const where = issue?.path.join(".") || "answer";
-  throw new VehicleCatalogError(
-    "invalid_response",
-    `Open EV Directory ${path} answered beyond the simulator's limits (${where}: ${issue?.message ?? "invalid"})`,
-  );
 }
 
 export const KEY_OVER_PLAIN_HTTP_MESSAGE =

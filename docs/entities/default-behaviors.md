@@ -250,8 +250,26 @@ transaction is `Rejected` with `statusInfo.reasonCode` `TxNotFound` (K21.FR.02);
 `activate = false` is `Accepted` (K21.FR.06); with `activate = true` it is `NoProfile` / `NotFound`, because
 the station never installs a PriorityCharging profile (K21.FR.01).
 
-An action in neither table is not implemented by the station and gets a CALLERROR `NotImplemented`; a rule
-can still own it (`replace`).
+The other actions that exist only in 2.1 belong to features the station does not have (DER control,
+bidirectional power transfer, periodic event streams, dynamic profiles, battery swap). They are answered
+directly by the [2.1 registry](../../packages/core/src/cp/infrastructure/transport/v21/inboundRegistryV21.ts)
+with the answer the specification gives for an absent feature, not with a CALLERROR:
+
+| 2.1 action                    | Answer                                                                                                                                     | Clause                          |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------- |
+| `SetDERControl`               | `NotSupported`                                                                                                                             | R04.FR.01                       |
+| `GetDERControl`               | `NotSupported` with a `controlType`; `NotFound` without one (no control is stored)                                                         | R04.FR.36, R04.FR.30            |
+| `ClearDERControl`             | `NotFound` with a `controlId`; `NotSupported` with a `controlType` and no `controlId`; `Accepted` with neither (there is nothing to clear) | R04.FR.42, R04.FR.43, R04.FR.44 |
+| `AFRRSignal`                  | `Rejected`, `statusInfo.reasonCode` `NoSignalWattCurve` (no `LocalFrequency` period is ever active)                                        | Q08.FR.11                       |
+| `NotifyAllowedEnergyTransfer` | `Rejected` (no ISO 15118 renegotiation)                                                                                                    | Q02                             |
+| `AdjustPeriodicEventStream`   | `Rejected` (no stream is open)                                                                                                             | N14.FR.02                       |
+| `GetPeriodicEventStream`      | `{}` (no stream)                                                                                                                           | N15                             |
+| `UpdateDynamicSchedule`       | `Rejected` (no `Dynamic` profile)                                                                                                          | K28.FR.11                       |
+| `RequestBatterySwap`          | `Rejected`                                                                                                                                 | S02                             |
+| `NotifyWebPaymentStarted`     | `{}`                                                                                                                                       | C25.FR.27                       |
+
+Any other action is not implemented by the station and gets a CALLERROR `NotImplemented`; a rule can still
+own it (`replace`).
 
 On a SOAP (1.5 / 1.6S) station the defaults answer too, but they do not go through the gate: a `replace` rule
 cannot be armed there. See [OCPP versions and transports](../concepts/ocpp-versions-and-transports.md#soap-and-behaviors).

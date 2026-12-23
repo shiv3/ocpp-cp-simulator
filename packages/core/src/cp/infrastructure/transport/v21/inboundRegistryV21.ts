@@ -17,8 +17,10 @@ import {
   isValidUsePriorityChargingRequestV21,
   type AdjustPeriodicEventStreamResponseV21,
   type AFRRSignalResponseV21,
+  type ClearDERControlRequestV21,
   type ClearDERControlResponseV21,
   type ClearTariffsResponseV21,
+  type GetDERControlRequestV21,
   type GetDERControlResponseV21,
   type GetPeriodicEventStreamResponseV21,
   type GetTariffsResponseV21,
@@ -54,6 +56,28 @@ const V21_SHARED_HANDLERS: Readonly<
   SetChargingProfile: handleSetChargingProfileV21,
 };
 
+// The station supports no DER control type and stores no DER control.
+
+/** R04.FR.36: a controlType is unsupported; R04.FR.30: without one, nothing
+ *  matches (a missing field matches any value), so NotFound. */
+function getDERControlStatus(
+  request: GetDERControlRequestV21,
+): GetDERControlResponseV21["status"] {
+  return request.controlType !== undefined ? "NotSupported" : "NotFound";
+}
+
+/** R04.FR.41 / R04.FR.42: a controlId that was never set is NotFound;
+ *  R04.FR.43: a controlType without controlId is unsupported; R04.FR.44: no
+ *  controlType and no controlId clears every control of that isDefault, which
+ *  is none, and is Accepted. */
+function clearDERControlStatus(
+  request: ClearDERControlRequestV21,
+): ClearDERControlResponseV21["status"] {
+  if (request.controlId !== undefined) return "NotFound";
+  if (request.controlType !== undefined) return "NotSupported";
+  return "Accepted";
+}
+
 function noLocalCostCalculation(): V201HandlerResult {
   return {
     response: {},
@@ -85,8 +109,13 @@ export function buildV21InboundRegistry(): V201InboundRegistry {
 
   registry.set("AFRRSignal", {
     validate: isValidAFRRSignalRequestV21,
+    // Q08.FR.11: no LocalFrequency period with a v2xSignalWattCurve is ever
+    // active (the station rejects every operationMode but ChargingOnly).
     handle: () => ({
-      response: { status: "Rejected" } satisfies AFRRSignalResponseV21,
+      response: {
+        status: "Rejected",
+        statusInfo: { reasonCode: "NoSignalWattCurve" },
+      } satisfies AFRRSignalResponseV21,
     }),
   });
 
@@ -107,9 +136,9 @@ export function buildV21InboundRegistry(): V201InboundRegistry {
 
   registry.set("ClearDERControl", {
     validate: isValidClearDERControlRequestV21,
-    handle: () => ({
+    handle: (payload) => ({
       response: {
-        status: "NotSupported",
+        status: clearDERControlStatus(payload as ClearDERControlRequestV21),
       } satisfies ClearDERControlResponseV21,
     }),
   });
@@ -127,8 +156,10 @@ export function buildV21InboundRegistry(): V201InboundRegistry {
 
   registry.set("GetDERControl", {
     validate: isValidGetDERControlRequestV21,
-    handle: () => ({
-      response: { status: "NotSupported" } satisfies GetDERControlResponseV21,
+    handle: (payload) => ({
+      response: {
+        status: getDERControlStatus(payload as GetDERControlRequestV21),
+      } satisfies GetDERControlResponseV21,
     }),
   });
 

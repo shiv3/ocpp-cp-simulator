@@ -172,6 +172,14 @@ import cert201GetCompositeScheduleEvseJson from "./scenarios/cert201-get-composi
 import cert201UpdateFirmwareInstalledJson from "./scenarios/cert201-update-firmware-installed.json";
 import cert201ReserveNowFaultedJson from "./scenarios/cert201-reserve-now-faulted.json";
 import cert201ReserveNowOccupiedJson from "./scenarios/cert201-reserve-now-occupied.json";
+import cert201UpdateFirmwareInstallScheduledJson from "./scenarios/cert201-update-firmware-install-scheduled.json";
+import cert201UpdateFirmwareDownloadScheduledJson from "./scenarios/cert201-update-firmware-download-scheduled.json";
+import cert201UpdateFirmwareInvalidCertificateJson from "./scenarios/cert201-update-firmware-invalid-certificate.json";
+import cert201UpdateFirmwareInvalidSignatureJson from "./scenarios/cert201-update-firmware-invalid-signature.json";
+import cert201UpdateFirmwareDownloadFailedJson from "./scenarios/cert201-update-firmware-download-failed.json";
+import cert201UpdateFirmwareInstallVerificationFailedJson from "./scenarios/cert201-update-firmware-install-verification-failed.json";
+import cert201UpdateFirmwareInstallationFailedJson from "./scenarios/cert201-update-firmware-installation-failed.json";
+import cert201GetCompositeScheduleStationJson from "./scenarios/cert201-get-composite-schedule-station.json";
 import cert201ReserveNowRejectedJson from "./scenarios/cert201-reserve-now-rejected.json";
 import cert201ReserveNowUnavailableJson from "./scenarios/cert201-reserve-now-unavailable.json";
 import cert201ResetImmediateJson from "./scenarios/cert201-reset-immediate.json";
@@ -630,6 +638,30 @@ export const scenarioTemplates: ScenarioTemplate[] = [
   ),
   templateFromJson(
     cert201ReserveNowOccupiedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201UpdateFirmwareInstallScheduledJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201UpdateFirmwareDownloadScheduledJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201UpdateFirmwareInvalidCertificateJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201UpdateFirmwareInvalidSignatureJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201UpdateFirmwareDownloadFailedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201UpdateFirmwareInstallVerificationFailedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201UpdateFirmwareInstallationFailedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201GetCompositeScheduleStationJson as unknown as ScenarioDefinition,
   ),
   templateFromJson(
     cert201ReserveNowRejectedJson as unknown as ScenarioDefinition,

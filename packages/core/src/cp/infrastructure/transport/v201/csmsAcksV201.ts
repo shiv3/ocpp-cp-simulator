@@ -1,14 +1,11 @@
 // Tier-3 schema-valid responses for the remaining CSMS-initiated 2.0.1 messages; honest non-Accepted statuses reflect features the simulator does not yet implement; deep behavior is a later fidelity phase.
 import type {
-  ClearDisplayMessageResponseV201,
   CostUpdatedResponseV201,
   DataTransferResponseV201,
-  GetDisplayMessagesResponseV201,
   GetLocalListVersionResponseV201,
   PublishFirmwareResponseV201,
   SendLocalListRequestV201,
   SendLocalListResponseV201,
-  SetDisplayMessageResponseV201,
   SetNetworkProfileRequestV201,
   SetNetworkProfileResponseV201,
   UnpublishFirmwareResponseV201,
@@ -148,24 +145,6 @@ export const handleGetLogAckV201 = ((
   );
   return { response, ...(effect ? { afterResult: effect } : {}) };
 }) satisfies V201AckHandler;
-
-export const handleSetDisplayMessageAckV201 = (() => ({
-  response: {
-    status: "Rejected",
-  } satisfies SetDisplayMessageResponseV201,
-})) satisfies V201AckHandler;
-
-export const handleGetDisplayMessagesAckV201 = (() => ({
-  response: {
-    status: "Unknown",
-  } satisfies GetDisplayMessagesResponseV201,
-})) satisfies V201AckHandler;
-
-export const handleClearDisplayMessageAckV201 = (() => ({
-  response: {
-    status: "Unknown",
-  } satisfies ClearDisplayMessageResponseV201,
-})) satisfies V201AckHandler;
 
 export const handleDataTransferAckV201 = (() => ({
   response: {

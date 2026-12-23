@@ -132,6 +132,8 @@ import {
   type NetworkProfileVerdict,
 } from "../security/networkProfiles";
 import { MonitoringStore } from "../monitoring/MonitoringStore";
+import { DisplayMessageStore } from "../display/DisplayMessageStore";
+import { displayMessageCapabilities } from "../display/displayMessageCapabilities";
 import { DEFAULT_MONITOR_CATALOG } from "../monitoring/monitorCatalog";
 import type { MonitorEvaluation } from "../monitoring/MonitorEvaluation";
 import type { OcmfMeter } from "../connector/SignedMeterData";
@@ -340,6 +342,8 @@ export class ChargePoint {
   private readonly _deviceModelTargets = new DeviceModelTargets();
   // OCPP 2.x NetworkConnectionProfiles stored by SetNetworkProfile (B09).
   private readonly _networkProfiles = new NetworkProfileStore();
+  // OCPP 2.x display messages set by SetDisplayMessage (O01-O06).
+  private readonly _displayMessages: DisplayMessageStore;
   // Their evaluation into NotifyEvent (kept by the device model publisher).
   private get _monitorEvaluation(): MonitorEvaluation | undefined {
     return this._parts.deviceModel.evaluation;
@@ -503,6 +507,12 @@ export class ChargePoint {
       transportOptions.chargerCapabilities,
       autoMeterValueSetting,
     );
+    // O02.FR.02: a transaction's display messages go when it ends.
+    for (const connector of this._connectors.values()) {
+      connector.events.on("transactionChange", () =>
+        this._displayMessages.pruneTransactions(),
+      );
+    }
 
     const mainMeterConfig = transportOptions.chargerCapabilities?.mainMeter;
     if (mainMeterConfig) {
@@ -589,6 +599,13 @@ export class ChargePoint {
       this._clock,
     );
     this._localAuthListManager = new LocalAuthListManager(this._logger);
+    this._displayMessages = new DisplayMessageStore(
+      displayMessageCapabilities({
+        ocppVersion: this._ocppVersion,
+        connectors: () => this._connectors,
+      }),
+      this._clock,
+    );
     // #452: the policy is read on every decision, so ChangeConfiguration
     // applies at once. `_configuration` is assigned further down; nothing
     // reads the policy before the constructor returns.
@@ -911,6 +928,11 @@ export class ChargePoint {
   /** OCPP 2.x variable monitors (SetVariableMonitoring, #457). */
   get monitoring(): MonitoringStore {
     return this._monitoring;
+  }
+
+  /** OCPP 2.x display messages (SetDisplayMessage, O01-O06). */
+  get displayMessages(): DisplayMessageStore {
+    return this._displayMessages;
   }
 
   /** The device-model variables with a Target attribute (2.1, #538). */
@@ -1547,6 +1569,7 @@ export class ChargePoint {
   dispose(): void {
     this._parts.identityRename.stop(); // #924
     this._parts.outage.dispose();
+    this._displayMessages.dispose();
   }
 
   applyRemoteReset(

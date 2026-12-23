@@ -41,6 +41,7 @@ related:
   - operational-timeline.md
   - expert-ocpp-calls.md
   - variable-monitoring.md
+  - display-messages.md
 updated: 2026-12-21
 ---
 
@@ -70,6 +71,11 @@ hardwired and preconfigured monitors, and the monitors report through
 station also publishes runtime values as device-model variables
 (`EVSE.Power`, `AvailabilityState`), and on 2.1 a `Target` attribute on
 `EVSE.Power` for TargetDelta monitors, which 2.0.1 does not have.
+
+On 2.0.1 and 2.1, `SetDisplayMessage`, `GetDisplayMessages` and
+`ClearDisplayMessage` act on a stored set of display messages, reported in
+`NotifyDisplayMessages` parts: see
+[OCPP 2.x display messages](display-messages.md).
 
 ## Version-agnostic scenarios
 

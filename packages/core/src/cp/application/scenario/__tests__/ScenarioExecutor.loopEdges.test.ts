@@ -449,6 +449,37 @@ describe("counters", () => {
     expect(completed(r)).toBe(true);
   });
 
+  it("a loop around a parallel/join keeps its counter (CODE-S02)", async () => {
+    const r = await run(
+      graph(
+        [
+          start(),
+          step("h"),
+          node("P", "parallel", { label: "P" }),
+          step("a"),
+          step("b"),
+          node("J", "join", { label: "J" }),
+          step("src"),
+          end(),
+        ],
+        [
+          edge("e1", "start", "h"),
+          edge("e2", "h", "P"),
+          edge("e3", "P", "a"),
+          edge("e4", "P", "b"),
+          edge("e5", "a", "J"),
+          edge("e6", "b", "J"),
+          edge("e7", "J", "src"),
+          edge("e8", "src", "end"),
+          loop("l", "src", "h", { times: 3 }),
+        ],
+      ),
+    );
+    expect(count(r, "h")).toBe(3);
+    expect(count(r, "src")).toBe(3);
+    expect(completed(r)).toBe(true);
+  });
+
   it("a second run of the same loop starts fresh when entered again by an ordinary edge", async () => {
     // An outer loop (2 rounds) re-enters the inner one (2 rounds) through the
     // ordinary edge g → body, so the inner counter starts over: 4 body rounds.

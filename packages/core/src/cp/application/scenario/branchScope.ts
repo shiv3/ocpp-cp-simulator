@@ -44,6 +44,12 @@ export class BranchScope {
     return new BranchScope(this, region, null);
   }
 
+  /** A branch from the Start node: cancelled with this scope, in no
+   *  parallel region (a join it reaches stays a plain step). */
+  fork(): BranchScope {
+    return new BranchScope(this, this.region, null);
+  }
+
   /** True once this branch, or a branch it belongs to, was cancelled. A
    *  stopped run is not a cancellation: check the run's abort for that. */
   get cancelled(): boolean {

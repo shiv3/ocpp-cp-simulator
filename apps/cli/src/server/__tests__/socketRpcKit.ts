@@ -1,5 +1,4 @@
 import { expect, vi } from "vitest";
-import { join } from "node:path";
 
 import { CPRegistry } from "../CPRegistry";
 import { EventBus } from "../eventBus";
@@ -52,8 +51,8 @@ export class FakeIo {
 export class FakeSocket {
   readonly handlers = new Map<string, Handler>();
   readonly handshake = { auth: {}, headers: {} };
-  readonly join = vi.fn();
-  readonly leave = vi.fn();
+  readonly join = vi.fn<(...args: unknown[]) => unknown>();
+  readonly leave = vi.fn<(...args: unknown[]) => unknown>();
 
   readonly on = vi.fn((event: string, handler: Handler) => {
     this.handlers.set(event, handler);

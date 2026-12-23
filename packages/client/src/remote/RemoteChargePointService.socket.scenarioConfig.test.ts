@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ScenarioDefinition } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioTypes";
@@ -12,7 +11,6 @@ vi.mock("socket.io-client", async () => {
 import { RemoteChargePointService } from "./RemoteChargePointService";
 import {
   resetSocketMock,
-  evSettings,
   flush,
   latestSocket,
   nextAck,

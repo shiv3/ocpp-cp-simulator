@@ -2,14 +2,12 @@
 import { vi } from "vitest";
 
 import {
-  RpcFailure,
   type CpListItem,
   type EventEnvelope,
   type StatusWire,
   type SubscribeResult,
   type WireSimulatorConfig,
 } from "@ocpp-cp-simulator/contracts/index";
-import { OCPPStatus } from "@ocpp-cp-simulator/core/cp/domain/types/OcppTypes";
 import type { ScenarioDefinition } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioTypes";
 import type { AutoMeterValueConfig } from "@ocpp-cp-simulator/core/cp/domain/connector/MeterValueCurve";
 

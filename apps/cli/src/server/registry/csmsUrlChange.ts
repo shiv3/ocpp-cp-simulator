@@ -1,6 +1,7 @@
 // #569: moving a daemon-hosted OCPP 1.6J charge point to another central
-// system through ChangeConfiguration `SimCsmsUrl`, applied at a Reset or a
-// daemon restart, with a bounded fall-back to the last known good URL.
+// system (ChangeConfiguration `SimCsmsUrl`) and/or OCPP version
+// (`SimOcppVersion`), applied at a Reset or a daemon restart, with a bounded
+// fall-back to the last known good URL and version.
 
 import type { CLIChargePointService } from "../../service";
 import type { ChargePointInitOptions } from "../../types";
@@ -11,8 +12,11 @@ import {
   csmsUrlChangeTimings,
   csmsUrlRejection,
   endpointUrlOf,
+  ocppVersionRejection,
   PENDING_CSMS_URL_OVERRIDE,
+  PENDING_OCPP_VERSION_OVERRIDE,
   sameEndpoint,
+  type CsmsConnection,
 } from "@ocpp-cp-simulator/core/cp/domain/charge-point/csmsEndpoint";
 
 /** What the CSMS URL change needs from the registry that owns it. */
@@ -37,42 +41,62 @@ function canSwitch(svc: CLIChargePointService): boolean {
   );
 }
 
-/** The init of `init`'s station on another endpoint URL. */
-function withEndpoint(
+/** The init of `init`'s station on another endpoint URL and version. */
+function withConnection(
   init: ChargePointInitOptions,
-  url: string,
+  target: CsmsConnection,
 ): ChargePointInitOptions {
   return {
     ...init,
-    wsUrl: url,
-    ...(init.centralSystemUrl !== undefined && { centralSystemUrl: url }),
+    wsUrl: target.url,
+    ocppVersion: target.ocppVersion,
+    ...(init.centralSystemUrl !== undefined && {
+      centralSystemUrl: target.url,
+    }),
   };
 }
 
+/** Where `svc` connects now. */
+function connectionOf(svc: CLIChargePointService): CsmsConnection {
+  const init = svc.getInit();
+  return {
+    url: endpointUrlOf(init.wsUrl, init.cpId),
+    ocppVersion: init.ocppVersion ?? "OCPP-1.6J",
+  };
+}
+
+const describe = (c: CsmsConnection) => `${c.url} (${c.ocppVersion})`;
+
 /**
- * Rebuild `cpId` on `url` and connect it. With `fallbackUrl` the new station
- * is on probation: when the central system at `url` has not answered a
+ * Rebuild `cpId` on `target` and connect it. With `fallback` the new station
+ * is on probation: when the central system at `target` has not answered a
  * BootNotification with Accepted or Pending within
- * `csmsUrlChangeTimings.probationMs`, it is rebuilt on `fallbackUrl`.
+ * `csmsUrlChangeTimings.probationMs`, it is rebuilt on `fallback`.
  */
 export function switchCsmsUrl(
   ctx: CsmsUrlChangeContext,
   cpId: string,
-  url: string,
-  fallbackUrl?: string,
+  target: CsmsConnection,
+  fallback?: CsmsConnection,
 ): CLIChargePointService {
   const existing = ctx.services.get(cpId);
   if (!existing) throw new Error(`cpId not found: ${cpId}`);
   const overrides = ctx.database
     ? undefined
     : storedOverrides(existing.chargePoint.configuration);
-  const svc = ctx.rebuild(withEndpoint(existing.getInit(), url), overrides);
-  console.log(
-    `[CPRegistry] Charge point "${cpId}" switched to the central system ${url}`,
+  const svc = ctx.rebuild(
+    withConnection(existing.getInit(), target),
+    overrides,
   );
-  if (fallbackUrl !== undefined) armProbation(ctx, cpId, svc, fallbackUrl);
+  console.log(
+    `[CPRegistry] Charge point "${cpId}" switched to the central system ${describe(target)}`,
+  );
+  if (fallback !== undefined) armProbation(ctx, cpId, svc, fallback);
   svc.connect().catch((err) => {
-    console.error(`[CPRegistry] connect of "${cpId}" to ${url} failed:`, err);
+    console.error(
+      `[CPRegistry] connect of "${cpId}" to ${describe(target)} failed:`,
+      err,
+    );
   });
   return svc;
 }
@@ -82,7 +106,7 @@ export function armProbation(
   ctx: CsmsUrlChangeContext,
   cpId: string,
   svc: CLIChargePointService,
-  fallbackUrl: string,
+  fallback: CsmsConnection,
 ): void {
   let answered = false;
   const off = svc.chargePoint.events.on("bootNotificationResult", (result) => {
@@ -96,13 +120,13 @@ export function armProbation(
     // Rebuilt or removed since: that station is not on probation.
     if (answered || ctx.services.get(cpId) !== svc) return;
     console.warn(
-      `[CPRegistry] Charge point "${cpId}": the central system at ${endpointUrlOf(svc.getInit().wsUrl, cpId)} did not accept a BootNotification within ${csmsUrlChangeTimings.probationMs / 1000}s; back to ${fallbackUrl}`,
+      `[CPRegistry] Charge point "${cpId}": the central system at ${describe(connectionOf(svc))} did not accept a BootNotification within ${csmsUrlChangeTimings.probationMs / 1000}s; back to ${describe(fallback)}`,
     );
     try {
-      switchCsmsUrl(ctx, cpId, fallbackUrl);
+      switchCsmsUrl(ctx, cpId, fallback);
     } catch (error) {
       console.error(
-        `[CPRegistry] Fall-back of "${cpId}" to ${fallbackUrl} failed:`,
+        `[CPRegistry] Fall-back of "${cpId}" to ${describe(fallback)} failed:`,
         error,
       );
     }
@@ -118,23 +142,28 @@ export function wireCsmsUrlChange(
   cpId: string,
 ): void {
   if (!canSwitch(svc)) return;
-  const activeUrl = () => endpointUrlOf(svc.getInit().wsUrl, cpId);
   svc.chargePoint.csmsUrlChange.enable({
-    activeUrl,
-    applyAtReboot: (url) => {
+    activeUrl: () => connectionOf(svc).url,
+    activeVersion: () => connectionOf(svc).ocppVersion,
+    applyAtReboot: (target) => {
       const context = ctx();
       if (context.services.get(cpId) !== svc) return false;
-      const previous = activeUrl();
-      if (csmsUrlRejection(url, previous) !== undefined) return false;
+      const previous = connectionOf(svc);
+      if (
+        csmsUrlRejection(target.url, previous.url) !== undefined ||
+        ocppVersionRejection(target.ocppVersion) !== undefined
+      ) {
+        return false;
+      }
       // On a later turn, once the Reset has settled.
       setTimeout(() => {
         // Rebuilt or removed meanwhile (cp.update, cp.delete, shutdown).
         if (ctx().services.get(cpId) !== svc) return;
         try {
-          switchCsmsUrl(ctx(), cpId, url, previous);
+          switchCsmsUrl(ctx(), cpId, target, previous);
         } catch (error) {
           console.error(
-            `[CPRegistry] Switch of "${cpId}" to ${url} failed:`,
+            `[CPRegistry] Switch of "${cpId}" to ${describe(target)} failed:`,
             error,
           );
         }
@@ -146,30 +175,39 @@ export function wireCsmsUrlChange(
 
 /**
  * A daemon restart is a reboot of every charge point: a pending `SimCsmsUrl`
- * of an opted-in 1.6J row is written to its `ws_url` before the rows are
- * read, and cleared. Returns the switched charge points with the URL each
- * falls back to (the caller arms the probation once they are restored).
+ * and/or `SimOcppVersion` of an opted-in 1.6J row is written to its
+ * `ws_url` / `ocpp_version` before the rows are read, and cleared. Returns
+ * the switched charge points with the connection each falls back to (the
+ * caller arms the probation once they are restored).
  */
 export function applyPendingCsmsUrlsFromDatabase(
   database: Database | null,
-): Map<string, string> {
-  const switched = new Map<string, string>();
+): Map<string, CsmsConnection> {
+  const switched = new Map<string, CsmsConnection>();
   if (!database) return switched;
-  let rows: { cp_id: string; value: string }[];
+  let rows: { cp_id: string; key: string; value: string }[];
   try {
-    rows = database.all<{ cp_id: string; value: string }>(
-      "SELECT cp_id, value FROM configuration WHERE \"key\" = ? AND value != ''",
-      [PENDING_CSMS_URL_OVERRIDE],
+    rows = database.all<{ cp_id: string; key: string; value: string }>(
+      'SELECT cp_id, "key", value FROM configuration WHERE "key" IN (?, ?) AND value != \'\'',
+      [PENDING_CSMS_URL_OVERRIDE, PENDING_OCPP_VERSION_OVERRIDE],
     );
   } catch {
     return switched; // A database from before the table existed.
   }
-  for (const { cp_id: cpId, value: url } of rows) {
+  const pending = new Map<string, { url?: string; ocppVersion?: string }>();
+  for (const row of rows) {
+    const entry = pending.get(row.cp_id) ?? {};
+    if (row.key === PENDING_CSMS_URL_OVERRIDE) entry.url = row.value;
+    else entry.ocppVersion = row.value;
+    pending.set(row.cp_id, entry);
+  }
+  for (const [cpId, entry] of pending) {
     const clear = () =>
       database.run(
-        "UPDATE configuration SET value = '' WHERE cp_id = ? AND \"key\" = ?",
-        [cpId, PENDING_CSMS_URL_OVERRIDE],
+        "UPDATE configuration SET value = '' WHERE cp_id = ? AND \"key\" IN (?, ?)",
+        [cpId, PENDING_CSMS_URL_OVERRIDE, PENDING_OCPP_VERSION_OVERRIDE],
       );
+    const wanted = `${entry.url ?? "(URL kept)"} (${entry.ocppVersion ?? "version kept"})`;
     try {
       const row = database.get<{
         ws_url: string;
@@ -183,31 +221,49 @@ export function applyPendingCsmsUrlsFromDatabase(
         'SELECT value FROM configuration WHERE cp_id = ? AND "key" = ?',
         [cpId, CSMS_URL_CHANGE_KEY],
       );
-      const previous = row ? endpointUrlOf(row.ws_url, cpId) : "";
-      const reason = !row
-        ? "the charge point is not stored"
-        : (row.ocpp_version ?? "OCPP-1.6J") !== "OCPP-1.6J" ||
-            row.supervision_urls !== null
-          ? "the charge point cannot switch its URL"
-          : optIn?.value !== "true"
-            ? `${CSMS_URL_CHANGE_KEY} is off`
-            : csmsUrlRejection(url, previous);
+      const previous: CsmsConnection | null = row
+        ? {
+            url: endpointUrlOf(row.ws_url, cpId),
+            ocppVersion: row.ocpp_version ?? "OCPP-1.6J",
+          }
+        : null;
+      const target: CsmsConnection | null = previous
+        ? {
+            url: entry.url ?? previous.url,
+            ocppVersion: entry.ocppVersion ?? previous.ocppVersion,
+          }
+        : null;
+      const reason =
+        !row || !previous || !target
+          ? "the charge point is not stored"
+          : previous.ocppVersion !== "OCPP-1.6J" ||
+              row.supervision_urls !== null
+            ? "the charge point cannot switch its URL"
+            : optIn?.value !== "true"
+              ? `${CSMS_URL_CHANGE_KEY} is off`
+              : (csmsUrlRejection(target.url, previous.url) ??
+                ocppVersionRejection(target.ocppVersion));
       if (reason !== undefined) throw new Error(reason);
-      if (!sameEndpoint(url, previous)) {
+      if (
+        target &&
+        previous &&
+        (!sameEndpoint(target.url, previous.url) ||
+          target.ocppVersion !== previous.ocppVersion)
+      ) {
         database.run(
-          "UPDATE charge_points SET ws_url = ?, central_system_url = ? WHERE cp_id = ?",
-          [url, url, cpId],
+          "UPDATE charge_points SET ws_url = ?, central_system_url = ?, ocpp_version = ? WHERE cp_id = ?",
+          [target.url, target.url, target.ocppVersion, cpId],
         );
         switched.set(cpId, previous);
         console.log(
-          `[CPRegistry] Charge point "${cpId}" switched to the central system ${url} (applied at start)`,
+          `[CPRegistry] Charge point "${cpId}" switched to the central system ${describe(target)} (applied at start)`,
         );
       }
       clear();
     } catch (error) {
       clear();
       console.warn(
-        `[CPRegistry] Dropped the pending SimCsmsUrl "${url}" of "${cpId}": ${
+        `[CPRegistry] Dropped the pending ${wanted} of "${cpId}": ${
           error instanceof Error ? error.message : String(error)
         }`,
       );

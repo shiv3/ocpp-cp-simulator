@@ -1533,7 +1533,7 @@ XML gives strings, the schema wants integers and booleans — stays
 schema-guided on every dialect, because being lenient in that direction
 cannot reject anything.
 
-## Moving to another central system over OCPP 1.6J (`SimCsmsUrl`, #569)
+## Moving to another central system over OCPP 1.6J (`SimCsmsUrl`, `SimOcppVersion`, #569)
 
 OCPP-J 1.6 §3.1.1 leaves how a charge point obtains its OCPP-J endpoint URL
 outside the specification. A [daemon](../entities/daemon.md)-hosted OCPP 1.6J
@@ -1563,7 +1563,7 @@ answers `NotSupported`).
 | The switch           | The daemon rebuilds the charge point on the new URL, keeping its configuration, scenarios and state (like `cp.update`), and connects; the station sends BootNotification to the new central system. The `--state-db` row's `ws_url` follows.                                                                                                                                |
 | Fall-back            | When the new central system has not answered a BootNotification with `Accepted` or `Pending` within 180 s (not reachable, handshake refused, boot Rejected), the charge point is rebuilt on its last known good URL and a warning is logged. A wrong URL never locks it out.                                                                                                |
 | Pending identity too | A Reset with both a pending `ChargePointIdentity` and a pending `SimCsmsUrl` applies the identity; the URL stays pending for the next Reset.                                                                                                                                                                                                                                |
-| Persistence          | The pending URL is kept under the reserved `configuration` row `$pendingCsmsUrl` (with `--state-db` it survives a restart, which applies it under the same probation). Without a database it is kept in memory only. A restart during the 180 s probation keeps the new URL (no fall-back across a restart).                                                                |
+| Persistence          | The pending URL and version are kept under the reserved `configuration` rows `$pendingCsmsUrl` and `$pendingOcppVersion` (with `--state-db` it survives a restart, which applies it under the same probation). Without a database it is kept in memory only. A restart during the 180 s probation keeps the new URL (no fall-back across a restart).                        |
 
 As after the identity rename, the rebuilt station boots with reason `PowerUp`
 and a SecurityEventNotification `ResetOrReboot` queued by the old instance is

@@ -246,6 +246,101 @@ describe("SimCsmsUrl (#569)", () => {
     ).toBeNull();
   });
 
+  it("SimOcppVersion: staged with the URL, one Reset applies both", async () => {
+    const a = newCsms();
+    const b = newCsms();
+    const registry = new CPRegistry(new EventBus(), null);
+    registries.push(registry);
+    registry.create(
+      { cpId: "CP-VER", wsUrl: a.url, ...INIT },
+      { seedDefault: false },
+    );
+    registry.get("CP-VER")?.setConfigurationKey("SimCsmsUrlChange", "true");
+    await registry
+      .get("CP-VER")
+      ?.connect()
+      .catch(() => undefined);
+    await acceptBoot(a);
+
+    expect(await configKey(a, "SimOcppVersion")).toEqual({
+      key: "SimOcppVersion",
+      readonly: false,
+      value: "OCPP-1.6J",
+    });
+    for (const bad of ["OCPP-1.5", "OCPP-1.6S", "OCPP-2.0", "2.0.1", ""]) {
+      expect((await change(a, "SimOcppVersion", bad)).status).toBe("Rejected");
+    }
+    expect((await change(a, "SimOcppVersion", "OCPP-1.6J")).status).toBe(
+      "Accepted",
+    );
+    expect((await change(a, "SimOcppVersion", "OCPP-2.0.1")).status).toBe(
+      "RebootRequired",
+    );
+    expect((await change(a, "SimCsmsUrl", b.url)).status).toBe(
+      "RebootRequired",
+    );
+    expect((await configKey(a, "SimOcppVersion"))?.value).toBe("OCPP-1.6J");
+    expect((await configKey(a, "SimOcppVersionPending"))?.value).toBe(
+      "OCPP-2.0.1",
+    );
+
+    expect((await call(a, "Reset", { type: "Soft" })).status).toBe("Accepted");
+    const boot = await b.waitForCall("BootNotification", 5000);
+    // A 2.0.1 BootNotification, offered with the ocpp2.0.1 subprotocol.
+    expect(boot.payload).toHaveProperty("chargingStation");
+    expect(b.upgradeRequests[0]?.protocols).toContain("ocpp2.0.1");
+    expect(registry.get("CP-VER")?.getInit().ocppVersion).toBe("OCPP-2.0.1");
+  });
+
+  it("SimOcppVersion alone keeps the URL and falls back to 1.6J when the CSMS never accepts", async () => {
+    csmsUrlChangeTimings.probationMs = 800;
+    const a = newCsms();
+    const registry = new CPRegistry(new EventBus(), null);
+    registries.push(registry);
+    registry.create(
+      { cpId: "CP-VER2", wsUrl: a.url, ...INIT },
+      { seedDefault: false },
+    );
+    registry.get("CP-VER2")?.setConfigurationKey("SimCsmsUrlChange", "true");
+    await registry
+      .get("CP-VER2")
+      ?.connect()
+      .catch(() => undefined);
+    await acceptBoot(a);
+    expect((await change(a, "SimOcppVersion", "OCPP-2.1")).status).toBe(
+      "RebootRequired",
+    );
+    const boots = () => a.received.filter((f) => f[2] === "BootNotification");
+    const bootsBefore = boots().length;
+    expect((await call(a, "Reset", { type: "Soft" })).status).toBe("Accepted");
+    // The 2.1 boot reaches A (same URL) and is never answered ...
+    await a.waitForFrame(
+      (f) =>
+        f[2] === "BootNotification" &&
+        boots().length > bootsBefore &&
+        typeof (f[3] as { chargingStation?: unknown }).chargingStation ===
+          "object",
+      5000,
+    );
+    expect(registry.get("CP-VER2")?.getInit().ocppVersion).toBe("OCPP-2.1");
+    // ... so the station comes back as 1.6J.
+    const back = await a.waitForFrame(
+      (f) =>
+        f[2] === "BootNotification" &&
+        typeof (f[3] as { chargePointVendor?: unknown }).chargePointVendor ===
+          "string" &&
+        boots().length > bootsBefore + 1,
+      5000,
+    );
+    a.replyCallResult(back[1] as string, {
+      status: "Accepted",
+      currentTime: "2026-12-24T00:00:00.000Z",
+      interval: 300,
+    });
+    expect(registry.get("CP-VER2")?.getInit().ocppVersion).toBe("OCPP-1.6J");
+    expect((await configKey(a, "SimOcppVersionPending"))?.value).toBe("");
+  });
+
   it("leaves OCPP 2.x and SOAP stations without the keys", async () => {
     const registry = new CPRegistry(new EventBus(), null);
     registries.push(registry);

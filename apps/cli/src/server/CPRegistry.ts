@@ -231,10 +231,9 @@ export class CPRegistry {
     // #569: and so do pending CSMS URLs, each on probation once restored.
     const switched = applyPendingCsmsUrlsFromDatabase(this.database);
     const restored = restoreFromDatabase(this.restoreContext(), opts);
-    for (const [cpId, fallbackUrl] of switched) {
+    for (const [cpId, fallback] of switched) {
       const svc = this.services.get(cpId);
-      if (svc)
-        armProbation(this.csmsUrlChangeContext(), cpId, svc, fallbackUrl);
+      if (svc) armProbation(this.csmsUrlChangeContext(), cpId, svc, fallback);
     }
     return restored;
   }

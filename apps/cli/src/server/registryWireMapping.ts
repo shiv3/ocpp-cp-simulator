@@ -64,6 +64,20 @@ export function toChargePointSnapshot(
             : { transport: redactTransport(status.config.transport) }),
           chargerCapabilities: status.config.chargerCapabilities,
           tlsCaPath: status.config.tlsCaPath,
+          ...(status.config.tlsTrust
+            ? {
+                tlsTrust: {
+                  mode: status.config.tlsTrust.mode,
+                  ...(status.config.tlsTrust.rootFingerprints
+                    ? {
+                        rootFingerprints: [
+                          ...status.config.tlsTrust.rootFingerprints,
+                        ],
+                      }
+                    : {}),
+                },
+              }
+            : {}),
           tlsCertPath: status.config.tlsCertPath,
           tlsKeyPath: status.config.tlsKeyPath,
           bootNotification: status.config.bootNotification,

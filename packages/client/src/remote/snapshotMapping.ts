@@ -116,6 +116,7 @@ export function toSnapshotConfig(
     ...(config.transport === undefined ? {} : { transport: config.transport }),
     chargerCapabilities: config.chargerCapabilities,
     tlsCaPath: config.tlsCaPath,
+    ...(config.tlsTrust === undefined ? {} : { tlsTrust: config.tlsTrust }),
     tlsCertPath: config.tlsCertPath,
     tlsKeyPath: config.tlsKeyPath,
     bootNotification: config.bootNotification ?? null,

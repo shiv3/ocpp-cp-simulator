@@ -168,6 +168,16 @@ export class CPRegistry {
     this.tlsRoots = new TlsRootRepository(database);
   }
 
+  /** Ids of the charge points whose `tlsTrust` selects this root (#1144). */
+  tlsRootReferences(fingerprint: string): string[] {
+    return [...this.services.entries()]
+      .filter(([, svc]) =>
+        svc.getInit().tlsTrust?.rootFingerprints?.includes(fingerprint),
+      )
+      .map(([cpId]) => cpId)
+      .sort();
+  }
+
   /** `state.reset` without `--state-db`: drop the in-memory definitions,
    *  Library included, as `resetSimulatorState` empties the table. */
   clearScenarioDefinitions(): void {
@@ -243,6 +253,7 @@ export class CPRegistry {
       storedSelection: this.storedSelection,
       storedParams: this.storedParams,
       options: this.options,
+      tlsRoots: this.tlsRoots,
       connectorSettingsRepository: this.connectorSettingsRepository,
       get networkSimManager() {
         return registry.networkSimManager;
@@ -730,7 +741,14 @@ export class CPRegistry {
   }
 
   private prepareInit(init: ChargePointInitOptions): ChargePointInitOptions {
-    return prepareInit({ library: this.library, options: this.options }, init);
+    return prepareInit(
+      {
+        library: this.library,
+        options: this.options,
+        tlsRoots: this.tlsRoots,
+      },
+      init,
+    );
   }
 
   /**

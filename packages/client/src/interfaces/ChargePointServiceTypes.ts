@@ -1,5 +1,6 @@
 import type { EvConnectionState } from "@ocpp-cp-simulator/core/cp/domain/connector/EvConnection";
 import type { TransportConfigWire } from "@ocpp-cp-simulator/contracts/transportConfig";
+import type { TlsTrustWire } from "@ocpp-cp-simulator/contracts/tlsRoot";
 import type { AutoMeterValueConfig } from "@ocpp-cp-simulator/core/cp/domain/connector/MeterValueCurve";
 import type { ActiveChargingProfile } from "@ocpp-cp-simulator/core/cp/domain/connector/Connector";
 import type { EVSettings } from "@ocpp-cp-simulator/core/cp/domain/connector/EVSettings";
@@ -108,6 +109,8 @@ export interface ChargePointSnapshot {
     /** What the charger hardware delivers per connector (#327). */
     chargerCapabilities?: ReadonlyChargerCapabilities;
     tlsCaPath?: string;
+    /** #1144: registry roots trusted instead of the defaults. */
+    tlsTrust?: TlsTrustWire;
     tlsCertPath?: string;
     tlsKeyPath?: string;
     bootNotification: {
@@ -194,6 +197,9 @@ export interface CreateChargePointParams {
   modem?: ModemConfig;
   tls?: OcppTlsOptions;
   tlsCaPath?: string;
+  /** #1144: TLS trust from the shared root registry; omitted on an update
+   *  keeps the current choice. */
+  tlsTrust?: TlsTrustWire;
   tlsCertPath?: string;
   tlsKeyPath?: string;
   bootNotification?: {

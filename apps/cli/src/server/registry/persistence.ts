@@ -72,6 +72,7 @@ export function persistCreate(
       ["authorization_key", init.authorizationKey ?? null],
       ["cpo_name", init.cpoName ?? null],
       ["tls_ca_path", init.tlsCaPath ?? null],
+      ["tls_trust", init.tlsTrust ? JSON.stringify(init.tlsTrust) : null],
       ["tls_cert_path", init.tlsCertPath ?? null],
       ["tls_key_path", init.tlsKeyPath ?? null],
       ["basic_auth", init.basicAuth ? JSON.stringify(init.basicAuth) : null],

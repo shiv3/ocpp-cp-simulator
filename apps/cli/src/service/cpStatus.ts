@@ -79,6 +79,7 @@ export function getStatus(host: CpStatusHost): ChargePointStatus {
       transport: host.init.transport,
       chargerCapabilities: host.init.chargerCapabilities,
       tlsCaPath: host.init.tlsCaPath,
+      tlsTrust: host.init.tlsTrust,
       tlsCertPath: host.init.tlsCertPath,
       tlsKeyPath: host.init.tlsKeyPath,
       bootNotification: host.init.bootNotification ?? null,

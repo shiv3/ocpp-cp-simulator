@@ -12,6 +12,7 @@ import type { ChargerCapabilities } from "@ocpp-cp-simulator/core/cp/domain/char
 import type { MeterValueDecimalSeparator } from "@ocpp-cp-simulator/core/cp/domain/connector/meterQuirks";
 import type { IdTagDistribution } from "@ocpp-cp-simulator/core/cp/domain/auth/IdTagPool";
 import type { Labels } from "@ocpp-cp-simulator/contracts/labels";
+import type { TlsTrustConfig } from "@ocpp-cp-simulator/core/cp/domain/security/tlsTrust";
 import type { ModemWire } from "@ocpp-cp-simulator/contracts/events";
 import type { JsonObject } from "@ocpp-cp-simulator/contracts/behavior";
 
@@ -378,6 +379,8 @@ export interface ChargePointInitOptions {
   readonly txUpdatedMeterValues?: boolean;
   readonly tls?: OcppTlsOptions;
   readonly tlsCaPath?: string;
+  /** Registry roots this charge point trusts instead of the defaults (#1144). */
+  readonly tlsTrust?: TlsTrustConfig;
   readonly tlsCertPath?: string;
   readonly tlsKeyPath?: string;
   /**
@@ -491,6 +494,7 @@ export interface ChargePointStatus {
     readonly transport?: TransportConfig;
     readonly chargerCapabilities?: ChargerCapabilities;
     readonly tlsCaPath?: string;
+    readonly tlsTrust?: TlsTrustConfig;
     readonly tlsCertPath?: string;
     readonly tlsKeyPath?: string;
     readonly ocppVersion?: string;

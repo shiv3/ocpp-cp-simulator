@@ -284,6 +284,7 @@ export function parseCreateBody(
   }
   const tlsCaPath =
     typeof body.tlsCaPath === "string" ? body.tlsCaPath : undefined;
+  const tlsTrust = parseTlsTrust(body.tlsTrust);
   const tlsCertPath =
     typeof body.tlsCertPath === "string" ? body.tlsCertPath : undefined;
   const tlsKeyPath =
@@ -390,6 +391,7 @@ export function parseCreateBody(
     ...(modem ? { modem } : {}),
     tls,
     tlsCaPath,
+    ...(tlsTrust ? { tlsTrust } : {}),
     tlsCertPath,
     tlsKeyPath,
     ...(bootNotification ? { bootNotification } : {}),
@@ -397,6 +399,25 @@ export function parseCreateBody(
     ...(behaviors !== undefined ? { behaviors } : {}),
     ...(behaviorParams !== undefined ? { behaviorParams } : {}),
   };
+}
+
+/** #1144: `undefined` when absent, an Error when malformed. Only the shape is
+ *  checked here; the roots are resolved when the charge point is prepared. */
+function parseTlsTrust(value: unknown): ChargePointInitOptions["tlsTrust"] {
+  if (value === undefined) return undefined;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("tlsTrust must be an object");
+  }
+  const raw = value as Record<string, unknown>;
+  if (raw.mode !== "default" && raw.mode !== "custom-only") {
+    throw new Error('tlsTrust.mode must be "default" or "custom-only"');
+  }
+  const roots = raw.rootFingerprints;
+  if (roots === undefined) return { mode: raw.mode };
+  if (!Array.isArray(roots) || roots.some((r) => typeof r !== "string")) {
+    throw new Error("tlsTrust.rootFingerprints must be an array of strings");
+  }
+  return { mode: raw.mode, rootFingerprints: roots as string[] };
 }
 
 /** #618: `undefined` when absent, an Error when malformed. */

@@ -94,7 +94,22 @@ export function deleteTlsRoot(
   deps: RuntimeSocketIoDeps,
   { fingerprint }: Params<"tls_root.delete">,
 ): { ok: true } {
-  if (!deps.tlsRoots.delete(fingerprint)) throw new RpcFailure("not_found", "");
+  if (!deps.tlsRoots.get(fingerprint)) throw new RpcFailure("not_found", "");
+  // A root a charge point trusts cannot go: the charge point would restart
+  // without it (or not at all). Name the charge points, so the operator can
+  // change them first.
+  const users = deps.registry.tlsRootReferences(fingerprint);
+  if (users.length > 0) {
+    throw new RpcFailure(
+      "invalid_params",
+      `the root is trusted by ${users.length} charge point(s): ${users
+        .slice(0, 10)
+        .join(
+          ", ",
+        )}${users.length > 10 ? ", ..." : ""}; change their tlsTrust first`,
+    );
+  }
+  deps.tlsRoots.delete(fingerprint);
   return { ok: true };
 }
 

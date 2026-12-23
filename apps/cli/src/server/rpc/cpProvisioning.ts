@@ -45,6 +45,7 @@ export async function createOneCp(
   deps: RuntimeSocketIoDeps,
   params: Params<"cp.create">,
 ): Promise<string> {
+  assertTlsTrustExclusive(params);
   const init = parseCreateInput(deps, params);
   if (isSoapVersion(init.ocppVersion) && init.soapCallbackUrl) {
     const suffixWarning = soapCallbackUrlSuffixWarning(init.soapCallbackUrl);
@@ -639,6 +640,7 @@ export async function updateCp(
 ): Promise<{ cpId: string }> {
   const existing = deps.registry.get(params.cpId);
   if (!existing) throw new RpcFailure("not_found", "");
+  assertTlsTrustExclusive(params);
   const init = parseCreateInput(deps, mergeUpdateParams(params, existing));
   await runFacadeOperation(() =>
     deps.chargePointService.updateChargePoint(
@@ -739,6 +741,20 @@ function parseCreateInput(
   }
 }
 
+/** #1144: one request names one source of CA trust, never two. */
+function assertTlsTrustExclusive(params: {
+  readonly tlsTrust?: unknown;
+  readonly tlsCaPath?: unknown;
+  readonly tls?: { readonly ca?: unknown };
+}): void {
+  if (params.tlsTrust !== undefined && (params.tlsCaPath || params.tls?.ca)) {
+    throw new RpcFailure(
+      "invalid_params",
+      "tlsTrust cannot be combined with tlsCaPath or tls.ca in one request",
+    );
+  }
+}
+
 function isRecord(rawParams: unknown): rawParams is Record<string, unknown> {
   return (
     rawParams !== null &&
@@ -771,6 +787,7 @@ function mergeUpdateParams(
   preserveWhenMissing(merged, "chargerCapabilities", init.chargerCapabilities);
   preserveWhenMissing(merged, "modem", init.modem);
   preserveWhenMissing(merged, "tlsCaPath", init.tlsCaPath);
+  preserveWhenMissing(merged, "tlsTrust", init.tlsTrust);
   preserveWhenMissing(merged, "tlsCertPath", init.tlsCertPath);
   preserveWhenMissing(merged, "tlsKeyPath", init.tlsKeyPath);
   preserveWhenMissing(merged, "tls", init.tls);

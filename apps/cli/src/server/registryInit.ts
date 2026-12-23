@@ -82,6 +82,7 @@ function mergeInitOptions(
     modem: params.modem ?? existing?.modem,
     tls: params.tls ?? existing?.tls,
     tlsCaPath: params.tlsCaPath ?? existing?.tlsCaPath,
+    tlsTrust: params.tlsTrust ?? existing?.tlsTrust,
     tlsCertPath: params.tlsCertPath ?? existing?.tlsCertPath,
     tlsKeyPath: params.tlsKeyPath ?? existing?.tlsKeyPath,
     bootNotification:

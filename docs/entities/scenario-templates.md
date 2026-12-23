@@ -379,7 +379,8 @@ station's own state alone (`applyResponse` is off). A transaction that starts by
 - The comparable Part 6 case is named here only; the ids carry no test-case number (as for the other `cert201-*` ids) and `specRefs`
   cite requirements, not test cases. Where the requirements of a use case bind only the station (K12, K13), the template cites none.
 - `stationCsmsChecks.bun.test.ts` runs each template against a scripted CSMS: it passes when every message is answered and fails when one
-  judged message is answered with a CALLERROR.
+  judged message is answered with a CALLERROR; for a sample of templates it also fails a CALLRESULT that breaks the response schema (a
+  NotifyEventResponse that is not empty, a `currentTime` that is not a date-time), through the always-on check alone.
 
 | Template                                                | Comparable Part 6 case (2.0.1) or section (1.6) | Sends (in order)                                                                                                                                                                                                                                                                                                                           | `specRefs`                            |
 | ------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------- |

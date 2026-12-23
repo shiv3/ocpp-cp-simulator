@@ -18,6 +18,7 @@ import {
   BehaviorParamsError,
 } from "../../behavior/BehaviorLibrary";
 import type { RegistryChargePointService } from "../RegistryChargePointService";
+import { InvalidCpIdError } from "../registry/newCpId";
 
 /**
  * Where a request is aimed. `cpIdInParams` is read off the raw params because
@@ -69,6 +70,9 @@ export function classifyFacadeError(err: unknown): RpcFailure | null {
   }
   // #452: a cache seed refused before anything was written.
   if (err instanceof InvalidAuthorizationCacheSeedError) {
+    return new RpcFailure("invalid_params", err.message);
+  }
+  if (err instanceof InvalidCpIdError) {
     return new RpcFailure("invalid_params", err.message);
   }
   if (!(err instanceof Error)) return null;

@@ -550,6 +550,14 @@ export const PINNED_TEMPLATE_IDS: readonly string[] = [
   "cert201-transaction-start-ev-not-ready",
   "cert201-transaction-seqno-restart",
   "cert201-transaction-ev-side-disconnect-suspend",
+  "cert201-clock-aligned-values-transaction",
+  "cert201-clock-aligned-values-ended",
+  "cert201-clock-aligned-values-signed",
+  "cert201-transaction-begin-meter-value",
+  "cert201-transaction-begin-evse-unknown",
+  "cert201-sampled-values-updated",
+  "cert201-sampled-values-ended",
+  "cert201-sampled-values-signed",
 ];
 
 /**

@@ -264,5 +264,21 @@
   "templates.cert201-transaction-seqno-restart.name": "OCPP 2.x CP: Sequence Number Restarts for Each Transaction",
   "templates.cert201-transaction-seqno-restart.description": "CP-side flow for OCPP 2.0.1 / 2.1: two transactions in a row, each beginning with seqNo 0 (TransactionEvent Started, Updated, Ended); the CSMS must answer every TransactionEvent of both.",
   "templates.cert201-transaction-ev-side-disconnect-suspend.name": "OCPP 2.x CP: EV-Side Disconnect Suspends the Transaction",
-  "templates.cert201-transaction-ev-side-disconnect-suspend.description": "CP-side flow for OCPP 2.0.1 / 2.1: the cable is pulled at the EV side and the transaction stays open (TransactionEvent Updated, triggerReason EVCommunicationLost, chargingState Idle; the connector reported Available), then the EV is plugged in again and charging resumes; the CSMS must answer each message."
+  "templates.cert201-transaction-ev-side-disconnect-suspend.description": "CP-side flow for OCPP 2.0.1 / 2.1: the cable is pulled at the EV side and the transaction stays open (TransactionEvent Updated, triggerReason EVCommunicationLost, chargingState Idle; the connector reported Available), then the EV is plugged in again and charging resumes; the CSMS must answer each message.",
+  "templates.cert201-clock-aligned-values-transaction.name": "OCPP 2.x CP: Clock-Aligned Meter Values During a Transaction",
+  "templates.cert201-clock-aligned-values-transaction.description": "CP-side flow for OCPP 2.0.1 / 2.1: during a transaction the charge point sends clock-aligned meter values: a MeterValues for EVSE 0 (context Sample.Clock), a periodic NotifyEvent for FiscalMetering and a TransactionEvent Updated with triggerReason MeterValueClock; the CSMS must answer each message.",
+  "templates.cert201-clock-aligned-values-ended.name": "OCPP 2.x CP: Clock-Aligned Meter Values in the Ended Event",
+  "templates.cert201-clock-aligned-values-ended.description": "CP-side flow for OCPP 2.0.1 / 2.1: the TransactionEvent Ended carries the clock-aligned meter values of the transaction (context Sample.Clock, the last one Transaction.End); the CSMS must answer each TransactionEvent.",
+  "templates.cert201-clock-aligned-values-signed.name": "OCPP 2.x CP: Signed Clock-Aligned Meter Values in the Ended Event",
+  "templates.cert201-clock-aligned-values-signed.description": "CP-side flow for OCPP 2.0.1 / 2.1: the TransactionEvent Ended carries signed clock-aligned meter values (signedMeterValue in every sampled value); the CSMS must answer each TransactionEvent.",
+  "templates.cert201-transaction-begin-meter-value.name": "OCPP 2.x CP: Transaction.Begin Meter Value in the Started Event",
+  "templates.cert201-transaction-begin-meter-value.description": "CP-side flow for OCPP 2.0.1 / 2.1: the TransactionEvent Started names the EVSE and carries a meter value with context Transaction.Begin; the CSMS must answer it.",
+  "templates.cert201-transaction-begin-evse-unknown.name": "OCPP 2.x CP: Transaction.Begin Meter Value Once the EVSE Is Known",
+  "templates.cert201-transaction-begin-evse-unknown.description": "CP-side flow for OCPP 2.0.1 / 2.1: a transaction started by authorization names no EVSE; when the EV is plugged in, a TransactionEvent Updated names it and carries the Transaction.Begin meter value; the CSMS must answer each TransactionEvent.",
+  "templates.cert201-sampled-values-updated.name": "OCPP 2.x CP: Sampled Meter Values in Updated Events",
+  "templates.cert201-sampled-values-updated.description": "CP-side flow for OCPP 2.0.1 / 2.1: during a transaction the charge point sends three TransactionEvent Updated with triggerReason MeterValuePeriodic (context Sample.Periodic); the CSMS must answer each TransactionEvent.",
+  "templates.cert201-sampled-values-ended.name": "OCPP 2.x CP: Sampled Meter Values in the Ended Event",
+  "templates.cert201-sampled-values-ended.description": "CP-side flow for OCPP 2.0.1 / 2.1: the TransactionEvent Ended carries the sampled meter values of the transaction (context Sample.Periodic, the last one Transaction.End); the CSMS must answer each TransactionEvent.",
+  "templates.cert201-sampled-values-signed.name": "OCPP 2.x CP: Signed Sampled Meter Values in the Ended Event",
+  "templates.cert201-sampled-values-signed.description": "CP-side flow for OCPP 2.0.1 / 2.1: the TransactionEvent Ended carries signed sampled meter values (signedMeterValue in every sampled value); the CSMS must answer each TransactionEvent."
 }

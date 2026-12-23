@@ -104,6 +104,46 @@ const CASES: readonly Case[] = [
     version: "OCPP-2.0.1",
     fails: ["TransactionEvent", "StatusNotification", "NotifyEvent"],
   },
+  {
+    id: "cert201-clock-aligned-values-transaction",
+    version: "OCPP-2.0.1",
+    fails: ["MeterValues", "NotifyEvent", "TransactionEvent"],
+  },
+  {
+    id: "cert201-clock-aligned-values-ended",
+    version: "OCPP-2.0.1",
+    fails: ["TransactionEvent"],
+  },
+  {
+    id: "cert201-clock-aligned-values-signed",
+    version: "OCPP-2.0.1",
+    fails: ["TransactionEvent"],
+  },
+  {
+    id: "cert201-transaction-begin-meter-value",
+    version: "OCPP-2.0.1",
+    fails: ["TransactionEvent"],
+  },
+  {
+    id: "cert201-transaction-begin-evse-unknown",
+    version: "OCPP-2.0.1",
+    fails: ["TransactionEvent"],
+  },
+  {
+    id: "cert201-sampled-values-updated",
+    version: "OCPP-2.0.1",
+    fails: ["TransactionEvent"],
+  },
+  {
+    id: "cert201-sampled-values-ended",
+    version: "OCPP-2.0.1",
+    fails: ["TransactionEvent"],
+  },
+  {
+    id: "cert201-sampled-values-signed",
+    version: "OCPP-2.0.1",
+    fails: ["TransactionEvent"],
+  },
 ];
 
 async function run(

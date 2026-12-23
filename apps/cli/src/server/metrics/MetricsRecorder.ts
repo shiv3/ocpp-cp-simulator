@@ -42,7 +42,7 @@ export const CALL_DURATION_BUCKETS_SECONDS = [
 export const RECONNECT_ATTEMPT_PREFIX = "Attempting reconnection";
 
 /**
- * The line `OCPPMessageHandler` writes when its per-CALL watchdog fires.
+ * The line the per-CALL watchdog (1.6J) or `MessageTimeout` timer (2.x) writes when it fires.
  *
  * Abandoned CALLs are invisible to the duration histogram by construction: a
  * duration is only observed when the answering CALLRESULT/CALLERROR arrives,
@@ -56,8 +56,9 @@ export const RECONNECT_ATTEMPT_PREFIX = "Attempting reconnection";
  * recorder. The coupling to the wording is real, so a test drives the real
  * handler's watchdog and asserts the emitted line still matches.
  *
- * Only the OCPP-1.6J handler has this watchdog; `OCPPMessageHandlerV201`
- * writes no such line, so an abandoned 2.x CALL is never counted here at all.
+ * The 2.x pipeline writes the same shape when a CALL's `MessageTimeout`
+ * expires (`callTimeoutLineV201`, NEED-27), so 2.0.1 and 2.1 CALLs are counted
+ * here too; a test pins that line to this pattern.
  * Nothing else feeds this counter: a {@link MAX_PENDING_CALLS} eviction is a
  * capacity event in this recorder, not a protocol event on the wire, and is
  * counted separately as {@link MetricsRecorder.pendingEvictions}.

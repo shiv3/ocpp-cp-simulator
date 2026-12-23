@@ -29,7 +29,7 @@ related:
   - control-plane.md
   - ../entities/mcp-endpoint.md
   - operational-timeline.md
-updated: 2026-11-15
+updated: 2026-12-24
 ---
 
 # Local authorization
@@ -259,9 +259,14 @@ with ISO `expiresAt`, `insertedAt` and `updatedAt`.
 
 - No `StatusNotification` with `LocalListConflict` (§3.5.2) is sent when a
   CSMS answer contradicts the Local Authorization List.
-- A Master Pass group (`AuthCtrlr.MasterPassGroupId`, C12.FR.09) only
-  refuses a `RequestStartTransaction` whose `groupIdToken` is that group (C16.FR.03, #598); the local stop
-  path does not use it. There is no `AuthCacheCtrlr.DisablePostAuthorize`.
+- A Master Pass group (`AuthCtrlr.MasterPassGroupId`) refuses a
+  `RequestStartTransaction` whose `groupIdToken` is that group (C16.FR.03,
+  #598), and a local start of a token whose group the station knows to be
+  it: from the Authorize answer, the Local Authorization List or the
+  Authorization Cache (C12.FR.09). No transaction starts and nothing is
+  sent. The token does not stop transactions either: the master pass stop
+  (C16.FR.01/02) is not modelled. There is no
+  `AuthCacheCtrlr.DisablePostAuthorize`.
 - `AuthCacheCtrlr.LifeTime` runs from the entry's last update by the CSMS,
   as 2.1 C10.FR.10 has it ("since idTokenInfo was last updated"). 2.0.1
   has no such requirement: its §2.4.3 / C10.FR.08 count the lifetime

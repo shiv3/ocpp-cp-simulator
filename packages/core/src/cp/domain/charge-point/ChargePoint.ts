@@ -296,6 +296,7 @@ export class ChargePoint {
   private readonly _parts = createCollaborators(this, this._ctx);
   /** #924: renaming this charge point through `ChargePointIdentity`. */
   readonly identityRename = this._parts.identityRename;
+  readonly faults = this._parts.faults;
   // @ts-expect-error TS6133: tests read and replace the boot data by cast
   private get _bootNotification(): BootNotification {
     return this._parts.boot.bootNotification;
@@ -1303,7 +1304,6 @@ export class ChargePoint {
     );
   }
 
-  /** Send a CP-initiated DataTransfer.req (§4.3). */
   /** Station-initiated DataTransfer.req; resolves with the CSMS's answer
    *  (#348). See {@link IChargePointMessageHandler.sendDataTransfer}. */
   sendDataTransfer(

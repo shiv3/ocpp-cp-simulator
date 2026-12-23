@@ -144,6 +144,9 @@ Two more tools simulate a [power loss](../concepts/power-loss.md) (#455): `power
 (`cpId`, `restoreAfterMs?`, `transactions?`, `txResumptionTimeoutSeconds?`) wraps `power.loss`, `power_restore`
 (`cpId`, `transactions?`, `txResumptionTimeoutSeconds?`) wraps `power.restore`.
 
+Three more tools drive [hardware faults](../concepts/hardware-faults.md) (#1154): `fault_raise` wraps `fault.raise`,
+`fault_clear` wraps `fault.clear`, `fault_list` wraps `fault.list` (`cpId`).
+
 ## OCPP schema resources
 
 The endpoint lists and serves the official OCA JSON Schema of every OCPP

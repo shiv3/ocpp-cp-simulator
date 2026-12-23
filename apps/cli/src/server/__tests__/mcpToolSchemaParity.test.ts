@@ -368,6 +368,9 @@ describe("MCP curated tool schema parity (general, #299)", () => {
     { tool: "modem_command", method: "modem.command" },
     { tool: "power_loss", method: "power.loss" },
     { tool: "power_restore", method: "power.restore" },
+    { tool: "fault_raise", method: "fault.raise" },
+    { tool: "fault_clear", method: "fault.clear" },
+    { tool: "fault_list", method: "fault.list" },
   ];
 
   for (const { tool, method } of oneToOneCases) {

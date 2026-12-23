@@ -22,6 +22,7 @@ import { registerLogTools } from "./tools/logs";
 import { registerConfigTools } from "./tools/config";
 import { registerNetworkTools } from "./tools/network";
 import { registerPowerTools } from "./tools/power";
+import { registerFaultTools } from "./tools/faults";
 
 export {
   TAIL_LOGS_DEFAULT_LINES,
@@ -48,6 +49,7 @@ function registerCuratedTools(mcp: McpServer, deps: RuntimeSocketIoDeps): void {
   registerConfigTools(mcp, deps);
   registerNetworkTools(mcp, deps);
   registerPowerTools(mcp, deps);
+  registerFaultTools(mcp, deps);
 }
 
 function registerListMethods(mcp: McpServer, _deps: RuntimeSocketIoDeps): void {

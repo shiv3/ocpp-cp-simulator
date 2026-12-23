@@ -45,6 +45,7 @@ import { MeterSampling } from "./MeterSampling";
 import { OutageLifecycle } from "./OutageLifecycle";
 import { PlugInFlow } from "./PlugInFlow";
 import { PowerLossController } from "./PowerLossController";
+import { FaultController } from "../faults/FaultController";
 import { ResetOnIdle } from "./ResetOnIdle";
 import { ScenarioCallOwnership } from "./ScenarioCallOwnership";
 import { StationMessaging } from "./StationMessaging";
@@ -112,6 +113,7 @@ export interface ChargePointCollaborators {
   readonly connectionTimeouts: ConnectionTimeouts;
   readonly connectorWiring: ConnectorWiring;
   readonly deviceModel: DeviceModelPublisher;
+  readonly faults: FaultController;
   readonly identityRename: IdentityRename;
   readonly messaging: StationMessaging;
   readonly notifications: StationNotifications;
@@ -186,6 +188,7 @@ export function createCollaborators(
       }),
     ),
     deviceModel: new DeviceModelPublisher(ctx),
+    faults: new FaultController(inheritCtx(ctx, { chargePoint: cp })),
     identityRename: new IdentityRename(inheritCtx(ctx, { id: () => cp.id })),
     messaging: new StationMessaging(inheritCtx(ctx, { chargePoint: cp })),
     notifications: new StationNotifications(ctx),

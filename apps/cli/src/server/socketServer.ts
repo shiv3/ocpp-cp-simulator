@@ -111,6 +111,7 @@ import {
   powerLossRpc,
   powerRestoreRpc,
 } from "./rpc/networkPowerRpcs";
+import { faultClearRpc, faultListRpc, faultRaiseRpc } from "./rpc/faultRpcs";
 import type { CPRegistry } from "./CPRegistry";
 import type { EventBus } from "./eventBus";
 import { getGlobalMetricsRecorder } from "./metrics/MetricsRecorder";
@@ -586,6 +587,12 @@ export async function dispatchRpcCore(
       return powerLossRpc(deps, call.params);
     case "power.restore":
       return powerRestoreRpc(deps, call.params);
+    case "fault.raise":
+      return faultRaiseRpc(deps, call.params);
+    case "fault.clear":
+      return faultClearRpc(deps, call.params);
+    case "fault.list":
+      return faultListRpc(deps, call.params);
     case "scenario.templates":
       return deps.chargePointService.getScenarioTemplates();
     case "scenario.runs.list":

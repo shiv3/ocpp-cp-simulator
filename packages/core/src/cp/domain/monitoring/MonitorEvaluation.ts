@@ -30,6 +30,16 @@ export interface MonitoringEvent {
   readonly actualValue: string;
   /** The transaction the event is linked to, if any (#538). */
   readonly transactionId?: string;
+  /**
+   * Set on a hardwired notification (a hardware fault, #1154) instead of a
+   * monitor's event: `monitor` then only names the component and variable,
+   * and the report carries no variableMonitoringId or severity but the
+   * tech code and info.
+   */
+  readonly hardwired?: {
+    readonly techCode?: string;
+    readonly techInfo?: string;
+  };
 }
 
 export interface MonitorEvaluationDeps {
@@ -304,6 +314,15 @@ export class MonitorEvaluation {
       this.deps.onTriggeredChange?.(monitor.id, next.triggered);
     }
     return sent ? this.event(monitor, notice, reading) : undefined;
+  }
+
+  /**
+   * The next eventId, for a NotifyEvent the monitors did not produce (a
+   * hardwired notification, #1154): one counter keeps every eventId of the
+   * station unique, including past the ones queued from an earlier run.
+   */
+  allocateEventId(): number {
+    return this.nextEventId++;
   }
 
   private event(

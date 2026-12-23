@@ -7,6 +7,7 @@ import { RemoteChargePointService } from "@ocpp-cp-simulator/client/remote/Remot
 import { toJsonResponse } from "./output";
 import type { JsonCommand } from "./types";
 import type { SerializedLogLine } from "@ocpp-cp-simulator/trace/logEntryToTrace";
+import { scrubUrlCredentials } from "@ocpp-cp-simulator/suite/redact";
 
 export interface ClientLocation {
   readonly httpUrl: string;
@@ -193,7 +194,7 @@ export async function subscribeEvents(
           if (done) return;
           subscribed = true;
           process.stderr.write(
-            `[client] Subscribed to ${loc.httpUrl} (${scope})\n`,
+            `[client] Subscribed to ${displayUrl(loc.httpUrl)} (${scope})\n`,
           );
         },
         (err) => {
@@ -220,10 +221,15 @@ function createRemoteService(loc: ClientLocation): RemoteChargePointService {
   });
 }
 
+/** `--http-url` as printed: `http://user:pass@host` keeps its password out of logs. */
+export function displayUrl(httpUrl: string): string {
+  return scrubUrlCredentials(httpUrl);
+}
+
 function formatSocketError(err: unknown, loc: ClientLocation): string {
   const message = err instanceof Error ? err.message : String(err);
   if (message.includes("xhr poll error") || message.includes("ECONNREFUSED")) {
-    return `Cannot connect to ${loc.httpUrl}`;
+    return `Cannot connect to ${displayUrl(loc.httpUrl)}`;
   }
-  return message;
+  return scrubUrlCredentials(message);
 }

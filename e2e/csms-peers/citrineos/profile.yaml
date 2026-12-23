@@ -12,6 +12,10 @@ id_tokens:
   invalid: A0B1C2D4
   expired: A0B1C2D5
   blocked: A0B1C2D6
+  # The local-list roles of the cert201-send-local-list-* templates, in the same
+  # hexadecimal form (seed.sql stores both).
+  list_a: A0B1C2E1
+  list_b: A0B1C2E2
 connector_id: 1
 evse_id: 1
 default_timeout: 100

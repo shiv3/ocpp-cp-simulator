@@ -4,10 +4,12 @@ import {
   createManyToolSchema,
   cpBulkParamsSchema,
   cpScenarioRunParamsSchema,
+  cpNetworkSimSaveParamsSchema,
   cpBehaviorsSetParamsSchema,
   cpLabelsSetParamsSchema,
   cpListParamsSchema,
   createParamsSchema,
+  cpProbeParamsSchema,
   METHODS,
 } from "@ocpp-cp-simulator/contracts/index";
 import { runRpc } from "../../socketServer";
@@ -57,6 +59,25 @@ export function registerCpTools(
       try {
         const result = await runRpc(deps, {
           method: "cp.create",
+          params: args,
+        });
+        return successResult(result);
+      } catch (err) {
+        return errorResult(err);
+      }
+    },
+  });
+
+  // #1132: the schema is `cp.probe`'s, which is `cp.create`'s plus timeoutMs,
+  // so an agent can probe with the body it is about to create.
+  mcp.tool("cp_probe", {
+    description:
+      "Check whether a charge point with these settings would get into the CSMS, without creating it: opens one WebSocket handshake exactly as the station would (id appended to the URL, the OCPP subprotocol, Basic Auth / security profile, TLS), then closes it. No OCPP message is sent and nothing is stored. Takes the cp_create parameters (plus timeoutMs) and returns a verdict { ok, code, stage, url, message, hint?, httpStatus? }; code is e.g. ok, dns_failure, connection_refused, timeout, tls_untrusted_certificate, credentials_refused, path_not_found, csms_busy, not_websocket, subprotocol_not_agreed. A refused connection is a normal result (ok: false), not an error.",
+    inputSchema: cpProbeParamsSchema,
+    handler: async (args) => {
+      try {
+        const result = await runRpc(deps, {
+          method: "cp.probe",
           params: args,
         });
         return successResult(result);
@@ -158,6 +179,25 @@ export function registerCpBulkTools(
       try {
         const result = await runRpc(deps, {
           method: "cp.scenario.run",
+          params: args,
+        });
+        return successResult(result);
+      } catch (err) {
+        return errorResult(err);
+      }
+    },
+  });
+
+  // #487: `cp_bulk`'s selector with a network-simulation layer; schema derived
+  // from `cp.network_sim.save`'s.
+  mcp.tool("cp_network_sim_save", {
+    description:
+      "Save a network-simulation layer config as the own layer of every charge point carrying all the given label pairs (exact match; at least one pair, {} is refused), or delete those layers with config null. One-shot: charge points that gain the label later are not affected. Returns the matched ids, the ones that succeeded (the layer was stored; a live charge point that cannot take it up is only logged) and the ones that failed with the reason (a SOAP charge point fails with soap_unsupported) -- a partial result is normal, not an error. An invalid config is refused before any charge point is touched.",
+    inputSchema: cpNetworkSimSaveParamsSchema,
+    handler: async (args) => {
+      try {
+        const result = await runRpc(deps, {
+          method: "cp.network_sim.save",
           params: args,
         });
         return successResult(result);

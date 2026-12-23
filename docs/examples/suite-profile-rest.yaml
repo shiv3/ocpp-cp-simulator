@@ -1,0 +1,181 @@
+# A run profile for `ocpp-cp-sim suite run --profile`, written for a CSMS with a
+# REST API shaped like SteVe's `/api/v1/operations/<Operation>` (the calls
+# scripts/steve-verify makes). Every host, user and id here is a placeholder.
+#
+#   export CSMS_API=https://csms.example.com/steve/api/v1
+#   export CSMS_API_USER=api-user
+#   export CSMS_API_PASSWORD=...        # stays in the environment, never in this file
+#   ocpp-cp-sim suite run --ws-url wss://csms.example.com/ocpp --cp-id CP001 \
+#     --profile docs/examples/suite-profile-rest.yaml
+#
+# Each hook is `sh -c`. The run's values arrive as OCPP_CP_ID, OCPP_CONNECTOR_ID,
+# OCPP_EVSE_ID, OCPP_ID_TOKEN and OCPP_TRANSACTION_ID (empty when there is
+# none), plus OCPP_TEMPLATE_ID, OCPP_CALL_ACTION and OCPP_CALL_PAYLOAD: the call
+# the template waits for, so a single `default` hook can serve every hook name
+# (see the end of this file). Hooks inherit the whole environment of the shell that started the run.
+# JSON bodies are built with `jq -n --arg`, never by writing a variable inside a
+# JSON string: a transaction id or an id token is text the CSMS or a template
+# chose, and a `"` or `,` in it would change the body. On 1.6 OCPP_TRANSACTION_ID
+# is set only when the id is a whole number (else it is empty and
+# OCPP_CALL_ERROR says why), so `--argjson tx` is safe there; on 2.x the id is a
+# free string: use `--arg`, or post $OCPP_CALL_PAYLOAD as it is.
+# The password is referenced as $CSMS_API_PASSWORD, so it is not in this file,
+# and its value is removed from every report like the hook commands are.
+
+station:
+  vendor: Example
+  model: SuiteStation
+  serial: SUITE-0001
+
+# Free-form names. `valid` is what OCPP_ID_TOKEN holds for a hook that starts
+# a transaction before one runs. Quote values that look like numbers.
+id_tokens:
+  valid: "CERT010"
+  invalid: "REFUSED01"
+
+connector_id: 1
+evse_id: 1
+default_timeout: 120 # seconds a template may take
+hooks_timeout: 40 # seconds a hook may take; this API waits up to 30 s for the station
+
+hooks:
+  remote_start: >-
+    jq -n --arg cp "$OCPP_CP_ID" --argjson conn "$OCPP_CONNECTOR_ID" --arg tag "$OCPP_ID_TOKEN"
+    '{chargeBoxIdList:[$cp],connectorId:$conn,idTag:$tag}'
+    | curl -fsS -u "$CSMS_API_USER:$CSMS_API_PASSWORD"
+    -H 'Content-Type: application/json' -d @-
+    "$CSMS_API/operations/RemoteStartTransaction"
+  remote_stop: >-
+    jq -n --arg cp "$OCPP_CP_ID" --argjson tx "$OCPP_TRANSACTION_ID"
+    '{chargeBoxIdList:[$cp],transactionId:$tx}'
+    | curl -fsS -u "$CSMS_API_USER:$CSMS_API_PASSWORD"
+    -H 'Content-Type: application/json' -d @-
+    "$CSMS_API/operations/RemoteStopTransaction"
+  reset_soft: >-
+    jq -n --arg cp "$OCPP_CP_ID"
+    '{chargeBoxIdList:[$cp],resetType:"Soft"}'
+    | curl -fsS -u "$CSMS_API_USER:$CSMS_API_PASSWORD"
+    -H 'Content-Type: application/json' -d @-
+    "$CSMS_API/operations/Reset"
+  reset_hard: >-
+    jq -n --arg cp "$OCPP_CP_ID"
+    '{chargeBoxIdList:[$cp],resetType:"Hard"}'
+    | curl -fsS -u "$CSMS_API_USER:$CSMS_API_PASSWORD"
+    -H 'Content-Type: application/json' -d @-
+    "$CSMS_API/operations/Reset"
+  get_configuration: >-
+    jq -n --arg cp "$OCPP_CP_ID"
+    '{chargeBoxIdList:[$cp]}'
+    | curl -fsS -u "$CSMS_API_USER:$CSMS_API_PASSWORD"
+    -H 'Content-Type: application/json' -d @-
+    "$CSMS_API/operations/GetConfiguration"
+  change_configuration: >-
+    jq -n --arg cp "$OCPP_CP_ID"
+    '{chargeBoxIdList:[$cp],keyType:"PREDEFINED",confKey:"HeartbeatInterval",value:"300"}'
+    | curl -fsS -u "$CSMS_API_USER:$CSMS_API_PASSWORD"
+    -H 'Content-Type: application/json' -d @-
+    "$CSMS_API/operations/ChangeConfiguration"
+  trigger_status_notification: >-
+    jq -n --arg cp "$OCPP_CP_ID" --argjson conn "$OCPP_CONNECTOR_ID"
+    '{chargeBoxIdList:[$cp],triggerMessage:"StatusNotification",connectorId:$conn}'
+    | curl -fsS -u "$CSMS_API_USER:$CSMS_API_PASSWORD"
+    -H 'Content-Type: application/json' -d @-
+    "$CSMS_API/operations/TriggerMessage"
+  trigger_message: >-
+    jq -n --arg cp "$OCPP_CP_ID" --argjson conn "$OCPP_CONNECTOR_ID"
+    '{chargeBoxIdList:[$cp],triggerMessage:"MeterValues",connectorId:$conn}'
+    | curl -fsS -u "$CSMS_API_USER:$CSMS_API_PASSWORD"
+    -H 'Content-Type: application/json' -d @-
+    "$CSMS_API/operations/TriggerMessage"
+  unlock_connector: >-
+    jq -n --arg cp "$OCPP_CP_ID" --argjson conn "$OCPP_CONNECTOR_ID"
+    '{chargeBoxIdList:[$cp],connectorId:$conn}'
+    | curl -fsS -u "$CSMS_API_USER:$CSMS_API_PASSWORD"
+    -H 'Content-Type: application/json' -d @-
+    "$CSMS_API/operations/UnlockConnector"
+  clear_cache: >-
+    jq -n --arg cp "$OCPP_CP_ID"
+    '{chargeBoxIdList:[$cp]}'
+    | curl -fsS -u "$CSMS_API_USER:$CSMS_API_PASSWORD"
+    -H 'Content-Type: application/json' -d @-
+    "$CSMS_API/operations/ClearCache"
+  reserve_now: >-
+    jq -n --arg cp "$OCPP_CP_ID" --arg when "$(date -u -d '+1 hour' +%Y-%m-%dT%H:%M:%SZ)" --argjson conn "$OCPP_CONNECTOR_ID" --arg tag "$OCPP_ID_TOKEN"
+    '{chargeBoxIdList:[$cp],connectorId:$conn,expiry:$when,idTag:$tag}'
+    | curl -fsS -u "$CSMS_API_USER:$CSMS_API_PASSWORD"
+    -H 'Content-Type: application/json' -d @-
+    "$CSMS_API/operations/ReserveNow"
+  cancel_reservation: >-
+    jq -n --arg cp "$OCPP_CP_ID"
+    '{chargeBoxIdList:[$cp],reservationId:1}'
+    | curl -fsS -u "$CSMS_API_USER:$CSMS_API_PASSWORD"
+    -H 'Content-Type: application/json' -d @-
+    "$CSMS_API/operations/CancelReservation"
+  get_local_list_version: >-
+    jq -n --arg cp "$OCPP_CP_ID"
+    '{chargeBoxIdList:[$cp]}'
+    | curl -fsS -u "$CSMS_API_USER:$CSMS_API_PASSWORD"
+    -H 'Content-Type: application/json' -d @-
+    "$CSMS_API/operations/GetLocalListVersion"
+  send_local_list: >-
+    jq -n --arg cp "$OCPP_CP_ID" --arg tag "$OCPP_ID_TOKEN"
+    '{chargeBoxIdList:[$cp],listVersion:1,updateType:"Full",addUpdateList:[$tag]}'
+    | curl -fsS -u "$CSMS_API_USER:$CSMS_API_PASSWORD"
+    -H 'Content-Type: application/json' -d @-
+    "$CSMS_API/operations/SendLocalList"
+  send_local_list_full: >-
+    jq -n --arg cp "$OCPP_CP_ID" --arg tag "$OCPP_ID_TOKEN"
+    '{chargeBoxIdList:[$cp],listVersion:1,updateType:"Full",addUpdateList:[$tag]}'
+    | curl -fsS -u "$CSMS_API_USER:$CSMS_API_PASSWORD"
+    -H 'Content-Type: application/json' -d @-
+    "$CSMS_API/operations/SendLocalList"
+  send_local_list_differential: >-
+    jq -n --arg cp "$OCPP_CP_ID" --arg tag "$OCPP_ID_TOKEN"
+    '{chargeBoxIdList:[$cp],listVersion:2,updateType:"Differential",addUpdateList:[$tag]}'
+    | curl -fsS -u "$CSMS_API_USER:$CSMS_API_PASSWORD"
+    -H 'Content-Type: application/json' -d @-
+    "$CSMS_API/operations/SendLocalList"
+  update_firmware: >-
+    jq -n --arg cp "$OCPP_CP_ID" --arg when "$(date -u -d '+1 minute' +%Y-%m-%dT%H:%M:%SZ)"
+    '{chargeBoxIdList:[$cp],location:"https://files.example.com/firmware.bin",retrieveDateTime:$when}'
+    | curl -fsS -u "$CSMS_API_USER:$CSMS_API_PASSWORD"
+    -H 'Content-Type: application/json' -d @-
+    "$CSMS_API/operations/UpdateFirmware"
+  get_diagnostics: >-
+    jq -n --arg cp "$OCPP_CP_ID"
+    '{chargeBoxIdList:[$cp],location:"https://files.example.com/diagnostics/"}'
+    | curl -fsS -u "$CSMS_API_USER:$CSMS_API_PASSWORD"
+    -H 'Content-Type: application/json' -d @-
+    "$CSMS_API/operations/GetDiagnostics"
+  # The next three need a charging profile stored on the CSMS; CSMS_PROFILE_PK
+  # is its id there.
+  set_charging_profile: >-
+    jq -n --arg cp "$OCPP_CP_ID" --argjson conn "$OCPP_CONNECTOR_ID" --argjson pk "$CSMS_PROFILE_PK"
+    '{chargeBoxIdList:[$cp],connectorId:$conn,chargingProfilePk:$pk}'
+    | curl -fsS -u "$CSMS_API_USER:$CSMS_API_PASSWORD"
+    -H 'Content-Type: application/json' -d @-
+    "$CSMS_API/operations/SetChargingProfile"
+  clear_charging_profile: >-
+    jq -n --arg cp "$OCPP_CP_ID" --argjson pk "$CSMS_PROFILE_PK"
+    '{chargeBoxIdList:[$cp],chargingProfilePk:$pk}'
+    | curl -fsS -u "$CSMS_API_USER:$CSMS_API_PASSWORD"
+    -H 'Content-Type: application/json' -d @-
+    "$CSMS_API/operations/ClearChargingProfile"
+  get_composite_schedule: >-
+    jq -n --arg cp "$OCPP_CP_ID" --argjson conn "$OCPP_CONNECTOR_ID"
+    '{chargeBoxIdList:[$cp],connectorId:$conn,durationInSeconds:3600}'
+    | curl -fsS -u "$CSMS_API_USER:$CSMS_API_PASSWORD"
+    -H 'Content-Type: application/json' -d @-
+    "$CSMS_API/operations/GetCompositeSchedule"
+
+# Generic form: one command for every hook name. A hook named `default` runs for
+# each name above that has no command of its own; delete the named hooks and keep
+# this one if the CSMS API takes a call as {action, payload}. Needs upload_url /
+# firmware_url (top level keys) for the templates that name them.
+#
+# hooks:
+#   default: >-
+#     curl -fsS -u "$CSMS_API_USER:$CSMS_API_PASSWORD"
+#     -H 'Content-Type: application/json'
+#     -d "{\"cpId\":\"$OCPP_CP_ID\",\"action\":\"$OCPP_CALL_ACTION\",\"payload\":$OCPP_CALL_PAYLOAD}"
+#     "$CSMS_API/command"

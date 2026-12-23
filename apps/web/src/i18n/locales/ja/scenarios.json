@@ -244,6 +244,8 @@
   "scenarios.stepHelp.choice": "重みに従って、複数の枝からランダムに 1 つ選びます。抽選はシード付きなので、同じシードなら同じ経路になります。正常なセッションと異常なセッションを混ぜたいときなどに使います。",
   "scenarios.stepHelp.setState": "名前を付けて値を保存し、後続のステップから $from state.<名前> で読み出せるようにします。状態は実行ごとのもので、並列の枝で共有され、再起動をまたいでは保持されません。",
   "scenarios.stepHelp.ocppCall": "上級者向け。充電器の OCPP バージョンの任意のコールを、書いたペイロードで送り、応答を待ちます。CALLERROR は記録して先へ進みますが、充電器が拒否するコールは実行を失敗させます。",
+  "scenarios.stepHelp.rawFrame": "上級者向け: WebSocket のテキストフレームを書いたとおりに 1 つ送り、たとえば途切れたメッセージや未知のアクションに対して CSMS が何をしたか (応答、切断、無応答) を記録します。このノード自体は実行を失敗させません。結果は CALLERROR コードのアサーションが判定します。このアサーションにはこのエディタのフォームがありません。シナリオ JSON の \"assertions\" に type \"callerror_code\" で記述してください。",
+  "scenarios.stepHelp.stationReboot": "WebSocket を閉じ、ローカルリセット後のステーションと同じように再接続します。新しい接続は BootNotification から始まります。続けて「接続トリガー」で connected を待ってください。",
   "scenarios.stepHelp.callResponse": "この枝が保持している CSMS のコール（置き換え指定のCSMS コールトリガーの後）に、結果、エラー、無応答、または単純な Accepted / Rejected で応答します。",
   "scenarios.stepHelp.notification": "指定したペイロードで Heartbeat または StatusNotification を送ります。それ以外のメッセージには OCPP コールを使ってください。",
   "scenarios.stepHelp.notify": "ファームウェア、署名付きファームウェア、ログ、診断のいずれかのステータス通知を、その通知で使えるステータスで送り、CSMS の応答を待たずに先へ進みます。",

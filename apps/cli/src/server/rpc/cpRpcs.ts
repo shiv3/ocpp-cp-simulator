@@ -9,6 +9,10 @@ import {
   type CpListItem,
   type Params,
 } from "@ocpp-cp-simulator/contracts/index";
+import {
+  validateLayerConfig,
+  type NetworkSimLayerConfig,
+} from "@ocpp-cp-simulator/core/cp/infrastructure/transport/network-sim/config";
 import { type EVSettings } from "@ocpp-cp-simulator/core/cp/domain/connector/EVSettings";
 import { runFacadeOperation } from "./facadeErrors";
 import { snapshotToRegistryCpWire } from "./wireSnapshot";
@@ -77,7 +81,7 @@ export async function runScenarioOnSelector(
       `the selector matches ${cpIds.length} charge points, more than ${ARRAY_MAX_ITEMS}; narrow it`,
     );
   }
-  const { once } = params;
+  const { once, maxDurationSeconds } = params;
   const batch = await runCpBatch(
     cpIds,
     (cpId) =>
@@ -87,6 +91,7 @@ export async function runScenarioOnSelector(
           evSettings: params.evSettings as Partial<EVSettings> | undefined,
           strict: params.strict,
           ...(once === undefined ? {} : { once }),
+          ...(maxDurationSeconds === undefined ? {} : { maxDurationSeconds }),
         }),
       ),
     {
@@ -102,6 +107,61 @@ export async function runScenarioOnSelector(
     })),
     failed: batch.failed,
   };
+}
+
+/**
+ * `cp.network_sim.save` (#487): `network_sim.cp.save` on every charge point a
+ * label selector matches. One-shot, like `cp.bulk`: the layer is written for
+ * the charge points that match now and no rule is stored. A SOAP charge point
+ * is not network-simulated, so it is reported in `failed` (`soap_unsupported`)
+ * and nothing is persisted for it. An invalid config is refused for the whole
+ * call before any charge point is touched.
+ */
+export async function saveNetworkSimOnSelector(
+  deps: RuntimeSocketIoDeps,
+  { labels, config }: Params<"cp.network_sim.save">,
+): Promise<CpBulkResult> {
+  const service = deps.chargePointService;
+  const cpIds = service.selectChargePointIds(labels);
+  if (cpIds.length > ARRAY_MAX_ITEMS) {
+    throw new RpcFailure(
+      "invalid_params",
+      `the selector matches ${cpIds.length} charge points, more than ${ARRAY_MAX_ITEMS}; narrow it`,
+    );
+  }
+  if (config !== null) {
+    const checked = validateLayerConfig(config);
+    if (!checked.ok) {
+      throw new RpcFailure(
+        "invalid_params",
+        `Invalid network simulation config: ${checked.errors.join("; ")}`,
+      );
+    }
+  }
+  return runCpBulk(
+    cpIds,
+    (cpId) =>
+      runFacadeOperation(async () => {
+        const target = deps.registry.get(cpId);
+        if (!target) {
+          throw new RpcFailure("not_found", `cpId not found: ${cpId}`);
+        }
+        if (target.isSoapChargePoint()) {
+          throw new RpcFailure(
+            "invalid_params",
+            "soap_unsupported: network simulation applies to WebSocket charge points only",
+          );
+        }
+        await service.saveNetworkSimCp(
+          cpId,
+          config as NetworkSimLayerConfig | null,
+        );
+      }),
+    {
+      waitMs: deps.cpBulkWaitMs ?? CP_BULK_WAIT_MS,
+      failureReason: batchFailureReason,
+    },
+  );
 }
 
 export async function deleteCp(

@@ -1,0 +1,35 @@
+# Profile of the suite run against the CitrineOS peer (e2e.yml, #1172). The CSMS and
+# the container share the runner's loopback. No secret in this file: the tokens are
+# the ones seed.sql stores, the REST API runs without authentication.
+station:
+  vendor: Example
+  model: SuiteStation
+  serial: SUITE-0001
+# The four roles csmsExpectations.tokens of the cert201 templates name, as the
+# hexadecimal ISO14443 tokens CitrineOS accepts (seed.sql stores the same four).
+id_tokens:
+  valid: A0B1C2D3
+  invalid: A0B1C2D4
+  expired: A0B1C2D5
+  blocked: A0B1C2D6
+connector_id: 1
+evse_id: 1
+default_timeout: 100
+hooks_timeout: 30
+hooks:
+  # CitrineOS has one REST path per call: /ocpp/2.0.1/<group>/<action, first letter
+  # lower case>?identifier=<station>&tenantId=1, the body is the OCPP request. The
+  # groups are evdriver for the driver calls and configuration for Reset,
+  # TriggerMessage and DataTransfer. The answer {"success": true} only says the Call
+  # was sent. The image has sh and busybox wget (curl and jq are not there).
+  default: |
+    case "$OCPP_CALL_ACTION" in
+      Reset|TriggerMessage|DataTransfer) group=configuration ;;
+      *) group=evdriver ;;
+    esac
+    first=$(printf %s "$OCPP_CALL_ACTION" | cut -c1 | tr A-Z a-z)
+    rest=$(printf %s "$OCPP_CALL_ACTION" | cut -c2-)
+    wget -q -O /dev/null \
+      --header 'Content-Type: application/json' \
+      --post-data "$OCPP_CALL_PAYLOAD" \
+      "http://127.0.0.1:8080/ocpp/2.0.1/$group/$first$rest?identifier=$OCPP_CP_ID&tenantId=1"

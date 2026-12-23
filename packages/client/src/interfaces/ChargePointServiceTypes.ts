@@ -91,6 +91,10 @@ export interface ChargePointSnapshot {
     inboundValidation?: "off" | "warn" | "enforce";
     /** #595: OCPP 1.6 ReserveNow authorizes the idTag first. */
     reservationAuthorizeIdTag?: boolean;
+    /** #1133: OCPP 1.6 meter values with a decimal comma. */
+    meterValueDecimalSeparator?: "." | ",";
+    /** #1134: periodic / clock-aligned samples with no sampled values. */
+    emptyMeterValues?: boolean;
     /** #618: static capability profile. */
     capabilityProfile?: {
       disabledActions?: readonly string[];
@@ -169,6 +173,12 @@ export interface CreateChargePointParams {
   /** #595: OCPP 1.6 ReserveNow authorizes the idTag first.
    *  Omitted on an update keeps the current value. */
   reservationAuthorizeIdTag?: boolean;
+  /** #1133: OCPP 1.6 meter values with a decimal comma ("." default).
+   *  Omitted on an update keeps the current value. */
+  meterValueDecimalSeparator?: "." | ",";
+  /** #1134: periodic / clock-aligned samples go out with no sampled values.
+   *  Omitted on an update keeps the current value. */
+  emptyMeterValues?: boolean;
   /** #618: static capability profile (omitted on an update keeps it). */
   capabilityProfile?: {
     disabledActions?: readonly string[];
@@ -363,6 +373,44 @@ export interface ScenarioTemplateInfo {
   id: string;
   name: string;
   description: string;
+  /** `"connector"` templates run on one connector; `"chargePoint"` on the station. */
+  targetType?: "chargePoint" | "connector";
+  /** OCPP versions the template's wire shapes are written for (`"1.6"`, `"2.0.1"`, `"2.1"`). */
+  ocppVersions?: string[];
+  /** Labels the template declares for selection (scenario schema 1.14). */
+  tags?: string[];
+  /** Specification requirement ids the template checks (scenario schema 1.14). */
+  specRefs?: string[];
+  /**
+   * What the template needs from the CSMS to take its intended path: the
+   * CSMS-initiated calls it waits for (with example payloads), the answers it
+   * needs, and any simulator steps (see scenario format 1.12).
+   */
+  csmsExpectations?: {
+    calls?: Array<{
+      action: string;
+      node?: string;
+      example?: Record<string, unknown>;
+      expectedStatus?: string;
+      optional?: boolean;
+      note?: string;
+    }>;
+    answers?: Array<{
+      action: string;
+      when?: Record<string, unknown>;
+      respond: Record<string, unknown>;
+      note?: string;
+    }>;
+    simulatorSteps?: Array<{
+      command: string;
+      params?: Record<string, unknown>;
+      node?: string;
+      note?: string;
+    }>;
+    note?: string;
+  };
+  /** The assertions a run of the template is judged by. */
+  assertions?: Array<{ id: string; type: string; description: string }>;
 }
 
 export interface ScenarioRunOptions {
@@ -377,6 +425,12 @@ export interface ScenarioRunOptions {
    * every reconnect, as every loaded connect-triggered scenario does (#253).
    */
   once?: boolean;
+  /**
+   * `run_scenario_template` only (schema 1.13). Overrides the template's own
+   * `maxDurationSeconds`: seconds of the station clock after which the run
+   * ends normally (`endedBy: "maxDuration"`). 0 removes the bound.
+   */
+  maxDurationSeconds?: number;
   /**
    * Handed the exact text a scenario file was read from, for `--watch`'s reload
    * baseline (#314).

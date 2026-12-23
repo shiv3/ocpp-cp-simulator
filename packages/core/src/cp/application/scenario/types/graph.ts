@@ -2,7 +2,7 @@ import type { Node, Edge } from "@xyflow/react";
 import type { OCPPStatus } from "../../../domain/types/OcppTypes";
 import type { EVSettings } from "../../../domain/connector/EVSettings";
 import type { ScenarioNodeData, ScenarioExecutionMode } from "./nodeData";
-import type { AssertionSpec } from "./assertions";
+import type { AssertionSpec, CsmsExpectations } from "./assertions";
 
 /**
  * Scenario node with typed data
@@ -56,7 +56,7 @@ export interface ScenarioTrigger {
  * See `packages/core/schema/scenario.schema.json` (Draft 2020-12) and
  * `docs/concepts/scenario-format.md`.
  */
-export const SCENARIO_SCHEMA_VERSION = "1.11";
+export const SCENARIO_SCHEMA_VERSION = "1.14";
 
 /** Where a recorded scenario came from (schema 1.6, #654 step 2). */
 export interface ScenarioRecordedFrom {
@@ -135,8 +135,50 @@ export interface ScenarioDefinition {
   assertions?: AssertionSpec[];
 
   /**
+   * OCPP versions this scenario's wire shapes are written for, as `"1.6"`,
+   * `"2.0.1"`, `"2.1"` (schema 1.12). Informational: a template loaded on a
+   * charge point speaking another version still loads, and the daemon logs a warning. Absent: not declared.
+   */
+  ocppVersions?: string[];
+
+  /**
+   * What the scenario needs from the CSMS to take its intended path (schema
+   * 1.12): the calls it waits for, with example payloads, and the answers it
+   * needs. Informational: the runtime ignores it.
+   */
+  csmsExpectations?: CsmsExpectations;
+
+  /**
+   * Upper bound on the run, in seconds of the station's clock (schema 1.13).
+   * When it has passed since the run started, the run ends normally (not
+   * stopped): the flow is cut short, assertions are evaluated, and the
+   * status and report carry `endedBy: "maxDuration"`. Absent or 0: no bound.
+   */
+  maxDurationSeconds?: number;
+
+  /**
+   * Free-form labels for selecting scenarios (schema 1.14), e.g.
+   * `["core", "smoke"]`. Informational: the runtime ignores them. Absent: none.
+   */
+  tags?: string[];
+  /**
+   * Specification requirement ids the scenario checks (schema 1.14), e.g.
+   * `["F03.FR.01"]` for OCPP 2.0.1 or `["1.6:4.2"]` for 1.6. Only ids from
+   * `docs/spec-requirements`; a scenario lists a requirement only when its run
+   * would fail or warn if the CSMS broke it. Informational: the runtime
+   * ignores them. Absent: none.
+   */
+  specRefs?: string[];
+
+  /**
    * Promotes warning-severity assertion failures to run failures (strict
    * mode, #247). Default false; a per-run `strict` option overrides it.
    */
   strictCompatibility?: boolean;
+  /**
+   * Schema 1.14 (#1167): `false` opts the scenario out of the check of the
+   * CSMS's CALLRESULT / CALLERROR frames, for a template that provokes broken
+   * answers on purpose. Absent or `true`: the answers are judged.
+   */
+  validateCsmsResponses?: boolean;
 }

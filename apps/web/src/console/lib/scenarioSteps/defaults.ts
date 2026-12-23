@@ -16,6 +16,7 @@ import {
   type NotificationNodeData,
   type CallResponseNodeData,
   type OcppCallNodeData,
+  type RawFrameNodeData,
   type UseBehaviorNodeData,
   type RemoteStartTriggerNodeData,
   type RemoteStopTriggerNodeData,
@@ -225,6 +226,23 @@ export function createDefaultNode(type: AnyScenarioNodeType): ScenarioNode {
           payload: {},
         } satisfies OcppCallNodeData,
       };
+    case ScenarioNodeType.RAW_FRAME:
+      return {
+        id,
+        type,
+        position,
+        data: {
+          label: "Raw frame",
+          frame: '[2,"raw-1","Heartbeat",{}]',
+        } satisfies RawFrameNodeData,
+      };
+    case ScenarioNodeType.STATION_REBOOT:
+      return {
+        id,
+        type,
+        position,
+        data: { label: "Reboot the station" },
+      };
     case ScenarioNodeType.CALL_RESPONSE:
       return {
         id,
@@ -264,8 +282,10 @@ export function createDefaultNode(type: AnyScenarioNodeType): ScenarioNode {
         position,
         data: {
           label: "Switch",
-          value: { $from: "state.mode" },
-          cases: ["a", "b"],
+          // charger.status resolves in every run, station-level ones
+          // included; a state.<key> would fail until a setState writes it.
+          value: { $from: "charger.status" },
+          cases: ["Available", "Unavailable"],
         } satisfies SwitchNodeData,
       };
     case ScenarioNodeType.CHOICE:

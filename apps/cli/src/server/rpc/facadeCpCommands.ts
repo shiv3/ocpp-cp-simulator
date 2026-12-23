@@ -23,6 +23,7 @@ import { snapshotToWireStatus } from "./wireSnapshot";
 import { stripUndefined } from "./cpProvisioning";
 import type { FileReloadManager } from "../FileReloadManager";
 import { attachScenarioFile, detachScenarioFile } from "./scenarioDefinitions";
+import { facadeScenarioReport } from "../../suite/scenarioReportJunit";
 import type { RegistryChargePointService } from "../RegistryChargePointService";
 export type FacadeDispatchResult =
   | { readonly handled: true; readonly value: unknown }
@@ -174,12 +175,60 @@ export async function dispatchFacadeCpCommand(
         ),
       );
     }
+    case "send_ocpp_send": {
+      const { params } = call;
+      // #1096: a SEND is never answered; the result is the frame written.
+      return handled(
+        await runFacadeOperation(() =>
+          chargePointService.sendOcppSend(id, params),
+        ),
+      );
+    }
+    case "wait_for": {
+      const { params } = call;
+      return handled(
+        await runFacadeOperation(() => chargePointService.waitFor(id, params)),
+      );
+    }
+    case "wait_quiet": {
+      const { params } = call;
+      return handled(
+        await runFacadeOperation(() =>
+          chargePointService.waitQuiet(id, params),
+        ),
+      );
+    }
     case "send_raw_frame": {
       const { params } = call;
       // #393: no reply is a result too (reply null), as is a close.
       return handled(
         await runFacadeOperation(() =>
           chargePointService.sendRawFrame(id, params),
+        ),
+      );
+    }
+    case "set_response_override": {
+      const { params } = call;
+      // #1090: the mode's own fields are checked when it is armed
+      // (invalid_params).
+      return handled(
+        await runFacadeOperation(() =>
+          chargePointService.setResponseOverride(id, params),
+        ),
+      );
+    }
+    case "clear_response_overrides": {
+      const { params } = call;
+      const cleared = await runFacadeOperation(() =>
+        chargePointService.clearResponseOverrides(id, params.action),
+      );
+      return handled({ cleared });
+    }
+    case "send_call_result_error": {
+      const { params } = call;
+      return handled(
+        await runFacadeOperation(() =>
+          chargePointService.sendCallResultError(id, params),
         ),
       );
     }
@@ -548,19 +597,12 @@ export async function dispatchFacadeCpCommand(
         ),
       );
     }
-    case "scenario_report": {
-      const { params } = call;
+    case "scenario_report":
       return handled(
         await runFacadeOperation(() =>
-          chargePointService.getScenarioReport(
-            id,
-            params.connector,
-            params.scenarioId,
-            params.runId,
-          ),
+          facadeScenarioReport(chargePointService, id, call.params),
         ),
       );
-    }
     case "get_scenario": {
       const { params } = call;
       return handled(
@@ -696,14 +738,14 @@ export async function dispatchFacadeCpCommand(
     }
     case "run_scenario_template": {
       const { params } = call;
-      const once = params.once;
+      const { once, maxDurationSeconds } = params;
       return handled(
         await runFacadeOperation(() =>
           chargePointService.runScenarioTemplate(id, params.templateId, {
             connectorId: params.connector,
             evSettings: params.evSettings as Partial<EVSettings> | undefined,
             strict: params.strict,
-            ...(once === undefined ? {} : { once }),
+            ...stripUndefined({ once, maxDurationSeconds }),
           }),
         ),
       );

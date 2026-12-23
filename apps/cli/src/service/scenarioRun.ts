@@ -1,4 +1,5 @@
 import type { ChargePoint } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
+import { scenarioInstanceId } from "../scenarioInstanceId";
 import { ScenarioExecutor } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioExecutor";
 import type { ScenarioEvents } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioTypes";
 import { createScenarioExecutorCallbacks } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioRuntime";
@@ -12,12 +13,15 @@ import { type ScenarioPositionSnapshot } from "@ocpp-cp-simulator/core/cp/domain
 import type { ScenarioRunRecorder } from "@ocpp-cp-simulator/core/cp/application/verification/ScenarioRunRecorder";
 import { makeScenarioRunId } from "@ocpp-cp-simulator/core/cp/application/verification/ScenarioRunRecorder";
 import { redactSensitiveText } from "@ocpp-cp-simulator/core/cp/shared/redaction";
+import type { ScenarioHooks } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioHooks";
+import type { ResponseValidationMode } from "@ocpp-cp-simulator/core/cp/application/verification/csmsResponseValidation";
 import type {
   CLIEvent,
   SessionSettledHandler,
   SessionSettledInfo,
 } from "./cliEvents";
 import type { CLIChargePointService } from "../service";
+import type { LastRunStatuses } from "./lastRunStatuses";
 
 /** What the scenario run / stop / wait functions need from `CLIChargePointService`. */
 export interface ScenarioRunHost extends Pick<
@@ -36,7 +40,7 @@ export interface ScenarioRunHost extends Pick<
   readonly pendingScenarioResumes: Map<number, ScenarioPositionSnapshot>;
   readonly executorConnectorIds: Map<string, number>;
   readonly evSettingsOwnerByConnector: Map<number, string>;
-  readonly lastRunStatusByScenario: Map<string, ScenarioExecutionContext>;
+  readonly lastRunStatusByScenario: LastRunStatuses;
   readonly sessionSettledHandlers: Set<SessionSettledHandler>;
   readonly recorder: ScenarioRunRecorder;
   readonly runs: ScenarioRunRepository;
@@ -174,6 +178,31 @@ export function scenarioPositionHeldByOtherLiveRun(
   return host.executors.has(held.scenarioKey);
 }
 
+/**
+ * The scenario id a command means. `run_scenario_template` answers with the
+ * instance id `<templateId>-c<connector>` (stable per template and connector,
+ * see `scenarioInstanceId`); a caller that remembers only the template id and
+ * the connector may pass the template id to the commands that take a
+ * `scenarioId`. An id that names a scenario, a run or a recorded report of its
+ * own always wins; only an unknown one is read as a template id.
+ */
+export function resolveScenarioId(
+  host: ScenarioRunHost,
+  connectorId: number,
+  scenarioId: string,
+): string {
+  const known = (id: string): boolean =>
+    host.scenarios.has(id) ||
+    host.executors.has(id) ||
+    host.lastRunStatusByScenario.has(id);
+  if (known(scenarioId)) return scenarioId;
+  const instance = scenarioInstanceId(scenarioId, connectorId);
+  if (known(instance) || host.runs.latest(host.chargePoint.id, instance)) {
+    return instance;
+  }
+  return scenarioId;
+}
+
 export function clearScenarioPositionIfOwned(
   host: ScenarioRunHost,
   connectorId: number,
@@ -184,12 +213,28 @@ export function clearScenarioPositionIfOwned(
   host.scenarioPositionByConnector.delete(connectorId);
 }
 
+/**
+ * What a run can be told when it starts. `hooks` and `profile` (#1166) are
+ * in-process only: the process that starts the run supplies them (the suite's
+ * driver), and neither is reachable through RPC, JSON-Lines, MCP or a
+ * scenario file.
+ */
+export interface ScenarioRunOptions {
+  strict?: boolean;
+  validateResponses?: ResponseValidationMode;
+  /** Runs the `hook` of a `csmsCallTrigger`; absent: hooks are hints. */
+  hooks?: ScenarioHooks;
+  /** Read through the `$from` root `profile`; absent: no such root. */
+  profile?: Readonly<Record<string, unknown>>;
+}
+
 export function runScenario(
   host: ScenarioRunHost,
   connectorId: number,
   scenarioId: string,
-  options?: { strict?: boolean },
+  options?: ScenarioRunOptions,
 ): void {
+  scenarioId = resolveScenarioId(host, connectorId, scenarioId);
   const entry = host.scenarios.get(scenarioId);
   if (!entry) {
     throw new Error(`Scenario ${scenarioId} not found`);
@@ -217,7 +262,10 @@ export function runScenario(
   // #179 Phase 2b/3: capture the OCPP wire transcript for this run so its
   // declared assertions (if any) can be evaluated once it ends, and
   // snapshot the connector for the report's `initialState`.
-  host.recorder.begin(scenarioId, connector, { strict: options?.strict });
+  host.recorder.begin(scenarioId, connector, {
+    strict: options?.strict,
+    validateResponses: options?.validateResponses,
+  });
 
   // Set by the onError hook below; read in executor.start().finally() to
   // decide this run's verdict executionState ("error" vs "completed").
@@ -229,8 +277,24 @@ export function runScenario(
   const callbacks = createScenarioExecutorCallbacks({
     chargePoint: host.chargePoint,
     connector,
+    ...(options?.hooks ? { scenarioHooks: options.hooks } : {}),
+    ...(options?.profile ? { profile: options.profile } : {}),
     hooks: {
       onStateChange: (context) => {
+        // #1090: every state change, with the node and, while parked, the
+        // expectation (action, target status, ...), so a driver can wait on it.
+        host.emit({
+          event: "scenario_state_changed",
+          data: {
+            connectorId,
+            scenarioId,
+            runId,
+            state: context.state,
+            nodeId: context.currentNodeId,
+            expectation: context.expectation ?? null,
+            ...(context.error !== undefined ? { error: context.error } : {}),
+          },
+        });
         if (context.state === "completed") {
           host.emit({
             event: "scenario_completed",
@@ -509,6 +573,8 @@ export function runScenario(
       // for. The stop-path methods below capture it BEFORE stop()
       // clears it, which is the case that can be non-null.
       null,
+      false,
+      executor.getContext().endedBy,
     );
     // Last, deliberately: #314's held-reload drain calls loadScenario, which
     // can auto-start a fresh run of the same scenario. Announcing the settle
@@ -635,8 +701,17 @@ export function recordTerminalScenarioStatus(
   context: ScenarioExecutionContext,
   errors: ReadonlyArray<string>,
 ): void {
+  // The transcript is still open here: read the transactions the run started
+  // before finalizing closes it, so the frozen status keeps answering.
+  const connectorId = host.scenarios.get(scenarioId)?.connectorId;
+  const transactionIds =
+    connectorId === undefined
+      ? []
+      : host.recorder.transactionIdsOf(scenarioId, connectorId);
   host.lastRunStatusByScenario.set(scenarioId, {
     ...context,
+    transactionId: transactionIds.at(-1) ?? null,
+    transactionIds,
     scenarioId,
     state: executionState === "error" ? "error" : "completed",
     // The run is over: nothing is parked and no node is mid-execution.
@@ -672,8 +747,10 @@ export function finalizeScenarioRun(
   errors: string[],
   timeout: { nodeId: string; expectation?: unknown } | null,
   stopped = false,
+  endedBy?: "maxDuration",
 ): void {
   host.recorder.finalize({
+    ...(endedBy ? { endedBy } : {}),
     scenarioId,
     connectorId,
     runId,

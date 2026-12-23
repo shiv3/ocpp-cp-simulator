@@ -1,3 +1,4 @@
+import type { ResponseOverrideRequest } from "@ocpp-cp-simulator/core/cp/domain/charge-point/responseOverrideRequest";
 import type { ModemWire } from "@ocpp-cp-simulator/contracts/events";
 import type { ModemCommand as ModemCommandInput } from "@ocpp-cp-simulator/contracts/modem";
 import type {
@@ -29,6 +30,10 @@ import type {
   OcppCallRequest,
   RawFrameOutcome,
   RawFrameRequest,
+  CallResultErrorOutcome,
+  CallResultErrorRequest,
+  OcppSendOutcome,
+  OcppSendRequest,
 } from "@ocpp-cp-simulator/core/cp/domain/types/OcppCall";
 import type {
   Get15118EVCertificateRequest,
@@ -364,6 +369,37 @@ export class RemoteChargePointService implements ChargePointService {
     )) as OcppCallOutcome;
   }
 
+  async sendOcppSend(
+    id: string,
+    request: OcppSendRequest,
+  ): Promise<OcppSendOutcome> {
+    return (await this.runCpRpc(
+      id,
+      "send_ocpp_send",
+      request,
+    )) as OcppSendOutcome;
+  }
+
+  /** `wait_for` (#1090): blocks on the daemon until the condition holds. */
+  async waitFor(
+    id: string,
+    request: Params<"wait_for">,
+  ): Promise<Result<"wait_for">> {
+    return (await this.runCpRpc(id, "wait_for", request)) as Result<"wait_for">;
+  }
+
+  /** `wait_quiet` (#1091). */
+  async waitQuiet(
+    id: string,
+    request: Params<"wait_quiet">,
+  ): Promise<Result<"wait_quiet">> {
+    return (await this.runCpRpc(
+      id,
+      "wait_quiet",
+      request,
+    )) as Result<"wait_quiet">;
+  }
+
   async sendRawFrame(
     id: string,
     request: RawFrameRequest,
@@ -373,6 +409,36 @@ export class RemoteChargePointService implements ChargePointService {
       "send_raw_frame",
       request,
     )) as RawFrameOutcome;
+  }
+
+  async setResponseOverride(
+    id: string,
+    request: ResponseOverrideRequest,
+  ): Promise<{ action: string; mode: string }> {
+    return (await this.runCpRpc(id, "set_response_override", {
+      ...request,
+      mode: request.mode ?? "status",
+    })) as { action: string; mode: string };
+  }
+
+  async clearResponseOverrides(id: string, action?: string): Promise<number> {
+    const { cleared } = (await this.runCpRpc(
+      id,
+      "clear_response_overrides",
+      action === undefined ? {} : { action },
+    )) as { cleared: number };
+    return cleared;
+  }
+
+  async sendCallResultError(
+    id: string,
+    request: CallResultErrorRequest,
+  ): Promise<CallResultErrorOutcome> {
+    return (await this.runCpRpc(
+      id,
+      "send_call_result_error",
+      request,
+    )) as CallResultErrorOutcome;
   }
 
   async get15118EVCertificate(

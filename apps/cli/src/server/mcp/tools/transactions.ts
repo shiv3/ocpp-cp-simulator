@@ -37,7 +37,7 @@ export function registerTransactionTools(
         .enum(TRANSACTION_CHARGING_STATES)
         .optional()
         .describe(
-          "OCPP 2.x TransactionEvent(Started) chargingState (#335); default Charging. Ignored on OCPP 1.6",
+          "OCPP 2.x TransactionEvent(Started) chargingState (#335); default from the cable: Idle without one, SuspendedEV for a not-ready EV (#871), else Charging (#846). Ignored on OCPP 1.6",
         ),
       idTokenType: z
         .enum(ID_TOKEN_TYPE_VALUES)
@@ -159,9 +159,29 @@ export function registerTransactionTools(
     },
   });
 
+  mcp.tool("send_ocpp_send", {
+    description:
+      "Send an OCPP 2.1 SEND message (RPC message type 6, #1096): an unconfirmed station-initiated message the CSMS never answers, i.e. NotifyPeriodicEventStream. payload is checked against the action's schema unless skipValidation is set; left out, it is the schema-valid default payload. Returns the messageId and the frame written. OCPP 2.1 JSON charge points only.",
+    inputSchema: METHODS.send_ocpp_send.params.extend({
+      cpId: z.string().describe("Charge point identifier"),
+    }),
+    handler: async ({ cpId, ...params }) => {
+      try {
+        const result = await runRpc(deps, {
+          cpId,
+          method: "send_ocpp_send",
+          params,
+        });
+        return successResult(result);
+      } catch (err) {
+        return errorResult(err);
+      }
+    },
+  });
+
   mcp.tool("send_raw_frame", {
     description:
-      'Expert raw frame (#393): write one text frame to the charge point\'s WebSocket exactly as given, valid OCPP-J or not (wrong message type id, missing or extra element, non-string id, invalid JSON, any text), to see how the CSMS reacts. Returns the reply correlated best effort (a CALLRESULT/CALLERROR with the frame\'s id, or a CALLERROR with id "" or "-1") within waitMs, or reply null, and the close cause if the CSMS closed the socket. Bypasses the OCPP 1.6 one-CALL-in-flight queue. SOAP charge points are refused.',
+      'Expert raw frame (#393): write one text frame to the charge point\'s WebSocket exactly as given, valid OCPP-J or not (wrong message type id, missing or extra element, non-string id, invalid JSON, any text), to see how the CSMS reacts. Returns the reply correlated best effort (a CALLRESULT/CALLERROR with the frame\'s id, or a CALLERROR with id "" or "-1") within waitMs, or reply null, every matching reply in `replies` (collectMs keeps listening after the first, so duplicates show), a per-command `correlationToken`, and the close cause if the CSMS closed the socket. Bypasses the OCPP 1.6 one-CALL-in-flight queue. SOAP charge points are refused.',
     inputSchema: METHODS.send_raw_frame.params.extend({
       cpId: z.string().describe("Charge point identifier"),
     }),
@@ -170,6 +190,116 @@ export function registerTransactionTools(
         const result = await runRpc(deps, {
           cpId,
           method: "send_raw_frame",
+          params,
+        });
+        return successResult(result);
+      } catch (err) {
+        return errorResult(err);
+      }
+    },
+  });
+
+  mcp.tool("wait_for", {
+    description:
+      "Block until something happens on the charge point (#1090): a CLI event (`event`, e.g. connector_status, boot_notification, scenario_state_changed; `match` narrows it by data keys, deep-equal per key) or a scenario state (`scenario`: connector, scenarioId, state; true at once if the scenario is already in it). Only events arriving after the call match an `event`. Returns { matched, timedOut, event?, data? }; a timeout is a result, not an error. timeoutMs default 20000, at most 25000 (repeat the call to wait longer).",
+    inputSchema: z.object({
+      cpId: z.string().describe("Charge point identifier"),
+      event: z.string().min(1).optional(),
+      match: z.record(z.string(), z.unknown()).optional(),
+      scenario: z
+        .object({
+          connector: z.number().int().min(1),
+          scenarioId: z.string().min(1),
+          state: z.string().min(1),
+        })
+        .optional(),
+      timeoutMs: z.number().int().min(1).max(25_000).optional(),
+    }),
+    handler: async ({ cpId, ...params }) => {
+      try {
+        const result = await runRpc(deps, {
+          cpId,
+          method: "wait_for",
+          params,
+        });
+        return successResult(result);
+      } catch (err) {
+        return errorResult(err);
+      }
+    },
+  });
+
+  mcp.tool("wait_quiet", {
+    description:
+      "Resolve when the charge point's wire is quiet (#1091): every CALL it sent has been answered and no frame crossed the WebSocket for quietMs (default 250). Returns { quiet, reason (quiet | timeout | offline | virtual_clock), outstandingCalls }; timeoutMs default 10000.",
+    inputSchema: METHODS.wait_quiet.params.extend({
+      cpId: z.string().describe("Charge point identifier"),
+    }),
+    handler: async ({ cpId, ...params }) => {
+      try {
+        const result = await runRpc(deps, {
+          cpId,
+          method: "wait_quiet",
+          params,
+        });
+        return successResult(result);
+      } catch (err) {
+        return errorResult(err);
+      }
+    },
+  });
+
+  mcp.tool("set_response_override", {
+    description:
+      "Control what the charge point answers a CSMS CALL with (#1090), instead of its engine's answer. Arms an override for `action`; the next `times` CALLs of it (default 1), or every one with persistent, get it. mode: status (CALLRESULT { status }), callError (errorCode/errorDescription/errorDetails), callResult (`payload` written as given, schema-valid or not), raw (`frame` written as given), callResultError (an OCPP 2.1 CALLRESULTERROR frame with the CALL's id), delay (the normal answer, delayMs late) or noAnswer (never answer). delayMs also holds back any other answer. The override answers before the station's own handlers and before inbound validation. Arming again replaces the one for the action; cleared by clear_response_overrides or a reset.",
+    inputSchema: METHODS.set_response_override.params.extend({
+      cpId: z.string().describe("Charge point identifier"),
+    }),
+    handler: async ({ cpId, ...params }) => {
+      try {
+        const result = await runRpc(deps, {
+          cpId,
+          method: "set_response_override",
+          params,
+        });
+        return successResult(result);
+      } catch (err) {
+        return errorResult(err);
+      }
+    },
+  });
+
+  mcp.tool("clear_response_overrides", {
+    description:
+      "Drop the response overrides armed with set_response_override (#1090): all of them, or only the one for `action`. Returns how many were dropped.",
+    inputSchema: METHODS.clear_response_overrides.params.extend({
+      cpId: z.string().describe("Charge point identifier"),
+    }),
+    handler: async ({ cpId, ...params }) => {
+      try {
+        const result = await runRpc(deps, {
+          cpId,
+          method: "clear_response_overrides",
+          params,
+        });
+        return successResult(result);
+      } catch (err) {
+        return errorResult(err);
+      }
+    },
+  });
+
+  mcp.tool("send_call_result_error", {
+    description:
+      "Send an OCPP 2.1 CALLRESULTERROR (RPC message type 5, #1090): the charge point's answer to a CALLRESULT it cannot accept, for the CALL with `messageId` (send_ocpp_call results carry it). errorCode defaults to FormatViolation. OCPP 2.1 charge points only; nothing is awaited.",
+    inputSchema: METHODS.send_call_result_error.params.extend({
+      cpId: z.string().describe("Charge point identifier"),
+    }),
+    handler: async ({ cpId, ...params }) => {
+      try {
+        const result = await runRpc(deps, {
+          cpId,
+          method: "send_call_result_error",
           params,
         });
         return successResult(result);

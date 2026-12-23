@@ -288,6 +288,11 @@ const COMPONENTS: readonly DeviceModelComponentDef[] = [
     summary: "A connector of an EVSE (connector 1 today).",
   },
   { name: "DeviceDataCtrlr", summary: "Device model reporting." },
+  {
+    name: "SimulatorCtrlr",
+    summary:
+      "Simulator-specific read-only values: the scenario runtime (#927). Present on a station with a scenario runtime.",
+  },
   // Components the station has but that publish no variable yet: a request
   // for one of their variables is UnknownVariable, not UnknownComponent.
   // Variables are added with the behavior that backs them (#605, #607, #612).

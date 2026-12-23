@@ -1,3 +1,5 @@
+import { forgetStationSecrets, noteStationSecrets } from "./suite/secrets";
+import type { ResponseOverrideRequest } from "@ocpp-cp-simulator/core/cp/domain/charge-point/responseOverrideRequest";
 import type { StartTransactionOutcome } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
 import type {
   Behavior,
@@ -29,6 +31,10 @@ import type {
   OcppCallRequest,
   RawFrameOutcome,
   RawFrameRequest,
+  CallResultErrorOutcome,
+  CallResultErrorRequest,
+  OcppSendOutcome,
+  OcppSendRequest,
 } from "@ocpp-cp-simulator/core/cp/domain/types/OcppCall";
 import type {
   Get15118EVCertificateRequest,
@@ -62,7 +68,16 @@ import {
 import { soapDialectForVersion } from "@ocpp-cp-simulator/core/cp/infrastructure/transport/soap/dialect";
 import { OCPPSoapServer } from "@ocpp-cp-simulator/core/cp/infrastructure/transport/soap/OCPPSoapServer";
 import type { ResolvedNetworkSimConfig } from "@ocpp-cp-simulator/core/cp/infrastructure/transport/network-sim/config";
-import { getGlobalTraceWriter } from "./trace/TraceWriter";
+import {
+  waitFor,
+  waitQuiet,
+  type WaitForRequest,
+  type WaitForResult,
+  type WaitQuietRequest,
+  type WaitQuietResult,
+} from "./service/waits";
+import { getGlobalTraceWriter } from "./trace/globalTraceWriter";
+import { processSimulationOptions } from "./timeScale";
 import {
   splitStopReason,
   type MeterReadingContext,
@@ -140,6 +155,7 @@ import type {
   SessionSettledInfo,
 } from "./service/cliEvents";
 import { attachEventForwarders } from "./service/eventForwarders";
+import { stationOptionsOf } from "./service/stationOptions";
 import {
   getAutoTrafficConfig,
   getAutoTrafficCounters,
@@ -196,13 +212,18 @@ import {
   snapshotScenarios,
   syncConnectorRuntimeScenarios,
   type ScenarioCatalogHost,
+  type ScenarioTemplateLoadOptions,
 } from "./service/scenarioCatalog";
+import { scenarioIntrospection } from "./service/scenarioIntrospection";
+import { LastRunStatuses } from "./service/lastRunStatuses";
+import type { ScenarioTemplateSummary } from "@ocpp-cp-simulator/core/utils/scenarioTemplates";
 import {
   scenarioPositionIsOwnedBy,
   shouldReleaseEvSettingsOverride,
   notifySessionSettled,
   runScenario,
   type ScenarioRunHost,
+  type ScenarioRunOptions,
 } from "./service/scenarioRun";
 import {
   continueScenarioWait,
@@ -321,23 +342,8 @@ export class CLIChargePointService {
   // #447: charging-session history, shared the same way as `_runs`.
   private readonly _sessions: ChargingSessionRepository;
   private readonly _sessionRecorder: ChargingSessionRecorder;
-  /**
-   * Terminal execution context of the last finished run, per scenarioId.
-   *
-   * `getScenarioStatus` used to read only `_executors`, which runScenario's
-   * finally() deletes from — so status went null the instant a run ended. A
-   * client polling for `state === "completed"` never succeeded, and could not
-   * distinguish "unknown scenarioId" (still null) from "already finished",
-   * even though the run was sitting in the run history the whole time.
-   *
-   * Entries live until the scenario is removed or its run discarded, and are
-   * overwritten by the next run. Bounded by the number of loaded scenarios, so
-   * unlike the run history this needs no eviction cap.
-   */
-  private readonly _lastRunStatusByScenario: Map<
-    string,
-    ScenarioExecutionContext
-  > = new Map();
+  /** Terminal context of the last finished run, per scenarioId. */
+  private readonly _lastRunStatusByScenario = new LastRunStatuses();
   private readonly _scenarioRepo: ScenarioRepository;
   private readonly _runtimeRepo: ConnectorRuntimeRepository;
   /**
@@ -399,6 +405,7 @@ export class CLIChargePointService {
     scenarios?: ScenarioRepository,
   ) {
     this._init = { ...init, labels: normalizeLabels(init.labels) };
+    noteStationSecrets(this, () => this._init);
     this._runs = runs ?? createScenarioRunRepository(database);
     this._sessions = sessions ?? createChargingSessionRepository(database);
     this._scenarioRepo = scenarios ?? new SqliteScenarioRepository(database);
@@ -465,9 +472,7 @@ export class CLIChargePointService {
         ...(init.inboundValidation
           ? { inboundValidation: init.inboundValidation }
           : {}),
-        ...(init.reservationAuthorizeIdTag
-          ? { reservationAuthorizeIdTag: true }
-          : {}),
+        ...stationOptionsOf(init),
         ...(init.transport?.reconnect
           ? { reconnect: init.transport.reconnect }
           : {}),
@@ -488,7 +493,14 @@ export class CLIChargePointService {
       init.authorizationKey,
       init.cpoName,
       init.tls,
+      processSimulationOptions(),
     );
+    // #925 / #927: what the diagnostic bundle and the OCPP scenario read
+    // model name that the core does not own.
+    this._chargePoint.diagnostics.setSources({
+      simulatorVersion: appVersion(),
+      scenarios: scenarioIntrospection(this.scenarioRunHost()),
+    });
     this._chargePoint.txUpdatedMeterValues =
       init.txUpdatedMeterValues !== false;
     if (database) this.persistEngineState(database, init.cpId);
@@ -566,8 +578,7 @@ export class CLIChargePointService {
         model: options.model,
         ocppVersion: options.ocppVersion,
         soapCallbackUrl: options.soapCallbackUrl ?? undefined,
-        // parseArgs resolved it from --soap-public-base-url: same status as
-        // a registry-derived URL, so the console treats both alike.
+        // From --soap-public-base-url: same status as a registry-derived URL.
         soapCallbackUrlDerived:
           !options.soapCallbackUrlExplicit && options.soapCallbackUrl != null,
         soapPath: options.soapPath,
@@ -583,15 +594,15 @@ export class CLIChargePointService {
         ...(options.inboundValidation
           ? { inboundValidation: options.inboundValidation }
           : {}),
-        ...(options.reservationAuthorizeIdTag
-          ? { reservationAuthorizeIdTag: true }
-          : {}),
+        ...stationOptionsOf(options),
+        bootNotification: options.bootNotification,
         ...(options.capabilityProfile
           ? { capabilityProfile: options.capabilityProfile }
           : {}),
         ...(options.chargerCapabilities
           ? { chargerCapabilities: options.chargerCapabilities }
           : {}),
+        ...(options.transport ? { transport: options.transport } : {}),
         tls: options.tls,
         tlsCaPath: options.tlsCaPath,
         tlsCertPath: options.tlsCertPath,
@@ -602,6 +613,23 @@ export class CLIChargePointService {
     // The standalone runtime restores no connector runtime: settle now.
     service.reconcileChargingSessions();
     return service;
+  }
+
+  /** Block until a CLI event or a scenario state matches (#1090). */
+  waitFor(request: WaitForRequest): Promise<WaitForResult> {
+    return waitFor(
+      {
+        onEvent: (handler) => this.onEvent(handler),
+        readScenarioStatus: (connectorId, scenarioId) =>
+          this.getScenarioStatus(connectorId, scenarioId),
+      },
+      request,
+    );
+  }
+
+  /** Resolve when the wire is quiet (#1091). */
+  waitQuiet(request: WaitQuietRequest): Promise<WaitQuietResult> {
+    return waitQuiet(this._chargePoint, request);
   }
 
   onEvent(handler: EventHandler): () => void {
@@ -717,6 +745,11 @@ export class CLIChargePointService {
    *  opt-in `stopTransactions` on `cp.delete` / `disconnect` did. */
   logTransactionNote(message: string): void {
     this._chargePoint.logger.info(message, LogType.TRANSACTION);
+  }
+
+  /** The charge point itself, for the registry's identity rename (#924). */
+  get chargePoint(): ChargePoint {
+    return this._chargePoint;
   }
 
   /** Original init the CP was constructed from. Used by socket.io control
@@ -1009,9 +1042,34 @@ export class CLIChargePointService {
     return this._chargePoint.sendOcppCall(request);
   }
 
+  /** OCPP 2.1 SEND (#1096); see `ChargePoint.sendOcppSend`. */
+  sendOcppSend(request: OcppSendRequest): Promise<OcppSendOutcome> {
+    return this._chargePoint.sendOcppSend(request);
+  }
+
   /** Expert raw frame (#393); see `ChargePoint.sendRawFrame`. */
   sendRawFrame(request: RawFrameRequest): Promise<RawFrameOutcome> {
     return this._chargePoint.sendRawFrame(request);
+  }
+
+  /** Arm a response override (#1090); see `ChargePoint.setResponseOverride`. */
+  setResponseOverride(
+    request: ResponseOverrideRequest,
+  ): Promise<{ action: string; mode: string }> {
+    const spec = this._chargePoint.setResponseOverride(request);
+    return Promise.resolve({ action: request.action, mode: spec.mode });
+  }
+
+  /** Drop armed response overrides (#1090); returns how many. */
+  clearResponseOverrides(action?: string): Promise<number> {
+    return Promise.resolve(this._chargePoint.clearResponseOverrides(action));
+  }
+
+  /** OCPP 2.1 CALLRESULTERROR (#1090); see `ChargePoint.sendCallResultError`. */
+  sendCallResultError(
+    request: CallResultErrorRequest,
+  ): Promise<CallResultErrorOutcome> {
+    return this._chargePoint.sendCallResultError(request);
   }
 
   /** Get15118EVCertificate relay (#537); see
@@ -1206,11 +1264,7 @@ export class CLIChargePointService {
     return connector;
   }
 
-  getScenarioTemplates(): ReadonlyArray<{
-    readonly id: string;
-    readonly name: string;
-    readonly description: string;
-  }> {
+  getScenarioTemplates(): ReadonlyArray<ScenarioTemplateSummary> {
     return getScenarioTemplates();
   }
 
@@ -1222,16 +1276,7 @@ export class CLIChargePointService {
     templateId: string,
     connectorId: number,
     evSettingsOverride?: Partial<EVSettings>,
-    options: {
-      /** Forwarded to {@link loadScenario}: `false` keeps the auto-start gate
-       *  out of a "load it and start it now" caller's way (#318). */
-      readonly autoStart?: boolean;
-      /** `false` loads the instance disabled: the auto-start walker skips it
-       *  at every connect, so the only run is the explicit `run_scenario` the
-       *  caller makes — a template that runs once, not on every reconnect
-       *  (#352). */
-      readonly enabled?: boolean;
-    } = {},
+    options: ScenarioTemplateLoadOptions = {},
   ): string {
     return loadScenarioTemplate(
       this.scenarioCatalogHost(),
@@ -1302,7 +1347,7 @@ export class CLIChargePointService {
   runScenario(
     connectorId: number,
     scenarioId: string,
-    options?: { strict?: boolean },
+    options?: ScenarioRunOptions,
   ): void {
     return runScenario(
       this.scenarioRunHost(),
@@ -1406,6 +1451,7 @@ export class CLIChargePointService {
   }
 
   cleanup(permanent: boolean = false): void {
+    forgetStationSecrets(this);
     return cleanup(this.serviceLifecycleHost(), permanent);
   }
 
@@ -1903,7 +1949,7 @@ export class CLIChargePointService {
  * strip the trailing cpId so it doesn't get doubled.
  * If the URL is already a base URL like `wss://host/chargepoint/`, use as-is.
  */
-function buildBaseUrl(wsUrl: string, cpId: string): string {
+export function buildBaseUrl(wsUrl: string, cpId: string): string {
   if (wsUrl.endsWith(`/${cpId}`)) {
     return wsUrl.slice(0, -cpId.length);
   }

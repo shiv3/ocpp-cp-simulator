@@ -1,3 +1,4 @@
+import type { ResponseOverrideRequest } from "@ocpp-cp-simulator/core/cp/domain/charge-point/responseOverrideRequest";
 import {
   type ConfigurationKeyList,
   type ConfigurationSetStatus,
@@ -28,6 +29,10 @@ import type {
   OcppCallRequest,
   RawFrameOutcome,
   RawFrameRequest,
+  CallResultErrorOutcome,
+  CallResultErrorRequest,
+  OcppSendOutcome,
+  OcppSendRequest,
 } from "@ocpp-cp-simulator/core/cp/domain/types/OcppCall";
 import type {
   Get15118EVCertificateRequest,
@@ -142,7 +147,11 @@ import {
   authorize,
   sendDataTransfer,
   sendOcppCall,
+  sendOcppSend,
   sendRawFrame,
+  setResponseOverride,
+  clearResponseOverrides,
+  sendCallResultError,
   get15118EVCertificate,
   getAuthorizationCache,
   seedAuthorizationCache,
@@ -550,11 +559,36 @@ export class LocalChargePointService implements ChargePointService {
     return sendOcppCall(this.localHost, id, request);
   }
 
+  async sendOcppSend(
+    id: string,
+    request: OcppSendRequest,
+  ): Promise<OcppSendOutcome> {
+    return sendOcppSend(this.localHost, id, request);
+  }
+
   async sendRawFrame(
     id: string,
     request: RawFrameRequest,
   ): Promise<RawFrameOutcome> {
     return sendRawFrame(this.localHost, id, request);
+  }
+
+  async setResponseOverride(
+    id: string,
+    request: ResponseOverrideRequest,
+  ): Promise<{ action: string; mode: string }> {
+    return setResponseOverride(this.localHost, id, request);
+  }
+
+  async clearResponseOverrides(id: string, action?: string): Promise<number> {
+    return clearResponseOverrides(this.localHost, id, action);
+  }
+
+  async sendCallResultError(
+    id: string,
+    request: CallResultErrorRequest,
+  ): Promise<CallResultErrorOutcome> {
+    return sendCallResultError(this.localHost, id, request);
   }
 
   async get15118EVCertificate(

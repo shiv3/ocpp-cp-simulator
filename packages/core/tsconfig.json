@@ -11,10 +11,10 @@
       "path": "../contracts"
     },
     {
-      "path": "../k6-runtime"
+      "path": "../ocpp"
     },
     {
-      "path": "../ocpp"
+      "path": "../ocpp-rpc"
     },
     {
       "path": "../vehicle"

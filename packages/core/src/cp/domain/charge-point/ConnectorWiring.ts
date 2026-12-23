@@ -1,12 +1,15 @@
 import { LogType, type Logger } from "../../shared/Logger";
+import type { EventEmitter } from "../../shared/EventEmitter";
 import type { SimClock } from "../../shared/clock";
 import { Connector } from "../connector/Connector";
 import type { ChargePointEngine } from "../engine/ChargePointEngine";
 import type { ConnectorWrite } from "../connector/ConnectorRecord";
 import { OCPPStatus } from "../types/OcppTypes";
-import type { OCPPAvailability } from "../types/OcppTypes";
+import type { ChargePointStatus, OCPPAvailability } from "../types/OcppTypes";
+import type { ChargePointRepositories } from "../persistence/ChargePointRepositories";
 import type { AuthorizationFlow } from "./AuthorizationFlow";
 import type { ChargePoint } from "./ChargePoint";
+import type { ChargePointEvents } from "./ChargePointEvents";
 import {
   dcEfficiencyFor,
   maxDeliveryPowerWFor,
@@ -19,6 +22,7 @@ import type {
 import type { ChargingProfileStore } from "./ChargingProfileStore";
 import type { MeterSampling } from "./MeterSampling";
 import { VehicleBehaviorDriver } from "./VehicleBehaviorDriver";
+import { resumeAfterEvseSuspension } from "./resumeAfterEvseSuspension";
 
 /** What the connector wiring needs from its charge point. */
 export interface ConnectorWiringHost {
@@ -27,8 +31,10 @@ export interface ConnectorWiringHost {
   readonly chargePoint: Pick<
     ChargePoint,
     | "evSetReady"
+    | "clearChargingProfiles"
     | "getConnector"
     | "poweredOff"
+    | "runPendingResetOnIdle"
     | "stopTransaction"
     | "updateConnectorStatus"
   >;
@@ -36,7 +42,9 @@ export interface ConnectorWiringHost {
   readonly clock: () => SimClock;
   readonly connectors: () => Map<number, Connector>;
   readonly engine: () => ChargePointEngine;
-  readonly loadAvailability: (connectorId: number) => OCPPAvailability | null;
+  readonly events: () => EventEmitter<ChargePointEvents>;
+  readonly repositories: () => ChargePointRepositories;
+  readonly status: () => ChargePointStatus;
   readonly logger: () => Logger;
   readonly sampling: () => MeterSampling;
   readonly stationProfiles: () => ChargingProfileStore;
@@ -51,6 +59,8 @@ export interface ConnectorWiringHost {
  * place the loop used to be.
  */
 export class ConnectorWiring {
+  private readonly persistedAs = new Map<number, OCPPAvailability>();
+
   constructor(private readonly host: ConnectorWiringHost) {}
 
   createConnectors(
@@ -78,7 +88,7 @@ export class ConnectorWiring {
       // reboots. Restore the persisted value before any event listeners
       // have a chance to react.
       this.host.engine().attachConnector(connector);
-      const persisted = this.host.loadAvailability(connectorId);
+      const persisted = this.loadAvailability(connectorId);
       if (persisted) {
         this.host.writeConnector(connectorId, {
           kind: "availability",
@@ -133,14 +143,7 @@ export class ConnectorWiring {
               `Connector ${connectorId} schedule period limit=${watts}W, resuming → Charging`,
               LogType.OCPP,
             );
-          // §4.9: SuspendedEVSE takes precedence over SuspendedEV; once the
-          // EVSE side lifts, an EV that is not ready leaves SuspendedEV (#871).
-          this.host.chargePoint.updateConnectorStatus(
-            connectorId,
-            connector.evConnection === "connected-not-ready"
-              ? OCPPStatus.SuspendedEV
-              : OCPPStatus.Charging,
-          );
+          resumeAfterEvseSuspension(this.host.chargePoint, connector);
         }
       });
       // #722: MeterValueSampleInterval drives the periodic MeterValues of a
@@ -148,13 +151,18 @@ export class ConnectorWiring {
       connector.events.on("transactionChange", ({ transaction }) => {
         if (transaction && connector.hasRunningTransaction) {
           this.host.sampling().startPeriodicSampling(connector);
-        } else this.host.sampling().stopPeriodicSampling(connectorId);
+          this.host.sampling().startTxEndedSampling(connector);
+        } else {
+          this.host.sampling().stopPeriodicSampling(connectorId);
+          this.host.sampling().stopTxEndedSampling(connectorId);
+        }
       });
       // A transaction restored after a daemon restart is running again and
       // gets its sampler back (the restore itself emits no transactionChange).
-      connector.events.on("transactionRestored", () =>
-        this.host.sampling().startPeriodicSampling(connector),
-      );
+      connector.events.on("transactionRestored", () => {
+        this.host.sampling().startPeriodicSampling(connector);
+        this.host.sampling().startTxEndedSampling(connector);
+      });
       // The MaxEnergyOnInvalidId allowance ran out (E05.FR.03 → .02).
       connector.events.on("invalidIdEnergyExhausted", () => {
         this.host.authorizationFlow().reportEnergyHeld(connector);
@@ -178,14 +186,20 @@ export class ConnectorWiring {
             },
             requestStop: (id) => {
               if (this.host.chargePoint.poweredOff) return;
+              // Asked on every tick: once the authorization ended (E15.FR.05),
+              // the transaction waits for the cable, not for another stop.
+              if (connector.transaction?.authorizationEnded) return;
               this.host
                 .logger()
                 .info(
                   `Connector ${id} vehicle asked to end the session`,
                   LogType.TRANSACTION,
                 );
+              // E15.FR.04: StopAuthorized + StoppedByEV. 1.6 has no such
+              // Reason (EVDisconnected is the cable leaving), so none is set.
               this.host.chargePoint.stopTransaction(connector, undefined, {
-                triggerReason: "EnergyLimitReached",
+                triggerReason: "StopAuthorized",
+                stoppedReason: "StoppedByEV",
               });
             },
           },
@@ -193,5 +207,102 @@ export class ConnectorWiring {
         ),
       );
     }
+  }
+
+  removeConnector(connectorId: number): boolean {
+    const connector = this.host.connectors().get(connectorId);
+    if (!connector) return false;
+
+    this.host.chargePoint.clearChargingProfiles(
+      connectorId,
+      {},
+      "ConnectorRemoved",
+    );
+    this.host.sampling().stopPeriodicSampling(connectorId);
+    this.host.sampling().stopTxEndedSampling(connectorId);
+    // The driver's own 1 s timer outlives Connector.dispose() and would keep
+    // calling evSetReady / stopTransaction on a connector the station no longer
+    // has (#864 review).
+    this.host.vehicleDrivers().get(connectorId)?.dispose();
+    this.host.vehicleDrivers().delete(connectorId);
+    connector.dispose();
+    this.host.engine().detachConnector(connectorId);
+    const removed = this.host.connectors().delete(connectorId);
+    if (removed) {
+      this.host.events().emit("connectorRemoved", { connectorId });
+      // Removing a busy connector may make a station-wide OnIdle reset
+      // runnable. runPendingResetOnIdle still waits if any remaining target
+      // has a running transaction.
+      this.host.chargePoint.runPendingResetOnIdle();
+    }
+    return removed;
+  }
+
+  /** Read a persisted Operative/Inoperative flag from the DB for the given
+   *  connector (`0` = CP-level). Returns `null` if no override is stored. */
+  loadAvailability(connectorId: number): OCPPAvailability | null {
+    return this.host
+      .repositories()
+      .connectorSettings.loadAvailability(connectorId);
+  }
+
+  private saveAvailability(
+    connectorId: number,
+    availability: OCPPAvailability,
+  ): void {
+    this.host
+      .repositories()
+      .connectorSettings.saveAvailability(connectorId, availability);
+  }
+
+  /**
+   * Snapshot every connector's (and the CP's) `availability` flag to the
+   * configured DB so the §5.2 "Unavailable persists across reboots"
+   * requirement is met. Called by ChangeAvailability after applying.
+   */
+  persistAvailability(): void {
+    this.saveAvailability(
+      0,
+      this.host.status() === OCPPStatus.Unavailable
+        ? "Inoperative"
+        : "Operative",
+    );
+    this.host.connectors().forEach((connector) => {
+      this.saveAvailability(
+        connector.id,
+        this.persistedAs.get(connector.id) ?? connector.availability,
+      );
+    });
+  }
+
+  /**
+   * What `persistAvailability` saves for a connector whose in-memory
+   * availability is not the CSMS's: the firmware hold (#1069) parks idle
+   * connectors Inoperative for the length of the wait, and a restart in the
+   * middle must not keep that. `null` ends the override; whoever set it ends
+   * it when the hold gives the connector back or the CSMS writes the
+   * availability itself.
+   */
+  persistAvailabilityAs(
+    connectorId: number,
+    availability: OCPPAvailability | null,
+  ): void {
+    if (availability === null) this.persistedAs.delete(connectorId);
+    else this.persistedAs.set(connectorId, availability);
+  }
+
+  /** The meter-value increment the connectors fall back on when no register
+   *  is fed (the `autoMeterValueSetting`). */
+  applyIncrementFallback(setting: AutoMeterValueSetting | null): void {
+    this.host.connectors().forEach((connector) => {
+      connector.setIncrementFallback(
+        setting?.enabled
+          ? {
+              intervalSeconds: setting.interval,
+              incrementValue: setting.value,
+            }
+          : null,
+      );
+    });
   }
 }

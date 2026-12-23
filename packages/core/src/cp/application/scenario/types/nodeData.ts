@@ -87,6 +87,12 @@ export enum ScenarioNodeType {
   // Schema 1.5 (#566): answer the CSMS CALL a `csmsCallTrigger` with
   // `behavior: "replace"` took over. Kind result / error / none.
   CALL_RESPONSE = "callResponse",
+  // Schema 1.14 (#1169): send one raw WebSocket text frame as it is written
+  // (a truncated or unknown message) and note what the CSMS did with it.
+  RAW_FRAME = "rawFrame",
+  // Schema 1.14 (#1169): reboot the station: close the socket and reconnect,
+  // the new connection starts with a BootNotification.
+  STATION_REBOOT = "stationReboot",
   // Schema 1.5 (#566): select a behavior loaded on the station by id.
   USE_BEHAVIOR = "useBehavior",
   // Schema 1.6 (#654, step 3): the bounded set of new nodes. A verb the
@@ -163,12 +169,17 @@ export interface RemoteStartDetails {
   remoteStartId?: number;
   /** The CSMS's `idToken.type` of a 2.x RequestStartTransaction (#599). */
   idTokenType?: IdTokenTypeName;
+  /** The `groupIdToken` of a 2.x RequestStartTransaction (#839). */
+  groupIdToken?: string;
 }
 
 export interface StartTransactionOptions {
   triggerReason?: TransactionStartTriggerReason;
   remoteStartId?: number;
   idTokenType?: IdTokenTypeName;
+  /** The group of a RequestStartTransaction: the reservation check uses it
+   *  before what the station knows of the token (F01.FR.21/22, #839). */
+  groupIdToken?: string;
 }
 
 export interface StopTransactionOptions {
@@ -245,6 +256,9 @@ export type ConnectorPlugNodeData = BaseNodeData & {
  */
 export type RemoteStartTriggerNodeData = BaseNodeData & {
   timeout?: number; // Optional timeout in seconds (0 = no timeout)
+  /** Schema 1.14 (#1166): the name of the hook that makes the CSMS send the
+   *  awaited call; same rules as on `csmsCallTrigger`. */
+  hook?: string;
 };
 
 /**
@@ -262,6 +276,9 @@ export type RemoteStartTriggerNodeData = BaseNodeData & {
 export type RemoteStopTriggerNodeData = BaseNodeData & {
   /** Optional timeout in seconds. 0 (default) = wait forever. */
   timeout?: number;
+  /** Schema 1.14 (#1166): the name of the hook that makes the CSMS send the
+   *  awaited call; same rules as on `csmsCallTrigger`. */
+  hook?: string;
 };
 
 /**
@@ -292,6 +309,13 @@ export type CsmsCallTriggerNodeData = BaseNodeData & {
    *  unanswered (only with `behavior: "replace"`). Default: CALLERROR
    *  `GenericError`. */
   onBusy?: CallResponseSpec;
+  /** Schema 1.14 (#1166). The name of the hook that makes the CSMS send this
+   *  call (see "Hook names" in docs/entities/scenario-templates.md). A run with
+   *  a hook runner arms the wait, starts the hook, and counts only calls that
+   *  arrive after it started; a hook that fails or times out fails the node.
+   *  A run without a runner (console, daemon, RPC, JSON-Lines) ignores it: the
+   *  node only waits, as without the field. */
+  hook?: string;
 };
 
 /**
@@ -437,6 +461,9 @@ export type CancelReservationNodeData = BaseNodeData & {
  */
 export type ReservationTriggerNodeData = BaseNodeData & {
   timeout?: number; // Optional timeout in seconds (0 = no timeout)
+  /** Schema 1.14 (#1166): the name of the hook that makes the CSMS send the
+   *  awaited call; same rules as on `csmsCallTrigger`. */
+  hook?: string;
 };
 
 /**
@@ -497,8 +524,33 @@ export type ResponseOverrideNodeData = BaseNodeData & {
   /** Action whose next incoming call gets the canned response, in the 1.6
    *  or the 2.0.1 spelling (#349). */
   action: string;
-  /** Status string returned as `{ status }` for that call. */
-  status: string;
+  /** Status string returned as `{ status }` for that call (mode `status`, the
+   *  default). */
+  status?: string;
+  /** How the call is answered; default `status`. See
+   *  `ResponseOverrideSpec` (#1090). */
+  mode?:
+    | "status"
+    | "callError"
+    | "callResult"
+    | "raw"
+    | "callResultError"
+    | "delay"
+    | "noAnswer";
+  /** `callError` / `callResultError`. */
+  errorCode?: string;
+  errorDescription?: string;
+  errorDetails?: Record<string, unknown>;
+  /** `callResult`: the CALLRESULT payload, written as given. */
+  payload?: unknown;
+  /** `raw`: the text frame written as the answer. */
+  frame?: string;
+  /** `delay`, or the hold before any other answer, in milliseconds. */
+  delayMs?: number;
+  /** How many CALLs the override answers (default 1). */
+  times?: number;
+  /** Answer every CALL of the action until the run ends. */
+  persistent?: boolean;
 };
 
 /**
@@ -575,7 +627,43 @@ export type DataTransferNodeData = BaseNodeData & {
  * as authored, and the two per-call expert switches. A CALLERROR answer is
  * logged and the flow goes on; a refused call or no answer fails the run.
  */
-export type OcppCallNodeData = BaseNodeData & OcppCallRequest;
+export type OcppCallNodeData = BaseNodeData &
+  OcppCallRequest & {
+    /** `send` (#1096): an OCPP 2.1 SEND (message type 6, e.g.
+     *  NotifyPeriodicEventStream), unconfirmed: nothing is awaited and no
+     *  answer is recorded for `$from: "response"`. Default `call`. */
+    messageType?: "call" | "send";
+    /**
+     * Longest accepted time in milliseconds from the CALL to its answer
+     * (schema 1.14). An answer that comes later fails the run, naming the
+     * measured time; the bound itself passes. Measured on the station clock
+     * (real time under `--time-scale`). Does not apply to a `send`.
+     */
+    withinMs?: number;
+  };
+
+/**
+ * Raw Frame Node Data (#1169, schema 1.14) — one WebSocket text frame sent as
+ * written (`RawFrameSender`, #393): the message may be truncated, of an unknown
+ * action or invalid. The node never judges the outcome: an answer, a closed
+ * socket and silence are all recorded (see `callerror_code`) and the flow goes
+ * on. Only a station without an open socket fails the run.
+ */
+export type RawFrameNodeData = BaseNodeData & {
+  /** The frame text, sent verbatim. */
+  frame: string;
+  /** How long to wait for an answer in milliseconds; default 5000, at most 25000. */
+  waitMs?: number;
+};
+
+/**
+ * Station Reboot Node Data (#1169, schema 1.14) — closes the socket and
+ * reconnects as a station does after a reset (`LocalReset`); the new
+ * connection starts with a BootNotification. The node returns once the
+ * reconnect is under way: follow it with a `connectionTrigger` for
+ * `connected`, then wait for the status you need.
+ */
+export type StationRebootNodeData = BaseNodeData;
 
 /**
  * Connection Trigger Node Data — waits for the charge point's WebSocket to
@@ -616,6 +704,7 @@ export type ScenarioNodeData =
   | ConfigSetNodeData
   | DataTransferNodeData
   | OcppCallNodeData
+  | RawFrameNodeData
   | CallResponseNodeData
   | UseBehaviorNodeData
   | NotifyNodeData

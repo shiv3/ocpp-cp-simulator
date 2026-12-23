@@ -300,6 +300,7 @@ describe("MCP curated tool schema parity (general, #299)", () => {
   //     from.
   const oneToOneCases: ReadonlyArray<{ tool: string; method: RpcMethod }> = [
     { tool: "cp_list", method: "cp.list" },
+    { tool: "cp_probe", method: "cp.probe" },
     { tool: "blueprint_list", method: "blueprint.list" },
     { tool: "blueprint_save", method: "blueprint.save" },
     { tool: "fleet_template_list", method: "fleet.template.list" },
@@ -314,6 +315,7 @@ describe("MCP curated tool schema parity (general, #299)", () => {
     { tool: "behavior_reload", method: "behavior.reload" },
     { tool: "cp_bulk", method: "cp.bulk" },
     { tool: "cp_scenario_run", method: "cp.scenario.run" },
+    { tool: "cp_network_sim_save", method: "cp.network_sim.save" },
     { tool: "cp_connect", method: "connect" },
     { tool: "cp_disconnect", method: "disconnect" },
     { tool: "cp_status", method: "status" },
@@ -321,7 +323,13 @@ describe("MCP curated tool schema parity (general, #299)", () => {
     { tool: "stop_transaction", method: "stop_transaction" },
     { tool: "authorize", method: "authorize" },
     { tool: "send_ocpp_call", method: "send_ocpp_call" },
+    { tool: "send_ocpp_send", method: "send_ocpp_send" },
     { tool: "send_raw_frame", method: "send_raw_frame" },
+    { tool: "wait_for", method: "wait_for" },
+    { tool: "wait_quiet", method: "wait_quiet" },
+    { tool: "set_response_override", method: "set_response_override" },
+    { tool: "clear_response_overrides", method: "clear_response_overrides" },
+    { tool: "send_call_result_error", method: "send_call_result_error" },
     { tool: "auth_cache_get", method: "get_auth_cache" },
     { tool: "auth_cache_seed", method: "seed_auth_cache" },
     {

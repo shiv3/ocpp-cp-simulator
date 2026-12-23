@@ -63,7 +63,7 @@ export const CP_COMMAND_METHODS = {
         .enum(TRANSACTION_CHARGING_STATES)
         .optional()
         .describe(
-          "OCPP 2.x TransactionEvent(Started) chargingState; default Charging",
+          "OCPP 2.x TransactionEvent(Started) chargingState; default from the cable: Idle without one, SuspendedEV for a not-ready EV (#871), else Charging (#846)",
         ),
       idTokenType: z
         .enum(ID_TOKEN_TYPES)
@@ -154,7 +154,11 @@ export const CP_COMMAND_METHODS = {
       action: NON_EMPTY_STR.describe(
         "Station-initiated OCPP action, e.g. Heartbeat or StatusNotification",
       ),
-      payload: OBJ().describe("The CALL payload, sent as given"),
+      payload: OBJ()
+        .optional()
+        .describe(
+          "The CALL payload, sent as given; left out, the schema-valid default payload of the action (#1097)",
+        ),
       skipValidation: z
         .boolean()
         .optional()
@@ -169,6 +173,30 @@ export const CP_COMMAND_METHODS = {
         ),
     }),
     result: ocppCallOutcomeSchema,
+  },
+  // #1096: OCPP 2.1 SEND (RPC message type 6, Part 2 FR.07): an unconfirmed
+  // station-initiated message, today NotifyPeriodicEventStream. The CSMS never
+  // answers, so the result is the frame that went out. Refusals (not a 2.1
+  // station, not a SEND action, schema-invalid payload without skipValidation,
+  // closed socket) are invalid_params.
+  send_ocpp_send: {
+    params: z.object({
+      action: NON_EMPTY_STR.describe(
+        "Station-initiated SEND action; OCPP 2.1: NotifyPeriodicEventStream",
+      ),
+      payload: OBJ()
+        .optional()
+        .describe(
+          "The message payload, sent as given; left out, the schema-valid default payload of the action",
+        ),
+      skipValidation: z
+        .boolean()
+        .optional()
+        .describe(
+          "Send even if the payload fails the outgoing OCPP schema check (this message only)",
+        ),
+    }),
+    result: z.object({ messageId: z.string(), sentFrame: z.string() }),
   },
   // #393: expert raw frame (level C of #389): one text frame written to the
   // WebSocket as given, valid OCPP-J or not. SOAP stations and a closed
@@ -189,8 +217,190 @@ export const CP_COMMAND_METHODS = {
         .describe(
           "How long to wait for a reply, in milliseconds (default 5000)",
         ),
+      collectMs: z
+        .number()
+        .int()
+        .min(0)
+        .max(25_000)
+        .optional()
+        .describe(
+          "After the first reply keep listening this long (within waitMs) so duplicate replies to the same id are returned in `replies` (default 0: return at the first reply)",
+        ),
     }),
     result: rawFrameOutcomeSchema,
+  },
+  // #1090: block until something happens on this charge point. Either a CLI
+  // event (`event`, optionally narrowed by `match`: every key must equal the
+  // event data's) or a scenario state (`scenario`). A condition that already
+  // holds when the command arrives answers at once for `scenario`; an `event`
+  // is only matched by events that arrive after the command. A timeout is a
+  // result (`timedOut: true`), not an error.
+  wait_for: {
+    params: z
+      .object({
+        event: NON_EMPTY_STR.optional().describe(
+          "CLI event name to wait for, e.g. connector_status, boot_notification, scenario_state_changed",
+        ),
+        match: OBJ()
+          .optional()
+          .describe(
+            "With `event`: keys the event's data must carry with these values (shallow, deep-equal per key)",
+          ),
+        scenario: z
+          .object({
+            connector: CONN_POS,
+            scenarioId: NON_EMPTY_STR,
+            state: NON_EMPTY_STR.describe(
+              "Execution state to wait for: idle, running, waiting, paused, completed, error, ...",
+            ),
+          })
+          .optional()
+          .describe(
+            "Wait until the scenario's state is this one (checked now, then on every scenario_state_changed)",
+          ),
+        timeoutMs: z
+          .number()
+          .int()
+          .min(1)
+          .max(25_000)
+          .optional()
+          .describe(
+            "Give up after this many milliseconds (default 20000, at most 25000: an RPC is answered within 30 s, so repeat the wait for longer)",
+          ),
+      })
+      .refine((v) => (v.event !== undefined) !== (v.scenario !== undefined), {
+        message: "wait_for needs exactly one of event or scenario",
+      })
+      .refine((v) => v.match === undefined || v.event !== undefined, {
+        message: "match needs event",
+      }),
+    result: z.object({
+      matched: z.boolean(),
+      timedOut: z.boolean(),
+      event: z.string().optional(),
+      data: z.unknown().optional(),
+      timestamp: z.string().optional(),
+      scenarioStatus: z.unknown().optional(),
+    }),
+  },
+  // #1091: resolve when the wire is quiet: every CALL the station sent has
+  // been answered and no frame crossed the socket for `quietMs`. `quiet:
+  // false` (with `reason`) when `timeoutMs` passes first, the link is down, or
+  // the station runs on a virtual clock.
+  wait_quiet: {
+    params: z.object({
+      quietMs: z
+        .number()
+        .int()
+        .min(1)
+        .max(60_000)
+        .optional()
+        .describe("No frame for this long counts as quiet (default 250)"),
+      timeoutMs: z
+        .number()
+        .int()
+        .min(1)
+        .max(25_000)
+        .optional()
+        .describe(
+          "Give up after this many milliseconds (default 10000, at most 25000)",
+        ),
+    }),
+    result: z.object({
+      quiet: z.boolean(),
+      reason: z.enum(["quiet", "timeout", "offline", "virtual_clock"]),
+      outstandingCalls: z.number().int(),
+    }),
+  },
+  // #1090: control what the station answers a CSMS CALL with. A test arms an
+  // override for an action; the next `times` CALLs of it (default 1), or every
+  // one with `persistent`, get that answer instead of the engine's. Armed
+  // overrides are answered before the station's own handlers, so any of them
+  // can own a malformed CALL. `mode` picks the answer; the fields each mode
+  // needs are checked when it is armed (invalid_params).
+  set_response_override: {
+    params: z.object({
+      action: NON_EMPTY_STR.describe(
+        "CSMS-initiated action, in the 1.6 or the 2.x spelling, e.g. Reset or RequestStartTransaction",
+      ),
+      mode: z
+        .enum([
+          "status",
+          "callError",
+          "callResult",
+          "raw",
+          "callResultError",
+          "delay",
+          "noAnswer",
+        ])
+        .describe(
+          "status: CALLRESULT { status }; callError: CALLERROR errorCode/errorDescription/errorDetails; callResult: CALLRESULT with `payload` as given (schema-valid or not); raw: `frame` written as given; callResultError: an OCPP 2.1 CALLRESULTERROR frame (type 5) with the CALL's id; delay: the normal answer, `delayMs` late; noAnswer: never answer",
+        ),
+      status: NON_EMPTY_STR.optional().describe("Mode status"),
+      errorCode: NON_EMPTY_STR.optional().describe(
+        "Modes callError and callResultError; any string, e.g. NotSupported, InternalError, FormatViolation",
+      ),
+      errorDescription: STR_64K.optional().describe(
+        "Modes callError and callResultError (default empty)",
+      ),
+      errorDetails: OBJ()
+        .optional()
+        .describe("Modes callError and callResultError (default {})"),
+      payload: z
+        .unknown()
+        .optional()
+        .describe(
+          "Mode callResult: the CALLRESULT payload, any JSON value, written as given",
+        ),
+      frame: STR_64K.optional().describe(
+        "Mode raw: the text frame written instead of an answer (use the CALL's message id yourself)",
+      ),
+      delayMs: z
+        .number()
+        .int()
+        .min(0)
+        .max(25_000)
+        .optional()
+        .describe(
+          "Mode delay: how late the normal answer is written; any other mode but noAnswer: how long the answer is held back",
+        ),
+      times: z
+        .number()
+        .int()
+        .min(1)
+        .optional()
+        .describe("How many CALLs of the action get this answer (default 1)"),
+      persistent: z
+        .boolean()
+        .optional()
+        .describe(
+          "Answer every CALL of the action until clear_response_overrides (or a reset); overrides times",
+        ),
+    }),
+    result: z.object({ action: NON_EMPTY_STR, mode: NON_EMPTY_STR }),
+  },
+  clear_response_overrides: {
+    params: z.object({
+      action: NON_EMPTY_STR.optional().describe(
+        "Only the override armed for this action; default all of them",
+      ),
+    }),
+    result: z.object({ cleared: z.number().int() }),
+  },
+  // #1090: OCPP 2.1 CALLRESULTERROR (RPC message type 5): the station's
+  // answer to a CALLRESULT it cannot accept. OCPP 2.1 stations only.
+  send_call_result_error: {
+    params: z.object({
+      messageId: NON_EMPTY_STR.describe(
+        "Id of the CALL the CSMS answered (a send_ocpp_call result carries it)",
+      ),
+      errorCode: NON_EMPTY_STR.optional().describe(
+        "Default FormatViolation; any string is sent",
+      ),
+      errorDescription: STR_64K.optional().describe("Default empty"),
+      errorDetails: OBJ().optional().describe("Default {}"),
+    }),
+    result: z.object({ sentFrame: z.string(), messageId: z.string() }),
   },
   // #452: the charge point's Authorization Cache, a test seam. Seed and
   // clear act whatever AuthorizationCacheEnabled / AuthCacheCtrlr.Enabled
@@ -312,7 +522,8 @@ export const CP_COMMAND_METHODS = {
     result: ANY,
   },
   // #453: a cable was plugged into the EV side. An idle Available connector
-  // reports Preparing; any other state is unchanged. Idempotent.
+  // reports Preparing; a transaction suspended by an EV-side disconnect
+  // resumes Charging (#846); any other state is unchanged. Idempotent.
   ev_plug_in: {
     params: z.object({ connector: CONN_POS }),
     result: ANY,

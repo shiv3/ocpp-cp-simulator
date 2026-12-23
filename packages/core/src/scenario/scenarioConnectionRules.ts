@@ -176,6 +176,10 @@ export const CONNECTION_RULES: ConnectionRuleTable = {
   [ScenarioNodeType.STATUS_NOTIFICATION]: step,
   [ScenarioNodeType.UNLOCK_OUTCOME]: step,
   [ScenarioNodeType.CONFIG_SET]: step,
+  // Schema 1.14 (#1169): a raw frame waits for the CSMS (up to its waitMs); a
+  // reboot only starts the reconnect, the flow goes on at once.
+  [ScenarioNodeType.RAW_FRAME]: pause,
+  [ScenarioNodeType.STATION_REBOOT]: step,
   [ScenarioNodeType.DATA_TRANSFER]: step,
   [ScenarioNodeType.RESPONSE_OVERRIDE]: step,
   [ScenarioNodeType.INBOUND_POLICY]: step,

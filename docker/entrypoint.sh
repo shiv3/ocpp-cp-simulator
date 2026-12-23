@@ -23,7 +23,7 @@
 # `--entrypoint`. The entrypoint passes the arguments straight to
 # `bun dist-cli/main.js`, with none of the daemon flags above, when
 #   * the first argument is `cli` (explicit; it is dropped), `analyze`,
-#     `export-k6` or `behavior`, or
+#     `export-k6`, `behavior`, `cp` (`cp probe`) or `suite` (`suite run`), or
 #   * `--json` appears among the arguments (JSON mode is a stdin protocol
 #     and never serves HTTP).
 # Everything else, including a flag-first command line such as
@@ -47,7 +47,7 @@ set -e
 
 cli_mode() {
   case "${1-}" in
-    cli | analyze | export-k6 | behavior) return 0 ;;
+    cli | analyze | export-k6 | behavior | cp | suite) return 0 ;;
   esac
   for arg in "$@"; do
     [ "$arg" = "--json" ] && return 0

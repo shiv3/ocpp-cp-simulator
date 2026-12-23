@@ -15,15 +15,22 @@
 import {
   findAllCalls,
   findCall,
-  findResponseFor,
   type CallFrame,
   type Direction,
   type Frame,
 } from "./ocpp";
+import { frameIndices, makeResult, numericOccurrence } from "./assertionResult";
+import type { ResponseValidationReport } from "./csmsResponseValidation";
+import { evaluateResponseTime } from "./responseTimeAssertion";
+import {
+  evaluateCallErrorCode,
+  evaluateCallResultReceived,
+} from "./callErrorCodeAssertion";
+import { evaluateResponseStatus } from "./responseStatusAssertion";
+import type { RawFrameOutcomeRecord } from "./rawFrameOutcome";
 import type {
   AssertionResult,
   AssertionSpec,
-  AssertionStatus,
   ScenarioVerdict,
   CompatibilityVerdict,
   ScenarioWaitIntervention,
@@ -47,106 +54,6 @@ function matchesFrameRef(
   );
 }
 
-function makeResult(
-  spec: AssertionSpec,
-  status: AssertionStatus,
-  defaultDescription: string,
-  detail?: string,
-  frameRefs?: number[],
-): AssertionResult {
-  return {
-    id: spec.id,
-    type: spec.type,
-    status,
-    description: spec.description ?? defaultDescription,
-    detail,
-    severity: spec.severity ?? "failure",
-    // #240: only attach when a frame is actually relevant, so a "never sent"
-    // miss or a malformed spec stays free of an empty array.
-    ...(frameRefs && frameRefs.length > 0 ? { frameRefs } : {}),
-  };
-}
-
-/** Capture-order indices (transcript `seq`) of the given frames, skipping any
- *  that aren't present. #240: lets an assertion result point at the exact
- *  transcript entries it matched. */
-function frameIndices(
-  frames: readonly Frame[],
-  ...found: ReadonlyArray<Frame | null | undefined>
-): number[] {
-  const out: number[] = [];
-  for (const frame of found) {
-    if (!frame) continue;
-    const i = frames.indexOf(frame);
-    if (i >= 0) out.push(i);
-  }
-  return out;
-}
-
-/** Shared implementation for `response_status` / `idtag_info_status`:
- *  find the `occurrence`-th CALL for `action` in `direction`, its response
- *  paired by OCPP-J uniqueId, and check the status at `statusPath`. */
-function evaluateResponseStatus(
-  spec: AssertionSpec,
-  frames: readonly Frame[],
-  action: string,
-  expectedStatus: string,
-  direction: Direction,
-  occurrence: number,
-  statusPath: "status" | "idTagInfo.status",
-): AssertionResult {
-  const description =
-    statusPath === "status"
-      ? `${action} -> status ${expectedStatus}`
-      : `${action} -> idTagInfo.status ${expectedStatus}`;
-
-  const call = findCall(frames, direction, action, occurrence);
-  if (!call) {
-    return makeResult(
-      spec,
-      "failed",
-      description,
-      `no ${direction} CALL found for action=${action} (occurrence ${occurrence})`,
-    );
-  }
-  const response = findResponseFor(frames, call);
-  if (!response) {
-    return makeResult(
-      spec,
-      "failed",
-      description,
-      `no response frame found for uniqueId=${call.uniqueId} (${action})`,
-      frameIndices(frames, call),
-    );
-  }
-  const refs = frameIndices(frames, call, response);
-  if (response.kind === "callerror") {
-    return makeResult(
-      spec,
-      "failed",
-      description,
-      `expected CALLRESULT, got CALLERROR ${response.errorCode}: ${response.errorDescription}`,
-      refs,
-    );
-  }
-
-  const actualStatus =
-    statusPath === "status"
-      ? (response.payload as { status?: unknown } | null)?.status
-      : (response.payload as { idTagInfo?: { status?: unknown } } | null)
-          ?.idTagInfo?.status;
-  if (actualStatus === expectedStatus) {
-    return makeResult(spec, "passed", description, undefined, refs);
-  }
-  return makeResult(
-    spec,
-    "failed",
-    description,
-    `expected ${statusPath}=${expectedStatus}, got ${statusPath}=${String(actualStatus)} (uniqueId=${call.uniqueId})`,
-    refs,
-  );
-}
-
 /** Evaluates a single {@link AssertionSpec}. A malformed spec (missing a
  *  field its `type` requires) never throws -- it resolves to a "failed"
  *  result with an explanatory detail, since a scenario JSON hand-edited by
@@ -154,8 +61,20 @@ function evaluateResponseStatus(
 function evaluateOne(
   spec: AssertionSpec,
   frames: readonly Frame[],
+  rawOutcomes: readonly RawFrameOutcomeRecord[],
 ): AssertionResult {
   const fallbackDescription = spec.description ?? `assertion ${spec.id}`;
+
+  // `"all"` only means something to response_time; elsewhere it used to fall
+  // back to the first CALL without saying so.
+  if (spec.occurrence === "all" && spec.type !== "response_time") {
+    return makeResult(
+      spec,
+      "failed",
+      fallbackDescription,
+      `occurrence "all" is only supported by response_time, not ${spec.type}`,
+    );
+  }
 
   switch (spec.type) {
     case "ocpp_sent": {
@@ -236,27 +155,37 @@ function evaluateOne(
     }
 
     case "response_status": {
-      if (!spec.action || !spec.status) {
+      const list = spec.statuses;
+      const listed =
+        Array.isArray(list) &&
+        list.length > 0 &&
+        list.every((x) => typeof x === "string" && x !== "");
+      if (
+        !spec.action ||
+        (list === undefined ? !spec.status : !listed || spec.status)
+      ) {
         return makeResult(
           spec,
           "failed",
           fallbackDescription,
-          "response_status requires 'action' and 'status'",
+          list === undefined
+            ? "response_status requires 'action' and 'status' (or a 'statuses' list)"
+            : "response_status requires 'action' and either 'status' or a non-empty 'statuses' list of strings, not both",
         );
       }
       return evaluateResponseStatus(
         spec,
         frames,
         spec.action,
-        spec.status,
+        list ?? (spec.status as string),
         spec.direction ?? "received",
-        spec.occurrence ?? 0,
+        numericOccurrence(spec),
         "status",
       );
     }
 
     case "idtag_info_status": {
-      if (!spec.action || !spec.status) {
+      if (!spec.action || !spec.status || spec.statuses !== undefined) {
         return makeResult(
           spec,
           "failed",
@@ -270,10 +199,39 @@ function evaluateOne(
         spec.action,
         spec.status,
         spec.direction ?? "sent",
-        spec.occurrence ?? 0,
+        numericOccurrence(spec),
         "idTagInfo.status",
       );
     }
+
+    case "response_time": {
+      if (
+        !spec.action ||
+        typeof spec.maxMs !== "number" ||
+        !Number.isFinite(spec.maxMs) ||
+        spec.maxMs < 0
+      ) {
+        return makeResult(
+          spec,
+          "failed",
+          fallbackDescription,
+          "response_time requires 'action' and a non-negative 'maxMs'",
+        );
+      }
+      return evaluateResponseTime(
+        spec,
+        frames,
+        spec.action,
+        spec.maxMs,
+        spec.direction ?? "sent",
+      );
+    }
+
+    case "callerror_code":
+      return evaluateCallErrorCode(spec, rawOutcomes);
+
+    case "callresult_received":
+      return evaluateCallResultReceived(spec, frames);
 
     case "payload_match": {
       if (!spec.action || !spec.payload) {
@@ -285,8 +243,32 @@ function evaluateOne(
         );
       }
       const direction = spec.direction ?? "sent";
-      const occurrence = spec.occurrence ?? 0;
       const description = `${spec.action} payload matches`;
+      if (spec.occurrence === "any") {
+        const calls = findAllCalls(frames, direction, spec.action);
+        const hit = calls.find((c) =>
+          deepPartialMatch(spec.payload, c.payload),
+        );
+        if (hit) {
+          return makeResult(
+            spec,
+            "passed",
+            description,
+            undefined,
+            frameIndices(frames, hit),
+          );
+        }
+        return makeResult(
+          spec,
+          "failed",
+          description,
+          calls.length === 0
+            ? `no ${direction} CALL found for action=${spec.action}`
+            : `none of the ${calls.length} ${direction} ${spec.action} CALL(s) matched the expected subset`,
+          frameIndices(frames, ...calls),
+        );
+      }
+      const occurrence = numericOccurrence(spec);
       const call = findCall(frames, direction, spec.action, occurrence);
       if (!call) {
         return makeResult(
@@ -392,9 +374,14 @@ function evaluateOne(
       }
       const description = `StatusNotification -> ${spec.targetStatus}`;
       const matched = findAllCalls(frames, "sent", "StatusNotification").find(
-        (f) =>
-          (f.payload as { status?: unknown } | null)?.status ===
-          spec.targetStatus,
+        (f) => {
+          // 1.6 carries the connector state in `status`, 2.x in `connectorStatus`.
+          const p = f.payload as {
+            status?: unknown;
+            connectorStatus?: unknown;
+          } | null;
+          return (p?.status ?? p?.connectorStatus) === spec.targetStatus;
+        },
       );
       return matched
         ? makeResult(
@@ -461,8 +448,9 @@ function evaluateOne(
 export function evaluateAssertions(
   specs: AssertionSpec[],
   frames: readonly Frame[],
+  rawOutcomes: readonly RawFrameOutcomeRecord[] = [],
 ): AssertionResult[] {
-  return specs.map((spec) => evaluateOne(spec, frames));
+  return specs.map((spec) => evaluateOne(spec, frames, rawOutcomes));
 }
 
 /**
@@ -587,6 +575,13 @@ export interface ScenarioRunResult {
    *  than it reaching an end node or failing. Absent on reports recorded
    *  before the field existed, which reads as not stopped. */
   stopped?: boolean;
+  /** Schema 1.13: `"maxDuration"` when the scenario's `maxDurationSeconds`
+   *  ended the run (a normal end, not a stop). Absent otherwise. */
+  endedBy?: "maxDuration";
+  /** Ids of the transactions the run saw start, in order (1.6: the
+   *  `transactionId` the CSMS assigned; 2.x: the charge point's UUID). Absent
+   *  on reports recorded before the field existed. */
+  transactionIds?: Array<number | string>;
   /** Overall verdict combining conformance and compatibility axes. */
   verdict: ScenarioVerdict;
   /** Verdict for failure-severity assertions only (conformance). */
@@ -596,6 +591,14 @@ export interface ScenarioRunResult {
   /** Whether strict mode was enabled (promotes warnings to failures). */
   strict: boolean;
   assertions: AssertionResult[];
+  /**
+   * #1167: how the CSMS's CALLRESULT and CALLERROR frames fared (additive,
+   * absent on older reports and when the scenario sets
+   * `validateCsmsResponses: false`). `violations` point at `transcript` seqs.
+   * Whether they reach the verdict depends on `mode`; see
+   * {@link ResponseValidationMode}.
+   */
+  responseValidation?: ResponseValidationReport;
   transcript: TranscriptEntry[];
   errors: string[];
   timeout: { nodeId: string; expectation?: unknown } | null;

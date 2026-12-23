@@ -24,7 +24,11 @@
       "id": "trigger-remote-start",
       "type": "remoteStartTrigger",
       "position": { "x": 400, "y": 350 },
-      "data": { "label": "Wait for RemoteStartTransaction", "timeout": 0 }
+      "data": {
+        "label": "Wait for RemoteStartTransaction",
+        "hook": "remote_start",
+        "timeout": 0
+      }
     },
     {
       "id": "tx-start",
@@ -72,5 +76,49 @@
     { "id": "e3", "source": "trigger-remote-start", "target": "tx-start" },
     { "id": "e4", "source": "tx-start", "target": "meter-auto" },
     { "id": "e5", "source": "meter-auto", "target": "end-1" }
+  ],
+  "ocppVersions": ["1.6"],
+  "csmsExpectations": {
+    "tokens": {
+      "CERT010": "valid"
+    },
+
+    "calls": [
+      {
+        "action": "RemoteStartTransaction",
+        "node": "trigger-remote-start",
+        "example": { "connectorId": 1, "idTag": "CERT010" },
+        "expectedStatus": "Accepted"
+      }
+    ]
+  },
+  "assertions": [
+    {
+      "id": "remote-start-received",
+      "type": "ocpp_received",
+      "action": "RemoteStartTransaction",
+      "description": "RemoteStartTransaction received from the CSMS"
+    },
+    {
+      "id": "remote-start-accepted",
+      "type": "response_status",
+      "action": "RemoteStartTransaction",
+      "status": "Accepted",
+      "description": "RemoteStartTransaction answered Accepted"
+    },
+    {
+      "id": "started",
+      "type": "payload_match",
+      "action": "StartTransaction",
+      "payload": { "idTag": "CERT010" },
+      "description": "StartTransaction carries idTag CERT010"
+    },
+    {
+      "id": "start-after-remote-start",
+      "type": "message_after",
+      "before": { "action": "RemoteStartTransaction", "direction": "received" },
+      "after": { "action": "StartTransaction" },
+      "description": "StartTransaction after RemoteStartTransaction"
+    }
   ]
 }

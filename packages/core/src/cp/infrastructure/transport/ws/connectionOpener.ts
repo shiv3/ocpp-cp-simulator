@@ -1,4 +1,5 @@
 // Split out of OCPPWebSocket (#877): reaches the socket only through `host`.
+import { WS_READY_STATE } from "./readyState";
 import { LogType } from "../../../shared/Logger";
 import {
   OcppSecurityProfileConfigError,
@@ -8,10 +9,13 @@ import {
 import { type CloseCause } from "../network-sim";
 import { type SocketClose } from "../../../domain/transport/ChargePointSocket";
 import {
+  classifyFailedAttempt,
+  describeConnectError,
   GenerationTokenImpl,
-  neverReachedCsms,
   SUPERSEDED_CLOSE,
+  type ConnectErrorDetail,
 } from "./closeClassification";
+import { checkSelectedSubprotocol } from "../profile/subprotocols";
 import type { OcppWebSocketHost } from "./socketHost";
 
 export class ConnectionOpener {
@@ -65,14 +69,33 @@ export class ConnectionOpener {
     const attempt = this.host.clientCerts.nextTlsOptions();
     this.host.connectionClientCertificate = attempt.tls?.cert;
     let opened = false;
+    // Per attempt, so a late open cannot be judged by a newer attempt's state.
+    let offeredProtocols: ReadonlyArray<string> = [];
+    let attemptSocket: OcppSocket | null = null;
     const onopenHandler = () => {
+      // #1061: the CSMS must have picked one of the versions offered. If it
+      // did not, the connection has no agreed OCPP version: close it (1002,
+      // protocol error) and report it as a failed attempt, not an open one.
+      // A socket that does not expose `protocol` (a test double) cannot be
+      // checked; every real client answers a string, "" for none.
+      const selected = attemptSocket?.protocol;
+      const check = checkSelectedSubprotocol(
+        selected === undefined ? [] : offeredProtocols,
+        selected ?? "",
+      );
+      if (check.kind === "missing" || check.kind === "mismatch") {
+        this.host.logger.error(
+          `${check.message}; closing the connection`,
+          LogType.WEBSOCKET,
+        );
+        attemptSocket?.close(1002, "No matching WebSocket subprotocol");
+        return;
+      }
       opened = true;
       this.host.securityProfileFallback = null;
       this.clearHandshakeTimer();
       this.host.clientCerts.onOpened(attempt.renewed);
-      // A working connection clears the refusal budget, so the next genuine
-      // refusal is diagnosed immediately rather than waiting out the window.
-      this.host.lastRefusalProbeAt = 0;
+      this.host.refusal.clearBudget();
       this.host.urlPool?.onSuccess();
       this.host.handleOpen();
       if (this.host.onOpenCallback) {
@@ -82,7 +105,16 @@ export class ConnectionOpener {
     const onmessageHandler = (ev: MessageEvent) => {
       this.host.controller.receiveDownstream(ev.data.toString());
     };
-    const onerrorHandler = this.host.handleError;
+    // #1034: the first error of this attempt, before it opened. Bun 1.4.4
+    // puts the cause there and closes with a blank 1006. Closure-local, so a
+    // superseded socket's late error cannot speak for this attempt, nor
+    // silence its refusal probe by reporting a status of its own (#1033).
+    let firstError: ConnectErrorDetail | undefined;
+    let statusReported = false;
+    const onerrorHandler = (ev: Event) => {
+      if (!opened) firstError ??= describeConnectError(ev);
+      if (this.host.refusal.reportError(ev)) statusReported = true;
+    };
 
     // Capture the current generation for this socket connection
     const socketGeneration = this.host.generationCounter;
@@ -108,10 +140,13 @@ export class ConnectionOpener {
         }
         // Only a failed connection attempt counts, not one the station
         // closed itself before it opened, nor one no CSMS ever saw.
-        if (!opened && closeCause === "network" && !neverReachedCsms(ev)) {
+        const kind = opened ? null : classifyFailedAttempt(ev, firstError);
+        if (kind && closeCause === "network" && kind !== "unreached") {
           this.host.clientCerts.onFailed(attempt.renewed);
         }
-        this.host.handleClose(ev, closeCause);
+        // #288: ask the CSMS why it refused, unless the client said so.
+        const probe = kind === "upgrade-refused" && !statusReported;
+        this.host.handleClose(closeCause, probe);
       }
       this.host.reportClose(socketToken, ev);
       // #448: announced once the charge point has handled the close, so an
@@ -149,7 +184,7 @@ export class ConnectionOpener {
         warn: (message) => this.host.logger.warn(message, LogType.WEBSOCKET),
         onConnectOptions: (options) => {
           this.host.lastConnectOptions = options;
-          this.host.refusalStatusReported = false;
+          offeredProtocols = options.protocols;
         },
         onopen: onopenHandler,
         onmessage: onmessageHandler,
@@ -178,6 +213,7 @@ export class ConnectionOpener {
         this.host.attemptReconnect();
       return;
     }
+    attemptSocket = this.host.ws;
     this.host.socketToken = socketToken;
     this.armHandshakeTimer(this.host.ws);
   }
@@ -193,7 +229,7 @@ export class ConnectionOpener {
       this.host.handshakeTimer = null;
       if (
         this.host.ws !== socket ||
-        socket.readyState !== WebSocket.CONNECTING
+        socket.readyState !== WS_READY_STATE.CONNECTING
       ) {
         return;
       }

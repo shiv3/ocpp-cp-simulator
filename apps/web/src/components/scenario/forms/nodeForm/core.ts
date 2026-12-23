@@ -27,6 +27,7 @@ import {
   stringValue,
   optionalString,
   numberValue,
+  keepHook,
   optionalNumber,
   optionalBoolean,
   booleanValue,
@@ -82,6 +83,8 @@ export function transactionNodeDataToForm(
     tagId: optionalString(data.tagId),
     batteryCapacityKwh: optionalNumber(data.batteryCapacityKwh),
     initialSoc: optionalNumber(data.initialSoc),
+    stopReason: optionalString(data.stopReason),
+    idTokenType: optionalString(data.idTokenType),
   });
 }
 
@@ -94,6 +97,8 @@ export function transactionFormToNodeData(
     tagId: optionalString(formData.tagId),
     batteryCapacityKwh: optionalNumber(formData.batteryCapacityKwh),
     initialSoc: optionalNumber(formData.initialSoc),
+    stopReason: optionalString(formData.stopReason),
+    idTokenType: optionalString(formData.idTokenType),
   }) as TransactionNodeData;
 }
 
@@ -220,6 +225,7 @@ export function remoteStartTriggerNodeDataToForm(
     timeout: optionalNumber(
       (nodeData as Partial<RemoteStartTriggerNodeData>).timeout,
     ),
+    hook: keepHook((nodeData as Partial<RemoteStartTriggerNodeData>).hook),
   });
 }
 
@@ -229,6 +235,7 @@ export function remoteStartTriggerFormToNodeData(
   return compactDefined({
     ...baseFromForm(formData),
     timeout: optionalNumber(formData.timeout),
+    hook: keepHook(formData.hook),
   });
 }
 
@@ -240,6 +247,7 @@ export function remoteStopTriggerNodeDataToForm(
     timeout: optionalNumber(
       (nodeData as Partial<RemoteStopTriggerNodeData>).timeout,
     ),
+    hook: keepHook((nodeData as Partial<RemoteStopTriggerNodeData>).hook),
   });
 }
 
@@ -249,6 +257,7 @@ export function remoteStopTriggerFormToNodeData(
   return compactDefined({
     ...baseFromForm(formData),
     timeout: optionalNumber(formData.timeout),
+    hook: keepHook(formData.hook),
   });
 }
 
@@ -326,6 +335,7 @@ export function reservationTriggerNodeDataToForm(
     timeout: optionalNumber(
       (nodeData as Partial<ReservationTriggerNodeData>).timeout,
     ),
+    hook: keepHook((nodeData as Partial<ReservationTriggerNodeData>).hook),
   });
 }
 
@@ -335,6 +345,7 @@ export function reservationTriggerFormToNodeData(
   return compactDefined({
     ...baseFromForm(formData),
     timeout: optionalNumber(formData.timeout),
+    hook: keepHook(formData.hook),
   });
 }
 

@@ -21,7 +21,7 @@ related:
   - open-ev-directory.md
   - ../concepts/operational-timeline.md
   - ../concepts/charging-sessions.md
-updated: 2026-11-15
+updated: 2026-12-21
 ---
 
 # Web console (browser UI)
@@ -806,6 +806,63 @@ all of them when none is ticked:
   per charge point); progress and the result (or the failure) are shown in a
   [toast](#toast-notifications).
 
+#### Trace tab
+
+Two tabs sit under the header: **Log** (the `LogViewer` above, the default)
+and **Trace** (`?view=trace`; switching replaces the history entry and keeps
+`?cp=`). Only the active tab is mounted. **Trace** shows the same buffer's
+OCPP-J frames as [trace records](../concepts/trace-format.md) in the
+[Open OCPP Trace viewer](https://github.com/open-ocpp-trace/viewer)
+(`@open-ocpp-trace/viewer-react`, loaded as its own chunk when the tab
+opens), in
+[`TraceView.tsx`](../../apps/web/src/console/components/TraceView.tsx):
+
+- **What it lists.** Each `Sent:` / `Received:` line goes through the
+  simulator's own converter, `logLineToTraceRecord` and a `TraceCorrelator`,
+  serialized the way the CLI's `--trace-output` writer does
+  ([`traceFeed.ts`](../../apps/web/src/console/lib/traceFeed.ts)). Every
+  other line, SOAP exchanges included, is not a frame and stays in **Log**; a
+  note above the viewer says so. A CSMS CALL's `Inbound validation:` line
+  becomes its `meta.validation` when both arrive in the same buffer update.
+  Each record carries its charge point's `ocppVersion`, from the snapshot's
+  `config` in remote mode and from the browser's config in local mode, mapped
+  the way `--trace-output` does (`toTraceOcppVersion`); a charge point whose
+  version is unknown gives records without one. Records carry no
+  `connectorId` yet: the converter does not set it (#999).
+- **Feed.** One viewer store per visit of the tab, filled from the buffer
+  when the tab opens, then fed only the lines it has not seen (ids
+  `sim-seq-<seq>`). When the buffer (2000 lines) overflowed past lines the
+  tab had not read yet, a **dropped** gap is listed where they were.
+- **Correlation.** Responses pair with their CALL per charge point (scope
+  `chargePoint`): two charge points may receive CSMS CALLs with the same
+  message id.
+- **Filters.** The viewer's own panel (charge points, directions, message
+  types, actions, text search). Its charge point group is the page's
+  `?cp=`, shared with **Log**; the other choices are kept while the tab
+  stays open.
+- **Export.** **Export selection** and **Export filtered** download the
+  records as `ocpp-trace-<scope>-<timestamp>.jsonl`, in the trace format.
+- **Detail panel.** The inspector shows the selected entry; its payload is
+  syntax-highlighted
+  ([`jsonHighlight.ts`](../../apps/web/src/console/lib/jsonHighlight.ts),
+  lenient: a cut or redacted payload stays readable). The raw frame, error
+  details and meta are not: viewer-react 0.1.0 hands the host the payload
+  only. **Hide details** / **Show details** in the toolbar folds the panel
+  so the list takes its width; the choice is kept in `localStorage`
+  (`ocpp-cp.console.trace.detailsHidden`).
+- **Look and language.** The viewer follows the console's dark mode, its
+  `cx-*` colors and fonts, and its controls are restyled like the console's
+  buttons, inputs and section labels
+  ([`TraceView.css`](../../apps/web/src/console/components/TraceView.css));
+  its texts go through react-i18next
+  (`dashboard.logs.trace.viewer.*`); a few rare ones (inspector markers,
+  error texts) stay in English.
+
+The viewer packages (`@open-ocpp-trace/viewer-core`,
+`@open-ocpp-trace/viewer-react`) come from GitHub Packages, like the trace
+SDK: `bun install` needs a `GITHUB_TOKEN` with `read:packages`
+([CONTRIBUTING.md](../../CONTRIBUTING.md)).
+
 ### Scenarios page
 
 The Scenarios page (`/scenarios`) has the header **Scenarios** with the
@@ -1443,9 +1500,12 @@ being dropped. In Remote mode every open console re-reads the run on
 
 A charge point's **Expert** tab (in the bottom panel) sends an
 [expert OCPP call](../concepts/expert-ocpp-calls.md) (#389): pick any
-station-initiated action of the CP's OCPP-J version, edit the JSON payload —
-pre-filled with the smallest schema-valid one, **Reset to default** restores
-it — and **Send**. The schema check runs as you type; a schema-invalid payload
+station-initiated action of the CP's OCPP-J version, edit the payload as JSON (the default) or, with the **Form / JSON** switch
+(#1084), through a form built from the action's schema — pre-filled with the
+smallest schema-valid one, **Reset to default** restores it — and **Send**. The
+JSON text stays the source of truth: the form edits it by path and keeps unknown
+fields and invalid values
+([Form and JSON editing modes](../concepts/expert-ocpp-calls.md#form-and-json-editing-modes-console-1084)). The schema check runs as you type; a schema-invalid payload
 is sent only with **Skip schema validation** ticked, and text that is not a
 JSON object never is. **Apply the answer to the station's state** is off by
 default. The section shows the frame as sent and the CALLRESULT or CALLERROR, or
@@ -1633,13 +1693,13 @@ The console draws its icons from two libraries (#823):
 - [EVIcons](https://evicons.dev/icons) (`@evicons/react`) for EV-charging
   concepts, where an icon names a domain entity:
 
-| Where                                                 | EVIcons icon      | Stands for                  |
-| ----------------------------------------------------- | ----------------- | --------------------------- |
-| Sidebar **Charge Points** link, dashboard empty state | `ChargingStation` | the charge points           |
-| Dashboard Hierarchy row head, colored by status       | `ChargingStation` | the charge point            |
-| [Connector card](#connector-card) header              | `ChargingPlug`    | a connector                 |
-| Step tile, **Transaction** category                   | `ChargingBolt`    | Transaction, Unlock Outcome |
-| Step tile, **Meter & EV** category                    | `CarPlugged`      | Meter Value, Connector Plug |
+| Where                                                 | EVIcons icon      | Stands for               |
+| ----------------------------------------------------- | ----------------- | ------------------------ |
+| Sidebar **Charge Points** link, dashboard empty state | `ChargingStation` | the charge points        |
+| Dashboard Hierarchy row head, colored by status       | `ChargingStation` | the charge point         |
+| [Connector card](#connector-card) header              | `ChargingPlug`    | a connector              |
+| Step tile, **Transaction** step                       | `ChargingBolt`    | a transaction            |
+| Step tile, **Connector Plug** step                    | `CarPlugged`      | the EV plugged in or out |
 
 Rules:
 
@@ -1648,10 +1708,15 @@ Rules:
   `ChargingSocket` ("no tethered cable") and the connector-standard icons
   (`PlugType2`, `PlugCcs2`, …) are not used: OCPP data does not tell the
   physical connector, and the console never infers it from a connector id or
-  status. A category tile names every step type of its category, so it takes
-  a general icon: `ChargingBolt` ("charging or electricity in general") for
-  Transaction, which also holds Unlock Outcome, rather than `ChargingSession`
-  ("a live session").
+  status. Each step type has its own tile icon (#884, the map in
+  [`stepVisuals.ts`](../../apps/web/src/console/pages/scenarios/run/stepVisuals.ts));
+  the other step types draw Lucide icons. The Transaction step starts and
+  stops a session, so it takes the general `ChargingBolt` ("charging or
+  electricity in general") rather than `ChargingSession` ("a live session").
+  `EnergyKwh` (0.11.0, "energy in kilowatt-hours") matches the Meter Value
+  step, which seeds and increments the energy register, but it is not used:
+  its "kWh" letters fill a third of the 14 px tile and blur at 1x, so the
+  step keeps Lucide `Gauge` (#1071).
 - Domain icons are decorative (`aria-hidden`) and sit beside a text label.
   One exception: in the collapsed sidebar the **Charge Points** icon stands
   alone, and the link keeps its label as accessible name and tooltip. A status
@@ -1675,7 +1740,10 @@ Rules:
   tarball (`files`), the [Docker image](docker-image.md) (`COPY dist`) and the
   [desktop app](desktop-app.md) (`frontendDist` and the `web-console/`
   resource) carry it with no extra step; `scripts/verify-cli-tarball.sh` fails
-  a tarball whose `dist/` lacks it (#857).
+  a tarball whose `dist/` lacks it (#857). The file ends with the attribution
+  of the vendored OCA JSON schemas (CC BY-ND 4.0), the text of
+  `packages/ocpp/vendor/ocpp-schemas/NOTICE` verbatim, which the same script
+  checks in `dist/` and in `dist-cli/` (#1052).
 - The package is pinned exactly in `package.json` (`0.8.0`, as `@noble/curves`
   is): it is young, so bump it on purpose.
 

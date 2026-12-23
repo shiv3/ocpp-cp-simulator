@@ -25,7 +25,7 @@ import { CallWaiters } from "./CallWaiters";
 import { ExpertCalls } from "./ExpertCalls";
 import {
   type OcppCallOutcome,
-  type OcppCallRequest,
+  type ResolvedOcppCallRequest,
 } from "../../domain/types/OcppCall";
 import {
   OcppCallNoAnswerError,
@@ -568,7 +568,7 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
    *  caller, and through the normal response handling only when
    *  `applyResponse` is set. */
   public async sendOcppCall(
-    originalRequest: OcppCallRequest,
+    originalRequest: ResolvedOcppCallRequest,
   ): Promise<OcppCallOutcome> {
     let request = originalRequest;
     const warning =
@@ -745,6 +745,14 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
 
   public getDataTransferHandler(): DataTransferHandler {
     return this._dataTransferHandler;
+  }
+
+  /** #924: a TransactionEvent is active or waits in the offline queue. */
+  public hasUnsettledMessages(): boolean {
+    return (
+      this._transactionEvents.hasTransactionMessagesInFlight() ||
+      this._pendingQueue.size() > 0
+    );
   }
 
   public hasTransactionMessagesInFlight(): boolean {

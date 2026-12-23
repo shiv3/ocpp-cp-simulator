@@ -1,14 +1,23 @@
 ---
 title: Built-in scenario templates
 type: entity
-summary: The scenario JSON files shipped inside the package — six general-purpose flows, six `dataflow-*` showcases of the schema 1.7 data-flow features and the 1.10 loop edge, six `resilience-*` failure / recovery scenarios, the 47 `cert16-*` OCPP 1.6 certification test-case templates and the OCTT strictness probe — and how template instances behave.
+summary: The scenario JSON files shipped inside the package — six general-purpose flows, six `dataflow-*` showcases of the schema 1.7 data-flow features and the 1.10 loop edge, six `resilience-*` failure / recovery scenarios, 32 OCPP 2.0.1 / 2.1 variants of the core flows, the CP-side certification-style cases and the resilience scenarios, the 47 `cert16-*` OCPP 1.6 certification test-case templates and the OCTT strictness probe — plus eight opt-in `rpc-*` RPC robustness templates, and how template instances behave.
 sources:
   - packages/core/src/utils/scenarioTemplates.ts
   - packages/core/src/utils/scenarios/*.json
+  - packages/core/src/cp/application/verification/callErrorCodeAssertion.ts
   - packages/core/src/utils/scenarios/README.md
+  - packages/core/src/test/goldenWire/templateExpectations.bun.test.ts
   - packages/core/src/utils/tckContract.templateIds.test.ts
   - "issue #346"
+  - "issue #1166"
+  - "issue #1169"
+  - "issue #1170"
+  - scripts/spec-coverage.ts
+  - docs/spec-requirements/ocpp-201.json
+  - docs/spec-requirements/ocpp-j-201.json
 related:
+  - suite-driver.md
   - ../concepts/scenario-format.md
   - ../concepts/power-loss.md
   - ../concepts/network-simulation.md
@@ -16,7 +25,7 @@ related:
   - ../sources/cert16-templates-readme.md
   - ../sources/steve-verify-readme.md
   - cli.md
-updated: 2026-11-09
+updated: 2026-12-21
 ---
 
 # Built-in scenario templates
@@ -41,10 +50,9 @@ locale tables (`templates.<id>.name` / `.description`, see
 [web console internationalization](../concepts/web-console-i18n.md)). The
 English table must repeat the file's text word for word and every locale must
 keep its OCPP message names, so a change to either field goes with a change to
-`apps/web/src/i18n/locales/*/templates.json` in the same commit (#807). A
-template may have no entry: no test requires one, and the console then shows
-the file's own text in every language. The `resilience-*` templates got their
-entries in #817.
+`apps/web/src/i18n/locales/*/templates.json` in the same commit (#807). Every
+template needs an `en` entry (`i18n.test.ts`, #817) and then one in `ja`, `zh-CN` and `fr`;
+a template without one would show the file's own text in every language.
 
 ## Where templates are used
 
@@ -54,6 +62,71 @@ entries in #817.
 | [CLI](cli.md#startup-scenarios) startup                          | `--scenario-template <id> --scenario-connector <list>`                                                                              |
 | [Control plane](../concepts/control-plane.md#cp-command-methods) | `list_scenario_templates`, `load_scenario_template`, `run_scenario_template`                                                        |
 | [MCP endpoint](mcp-endpoint.md)                                  | `scenario_templates`, `run_scenario_template`                                                                                       |
+
+## What a template declares
+
+Every template carries three things next to its graph, so a headless run (CLI `--json`, MCP, a CSMS test harness)
+needs no knowledge of the graph and ends in a verdict (schema 1.12):
+
+- **`ocppVersions`** — the OCPP versions its wire shapes are written for (`["1.6"]` for the `cert16-*` set,
+  `["2.0.1", "2.1"]` for the `-201` ones, all three for the version-agnostic ones). Loading a template on a charge point
+  that speaks another version still works but logs a warning.
+- **`csmsExpectations`** — what the CSMS must do for the intended path: the CSMS-initiated `calls` in the order the
+  scenario waits for them (action, example payload, the status the charge point answers with), the `answers` it must give
+  to a call the charge point makes (an Authorize outcome, a DataTransfer status), and, for the status-triggered
+  templates, the `simulatorSteps` that drive them. See
+  [Scenario format → CSMS expectations](../concepts/scenario-format.md#csms-expectations-schema-112).
+- **`assertions`** — the checks the run is judged by, so a run on the intended path reports `PASS` and a run that went
+  elsewhere reports `FAIL` instead of `SKIPPED`. A template with a deliberate alternative path
+  (`remote-start-timeout-fallback`, `dataflow-authorize-branch-*`) asserts the primary one; the others are reached by
+  answering differently and then fail the primary assertions on purpose.
+
+`list_scenario_templates` (and the daemon-level `scenario.templates`, the MCP `scenario_templates` tool) returns all of it
+per template: `id`, `name`, `description`, `targetType`, `ocppVersions`, `tags` (when the template declares them, schema 1.14), `csmsExpectations` and `assertions` (id, type,
+description). The test `templateExpectations.bun.test.ts` runs every template against the fake CSMS driven by its
+declaration alone and requires every assertion to pass, so the metadata cannot drift from the graph.
+
+Assertions look at what the charge point and the CSMS exchange, not at meter registers: whether `MeterValues` frames go
+out depends on the station's configuration, so no template asserts on them.
+
+## Open-ended templates and their end
+
+Five general-purpose templates have no end of their own that an unattended run can count on, so each carries a
+`maxDurationSeconds` (schema 1.13) and says in its `csmsExpectations.note` what ends it. The bound is station-clock time
+(it shrinks with [`--time-scale`](cli.md#time-scale)); when it passes the run ends **normally** (state `completed`,
+`endedBy: "maxDuration"`, assertions evaluated), not as a stop.
+
+| Template id                | Ends when                                                                                                       | Bound |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------- | ----- |
+| `status-triggered-actions` | never by itself: the Available trigger re-fires on every Available, so the Heartbeat loop repeats               | 60 s  |
+| `multi-status-monitor`     | never by itself: three status triggers wait for the connector, the Charging branch meters up to 20 kWh          | 120 s |
+| `smart-charging`           | the connector reaches Finishing (the Charging branch meters up to 30 kWh until then)                            | 120 s |
+| `full-charging-cycle`      | its Auto MeterValue node has metered 25 kWh or 300 s (500 Wh per 5 s), then the transaction stops               | 330 s |
+| `remote-start-auto-meter`  | the transaction is stopped (RemoteStopTransaction or locally): the Auto MeterValue node has no limit of its own | 120 s |
+
+`run_scenario_template { "maxDurationSeconds": N }` overrides the bound per run (`0` removes it).
+
+## Running a set: `suite run`
+
+`ocpp-cp-sim suite run` runs the `cert16-*` (1.6) or `cert201-*` (2.0.1)
+templates, or the ones picked with `--select` / `--tag`, against one CSMS and
+reports PASS / FAIL / WARN / SKIP per template ([CLI: suite run](cli.md#suite-run)).
+A template is selected by its id (substring) and by the versions it lists in
+`ocppVersions`. `tags` are optional template metadata; a template without them
+is reachable by id only. A template without assertions is SKIP, and a template
+that waits for a CSMS-initiated call the CSMS never sends ends BLOCKED, which
+the suite counts as FAIL. The runner and its seam to the simulator:
+[Suite runner and the StationDriver seam](suite-driver.md).
+
+## Instance ids
+
+`run_scenario_template` and `load_scenario_template` answer `{ scenarioId }` with the **instance id**
+`<templateId>-c<connector>`, e.g. `cert16-tc010-remote-start-c1`: one stable instance per template and connector, replaced
+when the template is loaded again (see [Template instances](#template-instances)). Pass it, or the plain template id
+together with the `connector` of the call, to `scenario_status`, `scenario_report`, `get_scenario`, `run_scenario`,
+`stop_scenario` and `scenario_reset`; an id that names a scenario of its own always wins. `scenario_status` and the report
+also carry `transactionId` / `transactionIds`, so a harness that has to answer with a `transactionId`
+(RemoteStopTransaction, a TxProfile) reads it there.
 
 ## General-purpose templates
 
@@ -75,6 +148,15 @@ until that session's own target is reached. The target is `meterStart`
 plus capacity × (targetSoc − initialSoc). A 1.6 `StopTransaction.conf` never
 affects a transaction that began after its request was sent, even when the
 CSMS answers late or the CALL has already timed out (#367).
+
+Its declarative `evSettings` are a 10 kWh "Compact EV" at 70 % → 80 % (50 kW), so the
+Auto MeterValue node reaches the target in about 75 s and the run gets to its
+RemoteStopTransaction trigger in reasonable time; the original 75 kWh, 20 % → 80 %
+session took about 54 minutes (#1078).
+
+`smart-charging` waits for Finishing in a branch beside its Auto MeterValue node (`parallel` /
+`join`), not after it: a stop during the meter takes the connector through Finishing to
+Available at once, so a wait armed only after the meter returned would never see it (#1080).
 
 ## Certification templates (`cert16-*`)
 
@@ -104,6 +186,67 @@ legal in OCPP 1.6 but known to break OCTT certification runs — see
 The [steve-verify](../sources/steve-verify-readme.md) harness drives all 47
 `cert16-*` templates against a real SteVe CSMS.
 
+## Hook names
+
+**Issue #1166.** Every node of the `cert16-*` and `cert201-*` templates that waits for a call only the CSMS can cause carries a `hook`: the `csmsCallTrigger`, `remoteStartTrigger`, `remoteStopTrigger` and `reservationTrigger` nodes (`HOOKED_NODE_TYPES`). The `csmsCallTrigger` nodes of the `cert16-*` and `cert201-*` templates carry a `hook`: the name of what makes the CSMS send the call. Without a hook runner the field changes nothing (the node waits, as before), so no run, golden fixture, template id or TCK contract test differs. The suite's driver can supply a runner that maps each name to a command of the operator's profile; a template whose hook is not in the profile is SKIP with the missing name (`scenarioNeeds` lists them).
+
+| Hook                                                   | OCPP 1.6 call (`cert16-*`)            | OCPP 2.0.1 / 2.1 call (`cert201-*`)   | Used by                                                                                                          |
+| ------------------------------------------------------ | ------------------------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `remote_start`                                         | `RemoteStartTransaction`              | `RequestStartTransaction`             | tc010, tc011, tc026, tc059, `cert201-remote-start`, `cert201-remote-start-stop`, `cert201-remote-start-rejected` |
+| `remote_stop`                                          | `RemoteStopTransaction`               | `RequestStopTransaction`              | tc011, tc012, tc028, `cert201-remote-stop`, `cert201-remote-start-stop`, `cert201-remote-stop-rejected`          |
+| `reset_soft`, `reset_hard`                             | `Reset` Soft / Hard                   |                                       | tc014, tc013                                                                                                     |
+| `reset_on_idle`, `reset_immediate`                     |                                       | `Reset` OnIdle / Immediate            | `cert201-reset-onidle`, `cert201-reset-immediate`                                                                |
+| `get_configuration`                                    | `GetConfiguration`                    |                                       | tc019 (both)                                                                                                     |
+| `change_configuration`                                 | `ChangeConfiguration`                 |                                       | tc021                                                                                                            |
+| `get_variables`, `set_variables`                       |                                       | `GetVariables`, `SetVariables`        | none yet (reserved for 2.x configuration templates)                                                              |
+| `trigger_status_notification`                          | `TriggerMessage` (StatusNotification) | `TriggerMessage` (StatusNotification) | tc054, `cert201-trigger-message`                                                                                 |
+| `trigger_message`                                      | `TriggerMessage` (answered Rejected)  | `TriggerMessage` (answered Rejected)  | tc055, `cert201-trigger-message-rejected`                                                                        |
+| `unlock_connector`                                     | `UnlockConnector`                     | `UnlockConnector`                     | tc017, tc018, tc031, `cert201-unlock-ongoing-transaction`                                                        |
+| `clear_cache`                                          | `ClearCache`                          | `ClearCache`                          | tc061, `cert201-clear-cache`                                                                                     |
+| `reserve_now`                                          | `ReserveNow`                          | `ReserveNow`                          | `cert16-reservation-basic`, tc048-1..4, tc051, `cert201-cancel-reservation`, `cert201-reserve-now-*`             |
+| `cancel_reservation`                                   | `CancelReservation`                   | `CancelReservation`                   | tc051, tc052, `cert201-cancel-reservation*`                                                                      |
+| `send_local_list`                                      | `SendLocalList`                       |                                       | tc043-1, -3, -4                                                                                                  |
+| `send_local_list_full`, `send_local_list_differential` | `SendLocalList` Full / Differential   |                                       | tc043-5 (two nodes)                                                                                              |
+| `get_local_list_version`                               | `GetLocalListVersion`                 |                                       | tc042-1, tc042-2                                                                                                 |
+| `update_firmware`                                      | `UpdateFirmware`                      |                                       | tc044-1..3                                                                                                       |
+| `get_diagnostics`                                      | `GetDiagnostics`                      |                                       | tc045-1                                                                                                          |
+| `set_charging_profile`                                 | `SetChargingProfile`                  |                                       | tc056, tc057, tc066, tc067                                                                                       |
+| `clear_charging_profile`                               | `ClearChargingProfile`                |                                       | tc067                                                                                                            |
+| `get_composite_schedule`                               | `GetCompositeSchedule`                |                                       | tc066                                                                                                            |
+
+A `statusTrigger` waits for a connector status, not for a call. In `cert16-tc051` and `cert201-cancel-reservation` its `Available` follows the `CancelReservation` call that the `cancel_reservation` hook causes, so it needs no hook of its own; `templateHooks.test.ts` checks that every bundled template with a `statusTrigger` has a hooked node before it. With a hook, a `reservationTrigger` ignores a reservation that already stands (only a new one counts), and a `remoteStartTrigger` / `remoteStopTrigger` is event-driven, so a call that arrived before the wait was armed never satisfies it.
+
+One name per action (plus the variant the template distinguishes: Soft / Hard, OnIdle / Immediate, Full / Differential, the answer the station is armed to give to a TriggerMessage). A hook that starts a transaction needs `OCPP_ID_TOKEN`, which is empty until a transaction runs: a profile supplies the token itself (for example from `id_tokens.valid`). The `cert16-*` and `cert201-*` templates keep their literals (`idTag`, payload conditions) as they are, since replacing one by a `profile` reference would change a run without a profile. Where a `$from: "profile.…"` would help later (the tag a `ReserveNow` or `RemoteStartTransaction` hook sends, the key a `GetConfiguration` asks for) is a follow-up, not part of this change.
+
+## OCPP 2.0.1 / 2.1 variants
+
+Until the variants existed only the two `dataflow-*-201` templates targeted 2.x: the `cert16-*` set speaks 1.6 (its
+assertions read `StartTransaction`, `idTagInfo`, `StatusNotification.status`) and the `resilience-*` assertions read 1.6
+payloads. 32 templates copy the graph of a 1.6 template, which the engine runs unchanged on either version
+([version-agnostic scenarios](../concepts/ocpp-versions-and-transports.md#version-agnostic-scenarios)), and swap what is
+version specific: the `csmsExpectations` payloads (2.x `RequestStartTransaction`, `Reset` `Immediate` / `OnIdle`,
+`ReserveNow` with `id` / `idToken` / `evseId`, `ChangeAvailability` `operationalStatus`), the Authorize answer
+(`idTokenInfo`) and the assertions (`TransactionEvent` `Started` / `Ended` with `stoppedReason`, `connectorStatus`
+`Occupied` / `Reserved` / `Unavailable`). All declare `ocppVersions: ["2.0.1", "2.1"]`: the wire shapes are the same in both,
+and `templateExpectations.bun.test.ts` runs each of them on both versions against the fake CSMS, every assertion passing.
+The golden wire fixtures pin the 2.0.1 run.
+
+| Group (ids)                                                                                                                                    | Variant of                                         | What changes on 2.x                                                                                                                                                                                                                   |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `essential-cp-behavior-201`, `remote-start-auto-meter-201`, `full-charging-cycle-201`                                                          | the 1.6 general-purpose template                   | `RequestStartTransaction` / `RequestStopTransaction`; transactions are `TransactionEvent`s.                                                                                                                                           |
+| `cert201-cold-boot`, `-charging-plugin-first`, `-charging-id-first`, `-ev-side-disconnect`                                                     | `cert16-tc001`, `tc003`, `tc004`, `tc005`          | `Occupied` instead of `Preparing` / `Charging`; `stoppedReason: EVDisconnected`.                                                                                                                                                      |
+| `cert201-remote-start`, `-remote-start-stop`, `-remote-stop`, `-remote-start-rejected`, `-remote-stop-rejected`                                | `cert16-tc010`, `tc011`, `tc012`, `tc026`, `tc028` | `RequestStartTransaction` carries an `idToken`, a `remoteStartId` and an `evseId`; the transaction id is the charge point's UUID.                                                                                                     |
+| `cert201-reset-immediate`, `-reset-onidle`                                                                                                     | `cert16-tc013`, `tc014`                            | `Immediate` ends the running transaction; `OnIdle` with one running is answered `Scheduled`.                                                                                                                                          |
+| `cert201-unlock-ongoing-transaction`                                                                                                           | `cert16-tc017`                                     | An unlock during an authorized transaction is answered `OngoingAuthorizedTransaction`; the 1.6 `Unlocked` / `UnlockFailed` outcomes (`unlockOutcome`) do not exist, so `tc018` has no variant.                                        |
+| `cert201-authorize-invalid`, `-authorize-expired`, `-authorize-blocked`                                                                        | `cert16-tc023-*`                                   | Answered with `idTokenInfo.status`; no `TransactionEvent` follows.                                                                                                                                                                    |
+| `cert201-reserve-now-faulted`, `-occupied`, `-unavailable`, `-rejected`, `-cancel-reservation`, `-cancel-reservation-rejected`                 | `cert16-tc048-*`, `tc051`, `tc052`                 | `ReserveNow` with `id`, `expiryDateTime`, `idToken`, `evseId`.                                                                                                                                                                        |
+| `cert201-trigger-message`, `-trigger-message-rejected`, `-clear-cache`, `-data-transfer`                                                       | `cert16-tc054`, `tc055`, `tc061`, `tc064`          | `TriggerMessage` names an `evse`; `ClearCache` is answered `Rejected` unless the authorization cache is enabled, so only its arrival is asserted.                                                                                     |
+| `resilience-authorization-rejected-201`, `-connector-fault-recovery-201`, `-ev-disconnect-recovery-201`, `-temporary-unavailable-recovery-201` | the four 1.6 resilience templates                  | `connectorStatus`, `TransactionEvent` and `idTokenInfo` assertions; `ChangeAvailability` carries `operationalStatus` and an `evse`. `resilience-communication-loss-recovery` and `-power-loss-recovery` already ran on every version. |
+
+The `cert201-*` ids carry no OCA test-case number: they are CP-side cases in the style of the 1.6 set, not a claim of
+coverage of a numbered Part 6 case, and they are not part of the TCK id contract above. Cases whose 1.6 graph needs a 1.6-only
+mechanism (the local list, firmware and diagnostics, smart-charging profiles, `unlockOutcome`) have no variant yet.
+
 ## Data-flow templates (`dataflow-*`)
 
 Six templates that show off what a scenario can read and branch on (schema 1.7):
@@ -117,7 +260,7 @@ shape (OCPP 1.6 `idTag` / `idTagInfo` against 2.0.1 `idToken` / `idTokenInfo`).
 | `dataflow-authorize-branch-16` / `-201`         | `ocppCall` Authorize, then a `switch` on `response.payload.idTagInfo.status` (`idTokenInfo` on 2.0.1): Accepted starts a session, `$match in` Blocked / Invalid / Expired, ConcurrentTx, and `default`.                                                        |
 | `dataflow-call-error-handling`                  | `ocppCall` DataTransfer, then `response.kind`; on a result `response.payload.status`, on a CALLERROR `response.errorCode` with `$match` `in` / `endsWith` / `startsWith`. Each outcome reports itself with its own DataTransfer `messageId`. Version-agnostic. |
 | `dataflow-charge-to-soc`                        | A bounded loop edge (schema 1.10): the `meter` step (7 s a pass) loops back to itself until `connector.power.soc` matches `$match gte 80` (`until`) or 2 hours (`forSeconds: 7200`) have passed, then stops the transaction. No `switch` node.                 |
-| `dataflow-remote-start-reauthorize-16` / `-201` | `csmsCallTrigger` with `behavior: "replace"`, a `callResponse` Accepted, then Authorize with the tag read from the CALL (`$from call.payload.idTag`) and a `switch` on the answer.                                                                             |
+| `dataflow-remote-start-reauthorize-16` / `-201` | `csmsCallTrigger` with `behavior: "replace"`, a `callResponse` Accepted, then Authorize with the tag read from the CALL (`$from call.payload.idTag`) and a `switch` on the answer. The session that follows starts with that same tag (#1079).                 |
 
 The `cert16-tc023-*` templates are untouched: their ids are part of the TCK contract and
 their golden frames pin them. `dataflow-authorize-branch-*` covers the same ground (one
@@ -168,6 +311,8 @@ Like the `cert16-*` templates they auto-start on connect; use
 | `resilience-authorization-rejected`         | The idTag `RESIL-BLK` is Blocked on the CSMS (operator prepares it) | `Authorize` was answered `Blocked` and no `StartTransaction` followed (1.6 payload).                                                                                                                                                                                                                                                                       |
 | `resilience-power-loss-recovery`            | Operator calls `power.loss`, then `power.restore`, during a session | A BootNotification and then a StatusNotification went out after the power came back. Independent of resume / end.                                                                                                                                                                                                                                          |
 
+Their `csmsExpectations` say what the operator injects (`simulatorSteps`: `disconnect` / `connect` for the two link cuts).
+The four that read 1.6 payloads have `-201` variants (see [OCPP 2.0.1 / 2.1 variants](#ocpp-201--21-variants)).
 Assertions on the 1.6 payload shape (`StatusNotification.status`,
 `StopTransaction.reason`, `idTagInfo`) make those templates 1.6 scenarios; the
 communication-loss and power-loss ones only look at action names. Checks run
@@ -175,6 +320,130 @@ through `packages/core/src/test/goldenWire/resilienceTemplates.bun.test.ts`
 (each template against the fake CSMS, with the injection the table names,
 passing, and failing on an empty transcript) next to the usual per-template
 golden frames.
+
+## RPC robustness templates (`rpc-*`)
+
+Eight templates that check how the **CSMS** handles a bad message (#1169), tagged
+`rpc` and left out of the default set: `suite run --tag rpc` runs them
+(`--ocpp-version OCPP-1.6J` or `OCPP-2.0.1`). They need no CSMS action and no hook. Each sends
+the bad message with a [`rawFrame`](../concepts/scenario-format.md#rawframe-and-stationreboot-notes) node and judges the
+outcome with a `callerror_code` assertion. A second assertion checks that the station is still usable: the template waits
+until the station is connected and Available again (after a reconnect, when the CSMS closed the socket) and sends a Heartbeat that
+must be answered with a CALLRESULT.
+
+| Case (`rpc-<case>-16` / `-201`) | Sends                                          | Version | Passes (CALLERROR)                                                    | Warns                                                                                                     | Socket closed / silence | Clause                                                                                                                                              |
+| ------------------------------- | ---------------------------------------------- | ------- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `unknown-action`                | `[2,"rpc-unknown-1","NoSuchAction",{}]`        | 1.6     | `NotImplemented`                                                      | `NotSupported`                                                                                            | fail / fail             | OCPP-J 1.6 §4.2.3 Table 7 (NotImplemented); errata sheet 3.3 (a failure to process is reported with a CallError)                                    |
+|                                 |                                                | 2.0.1   | `NotImplemented`                                                      | `NotSupported`                                                                                            | warn / warn             | OCPP 2.0.1 Part 4 §4.1.7 (the server SHALL answer a CALLERROR) against §4.2.3 (it may drop a message that is not valid OCPP); §4.3 Table 8          |
+| `malformed-frame`               | `[2,"rpc-malformed-1","Heartbeat",{` (cut off) | 1.6     | `FormationViolation`, `ProtocolError`, `GenericError`                 | none                                                                                                      | warn / warn             | OCPP-J 1.6 §4.2.3 Table 7 and errata 3.3; the specification does not say how a corrupt frame is answered, so closing and silence only warn          |
+|                                 |                                                | 2.0.1   | `RpcFrameworkError`, `FormatViolation`, `ProtocolError`               | `GenericError`                                                                                            | warn / warn             | OCPP 2.0.1 Part 4 §4.2.3 (a corrupt message: no invalid JSON in the answer, id `-1` when unreadable; invalid messages may be dropped); §4.3 Table 8 |
+| `invalid-payload`               | `[2,"rpc-invalid-1","Authorize",{}]`           | 1.6     | `OccurenceConstraintViolation`, `FormationViolation`, `ProtocolError` | `OccurrenceConstraintViolation`, `TypeConstraintViolation`, `PropertyConstraintViolation`, `GenericError` | fail / fail             | OCPP-J 1.6 §4.2.3 (a missing mandatory field is a reason for a CallError) and Table 7; errata 3.3                                                   |
+|                                 |                                                | 2.0.1   | `OccurrenceConstraintViolation`, `FormatViolation`, `ProtocolError`   | `OccurenceConstraintViolation`, `TypeConstraintViolation`, `PropertyConstraintViolation`, `GenericError`  | warn / warn             | OCPP 2.0.1 Part 4 §4.1.7 (SHALL answer a CALLERROR) against §4.2.3 (may drop a non-conforming message); §4.3 Table 8                                |
+| `reconnect-after-reboot`        | the station reboots itself (`stationReboot`)   | both    | BootNotification `Accepted`, Heartbeat answered with a CALLRESULT     | none                                                                                                      | not applicable          | OCPP 1.6 Part 2 §4.2 Boot Notification; OCPP 2.0.1 Part 2 B01.FR.02, B01.FR.03                                                                      |
+
+In every case a CALLRESULT fails, and so does any code outside both lists. A CALLERROR whose message id is not the id of the frame passes
+only as a warning; `-1` counts as the right id only for a frame whose id cannot be read (the cut-off frame, Part 4 §4.2.3; OCPP-J 1.6 has no such
+rule), so for a frame with a readable id `-1` or an empty id is a warning too. A CALLERROR with another id is not taken as the answer (it may belong
+to another call of the station): the case ends as silence, with the wait ("within 5000 ms") and the stray code and id in the detail. After an answer the node
+listens for a settle window of 300 ms, so a CSMS that answers and closes at once is seen to close; the template then waits for the reconnect before the
+Heartbeat, and the close after the answer is shown in the detail without changing the verdict. A close during the Heartbeat itself fails. The code sets are data
+(`errorCodes`, `warnCodes`, `onClosed`, `onNoAnswer` in each template's `callerror_code` assertion), so a reviewer changes a row by editing the
+JSON. `reconnect-after-reboot` needs a CSMS that accepts the station at once: a `Pending` or `Rejected` BootNotification answer fails `boot-accepted`.
+The codes are spelled as each version spells them: 1.6 `FormationViolation` and `OccurenceConstraintViolation` (OCPP-J 1.6 Table 7,
+kept by errata 5.1 and 5.2), 2.0.1 `FormatViolation` and `OccurrenceConstraintViolation` (Part 4 Table 8); they match
+`packages/ocpp-rpc/src/dialects.ts`. (Part 2 writes `OccurenceConstraintViolation` in B06.FR.16, B08.FR.17 and N06.FR.06; Table 8 has the
+double r.) Each version therefore also lists the other spelling of the occurrence code as a warning.
+
+The templates provoke a lost connection on purpose (the CSMS may close the socket, the reboot template closes it itself). `suite run`
+allows that for a template that declares it with a `connectionTrigger` node (`expectsDisconnect`) and keeps failing every other template on
+a lost connection. The CSMS answers are still [validated](../concepts/scenario-format.md#assertions--verdicts) (#1167); a CALLRESULT to a
+call with no known response schema is not judged.
+
+## Specification coverage
+
+A template may list `specRefs`: ids of specification requirements (`"B01.FR.02"` for OCPP 2.0.1, the functional requirement ids of Part 2;
+`"1.6:4.2"` for OCPP 1.6, the section number; `"2.0.1J:4.2.3"` and `"1.6J:4.2.3"` for the OCPP-J sections). **A template cites a
+requirement only if its run would fail or warn when the CSMS breaks it**, through one of its own assertions or through the suite's always-on
+response validation. A message that merely appears in the flow is not coverage, and neither is a call the template's own hook makes the CSMS
+send: that proves the simulator can send it, not that the CSMS decided anything. An answer that must follow from the state the profile sets
+up in the CSMS (a blocked token is refused) is a CSMS duty and does count. A requirement every template would satisfy through general
+response validation is cited in one place only (the Heartbeat response content, `G02.FR.03`, in `rpc-reconnect-after-reboot-201`; the
+StartTransaction response schema, `1.6:4.8`, in `cert16-tc003-charging-plugin-first`). Most `cert16-*` and `cert201-*` templates test the
+_station_ with the CSMS as the driver (what it answers to a call a hook made the CSMS send), so their `specRefs` stay empty; the ones that
+check a CSMS duty (the authorize templates, the first charging sessions) carry theirs, and so do the `rpc-*` templates.
+
+- The lists are `docs/spec-requirements/ocpp-16.json`, `ocpp-201.json`, `ocpp-j-16.json` and `ocpp-j-201.json`: ids, a block, which side the
+  requirement binds (`csms`, `station`, `both`) and, for `csms` and `both`, whether it can be judged on the wire; nothing else. For 1.6 and 2.0.1, a first classification (a text heuristic, partly reviewed by hand) was compared with a second one made by reading every row, and each disagreement was decided by the text; the OCPP-J sections were classified once, by reading. The flags are still our own judgement, not the
+  specification's. 2.0.1 is Edition 4 with errata 2026-11.
+- The OCPP-J lists hold **sections**, not single requirements: one citation covers a section only partly. Errata items of the OCPP-J 1.6
+  errata sheet have ids like `1.6J:errata-3.3`. The table shows each list as its own version.
+- The table counts a requirement only if it binds the CSMS (`csms`, `both`) and can be judged on the wire; the other requirements are shown
+  as left out, in two columns. Citing a requirement that binds only the station, or that cannot be judged on the wire, is an error.
+- **What the table does not say:** a covered requirement is checked in one situation (one token, one message, one profile state), not proven in
+  general. A CSMS that passes the template can still break the requirement elsewhere.
+- OCPP 2.1 has no list: a template that also declares 2.1 cites the 2.0.1 ids.
+- These ids are specification requirements only. Test-case ids of the certification programme are a different catalogue (#1114) and do not
+  belong in `specRefs`.
+- `suite run` prints the `specRefs` of a template next to its failure (terminal, `--json`, JUnit, HTML, Markdown).
+
+`bun run coverage:spec` prints the table and the uncovered ids; `--write` regenerates the table below; `--check` (CI) fails on a stale
+table, an unknown id, a duplicate or a bad citation.
+
+<!-- spec-coverage:start -->
+
+**OCPP 1.6** (57 requirement ids)
+
+| Block     | CSMS-side, wire-testable | Covered | Left out: station only | Left out: not wire-testable |
+| --------- | -----------------------: | ------: | ---------------------: | --------------------------: |
+| 1.6:3     |                        3 |       0 |                     20 |                           0 |
+| 1.6:4     |                        9 |       5 |                      2 |                           0 |
+| 1.6:5     |                       21 |       0 |                      0 |                           2 |
+| **Total** |                   **33** |   **5** |                 **22** |                       **2** |
+
+**OCPP 2.0.1** (1300 requirement ids)
+
+| Block     | CSMS-side, wire-testable | Covered | Left out: station only | Left out: not wire-testable |
+| --------- | -----------------------: | ------: | ---------------------: | --------------------------: |
+| A         |                       43 |       0 |                     81 |                          41 |
+| B         |                       13 |       1 |                    125 |                           1 |
+| C         |                       28 |       1 |                     93 |                           3 |
+| D         |                        5 |       0 |                     14 |                           0 |
+| E         |                        6 |       0 |                    155 |                           0 |
+| F         |                       12 |       0 |                     77 |                           5 |
+| G         |                        2 |       1 |                     35 |                           1 |
+| H         |                        0 |       0 |                     37 |                           0 |
+| I         |                        5 |       0 |                     10 |                           4 |
+| J         |                        2 |       0 |                     39 |                           0 |
+| K         |                       45 |       0 |                    123 |                           7 |
+| L         |                        1 |       0 |                     62 |                           3 |
+| M         |                        7 |       0 |                     29 |                           1 |
+| N         |                       13 |       0 |                    100 |                           3 |
+| O         |                        3 |       0 |                     50 |                           1 |
+| P         |                        4 |       1 |                      4 |                           7 |
+| **Total** |                  **189** |   **4** |               **1034** |                      **77** |
+
+**OCPP 1.6J** (16 sections)
+
+| Block       | CSMS-side, wire-testable | Covered | Left out: station only | Left out: not wire-testable |
+| ----------- | -----------------------: | ------: | ---------------------: | --------------------------: |
+| 1.6J:3      |                        2 |       0 |                      0 |                           1 |
+| 1.6J:4      |                        7 |       1 |                      0 |                           0 |
+| 1.6J:5      |                        0 |       0 |                      0 |                           1 |
+| 1.6J:6      |                        3 |       0 |                      0 |                           0 |
+| 1.6J:errata |                        2 |       1 |                      0 |                           0 |
+| **Total**   |                   **14** |   **2** |                  **0** |                       **2** |
+
+**OCPP 2.0.1J** (21 sections)
+
+| Block     | CSMS-side, wire-testable | Covered | Left out: station only | Left out: not wire-testable |
+| --------- | -----------------------: | ------: | ---------------------: | --------------------------: |
+| 2.0.1J:3  |                        3 |       0 |                      0 |                           1 |
+| 2.0.1J:4  |                       12 |       3 |                      0 |                           0 |
+| 2.0.1J:6  |                        1 |       0 |                      0 |                           0 |
+| 2.0.1J:7  |                        4 |       0 |                      0 |                           0 |
+| **Total** |                   **20** |   **3** |                  **0** |                       **1** |
+
+<!-- spec-coverage:end -->
 
 ## Template instances
 

@@ -5,16 +5,22 @@
       "path": "./packages/ocpp"
     },
     {
+      "path": "./packages/ocpp-rpc"
+    },
+    {
       "path": "./packages/contracts"
     },
     {
       "path": "./packages/trace"
     },
     {
-      "path": "./packages/k6-runtime"
+      "path": "./packages/k6-host"
     },
     {
       "path": "./packages/vehicle"
+    },
+    {
+      "path": "./packages/suite"
     },
     {
       "path": "./packages/core"

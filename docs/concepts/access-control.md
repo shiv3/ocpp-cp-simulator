@@ -7,13 +7,15 @@ sources:
   - docs/examples/compose-reverse-proxy-sso.yml
   - "issue #73"
   - "issue #620"
+  - "issue #1166"
 related:
   - ../entities/daemon.md
   - ../entities/docker-image.md
   - ../entities/cli.md
   - control-plane.md
+  - scenario-format.md
   - ../sources/reverse-proxy-sso-example.md
-updated: 2026-11-08
+updated: 2026-12-21
 ---
 
 # Access control
@@ -232,6 +234,17 @@ ocpp-cp-sim --daemon --http-host 0.0.0.0 --web-console \
   --allowed-host sim.example.com --trusted-proxy 10.0.0.0/8 \
   --require-tls --rate-limit-per-ip 20
 ```
+
+## Hooks run only in the process that starts the run
+
+A `csmsCallTrigger` may name a `hook` ([Scenario format](scenario-format.md#csmscalltrigger-hook-and-the-profile-root-schema-114), #1166): a command that makes the CSMS send the call the node waits for. A hook is a shell command, so it is never reachable from a remote caller:
+
+- Core only defines a port (`ScenarioHooks`) and spawns nothing; it also runs in the browser and in k6.
+- The runner is a per-run option of the CLI process that starts the run (the suite driver). It does not travel through RPC, the Socket.IO control plane, JSON-Lines, MCP or the scenario file, so a client of the daemon cannot start a hook, supply a runner or a profile, and a scenario loaded over `load_scenario` that carries `hook` only waits, exactly as without the field.
+- The web console runs scenarios in the browser: hooks do not exist there.
+- `suite run --profile` is the one place that supplies a runner (#1166): the CLI process that runs the suite hands it to its own station through `SingleCpRuntimeTarget.runTemplateWith`, which is not in the command table. JSON-Lines `run_scenario_template`, the RPC `run_scenario_template`, the daemon and MCP ignore a `hooks` or `profile` in their parameters; a test asserts that, and that no other source file creates a runner.
+- The runner inherits the caller's environment and passes the run's values (charge point id, connector, EVSE, id token, transaction id) only as environment variables, never inside the command string; the simulator's own secrets are not put in it.
+- The commands themselves come from the profile file the operator passes to the CLI on its own command line; the bind gate and Basic Auth are not involved.
 
 ## Roadmap
 

@@ -1,0 +1,22 @@
+# Documented deviations of SteVe (OCPP 1.6) against the cert16 templates.
+#
+# NOT MEASURED BY CI: no scheduled run checks this file. The entries come from
+# scripts/steve-verify/README.md, which describes what SteVe does; the outcome of a
+# `suite run` is derived from that description. Format and rules:
+# docs/entities/csms-peers.md#the-known-deviations-ledger.
+#
+# What does not map to a template stays in docs/entities/csms-peers.md: SteVe's missing
+# REST endpoints (reservation query, charge box provisioning, charging profiles, task
+# results; steve-community/steve#2074, #2068, #2069, #2070), the SendLocalList FULL
+# behaviour, and the OCTT-style certificate behaviours of the `octt` preset (#2093).
+deviations:
+  - template: cert16-tc052-cancel-reservation-rejected
+    ocpp: "1.6"
+    expected: FAIL
+    reason: >-
+      SteVe's REST CancelReservation checks the reservation id against its active
+      reservations before it sends anything (a 400 for an id that does not exist), so
+      the Call this template waits for never reaches the station and the template
+      ends by timeout. The manager UI has no such check (steve-verify README,
+      "cert16-tc052 is pinned to the UI driver"). The FAIL follows from that
+      description; no run measured it.

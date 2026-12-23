@@ -72,6 +72,10 @@ export function buildOcppWebSocketUrl(params: {
   chargePointId: string;
   basicAuth: BasicAuthSettings | null;
   securityProfile?: OcppSecurityProfile;
+  /** #1092: appended after the identity, as given (`/`, `/x`, `?token=1`). */
+  pathSuffix?: string;
+  /** #1092: `raw` puts the identity in the path as given. */
+  chargePointIdEncoding?: "uri-component" | "raw";
   warn?: (message: string) => void;
 }): string {
   const url = new URL(params.baseUrl);
@@ -120,7 +124,23 @@ export function buildOcppWebSocketUrl(params: {
   // path segment; the URL parser would leave a `/` as a separator and a `%`
   // raw. The Basic Auth username stays the unencoded identity.
   if (!url.pathname.endsWith("/")) url.pathname += "/";
-  url.pathname += encodeURIComponent(params.chargePointId);
+  // #1092: handshake tests may send the identity as given (already encoded, or
+  // one the CSMS must reject) and a suffix after it. The URL parser still
+  // normalizes what it cannot carry (spaces, `?`, `#` in a path).
+  url.pathname +=
+    params.chargePointIdEncoding === "raw"
+      ? params.chargePointId
+      : encodeURIComponent(params.chargePointId);
+  const suffix = params.pathSuffix ?? "";
+  if (suffix !== "") {
+    const query = suffix.indexOf("?");
+    const pathPart = query === -1 ? suffix : suffix.slice(0, query);
+    url.pathname += pathPart;
+    if (query !== -1) {
+      const extra = suffix.slice(query + 1);
+      url.search = url.search ? `${url.search}&${extra}` : `?${extra}`;
+    }
+  }
   return url.toString();
 }
 
@@ -172,7 +192,7 @@ export function buildOcppBasicAuthorization(
 // Bun/Node `ws` accept `{ protocols, headers }` as the 2nd arg, but the DOM
 // lib's WebSocket constructor does not. The whole module compiles under both
 // tsconfigs (CLI=bun-types, app=DOM), so cast through a local type.
-type WebSocketWithHeaders = new (
+export type WebSocketWithHeaders = new (
   url: string,
   options: {
     protocols?: string | string[];
@@ -191,6 +211,20 @@ export interface OcppWebSocketConnectOptions {
   /** #611: the client options the runtime must honour at the handshake. */
   readonly ws?: WsClientOptions;
   readonly useNodeWsFallback: boolean;
+}
+
+/**
+ * The WebSocket constructor `openOcppWebSocket` uses instead of the global one
+ * (a host with its own client, e.g. k6's `k6/websockets`, installs it once
+ * before building charge points). It is called like Bun's client:
+ * `new Ctor(url, { protocols, headers, ... })`.
+ */
+let webSocketConstructor: WebSocketWithHeaders | null = null;
+
+export function setOcppWebSocketConstructor(
+  ctor: WebSocketWithHeaders | null,
+): void {
+  webSocketConstructor = ctor;
 }
 
 export function isBunRuntime(): boolean {
@@ -328,20 +362,27 @@ export function buildOcppWebSocketConnectOptions(params: {
     chargePointId: params.chargePointId,
     basicAuth,
     securityProfile: params.securityProfile,
+    pathSuffix: params.ws?.pathSuffix,
+    chargePointIdEncoding: params.ws?.chargePointIdEncoding,
     warn: params.warn,
   });
   const versionProtocol = ocppVersionToSubprotocol(params.ocppVersion ?? "");
-  const protocols = [
+  // #1092: `ws.subprotocols` replaces the list, `[]` offers none.
+  const protocols: readonly string[] = params.ws?.subprotocols ?? [
     versionProtocol,
     ...(params.extraSubprotocols ?? []),
-  ] as const;
+  ];
   const mustControlAuthorization =
     params.securityProfile === 1 ||
     params.securityProfile === 2 ||
     params.securityProfile === 3;
+  const mergedHeaders = {
+    ...(params.extraHeaders ?? {}),
+    ...(params.ws?.headers ?? {}),
+  };
   const headers: Record<string, string> = mustControlAuthorization
-    ? stripAuthorizationHeader(params.extraHeaders ?? {})
-    : { ...(params.extraHeaders ?? {}) };
+    ? stripAuthorizationHeader(mergedHeaders)
+    : { ...mergedHeaders };
   if (!isBrowserRuntime() && basicAuth?.password) {
     for (const key of Object.keys(headers)) {
       if (key.toLowerCase() === "authorization") delete headers[key];
@@ -361,7 +402,10 @@ export function buildOcppWebSocketConnectOptions(params: {
     tls,
     ...(params.ws ? { ws: params.ws } : {}),
     useNodeWsFallback:
-      isNodeRuntime() && !isBunRuntime() && !isBrowserRuntime(),
+      webSocketConstructor === null &&
+      isNodeRuntime() &&
+      !isBunRuntime() &&
+      !isBrowserRuntime(),
   };
 }
 
@@ -376,10 +420,9 @@ export function buildOcppWebSocketConnectOptions(params: {
  *
  * The HTTP status is available to the `ws` client, which surfaces it through
  * `unexpected-response`. It is NOT available under Bun's native WebSocket —
- * measured on Bun 1.4: every one of those three cases produces exactly
- * `code=1002, reason=Expected 101 status code` and an error event whose only
- * own property is `isTrusted`. Since the daemon and the published image run
- * under Bun, the status simply does not exist on the path that matters.
+ * Bun 1.4.3 closes all three with `code=1002, Expected 101 status code`; 1.4.4
+ * with a blank 1006 after an error whose message alone quotes the status, and
+ * neither gives the redirect target (#1033). The daemon runs under Bun.
  *
  * So it is fetched: after a refused handshake, one GET to the same URL with
  * the same headers the upgrade carried. Bun's `fetch` forwards `Upgrade`,
@@ -545,9 +588,14 @@ export function openOcppWebSocket(params: {
     ) as unknown as OcppSocket;
   }
   const bunOptions = bunOnlyOptions(connectOptions.ws);
-  if (!isBrowserRuntime() && (hasHeaders || connectOptions.tls || bunOptions)) {
+  if (
+    webSocketConstructor !== null ||
+    (!isBrowserRuntime() && (hasHeaders || connectOptions.tls || bunOptions))
+  ) {
     return new BufferedErrorWebSocket(
-      new (WebSocket as unknown as WebSocketWithHeaders)(connectOptions.url, {
+      new (
+        webSocketConstructor ?? (WebSocket as unknown as WebSocketWithHeaders)
+      )(connectOptions.url, {
         protocols: [...connectOptions.protocols],
         ...(hasHeaders ? { headers: connectOptions.headers } : {}),
         ...(connectOptions.tls ? { tls: connectOptions.tls } : {}),

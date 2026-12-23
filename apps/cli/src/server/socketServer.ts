@@ -1,4 +1,3 @@
-import type { ModemCommand as ModemCommandInput } from "@ocpp-cp-simulator/contracts/modem";
 import { describeDefaultBehaviors } from "@ocpp-cp-simulator/core/cp/application/engine/behaviors/index";
 import { runtime, type RuntimeServer, type SocketIoEngine } from "../runtime";
 import type { BunWebSocketHandler } from "../runtime/bun";
@@ -100,11 +99,18 @@ import {
   listCps,
   bulkCps,
   runScenarioOnSelector,
+  saveNetworkSimOnSelector,
   deleteCp,
   getLogs,
   clearLogs,
   resetState,
 } from "./rpc/cpRpcs";
+import { probeCp } from "./rpc/cpProbe";
+import {
+  modemCommandRpc,
+  powerLossRpc,
+  powerRestoreRpc,
+} from "./rpc/networkPowerRpcs";
 import type { CPRegistry } from "./CPRegistry";
 import type { EventBus } from "./eventBus";
 import { getGlobalMetricsRecorder } from "./metrics/MetricsRecorder";
@@ -496,6 +502,8 @@ export async function dispatchRpcCore(
       return listCps(deps.chargePointService, call.params);
     case "cp.create":
       return createCp(deps, call.params);
+    case "cp.probe":
+      return probeCp(deps, call.params);
     case "cp.create_many":
       return createManyCps(deps, call.params);
     case "blueprint.list":
@@ -536,6 +544,8 @@ export async function dispatchRpcCore(
       return bulkCps(deps, call.params);
     case "cp.scenario.run":
       return runScenarioOnSelector(deps, call.params);
+    case "cp.network_sim.save":
+      return saveNetworkSimOnSelector(deps, call.params);
     case "logs.get":
       return getLogs(deps, call.params);
     case "logs.clear":
@@ -570,27 +580,12 @@ export async function dispatchRpcCore(
       return runFacadeOperation(() =>
         deps.chargePointService.getModem(call.params.cpId),
       );
-    case "modem.command": {
-      const { cpId, ...command } = call.params;
-      return runFacadeOperation(() =>
-        deps.chargePointService.modemCommand(
-          cpId,
-          command as ModemCommandInput,
-        ),
-      );
-    }
-    case "power.loss": {
-      const { cpId, ...options } = call.params;
-      return runFacadeOperation(() =>
-        deps.chargePointService.powerLoss(cpId, options),
-      );
-    }
-    case "power.restore": {
-      const { cpId, ...options } = call.params;
-      return runFacadeOperation(() =>
-        deps.chargePointService.powerRestore(cpId, options),
-      );
-    }
+    case "modem.command":
+      return modemCommandRpc(deps, call.params);
+    case "power.loss":
+      return powerLossRpc(deps, call.params);
+    case "power.restore":
+      return powerRestoreRpc(deps, call.params);
     case "scenario.templates":
       return deps.chargePointService.getScenarioTemplates();
     case "scenario.runs.list":
@@ -644,10 +639,6 @@ export async function dispatchRpcCore(
     case "vehicle_catalog.get_variant":
       return getCatalogVariant(deps, call.params);
     case "events.subscribe":
-      throw new RpcFailure(
-        "not_found",
-        "events.subscribe/unsubscribe are only available over socket.io",
-      );
     case "events.unsubscribe":
       throw new RpcFailure(
         "not_found",

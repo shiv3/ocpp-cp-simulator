@@ -15,6 +15,8 @@ import { getDefaultEVSettings } from "@ocpp-cp-simulator/core/cp/domain/connecto
 import {
   scenarioTemplates,
   getTemplateById,
+  summarizeTemplate,
+  type ScenarioTemplateSummary,
 } from "@ocpp-cp-simulator/core/utils/scenarioTemplates";
 import { scenarioInstanceId } from "../scenarioInstanceId";
 import type { ScenarioRunRecorder } from "@ocpp-cp-simulator/core/cp/application/verification/ScenarioRunRecorder";
@@ -50,16 +52,8 @@ export interface ScenarioCatalogHost extends Pick<
   ): void;
 }
 
-export function getScenarioTemplates(): ReadonlyArray<{
-  readonly id: string;
-  readonly name: string;
-  readonly description: string;
-}> {
-  return scenarioTemplates.map((t) => ({
-    id: t.id,
-    name: t.name,
-    description: t.description,
-  }));
+export function getScenarioTemplates(): ReadonlyArray<ScenarioTemplateSummary> {
+  return scenarioTemplates.map(summarizeTemplate);
 }
 
 /**
@@ -87,27 +81,48 @@ export function seedDefaultScenarios(
   }
 }
 
+export interface ScenarioTemplateLoadOptions {
+  /** Forwarded to {@link loadScenario}: `false` keeps the auto-start gate
+   *  out of a "load it and start it now" caller's way (#318). */
+  readonly autoStart?: boolean;
+  /** `false` loads the instance disabled: the auto-start walker skips it
+   *  at every connect, so the only run is the explicit `run_scenario` the
+   *  caller makes — a template that runs once, not on every reconnect
+   *  (#352). */
+  readonly enabled?: boolean;
+  /** Overrides the template's `maxDurationSeconds` (schema 1.13); 0 removes the bound. */
+  readonly maxDurationSeconds?: number;
+  /**
+   * Rewrites the definition before it is loaded (#1166: the suite replaces a
+   * template's id tokens by the profile's). A function, so only a caller in
+   * this process can give one; no RPC or JSON-Lines parameter reaches it.
+   */
+  readonly transform?: (definition: ScenarioDefinition) => ScenarioDefinition;
+}
+
 export function loadScenarioTemplate(
   host: ScenarioCatalogHost,
   templateId: string,
   connectorId: number,
   evSettingsOverride?: Partial<EVSettings>,
-  options: {
-    /** Forwarded to {@link loadScenario}: `false` keeps the auto-start gate
-     *  out of a "load it and start it now" caller's way (#318). */
-    readonly autoStart?: boolean;
-    /** `false` loads the instance disabled: the auto-start walker skips it
-     *  at every connect, so the only run is the explicit `run_scenario` the
-     *  caller makes — a template that runs once, not on every reconnect
-     *  (#352). */
-    readonly enabled?: boolean;
-  } = {},
+  options: ScenarioTemplateLoadOptions = {},
 ): string {
   const template = getTemplateById(templateId);
   if (!template) {
     throw new Error(`Unknown template: ${templateId}`);
   }
-  const definition = template.createScenario(host.chargePoint.id, connectorId);
+  let definition = template.createScenario(host.chargePoint.id, connectorId);
+  if (options.transform) definition = options.transform(definition);
+  // Informational (schema 1.12): the template's wire shapes are written for
+  // other OCPP versions than this charge point speaks. It still loads: some
+  // flows work across versions, and refusing would break existing callers.
+  const wireVersion = host.chargePoint.ocppVersion.replace(/^OCPP-/, "");
+  const shortVersion = wireVersion.replace(/[JS]$/, "");
+  if (!template.ocppVersions.includes(shortVersion)) {
+    process.stderr.write(
+      `[CLI] template ${templateId} is written for OCPP ${template.ocppVersions.join(" / ")}; this charge point speaks ${shortVersion}, so its wire shapes and assertions may not apply\n`,
+    );
+  }
   // Let callers pin e.g. maxChargingPowerKw without authoring a custom
   // scenario; otherwise the template's own evSettings clobber a prior
   // set_ev_settings when the scenario starts.
@@ -126,6 +141,13 @@ export function loadScenarioTemplate(
   // a different key, removed by the daemon's one startup prune.
   definition.id = scenarioInstanceId(templateId, connectorId);
   if (options.enabled === false) definition.enabled = false;
+  if (options.maxDurationSeconds !== undefined) {
+    if (options.maxDurationSeconds > 0) {
+      definition.maxDurationSeconds = options.maxDurationSeconds;
+    } else {
+      delete definition.maxDurationSeconds;
+    }
+  }
   // The instance an older build minted for the same template on this
   // connector (`<templateId>-<cpId>-c<n>-<epoch>-<suffix>`) is the one this
   // load replaces, as those builds removed it: left in place it would run

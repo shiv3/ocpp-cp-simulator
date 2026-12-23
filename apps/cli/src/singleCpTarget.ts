@@ -1,3 +1,5 @@
+import type { ScenarioRunOptions } from "./service/scenarioRun";
+import type { ResponseOverrideRequest } from "@ocpp-cp-simulator/core/cp/domain/charge-point/responseOverrideRequest";
 import type { StartTransactionOutcome } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
 import * as fs from "fs";
 import type {
@@ -9,6 +11,10 @@ import type {
   OcppCallRequest,
   RawFrameOutcome,
   RawFrameRequest,
+  CallResultErrorOutcome,
+  CallResultErrorRequest,
+  OcppSendOutcome,
+  OcppSendRequest,
 } from "@ocpp-cp-simulator/core/cp/domain/types/OcppCall";
 import type {
   Get15118EVCertificateRequest,
@@ -25,6 +31,12 @@ import type {
   AuthorizationCacheView,
 } from "@ocpp-cp-simulator/core/cp/domain/auth/AuthorizationCacheSeed";
 import type { CLIChargePointService } from "./service";
+import type {
+  WaitForRequest,
+  WaitForResult,
+  WaitQuietRequest,
+  WaitQuietResult,
+} from "./service/waits";
 import {
   defaultAutoTrafficConfig,
   type AutoTrafficConfig,
@@ -63,6 +75,21 @@ import type {
   TransactionUpdateOptions,
 } from "@ocpp-cp-simulator/core/cp/domain/connector/Transaction";
 
+import type { ShutdownStopReport } from "./server/gracefulShutdown";
+
+interface WaitCapableService {
+  waitFor(id: string, request: WaitForRequest): Promise<WaitForResult>;
+  waitQuiet(id: string, request: WaitQuietRequest): Promise<WaitQuietResult>;
+}
+
+function requireWaits(service: ChargePointService): WaitCapableService {
+  const candidate = service as Partial<WaitCapableService>;
+  if (!candidate.waitFor || !candidate.waitQuiet) {
+    throw new Error("wait_for / wait_quiet need a daemon-backed charge point");
+  }
+  return candidate as WaitCapableService;
+}
+
 export interface FacadeSingleCpTarget {
   readonly chargePointService: ChargePointService;
   readonly cpId: string;
@@ -70,6 +97,28 @@ export interface FacadeSingleCpTarget {
 
 export interface SingleCpRuntimeTarget extends FacadeSingleCpTarget {
   readonly eventSource: Pick<CLIChargePointService, "onEvent">;
+  /** Sends the station's BootNotification again (core's own payload). */
+  resendBoot(): void;
+  /**
+   * Starts a bundled template with run options only the process that owns the
+   * station may give: a hook runner and a profile (#1166). It is not in the
+   * command table, so JSON-Lines, RPC and the daemon cannot reach it.
+   */
+  runTemplateWith(
+    connectorId: number,
+    templateId: string,
+    options: ScenarioRunOptions & {
+      /** Rewrites the template's definition before it loads. */
+      readonly transformScenario?: (
+        definition: ScenarioDefinition,
+      ) => ScenarioDefinition;
+    },
+  ): { scenarioId: string };
+  /**
+   * Ends every transaction still running on the station with the station's
+   * own stop path and waits, up to `waitMs`, for the CSMS to answer (#1202).
+   */
+  stopOpenTransactions(waitMs: number): Promise<ShutdownStopReport>;
   cleanup(): void;
 }
 
@@ -123,7 +172,19 @@ export interface SingleCpCommandOps {
     data?: DataTransferData,
   ): Promise<DataTransferResult>;
   sendOcppCall(request: OcppCallRequest): Promise<OcppCallOutcome>;
+  sendOcppSend(request: OcppSendRequest): Promise<OcppSendOutcome>;
   sendRawFrame(request: RawFrameRequest): Promise<RawFrameOutcome>;
+  /** #1090: block until an event or scenario state matches. */
+  waitFor(request: WaitForRequest): Promise<WaitForResult>;
+  /** #1091: resolve when the wire is quiet. */
+  waitQuiet(request: WaitQuietRequest): Promise<WaitQuietResult>;
+  setResponseOverride(
+    request: ResponseOverrideRequest,
+  ): Promise<{ action: string; mode: string }>;
+  clearResponseOverrides(action?: string): Promise<number>;
+  sendCallResultError(
+    request: CallResultErrorRequest,
+  ): Promise<CallResultErrorOutcome>;
   get15118EVCertificate(
     request: Get15118EVCertificateRequest,
   ): Promise<Get15118EVCertificateResult>;
@@ -174,7 +235,11 @@ export interface SingleCpCommandOps {
     connectorId: number,
     templateId: string,
     evSettings?: Partial<EVSettings>,
-    options?: { readonly strict?: boolean; readonly once?: boolean },
+    options?: {
+      readonly strict?: boolean;
+      readonly once?: boolean;
+      readonly maxDurationSeconds?: number;
+    },
   ): Promise<{ scenarioId: string }>;
   getScenarioStatus(
     connectorId: number,
@@ -326,7 +391,13 @@ function legacyCommandOps(service: CLIChargePointService): SingleCpCommandOps {
     sendDataTransfer: (vendorId, messageId, data) =>
       service.sendDataTransfer(vendorId, messageId, data),
     sendOcppCall: (request) => service.sendOcppCall(request),
+    sendOcppSend: (request) => service.sendOcppSend(request),
     sendRawFrame: (request) => service.sendRawFrame(request),
+    waitFor: (request) => service.waitFor(request),
+    waitQuiet: (request) => service.waitQuiet(request),
+    setResponseOverride: (request) => service.setResponseOverride(request),
+    clearResponseOverrides: (action) => service.clearResponseOverrides(action),
+    sendCallResultError: (request) => service.sendCallResultError(request),
     get15118EVCertificate: (request) => service.get15118EVCertificate(request),
     getAuthorizationCache: async () => service.getAuthorizationCache(),
     seedAuthorizationCache: async (entries) =>
@@ -376,7 +447,13 @@ function legacyCommandOps(service: CLIChargePointService): SingleCpCommandOps {
         templateId,
         connectorId,
         evSettings,
-        { autoStart: false, ...(options?.once ? { enabled: false } : {}) },
+        {
+          autoStart: false,
+          ...(options?.once ? { enabled: false } : {}),
+          ...(options?.maxDurationSeconds === undefined
+            ? {}
+            : { maxDurationSeconds: options.maxDurationSeconds }),
+        },
       );
       if (options?.strict === undefined) {
         service.runScenario(connectorId, scenarioId);
@@ -487,7 +564,18 @@ function facadeCommandOps(target: FacadeSingleCpTarget): SingleCpCommandOps {
     sendDataTransfer: (vendorId, messageId, data) =>
       service.sendDataTransfer(cpId, vendorId, messageId, data),
     sendOcppCall: (request) => service.sendOcppCall(cpId, request),
+    sendOcppSend: (request) => service.sendOcppSend(cpId, request),
     sendRawFrame: (request) => service.sendRawFrame(cpId, request),
+    // Only the daemon's registry service implements the waits (#1090, #1091);
+    // they are not part of the web console's ChargePointService port.
+    waitFor: (request) => requireWaits(service).waitFor(cpId, request),
+    waitQuiet: (request) => requireWaits(service).waitQuiet(cpId, request),
+    setResponseOverride: (request) =>
+      service.setResponseOverride(cpId, request),
+    clearResponseOverrides: (action) =>
+      service.clearResponseOverrides(cpId, action),
+    sendCallResultError: (request) =>
+      service.sendCallResultError(cpId, request),
     get15118EVCertificate: (request) =>
       service.get15118EVCertificate(cpId, request),
     getAuthorizationCache: () => service.getAuthorizationCache(cpId),
@@ -532,6 +620,9 @@ function facadeCommandOps(target: FacadeSingleCpTarget): SingleCpCommandOps {
         evSettings,
         ...(options?.strict === undefined ? {} : { strict: options.strict }),
         ...(options?.once === undefined ? {} : { once: options.once }),
+        ...(options?.maxDurationSeconds === undefined
+          ? {}
+          : { maxDurationSeconds: options.maxDurationSeconds }),
       }),
     getScenarioStatus: (connectorId, scenarioId) =>
       service.getScenarioStatus(cpId, connectorId, scenarioId),
@@ -643,6 +734,9 @@ function snapshotToCliStatus(snapshot: ChargePointSnapshot): ChargePointStatus {
           txUpdatedMeterValues: snapshot.config.txUpdatedMeterValues,
           inboundValidation: snapshot.config.inboundValidation,
           reservationAuthorizeIdTag: snapshot.config.reservationAuthorizeIdTag,
+          meterValueDecimalSeparator:
+            snapshot.config.meterValueDecimalSeparator,
+          emptyMeterValues: snapshot.config.emptyMeterValues,
           capabilityProfile: snapshot.config.capabilityProfile,
           chargerCapabilities: snapshot.config.chargerCapabilities,
           tlsCaPath: snapshot.config.tlsCaPath,

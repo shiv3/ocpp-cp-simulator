@@ -1,14 +1,16 @@
 #!/usr/bin/env bun
 import { startRepl } from "./repl";
 import { startJsonMode } from "./jsonMode";
+import { routeLogsToStderr } from "./jsonLines";
 import { resolveClientLocation } from "./clientLocation";
 import { openSqliteDatabase } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/openSqliteDatabase";
 import { isMainModule } from "./runtime";
 import type { Database } from "@ocpp-cp-simulator/core/cp/domain/persistence/Database";
 import { setGlobalLogFormat } from "@ocpp-cp-simulator/core/cp/shared/Logger";
-import { TraceWriter, setGlobalTraceWriter } from "./trace/TraceWriter";
+import { setGlobalTraceWriter } from "./trace/globalTraceWriter";
+import { loadTraceFeature } from "./trace/loadTraceFeature";
+import { setProcessTimeScale } from "./timeScale";
 import { parseAnalyzeArgs } from "./analyze/parseAnalyzeArgs";
-import { runAnalyze } from "./analyze/runAnalyze";
 import { buildBehaviorFile, parseBehaviorArgs } from "./behavior/buildBehavior";
 import { parseExportK6Args } from "./exportK6/parseExportK6Args";
 import { runExportK6 } from "./exportK6/runExportK6";
@@ -24,6 +26,8 @@ import type { ClientLocation } from "./client";
 import { loadFleetTemplateFiles } from "./server/fleetTemplateFiles";
 import type { FleetTemplate } from "@ocpp-cp-simulator/contracts/index";
 import { parseArgs } from "./cli/parseArgs";
+import { runCpProbeCommand } from "./cli/cpProbeCommand";
+import { runSuiteCommand } from "./suite/suiteCommand";
 import {
   vehicleCatalogConfigOrExit,
   resolveCorsPolicy,
@@ -54,6 +58,10 @@ async function main(): Promise<void> {
       process.stderr.write(`${parsed.message}\n`);
       process.exit(1);
     }
+    const { runAnalyze } = await loadTraceFeature(
+      "analyze",
+      () => import("./analyze/runAnalyze"),
+    );
     const code = await runAnalyze(parsed.args);
     process.exit(code);
   }
@@ -88,11 +96,25 @@ async function main(): Promise<void> {
     process.exit(0);
   }
 
+  // `cp probe` (#1132), a subcommand like `export-k6`: one handshake, no
+  // charge point, no server.
+  if (process.argv[2] === "cp" && process.argv[3] === "probe") {
+    process.exit(await runCpProbeCommand(process.argv.slice(4)));
+  }
+
+  // `suite run` (#1164): the bundled templates against one CSMS, one outcome
+  // per template, exit 0 / 1 / 2.
+  if (process.argv[2] === "suite") {
+    process.exit(await runSuiteCommand(process.argv.slice(3)));
+  }
+
   const options = parseArgs(process.argv);
   // Apply log format BEFORE constructing any service / charge point so
   // every line that follows respects it — including "[server] xxx" setup
   // chatter via serverLog.
   setGlobalLogFormat(options.logFormat);
+  // --json --log-to-stderr: stdout carries only JSON Lines (#1088).
+  if (options.jsonMode && options.logToStderr) routeLogsToStderr();
   // --log-level / --log-file (#621). Wraps the console only when asked for.
   try {
     installLogSink({
@@ -113,6 +135,10 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
+  // --time-scale: set before any charge point is built; each one reads the
+  // process clock in its constructor.
+  if (options.timeScale !== undefined) setProcessTimeScale(options.timeScale);
+
   // --trace-output (#188): construct the global TraceWriter before any CP is
   // built (CLIChargePointService.attach()es to it in its constructor, so
   // every mode's CP -- standalone, daemon create/restore/update -- picks it
@@ -120,6 +146,10 @@ async function main(): Promise<void> {
   // loudly at startup rather than silently losing every trace record.
   if (options.traceOutput) {
     try {
+      const { TraceWriter } = await loadTraceFeature(
+        "--trace-output",
+        () => import("./trace/TraceWriter"),
+      );
       const traceWriter = new TraceWriter(options.traceOutput);
       setGlobalTraceWriter(traceWriter);
     } catch (err) {

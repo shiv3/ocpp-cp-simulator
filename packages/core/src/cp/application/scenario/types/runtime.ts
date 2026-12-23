@@ -2,9 +2,14 @@ import type { OCPPStatus } from "../../../domain/types/OcppTypes";
 import type { EVSettings } from "../../../domain/connector/EVSettings";
 import type { TransactionStopTriggerReason } from "../../../domain/connector/Transaction";
 import type { StartTransactionOutcome } from "../../../domain/charge-point/ChargePoint";
+import type { ResponseOverrideRequest } from "../../../domain/charge-point/responseOverrideRequest";
 import type {
   OcppCallOutcome,
   OcppCallRequest,
+  OcppSendOutcome,
+  OcppSendRequest,
+  RawFrameOutcome,
+  RawFrameRequest,
 } from "../../../domain/types/OcppCall";
 import type {
   CallResponseSpec,
@@ -17,6 +22,18 @@ import type {
   StopTransactionOptions,
 } from "./nodeData";
 import type { ScenarioDefinition } from "./graph";
+import type { ScenarioHookResult } from "../ScenarioHooks";
+
+/**
+ * When an expert call was written to the socket and when its answer arrived,
+ * in station-clock ms, as the wire log saw them. `withinMs` measures from the
+ * first to the second: a CALL that waited in the station's queue has not been
+ * waiting for the CSMS yet. Absent when the log did not see both frames.
+ */
+export interface OcppCallWireTimes {
+  readonly sentAt: number;
+  readonly answeredAt: number;
+}
 
 /**
  * Normalized description of the external condition a parked scenario node is
@@ -71,6 +88,18 @@ export interface ScenarioExecutionContext {
    *  parked or it waits forever. Moves when an operator extends or retries
    *  the wait, so prefer it over expectation.timeoutMs for a countdown. */
   waitDeadlineAt?: number | null;
+  /** Schema 1.13: set when the run was ended by the scenario's
+   *  `maxDurationSeconds` rather than by reaching its end or being stopped. */
+  endedBy?: "maxDuration";
+  /**
+   * The id of the transaction running on the scenario's connector now (OCPP
+   * 1.6: the CSMS's `transactionId`; 2.x: the charge point's transaction
+   * UUID); when none runs, the last one the run started; `null` when the run
+   * has seen none. Set by the daemon's `scenario_status`.
+   */
+  transactionId?: number | string | null;
+  /** Ids of every transaction the run has seen start, in order. */
+  transactionIds?: Array<number | string>;
 }
 
 /** #240: an operator action taken on a parked wait. */
@@ -210,6 +239,35 @@ export interface ScenarioExecutorCallbacks {
     payload: unknown;
     exchange?: ScenarioCallExchange;
   }>;
+  /**
+   * #1166: run the hook `name` through the run's hook runner (a
+   * {@link ScenarioHooks} the embedder passed with the run). Absent when the
+   * run has no runner: a `csmsCallTrigger` with a `hook` then waits as if it
+   * had none. The runtime fills in the context (cp id, connector, EVSE, id
+   * token, transaction id). `signal` aborts the hook. Must start the hook
+   * synchronously: the node arms its wait first and counts only calls that
+   * arrive after this returns.
+   */
+  onRunHook?: (
+    name: string,
+    signal: AbortSignal,
+    nodeId: string,
+    waitedMs: number,
+  ) => Promise<ScenarioHookResult>;
+  /**
+   * #1166: called before a hooked node arms its wait. Returns undefined when
+   * the hook can start at once, else a promise that resolves with the
+   * milliseconds waited when it can: the station has a 1.6 transaction whose
+   * id has not arrived yet, and the run waits for it (bounded by the hook
+   * runner's `transactionIdWaitMs`, aborted by `signal`). Absent without a
+   * hook runner.
+   */
+  onHookReady?: (signal: AbortSignal) => Promise<number> | undefined;
+  /**
+   * #1166: the run's profile for the `$from` root `profile`: free-form JSON,
+   * read-only. Absent when the run has none.
+   */
+  onReadProfile?: () => Readonly<Record<string, unknown>> | undefined;
   /** Schema 1.5: the run ended (finished, failed or stopped). Release what it
    *  armed and answer the CALLs it still owns with CALLERROR `InternalError`. */
   onRunEnded?: () => void;
@@ -239,7 +297,11 @@ export interface ScenarioExecutorCallbacks {
     reservationId?: number,
   ) => Promise<number>; // Returns reservationId
   onCancelReservation?: (reservationId: number) => Promise<void>;
-  onWaitForReservation?: () => Promise<number>; // Returns reservationId from ReserveNow request
+  onWaitForReservation?: (options?: {
+    /** #1166: a reservation that already stands does not satisfy the wait
+     *  (set when a hook starts the wait's cause). */
+    ignoreExisting?: boolean;
+  }) => Promise<number>; // Returns reservationId from ReserveNow request
   /** Apply (merge) a partial EVSettings onto the target connector. */
   onSetEVSettings?: (settings: Partial<EVSettings>) => Promise<void> | void;
   /** Read the current EVSettings; used by meterValue stopMode="evSettings". */
@@ -269,6 +331,9 @@ export interface ScenarioExecutorCallbacks {
   /** Issue #110: arm a one-shot `{ status }` response override for the
    *  next incoming CALL of the given action. */
   onArmResponseOverride?: (action: string, status: string) => void;
+  /** #1090: arm a response override of any mode (a CALLERROR, a raw payload
+   *  or frame, a CALLRESULTERROR, a delay, silence), once or repeatedly. */
+  onSetResponseOverride?: (request: ResponseOverrideRequest) => void;
   /** Issue #110: clear an armed response override. Called when a scenario
    *  run ends (both normal completion and stop()) to clean up any overrides
    *  armed during the run. */
@@ -299,7 +364,17 @@ export interface ScenarioExecutorCallbacks {
   onConfigSet?: (key: string, value: string) => void;
   /** #389: send an expert OCPP call; resolves with the CSMS's answer and
    *  rejects when the call is refused or gets no answer. */
-  onSendOcppCall?: (request: OcppCallRequest) => Promise<OcppCallOutcome>;
+  onSendOcppCall?: (
+    request: OcppCallRequest,
+  ) => Promise<OcppCallOutcome & { readonly wire?: OcppCallWireTimes }>;
+  /** #1169: send one raw frame as written; resolves with what came back
+   *  (an answer, a close, nothing). Rejects only when it cannot be sent. */
+  onSendRawFrame?: (request: RawFrameRequest) => Promise<RawFrameOutcome>;
+  /** #1169: reboot the station (close the socket, reconnect, boot again). */
+  onRebootStation?: () => void;
+  /** #1096: send an OCPP 2.1 SEND (message type 6); resolves once written,
+   *  rejects when refused. */
+  onSendOcppSend?: (request: OcppSendRequest) => Promise<OcppSendOutcome>;
   /** Schema 1.6 (#654): send a status notification (`notify` node). */
   onNotify?: (kind: NotifyKind, status: string, requestId?: number) => void;
   /**
@@ -314,6 +389,16 @@ export interface ScenarioExecutorCallbacks {
     messageId?: string,
     data?: string,
   ) => void;
+  /**
+   * Awaited once the flow has returned, before the run is marked completed:
+   * resolves when the frames the last nodes caused have gone out and been
+   * answered, so the run's transcript (and its assertions) see them. Ignored
+   * when the run is stopped meanwhile.
+   */
+  onRunEnding?: (wait?: {
+    /** The longest a `response_time` assertion allows an answer to take, ms. */
+    readonly answerWithinMs?: number;
+  }) => Promise<void>;
 }
 
 /**

@@ -1,3 +1,4 @@
+import { WS_READY_STATE } from "./ws/readyState";
 import type { Logger } from "../../shared/Logger";
 import { LogType } from "../../shared/Logger";
 import { isCertificateInBundle } from "../../domain/security/certificateHash";
@@ -55,10 +56,8 @@ import {
   ClientCertificateState,
   type ClientIdentity,
 } from "./ws/clientCertificateState";
-import {
-  GenerationTokenImpl,
-  neverReachedCsms,
-} from "./ws/closeClassification";
+import { GenerationTokenImpl } from "./ws/closeClassification";
+import { UpgradeRefusalDiagnostic } from "./ws/upgradeRefusalDiagnostic";
 import {
   dispatchIncomingFrame,
   writeUpstreamPhysical,
@@ -71,7 +70,7 @@ import { ReconnectScheduler } from "./ws/reconnectScheduler";
 import { createHost } from "./ws/socketHost";
 import { PingTimer } from "./ws/pingTimer";
 
-export { neverReachedCsms };
+export { neverReachedCsms } from "./ws/closeClassification";
 
 /**
  * #393: sees every well-shaped incoming frame (an array of 3 to 5 elements)
@@ -170,12 +169,8 @@ export class OCPPWebSocket implements ChargePointSocket {
   /** #288: the options the current handshake used, replayed by the refusal
    *  probe so it asks the question the socket asked. */
   private _lastConnectOptions: OcppWebSocketConnectOptions | null = null;
-  /** When the probe last ran, so a retry loop cannot multiply the CSMS's
-   *  request rate. Cleared on a successful open. */
-  private _lastRefusalProbeAt: number = 0;
-  /** Set when the client itself reported the HTTP status (the `ws` path),
-   *  so the probe does not ask a question already answered. */
-  private _refusalStatusReported: boolean = false;
+  /** #288: the attempt's error log and the refusal probe. */
+  private readonly _refusal: UpgradeRefusalDiagnostic;
   // Extra HTTP headers + Sec-WebSocket-Protocol tokens attached on each
   // upgrade. Both are CLI-only — DOM WebSocket ignores extraHeaders, but
   // the runtime fallback in openOcppWebSocket handles that.
@@ -259,18 +254,32 @@ export class OCPPWebSocket implements ChargePointSocket {
       emitDiscarded: () =>
         this.observers.emit("renewedClientCertificateDiscarded", {}),
     });
+    this._refusal = new UpgradeRefusalDiagnostic(
+      logger,
+      (generation) =>
+        !this._disposed &&
+        this._generationCounter === generation &&
+        this._ws?.readyState !== WS_READY_STATE.OPEN,
+    );
 
     // Initialize network simulation controller and current generation
     this._currentGeneration = new GenerationTokenImpl(this._generationCounter);
     const controllerHost: ControllerHost = {
-      writeUpstream: (raw: string) =>
-        writeUpstreamPhysical(this._ws, raw, this._logger),
-      dispatchDownstream: (raw: string) =>
+      writeUpstream: (raw: string) => {
+        writeUpstreamPhysical(this._ws, raw, this._logger);
+        this.observers.emit("frameSent", { raw });
+      },
+      dispatchDownstream: (raw: string) => {
+        this.observers.emit("frameReceived", { raw });
         dispatchIncomingFrame(raw, {
           logger: this._logger,
+          ocppVersion: this._ocppVersion,
           intercept: (frame) => this._incomingInterceptor?.(frame) ?? false,
           handler: () => this._messageHandler,
-        }),
+          reply: (frame) =>
+            this._sender.sendRaw(frame, this._currentGeneration),
+        });
+      },
       requestSimulatedDisconnect: (reconnectDelayMs, ruleId, ruleType) =>
         this.simulateConnectionLoss(reconnectDelayMs, ruleId, ruleType),
       log: (message: string) => this._logger.info(message, LogType.NETWORK_SIM),
@@ -284,8 +293,8 @@ export class OCPPWebSocket implements ChargePointSocket {
       stopPingInterval: () => this.stopPingInterval(),
       runCloseTransaction: (closeCause) => this.runCloseTransaction(closeCause),
       handleOpen: () => this._closer.handleOpen(),
-      handleError: (evt) => this._closer.handleError(evt),
-      handleClose: (ev, closeCause) => this._closer.handleClose(ev, closeCause),
+      handleClose: (closeCause, probeRefusal) =>
+        this._closer.handleClose(closeCause, probeRefusal),
       closeCauseOf: (token) => this._closer.closeCauseOf(token),
       reportClose: (token, ev) => this._closer.reportClose(token, ev),
       clearHandshakeTimer: () => this.clearHandshakeTimer(),
@@ -305,8 +314,7 @@ export class OCPPWebSocket implements ChargePointSocket {
       this._onCloseCallback,
       this._isManualDisconnect,
       this._selfRequestedClose,
-      this._lastRefusalProbeAt,
-      this._refusalStatusReported,
+      this._refusal,
       this._extraHeaders,
       this._extraSubprotocols,
       this._ocppVersion,
@@ -639,7 +647,7 @@ export class OCPPWebSocket implements ChargePointSocket {
 
   /** True when the underlying socket is open and ready to transmit. */
   public isConnected(): boolean {
-    return this._ws !== null && this._ws.readyState === WebSocket.OPEN;
+    return this._ws !== null && this._ws.readyState === WS_READY_STATE.OPEN;
   }
 
   /** True when a WebSocket object exists in OPEN or CONNECTING state.
@@ -648,8 +656,8 @@ export class OCPPWebSocket implements ChargePointSocket {
   public isOpenOrConnecting(): boolean {
     return (
       this._ws !== null &&
-      (this._ws.readyState === WebSocket.OPEN ||
-        this._ws.readyState === WebSocket.CONNECTING)
+      (this._ws.readyState === WS_READY_STATE.OPEN ||
+        this._ws.readyState === WS_READY_STATE.CONNECTING)
     );
   }
 

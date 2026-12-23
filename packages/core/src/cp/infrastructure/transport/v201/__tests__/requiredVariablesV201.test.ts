@@ -38,6 +38,7 @@ const DECLINED: Record<string, string> = {
 
 const store = (version = "OCPP-2.0.1") => {
   const cp = {
+    id: "CP-TEST",
     connectorNumber: 1,
     wsUrl: "ws://csms.example/ocpp/",
     ocppVersion: version,

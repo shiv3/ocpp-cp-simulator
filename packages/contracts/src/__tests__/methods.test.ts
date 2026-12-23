@@ -34,7 +34,13 @@ const JSONMODE_COMMAND_IDS = [
   "authorize",
   "data_transfer",
   "send_ocpp_call",
+  "send_ocpp_send",
   "send_raw_frame",
+  "wait_for",
+  "wait_quiet",
+  "set_response_override",
+  "clear_response_overrides",
+  "send_call_result_error",
   "get_auth_cache",
   "seed_auth_cache",
   "clear_auth_cache",
@@ -578,5 +584,37 @@ describe("fleet templates (#445)", () => {
   it("requires at least one group and one member", () => {
     expect(ok({ id: "t", name: "T", groups: [] })).toBe(false);
     expect(ok(template([]))).toBe(false);
+  });
+});
+
+describe("cp.network_sim.save (#487)", () => {
+  const params = METHODS["cp.network_sim.save"].params;
+  const labels = { site: "s1" };
+
+  it("accepts a selector with a layer config, or null to clear", () => {
+    expect(
+      params.safeParse({ labels, config: { enabled: true, rules: {} } })
+        .success,
+    ).toBe(true);
+    expect(params.safeParse({ labels, config: null }).success).toBe(true);
+  });
+
+  it("refuses an empty or missing selector, a missing config and unknown fields", () => {
+    expect(params.safeParse({ labels: {}, config: null }).success).toBe(false);
+    expect(params.safeParse({ config: null }).success).toBe(false);
+    expect(params.safeParse({ labels }).success).toBe(false);
+    expect(params.safeParse({ labels, config: null, cpId: "A" }).success).toBe(
+      false,
+    );
+  });
+
+  it("answers with cp.bulk's result shape", () => {
+    expect(
+      METHODS["cp.network_sim.save"].result.safeParse({
+        matched: ["A", "S"],
+        succeeded: ["A"],
+        failed: [{ cpId: "S", reason: "soap_unsupported" }],
+      }).success,
+    ).toBe(true);
   });
 });

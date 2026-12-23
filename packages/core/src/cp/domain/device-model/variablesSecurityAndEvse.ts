@@ -37,6 +37,7 @@ export const SECURITY_AND_EVSE_VARIABLES: readonly DeviceModelVariableDef[] = [
       sharedWith16: false,
       mutability: "ReadWrite",
       dataType: "integer",
+      unit: "s",
       min: 1,
       default: 60,
       effect: "Seconds to wait for CertificateSigned before resending.",
@@ -85,5 +86,45 @@ export const SECURITY_AND_EVSE_VARIABLES: readonly DeviceModelVariableDef[] = [
   runtime("Connector", "AvailabilityState", RUNTIME_VALUE_KEYS.connectorState, {
     dataType: "OptionList",
     valuesList: V2_CONNECTOR_STATUSES,
+  }),
+  // #927: the scenario read model; `SimScenarioX` is `SimulatorCtrlr.ScenarioX`.
+  // Station-level aggregate: idle | running | waiting | paused | stepping |
+  // multiple | unavailable; "" where a value does not apply.
+  runtime("SimulatorCtrlr", "ScenarioId", "SimScenarioId", {
+    dataType: "string",
+  }),
+  runtime("SimulatorCtrlr", "ScenarioStatus", "SimScenarioStatus", {
+    dataType: "OptionList",
+    valuesList: [
+      "idle",
+      "running",
+      "waiting",
+      "paused",
+      "stepping",
+      "multiple",
+      "unavailable",
+    ],
+  }),
+  runtime("SimulatorCtrlr", "ScenarioRunCount", "SimScenarioRunCount", {
+    dataType: "string",
+  }),
+  runtime("SimulatorCtrlr", "ScenarioRunId", "SimScenarioRunId", {
+    dataType: "string",
+  }),
+  runtime("SimulatorCtrlr", "ScenarioStep", "SimScenarioStep", {
+    dataType: "string",
+  }),
+  runtime("SimulatorCtrlr", "ScenarioConnectorId", "SimScenarioConnectorId", {
+    dataType: "string",
+  }),
+  runtime("SimulatorCtrlr", "ScenarioRuns", "SimScenarioRuns", {
+    dataType: "string",
+  }),
+  runtime("SimulatorCtrlr", "ScenarioLastRunId", "SimScenarioLastRunId", {
+    dataType: "string",
+  }),
+  runtime("SimulatorCtrlr", "ScenarioLastStatus", "SimScenarioLastStatus", {
+    dataType: "OptionList",
+    valuesList: ["none", "passed", "failed", "error", "stopped"],
   }),
 ];

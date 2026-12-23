@@ -5,12 +5,17 @@ import {
   CP_CREATE_MANY_MAX,
   STR_256,
   STR_1K,
+  OBJ_MAX_BYTES,
   STR_64K,
   boundedObject,
 } from "../limits";
 import { labelsSchema } from "../labels";
 import { modemConfigSchema } from "../modem";
 import { transportConfigSchema } from "../transportConfig";
+import {
+  CONNECTION_PROBE_DEFAULT_TIMEOUT_MS,
+  CONNECTION_PROBE_MAX_TIMEOUT_MS,
+} from "../connectionProbe";
 import {
   CONN_POS,
   NON_EMPTY_STR,
@@ -122,6 +127,18 @@ export const cpParamsBaseSchema = z.object({
     .describe(
       "OCPP 1.6 only: authorize the idTag of a ReserveNow (local rules, then Authorize.req) before accepting it; a tag that is not Accepted answers Rejected. Defaults to false",
     ),
+  meterValueDecimalSeparator: z
+    .enum([".", ","])
+    .optional()
+    .describe(
+      'OCPP 1.6 only (JSON and SOAP): the decimal separator of every SampledValue.value the station sends (MeterValues, StopTransaction.transactionData). "." (default) is the wire as before; "," sends "112,5" instead of "112.5", as some field charge points do (#1133). Refused (invalid_params) for OCPP 2.x, where the value is a JSON number, and for OCPP 1.2 / 1.5. cp.update without it keeps the current value',
+    ),
+  emptyMeterValues: z
+    .boolean()
+    .optional()
+    .describe(
+      "Negative testing (#1134): the periodic and clock-aligned meter samples of a running transaction go out with an empty sampledValue list (1.6 MeterValues; 2.x MeterValues or TransactionEvent.meterValue). Deliberately non-conformant (sampledValue has minItems 1): the frame is sent and the outbound schema warning logged. Refused for OCPP 1.2 / 1.5. Defaults to false; cp.update without it keeps the current value",
+    ),
   capabilityProfile: z
     .object({
       disabledActions: z
@@ -216,6 +233,50 @@ export const scenarioTemplateInfoSchema = z.object({
   id: STR_64K,
   name: STR_64K,
   description: STR_64K,
+  targetType: z.enum(["chargePoint", "connector"]).optional(),
+  ocppVersions: z.array(STR_64K).optional(),
+  tags: z.array(STR_64K).optional(),
+  specRefs: z.array(STR_64K).optional(),
+  csmsExpectations: z
+    .object({
+      calls: z
+        .array(
+          z.object({
+            action: STR_64K,
+            node: STR_64K.optional(),
+            example: z.record(z.string(), z.unknown()).optional(),
+            expectedStatus: STR_64K.optional(),
+            optional: z.boolean().optional(),
+            note: STR_64K.optional(),
+          }),
+        )
+        .optional(),
+      answers: z
+        .array(
+          z.object({
+            action: STR_64K,
+            when: z.record(z.string(), z.unknown()).optional(),
+            respond: z.record(z.string(), z.unknown()),
+            note: STR_64K.optional(),
+          }),
+        )
+        .optional(),
+      simulatorSteps: z
+        .array(
+          z.object({
+            command: STR_64K,
+            params: z.record(z.string(), z.unknown()).optional(),
+            node: STR_64K.optional(),
+            note: STR_64K.optional(),
+          }),
+        )
+        .optional(),
+      note: STR_64K.optional(),
+    })
+    .optional(),
+  assertions: z
+    .array(z.object({ id: STR_64K, type: STR_64K, description: STR_64K }))
+    .optional(),
 });
 
 export const connectorSettingsParamsSchema = z.object({
@@ -234,6 +295,24 @@ export const createParamsSchema = cpParamsBaseSchema.extend({
     .optional()
     .describe(
       "Basic auth credentials for the CSMS link. Prefer securityProfile + authorizationKey for OCPP 1.6 security profiles",
+    ),
+});
+
+/**
+ * `cp.probe` (#1132): everything `cp.create` accepts, so a caller can probe
+ * with the very body it is about to create. Only the connection fields are
+ * read (URL, id, version, Basic Auth, security profile, TLS, `transport.ws`);
+ * the rest is accepted and ignored. Nothing is created.
+ */
+export const cpProbeParamsSchema = createParamsSchema.extend({
+  timeoutMs: z
+    .number()
+    .int()
+    .min(100)
+    .max(CONNECTION_PROBE_MAX_TIMEOUT_MS)
+    .optional()
+    .describe(
+      `Handshake budget in ms (default ${CONNECTION_PROBE_DEFAULT_TIMEOUT_MS}, at most ${CONNECTION_PROBE_MAX_TIMEOUT_MS}); transport.ws.handshakeTimeoutMs is used when this is omitted`,
     ),
 });
 
@@ -479,6 +558,14 @@ export const cpScenarioRunParamsSchema = z
       .describe(
         "Run once: the instance is loaded disabled, so it does not re-arm on the next reconnect",
       ),
+    maxDurationSeconds: z
+      .number()
+      .min(0)
+      .max(86_400)
+      .optional()
+      .describe(
+        "Upper bound on the run in seconds of the station clock; the run then ends normally (endedBy maxDuration) and its assertions are evaluated. Overrides the template's own bound; 0 removes it",
+      ),
   })
   .strict();
 
@@ -489,6 +576,24 @@ export const cpScenarioRunResultSchema = z.object({
   failed: ARRAY_1000(z.object({ cpId: STR_64K, reason: STR_64K })),
 });
 export type CpScenarioRunResult = z.infer<typeof cpScenarioRunResultSchema>;
+
+/**
+ * `cp.network_sim.save` (#487): `network_sim.cp.save` on every charge point
+ * carrying every pair of `labels`. A one-shot fan-out like `cp.bulk`: it
+ * writes the per-CP layer of the charge points that match now, and stores no
+ * rule, so a charge point that gains the label later is not affected. The
+ * selector rule and the result shape are `cp.bulk`'s.
+ */
+export const cpNetworkSimSaveParamsSchema = z
+  .object({
+    labels: cpBulkParamsSchema.shape.labels,
+    config: boundedObject(OBJ_MAX_BYTES)
+      .nullable()
+      .describe(
+        "Network-sim layer config to save as each selected charge point's own layer, or null to delete those layers (back to the global layer)",
+      ),
+  })
+  .strict();
 
 /** update CP — redacted snapshots may omit password; server preserves it. */
 export const updateParamsSchema = cpParamsBaseSchema.extend({

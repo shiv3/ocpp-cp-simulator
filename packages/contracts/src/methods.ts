@@ -34,6 +34,7 @@ export {
 } from "./schemas/common";
 export {
   createParamsSchema,
+  cpProbeParamsSchema,
   createManyParamsSchema,
   hasIdPatternPlaceholder,
   MAX_GENERATED_CP_ID_LENGTH,
@@ -49,6 +50,7 @@ export {
   cpBulkParamsSchema,
   cpBulkResultSchema,
   cpScenarioRunParamsSchema,
+  cpNetworkSimSaveParamsSchema,
   cpScenarioRunResultSchema,
 } from "./schemas/cp";
 export type { CpBulkResult, CpScenarioRunResult } from "./schemas/cp";
@@ -91,6 +93,7 @@ export const METHODS = {
 export const EXPLICIT_METHODS = [
   "cp.list",
   "cp.create",
+  "cp.probe",
   "cp.create_many",
   "blueprint.list",
   "blueprint.save",
@@ -108,6 +111,7 @@ export const EXPLICIT_METHODS = [
   "behavior.reload",
   "cp.bulk",
   "cp.scenario.run",
+  "cp.network_sim.save",
   "logs.get",
   "logs.clear",
   "state.reset",

@@ -30,6 +30,12 @@ export interface CallFrame {
   action: string;
   payload: unknown;
   timestamp: string;
+  /**
+   * Station-clock epoch ms of the capture, set only when the charge point runs
+   * on a virtual clock: the log timestamp is then wall time, which says
+   * nothing about the simulated run. Absent otherwise (schema 1.14).
+   */
+  at?: number;
   raw: string;
 }
 
@@ -39,6 +45,12 @@ export interface CallResultFrame {
   uniqueId: string;
   payload: unknown;
   timestamp: string;
+  /**
+   * Station-clock epoch ms of the capture, set only when the charge point runs
+   * on a virtual clock: the log timestamp is then wall time, which says
+   * nothing about the simulated run. Absent otherwise (schema 1.14).
+   */
+  at?: number;
   raw: string;
 }
 
@@ -50,6 +62,12 @@ export interface CallErrorFrame {
   errorDescription: string;
   errorDetails: unknown;
   timestamp: string;
+  /**
+   * Station-clock epoch ms of the capture, set only when the charge point runs
+   * on a virtual clock: the log timestamp is then wall time, which says
+   * nothing about the simulated run. Absent otherwise (schema 1.14).
+   */
+  at?: number;
   raw: string;
 }
 
@@ -232,4 +250,43 @@ export function findResponseFor(
     }
   }
   return undefined;
+}
+
+/**
+ * The ids of the transactions a transcript shows the charge point starting, in
+ * order: OCPP 1.6 takes the `transactionId` the CSMS answered a
+ * StartTransaction with; 2.x takes the `transactionInfo.transactionId` the
+ * charge point put in a `TransactionEvent` of type `Started`. A start the CSMS
+ * has not answered yet (1.6) is not listed.
+ */
+export function transactionIdsOf(
+  frames: readonly Frame[],
+): Array<number | string> {
+  const ids: Array<number | string> = [];
+  const add = (id: unknown): void => {
+    if (
+      (typeof id === "number" || (typeof id === "string" && id.length > 0)) &&
+      !ids.includes(id)
+    ) {
+      ids.push(id);
+    }
+  };
+  for (const call of findAllCalls(frames, "sent", "StartTransaction")) {
+    const response = findResponseFor(frames, call);
+    if (response?.kind === "callresult") {
+      add(
+        (response.payload as { transactionId?: unknown } | null)?.transactionId,
+      );
+    }
+  }
+  for (const call of findAllCalls(frames, "sent", "TransactionEvent")) {
+    const payload = call.payload as {
+      eventType?: unknown;
+      transactionInfo?: { transactionId?: unknown };
+    } | null;
+    if (payload?.eventType === "Started") {
+      add(payload.transactionInfo?.transactionId);
+    }
+  }
+  return ids;
 }

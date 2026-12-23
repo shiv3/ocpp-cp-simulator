@@ -20,6 +20,7 @@ function newStore(sizes?: {
   reporting?: number;
 }): ConfigurationStore {
   const cp = {
+    id: "CP-TEST",
     connectorNumber: 1,
     wsUrl: "ws://csms.example/ocpp/",
     ocppVersion: "OCPP-2.0.1",

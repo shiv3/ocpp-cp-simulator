@@ -16,6 +16,7 @@ import { handleSetVariablesV201 } from "../setVariablesV201";
 
 function newStore(): ConfigurationStore {
   const cp = {
+    id: "CP-TEST",
     connectorNumber: 1,
     wsUrl: "ws://csms.example/ocpp/",
     ocppVersion: "OCPP-2.0.1",
@@ -220,6 +221,7 @@ describe("SetVariables / GetVariables size limits", () => {
 
   it("without the limit keys the defaults (100 items) apply", () => {
     const cp = {
+      id: "CP-TEST",
       connectorNumber: 1,
       wsUrl: "ws://x/",
       ocppVersion: "OCPP-2.0.1",
@@ -240,6 +242,7 @@ describe("SetVariables / GetVariables size limits", () => {
 describe("GetVariables reason codes", () => {
   it("a registered variable without a stored value: Rejected / MissingDevModelInfo", () => {
     const cp = {
+      id: "CP-TEST",
       connectorNumber: 1,
       wsUrl: "ws://x/",
       ocppVersion: "OCPP-2.0.1",

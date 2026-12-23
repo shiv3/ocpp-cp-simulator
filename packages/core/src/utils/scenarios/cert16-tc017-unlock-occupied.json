@@ -61,12 +61,14 @@
       }
     },
     {
-      "id": "delay-unlock-window",
-      "type": "delay",
+      "id": "trigger-unlock",
+      "type": "csmsCallTrigger",
       "position": { "x": 400, "y": 850 },
       "data": {
-        "label": "Window for CSMS UnlockConnector.req",
-        "delaySeconds": 10
+        "label": "Wait for UnlockConnector (10 s, then continue)",
+        "action": "UnlockConnector",
+        "hook": "unlock_connector",
+        "timeout": 10
       }
     },
     {
@@ -88,8 +90,52 @@
     { "id": "e3", "source": "plug-in", "target": "tx-start" },
     { "id": "e4", "source": "tx-start", "target": "meter-auto" },
     { "id": "e5", "source": "meter-auto", "target": "unlock-arm" },
-    { "id": "e6", "source": "unlock-arm", "target": "delay-unlock-window" },
-    { "id": "e7", "source": "delay-unlock-window", "target": "tx-stop" },
-    { "id": "e8", "source": "tx-stop", "target": "end-1" }
+    { "id": "e6", "source": "unlock-arm", "target": "trigger-unlock" },
+    { "id": "e7", "source": "trigger-unlock", "target": "tx-stop" },
+    { "id": "e8", "source": "tx-stop", "target": "end-1" },
+    {
+      "id": "e-unlock-timeout",
+      "source": "trigger-unlock",
+      "target": "tx-stop",
+      "kind": "timeout"
+    }
+  ],
+  "ocppVersions": ["1.6"],
+  "csmsExpectations": {
+    "tokens": {
+      "CERT017": "valid"
+    },
+
+    "calls": [
+      {
+        "action": "UnlockConnector",
+        "node": "trigger-unlock",
+        "example": { "connectorId": 1 },
+        "expectedStatus": "Unlocked",
+        "note": "Within the 10 s window after the transaction started."
+      }
+    ]
+  },
+  "assertions": [
+    {
+      "id": "started",
+      "type": "payload_match",
+      "action": "StartTransaction",
+      "payload": { "idTag": "CERT017" },
+      "description": "StartTransaction carries idTag CERT017"
+    },
+    {
+      "id": "unlock-received",
+      "type": "ocpp_received",
+      "action": "UnlockConnector",
+      "description": "UnlockConnector received from the CSMS"
+    },
+    {
+      "id": "unlocked",
+      "type": "response_status",
+      "action": "UnlockConnector",
+      "status": "Unlocked",
+      "description": "UnlockConnector answered Unlocked"
+    }
   ]
 }

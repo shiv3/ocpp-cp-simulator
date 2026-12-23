@@ -8,6 +8,7 @@ export const COMM_AND_METERING_VARIABLES: readonly DeviceModelVariableDef[] = [
   persistent("OCPPCommCtrlr", "HeartbeatInterval", "HeartbeatInterval", {
     mutability: "ReadWrite",
     dataType: "integer",
+    unit: "s",
     default: 300,
     effect: "The Heartbeat timer restarts with the new interval.",
   }),
@@ -18,6 +19,7 @@ export const COMM_AND_METERING_VARIABLES: readonly DeviceModelVariableDef[] = [
     {
       mutability: "ReadWrite",
       dataType: "integer",
+      unit: "s",
       min: 0,
       max: Math.floor(MAX_TIMER_MS / 1000),
       default: 0,
@@ -49,6 +51,7 @@ export const COMM_AND_METERING_VARIABLES: readonly DeviceModelVariableDef[] = [
       instance: "TransactionEvent",
       mutability: "ReadWrite",
       dataType: "integer",
+      unit: "s",
       default: 60,
       effect: "Seconds between delivery attempts of a TransactionEvent.",
     },
@@ -59,6 +62,7 @@ export const COMM_AND_METERING_VARIABLES: readonly DeviceModelVariableDef[] = [
     sharedWith16: false,
     mutability: "ReadOnly",
     dataType: "integer",
+    unit: "s",
     min: 1,
     default: 30,
   }),
@@ -67,6 +71,7 @@ export const COMM_AND_METERING_VARIABLES: readonly DeviceModelVariableDef[] = [
     sharedWith16: false,
     mutability: "ReadWrite",
     dataType: "integer",
+    unit: "s",
     min: 0,
     default: 60,
     effect:
@@ -81,6 +86,7 @@ export const COMM_AND_METERING_VARIABLES: readonly DeviceModelVariableDef[] = [
       sharedWith16: false,
       mutability: "ReadWrite",
       dataType: "integer",
+      unit: "s",
       min: 1,
       max: Math.floor(MAX_TIMER_MS / 1000),
       default: 1,
@@ -95,6 +101,7 @@ export const COMM_AND_METERING_VARIABLES: readonly DeviceModelVariableDef[] = [
       sharedWith16: false,
       mutability: "ReadWrite",
       dataType: "integer",
+      unit: "s",
       min: 0,
       max: Math.floor(MAX_TIMER_MS / 1000),
       default: 0,
@@ -118,6 +125,7 @@ export const COMM_AND_METERING_VARIABLES: readonly DeviceModelVariableDef[] = [
   persistent("TxCtrlr", "EVConnectionTimeOut", "ConnectionTimeOut", {
     mutability: "ReadWrite",
     dataType: "integer",
+    unit: "s",
     default: 60,
     effect: "Seconds before an incipient transaction is cancelled.",
   }),
@@ -128,6 +136,7 @@ export const COMM_AND_METERING_VARIABLES: readonly DeviceModelVariableDef[] = [
     {
       mutability: "ReadWrite",
       dataType: "integer",
+      unit: "s",
       default: 60,
       effect: "The sampled meter value timer restarts.",
     },
@@ -172,6 +181,7 @@ export const COMM_AND_METERING_VARIABLES: readonly DeviceModelVariableDef[] = [
     dataType: "integer",
     min: 0,
     max: Math.floor(MAX_TIMER_MS / 1000),
+    unit: "s",
     default: 0,
     effect:
       "Seconds between the periodic samples TransactionEvent(Ended) carries.",
@@ -193,6 +203,7 @@ export const COMM_AND_METERING_VARIABLES: readonly DeviceModelVariableDef[] = [
       dataType: "integer",
       min: 0,
       max: Math.floor(MAX_TIMER_MS / 1000),
+      unit: "s",
       default: 0,
       effect: "The clock-aligned grid of the TransactionEvent(Ended) history.",
     },
@@ -212,6 +223,7 @@ export const COMM_AND_METERING_VARIABLES: readonly DeviceModelVariableDef[] = [
   persistent("AlignedDataCtrlr", "Interval", "ClockAlignedDataInterval", {
     mutability: "ReadWrite",
     dataType: "integer",
+    unit: "s",
     min: 0,
     max: 86400,
     default: 0,

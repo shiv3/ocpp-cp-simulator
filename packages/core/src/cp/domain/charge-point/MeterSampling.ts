@@ -1,16 +1,41 @@
+import { LogType, type Logger } from "../../shared/Logger";
 import type { SimClock, TimerHandle } from "../../shared/clock";
 import type { Connector } from "../connector/Connector";
-import { buildSampledValues } from "../connector/MeterValueBuilder";
+import { OcmfMeter } from "../connector/SignedMeterData";
+import {
+  buildSampledValues,
+  type MeterSampleOverrides,
+  type ReadingContext,
+} from "../connector/MeterValueBuilder";
 import { measurandEnumFor } from "../connector/measurandEnum";
 import {
   TX_ENDED_SAMPLES_MAX,
   type TransactionUpdateOptions,
+  type TxEndedSample,
+  type TxEndedSampleKind,
 } from "../connector/Transaction";
 import type { Outbox } from "../transport/Outbox";
-import { isOcpp2Version } from "../types/OcppVersion";
+import { isOcpp2Version, isSoapVersion } from "../types/OcppVersion";
 import type { ChargePoint } from "./ChargePoint";
 import type { ConfigurationStore } from "./ConfigurationStore";
 import type { MainMeter } from "./MainMeter";
+
+const TX_ENDED_KIND: Record<
+  "Transaction.Begin" | "Sample.Periodic" | "Sample.Clock",
+  TxEndedSampleKind
+> = {
+  "Transaction.Begin": "begin",
+  "Sample.Periodic": "periodic",
+  "Sample.Clock": "clock",
+};
+
+/** E06.FR.13 / J02.FR.20: drop every other intermediate entry (the 2nd,
+ *  4th, …), keeping the first (the `Transaction.Begin` sample) and the
+ *  newest, so the history keeps its whole span at half the density. */
+function thinIntermediates(history: TxEndedSample[]): TxEndedSample[] {
+  const last = history.length - 1;
+  return history.filter((_, i) => i === 0 || i === last || i % 2 === 0);
+}
 
 /** What the meter sampling needs from its charge point. Members read
  *  through functions are assigned after the sampling is constructed. */
@@ -20,6 +45,7 @@ export interface MeterSamplingHost {
   readonly chargePoint: Pick<
     ChargePoint,
     | "getConnector"
+    | "id"
     | "ocppVersion"
     | "recordTxEndedSample"
     | "sendMeterValue"
@@ -29,6 +55,7 @@ export interface MeterSamplingHost {
   readonly clock: () => SimClock;
   readonly configuration: () => ConfigurationStore;
   readonly connectors: () => Map<number, Connector>;
+  readonly logger: () => Logger;
   /** Reassigned (tests set it): always read through the function. */
   readonly mainMeter: () => MainMeter | undefined;
   readonly outbox: () => Outbox;
@@ -41,10 +68,84 @@ export interface MeterSamplingHost {
  * public methods as thin delegates.
  */
 export class MeterSampling {
+  /**
+   * #347: whether the meter-value scheduler's samples taken during an OCPP
+   * 2.x transaction ride TransactionEvent(Updated, MeterValuePeriodic)
+   * instead of MeterValues. On by default (#551); false restores the
+   * standalone MeterValues. Ignored on 1.x. See {@link sendScheduledMeterValue}.
+   */
+  txUpdatedMeterValues = true;
   /** Station-driven periodic samplers of the running transactions. */
   readonly samplers: Map<number, TimerHandle> = new Map();
+  /** #1046: 2.x timers of `SampledDataCtrlr.TxEndedInterval`, one per
+   *  running transaction, independent of the meter-value tick. */
+  readonly txEndedSamplers: Map<number, TimerHandle> = new Map();
+
+  /** #315: one simulated signing meter per connector, made on first use. */
+  private readonly _signedMeters = new Map<number, OcmfMeter>();
 
   constructor(private readonly host: MeterSamplingHost) {}
+
+  /**
+   * The connector's simulated OCMF signing meter while `SampledDataSignReadings`
+   * is true, else `null` (#315). The ephemeral key is made on first use, held
+   * in memory only, and published read-only as `MeterPublicKey<connectorId>`
+   * so a CSMS can validate against it (2.x stations also send it in every
+   * `signedMeterValue`).
+   */
+  signedMeterFor(connectorId: number): OcmfMeter | null {
+    if (!this.host.configuration().signReadings()) return null;
+    let meter = this._signedMeters.get(connectorId);
+    if (!meter) {
+      meter = new OcmfMeter({
+        meterSerial: `${this.host.chargePoint.id}-${connectorId}`,
+        gatewayId: "ocpp-cp-simulator",
+        gatewaySerial: this.host.chargePoint.id,
+      });
+      this._signedMeters.set(connectorId, meter);
+      this.host
+        .configuration()
+        .defineRuntimeKey(`MeterPublicKey${connectorId}`, meter.publicKeyHex);
+    }
+    return meter;
+  }
+
+  setMeterValue(connectorId: number, value: number): void {
+    const connector = this.host.chargePoint.getConnector(connectorId);
+    if (!connector) {
+      this.host
+        .logger()
+        .error(`Connector ${connectorId} not found`, LogType.METER_VALUE);
+      return;
+    }
+    connector.meterValue = value;
+  }
+
+  sendMeterValue(
+    connectorId: number,
+    context?: ReadingContext,
+    overrides?: MeterSampleOverrides,
+  ): void {
+    if (connectorId === 0 && this.host.mainMeter()) {
+      this.host.outbox().sendMeterValue(undefined, 0, context, overrides);
+      return;
+    }
+    const connector = this.host.chargePoint.getConnector(connectorId);
+    if (!connector) {
+      this.host
+        .logger()
+        .error(`Connector ${connectorId} not found`, LogType.METER_VALUE);
+      return;
+    }
+    this.host
+      .outbox()
+      .sendMeterValue(
+        connector.transaction?.id ?? undefined,
+        connectorId,
+        context,
+        overrides,
+      );
+  }
 
   /**
    * One clock-aligned sample per connector for `boundaryMs` (#454), carrying
@@ -55,15 +156,10 @@ export class MeterSampling {
    * transaction's id rides along once the CSMS has assigned one.
    */
   emitClockAlignedSamples(boundaryMs: number): void {
-    // 1.6 samples the transaction-end history on the same grid
-    // (`StopTxnAlignedData`, 1.6 §3.16.2); 2.x has a
-    // grid of its own (`_txEndedAligned`).
-    if (!isOcpp2Version(this.host.chargePoint.ocppVersion)) {
-      this.recordAlignedTxEndedSamples(
-        this.host.configuration().stopTxnAlignedData(),
-        boundaryMs,
-      );
-    }
+    // The transaction-end history (`StopTxnAlignedData`, 1.6 §3.16.2) is not
+    // sampled here: it has a scheduler of its own, `_txEndedAligned`, that
+    // keeps running offline and before a boot is accepted (#1048), while this
+    // sender runs only online and Accepted.
     // Empty by default; the interval change already logged that it is.
     const measurands = this.host.configuration().meterValuesAlignedData();
     if (measurands.length === 0) return;
@@ -122,6 +218,8 @@ export class MeterSampling {
   ): void {
     const transaction = connector.transaction;
     if (!transaction || !connector.hasRunningTransaction) return;
+    // SOAP's StopTransaction never carries the history (#846): keep none.
+    if (isSoapVersion(this.host.chargePoint.ocppVersion)) return;
     // 2.x: the same MeasurandEnumType filter and unit multiplier as every
     // other sample of the dialect (#714, #826); a name outside the enum is
     // never recorded (B05.FR.07 rejects it in SetVariables, but a persisted
@@ -142,43 +240,140 @@ export class MeterSampling {
     if (sampledValue.length === 0) return;
     const history = transaction.txEndedSamples ?? [];
     const next = [
-      ...history,
-      { timestamp: timestamp.toISOString(), sampledValue },
-    ].slice(-TX_ENDED_SAMPLES_MAX);
+      ...(history.length >= TX_ENDED_SAMPLES_MAX
+        ? thinIntermediates(history)
+        : history),
+      {
+        timestamp: timestamp.toISOString(),
+        sampledValue,
+        kind: TX_ENDED_KIND[context],
+      },
+    ];
     connector.patchTransaction({ txEndedSamples: next });
   }
 
   /**
-   * The scheduler-tick sample of the history (`StopTxnSampledData`). 1.6
-   * samples at every tick, the cadence of the MeterValues it accompanies
-   * (1.6 §3.16.1). 2.x samples when `TxEndedInterval`
-   * seconds have passed since the previous one (or the start), judged at the
-   * tick, so the interval cannot be finer than the tick.
+   * The scheduler-tick sample of the history (`StopTxnSampledData`), 1.x
+   * only: 1.6 samples at every tick, the cadence of the MeterValues it
+   * accompanies (1.6 §3.16.1). 2.x records from its own per-transaction
+   * timer ({@link startTxEndedSampling}), not from the tick (#1046).
    */
   recordSampledTxEndedSample(connector: Connector): void {
+    if (isOcpp2Version(this.host.chargePoint.ocppVersion)) return;
     const transaction = connector.transaction;
     if (!transaction || !connector.hasRunningTransaction) return;
     const measurands = this.host.configuration().stopTxnSampledData();
     if (measurands.length === 0) return;
-    const now = this.host.clock().now();
-    if (isOcpp2Version(this.host.chargePoint.ocppVersion)) {
-      const intervalMs = this.host.configuration().txEndedInterval() * 1000;
-      if (intervalMs <= 0) return;
-      const history = transaction.txEndedSamples ?? [];
-      const last = [...history]
-        .reverse()
-        .find((e) => e.sampledValue[0]?.context === "Sample.Periodic");
-      const lastMs = last
-        ? Date.parse(last.timestamp)
-        : transaction.startTime.getTime();
-      if (now - lastMs < intervalMs) return;
-    }
     this.host.chargePoint.recordTxEndedSample(
       connector,
       measurands,
       "Sample.Periodic",
-      new Date(now),
+      new Date(this.host.clock().now()),
     );
+  }
+
+  /**
+   * #1046: 2.x only. While a transaction runs and `SampledDataCtrlr.
+   * TxEndedInterval` is above 0, one `Sample.Periodic` entry joins the
+   * transaction-end history every interval (E06.FR.11, TC_J_10: equal
+   * spacing), whatever the meter-value tick, `MeterValueSampleInterval` or
+   * the meter strategy are. The grid is anchored at `anchorMs`, by default the
+   * last periodic entry of the history (so it survives a restart) or the start
+   * of the transaction; each entry carries its grid instant. Called again for
+   * the same running transaction it keeps the timer and so the phase.
+   */
+  startTxEndedSampling(connector: Connector, anchorMs?: number): void {
+    if (!isOcpp2Version(this.host.chargePoint.ocppVersion)) return;
+    if (this.txEndedSamplers.has(connector.id)) return;
+    const transaction = connector.transaction;
+    if (!transaction || !connector.hasRunningTransaction) return;
+    const intervalMs = this.host.configuration().txEndedInterval() * 1000;
+    if (intervalMs <= 0) return;
+    const clock = this.host.clock();
+    let anchor =
+      anchorMs ??
+      this.lastPeriodicTxEndedMs(transaction) ??
+      transaction.startTime.getTime();
+    const arm = (): void => {
+      // The next grid instant strictly after now (a restart or a late timer
+      // skips the instants it missed instead of back-filling them).
+      const now = clock.now();
+      const steps = Math.max(1, Math.floor((now - anchor) / intervalMs) + 1);
+      const due = anchor + steps * intervalMs;
+      this.txEndedSamplers.set(
+        connector.id,
+        clock.setTimeout(() => {
+          // A connector removed or replaced, or a transaction that ended,
+          // while the timer ran is not sampled any more.
+          if (
+            !connector.hasRunningTransaction ||
+            this.host.connectors().get(connector.id) !== connector
+          ) {
+            this.stopTxEndedSampling(connector.id);
+            return;
+          }
+          const measurands = this.host.configuration().stopTxnSampledData();
+          if (measurands.length > 0) {
+            this.host.chargePoint.recordTxEndedSample(
+              connector,
+              measurands,
+              "Sample.Periodic",
+              new Date(due),
+            );
+          }
+          anchor = due;
+          arm();
+        }, due - now),
+      );
+    };
+    arm();
+  }
+
+  private lastPeriodicTxEndedMs(transaction: {
+    txEndedSamples?: TxEndedSample[];
+  }): number | undefined {
+    const history = transaction.txEndedSamples ?? [];
+    for (let i = history.length - 1; i >= 0; i--) {
+      const e = history[i];
+      if (
+        e.kind
+          ? e.kind === "periodic"
+          : e.sampledValue[0]?.context === "Sample.Periodic"
+      ) {
+        return Date.parse(e.timestamp);
+      }
+    }
+    return undefined;
+  }
+
+  /** #1046: a new `TxEndedInterval` starts the grid over, from now, on every
+   *  running transaction; 0 leaves them without a timer. */
+  rearmTxEndedSampling(): void {
+    for (const connectorId of [...this.txEndedSamplers.keys()]) {
+      this.stopTxEndedSampling(connectorId);
+    }
+    const now = this.host.clock().now();
+    for (const connector of this.host.connectors().values()) {
+      if (connector.hasRunningTransaction)
+        this.startTxEndedSampling(connector, now);
+    }
+  }
+
+  stopTxEndedSampling(connectorId: number): void {
+    const timer = this.txEndedSamplers.get(connectorId);
+    if (timer === undefined) return;
+    this.host.clock().clearTimeout(timer);
+    this.txEndedSamplers.delete(connectorId);
+  }
+
+  /** Stops every sampler timer (terminal teardown). */
+  stopAllSampling(): void {
+    for (const connectorId of [...this.samplers.keys()]) {
+      this.stopPeriodicSampling(connectorId);
+    }
+    for (const connectorId of [...this.txEndedSamplers.keys()]) {
+      this.stopTxEndedSampling(connectorId);
+    }
   }
 
   recordAlignedTxEndedSamples(measurands: string[], boundaryMs: number): void {

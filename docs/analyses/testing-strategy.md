@@ -86,9 +86,11 @@ stalls the event loop for seconds: `E11 1.6 GetConfiguration` in
 test takes 63 ms on Bun 1.3.13 and 1.5 ms with `--isolate`. The full suite
 was not slower with `--isolate` (346 s against 363 s). The
 mechanism inside Bun is not established: the same cases run outside
-`bun:test` leave no such stall. The CI shards hid it, because those two files
-land in different shards. `test:bun:cli` deliberately runs **without**
-`--isolate` (see below).
+`bun:test` leave no such stall. It may be oven-sh/bun#33261, whose async
+matchers return real promises since oven-sh/bun#44833; the pair has not been
+re-run on a release carrying that change (#1038). The CI shards hid it,
+because those two files land in different shards. `test:bun:cli`
+deliberately runs **without** `--isolate` (see below).
 
 The Bun version comes from `.tool-versions` (`bun 1.4.3`). `oven-sh/setup-bun`
 reads it in every workflow through `bun-version-file`, so CI and the release
@@ -101,12 +103,29 @@ image follows the same pin: the `Dockerfile` builds on
 that `scripts/__tests__/bunVersionPin.bun.test.ts` keeps equal to it (see
 [Docker image](../entities/docker-image.md)). Before #803 CI pinned
 1.3.14 in `.bun-version`, which mise ignores, and the release workflows built
-with `latest`. 1.4.3 is pinned, not the newer 1.4.4: its WebSocket client
-breaks seven tests that pass on 1.4.3, and the files fail on their own as
-well. `handshakeRefusal` no longer names a refused handshake, `tlsSecurityProfiles`
-gets a different close for a refused connection, and `v201LocalAuthList` sees
-its connection closed with `1002 Received new message inside a fragmented
-message`. Re-run those three files before raising the pin.
+with `latest`. 1.4.3 is pinned, not the newer 1.4.4: seven WebSocket tests
+that pass on 1.4.3 failed on 1.4.4, also when their files run alone (#833).
+
+- `handshakeRefusal`: an upgrade refused with 401, 404 or 302 closed with
+  `1002` and the reason `Expected 101 status code` on 1.4.3. On 1.4.4 the
+  status is in the `error` event's message and the close is `1006` with an
+  empty reason.
+- `tlsSecurityProfiles`: `wss://` to a self-signed server or to a plain-HTTP
+  port closed with `1015` on 1.4.3 and `1006` on 1.4.4.
+- Both are an intentional Bun change (oven-sh/bun#45223: failure details
+  moved from the close event to the `ErrorEvent`), not a regression to report
+  upstream. The transport now reads the cause of a failed attempt from the
+  error event on both versions (#1033, #1034), and these two files pass on
+  1.4.4. `repro/bun-1.4.x/ws-failure-causes.ts` prints what each cause
+  carries on a given Bun.
+- `v201LocalAuthList` still fails on 1.4.4: Bun closes a valid connection with
+  `1002 Received new message inside a fragmented message`.
+  That is oven-sh/bun#45805, reported passing on canary after
+  oven-sh/bun#44833; the general fix oven-sh/bun#46093 was still open on
+  2026-11-15.
+
+Re-run those three files, and the golden-wire pair above without
+`--isolate`, before raising the pin (#1038).
 
 Coverage (`bun run test:coverage` / `test:coverage:bun`, uploaded to Codecov
 in CI) merges both reports — `coverage/lcov.info` (Vitest) and
@@ -290,8 +309,9 @@ effect hash), once with another (different hash), with a control on unseeded str
 hash for a small fleet. The result and its limits are in the
 [Charger engine](../concepts/charger-engine.md#determinism). The same fleet (`virtualFleet.ts`) runs in real Chromium
 through `scripts/verify/browser/run.ts` (Playwright is not a dependency; the script says how to supply it) and must hash
-identically to Bun; the k6 host is run for real with a k6 binary against `scripts/verify/fakeCsms16.ts`. Both are
-manual verifications, not part of `bun run test`: [Verification results](charger-engine-migration.md#verification-results).
+identically to Bun; the k6 export is run for real with a pinned k6 binary against `scripts/verify/fakeCsms16.ts` in CI
+(`scripts/verify/k6/smoke.ts`, the `k6-export` job, #1126). The browser run is a manual verification, not part of
+`bun run test`: [Verification results](charger-engine-migration.md#verification-results).
 
 ## Behavior tests
 
@@ -313,7 +333,7 @@ one jump; the memory transport has no such limit.
 `packages/core/src/cp/application/`.
 
 The tests of loading code are `apps/cli/src/__tests__/behavior.bun.test.ts` (flags, loader, `behavior build`
-including the k6 refusals), `behaviorCodeIsNotRemote.bun.test.ts` (code-like `load_scenario` data stays data),
+including the syntax checks that keep a behavior loadable on k6), `behaviorCodeIsNotRemote.bun.test.ts` (code-like `load_scenario` data stays data),
 `scripts/__tests__/behaviorEslint.bun.test.ts` (the ESLint config), `service.engineStatePersistence.bun.test.ts`
 and the template's own `examples/behaviors/flaky-firmware.bun.test.ts` (same seed, same frames).
 
@@ -323,8 +343,8 @@ The tests of stage E (hooks, send interception, assignment, reload) are, in `pac
 path, 2.x aliases, SOAP refusal), `reload.bun.test.ts` (`replaceBehavior`: in-flight exchange, `ctx.state`, grace
 time) and `responseHelpers.bun.test.ts` (`ctx.accepted` / `ctx.rejected`); in `apps/cli`, `behaviorLibrary.bun.test.ts`
 (select, reload, fresh temporary imports) and `server/__tests__/behaviorAssignment.bun.test.ts` (the control-plane
-methods, persistence, and that no code or path is accepted); `behaviorHost.test.ts` and `behaviorExport.bun.test.ts`
-for the k6 host and its refusals. `scripts/verify/e2e/behaviorsDaemon.ts` drives the real daemon end to end.
+methods, persistence, and that no code or path is accepted); `exportK6.bun.test.ts` and `packages/k6-host/src/__tests__/`
+for the k6 export (the engine bundle, ids across execution segments, the frame meter). `scripts/verify/e2e/behaviorsDaemon.ts` drives the real daemon end to end.
 
 The tests of the scenario 1.5 features are `scenario15.bun.test.ts` (one test per row of the runtime
 contract in the [Charger engine](../concepts/charger-engine.md#scenario-schema-15)) and

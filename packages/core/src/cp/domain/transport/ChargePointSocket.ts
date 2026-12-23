@@ -35,6 +35,12 @@ export interface TransportObserverEvents {
    *  certificate while the renewed one was unconfirmed; the renewed one is
    *  discarded (A02.FR.29 reports it). */
   renewedClientCertificateDiscarded: Record<string, never>;
+  /** A text frame left the socket (after the network simulation released it
+   *  and the physical write succeeded). `raw` is the frame as written. */
+  frameSent: { raw: string };
+  /** A text frame arrived and is about to be parsed (after any simulated
+   *  delay). `raw` is the frame as received. */
+  frameReceived: { raw: string };
 }
 
 /**
@@ -71,6 +77,11 @@ export interface ChargePointSocket {
   disconnectInternal(): void;
   dispose(): void;
   isConnected(): boolean;
+  /** Whether the socket is open OR mid-handshake. Used by
+   *  LocalChargePointService.restoreConnections to avoid issuing a second
+   *  connect() against a CP whose first socket is still in its async
+   *  handshake — without the CONNECTING check we'd race and end up with two
+   *  sockets fighting for the same cpId. */
   isOpenOrConnecting(): boolean;
   currentGeneration(): GenerationToken;
   setNetworkSimConfig(resolved: ResolvedNetworkSimConfig): void;

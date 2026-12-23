@@ -21,6 +21,7 @@
       "data": {
         "label": "Wait for CancelReservation (will be Rejected by core)",
         "action": "CancelReservation",
+        "hook": "cancel_reservation",
         "timeout": 0
       }
     },
@@ -34,5 +35,32 @@
   "edges": [
     { "id": "e1", "source": "start-1", "target": "trigger-cancel-reservation" },
     { "id": "e3", "source": "trigger-cancel-reservation", "target": "end-1" }
+  ],
+  "ocppVersions": ["1.6"],
+  "csmsExpectations": {
+    "calls": [
+      {
+        "action": "CancelReservation",
+        "node": "trigger-cancel-reservation",
+        "example": { "reservationId": 999 },
+        "expectedStatus": "Rejected",
+        "note": "Use a reservation id that does not exist."
+      }
+    ]
+  },
+  "assertions": [
+    {
+      "id": "cancel-received",
+      "type": "ocpp_received",
+      "action": "CancelReservation",
+      "description": "CancelReservation received from the CSMS"
+    },
+    {
+      "id": "cancel-rejected",
+      "type": "response_status",
+      "action": "CancelReservation",
+      "status": "Rejected",
+      "description": "CancelReservation answered Rejected"
+    }
   ]
 }

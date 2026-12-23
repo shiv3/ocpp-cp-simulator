@@ -20,6 +20,8 @@ export interface ParseState {
   readonly labelEntries: Array<[string, string]>;
   metrics: boolean;
   metricsNoAuth: boolean;
+  /** `--time-scale` (process-wide clock speed-up); undefined = 1. */
+  timeScale: number | undefined;
   watch: boolean;
   connectors: number;
   jsonMode: boolean;
@@ -82,6 +84,7 @@ export interface ParseState {
   logFile: string | null;
   logMaxBytes: number | null;
   logRotateDaily: boolean;
+  logToStderr: boolean;
   logKeep: number;
   shutdownStopTransactions: boolean;
   shutdownWaitMs: number;
@@ -110,10 +113,12 @@ export interface ParseState {
   txUpdatedMeterValues: boolean | undefined;
   inboundValidation: InboundValidationMode | undefined;
   reservationAuthorizeIdTag: boolean;
+  meterValueDecimalSeparator: "." | "," | undefined;
+  emptyMeterValues: boolean;
   // #609: reconnect flags collect here and are validated as one object below.
   readonly reconnect: Record<string, number | string>;
   // #611: `--ws-*` flags, validated with the reconnect ones.
-  readonly wsFlags: Record<string, number | string | boolean>;
+  readonly wsFlags: Record<string, unknown>;
   traceOutput: string | null;
 }
 
@@ -132,6 +137,7 @@ export function createParseState(): ParseState {
     labelEntries: [],
     metrics: false,
     metricsNoAuth: false,
+    timeScale: undefined,
     watch: false,
     connectors: 1,
     jsonMode: false,
@@ -183,6 +189,7 @@ export function createParseState(): ParseState {
     logFile: null,
     logMaxBytes: null,
     logRotateDaily: false,
+    logToStderr: false,
     logKeep: 5,
     shutdownStopTransactions: false,
     shutdownWaitMs: 5000,
@@ -212,6 +219,8 @@ export function createParseState(): ParseState {
     txUpdatedMeterValues: undefined,
     inboundValidation: undefined,
     reservationAuthorizeIdTag: false,
+    meterValueDecimalSeparator: undefined,
+    emptyMeterValues: false,
     reconnect: {},
     wsFlags: {},
     traceOutput: null,

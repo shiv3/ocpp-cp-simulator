@@ -41,6 +41,15 @@ export const CustomConfigurationKeys = {
     readonly: false,
     type: "boolean",
   } as BooleanConfigurationKey,
+  // #924: the charge point identity (the cpId in the WebSocket URL), as a
+  // vendor key on 1.6 and `SecurityCtrlr.Identity` on 2.x. Reads the ACTIVE
+  // identity; a write is a pending rename applied at the next reboot.
+  ChargePointIdentity: {
+    name: "ChargePointIdentity",
+    required: false,
+    readonly: false,
+    type: "string",
+  } as StringConfigurationKey,
   // #922: chooses the accessibility of `AuthorizeRemoteTxRequests` (1.6
   // §9.1.3 "R or RW", 2.0.1 Part 2 §2.3.4 `AuthCtrlr.AuthorizeRemoteStart`
   // "ReadOnly or ReadWrite": the choice is the station's). false (default)
@@ -52,6 +61,41 @@ export const CustomConfigurationKeys = {
   // scenario configSet, a persisted override) writes it.
   AuthorizeRemoteTxRequestsReadOnly: {
     name: "AuthorizeRemoteTxRequestsReadOnly",
+    required: false,
+    readonly: true,
+    type: "boolean",
+  } as BooleanConfigurationKey,
+  // #926: opt in to a real GetLog upload (1.6 Security Whitepaper and 2.x).
+  // false (default): GetLog keeps the simulated, timer-driven status train.
+  // true: the station sends a bounded log file to `log.remoteLocation` with
+  // an HTTP PUT and reports `Uploaded` only after the server answered 2xx.
+  // Like the `*ReadOnly` key, read-only for the CSMS (a CSMS must not be
+  // able to switch on transfers of simulator internals); the operator
+  // (set_config_key, a scenario configSet, a persisted override) writes it.
+  RealLogUpload: {
+    name: "RealLogUpload",
+    required: false,
+    readonly: true,
+    type: "boolean",
+  } as BooleanConfigurationKey,
+  // #925: opt in to the versioned diagnostic support bundle. false
+  // (default): GetDiagnostics uploads `diagnostics.txt` (the logger lines)
+  // and a real GetLog (RealLogUpload) uploads the log file. true: both
+  // upload `diagnostics.zip` (manifest, configuration, station state,
+  // scenario, scenario run, logs, trace). A GetLog with logType SecurityLog
+  // never gets it. Operator-only like RealLogUpload: a CSMS must not be able
+  // to ask for simulator internals by switching this on itself.
+  DiagnosticBundle: {
+    name: "DiagnosticBundle",
+    required: false,
+    readonly: true,
+    type: "boolean",
+  } as BooleanConfigurationKey,
+  // #926: a real GetLog upload refuses a destination that is a loopback,
+  // private, link-local or otherwise internal address (SSRF guard). true
+  // allows them, for a CSMS on the operator's own network. Operator-only.
+  LogUploadAllowPrivateHosts: {
+    name: "LogUploadAllowPrivateHosts",
     required: false,
     readonly: true,
     type: "boolean",

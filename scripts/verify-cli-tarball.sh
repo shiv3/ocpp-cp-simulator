@@ -292,16 +292,16 @@ grep -q '"id":"smoke","ok":true' "$SCRATCH/json.log" \
   || fail "--json did not answer the status command" "$SCRATCH/json.log"
 
 # ---------------------------------------------------------------------------
-# Stage C2 — export-k6 writes its runtime. The runtime used to be copied from
-# src/cli/exportK6/runtime/ beside the running module, which a bundle does not
-# have; it is embedded now (runtimeSources.ts). Run from the installed tree,
-# this is the check that the embedded copy reaches the export.
+# Stage C2 — export-k6 writes its engine. The k6 engine bundle (packages/k6-host)
+# is embedded in the CLI at build time (engine.generated.ts), because a bundle
+# has no packages/ beside it. Run from the installed tree, this is the check
+# that the embedded copy reaches the export.
 # ---------------------------------------------------------------------------
 echo "==> [C2] export-k6 from the installed tree"
-"${RUN[@]}" "$BIN" export-k6 --scenario "$REPO_ROOT/docs/examples/scenarios/demo-charging.json" \
+"${RUN[@]}" "$BIN" export-k6 --scenario "$REPO_ROOT/scripts/verify/k6/quick-charging-cycle.json" \
   --out "$SCRATCH/k6-export" > "$SCRATCH/export-k6.log" 2>&1
 [ $? -eq 0 ] || fail "'ocpp-cp-sim export-k6' exited non-zero" "$SCRATCH/export-k6.log"
-for f in scenario.k6.ts ocpp-runtime/index.ts ocpp-runtime/wire/v16.ts; do
+for f in script.js engine.js scenario.json; do
   [ -f "$SCRATCH/k6-export/$f" ] || fail "export-k6 wrote no $f" "$SCRATCH/export-k6.log"
 done
 
@@ -339,6 +339,14 @@ if [ -f "$PKG_DIR/dist/index.html" ]; then
   # The fonts are copied, not imported: OFL-1.1 needs their notice too (#857).
   grep -qi "ibm-plex" "$PKG_DIR/dist/THIRD-PARTY-LICENSES.txt" \
     || fail "THIRD-PARTY-LICENSES.txt does not mention the bundled ibm-plex fonts (scripts/licenseNotices.ts)"
+  # The vendored OCA schemas are CC BY-ND 4.0: both bundles carry the
+  # attribution and the licence reference (#1052).
+  for notices in "$PKG_DIR/dist-cli/THIRD-PARTY-LICENSES.txt" "$PKG_DIR/dist/THIRD-PARTY-LICENSES.txt"; do
+    grep -q "Open Charge Alliance" "$notices" \
+      || fail "$notices does not carry the OCA schema attribution (scripts/licenseNotices.ts)"
+    grep -q "creativecommons.org/licenses/by-nd/4.0" "$notices" \
+      || fail "$notices does not reference the CC BY-ND 4.0 licence of the OCA schemas (scripts/licenseNotices.ts)"
+  done
   [ "$SERVED" = 1 ] || fail "--web-console never served GET /" "$SCRATCH/console.log"
   grep -qi "<div id=\"root\"" "$SCRATCH/index.html" \
     || fail "--web-console served something that is not the UI shell" "$SCRATCH/index.html" "$SCRATCH/console.log"

@@ -79,11 +79,21 @@ Options:
                            (local rules, then Authorize.req) before accepting
                            it; a tag that is not Accepted answers Rejected.
                            Off by default.
+  --meter-value-decimal-separator <.|,>
+                           OCPP 1.6 (JSON and SOAP): decimal separator of every
+                           SampledValue.value sent ("112,5" with ","). Default
+                           "."; refused for OCPP 2.x.
+  --empty-meter-values     Negative testing: the periodic and clock-aligned
+                           meter samples of a running transaction go out with
+                           an empty sampledValue list (non-conformant; the
+                           schema warning is logged). Off by default.
   --reconnect-max-attempts <n>
                            Reconnect attempts after a connection loss before
                            giving up. -1 = unlimited (default), 0 = never
                            reconnect. Giving up is a gave_up entry in the
                            operational timeline.
+  --no-reconnect           Never reconnect after a connection loss; the same as
+                           --reconnect-max-attempts 0.
   --reconnect-mode <exponential|fixed>
                            exponential (default) doubles the delay up to
                            --reconnect-max-delay-ms; fixed waits
@@ -103,6 +113,21 @@ Options:
                            within <ms>; the reconnect policy then applies.
                            All runtimes.
   --ws-no-compression      Do not offer permessage-deflate. Bun and Node.
+  --ws-offer-subprotocol <name>
+                           Handshake: offer exactly this Sec-WebSocket-Protocol
+                           instead of the one the OCPP version implies, sent as
+                           given (case variants, unknown names). Repeat to offer
+                           several. (--ws-subprotocol adds one to the default.)
+  --ws-no-subprotocol      Handshake: offer no subprotocol at all.
+  --ws-path-suffix <s>     Append <s> to the URL after the charge point id,
+                           as given: /, /extra, ?token=x.
+  --ws-cp-id-raw           Put the charge point id in the path as given instead
+                           of percent-encoding it (a pre-encoded id, or one the
+                           CSMS must reject).
+  --ws-ping-interval <s>   Send a WebSocket ping every <s> seconds, like a real
+                           charger. Sets the OCPP key WebSocketPingInterval
+                           (0 = no ping, the default); ChangeConfiguration
+                           changes it later. Bun and Node.
   --ws-max-payload <bytes> Largest incoming message; a bigger one closes the
                            socket. Node only (Bun ignores it, so the start is
                            refused).
@@ -224,6 +249,10 @@ Options:
                            --log-file lines below it.
   --log-file <path>        Also append console log lines to this file.
   --log-max-size <size>    Rotate --log-file past this size (10m, 512k, bytes).
+  --log-to-stderr          With --json: print the simulator's log lines on stderr
+                           so stdout is pure JSON Lines. Without it they share
+                           stdout with the JSON lines (the open-ocpp-tck
+                           contract). Applies to the wire lines too.
   --log-rotate-daily       Rotate --log-file when the local date changes.
   --log-keep <n>           Rotated files to keep (default 5).
   --shutdown-stop-transactions
@@ -235,7 +264,8 @@ Options:
                            stopTransactions.
   --no-connect-restored    Restore charge points from --state-db without dialling
                            them (connect with cp.connect).
-  --cp-bulk-wait-ms <ms>   Per-charge-point wait of cp.bulk (default 10000).
+  --cp-bulk-wait-ms <ms>   Per-charge-point wait of cp.bulk, cp.scenario.run and
+                           cp.network_sim.save (default 10000).
   --web-console [<port>]   Serve the bundled browser UI alongside socket.io.
                            With <port>: opens a second listener on that port.
                            Without <port>: shares the --http-port listener.
@@ -254,6 +284,16 @@ Options:
   --log-format <fmt>       "plain" (default) or "json" — output one JSON
                            object per stderr line for structured-log
                            collectors (Loki, jq, etc.).
+  --time-scale <N>         Run every charge point's clock N times faster
+                           than the wall clock (N > 0, at most 10000): a
+                           scenario that waits 5 minutes finishes in 5 / N
+                           minutes. Timers fire N times sooner and
+                           timestamps on the wire advance N times faster, so
+                           Heartbeats and MeterValues reach the CSMS N times
+                           more often and wire times run ahead of the wall
+                           clock; CSMS-side timeouts do not accelerate. Keep
+                           N modest (about 20 at most) against a real CSMS.
+                           Process-wide; not persisted. Default 1.
   --trace-output <path>    Append every OCPP wire message as a JSONL trace
                            record (docs/concepts/trace-format.md) — works in REPL,
                            JSON, and daemon modes.
@@ -280,11 +320,24 @@ Options:
                            connector's report and why.
   behavior build <file> [--out <file>]
                            Type-check a behavior and bundle it (ES2017, k6/* external).
-  export-k6 (--scenario <file.json> | --behavior <file>...) [-o <dir>] [--ocpp-version 1.6] [--force]
-                           Export a scenario, or behavior code (OCPP 1.6J),
-                           as a runnable k6 load-test bundle (entry script +
-                           self-contained OCPP runtime + README). Requires
-                           k6 >= v1.6 to run the generated test. See
+  cp probe --cp-id <id> --ws-url <url> [connection options] [--json]
+          [--http-url <url>]
+                           One-shot connection check (#1132): open one
+                           WebSocket handshake exactly as the charge point
+                           would (id appended, subprotocol, Basic Auth /
+                           security profile, TLS, --ws-* and --header), then
+                           close it. No OCPP message is sent, nothing is
+                           created. Prints the verdict (--json: one JSON
+                           object with ok, code, stage, url, message, hint);
+                           exits 1 unless ok. The budget is
+                           --ws-handshake-timeout-ms (default 8000).
+                           --http-url runs it on that daemon (cp.probe).
+  export-k6 (--scenario <file.json> | --behavior <file>...) [-o <dir>] [--chargers-per-vu <n>] [--ocpp-version 1.6] [--force]
+                           Export a scenario and/or behavior code (OCPP 1.6J)
+                           as a runnable k6 load-test bundle: the simulator's
+                           own charge point engine for k6 (engine.js), a
+                           generated script.js, the scenario and a README.
+                           Requires k6 >= v1.6 to run the generated test. See
                            docs/entities/cli.md -> export-k6.
   --health-path <path>     Absolute path the health-check JSON is served on
                            (default: /v1/healthz). Change this when running

@@ -16,6 +16,7 @@ import {
   type NotificationNodeData,
   type CallResponseNodeData,
   type OcppCallNodeData,
+  type RawFrameNodeData,
   type UseBehaviorNodeData,
   type RemoteStartTriggerNodeData,
   type RemoteStopTriggerNodeData,
@@ -160,7 +161,16 @@ export function stepSummary(node: ScenarioNode): string {
     }
     case ScenarioNodeType.OCPP_CALL: {
       const d = node.data as OcppCallNodeData;
-      return d.skipValidation ? `${d.action} (unvalidated)` : d.action;
+      const call = d.skipValidation ? `${d.action} (unvalidated)` : d.action;
+      return typeof d.withinMs === "number"
+        ? `${call} (within ${d.withinMs} ms)`
+        : call;
+    }
+    case ScenarioNodeType.RAW_FRAME: {
+      const d = node.data as RawFrameNodeData;
+      return typeof d.frame === "string" && d.frame.length > 40
+        ? `${d.frame.slice(0, 40)}…`
+        : (d.frame ?? "");
     }
     case ScenarioNodeType.CALL_RESPONSE: {
       const d = node.data as CallResponseNodeData;

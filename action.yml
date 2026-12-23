@@ -24,7 +24,7 @@ inputs:
     required: false
     default: ""
   select:
-    description: "Template ids to run (substring match). Several: separate with commas or line breaks."
+    description: "Template ids to run (substring match; =<id> for an exact id; * and ? for a glob over the whole id). Several: separate with commas or line breaks."
     required: false
     default: ""
   tag:

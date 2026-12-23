@@ -27,9 +27,32 @@ export function defaultPrefix(version: SuiteOcppVersion): string | null {
   }
 }
 
+/**
+ * Whether one `--select` value matches a template id. `=<id>` is the whole id,
+ * a value with `*` (any run) or `?` (one character) is a glob over the whole
+ * id, anything else is a substring.
+ */
+export function matchesSelect(id: string, value: string): boolean {
+  if (value.startsWith("=")) return id === value.slice(1);
+  if (/[*?]/.test(value)) {
+    const source = Array.from(value, (c) =>
+      c === "*"
+        ? ".*"
+        : c === "?"
+          ? "."
+          : c.replace(/[\\^$.+(){}|[\]]/g, "\\$&"),
+    ).join("");
+    return new RegExp(`^${source}$`, "s").test(id);
+  }
+  return id.includes(value);
+}
+
 export interface SelectionOptions {
   readonly version: SuiteOcppVersion;
-  /** Keep templates whose id contains any of these (substring). */
+  /**
+   * Keep templates matching any of these: a substring of the id, `=<id>` for
+   * the whole id, or a `*` / `?` glob over the whole id.
+   */
   readonly select?: readonly string[];
   /** Keep templates carrying every one of these tags. */
   readonly tags?: readonly string[];
@@ -53,7 +76,7 @@ export function selectTemplates(
   return templates.filter((t) => {
     if (!t.ocppVersions.includes(label)) return false;
     if (!filtered) return prefix !== null && t.id.startsWith(prefix);
-    if (select.length > 0 && !select.some((s) => t.id.includes(s))) {
+    if (select.length > 0 && !select.some((s) => matchesSelect(t.id, s))) {
       return false;
     }
     return tags.every((tag) => t.tags?.includes(tag) === true);
@@ -73,7 +96,7 @@ export function unmatchedFilters(
   const ofVersion = templates.filter((t) => t.ocppVersions.includes(label));
   const out: string[] = [];
   for (const s of options.select ?? []) {
-    if (s === "" || !ofVersion.some((t) => t.id.includes(s))) {
+    if (s === "" || !ofVersion.some((t) => matchesSelect(t.id, s))) {
       out.push(`--select ${JSON.stringify(s)}`);
     }
   }

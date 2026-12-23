@@ -6,13 +6,9 @@ import type { ProtocolCodec } from "../profile/ProtocolProfile";
 import { outgoingV16Warning } from "../codec/validateV16";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import { type StartTransactionOutcome } from "../../../domain/charge-point/ChargePoint";
-import { createChargePoint } from "../../charge-point/createChargePoint";
-import {
-  DefaultBootNotification,
-  OCPPAction,
-  OCPPMessageType,
-} from "../../../domain/types/OcppTypes";
+import { OCPPAction, OCPPMessageType } from "../../../domain/types/OcppTypes";
 import { Logger, LogLevel } from "../../../shared/Logger";
+import { newChargePoint } from "../../../../test/newChargePoint";
 
 /**
  * #396: every inbound CSMS CALL is announced as it enters dispatch
@@ -27,24 +23,6 @@ type IncomingMessageHandler = (
   action: OCPPAction,
   payload: unknown,
 ) => void;
-
-function newChargePoint(id: string): ChargePoint {
-  const cp = createChargePoint(
-    id,
-    DefaultBootNotification,
-    1,
-    "ws://127.0.0.1:9/",
-    null,
-    null,
-    null,
-    {},
-    [],
-    "OCPP-1.6J",
-    {},
-  );
-  cp.events.on("error", () => undefined);
-  return cp;
-}
 
 async function waitUntil(predicate: () => boolean, ms = 500): Promise<void> {
   const start = Date.now();

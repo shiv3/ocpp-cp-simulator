@@ -3,10 +3,9 @@ import { describe, expect, it } from "vitest";
 import { ScenarioExecutor } from "../ScenarioExecutor";
 import { createScenarioExecutorCallbacks } from "../ScenarioRuntime";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
-import { createChargePoint } from "../../../infrastructure/charge-point/createChargePoint";
-import { DefaultBootNotification } from "../../../domain/types/OcppTypes";
 import type { ScenarioDefinition } from "../ScenarioTypes";
 import { ScenarioNodeType } from "../ScenarioTypes";
+import { newChargePoint as newBaseChargePoint } from "../../../../test/newChargePoint";
 
 function timeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -29,20 +28,7 @@ async function waitUntil(predicate: () => boolean, ms = 500): Promise<void> {
 }
 
 function newChargePoint(id: string): ChargePoint {
-  const cp = createChargePoint(
-    id,
-    DefaultBootNotification,
-    1,
-    "ws://127.0.0.1:9/",
-    null,
-    null,
-    null,
-    {},
-    [],
-    "OCPP-1.6J",
-    {},
-  );
-  cp.events.on("error", () => undefined);
+  const cp = newBaseChargePoint(id);
   // This suite is about stop-reason propagation (issue #110), not the
   // #181 local-authorize gate — disable it so the scenario's "Start Tx"
   // node doesn't park awaiting an Authorize.conf this test never sends.

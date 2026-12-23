@@ -8,13 +8,10 @@ import type {
 import { ScenarioNodeType } from "../ScenarioTypes";
 import { EventEmitter } from "../../../shared/EventEmitter";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
-import { createChargePoint } from "../../../infrastructure/charge-point/createChargePoint";
 import type { Connector } from "../../../domain/connector/Connector";
 import type { Transaction } from "../../../domain/connector/Transaction";
-import {
-  DefaultBootNotification,
-  OCPPStatus,
-} from "../../../domain/types/OcppTypes";
+import { OCPPStatus } from "../../../domain/types/OcppTypes";
+import { newChargePoint as newBaseChargePoint } from "../../../../test/newChargePoint";
 
 function timeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -221,20 +218,7 @@ function runtimeCallbacksWithActiveTransaction(): {
 }
 
 function newChargePoint(id: string): ChargePoint {
-  const cp = createChargePoint(
-    id,
-    DefaultBootNotification,
-    1,
-    "ws://127.0.0.1:9/",
-    null,
-    null,
-    null,
-    {},
-    [],
-    "OCPP-1.6J",
-    {},
-  );
-  cp.events.on("error", () => undefined);
+  const cp = newBaseChargePoint(id);
   // These WAVE 1 tests exercise pre-#181 transaction-lifecycle guards
   // (duplicate start, cleaned-retry, Inoperative), not the #181
   // local-authorize gate — disable it so startTransaction() keeps its

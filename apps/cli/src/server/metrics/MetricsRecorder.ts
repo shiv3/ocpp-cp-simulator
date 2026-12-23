@@ -264,14 +264,23 @@ export class MetricsRecorder {
     const atMs = Date.parse(record.timestamp);
     if (record.messageType === "CALL") {
       if (record.messageId && Number.isFinite(atMs)) {
-        this.rememberCall(`${cpId}\u0000${record.messageId}`, action, atMs);
+        this.rememberCall(
+          pendingKey(cpId, record.direction, record.messageId),
+          action,
+          atMs,
+        );
       }
       return;
     }
 
     if (record.messageType === "CALLERROR") bump(this.callErrors, action);
     if (!record.messageId) return;
-    const key = `${cpId}\u0000${record.messageId}`;
+    // The answer travels the other way from its CALL.
+    const key = pendingKey(
+      cpId,
+      record.direction === "csms-to-cp" ? "cp-to-csms" : "csms-to-cp",
+      record.messageId,
+    );
     const call = this.pending.get(key);
     if (!call) return;
     this.pending.delete(key);
@@ -309,7 +318,8 @@ export class MetricsRecorder {
   private countCallTimeoutLine(cpId: string, message: string): boolean {
     const m = CALL_TIMEOUT_LINE.exec(message);
     if (!m) return false;
-    const key = `${cpId}\u0000${m[1]}`;
+    // The watchdog only guards the station's own CALLs.
+    const key = pendingKey(cpId, "cp-to-csms", m[1]);
     const call = this.pending.get(key);
     if (call?.timedOut) return true;
     if (call) call.timedOut = true;
@@ -395,4 +405,17 @@ export function setGlobalMetricsRecorder(
 
 export function getGlobalMetricsRecorder(): MetricsRecorder | null {
   return globalMetricsRecorder;
+}
+
+/**
+ * The correlation key of a pending CALL: message ids are unique per sender
+ * only, so a CSMS CALL and a station CALL may share one (a CSMS counting from
+ * 1, say) and still be two calls.
+ */
+function pendingKey(
+  cpId: string,
+  callDirection: string,
+  messageId: string,
+): string {
+  return `${cpId}\u0000${callDirection}\u0000${messageId}`;
 }

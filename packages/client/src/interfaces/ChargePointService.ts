@@ -103,7 +103,9 @@ import type {
   ScenarioTemplateInfo,
   ScenarioRunOptions,
   LocalChargePointHandle,
+  ProbeConnectionParams,
 } from "./ChargePointServiceTypes";
+import type { ConnectionProbeResult } from "@ocpp-cp-simulator/contracts/connectionProbe";
 
 export * from "./ChargePointServiceTypes";
 
@@ -127,6 +129,12 @@ export interface ChargePointService {
    *  Remote only: local charge points have no labels and the local service
    *  rejects with `UnsupportedFeatureError`. */
   setChargePointLabels?(cpId: string, labels: Labels): Promise<void>;
+  /** #1132: would a station with these connection settings get in? One
+   *  WebSocket handshake run by the daemon (`cp.probe`), nothing created.
+   *  Remote only: the local service has no such method. */
+  probeConnection?(
+    params: ProbeConnectionParams,
+  ): Promise<ConnectionProbeResult>;
   removeChargePoint?(id: string): Promise<void>;
   /** #445: fleet templates (`fleet.template.*`, `fleet.create`). Remote only:
    *  the daemon stores them and creates the charge points; the local service

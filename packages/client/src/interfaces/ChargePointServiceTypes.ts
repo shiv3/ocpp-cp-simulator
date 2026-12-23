@@ -214,6 +214,15 @@ export interface CreateChargePointParams {
   behaviorParams?: BehaviorParamsByIdWire;
 }
 
+/**
+ * `cp.probe` (#1132): the `cp.create` body, of which only the connection fields
+ * are read, plus the handshake budget. Nothing is created.
+ */
+export type ProbeConnectionParams = CreateChargePointParams & {
+  /** Handshake budget in ms (100 to 15000); the daemon default when omitted. */
+  timeoutMs?: number;
+};
+
 /** Behavior id to the JSON object of its params. */
 export type BehaviorParamsByIdWire = Readonly<
   Record<string, Readonly<Record<string, unknown>>>

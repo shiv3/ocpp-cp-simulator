@@ -1,4 +1,5 @@
 import type { ResponseOverrideRequest } from "@ocpp-cp-simulator/core/cp/domain/charge-point/responseOverrideRequest";
+import type { ConnectionProbeResult } from "@ocpp-cp-simulator/contracts/connectionProbe";
 import type { ModemWire } from "@ocpp-cp-simulator/contracts/events";
 import type { ModemCommand as ModemCommandInput } from "@ocpp-cp-simulator/contracts/modem";
 import type {
@@ -45,6 +46,7 @@ import type {
   ChargePointService,
   ChargePointSnapshot,
   CreateChargePointParams,
+  ProbeConnectionParams,
   ScenarioRunOptions,
   ScenarioListItem,
   ScenarioTemplateInfo,
@@ -122,6 +124,7 @@ import { RemoteConnectorRpc } from "./RemoteConnectorRpc";
 import { RemoteRpcTransport } from "./RemoteRpcTransport";
 import { RemoteScenarioRpc } from "./RemoteScenarioRpc";
 import { toVehicleCatalogError } from "./rpcErrors";
+import { toWireCreateParams, toWireProbeParams } from "./wireCreateParams";
 import { cpListItemToSnapshot, toChargePointSnapshot } from "./snapshotMapping";
 
 export { mapServerEventToChargePointEvent };
@@ -994,6 +997,12 @@ export class RemoteChargePointService implements ChargePointService {
     await this.rpc("cp.update", toWireCreateParams(params));
   }
 
+  probeConnection(
+    params: ProbeConnectionParams,
+  ): Promise<ConnectionProbeResult> {
+    return this.rpc("cp.probe", toWireProbeParams(params));
+  }
+
   async setChargePointLabels(cpId: string, labels: Labels): Promise<void> {
     await this.rpc("cp.labels.set", { cpId, labels });
   }
@@ -1295,22 +1304,4 @@ export class RemoteChargePointService implements ChargePointService {
   }
 }
 
-/**
- * Fold `supervisionUrls` into the wire shape.
- *
- * The control plane expresses several supervision URLs as an array `wsUrl`
- * (#296); `CreateChargePointParams` keeps them in a field of their own because
- * that is what the charge point consumes. Forwarding the typed shape verbatim
- * meant the schema stripped the unknown key and the call succeeded while
- * quietly creating a single-URL charge point — the failure mode this whole
- * translation exists to avoid.
- */
-export function toWireCreateParams(
-  params: CreateChargePointParams,
-): Params<"cp.create"> {
-  const { supervisionUrls, ...rest } = params;
-  if (!supervisionUrls || supervisionUrls.length <= 1) {
-    return rest as Params<"cp.create">;
-  }
-  return { ...rest, wsUrl: [...supervisionUrls] } as Params<"cp.create">;
-}
+export { toWireCreateParams };

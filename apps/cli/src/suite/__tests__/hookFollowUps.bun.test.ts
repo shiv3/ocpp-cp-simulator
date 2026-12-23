@@ -30,7 +30,7 @@ describe.each(CASES)("%s", (template, followUp) => {
   }, 40_000);
 
   it("fails when the CSMS never sends the call", async () => {
-    expect((await run(template, {}, "true")).outcome).not.toBe("PASS");
+    expect((await run(template, {}, "true")).outcome).toBe("FAIL");
   }, 40_000);
 });
 
@@ -62,6 +62,6 @@ describe("cert201-reset-no-transaction-onidle", () => {
   }, 40_000);
 
   it("fails when the CSMS never sends the call", async () => {
-    expect((await run(template, {}, "true")).outcome).not.toBe("PASS");
+    expect((await run(template, {}, "true")).outcome).toBe("FAIL");
   }, 40_000);
 });

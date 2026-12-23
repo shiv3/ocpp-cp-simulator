@@ -870,6 +870,19 @@ ocpp-cp-sim cp probe --cp-id CP001 --ws-url wss://csms.example.com/ocpp \
 The verdict fields and every `code` / `stage` are listed under
 [cp.probe](../concepts/control-plane.md#cpprobe--connection-check-before-creating-1132).
 
+### cp snapshot
+
+`ocpp-cp-sim cp snapshot export --cp-id <id> [--out <file>]` and
+`cp snapshot restore --file <file> [--cp-id <id>]` (#1085) call a running daemon
+(`--http-url`, `--http-basic-auth-user` / `--http-basic-auth-pass`; the default
+is the local daemon port). The daemon must run with `--state-db`. Export
+writes the versioned snapshot JSON of a disconnected charge point to `--out` or
+stdout; restore creates a new, disconnected charge point from it. Exit status 1,
+with the reason on stderr, for a refused snapshot (unknown version, bad
+topology, id taken, connected station, open transaction); nothing changes.
+Contents, redaction and versioning:
+[State persistence → Charge point snapshots](../concepts/state-persistence.md#charge-point-snapshots-1085).
+
 ### suite run
 
 `ocpp-cp-sim suite run` runs the bundled templates against one CSMS and exits

@@ -332,6 +332,20 @@ Options:
                            exits 1 unless ok. The budget is
                            --ws-handshake-timeout-ms (default 8000).
                            --http-url runs it on that daemon (cp.probe).
+  cp snapshot export --cp-id <id> [--out <file>] [--http-url <url>]
+  cp snapshot restore --file <file> [--cp-id <id>] [--authorization-key <key>]
+          [--http-url <url>]
+                           Portable charge point snapshots (#1085), through a
+                           daemon started with --state-db. export writes one
+                           versioned JSON document (configuration, connectors,
+                           profiles, auth cache, queued messages, scenarios) of
+                           a disconnected charge point with no open
+                           transaction; secrets are left out (restore takes
+                           --authorization-key for profile 1-2 stations).
+                           restore makes a
+                           NEW, disconnected charge point from it; a document
+                           of an unknown version, or a mismatching topology,
+                           is refused and nothing changes.
   export-k6 (--scenario <file.json> | --behavior <file>...) [-o <dir>] [--chargers-per-vu <n>] [--ocpp-version 1.6] [--force]
                            Export a scenario and/or behavior code (OCPP 1.6J)
                            as a runnable k6 load-test bundle: the simulator's

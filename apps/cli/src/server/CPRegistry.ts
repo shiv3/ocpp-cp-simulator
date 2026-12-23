@@ -48,6 +48,12 @@ import {
   persistSecurityCredentials,
 } from "./registry/persistence";
 import { restoreFromDatabase, type RestoreContext } from "./registry/restore";
+import type { RestoreCredentials } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/chargePointSnapshot";
+import {
+  exportSnapshot,
+  restoreSnapshot,
+  type SnapshotContext,
+} from "./registry/snapshot";
 import { labelsColumn, preserveOmittedInit } from "./registry/rowMapping";
 
 /**
@@ -223,6 +229,42 @@ export class CPRegistry {
     // #924: a restart is a reboot, so pending identities apply first.
     applyPendingIdentitiesFromDatabase(this.identityRenameContext());
     return restoreFromDatabase(this.restoreContext(), opts);
+  }
+
+  private snapshotContext(): SnapshotContext {
+    return {
+      database: this.database,
+      services: this.services,
+      rebuildStored: () => this.restoreFromDatabase({ connect: false }),
+    };
+  }
+
+  /** #1085: the portable snapshot of one disconnected, idle charge point. */
+  exportSnapshot(cpId: string) {
+    return exportSnapshot(this.snapshotContext(), cpId);
+  }
+
+  /** #1085: restore a snapshot as a new charge point, left disconnected. */
+  restoreSnapshot(
+    snapshot: unknown,
+    cpId?: string,
+    credentials?: RestoreCredentials,
+  ) {
+    const result = restoreSnapshot(
+      this.snapshotContext(),
+      snapshot,
+      cpId,
+      credentials,
+    );
+    const service = this.services.get(result.cpId);
+    if (service) {
+      this.notifyRegistryMembership({
+        change: "added",
+        cpId: result.cpId,
+        service,
+      });
+    }
+    return result;
   }
 
   private restoreContext(): RestoreContext {

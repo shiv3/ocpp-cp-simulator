@@ -106,6 +106,7 @@ import {
   resetState,
 } from "./rpc/cpRpcs";
 import { probeCp } from "./rpc/cpProbe";
+import { exportCpSnapshot, restoreCpSnapshot } from "./rpc/cpSnapshot";
 import {
   modemCommandRpc,
   powerLossRpc,
@@ -526,6 +527,10 @@ export async function dispatchRpcCore(
       return createFleet(deps, call.params);
     case "cp.update":
       return updateCp(deps, call.params);
+    case "cp.snapshot.export":
+      return exportCpSnapshot(deps, call.params);
+    case "cp.snapshot.restore":
+      return restoreCpSnapshot(deps, call.params);
     case "cp.delete":
       return deleteCp(deps, call.params);
     case "cp.labels.set":

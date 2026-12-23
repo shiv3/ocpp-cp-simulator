@@ -8,6 +8,7 @@ sources:
   - packages/core/src/cp/application/verification/ScenarioRunRepository.ts
   - packages/core/src/cp/infrastructure/persistence/ (SQLite schema, migrations, repositories)
   - apps/cli/src/server/CPRegistry.ts (`restoreFromDatabase`)
+  - packages/core/src/cp/infrastructure/persistence/chargePointSnapshot.ts (portable snapshots, #1085)
   - docker-compose.yml (`STATE_DB`)
 related:
   - ../entities/daemon.md
@@ -168,6 +169,61 @@ A CSMS can rename a charge point (its OCPP identity, the `cpId` appended to the 
 **What follows the identity.** Every table `TABLES` (`schema.ts`) marks `perCp` is renamed in one transaction (`renameChargePointRows`), together with the registry row's URL columns, the `cpId` copies inside run and session JSON and the network simulation `kv` row (a failure anywhere rolls all of it back, and the old station is only taken down after the commit; a failure while rebuilding moves the rows back the same way, URLs included): the configuration the CSMS changed, connector settings and runtime, charging profiles, scenarios and their selection, scenario run history, charging sessions, logs, queued messages, the authorization cache, certificates, variable monitors, watched scenario files and the registry row (labels, URLs). The `cpId` stored inside the JSON of run and session rows is rewritten, and the per-charge-point network simulation layer (`kv`) follows. Because the list is the schema's own, a table added later is renamed too (`tables.bun.test.ts` fails for one missing from it). Without a database the in-memory scenarios and histories are carried over instead. If the rename fails midway the transaction is rolled back and the charge point stays as it was (`CPRegistry.identityRename.bun.test.ts` injects a failure after every other step and checks nothing is half renamed).
 
 **Rejected alternative.** A separate stable internal identity next to the changeable OCPP one was not chosen: every table, the control plane and the MCP tools address a charge point by `cpId`, so an indirection would touch all of them. Diagnostics and scenario read models that need continuity across a rename can rely on the rows moving with the identity; the identity before the rename is not kept anywhere (a log line records it).
+
+## Charge point snapshots (#1085)
+
+A snapshot is a portable, versioned JSON document of ONE charge point's stored
+state, for reproducing a bug: export a station, restore it into a fresh daemon
+(or another id), and run different scenarios from the same starting point. It is
+built from the state database, so the daemon needs `--state-db`; without it
+both methods answer `unavailable`.
+
+```bash
+ocpp-cp-sim cp snapshot export --cp-id CP001 --out cp001.json --http-url http://localhost:8080
+ocpp-cp-sim cp snapshot restore --file cp001.json [--cp-id CP001-copy] --http-url http://localhost:8080
+```
+
+The same two calls are the control-plane methods `cp.snapshot.export`
+(`{ cpId }` -> `{ snapshot }`) and `cp.snapshot.restore` (`{ snapshot, cpId? }`
+-> `{ cpId, rows }`), so the MCP `call_method` tool and any Socket.IO client reach them.
+
+**What is in it** (`format: "ocpp-cp-sim.charge-point-snapshot"`): the registry
+row (URLs, OCPP version, topology, vendor / model, idTag pool, behavior ids and
+params, labels, transport and capability settings), configuration overrides,
+per-connector availability, background-traffic and runtime state (status, meter, SoC), charging
+profiles, the Authorization Cache, queued transaction messages, variable
+monitors and loaded scenario definitions. Rows are ordered by key, so exporting a
+restored snapshot gives the same document.
+
+**What is not in it, and why**
+
+| Left out                                                                                                                                                                  | Reason                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Live sockets, in-flight CALLs, timers, running scenarios, fleet / daemon state                                                                                            | Process-local; a restore rebuilds the station from rows and re-arms nothing. It sends no message and starts nothing: the station is left disconnected.                                                                                                                                                                                                                                            |
+| Authorization Key, Basic Auth credentials, TLS key / certificate / CA paths, the idTag file path                                                                          | Secrets or host-bound paths; written as empty. `redacted.columns` in the document lists them. `cp.snapshot.restore` takes them as an explicit `credentials` parameter (`authorizationKey`, `basicAuth`, `tlsCaPath` / `tlsCertPath` / `tlsKeyPath`; CLI: `--authorization-key`); a station on security profile 1-3 is refused without what its profile needs, and nothing is restored implicitly. |
+| `userinfo` and secret-looking query parameters (`token`, `key`, `secret`, `pass`, `auth`, `sig`, `credential`) of the URLs                                                | Credentials in URLs.                                                                                                                                                                                                                                                                                                                                                                              |
+| Configuration overrides whose key matches `redacted.configurationKeyPattern` (authorization key, passwords, secrets, tokens, private keys), and a pending identity rename | Credentials; a rename is not portable.                                                                                                                                                                                                                                                                                                                                                            |
+| Installed certificates, logs, run and session history, engine behavior state, network-simulation and modem rows, the desired-connected flag                               | Not part of a reproducible start state, or sensitive; follow-ups may add some.                                                                                                                                                                                                                                                                                                                    |
+
+**Safety.** Export refuses a connected station (the state would not be one
+coherent point) and a connector with an open transaction; mid-transaction
+state is not portable and is not supported. Restore always creates a NEW
+charge point: an id that already exists is refused, so no existing state is
+overwritten. Everything is checked before the first write (format, version,
+`schemaVersion`, OCPP version, columns against this build's schema, connector
+ids against the connector count, no open transaction), and the writes are one
+transaction, so a refused or failing restore leaves the database and the
+registry unchanged. Refusals answer `invalid_params` with a reason starting
+`invalid`, `unsupported_version`, `incompatible`, `unsafe_state` or `conflict`.
+
+**Versioning.** `version` is the document format (currently 1). A newer
+version is refused; an older one is brought forward through
+`SNAPSHOT_MIGRATIONS` (`chargePointSnapshot.ts`; add an entry with every bump
+of `SNAPSHOT_VERSION`). `schemaVersion` is the state-database schema the rows
+came from: a newer one is refused, an older one restores because each row names
+its columns and the missing ones take their defaults. The document is plain SQLite
+column data, so it restores the same on the Bun and Node daemon runtimes; the
+browser's sql.js store uses the same schema but has no export or restore UI yet.
 
 ## Reset
 

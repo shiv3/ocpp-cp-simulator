@@ -27,6 +27,7 @@ import { loadFleetTemplateFiles } from "./server/fleetTemplateFiles";
 import type { FleetTemplate } from "@ocpp-cp-simulator/contracts/index";
 import { parseArgs } from "./cli/parseArgs";
 import { runCpProbeCommand } from "./cli/cpProbeCommand";
+import { runCpSnapshotCommand } from "./cli/cpSnapshotCommand";
 import { runSuiteCommand } from "./suite/suiteCommand";
 import {
   vehicleCatalogConfigOrExit,
@@ -100,6 +101,11 @@ async function main(): Promise<void> {
   // charge point, no server.
   if (process.argv[2] === "cp" && process.argv[3] === "probe") {
     process.exit(await runCpProbeCommand(process.argv.slice(4)));
+  }
+
+  // `cp snapshot export|restore` (#1085): a client of a running daemon.
+  if (process.argv[2] === "cp" && process.argv[3] === "snapshot") {
+    process.exit(await runCpSnapshotCommand(process.argv.slice(4)));
   }
 
   // `suite run` (#1164): the bundled templates against one CSMS, one outcome

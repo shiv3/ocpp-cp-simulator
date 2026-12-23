@@ -117,6 +117,38 @@ export const DAEMON_METHODS = {
     result: fleetCreateResultSchema,
   },
   "cp.update": { params: updateParamsSchema, result: ANY },
+  // #1085: the stored state of one disconnected, idle charge point as a
+  // portable versioned document, and the restore of such a document as a NEW
+  // charge point (left disconnected). The document is validated on restore,
+  // not by this schema, so a version or topology problem answers with its
+  // own message.
+  "cp.snapshot.export": {
+    params: z.object({ cpId: NON_EMPTY_STR }),
+    result: z.object({ snapshot: z.record(z.string(), z.unknown()) }),
+  },
+  "cp.snapshot.restore": {
+    params: z.object({
+      snapshot: z.record(z.string(), z.unknown()),
+      /** The id to restore under; default: the snapshot's own. */
+      cpId: NON_EMPTY_STR.optional(),
+      /**
+       * Credentials to write into the restored station: a snapshot carries
+       * none, and a station on security profile 1-3 is refused without them.
+       */
+      credentials: z
+        .object({
+          authorizationKey: STR_256.optional(),
+          basicAuth: z
+            .object({ username: STR_256, password: STR_256 })
+            .optional(),
+          tlsCaPath: STR_64K.optional(),
+          tlsCertPath: STR_64K.optional(),
+          tlsKeyPath: STR_64K.optional(),
+        })
+        .optional(),
+    }),
+    result: z.object({ cpId: STR_64K, rows: z.number().int() }),
+  },
   "cp.delete": {
     params: z.object({ cpId: NON_EMPTY_STR, ...STOP_ON_CLOSE }),
     result: ANY,

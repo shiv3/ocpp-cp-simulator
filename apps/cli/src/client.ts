@@ -119,6 +119,32 @@ export async function probeViaDaemon(
   }
 }
 
+/**
+ * One RPC on a running daemon, for the subcommands that have no charge point
+ * of their own (`cp snapshot ...`, #1085). Throws with the daemon's message
+ * when it refuses.
+ */
+export async function callViaDaemon(
+  loc: ClientLocation,
+  method: string,
+  params: Record<string, unknown>,
+): Promise<unknown> {
+  const service = createRemoteService(loc);
+  try {
+    const ack = await service.runRawRpc(method, params);
+    if (!ack.ok) {
+      throw new Error(
+        `daemon rejected ${method}: ${ack.error.message || ack.error.code}`,
+      );
+    }
+    return ack.result;
+  } catch (err) {
+    throw new Error(formatSocketError(err, loc), { cause: err });
+  } finally {
+    service.dispose();
+  }
+}
+
 function isSerializedLogLine(value: unknown): value is SerializedLogLine {
   if (typeof value !== "object" || value === null) return false;
   const entry = value as Record<string, unknown>;

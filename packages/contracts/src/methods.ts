@@ -104,6 +104,8 @@ export const EXPLICIT_METHODS = [
   "fleet.template.delete",
   "fleet.create",
   "cp.update",
+  "cp.snapshot.export",
+  "cp.snapshot.restore",
   "cp.delete",
   "cp.labels.set",
   "cp.behaviors.set",

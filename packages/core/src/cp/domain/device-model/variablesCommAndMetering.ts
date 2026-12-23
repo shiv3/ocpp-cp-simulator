@@ -9,6 +9,8 @@ export const COMM_AND_METERING_VARIABLES: readonly DeviceModelVariableDef[] = [
     mutability: "ReadWrite",
     dataType: "integer",
     unit: "s",
+    // Part 2 §2.1.5 minLimit > 0 (#1424): 0 and below are ValueOutOfRange.
+    writeMin: 1,
     default: 300,
     effect: "The Heartbeat timer restarts with the new interval.",
   }),

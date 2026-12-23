@@ -6,6 +6,7 @@ import type { Outbox } from "../transport/Outbox";
 import { OCPPStatus } from "../types/OcppTypes";
 import type { BootReason } from "../types/OcppTypes";
 import { bootNotificationFor } from "../modem/bootIdentifiers";
+import { isOcpp2Version } from "../types/OcppVersion";
 import type { BootNotification } from "../types/OcppTypes";
 import type { CellularLinkController } from "./CellularLinkController";
 import type { ChargePoint } from "./ChargePoint";
@@ -355,7 +356,13 @@ export class BootLifecycle {
           LogType.HEARTBEAT,
         );
     } else {
-      this.host.chargePoint.stopHeartbeat();
+      // 2.x B01.FR.04 adjusts the heartbeat only for interval > 0 (#1424):
+      // interval 0 keeps the configured HeartbeatInterval. 1.6 stops it.
+      const configured = isOcpp2Version(this.host.ocppVersion())
+        ? (this.host.configuration().getInteger("HeartbeatInterval") ?? 0)
+        : 0;
+      if (configured > 0) this.host.chargePoint.startHeartbeat(configured);
+      else this.host.chargePoint.stopHeartbeat();
     }
 
     this.host.clockAligned().enable();

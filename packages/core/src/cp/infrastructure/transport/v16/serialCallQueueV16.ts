@@ -172,14 +172,12 @@ export class SerialCallQueueV16 {
     if (!this.isCallAllowed(action)) {
       // §3.7: "the Charge Point MUST queue any transaction-related messages
       // ... while offline", and §4.2 lets a Pending or Rejected station send
-      // nothing but BootNotification: a MeterValues.req of a transaction is
-      // kept in the offline queue (FIFO) and replayed once the boot is
-      // Accepted, ahead of any newer sample (#1050). Start / Stop and
-      // non-transaction messages stay suppressed.
-      if (
-        action === OCPPAction.MeterValues &&
-        isRetriedOnCallError({ action, payload, onDropped })
-      ) {
+      // nothing but BootNotification: a transaction-related message
+      // (StartTransaction.req, StopTransaction.req, a MeterValues.req of a
+      // transaction) is kept in the offline queue (FIFO) and replayed once
+      // the boot is Accepted, ahead of any newer one (#1050). Non-transaction
+      // messages stay suppressed.
+      if (isRetriedOnCallError({ action, payload, onDropped })) {
         this.salvageOrDiscard(
           {
             action,

@@ -1,0 +1,205 @@
+{
+  "id": "cert201-set-charging-profile-replace",
+  "name": "OCPP 2.x CP: Set Charging Profile — replace by id",
+  "description": "The CSMS installs a TxDefaultProfile with a limit of 8 A and then replaces it, same id and stack level, with 6 A (comparable to TC_K_04_CSMS); the charge point accepts both.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "trigger-set-charging-profile",
+      "type": "csmsCallTrigger",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "Wait for SetChargingProfile",
+        "action": "SetChargingProfile",
+        "hook": "set_charging_profile",
+        "timeout": 0
+      }
+    },
+    {
+      "id": "trigger-set-charging-profile-again",
+      "type": "csmsCallTrigger",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "Wait for the replacing SetChargingProfile",
+        "action": "SetChargingProfile",
+        "hook": "set_charging_profile",
+        "timeout": 0
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "trigger-set-charging-profile"
+    },
+    {
+      "id": "e2",
+      "source": "trigger-set-charging-profile",
+      "target": "trigger-set-charging-profile-again"
+    },
+    {
+      "id": "e3",
+      "source": "trigger-set-charging-profile-again",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["2.0.1", "2.1"],
+  "csmsExpectations": {
+    "calls": [
+      {
+        "action": "SetChargingProfile",
+        "node": "trigger-set-charging-profile",
+        "example": {
+          "evseId": 1,
+          "chargingProfile": {
+            "id": 204,
+            "stackLevel": 0,
+            "chargingProfilePurpose": "TxDefaultProfile",
+            "chargingProfileKind": "Absolute",
+            "chargingSchedule": [
+              {
+                "id": 204,
+                "startSchedule": "<now+0s>",
+                "chargingRateUnit": "A",
+                "chargingSchedulePeriod": [
+                  {
+                    "startPeriod": 0,
+                    "limit": 8
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "expectedStatus": "Accepted"
+      },
+      {
+        "action": "SetChargingProfile",
+        "node": "trigger-set-charging-profile-again",
+        "example": {
+          "evseId": 1,
+          "chargingProfile": {
+            "id": 204,
+            "stackLevel": 0,
+            "chargingProfilePurpose": "TxDefaultProfile",
+            "chargingProfileKind": "Absolute",
+            "chargingSchedule": [
+              {
+                "id": 204,
+                "startSchedule": "<now+0s>",
+                "chargingRateUnit": "A",
+                "chargingSchedulePeriod": [
+                  {
+                    "startPeriod": 0,
+                    "limit": 6
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "expectedStatus": "Accepted",
+        "note": "Same id, purpose and stack level: it replaces the first."
+      }
+    ]
+  },
+  "assertions": [
+    {
+      "id": "set-charging-profile-limit-8",
+      "type": "payload_match",
+      "action": "SetChargingProfile",
+      "direction": "received",
+      "occurrence": 0,
+      "payload": {
+        "chargingProfile": {
+          "id": 204,
+          "chargingSchedule": [
+            {
+              "chargingSchedulePeriod": [
+                {
+                  "startPeriod": 0,
+                  "limit": 8
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "description": "The first SetChargingProfile limits to 8 A"
+    },
+    {
+      "id": "set-charging-profile-limit-6",
+      "type": "payload_match",
+      "action": "SetChargingProfile",
+      "direction": "received",
+      "occurrence": 1,
+      "payload": {
+        "chargingProfile": {
+          "id": 204,
+          "chargingSchedule": [
+            {
+              "chargingSchedulePeriod": [
+                {
+                  "startPeriod": 0,
+                  "limit": 6
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "description": "The second SetChargingProfile limits the same profile to 6 A"
+    },
+    {
+      "id": "set-charging-profile-accepted",
+      "type": "response_status",
+      "action": "SetChargingProfile",
+      "status": "Accepted",
+      "description": "SetChargingProfile answered Accepted"
+    },
+    {
+      "id": "set-charging-profile-again-accepted",
+      "type": "response_status",
+      "action": "SetChargingProfile",
+      "status": "Accepted",
+      "description": "SetChargingProfile answered Accepted",
+      "occurrence": 1
+    }
+  ]
+}

@@ -1,0 +1,118 @@
+{
+  "id": "cert201-set-charging-profile-station-max",
+  "name": "OCPP 2.x CP: Set Charging Profile — ChargingStationMaxProfile",
+  "description": "The CSMS installs an absolute ChargingStationMaxProfile on the whole station, evseId 0 (comparable to TC_K_03_CSMS); the charge point accepts it.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "trigger-set-charging-profile",
+      "type": "csmsCallTrigger",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "Wait for SetChargingProfile",
+        "action": "SetChargingProfile",
+        "hook": "set_charging_profile",
+        "timeout": 0
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "trigger-set-charging-profile"
+    },
+    {
+      "id": "e2",
+      "source": "trigger-set-charging-profile",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["2.0.1", "2.1"],
+  "csmsExpectations": {
+    "calls": [
+      {
+        "action": "SetChargingProfile",
+        "node": "trigger-set-charging-profile",
+        "example": {
+          "evseId": 0,
+          "chargingProfile": {
+            "id": 203,
+            "stackLevel": 0,
+            "chargingProfilePurpose": "ChargingStationMaxProfile",
+            "chargingProfileKind": "Absolute",
+            "chargingSchedule": [
+              {
+                "id": 203,
+                "startSchedule": "<now+0s>",
+                "chargingRateUnit": "A",
+                "chargingSchedulePeriod": [
+                  {
+                    "startPeriod": 0,
+                    "limit": 10
+                  }
+                ],
+                "duration": 3600
+              }
+            ]
+          }
+        },
+        "expectedStatus": "Accepted"
+      }
+    ]
+  },
+  "assertions": [
+    {
+      "id": "set-charging-profile-station-max",
+      "type": "payload_match",
+      "action": "SetChargingProfile",
+      "direction": "received",
+      "payload": {
+        "evseId": 0,
+        "chargingProfile": {
+          "chargingProfilePurpose": "ChargingStationMaxProfile"
+        }
+      },
+      "description": "SetChargingProfile carries a ChargingStationMaxProfile for evseId 0"
+    },
+    {
+      "id": "set-charging-profile-accepted",
+      "type": "response_status",
+      "action": "SetChargingProfile",
+      "status": "Accepted",
+      "description": "SetChargingProfile answered Accepted"
+    }
+  ]
+}

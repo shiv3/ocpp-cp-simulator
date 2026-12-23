@@ -205,14 +205,14 @@ The [steve-verify](../sources/steve-verify-readme.md) harness drives all 47
 | `clear_cache`                                          | `ClearCache`                          | `ClearCache`                          | tc061, `cert201-clear-cache`                                                                                     |
 | `reserve_now`                                          | `ReserveNow`                          | `ReserveNow`                          | `cert16-reservation-basic`, tc048-1..4, tc051, `cert201-cancel-reservation`, `cert201-reserve-now-*`             |
 | `cancel_reservation`                                   | `CancelReservation`                   | `CancelReservation`                   | tc051, tc052, `cert201-cancel-reservation*`                                                                      |
-| `send_local_list`                                      | `SendLocalList`                       |                                       | tc043-1, -3, -4                                                                                                  |
-| `send_local_list_full`, `send_local_list_differential` | `SendLocalList` Full / Differential   |                                       | tc043-5 (two nodes)                                                                                              |
-| `get_local_list_version`                               | `GetLocalListVersion`                 |                                       | tc042-1, tc042-2                                                                                                 |
-| `update_firmware`                                      | `UpdateFirmware`                      |                                       | tc044-1..3                                                                                                       |
+| `send_local_list`                                      | `SendLocalList`                       | `SendLocalList`                       | tc043-1, -3, -4                                                                                                  |
+| `send_local_list_full`, `send_local_list_differential` | `SendLocalList` Full / Differential   | `SendLocalList` Full / Differential   | tc043-5 (two nodes)                                                                                              |
+| `get_local_list_version`                               | `GetLocalListVersion`                 | `GetLocalListVersion`                 | tc042-1, tc042-2                                                                                                 |
+| `update_firmware`                                      | `UpdateFirmware`                      | `UpdateFirmware`                      | tc044-1..3                                                                                                       |
 | `get_diagnostics`                                      | `GetDiagnostics`                      |                                       | tc045-1                                                                                                          |
-| `set_charging_profile`                                 | `SetChargingProfile`                  |                                       | tc056, tc057, tc066, tc067                                                                                       |
-| `clear_charging_profile`                               | `ClearChargingProfile`                |                                       | tc067                                                                                                            |
-| `get_composite_schedule`                               | `GetCompositeSchedule`                |                                       | tc066                                                                                                            |
+| `set_charging_profile`                                 | `SetChargingProfile`                  | `SetChargingProfile`                  | tc056, tc057, tc066, tc067                                                                                       |
+| `clear_charging_profile`                               | `ClearChargingProfile`                | `ClearChargingProfile`                | tc067                                                                                                            |
+| `get_composite_schedule`                               | `GetCompositeSchedule`                | `GetCompositeSchedule`                | tc066                                                                                                            |
 
 A `statusTrigger` waits for a connector status, not for a call. In `cert16-tc051` and `cert201-cancel-reservation` its `Available` follows the `CancelReservation` call that the `cancel_reservation` hook causes, so it needs no hook of its own; `templateHooks.test.ts` checks that every bundled template with a `statusTrigger` has a hooked node before it. With a hook, a `reservationTrigger` ignores a reservation that already stands (only a new one counts), and a `remoteStartTrigger` / `remoteStopTrigger` is event-driven, so a call that arrived before the wait was armed never satisfies it.
 
@@ -278,6 +278,25 @@ connector back to Available and ends instead of failing the run. Not a certifica
 case. Its golden frames pin the event path; the timeout path is covered by
 `ScenarioExecutor.timeoutEdges.test.ts`
 (see [Scenario format](../concepts/scenario-format.md)).
+
+## Hook-driven CSMS test cases: charging profiles and a replaced update
+
+**Issue #1324.** More OCPP 2.0.1 Part 6 CSMS test cases of blocks K and L on the existing `set_charging_profile`,
+`clear_charging_profile` and `update_firmware` hook names. The charging-profile ones ask only that the CSMS sends the
+calls: the profiles and criteria are what our hook asks for, and the station's answer (`Rejected` for a TxProfile
+without a transaction, K01.FR.09; `Unknown` when nothing matches) is the station's duty, so nothing is cited. The
+firmware one judges the CSMS: it must answer every `FirmwareStatusNotification` of both requests with a CALLRESULT that
+passes the response schema check. Its `useBehavior` node sets `default.firmware` `train: true` and `stepMs: 3000`, so the
+second request arrives while the first downloads and is answered `AcceptedCanceled` (L01.FR.24).
+
+| Template id                                      | Hook(s)                                          | Comparable Part 6 case | What happens                                                                     |
+| ------------------------------------------------ | ------------------------------------------------ | ---------------------- | -------------------------------------------------------------------------------- |
+| `cert201-set-charging-profile-tx-no-transaction` | `set_charging_profile`                           | TC_K_02_CSMS           | a relative `TxProfile` for EVSE 1 with no transaction, answered `Rejected`       |
+| `cert201-set-charging-profile-station-max`       | `set_charging_profile`                           | TC_K_03_CSMS           | an absolute `ChargingStationMaxProfile` for `evseId` 0, `Accepted`               |
+| `cert201-set-charging-profile-replace`           | `set_charging_profile` (twice)                   | TC_K_04_CSMS           | profile 204 with 8 A, then the same id and stack level with 6 A, both `Accepted` |
+| `cert201-clear-charging-profile-by-criteria`     | `set_charging_profile`, `clear_charging_profile` | TC_K_06_CSMS           | the installed profile cleared by EVSE, purpose and stack level, `Accepted`       |
+| `cert201-clear-charging-profile-unknown`         | `clear_charging_profile`                         | TC_K_08_CSMS           | the same criteria with no profile installed, `Unknown`                           |
+| `cert201-update-firmware-accepted-canceled`      | `update_firmware` (twice)                        | TC_L_10_CSMS           | request 202 replaces 201 while it downloads; 202 walks to `Installed`            |
 
 ## `parallel-heartbeat-session` (parallel / join, schema 1.9)
 

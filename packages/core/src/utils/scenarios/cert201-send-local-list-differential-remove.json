@@ -1,0 +1,109 @@
+{
+  "id": "cert201-send-local-list-differential-remove",
+  "name": "OCPP 2.x CP: Send Local List — Differential remove",
+  "description": "The CSMS sends a differential local authorization list whose entry has no idTokenInfo, which removes it (comparable to TC_D_03_CSMS); the charge point accepts it.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "trigger-send-local-list",
+      "type": "csmsCallTrigger",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "Wait for SendLocalList",
+        "action": "SendLocalList",
+        "hook": "send_local_list_differential",
+        "timeout": 0
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "trigger-send-local-list"
+    },
+    {
+      "id": "e2",
+      "source": "trigger-send-local-list",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["2.0.1", "2.1"],
+  "csmsExpectations": {
+    "tokens": {
+      "LOCAL-201-2": "list_b"
+    },
+    "calls": [
+      {
+        "action": "SendLocalList",
+        "node": "trigger-send-local-list",
+        "example": {
+          "versionNumber": 3,
+          "updateType": "Differential",
+          "localAuthorizationList": [
+            {
+              "idToken": {
+                "idToken": "LOCAL-201-2",
+                "type": "ISO14443"
+              }
+            }
+          ]
+        },
+        "expectedStatus": "Accepted",
+        "note": "The charge point answers Accepted."
+      }
+    ],
+    "note": "The CSMS may ask for GetLocalListVersion first; the charge point answers it."
+  },
+  "assertions": [
+    {
+      "id": "send-local-list-update-type",
+      "type": "payload_match",
+      "action": "SendLocalList",
+      "direction": "received",
+      "payload": {
+        "updateType": "Differential"
+      },
+      "description": "SendLocalList carries updateType Differential"
+    },
+    {
+      "id": "send-local-list-accepted",
+      "type": "response_status",
+      "action": "SendLocalList",
+      "status": "Accepted",
+      "description": "SendLocalList answered Accepted"
+    }
+  ]
+}

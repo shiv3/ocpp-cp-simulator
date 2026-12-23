@@ -205,14 +205,14 @@ The [steve-verify](../sources/steve-verify-readme.md) harness drives all 47
 | `clear_cache`                                          | `ClearCache`                          | `ClearCache`                          | tc061, `cert201-clear-cache`                                                                                     |
 | `reserve_now`                                          | `ReserveNow`                          | `ReserveNow`                          | `cert16-reservation-basic`, tc048-1..4, tc051, `cert201-cancel-reservation`, `cert201-reserve-now-*`             |
 | `cancel_reservation`                                   | `CancelReservation`                   | `CancelReservation`                   | tc051, tc052, `cert201-cancel-reservation*`                                                                      |
-| `send_local_list`                                      | `SendLocalList`                       |                                       | tc043-1, -3, -4                                                                                                  |
-| `send_local_list_full`, `send_local_list_differential` | `SendLocalList` Full / Differential   |                                       | tc043-5 (two nodes)                                                                                              |
-| `get_local_list_version`                               | `GetLocalListVersion`                 |                                       | tc042-1, tc042-2                                                                                                 |
-| `update_firmware`                                      | `UpdateFirmware`                      |                                       | tc044-1..3                                                                                                       |
+| `send_local_list`                                      | `SendLocalList`                       | `SendLocalList`                       | tc043-1, -3, -4                                                                                                  |
+| `send_local_list_full`, `send_local_list_differential` | `SendLocalList` Full / Differential   | `SendLocalList` Full / Differential   | tc043-5 (two nodes)                                                                                              |
+| `get_local_list_version`                               | `GetLocalListVersion`                 | `GetLocalListVersion`                 | tc042-1, tc042-2                                                                                                 |
+| `update_firmware`                                      | `UpdateFirmware`                      | `UpdateFirmware`                      | tc044-1..3                                                                                                       |
 | `get_diagnostics`                                      | `GetDiagnostics`                      |                                       | tc045-1                                                                                                          |
-| `set_charging_profile`                                 | `SetChargingProfile`                  |                                       | tc056, tc057, tc066, tc067                                                                                       |
-| `clear_charging_profile`                               | `ClearChargingProfile`                |                                       | tc067                                                                                                            |
-| `get_composite_schedule`                               | `GetCompositeSchedule`                |                                       | tc066                                                                                                            |
+| `set_charging_profile`                                 | `SetChargingProfile`                  | `SetChargingProfile`                  | tc056, tc057, tc066, tc067                                                                                       |
+| `clear_charging_profile`                               | `ClearChargingProfile`                | `ClearChargingProfile`                | tc067                                                                                                            |
+| `get_composite_schedule`                               | `GetCompositeSchedule`                | `GetCompositeSchedule`                | tc066                                                                                                            |
 
 A `statusTrigger` waits for a connector status, not for a call. In `cert16-tc051` and `cert201-cancel-reservation` its `Available` follows the `CancelReservation` call that the `cancel_reservation` hook causes, so it needs no hook of its own; `templateHooks.test.ts` checks that every bundled template with a `statusTrigger` has a hooked node before it. With a hook, a `reservationTrigger` ignores a reservation that already stands (only a new one counts), and a `remoteStartTrigger` / `remoteStopTrigger` is event-driven, so a call that arrived before the wait was armed never satisfies it.
 
@@ -444,6 +444,30 @@ table, an unknown id, a duplicate or a bad citation.
 | **Total** |                   **20** |   **3** |                  **0** |                       **1** |
 
 <!-- spec-coverage:end -->
+
+## Hook-driven CSMS test cases: local list and reservations
+
+**Issue #1324.** OCPP 2.0.1 Part 6 CSMS test cases of blocks D and H, driven by existing hook names (the 2.x column of
+[Hook names](#hook-names)). The `SendLocalList` ones ask only that the CSMS sends the list, so they test the simulator's
+side and fail only when the call never comes. The reservation ones also judge the CSMS: it must answer, with a CALLRESULT
+that passes the response schema check, the `StatusNotification` `Reserved` the station sends after accepting and, where
+the reservation ends, the `ReservationStatusUpdate`. No CSMS-side requirement of block H is in the requirement list, so
+none of them cites one. The reservation token is `CERT-RES02` with role `valid`.
+
+| Template id                                   | Hook                           | Comparable Part 6 case | What happens                                                                                     |
+| --------------------------------------------- | ------------------------------ | ---------------------- | ------------------------------------------------------------------------------------------------ |
+| `cert201-send-local-list-full-entries`        | `send_local_list_full`         | TC_D_01_CSMS           | a Full list with one entry, answered `Accepted`                                                  |
+| `cert201-send-local-list-differential-update` | `send_local_list_differential` | TC_D_02_CSMS           | a Differential list adding an entry, `Accepted`                                                  |
+| `cert201-send-local-list-differential-remove` | `send_local_list_differential` | TC_D_03_CSMS           | a Differential list whose entry has no `idTokenInfo` (a removal), `Accepted`                     |
+| `cert201-send-local-list-full-empty`          | `send_local_list_full`         | TC_D_04_CSMS           | a Full list without `localAuthorizationList` (the schema allows no empty array), `Accepted`      |
+| `cert201-reservation-expired`                 | `reserve_now`                  | TC_H_07_CSMS           | a reservation of EVSE 1 that expires after 4 s: `ReservationStatusUpdate` `Expired`, `Available` |
+| `cert201-reservation-removed-faulted`         | `reserve_now`                  | TC_H_20_CSMS           | the reserved connector becomes `Faulted`: `ReservationStatusUpdate` `Removed` (H01.FR.16)        |
+
+The `GetLocalListVersion` that a CSMS may send before the list (TC_D_01) is answered by the station and not required.
+
+TC_H_08, TC_H_14 and TC_H_15 (a reservation without `evseId`, or by connector type) have no template: the station answers
+them `Rejected` unless `ReservationCtrlr.NonEvseSpecific` is true (H01.FR.18, H01.FR.19), that variable is `ReadOnly`
+and `false` by default, and a template cannot set the station's own configuration yet.
 
 ## Template instances
 

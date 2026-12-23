@@ -53,9 +53,12 @@ function parseIp(ip: string): { family: 4 | 6; bytes: number[] } | null {
     return { family: 4, bytes: text.split(".").map((p) => Number(p)) };
   }
   if (family !== 6) return null;
-  // ::ffff:1.2.3.4 is an IPv4 client on a dual-stack socket.
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(text);
-  if (mapped) return parseIp(mapped[1]);
+  // A trailing dotted IPv4 part (64:ff9b::1.2.3.4) is the last two groups.
+  const quad = /^(.*:)(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text);
+  if (quad) {
+    const [a, b, c, d] = quad.slice(2).map(Number);
+    text = `${quad[1]}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
   let head = text;
   let tail = "";
   const gap = text.indexOf("::");
@@ -80,6 +83,12 @@ function parseIp(ip: string): { family: 4 | 6; bytes: number[] } | null {
     const value = parseInt(group, 16);
     bytes.push((value >> 8) & 0xff, value & 0xff);
   }
+  // ::ffff:1.2.3.4 (in any spelling) is an IPv4 client on a dual-stack socket.
+  const isMapped =
+    bytes.slice(0, 10).every((v) => v === 0) &&
+    bytes[10] === 0xff &&
+    bytes[11] === 0xff;
+  if (isMapped) return { family: 4, bytes: bytes.slice(12) };
   return { family: 6, bytes };
 }
 
@@ -112,7 +121,7 @@ export function parseTrustedProxy(entry: string): Range | null {
     bits = Number(prefix);
     // `::ffff:10.0.0.0/104` is written against the 128-bit mapped form, but
     // the address is stored as IPv4: drop the 96 bits of the mapping prefix.
-    if (ip.family === 4 && /^::ffff:/i.test(address.trim())) {
+    if (ip.family === 4 && address.includes(":")) {
       if (bits < 96) return null;
       bits -= 96;
     }

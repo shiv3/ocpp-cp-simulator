@@ -154,6 +154,10 @@ update time.
 - **No CSMS answer for a listed identifier.** A CSMS answer for an
   identifier present in the Local Authorization List is not added to the
   cache (§3.5.3). The seed does not check the list.
+- **No 2.x `Central` token.** The `idTokenInfo` for an `IdToken` of type
+  `Central` (a payment terminal, a remote start) is never stored in the
+  cache, whatever message carries it (2.0.1 C03.FR.02, C05.FR.02). The
+  group it names is still remembered for reservations and the master pass.
 - **Case-insensitive identifiers.** An idTag / idToken is case insensitive
   (1.6 Part 2 §7.28 IdToken, CiString20Type; 2.0.1 and 2.1
   `IdTokenType.idToken`). The cache, its `authorization_cache` rows and
@@ -263,10 +267,16 @@ with ISO `expiresAt`, `insertedAt` and `updatedAt`.
   `RequestStartTransaction` whose `groupIdToken` is that group (C16.FR.03,
   #598), and a local start of a token whose group the station knows to be
   it: from the Authorize answer, the Local Authorization List or the
-  Authorization Cache (C12.FR.09). No transaction starts and nothing is
-  sent. The token does not stop transactions either: the master pass stop
-  (C16.FR.01/02) is not modelled. There is no
-  `AuthCacheCtrlr.DisablePostAuthorize`.
+  Authorization Cache (C12.FR.09). No transaction starts. The station has
+  no Master Pass UI, so the token stops every ongoing transaction
+  (C16.FR.02): each ends with `stoppedReason` `MasterPass` (C16.FR.08) and
+  `triggerReason` `StopAuthorized`; with a `TxStopPoint` without
+  `Authorized` the authorization ends and the transaction ends at its stop
+  point (E06). The token is presented with a local `start_transaction` on
+  any connector; on a connector whose transaction runs the station sends
+  Authorize for it only while `MasterPassGroupId` is set, and any other
+  answer leaves the transaction alone. The selection UI of C16.FR.01 is not
+  modelled. There is no `AuthCacheCtrlr.DisablePostAuthorize`.
 - `AuthCacheCtrlr.LifeTime` runs from the entry's last update by the CSMS,
   as 2.1 C10.FR.10 has it ("since idTokenInfo was last updated"). 2.0.1
   has no such requirement: its §2.4.3 / C10.FR.08 count the lifetime

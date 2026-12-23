@@ -55,6 +55,14 @@ function isMasterPassToken(
   return (groupIdToken ?? cp.knownParentIdOf(tagId)) === masterPass;
 }
 
+/**
+ * A master pass token was presented: it starts nothing (C12.FR.09,
+ * C16.FR.03) and, the station having no Master Pass UI, it stops every
+ * ongoing transaction (C16.FR.02, as E07) with `stoppedReason` MasterPass
+ * (C16.FR.08) and `triggerReason` StopAuthorized. With a `TxStopPoint`
+ * without `Authorized` the stop ends the authorization only and the
+ * transaction ends at its stop point (E06, C16 remark).
+ */
 function refuseMasterPass(
   cp: ChargePoint,
   tagId: string,
@@ -64,7 +72,52 @@ function refuseMasterPass(
     `${tagId} is a master pass token (group MasterPassGroupId); refusing the transaction start on connector ${connectorId} (OCPP 2.0.1 C12.FR.09)`,
     LogType.TRANSACTION,
   );
+  const running = [...cp.connectors.values()].filter(
+    (connector) => connector.hasRunningTransaction,
+  );
+  if (running.length > 0) {
+    cp.logger.info(
+      `Master pass ${tagId}: stopping the ongoing transaction(s) on connector(s) ${running.map((c) => c.id).join(", ")} (OCPP 2.0.1 C16.FR.02/08)`,
+      LogType.TRANSACTION,
+    );
+  }
+  for (const connector of running) {
+    cp.stopTransaction(connector, undefined, {
+      triggerReason: "StopAuthorized",
+      stoppedReason: "MasterPass",
+    });
+  }
   return { started: false };
+}
+
+/**
+ * A token presented at a connector whose transaction runs (2.x, a master
+ * pass configured): authorize it, and when it is a master pass stop the
+ * ongoing transactions (C16 step 2-4b). Any other answer leaves the running
+ * transaction alone, as a duplicate start always did.
+ */
+async function presentedAtBusyConnector(
+  cp: ChargePoint,
+  tagId: string,
+  connectorId: number,
+  options: StartTransactionOptions,
+): Promise<StartTransactionOutcome | null> {
+  if (
+    !isOcpp2Version(cp.ocppVersion) ||
+    !cp.configuration.getString("MasterPassGroupId") ||
+    options.triggerReason === "RemoteStart" ||
+    options.idTokenType === "NoAuthorization"
+  ) {
+    return null;
+  }
+  const status = await cp.authorizeAndWait(
+    tagId,
+    undefined,
+    options.idTokenType,
+  );
+  if (status !== "Accepted") return null;
+  if (!isMasterPassToken(cp, tagId, options.groupIdToken)) return null;
+  return refuseMasterPass(cp, tagId, connectorId);
 }
 
 export async function startTransaction(
@@ -90,6 +143,13 @@ export async function startTransaction(
     ) {
       return authorizeAwaitingTransaction(cp, connector, tagId, options);
     }
+    const masterPass = await presentedAtBusyConnector(
+      cp,
+      tagId,
+      connectorId,
+      options,
+    );
+    if (masterPass) return masterPass;
     // Only a NOT-yet-stopped transaction blocks a new start. A closed one
     // still attached (cleanTransaction sets stopTime without detaching; a
     // snapshot persisted before #491 restores one) must NOT block a retry.

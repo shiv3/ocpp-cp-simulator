@@ -77,6 +77,29 @@ describe("redaction", () => {
     );
   });
 
+  it("scrubs Authorization values of any scheme, and signed-URL parameters", () => {
+    for (const scheme of [
+      "Token",
+      "ApiKey",
+      "Negotiate",
+      "SharedAccessSignature",
+    ]) {
+      expect(scrubUrlCredentials(`Authorization: ${scheme} abc123`)).toBe(
+        "Authorization: [redacted]",
+      );
+    }
+    expect(
+      scrubUrlCredentials(
+        "https://x.example/a?sig=s3cr3t&jwt=e.y.z&id_token=t",
+      ),
+    ).toBe(
+      "https://x.example/a?sig=[redacted]&jwt=[redacted]&id_token=[redacted]",
+    );
+    expect(
+      scrubUrlCredentials("https://x.example/a?signature=s&client_secret=c"),
+    ).toBe("https://x.example/a?signature=[redacted]&client_secret=[redacted]");
+  });
+
   it("redacts every string of a nested value, keys included", () => {
     const redact = createRedactor(["s3cret"]);
     expect(

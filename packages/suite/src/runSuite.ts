@@ -23,6 +23,8 @@ export interface TemplateResult {
   readonly specRefs?: readonly string[];
   /** The run record; absent for a template that never ran (SKIP before run). */
   readonly run?: RunResult;
+  /** The runner's own cap ended the template (no run record then). */
+  readonly timedOut?: true;
 }
 
 export interface SuiteSummary {
@@ -246,6 +248,7 @@ export async function runSuite(options: RunSuiteOptions): Promise<SuiteResult> {
               outcome: "FAIL",
               reason: `timed out after ${Math.round(timeoutMs / 1000)} s`,
               durationMs: Date.now() - started,
+              timedOut: true,
             });
           } else {
             const { outcome, reason } = outcomeOf(run, { timeoutMs });

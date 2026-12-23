@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { exitCodeOf, runSuite } from "../runSuite";
 import { formatJson, formatTerminal } from "../format";
+import { toJunit } from "../junit";
 import { failed, fakeDriver, run, template } from "./fakeDriver";
 
 const base = {
@@ -220,6 +221,21 @@ describe("runSuite outcomes and exit codes", () => {
     expect(result.results[1].outcome).toBe("PASS");
     expect(log.closed).toBe(2);
     expect(exitCodeOf(result)).toBe(1);
+  });
+
+  it("a template the runner's cap ends is a JUnit Timeout, like a driver timeout", async () => {
+    const { driver } = fakeDriver({
+      templates: [template("cert16-hang")],
+      runs: { "cert16-hang": "hang" },
+    });
+    const result = await runSuite({
+      ...base,
+      driver,
+      ...fast,
+      templateTimeoutMs: 50,
+      driverGraceMs: 50,
+    });
+    expect(toJunit(result)).toContain('type="Timeout"');
   });
 
   it("a station that never closes does not hang the run either", async () => {

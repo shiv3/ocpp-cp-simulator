@@ -198,21 +198,21 @@ The [steve-verify](../sources/steve-verify-readme.md) harness drives all 47
 | `reset_on_idle`, `reset_immediate`                     |                                       | `Reset` OnIdle / Immediate            | `cert201-reset-onidle`, `cert201-reset-immediate`                                                                |
 | `get_configuration`                                    | `GetConfiguration`                    |                                       | tc019 (both)                                                                                                     |
 | `change_configuration`                                 | `ChangeConfiguration`                 |                                       | tc021                                                                                                            |
-| `get_variables`, `set_variables`                       |                                       | `GetVariables`, `SetVariables`        | none yet (reserved for 2.x configuration templates)                                                              |
+| `get_variables`, `set_variables`                       |                                       | `GetVariables`, `SetVariables`        | `cert201-get-variables-*`, `cert201-set-variables-*`                                                             |
 | `trigger_status_notification`                          | `TriggerMessage` (StatusNotification) | `TriggerMessage` (StatusNotification) | tc054, `cert201-trigger-message`                                                                                 |
 | `trigger_message`                                      | `TriggerMessage` (answered Rejected)  | `TriggerMessage` (answered Rejected)  | tc055, `cert201-trigger-message-rejected`                                                                        |
 | `unlock_connector`                                     | `UnlockConnector`                     | `UnlockConnector`                     | tc017, tc018, tc031, `cert201-unlock-ongoing-transaction`                                                        |
 | `clear_cache`                                          | `ClearCache`                          | `ClearCache`                          | tc061, `cert201-clear-cache`                                                                                     |
 | `reserve_now`                                          | `ReserveNow`                          | `ReserveNow`                          | `cert16-reservation-basic`, tc048-1..4, tc051, `cert201-cancel-reservation`, `cert201-reserve-now-*`             |
 | `cancel_reservation`                                   | `CancelReservation`                   | `CancelReservation`                   | tc051, tc052, `cert201-cancel-reservation*`                                                                      |
-| `send_local_list`                                      | `SendLocalList`                       |                                       | tc043-1, -3, -4                                                                                                  |
-| `send_local_list_full`, `send_local_list_differential` | `SendLocalList` Full / Differential   |                                       | tc043-5 (two nodes)                                                                                              |
-| `get_local_list_version`                               | `GetLocalListVersion`                 |                                       | tc042-1, tc042-2                                                                                                 |
-| `update_firmware`                                      | `UpdateFirmware`                      |                                       | tc044-1..3                                                                                                       |
+| `send_local_list`                                      | `SendLocalList`                       | `SendLocalList`                       | tc043-1, -3, -4                                                                                                  |
+| `send_local_list_full`, `send_local_list_differential` | `SendLocalList` Full / Differential   | `SendLocalList` Full / Differential   | tc043-5 (two nodes)                                                                                              |
+| `get_local_list_version`                               | `GetLocalListVersion`                 | `GetLocalListVersion`                 | tc042-1, tc042-2                                                                                                 |
+| `update_firmware`                                      | `UpdateFirmware`                      | `UpdateFirmware`                      | tc044-1..3                                                                                                       |
 | `get_diagnostics`                                      | `GetDiagnostics`                      |                                       | tc045-1                                                                                                          |
-| `set_charging_profile`                                 | `SetChargingProfile`                  |                                       | tc056, tc057, tc066, tc067                                                                                       |
-| `clear_charging_profile`                               | `ClearChargingProfile`                |                                       | tc067                                                                                                            |
-| `get_composite_schedule`                               | `GetCompositeSchedule`                |                                       | tc066                                                                                                            |
+| `set_charging_profile`                                 | `SetChargingProfile`                  | `SetChargingProfile`                  | tc056, tc057, tc066, tc067                                                                                       |
+| `clear_charging_profile`                               | `ClearChargingProfile`                | `ClearChargingProfile`                | tc067                                                                                                            |
+| `get_composite_schedule`                               | `GetCompositeSchedule`                | `GetCompositeSchedule`                | tc066                                                                                                            |
 
 A `statusTrigger` waits for a connector status, not for a call. In `cert16-tc051` and `cert201-cancel-reservation` its `Available` follows the `CancelReservation` call that the `cancel_reservation` hook causes, so it needs no hook of its own; `templateHooks.test.ts` checks that every bundled template with a `statusTrigger` has a hooked node before it. With a hook, a `reservationTrigger` ignores a reservation that already stands (only a new one counts), and a `remoteStartTrigger` / `remoteStopTrigger` is event-driven, so a call that arrived before the wait was armed never satisfies it.
 
@@ -401,6 +401,28 @@ through `packages/core/src/test/goldenWire/resilienceTemplates.bun.test.ts`
 (each template against the fake CSMS, with the injection the table names,
 passing, and failing on an empty transcript) next to the usual per-template
 golden frames.
+
+## Hook-driven CSMS test cases: the call only
+
+**Issue #1324.** Templates for OCPP 2.0.1 Part 6 CSMS test cases that ask only that the CSMS sends a call: the station
+answers, and no message follows that the CSMS must answer. A hook of the table in [Hook names](#hook-names) makes the CSMS
+send the call (the payload is the template's own `csmsExpectations` example, so one `default` hook command serves them,
+as in `e2e/suite/profile.yaml`). The run fails when the call never comes. What the call carries is what our own hook
+asked for, so these templates test the simulator's side of the exchange and cite no requirement.
+
+| Template id                                  | Hook                     | Comparable Part 6 case | The station answers                                                   |
+| -------------------------------------------- | ------------------------ | ---------------------- | --------------------------------------------------------------------- |
+| `cert201-get-variables-single`               | `get_variables`          | TC_B_06_CSMS           | the value of `OCPPCommCtrlr.OfflineThreshold`                         |
+| `cert201-get-variables-multiple`             | `get_variables`          | TC_B_07_CSMS           | the values of `OfflineThreshold` and `AuthCtrlr.AuthorizeRemoteStart` |
+| `cert201-set-variables-single`               | `set_variables`          | TC_B_09_CSMS           | `Accepted` for `OfflineThreshold` = `123`                             |
+| `cert201-set-variables-multiple`             | `set_variables`          | TC_B_10_CSMS           | `Accepted` for both, `AuthorizeRemoteStart` = `false`                 |
+| `cert201-clear-authorization-cache-rejected` | `clear_cache`            | TC_C_38_CSMS           | `Rejected` (armed with a `responseOverride`)                          |
+| `cert201-get-local-list-version-listed`      | `get_local_list_version` | TC_D_08_CSMS           | `versionNumber` 3 (armed)                                             |
+| `cert201-get-local-list-version-empty`       | `get_local_list_version` | TC_D_09_CSMS           | `versionNumber` 0 (armed)                                             |
+| `cert201-trigger-not-implemented`            | `trigger_message`        | TC_F_27_CSMS           | `NotImplemented` (armed)                                              |
+
+The ids do not contain an existing id (`--select` matches a substring), so a selection that names an existing template
+still runs only that one.
 
 ## RPC robustness templates (`rpc-*`)
 

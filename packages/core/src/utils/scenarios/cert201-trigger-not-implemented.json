@@ -1,0 +1,110 @@
+{
+  "id": "cert201-trigger-not-implemented",
+  "name": "OCPP 2.x CP: Trigger Message — NotImplemented",
+  "description": "The CSMS sends TriggerMessage and the charge point answers NotImplemented (comparable to TC_F_27_CSMS).",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "arm-response",
+      "type": "responseOverride",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "Arm the answer to TriggerMessage",
+        "action": "TriggerMessage",
+        "status": "NotImplemented"
+      }
+    },
+    {
+      "id": "trigger-message",
+      "type": "csmsCallTrigger",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "Wait for TriggerMessage (will be NotImplemented)",
+        "action": "TriggerMessage",
+        "hook": "trigger_message",
+        "timeout": 0
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "arm-response"
+    },
+    {
+      "id": "e2",
+      "source": "arm-response",
+      "target": "trigger-message"
+    },
+    {
+      "id": "e3",
+      "source": "trigger-message",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["2.0.1", "2.1"],
+  "csmsExpectations": {
+    "calls": [
+      {
+        "action": "TriggerMessage",
+        "node": "trigger-message",
+        "example": {
+          "requestedMessage": "Heartbeat"
+        },
+        "expectedStatus": "NotImplemented",
+        "note": "The scenario arms a NotImplemented answer."
+      }
+    ]
+  },
+  "assertions": [
+    {
+      "id": "trigger-message-received",
+      "type": "ocpp_received",
+      "action": "TriggerMessage",
+      "description": "TriggerMessage received from the CSMS"
+    },
+    {
+      "id": "trigger-not-implemented",
+      "type": "response_status",
+      "action": "TriggerMessage",
+      "status": "NotImplemented",
+      "description": "TriggerMessage answered NotImplemented"
+    }
+  ]
+}

@@ -144,6 +144,14 @@ import cert201CancelReservationRejectedJson from "./scenarios/cert201-cancel-res
 import cert201ChargingIdFirstJson from "./scenarios/cert201-charging-id-first.json";
 import cert201ChargingPluginFirstJson from "./scenarios/cert201-charging-plugin-first.json";
 import cert201ClearCacheJson from "./scenarios/cert201-clear-cache.json";
+import cert201GetVariablesSingleJson from "./scenarios/cert201-get-variables-single.json";
+import cert201GetVariablesMultipleJson from "./scenarios/cert201-get-variables-multiple.json";
+import cert201SetVariablesSingleJson from "./scenarios/cert201-set-variables-single.json";
+import cert201SetVariablesMultipleJson from "./scenarios/cert201-set-variables-multiple.json";
+import cert201ClearAuthorizationCacheRejectedJson from "./scenarios/cert201-clear-authorization-cache-rejected.json";
+import cert201GetLocalListVersionListedJson from "./scenarios/cert201-get-local-list-version-listed.json";
+import cert201GetLocalListVersionEmptyJson from "./scenarios/cert201-get-local-list-version-empty.json";
+import cert201TriggerNotImplementedJson from "./scenarios/cert201-trigger-not-implemented.json";
 import cert201ColdBootJson from "./scenarios/cert201-cold-boot.json";
 import cert201DataTransferJson from "./scenarios/cert201-data-transfer.json";
 import cert201EvSideDisconnectJson from "./scenarios/cert201-ev-side-disconnect.json";
@@ -539,6 +547,30 @@ export const scenarioTemplates: ScenarioTemplate[] = [
     cert201ChargingPluginFirstJson as unknown as ScenarioDefinition,
   ),
   templateFromJson(cert201ClearCacheJson as unknown as ScenarioDefinition),
+  templateFromJson(
+    cert201GetVariablesSingleJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201GetVariablesMultipleJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201SetVariablesSingleJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201SetVariablesMultipleJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201ClearAuthorizationCacheRejectedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201GetLocalListVersionListedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201GetLocalListVersionEmptyJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201TriggerNotImplementedJson as unknown as ScenarioDefinition,
+  ),
   templateFromJson(cert201ColdBootJson as unknown as ScenarioDefinition),
   templateFromJson(cert201DataTransferJson as unknown as ScenarioDefinition),
   templateFromJson(

@@ -19,12 +19,16 @@ hooks_timeout: 30
 hooks:
   # CitrineOS has one REST path per call: /ocpp/2.0.1/<group>/<action, first letter
   # lower case>?identifier=<station>&tenantId=1, the body is the OCPP request. The
-  # groups are evdriver for the driver calls and configuration for Reset,
-  # TriggerMessage and DataTransfer. The answer {"success": true} only says the Call
+  # groups are evdriver for the driver calls, configuration for Reset,
+  # TriggerMessage, DataTransfer and UpdateFirmware, monitoring for GetVariables and
+  # SetVariables, smartcharging for the charging-profile calls (the event groups of
+  # the v2.1.0 endpoints). The answer {"success": true} only says the Call
   # was sent. The image has sh and busybox wget (curl and jq are not there).
   default: |
     case "$OCPP_CALL_ACTION" in
-      Reset|TriggerMessage|DataTransfer) group=configuration ;;
+      Reset|TriggerMessage|DataTransfer|UpdateFirmware) group=configuration ;;
+      GetVariables|SetVariables) group=monitoring ;;
+      SetChargingProfile|ClearChargingProfile|GetCompositeSchedule) group=smartcharging ;;
       *) group=evdriver ;;
     esac
     first=$(printf %s "$OCPP_CALL_ACTION" | cut -c1 | tr A-Z a-z)

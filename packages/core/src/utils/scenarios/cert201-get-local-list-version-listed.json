@@ -1,0 +1,103 @@
+{
+  "id": "cert201-get-local-list-version-listed",
+  "name": "OCPP 2.x CP: Get Local List Version",
+  "description": "The CSMS asks for the version of the local authorization list and the charge point answers versionNumber 3 (comparable to TC_D_08_CSMS).",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "arm-response",
+      "type": "responseOverride",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "Arm the answer to GetLocalListVersion",
+        "action": "GetLocalListVersion",
+        "mode": "callResult",
+        "payload": {
+          "versionNumber": 3
+        }
+      }
+    },
+    {
+      "id": "trigger-get-local-list-version",
+      "type": "csmsCallTrigger",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "Wait for GetLocalListVersion",
+        "action": "GetLocalListVersion",
+        "hook": "get_local_list_version",
+        "timeout": 0
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "arm-response"
+    },
+    {
+      "id": "e2",
+      "source": "arm-response",
+      "target": "trigger-get-local-list-version"
+    },
+    {
+      "id": "e3",
+      "source": "trigger-get-local-list-version",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["2.0.1", "2.1"],
+  "csmsExpectations": {
+    "calls": [
+      {
+        "action": "GetLocalListVersion",
+        "node": "trigger-get-local-list-version",
+        "example": {},
+        "note": "The scenario arms the answer versionNumber 3."
+      }
+    ]
+  },
+  "assertions": [
+    {
+      "id": "get-local-list-version-received",
+      "type": "ocpp_received",
+      "action": "GetLocalListVersion",
+      "description": "GetLocalListVersion received from the CSMS"
+    }
+  ]
+}

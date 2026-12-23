@@ -57,6 +57,7 @@ import {
 } from "./rpc/facadeErrors";
 import { snapshotToFullCp, snapshotToWireStatus } from "./rpc/wireSnapshot";
 import { registerSocketAuth } from "./rpc/socketAuth";
+import * as authz from "./authz";
 import {
   createCp,
   createFleet,
@@ -189,9 +190,12 @@ export interface SocketIoDeps {
    * control plane would silently not be watched.
    */
   readonly fileReload?: FileReloadManager | null;
+  /** #979: who every caller acts as; default `authz.resolvePrincipal`. */
+  readonly principal?: authz.Principal;
 }
 
 export interface RuntimeSocketIoDeps extends SocketIoDeps {
+  readonly principal: authz.Principal;
   readonly configRepository: SocketConfigRepository;
   readonly chargePointService: RegistryChargePointService;
   readonly registryEvents: RegistryEventBridge | null;
@@ -206,6 +210,7 @@ interface SocketRpcState {
   tokens: number;
   lastRefillMs: number;
   joinedScopes: Set<string>;
+  principal: authz.Principal | null;
 }
 
 type RpcAckFn = (ack: RpcAck) => void;
@@ -280,6 +285,7 @@ export function registerSocketHandlers(
       tokens: RPC_RATE_PER_SEC,
       lastRefillMs: Date.now(),
       joinedScopes: new Set(),
+      principal: authz.socketPrincipal(socket, runtimeDeps.principal),
     };
 
     socket.on("rpc", (request: unknown, ack?: RpcAckFn) => {
@@ -346,6 +352,7 @@ export function createRuntimeDeps(
     deps.configRepository ?? createSocketConfigRepository(database);
   return {
     ...deps,
+    principal: authz.resolvePrincipal(deps),
     database,
     configRepository,
     registryEvents,
@@ -442,6 +449,7 @@ async function dispatchRpc(
   const rawParams = readRawParams(request);
 
   if (!isRpcMethod(method)) throw new RpcFailure("not_found", "");
+  authz.authorizeMethod(state.principal, method);
 
   const call = parseRpcCall(method, rawParams);
   const result = await dispatchValidatedRpc(
@@ -699,6 +707,7 @@ export async function runRpc(
   const label = isRpcMethod(method) ? method : "unknown";
   try {
     if (!isRpcMethod(method)) throw new RpcFailure("not_found", "");
+    authz.authorizeMethod(deps.principal, method);
 
     const call = parseRpcCall(method, rawParams);
     const result = await withRpcDeadline(
@@ -822,6 +831,7 @@ async function subscribeSocket(
   deps: RuntimeSocketIoDeps,
   { scope }: Params<"events.subscribe">,
 ): Promise<SubscribeResult> {
+  authz.authorizeSubscription(state.principal, scope); // before probing cpIds
   if (!isValidSubscribeScope(deps.registry, scope)) {
     throw new RpcFailure("invalid_params", "");
   }
@@ -842,6 +852,7 @@ function unsubscribeSocket(
   state: SocketRpcState,
   { scope }: Params<"events.unsubscribe">,
 ): void {
+  authz.authorizeMethod(state.principal, "events.unsubscribe");
   void socket.leave(scope);
   state.joinedScopes.delete(scope);
 }
@@ -884,14 +895,7 @@ async function captureSubscribeSnapshot(
 }
 
 function isValidSubscribeScope(registry: CPRegistry, scope: string): boolean {
-  return (
-    scope === "*" ||
-    scope === "registry" ||
-    scope === CONFIG_EVENTS_SCOPE ||
-    scope === SCENARIO_DEFINITIONS_EVENTS_SCOPE ||
-    scope === FILE_RELOAD_EVENTS_SCOPE ||
-    registry.has(scope)
-  );
+  return authz.isFixedEventScope(scope) || registry.has(scope);
 }
 
 function readRawParams(request: unknown): unknown {

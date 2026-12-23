@@ -686,7 +686,7 @@ export interface BenchOptions {
 
 export class BenchValidationError extends Error {}
 
-interface RawArgValue {
+export interface RawArgValue {
   readonly value: string;
 }
 

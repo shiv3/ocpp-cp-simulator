@@ -288,5 +288,15 @@
   "templates.cert16-transaction-delivered-late.name": "OCPP 1.6 CP: 遅れて届くトランザクションメッセージ",
   "templates.cert16-transaction-delivered-late.description": "OCPP 1.6のCP側フロー: オフライン期間の後のように、充電ポイントが以前に記録したトランザクションを送ります。タイムスタンプが過去のStartTransactionとStopTransaction（transactionData付き）です。Central Systemは両方に応答しなければなりません。",
   "templates.cert16-time-notation.name": "OCPP 1.6 CP: タイムゾーンオフセットと小数秒の受理",
-  "templates.cert16-time-notation.description": "OCPP 1.6のCP側フロー: 充電ポイントが小数秒とタイムゾーンオフセットを含むタイムスタンプのStatusNotificationとMeterValuesを送り、続いてHeartbeatを送ります。Central Systemはそれぞれに応答し、currentTimeはISO 8601でなければなりません。"
+  "templates.cert16-time-notation.description": "OCPP 1.6のCP側フロー: 充電ポイントが小数秒とタイムゾーンオフセットを含むタイムスタンプのStatusNotificationとMeterValuesを送り、続いてHeartbeatを送ります。Central Systemはそれぞれに応答し、currentTimeはISO 8601でなければなりません。",
+  "templates.cert201-transaction-start-power-path-closed.name": "OCPP 2.x CP: 電力経路が閉じたときのトランザクション開始",
+  "templates.cert201-transaction-start-power-path-closed.description": "OCPP 2.0.1 / 2.1のCP側フロー: ドライバーが認可され、EVが接続され、電力経路が閉じたときにトランザクションが開始し（TransactionEvent Started、triggerReasonはChargingStateChanged、chargingStateはSuspendedEVSE）、続いて充電が始まります。CSMSは有効なトークンを受け入れ、各メッセージに応答しなければなりません。",
+  "templates.cert201-transaction-start-energy-transfer.name": "OCPP 2.x CP: 電力供給開始時のトランザクション開始",
+  "templates.cert201-transaction-start-energy-transfer.description": "OCPP 2.0.1 / 2.1のCP側フロー: ドライバーが認可され、EVが接続され、電力供給の開始とともにトランザクションが開始します（TransactionEvent Started、triggerReasonはChargingStateChanged、chargingStateはCharging）。CSMSは有効なトークンを受け入れ、各メッセージに応答しなければなりません。",
+  "templates.cert201-transaction-start-data-signed.name": "OCPP 2.x CP: 署名付きメーターデータ受信時のトランザクション開始",
+  "templates.cert201-transaction-start-data-signed.description": "OCPP 2.0.1 / 2.1のCP側フロー: ドライバーが認可され、EVが接続され、署名付きメーターデータを受け取ったときにトランザクションが開始し（TransactionEvent Started、triggerReasonはSignedDataReceived、署名付きのTransaction.Begin値）、続いて充電が始まります。CSMSは有効なトークンを受け入れ、各メッセージに応答しなければなりません。",
+  "templates.cert201-transaction-stop-ev-side-deauthorized.name": "OCPP 2.x CP: EV側の切断によるトランザクション終了",
+  "templates.cert201-transaction-stop-ev-side-deauthorized.description": "OCPP 2.0.1 / 2.1のCP側フロー: 電力供給が中断した状態でEV側のケーブルが抜かれ、充電ポイントがトランザクションを終了します（TransactionEvent Ended、triggerReasonはEVCommunicationLost、chargingStateはIdle、stoppedReasonはEVDisconnected）。CSMSは各TransactionEventに応答しなければなりません。",
+  "templates.cert201-transaction-stop-ev-disconnected-station-side.name": "OCPP 2.x CP: 充電ポイント側でケーブルを抜いたときのトランザクション終了",
+  "templates.cert201-transaction-stop-ev-disconnected-station-side.description": "OCPP 2.0.1 / 2.1のCP側フロー: 停止が認可された後、充電ポイント側でケーブルが抜かれます。充電ポイントはコネクタをAvailableと通知し（StatusNotification、NotifyEventのAvailabilityState）、トランザクションを終了します（TransactionEvent Ended、triggerReasonはEVCommunicationLost、stoppedReasonはEVDisconnected）。CSMSは各メッセージに応答しなければなりません。"
 }

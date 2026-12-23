@@ -1,0 +1,335 @@
+{
+  "id": "cert201-transaction-start-data-signed",
+  "name": "OCPP 2.x CP: Transaction Started When Signed Meter Data Arrives",
+  "description": "CP-side flow for OCPP 2.0.1 / 2.1: the driver is authorized, the EV is plugged in, and the transaction starts when signed meter data is received (TransactionEvent Started, triggerReason SignedDataReceived, a signed Transaction.Begin value), then charging begins; the CSMS must accept the valid token and answer each message.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "authorize",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "Authorize (valid token)",
+        "action": "Authorize",
+        "payload": {
+          "idToken": {
+            "idToken": "TCCHEAP0001",
+            "type": "ISO14443"
+          }
+        }
+      }
+    },
+    {
+      "id": "status-occupied",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "StatusNotification Occupied",
+        "action": "StatusNotification",
+        "payload": {
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "connectorStatus": "Occupied",
+          "evseId": 1,
+          "connectorId": 1
+        }
+      }
+    },
+    {
+      "id": "event-occupied",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "NotifyEvent AvailabilityState Occupied",
+        "action": "NotifyEvent",
+        "payload": {
+          "generatedAt": "2026-01-01T00:00:00.000Z",
+          "seqNo": 0,
+          "eventData": [
+            {
+              "eventId": 1,
+              "timestamp": "2026-01-01T00:00:00.000Z",
+              "trigger": "Delta",
+              "actualValue": "Occupied",
+              "eventNotificationType": "HardWiredNotification",
+              "component": {
+                "name": "Connector",
+                "evse": {
+                  "id": 1,
+                  "connectorId": 1
+                }
+              },
+              "variable": {
+                "name": "AvailabilityState"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tx-started",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 450
+      },
+      "data": {
+        "label": "TransactionEvent Started (SignedDataReceived)",
+        "action": "TransactionEvent",
+        "payload": {
+          "eventType": "Started",
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "triggerReason": "SignedDataReceived",
+          "seqNo": 0,
+          "transactionInfo": {
+            "transactionId": "tc-e11-tx-1",
+            "chargingState": "EVConnected"
+          },
+          "evse": {
+            "id": 1,
+            "connectorId": 1
+          },
+          "idToken": {
+            "idToken": "TCCHEAP0001",
+            "type": "ISO14443"
+          },
+          "meterValue": [
+            {
+              "timestamp": "2026-01-01T00:00:00.000Z",
+              "sampledValue": [
+                {
+                  "value": 0.0,
+                  "context": "Transaction.Begin",
+                  "measurand": "Energy.Active.Import.Register",
+                  "unitOfMeasure": {
+                    "unit": "Wh"
+                  },
+                  "signedMeterValue": {
+                    "signedMeterData": "T0NNRnx7IkZWIjoiMS4wIiwiUkQiOlt7IlJWIjowLjAsIlJVIjoiV2gifV19fHsiU0QiOiIwMCJ9",
+                    "signingMethod": "ECDSA-secp256r1-SHA256",
+                    "encodingMethod": "OCMF",
+                    "publicKey": "dGMtY2hlYXAtZXhhbXBsZS1wdWJsaWMta2V5"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tx-charging",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 550
+      },
+      "data": {
+        "label": "TransactionEvent Updated (Charging)",
+        "action": "TransactionEvent",
+        "payload": {
+          "eventType": "Updated",
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "triggerReason": "ChargingStateChanged",
+          "seqNo": 1,
+          "transactionInfo": {
+            "transactionId": "tc-e11-tx-1",
+            "chargingState": "Charging"
+          }
+        }
+      }
+    },
+    {
+      "id": "tx-ended",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 650
+      },
+      "data": {
+        "label": "TransactionEvent Ended (clean-up)",
+        "action": "TransactionEvent",
+        "payload": {
+          "eventType": "Ended",
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "triggerReason": "EVCommunicationLost",
+          "seqNo": 2,
+          "transactionInfo": {
+            "transactionId": "tc-e11-tx-1",
+            "stoppedReason": "EVDisconnected",
+            "chargingState": "Idle"
+          }
+        }
+      }
+    },
+    {
+      "id": "status-available",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 750
+      },
+      "data": {
+        "label": "StatusNotification Available (clean-up)",
+        "action": "StatusNotification",
+        "payload": {
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "connectorStatus": "Available",
+          "evseId": 1,
+          "connectorId": 1
+        }
+      }
+    },
+    {
+      "id": "delay-1",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 850
+      },
+      "data": {
+        "label": "Wait 1s",
+        "delaySeconds": 1
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 950
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "authorize"
+    },
+    {
+      "id": "e2",
+      "source": "authorize",
+      "target": "status-occupied"
+    },
+    {
+      "id": "e3",
+      "source": "status-occupied",
+      "target": "event-occupied"
+    },
+    {
+      "id": "e4",
+      "source": "event-occupied",
+      "target": "tx-started"
+    },
+    {
+      "id": "e5",
+      "source": "tx-started",
+      "target": "tx-charging"
+    },
+    {
+      "id": "e6",
+      "source": "tx-charging",
+      "target": "tx-ended"
+    },
+    {
+      "id": "e7",
+      "source": "tx-ended",
+      "target": "status-available"
+    },
+    {
+      "id": "e8",
+      "source": "status-available",
+      "target": "delay-1"
+    },
+    {
+      "id": "e9",
+      "source": "delay-1",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["2.0.1", "2.1"],
+  "specRefs": ["C01.FR.07", "J02.FR.19"],
+  "csmsExpectations": {
+    "tokens": {
+      "TCCHEAP0001": "valid"
+    },
+    "calls": [],
+    "note": "No CSMS call; the charge point sends its own TransactionEvents with a literal transaction id (a repeated run on the same CSMS reuses it), and the CSMS must answer each with a TransactionEventResponse (J02.FR.19). The token TCCHEAP0001 has the role valid: the Authorize must be answered Accepted (C01.FR.07, as in the other authorize templates); the idTokenInfo of the TransactionEvent answer is not asserted here. The signed data is an example, not a valid signature."
+  },
+  "assertions": [
+    {
+      "id": "authorize-answered",
+      "type": "callresult_received",
+      "action": "Authorize",
+      "occurrence": 0,
+      "description": "The Authorize is answered with a CALLRESULT"
+    },
+    {
+      "id": "authorize-accepted",
+      "type": "idtag_info_status",
+      "action": "Authorize",
+      "status": "Accepted",
+      "occurrence": 0,
+      "description": "The Authorize of the valid token is answered Accepted"
+    },
+    {
+      "id": "status-occupied-answered",
+      "type": "callresult_received",
+      "action": "StatusNotification",
+      "occurrence": 0,
+      "description": "The StatusNotification Occupied is answered with a CALLRESULT"
+    },
+    {
+      "id": "event-occupied-answered",
+      "type": "callresult_received",
+      "action": "NotifyEvent",
+      "occurrence": 0,
+      "description": "The NotifyEvent reporting AvailabilityState Occupied is answered with a CALLRESULT"
+    },
+    {
+      "id": "tx-started-answered",
+      "type": "callresult_received",
+      "action": "TransactionEvent",
+      "occurrence": 0,
+      "description": "The Started TransactionEvent with signed meter data is answered with a CALLRESULT"
+    },
+    {
+      "id": "tx-charging-answered",
+      "type": "callresult_received",
+      "action": "TransactionEvent",
+      "occurrence": 1,
+      "description": "The Updated TransactionEvent (Charging) is answered with a CALLRESULT"
+    }
+  ]
+}

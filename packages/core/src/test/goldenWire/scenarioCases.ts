@@ -562,6 +562,11 @@ export const PINNED_TEMPLATE_IDS: readonly string[] = [
   "cert16-firmware-status-notification",
   "cert16-transaction-delivered-late",
   "cert16-time-notation",
+  "cert201-transaction-start-power-path-closed",
+  "cert201-transaction-start-energy-transfer",
+  "cert201-transaction-start-data-signed",
+  "cert201-transaction-stop-ev-side-deauthorized",
+  "cert201-transaction-stop-ev-disconnected-station-side",
 ];
 
 /**

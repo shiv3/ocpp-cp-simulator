@@ -2,11 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { ScenarioExecutor } from "../ScenarioExecutor";
 import { createScenarioExecutorCallbacks } from "../ScenarioRuntime";
-import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
-import { createChargePoint } from "../../../infrastructure/charge-point/createChargePoint";
-import { DefaultBootNotification } from "../../../domain/types/OcppTypes";
 import type { ScenarioDefinition } from "../ScenarioTypes";
 import { ScenarioNodeType } from "../ScenarioTypes";
+import { newChargePoint } from "../../../../test/newChargePoint";
 
 function timeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -26,27 +24,6 @@ async function waitUntil(predicate: () => boolean, ms = 500): Promise<void> {
     }
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
-}
-
-function newChargePoint(
-  id: string,
-  version: "OCPP-1.6J" | "OCPP-2.0.1" = "OCPP-1.6J",
-): ChargePoint {
-  const cp = createChargePoint(
-    id,
-    DefaultBootNotification,
-    1,
-    "ws://127.0.0.1:9/",
-    null,
-    null,
-    null,
-    {},
-    [],
-    version,
-    {},
-  );
-  cp.events.on("error", () => undefined);
-  return cp;
 }
 
 function triggerScenario(action: string, timeoutSec = 0): ScenarioDefinition {
@@ -246,7 +223,7 @@ describe("csmsCallTrigger payload condition (issue #240)", () => {
   });
 
   it("#349: a node spelled in 1.6 releases on the 2.0.1 CALL of the same action", async () => {
-    const cp = newChargePoint("CP-TRIG-201", "OCPP-2.0.1");
+    const cp = newChargePoint("CP-TRIG-201", { version: "OCPP-2.0.1" });
     const connector = cp.getConnector(1)!;
     const executor = new ScenarioExecutor(
       triggerScenario("RemoteStartTransaction"),

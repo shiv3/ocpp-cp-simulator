@@ -2,12 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import { createScenarioExecutorCallbacks } from "../ScenarioRuntime";
 import { cancelIfCancellable } from "../cancellable";
-import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
-import { createChargePoint } from "../../../infrastructure/charge-point/createChargePoint";
-import { DefaultBootNotification } from "../../../domain/types/OcppTypes";
 import { RemoteStartTransactionHandler } from "../../../infrastructure/transport/handlers/call/RemoteStartTransactionHandler";
 import { RemoteStopTransactionHandler } from "../../../infrastructure/transport/handlers/call/RemoteStopTransactionHandler";
 import type { HandlerContext } from "../../../infrastructure/transport/handlers/MessageHandlerRegistry";
+import { newChargePoint } from "../../../../test/newChargePoint";
 
 /**
  * A client that calls run_scenario and immediately fires the
@@ -25,21 +23,6 @@ import type { HandlerContext } from "../../../infrastructure/transport/handlers/
  * unarmed (the bypass), then arm the trigger node the way ScenarioRuntime
  * does, and assert the bypass is now reported via the scenario's log.
  */
-function newChargePoint(id: string): ChargePoint {
-  // wsUrl points at an unused local port — no real transport connection is
-  // ever attempted, matching the pattern used by cert16RemoteStart.test.ts.
-  const cp = createChargePoint(
-    id,
-    DefaultBootNotification,
-    1,
-    "ws://127.0.0.1:9/",
-    null,
-    null,
-  );
-  cp.events.on("error", () => undefined);
-  return cp;
-}
-
 describe("run_scenario / RemoteStartTransaction race — bypass visibility", () => {
   it("warns when RemoteStartTransaction bypasses the scenario before the trigger node arms", async () => {
     const cp = newChargePoint("CP-RACE-START");

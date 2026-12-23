@@ -4,8 +4,7 @@ import { createScenarioExecutorCallbacks } from "../ScenarioRuntime";
 import type { ScenarioDefinition } from "../ScenarioTypes";
 import { ScenarioNodeType } from "../ScenarioTypes";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
-import { createChargePoint } from "../../../infrastructure/charge-point/createChargePoint";
-import { DefaultBootNotification } from "../../../domain/types/OcppTypes";
+import { newChargePoint as newBaseChargePoint } from "../../../../test/newChargePoint";
 
 /**
  * Issue #181 Task 3: a denied local-authorize gate (Task 1) must be a
@@ -43,20 +42,7 @@ function newChargePoint(id: string): ChargePoint {
   // wsUrl points at an unused local port — no real transport connection is
   // ever attempted; AuthorizeBeforeLocalStart stays at its default (true)
   // so this test exercises the real default wiring end-to-end.
-  const cp = createChargePoint(
-    id,
-    DefaultBootNotification,
-    1,
-    "ws://127.0.0.1:9/",
-    null,
-    null,
-    null,
-    {},
-    [],
-    "OCPP-1.6J",
-    {},
-  );
-  cp.events.on("error", () => undefined);
+  const cp = newBaseChargePoint(id);
   // #452: a never-connected CP is offline and decides locally, with no
   // Authorize round trip. These tests are about the online denial path,
   // so the CP is declared online.

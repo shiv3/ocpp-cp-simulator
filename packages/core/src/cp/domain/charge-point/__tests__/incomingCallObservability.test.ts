@@ -1,26 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { ChargePoint } from "../ChargePoint";
-import { createChargePoint } from "../../../infrastructure/charge-point/createChargePoint";
-import { DefaultBootNotification } from "../../types/OcppTypes";
-
-function newChargePoint(id: string): ChargePoint {
-  const cp = createChargePoint(
-    id,
-    DefaultBootNotification,
-    1,
-    "ws://127.0.0.1:9/",
-    null,
-    null,
-    null,
-    {},
-    [],
-    "OCPP-1.6J",
-    {},
-  );
-  cp.events.on("error", () => undefined);
-  return cp;
-}
+import { newChargePoint } from "../../../../test/newChargePoint";
 
 describe("incoming CSMS call observability (issue #110 engine hooks)", () => {
   it("notifyIncomingCall emits incomingCallReceived with action and payload", () => {

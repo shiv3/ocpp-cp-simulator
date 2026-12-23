@@ -4,9 +4,8 @@ import type {
   UnlockConnectorRequestV201,
 } from "@ocpp-cp-simulator/ocpp/index";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
-import { createChargePoint } from "../../charge-point/createChargePoint";
-import { DefaultBootNotification } from "../../../domain/types/OcppTypes";
 import { startMockCsms, type MockCsms, type OcppFrame } from "./mockCsms";
+import { newChargePoint as newBaseChargePoint } from "../../../../test/newChargePoint";
 
 function callResultFrame(messageId: string): (frame: OcppFrame) => boolean {
   return (frame) => frame[0] === 3 && frame[1] === messageId;
@@ -67,20 +66,10 @@ function newChargePoint(id: string): {
   chargePoint: ChargePoint;
 } {
   const csms = startMockCsms({ answerCalls: true });
-  const chargePoint = createChargePoint(
-    id,
-    DefaultBootNotification,
-    1,
-    csms.url,
-    null,
-    null,
-    null,
-    {},
-    [],
-    "OCPP-2.0.1",
-    {},
-  );
-  chargePoint.events.on("error", () => undefined);
+  const chargePoint = newBaseChargePoint(id, {
+    url: csms.url,
+    version: "OCPP-2.0.1",
+  });
   // This suite exercises RequestStopTransaction/scenario-parity semantics,
   // not the #181 local-authorize gate — disable it so the helper
   // `startTransaction()` calls below don't wait on an Authorize.conf the

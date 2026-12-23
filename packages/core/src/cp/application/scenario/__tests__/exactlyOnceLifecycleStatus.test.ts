@@ -3,15 +3,12 @@ import { describe, expect, it } from "vitest";
 import { ScenarioExecutor } from "../ScenarioExecutor";
 import { createScenarioExecutorCallbacks } from "../ScenarioRuntime";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
-import { createChargePoint } from "../../../infrastructure/charge-point/createChargePoint";
-import {
-  DefaultBootNotification,
-  OCPPStatus,
-} from "../../../domain/types/OcppTypes";
+import { OCPPStatus } from "../../../domain/types/OcppTypes";
 import { getTemplateById } from "../../../../utils/scenarioTemplates";
 import { StartTransactionResultHandler } from "../../../infrastructure/transport/handlers/callresult/TransactionResultHandlers";
 import { Logger } from "../../../shared/Logger";
 import type { HandlerContext } from "../../../infrastructure/transport/handlers/MessageHandlerRegistry";
+import { newChargePoint } from "../../../../test/newChargePoint";
 
 /**
  * Issue #176: Preparing, Charging, Finishing, and post-stop Available are
@@ -50,26 +47,6 @@ async function waitUntil(predicate: () => boolean, ms = 500): Promise<void> {
     }
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
-}
-
-function newChargePoint(id: string): ChargePoint {
-  // No real transport connection is ever attempted (unused local port) —
-  // matches the pattern used throughout packages/core/src/cp/application/scenario/__tests__.
-  const cp = createChargePoint(
-    id,
-    DefaultBootNotification,
-    1,
-    "ws://127.0.0.1:9/",
-    null,
-    null,
-    null,
-    {},
-    [],
-    "OCPP-1.6J",
-    {},
-  );
-  cp.events.on("error", () => undefined);
-  return cp;
 }
 
 /** Simulate the CSMS's StartTransaction.conf CALLRESULT — the only thing

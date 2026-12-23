@@ -804,4 +804,103 @@ describe("NetworkSimController", () => {
     // No timers should have been set
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  describe("drop and duplicate rules (#239)", () => {
+    const frame = (id: string, action = "Heartbeat") =>
+      JSON.stringify([2, id, action, {}]);
+
+    it("a dropped upstream frame is never written but settles as written", () => {
+      const host = makeHost();
+      const controller = new NetworkSimController(host, "CP-001");
+      controller.applyConfig(
+        enabledConfig({ d: { type: "drop", probability: 1 } }),
+      );
+      const onSettled = vi.fn();
+
+      expect(controller.sendUpstream(frame("a"), onSettled)).toBe(true);
+      vi.advanceTimersByTime(1_000);
+
+      expect(host.writeUpstream).not.toHaveBeenCalled();
+      expect(onSettled).toHaveBeenCalledWith({ outcome: "written" });
+      expect(host.log.mock.calls.join("\n")).toContain(
+        "[RULE:d] DROP upstream",
+      );
+    });
+
+    it("a dropped downstream frame is never dispatched", () => {
+      const host = makeHost();
+      const controller = new NetworkSimController(host, "CP-001");
+      controller.applyConfig(
+        enabledConfig({
+          d: { type: "drop", probability: 1, direction: "downstream" },
+        }),
+      );
+
+      controller.receiveDownstream(frame("a"));
+      controller.sendUpstream(frame("b"));
+      vi.advanceTimersByTime(1_000);
+
+      expect(host.dispatchDownstream).not.toHaveBeenCalled();
+      expect(host.writeUpstream).toHaveBeenCalledTimes(1);
+    });
+
+    it("a duplicated frame is delivered twice, in order, after its latency", () => {
+      const host = makeHost();
+      const controller = new NetworkSimController(host, "CP-001");
+      controller.applyConfig(
+        enabledConfig({
+          l: { type: "latency", delayMs: 100 },
+          u: { type: "duplicate", probability: 1 },
+        }),
+      );
+
+      controller.sendUpstream(frame("a"));
+      controller.receiveDownstream(frame("b"));
+      vi.advanceTimersByTime(99);
+      expect(host.writeUpstream).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      // The copy is the next FIFO head: it is released by its own timer.
+      vi.advanceTimersByTime(1);
+
+      expect(host.writeUpstream.mock.calls).toEqual([
+        [frame("a")],
+        [frame("a")],
+      ]);
+      expect(host.dispatchDownstream.mock.calls).toEqual([
+        [frame("b")],
+        [frame("b")],
+      ]);
+    });
+
+    it("the same seed gives the same lost-frame sequence", () => {
+      const lostFor = (seed: number): boolean[] => {
+        const host = makeHost();
+        const controller = new NetworkSimController(host, "CP-001");
+        controller.applyConfig(
+          enabledConfig({ d: { type: "drop", probability: 0.5 } }, seed),
+        );
+        const lost: boolean[] = [];
+        for (let i = 0; i < 40; i += 1) {
+          const before = host.writeUpstream.mock.calls.length;
+          controller.sendUpstream(frame(`m${i}`));
+          lost.push(host.writeUpstream.mock.calls.length === before);
+        }
+        return lost;
+      };
+      expect(lostFor(9)).toEqual(lostFor(9));
+      expect(lostFor(9)).not.toEqual(lostFor(10));
+    });
+
+    it("leaves traffic alone when the simulation is disabled", () => {
+      const host = makeHost();
+      const controller = new NetworkSimController(host, "CP-001");
+      controller.applyConfig({
+        enabled: false,
+        seed: 1,
+        rules: { d: { type: "drop", probability: 1 } },
+      });
+      controller.sendUpstream(frame("a"));
+      expect(host.writeUpstream).toHaveBeenCalledTimes(1);
+    });
+  });
 });

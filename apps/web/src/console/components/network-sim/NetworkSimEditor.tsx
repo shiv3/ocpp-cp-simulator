@@ -477,12 +477,17 @@ const RuleEditor: React.FC<RuleEditorProps> = ({
               reconnectDelayMs: undefined,
               intervalMs: undefined,
               intervalJitterMs: undefined,
+              probability: undefined,
             })
           }
           className="mt-1 block w-full rounded-md border border-cx-border-strong bg-cx-card px-2 py-1.5 text-xs focus:border-cx-accent focus:outline-none focus:ring-1 focus:ring-cx-accent"
         >
           <option value="latency">
             {t("consoleShared.networkSim.typeLatency")}
+          </option>
+          <option value="drop">{t("consoleShared.networkSim.typeDrop")}</option>
+          <option value="duplicate">
+            {t("consoleShared.networkSim.typeDuplicate")}
           </option>
           <option value="manual-disconnect">
             {t("consoleShared.networkSim.typeManual")}
@@ -494,7 +499,9 @@ const RuleEditor: React.FC<RuleEditorProps> = ({
       </div>
 
       <div className="space-y-3">
-        {rule.type === "latency" && (
+        {(rule.type === "latency" ||
+          rule.type === "drop" ||
+          rule.type === "duplicate") && (
           <>
             <div>
               <label className="block text-xs font-medium text-cx-fg2">
@@ -546,67 +553,102 @@ const RuleEditor: React.FC<RuleEditorProps> = ({
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            {(rule.type === "drop" || rule.type === "duplicate") && (
               <div>
                 <label className="block text-xs font-medium text-cx-fg2">
-                  {t("consoleShared.networkSim.delay")}
+                  {t("consoleShared.networkSim.probability")}
                 </label>
                 <input
                   type="number"
-                  value={rule.delayMs ?? ""}
+                  value={rule.probability ?? ""}
                   onChange={(e) =>
                     onUpdate({
-                      delayMs:
+                      probability:
                         e.target.value === ""
                           ? undefined
-                          : parseInt(e.target.value, 10),
+                          : parseFloat(e.target.value),
                     })
                   }
                   min="0"
-                  max={NETWORK_SIM_LIMITS.maxDelayMs}
+                  max="1"
+                  step="0.01"
                   className={`mt-1 block w-full rounded-md border px-2 py-1.5 text-xs transition ${
-                    getError("delayMs")
+                    getError("probability")
                       ? "border-cx-rose bg-cx-rose/10 focus:outline-none focus:ring-1 focus:ring-cx-rose"
                       : "border-cx-border-strong bg-cx-card focus:border-cx-accent focus:outline-none focus:ring-1 focus:ring-cx-accent"
                   }`}
                 />
-                {getError("delayMs") && (
+                {getError("probability") && (
                   <p className="mt-1 text-xs text-cx-rose">
-                    {getError("delayMs")}
+                    {getError("probability")}
                   </p>
                 )}
               </div>
+            )}
 
-              <div>
-                <label className="block text-xs font-medium text-cx-fg2">
-                  {t("consoleShared.networkSim.jitter")}
-                </label>
-                <input
-                  type="number"
-                  value={rule.jitterMs ?? ""}
-                  onChange={(e) =>
-                    onUpdate({
-                      jitterMs:
-                        e.target.value === ""
-                          ? undefined
-                          : parseInt(e.target.value, 10),
-                    })
-                  }
-                  min="0"
-                  max={NETWORK_SIM_LIMITS.maxDelayMs}
-                  className={`mt-1 block w-full rounded-md border px-2 py-1.5 text-xs transition ${
-                    getError("jitterMs")
-                      ? "border-cx-rose bg-cx-rose/10 focus:outline-none focus:ring-1 focus:ring-cx-rose"
-                      : "border-cx-border-strong bg-cx-card focus:border-cx-accent focus:outline-none focus:ring-1 focus:ring-cx-accent"
-                  }`}
-                />
-                {getError("jitterMs") && (
-                  <p className="mt-1 text-xs text-cx-rose">
-                    {getError("jitterMs")}
-                  </p>
-                )}
+            {rule.type === "latency" && (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-cx-fg2">
+                    {t("consoleShared.networkSim.delay")}
+                  </label>
+                  <input
+                    type="number"
+                    value={rule.delayMs ?? ""}
+                    onChange={(e) =>
+                      onUpdate({
+                        delayMs:
+                          e.target.value === ""
+                            ? undefined
+                            : parseInt(e.target.value, 10),
+                      })
+                    }
+                    min="0"
+                    max={NETWORK_SIM_LIMITS.maxDelayMs}
+                    className={`mt-1 block w-full rounded-md border px-2 py-1.5 text-xs transition ${
+                      getError("delayMs")
+                        ? "border-cx-rose bg-cx-rose/10 focus:outline-none focus:ring-1 focus:ring-cx-rose"
+                        : "border-cx-border-strong bg-cx-card focus:border-cx-accent focus:outline-none focus:ring-1 focus:ring-cx-accent"
+                    }`}
+                  />
+                  {getError("delayMs") && (
+                    <p className="mt-1 text-xs text-cx-rose">
+                      {getError("delayMs")}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-cx-fg2">
+                    {t("consoleShared.networkSim.jitter")}
+                  </label>
+                  <input
+                    type="number"
+                    value={rule.jitterMs ?? ""}
+                    onChange={(e) =>
+                      onUpdate({
+                        jitterMs:
+                          e.target.value === ""
+                            ? undefined
+                            : parseInt(e.target.value, 10),
+                      })
+                    }
+                    min="0"
+                    max={NETWORK_SIM_LIMITS.maxDelayMs}
+                    className={`mt-1 block w-full rounded-md border px-2 py-1.5 text-xs transition ${
+                      getError("jitterMs")
+                        ? "border-cx-rose bg-cx-rose/10 focus:outline-none focus:ring-1 focus:ring-cx-rose"
+                        : "border-cx-border-strong bg-cx-card focus:border-cx-accent focus:outline-none focus:ring-1 focus:ring-cx-accent"
+                    }`}
+                  />
+                  {getError("jitterMs") && (
+                    <p className="mt-1 text-xs text-cx-rose">
+                      {getError("jitterMs")}
+                    </p>
+                  )}
+                </div>
               </div>
-            </div>
+            )}
           </>
         )}
 

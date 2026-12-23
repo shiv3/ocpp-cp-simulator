@@ -1,6 +1,8 @@
 import { deriveSeed32 } from "../../../shared/SeededRng";
 import { MAX_TIMER_MS } from "../../../shared/timers";
 import type {
+  DropRule,
+  DuplicateRule,
   LatencyRule,
   ManualDisconnectRule,
   NetworkSimRule,
@@ -10,6 +12,8 @@ import type {
 
 export { MAX_TIMER_MS };
 export type {
+  DropRule,
+  DuplicateRule,
   LatencyRule,
   ManualDisconnectRule,
   NetworkSimRule,
@@ -89,6 +93,24 @@ const parseInteger = (
     return undefined;
   }
 
+  return value;
+};
+
+const parseProbability = (
+  value: unknown,
+  path: string,
+  errors: string[],
+): number | undefined => {
+  if (
+    typeof value !== "number" ||
+    !Number.isFinite(value) ||
+    Object.is(value, -0) ||
+    value < 0 ||
+    value > 1
+  ) {
+    errors.push(`${path}: expected a finite number from 0 to 1`);
+    return undefined;
+  }
   return value;
 };
 
@@ -172,6 +194,54 @@ const parseLatencyRule = (
     if (jitterMs !== undefined) {
       parsed.jitterMs = jitterMs;
     }
+  }
+
+  if (hasOwn(value, "direction")) {
+    if (
+      value.direction !== "upstream" &&
+      value.direction !== "downstream" &&
+      value.direction !== "both"
+    ) {
+      errors.push(
+        `${path}.direction: expected "upstream", "downstream", or "both"`,
+      );
+    } else {
+      parsed.direction = value.direction;
+    }
+  }
+
+  if (hasOwn(value, "match")) {
+    const match = parseMatch(value.match, `${path}.match`, errors);
+    if (match !== undefined) {
+      parsed.match = match;
+    }
+  }
+
+  return parsed;
+};
+
+const parseFrameFaultRule = <T extends DropRule | DuplicateRule>(
+  type: T["type"],
+  value: Record<string, unknown>,
+  path: string,
+  errors: string[],
+): T => {
+  rejectUnknownFields(
+    value,
+    new Set(["type", "direction", "match", "probability"]),
+    path,
+    errors,
+  );
+  const parsed = nullRecord<unknown>() as unknown as T;
+  parsed.type = type;
+
+  const probability = parseProbability(
+    hasOwn(value, "probability") ? value.probability : undefined,
+    `${path}.probability`,
+    errors,
+  );
+  if (probability !== undefined) {
+    parsed.probability = probability;
   }
 
   if (hasOwn(value, "direction")) {
@@ -293,13 +363,22 @@ const parseRule = (
   switch (type) {
     case "latency":
       return parseLatencyRule(value, path, errors);
+    case "drop":
+      return parseFrameFaultRule<DropRule>("drop", value, path, errors);
+    case "duplicate":
+      return parseFrameFaultRule<DuplicateRule>(
+        "duplicate",
+        value,
+        path,
+        errors,
+      );
     case "manual-disconnect":
       return parseManualDisconnectRule(value, path, errors);
     case "periodic-disconnect":
       return parsePeriodicDisconnectRule(value, path, errors);
     default:
       errors.push(
-        `${path}.type: expected "latency", "manual-disconnect", or "periodic-disconnect"`,
+        `${path}.type: expected "latency", "drop", "duplicate", "manual-disconnect", or "periodic-disconnect"`,
       );
       rejectUnknownFields(value, new Set(["type"]), path, errors);
       return undefined;

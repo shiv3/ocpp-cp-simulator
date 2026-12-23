@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.14",
   "id": "cert16-tc023-1-authorize-invalid",
   "name": "Cert 1.6 Core: TC_023.1 Authorize Outcome (Invalid)",
   "description": "Operator ensures idTag CERT023-INV is unknown to the CSMS. Plug in; CP sends Authorize.req before starting a transaction (issue #181); CSMS responds Invalid; CP does not send StartTransaction.req and the scenario continues to plug-out.",

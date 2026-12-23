@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.14",
   "id": "cert16-tc019-get-configuration-all",
   "name": "Cert 1.6 Core: TC_019_1 Retrieve All Configuration Keys",
   "description": "CSMS sends GetConfiguration with no key filter. CP retrieves and returns all configuration keys from its store.",

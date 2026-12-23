@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.14",
   "id": "cert16-tc004-charging-id-first",
   "name": "Cert 1.6 Core: TC_004 Charging Session (Identification First)",
   "description": "idTag presented before the cable is connected: StatusNotification(Preparing) is entered on identification rather than plug-in, then StartTransaction.req → StatusNotification(Charging); bounded MeterValues.req while charging; StopTransaction.req → StatusNotification(Finishing) → StatusNotification(Available).",

@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.14",
   "id": "resilience-authorization-rejected",
   "name": "Resilience: Authorization Rejected",
   "description": "Operator-prepared: the idTag RESIL-BLK must be Blocked on the CSMS. Plugs in, tries to start with it, and passes when Authorize was answered Blocked, no transaction started, and the connector is Available again after the cable was pulled (the run waits for it; OCPP 1.6 shape for the idTagInfo check).",

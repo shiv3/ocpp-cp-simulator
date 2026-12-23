@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.14",
   "id": "cert201-reserve-now-rejected",
   "name": "OCPP 2.x CP: Reserve Now — Rejected",
   "description": "CP-side flow for OCPP 2.0.1 / 2.1: Reserve Now — Rejected. The graph of cert16-tc048-4-reserve-now-rejected with 2.x payloads, CSMS expectations and assertions.",

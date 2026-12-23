@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.14",
   "id": "resilience-ev-disconnect-recovery",
   "name": "Resilience: EV Disconnect Recovery",
   "description": "Self-contained (OCPP 1.6 payload checks). Starts a session, pulls the cable mid-charge and passes when the transaction stopped with reason EVDisconnected (StopTransactionOnEVSideDisconnect=true, 1.6 \u00a74.10) and the connector came back to Available.",

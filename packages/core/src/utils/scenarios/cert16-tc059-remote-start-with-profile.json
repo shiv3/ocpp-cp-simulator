@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.14",
   "id": "cert16-tc059-remote-start-with-profile",
   "name": "Cert 1.6 SmartCharging: TC_059 Remote Start with Charging Profile",
   "description": "CSMS sends RemoteStartTransaction with attached ChargingProfile. CP accepts the request and starts the transaction (per §5.11, a CP without Smart Charging may ignore the profile) but does not store or apply the attached profile.",

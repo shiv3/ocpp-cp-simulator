@@ -136,8 +136,8 @@ function change2(cp: ChargePoint, req: ChangeAvailability2Request) {
       const held =
         target === "Inoperative" ? cp.connectorWiring.beginStationHold() : hold;
       for (const connector of cp.connectors.values()) {
-        if (target === "Inoperative" && !held!.has(connector.id)) {
-          held!.set(connector.id, connector.availability);
+        if (target === "Inoperative" && held && !held.has(connector.id)) {
+          held.set(connector.id, connector.availability);
         }
         const next = held?.has(connector.id)
           ? ownOf(connector.id, connector.availability)

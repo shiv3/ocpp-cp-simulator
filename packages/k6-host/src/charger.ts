@@ -8,6 +8,10 @@ import {
 } from "@ocpp-cp-simulator/core/cp/application/verification/ocpp";
 import { ScenarioExecutor } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioExecutor";
 import { createScenarioExecutorCallbacks } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioRuntime";
+import {
+  preflightMessage,
+  preflightScenario,
+} from "@ocpp-cp-simulator/core/cp/application/scenario/scenarioPreflight";
 import type {
   AssertionResult,
   AssertionSpec,
@@ -153,6 +157,13 @@ export async function runCharger(
         hooks.log(
           `${o.id}: scenario targets connector ${scenario.targetId}, which does not exist`,
         );
+        hooks.cycle(false, 0);
+        return;
+      }
+      // SCN-07/09: a scenario that cannot run as written fails at once.
+      const preflight = preflightScenario(scenario);
+      if (preflight.errors.length > 0) {
+        hooks.log(`${o.id}: ${preflightMessage(scenario.id, preflight)}`);
         hooks.cycle(false, 0);
         return;
       }

@@ -3,6 +3,10 @@ import { scenarioInstanceId } from "../scenarioInstanceId";
 import { ScenarioExecutor } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioExecutor";
 import type { ScenarioEvents } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioTypes";
 import { createScenarioExecutorCallbacks } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioRuntime";
+import {
+  preflightMessage,
+  preflightScenario,
+} from "@ocpp-cp-simulator/core/cp/application/scenario/scenarioPreflight";
 import { EventEmitter } from "@ocpp-cp-simulator/core/cp/shared/EventEmitter";
 import type {
   ScenarioDefinition,
@@ -246,6 +250,17 @@ export function runScenario(
   }
   if (host.executors.has(scenarioId)) {
     throw new Error(`Scenario ${scenarioId} is already running`);
+  }
+
+  // SCN-07/09: what the editor would flag, before anything is sent. A file
+  // that cannot run as written is refused here instead of failing (or
+  // passing) half way.
+  const preflight = preflightScenario(entry.definition);
+  if (preflight.errors.length > 0) {
+    throw new Error(preflightMessage(scenarioId, preflight));
+  }
+  for (const warning of preflight.warnings) {
+    process.stderr.write(`[CLI] scenario ${scenarioId}: ${warning}\n`);
   }
 
   const connector = host.chargePoint.connectors.get(connectorId);

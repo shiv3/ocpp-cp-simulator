@@ -296,6 +296,7 @@ export class ChargePoint {
   private readonly _parts = createCollaborators(this, this._ctx);
   /** #924: renaming this charge point through `ChargePointIdentity`. */
   readonly identityRename = this._parts.identityRename;
+  readonly availability = this._parts.connectorWiring.availability;
   // @ts-expect-error TS6133: tests read and replace the boot data by cast
   private get _bootNotification(): BootNotification {
     return this._parts.boot.bootNotification;
@@ -745,9 +746,8 @@ export class ChargePoint {
     return this._certificateStore;
   }
 
-  /** Snapshot every connector's and the CP's `availability` flag so §5.2
-   *  "Unavailable persists across reboots" holds (ChangeAvailability).
-   *  @see ConnectorWiring.persistAvailability */
+  /** Persist every connector's and the CP's availability: §5.2, it survives a
+   *  reboot (ChangeAvailability). @see ConnectorWiring.persistAvailability */
   persistAvailability(): void {
     this._parts.connectorWiring.persistAvailability();
   }

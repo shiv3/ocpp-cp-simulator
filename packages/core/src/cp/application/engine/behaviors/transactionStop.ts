@@ -206,6 +206,25 @@ export function stopTransaction(
     write: { kind: "scheduledAvailability", value: null },
   });
 
+  // §5.2: a ChangeAvailability(connectorId 0) answered `Scheduled` changes the
+  // charge point itself once its last transaction has ended (1.6 only sets
+  // it).
+  const station = cp.availability;
+  const cpScheduled = station.scheduled;
+  if (cpScheduled && ![...cp.connectors.values()].some((c) => c.transaction)) {
+    station.scheduled = null;
+    if (cpScheduled !== station.current) {
+      station.current = cpScheduled;
+      cp.updateConnectorStatus(
+        0,
+        cpScheduled === "Operative"
+          ? OCPPStatus.Available
+          : OCPPStatus.Unavailable,
+      );
+      cp.persistAvailability();
+    }
+  }
+
   // #597: a Reset OnIdle answered `Scheduled` boots once its last targeted
   // transaction ends.
   cp.runPendingResetOnIdle();

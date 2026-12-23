@@ -5,6 +5,8 @@ import { Connector } from "../connector/Connector";
 import type { ChargePointEngine } from "../engine/ChargePointEngine";
 import type { ConnectorWrite } from "../connector/ConnectorRecord";
 import { OCPPStatus } from "../types/OcppTypes";
+import { isOcpp2Version } from "../types/OcppVersion";
+import { StationAvailability } from "./StationAvailability";
 import type { ChargePointStatus, OCPPAvailability } from "../types/OcppTypes";
 import type { ChargePointRepositories } from "../persistence/ChargePointRepositories";
 import type { AuthorizationFlow } from "./AuthorizationFlow";
@@ -33,6 +35,7 @@ export interface ConnectorWiringHost {
     | "evSetReady"
     | "clearChargingProfiles"
     | "getConnector"
+    | "ocppVersion"
     | "poweredOff"
     | "runPendingResetOnIdle"
     | "stopTransaction"
@@ -60,6 +63,8 @@ export interface ConnectorWiringHost {
  */
 export class ConnectorWiring {
   private readonly persistedAs = new Map<number, OCPPAvailability>();
+  /** The 1.6 charge-point-level availability (§5.2). */
+  readonly availability = new StationAvailability();
 
   constructor(private readonly host: ConnectorWiringHost) {}
 
@@ -261,11 +266,16 @@ export class ConnectorWiring {
    * requirement is met. Called by ChangeAvailability after applying.
    */
   persistAvailability(): void {
+    // 1.6 keeps the charge-point-level flag itself: the status is also
+    // Unavailable while the connection is down, which is no availability
+    // change (§5.2).
     this.saveAvailability(
       0,
-      this.host.status() === OCPPStatus.Unavailable
-        ? "Inoperative"
-        : "Operative",
+      !isOcpp2Version(this.host.chargePoint.ocppVersion)
+        ? this.availability.current
+        : this.host.status() === OCPPStatus.Unavailable
+          ? "Inoperative"
+          : "Operative",
     );
     this.host.connectors().forEach((connector) => {
       this.saveAvailability(

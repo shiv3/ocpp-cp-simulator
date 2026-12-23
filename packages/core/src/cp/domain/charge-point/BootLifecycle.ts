@@ -4,6 +4,7 @@ import type { SimClock } from "../../shared/clock";
 import type { MonitorEvaluation } from "../monitoring/MonitorEvaluation";
 import type { Outbox } from "../transport/Outbox";
 import { OCPPStatus } from "../types/OcppTypes";
+import { isOcpp2Version } from "../types/OcppVersion";
 import type { BootReason } from "../types/OcppTypes";
 import { bootNotificationFor } from "../modem/bootIdentifiers";
 import type { BootNotification } from "../types/OcppTypes";
@@ -56,6 +57,7 @@ export interface BootLifecycleHost {
    *  them. */
   readonly chargePoint: Pick<
     ChargePoint,
+    | "availability"
     | "boot"
     | "connectors"
     | "error"
@@ -309,8 +311,15 @@ export class BootLifecycle {
   }
 
   private applyBootAccepted(interval: number): void {
-    // Send connector 0 (charge point level) status first
-    this.host.chargePoint.updateConnectorStatus(0, OCPPStatus.Available);
+    // Send connector 0 (charge point level) status first. 1.6 §4.9: a charge
+    // point a ChangeAvailability(0, Inoperative) made Unavailable stays so
+    // across the reboot, like the connectors below.
+    const cpStatus =
+      !isOcpp2Version(this.host.ocppVersion()) &&
+      this.host.chargePoint.availability.current === "Inoperative"
+        ? OCPPStatus.Unavailable
+        : OCPPStatus.Available;
+    this.host.chargePoint.updateConnectorStatus(0, cpStatus);
     // #455: a transaction the power-loss recovery is about to end was already
     // decided at the loss. Reporting its pre-loss status (Charging) after the
     // reboot would suggest energy flowed after the restart, so the recovery's
@@ -344,7 +353,7 @@ export class BootLifecycle {
         connector.status,
       );
     });
-    this.host.chargePoint.status = OCPPStatus.Available;
+    this.host.chargePoint.status = cpStatus;
 
     if (interval > 0) {
       this.host.chargePoint.startHeartbeat(interval);

@@ -67,19 +67,29 @@ function change16(cp: ChargePoint, req: ChangeAvailability16Request) {
   );
 
   if (req.connectorId === 0) {
-    // §5.2: if any connector has an active transaction we have to defer,
-    // even for the CP-wide form.
-    let anyScheduled = false;
+    // §5.2: connector id 0 changes the charge point and every connector.
+    // An idle connector changes now; one with a transaction, and the charge
+    // point itself while any transaction runs, wait for it to end
+    // (`Scheduled`). A request for the state already in is Accepted.
+    const busy = [...cp.connectors.values()].filter((c) => c.transaction);
+    const station = cp.availability;
+    const waits =
+      busy.length > 0 &&
+      (station.current !== target ||
+        busy.some((c) => c.availability !== target));
+    if (!waits) {
+      station.current = target;
+      station.scheduled = null;
+      cp.updateConnectorStatus(0, statusOf(cp, target, 0));
+    } else {
+      station.scheduled = station.current === target ? null : target;
+    }
     for (const connector of cp.connectors.values()) {
       if (connector.transaction) {
-        connector.scheduledAvailability = target;
-        anyScheduled = true;
+        connector.scheduledAvailability =
+          connector.availability === target ? null : target;
+        continue;
       }
-    }
-    if (anyScheduled) return { response: { status: "Scheduled" } };
-
-    cp.updateConnectorStatus(0, statusOf(cp, target, 0));
-    for (const connector of cp.connectors.values()) {
       connector.availability = target;
       cp.updateConnectorStatus(
         connector.id,
@@ -87,7 +97,7 @@ function change16(cp: ChargePoint, req: ChangeAvailability16Request) {
       );
     }
     cp.persistAvailability();
-    return { response: { status: "Accepted" } };
+    return { response: { status: waits ? "Scheduled" : "Accepted" } };
   }
 
   const connector = cp.getConnector(req.connectorId);

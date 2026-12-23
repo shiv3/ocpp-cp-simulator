@@ -114,6 +114,8 @@ export function completeConstruction(
   const persistedCp = ctx.loadAvailability(0);
   if (persistedCp === "Inoperative") {
     ctx.setStatus(OCPPStatus.Unavailable);
+    // 1.6 §4.9: the Accepted boot reports connector 0 from it.
+    parts.connectorWiring.availability.current = "Inoperative";
   }
   if (ocpp2) {
     parts.deviceModel.wireVariableMonitoring();

@@ -40,7 +40,6 @@ import cert201ClearChargingProfileByIdJson from "./scenarios/cert201-clear-charg
 import cert201GetCompositeScheduleEvseJson from "./scenarios/cert201-get-composite-schedule-evse.json";
 import cert201UpdateFirmwareInstalledJson from "./scenarios/cert201-update-firmware-installed.json";
 import cert201ReserveNowFaultedJson from "./scenarios/cert201-reserve-now-faulted.json";
-import cert201SetChargingProfileTxNoTransactionJson from "./scenarios/cert201-set-charging-profile-tx-no-transaction.json";
 import cert201SetChargingProfileStationMaxJson from "./scenarios/cert201-set-charging-profile-station-max.json";
 import cert201SetChargingProfileReplaceJson from "./scenarios/cert201-set-charging-profile-replace.json";
 import cert201ClearChargingProfileByCriteriaJson from "./scenarios/cert201-clear-charging-profile-by-criteria.json";
@@ -157,7 +156,6 @@ export const cert201BlockDefinitions: ScenarioDefinition[] = [
   cert201GetCompositeScheduleEvseJson as unknown as ScenarioDefinition,
   cert201UpdateFirmwareInstalledJson as unknown as ScenarioDefinition,
   cert201ReserveNowFaultedJson as unknown as ScenarioDefinition,
-  cert201SetChargingProfileTxNoTransactionJson as unknown as ScenarioDefinition,
   cert201SetChargingProfileStationMaxJson as unknown as ScenarioDefinition,
   cert201SetChargingProfileReplaceJson as unknown as ScenarioDefinition,
   cert201ClearChargingProfileByCriteriaJson as unknown as ScenarioDefinition,

@@ -88,13 +88,13 @@
         "example": {
           "evseId": 1,
           "chargingProfile": {
-            "id": 201,
-            "stackLevel": 0,
+            "id": 206,
+            "stackLevel": 2,
             "chargingProfilePurpose": "TxDefaultProfile",
             "chargingProfileKind": "Absolute",
             "chargingSchedule": [
               {
-                "id": 201,
+                "id": 206,
                 "startSchedule": "<now+0s>",
                 "chargingRateUnit": "A",
                 "chargingSchedulePeriod": [
@@ -116,7 +116,7 @@
           "chargingProfileCriteria": {
             "evseId": 1,
             "chargingProfilePurpose": "TxDefaultProfile",
-            "stackLevel": 0
+            "stackLevel": 2
           }
         },
         "expectedStatus": "Accepted",
@@ -141,10 +141,10 @@
         "chargingProfileCriteria": {
           "evseId": 1,
           "chargingProfilePurpose": "TxDefaultProfile",
-          "stackLevel": 0
+          "stackLevel": 2
         }
       },
-      "description": "ClearChargingProfile names EVSE 1, TxDefaultProfile and stack level 0"
+      "description": "ClearChargingProfile names EVSE 1, TxDefaultProfile and stack level 2"
     },
     {
       "id": "clear-charging-profile-accepted",

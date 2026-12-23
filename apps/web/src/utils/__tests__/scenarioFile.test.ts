@@ -108,6 +108,19 @@ describe("parseScenarioJSON", () => {
     ).toThrow("Invalid scenario file format");
   });
 
+  it("rejects a node type the simulator does not run, naming the node", () => {
+    const scenario = createValidScenario();
+    const nodes = [
+      ...scenario.nodes,
+      { id: "call-1", type: "ocppcall", position: { x: 0, y: 0 }, data: {} },
+    ];
+    expect(() =>
+      parseScenarioJSON(JSON.stringify({ ...scenario, nodes })),
+    ).toThrow(
+      'Invalid scenario file format: scenario node "call-1" has unknown type "ocppcall"',
+    );
+  });
+
   it("rejects an empty-string id", () => {
     expect(() =>
       parseScenarioJSON(JSON.stringify(createValidScenario({ id: "" }))),

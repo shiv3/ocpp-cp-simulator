@@ -145,4 +145,19 @@ describe("loadScenario rejects definitions missing required fields", () => {
       "Connector 99 not found",
     );
   });
+
+  it("rejects a node type this runtime does not know, naming the node (a typo would otherwise be a skipped step)", () => {
+    const service = newService();
+    const def = validScenario();
+    def.nodes.splice(1, 0, {
+      id: "call-1",
+      type: "ocppcall" as ScenarioNodeType,
+      position: { x: 0, y: 0.5 },
+      data: { label: "Call" },
+    });
+    expect(() => service.loadScenario(1, def)).toThrow(
+      'Invalid scenario: scenario node "call-1" has unknown type "ocppcall"',
+    );
+    expect(service.listScenarios(1)).toEqual([]);
+  });
 });

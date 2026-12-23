@@ -83,10 +83,21 @@ that schema, not a replacement for it.
   (see [Node types](#node-types) below).
 - **Validation against this schema is advisory in this version**: the
   simulator warns (`console.warn` in the browser, stderr / server log on the
-  CLI and daemon) on a mismatch but **never refuses to load a file**. This
-  keeps every scenario file written before this schema existed — none of
-  which carry `schemaVersion` or `createdAt`/`updatedAt` — working exactly
-  as before.
+  CLI and daemon) on a mismatch but **never refuses to load a file** for a
+  schema mismatch alone. This keeps every scenario file written before this
+  schema existed — none of which carry `schemaVersion` or
+  `createdAt`/`updatedAt` — working exactly as before.
+- **One exception: an unknown node `type` refuses the load.** A node whose
+  `type` is present but not one of the node types this simulator runs is a
+  load error that names the node and its type, on every load path (CLI `--scenario`,
+  `load_scenario`, `run_scenario_file`, templates, `--watch`, the web
+  console's import), for example:
+  `scenario node "call-1" has unknown type "ocppcall"`. In a `suite run` the
+  template is a FAIL with that reason.
+  Before, such a node was skipped with a warning, so a typo or a node from a
+  newer version of the format could let a run pass with a step missing. A
+  node without a `type` (a legacy START / END marked by its label only) still
+  loads.
 
 ## Versioning
 
@@ -833,7 +844,9 @@ may turn them into a hard failure: they are diagnostics at most. Frozen by
 change the two together.
 
 - An unknown node type: a `console.warn` ("Unknown node type: …"), then on
-  along its first edge like any step.
+  along its first edge like any step. This is the executor's own behaviour on
+  a graph it is handed in memory; a file or RPC load refuses such a node
+  before it reaches the executor ([Status & scope](#status--scope)).
 - An edge to a missing node: skipped, the next edge is tried; when every edge
   of a node points at a missing node the branch ends with a `console.warn`.
 - An edge out of `end`: never followed.

@@ -7,7 +7,10 @@
  * against the whole published schema and is deliberately advisory (issue #214:
  * no file written before that schema existed should ever fail to load). This
  * check is a hard gate only for what the runtime cannot work without: an
- * object with a non-empty string `id` and `nodes` / `edges` arrays.
+ * object with a non-empty string `id` and `nodes` / `edges` arrays, and no
+ * node whose `type` this runtime does not know (the executor would skip such a
+ * node, so a typo or a node from a newer format could let a run pass with a
+ * step missing).
  *
  * Why it has to be a gate: `loadScenario` keyed its runtime map on
  * `definition.id` and returned it unchecked. A definition with no `id` was
@@ -32,6 +35,7 @@ import { SCENARIO_ID_MAX } from "@ocpp-cp-simulator/contracts/limits";
 
 import type { ScenarioDefinition } from "../cp/application/scenario/ScenarioTypes";
 import type { Diagnostic } from "./diagnostic";
+import { describeUnknownNodeType, unknownNodeTypes } from "./knownConstructs";
 
 /** Fields without which nothing can load, in the order they are reported. */
 const REQUIRED_FIELDS = ["id", "nodes", "edges"] as const;
@@ -135,6 +139,9 @@ export function checkLoadableScenario(value: unknown): LoadableScenarioCheck {
         errors.push(`scenario "${field}" must be an array`);
       }
     }
+  }
+  if (Array.isArray(def.nodes)) {
+    errors.push(...unknownNodeTypes(def.nodes).map(describeUnknownNodeType));
   }
 
   const nameMissing = def.name === undefined || def.name === null;

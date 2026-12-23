@@ -85,6 +85,29 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       }
     }, 15_000);
 
+    // NEED-27: an expired MessageTimeout logs the line the daemon counts
+    // (`ocppcp_ocpp_call_timeouts_total`), as the 1.6J watchdog does.
+    it("logs a watchdog-shaped line when a CALL gets no answer within MessageTimeout", async () => {
+      const csms = startMockCsms({ answerStatusNotifications: false });
+      const cp = await boot(csms, version);
+      const lines: string[] = [];
+      const off = cp.logger.on("log.*", (e) => lines.push(e.message));
+      try {
+        cp.configuration.setRuntimeValue("MessageTimeout", 1);
+        await csms.waitForFrame(callOf("StatusNotification"));
+        const deadline = Date.now() + 5000;
+        const re = /^CALL \S+ \(StatusNotification\) timed out after 1000ms/;
+        while (!lines.some((l) => re.test(l)) && Date.now() < deadline) {
+          await wait(50);
+        }
+        expect(lines.filter((l) => re.test(l)).length).toBeGreaterThan(0);
+      } finally {
+        off();
+        cp.disconnect();
+        await csms.stop();
+      }
+    }, 15_000);
+
     // #762: the Authorize timeout starts when the CALL is written, not when it
     // is queued behind an unanswered CALL, and an unanswered Authorize on the
     // F01.FR.01 path does not authorize.

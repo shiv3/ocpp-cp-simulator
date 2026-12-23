@@ -213,6 +213,26 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       }
     });
 
+    // NEED-27: the daemon counts a timed-out CALL off this line's shape
+    // (CALL_TIMEOUT_LINE in MetricsRecorder), the same as the 1.6J watchdog's.
+    it("logs the watchdog-shaped line when the TransactionEvent times out", () => {
+      const { start } = setup(version);
+      vi.mocked(logger.warn).mockClear();
+      start();
+      vi.advanceTimersByTime(29_999);
+      const timeoutLines = () =>
+        vi
+          .mocked(logger.warn)
+          .mock.calls.map((c) => String(c[0]))
+          .filter((m) =>
+            /^CALL \S+ \(TransactionEvent\) timed out after /.test(m),
+          );
+      expect(timeoutLines()).toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(timeoutLines()).toHaveLength(1);
+      expect(timeoutLines()[0]).toContain("timed out after 30000ms");
+    });
+
     it("discards the message after MessageAttempts unanswered transmissions", () => {
       const { socket, start, rejected, discarded, cp, tx } = setup(version);
       start();

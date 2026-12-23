@@ -11,6 +11,7 @@ import type {
 } from "../../../domain/transport/PendingMessageQueue";
 import type { OCPPWebSocket } from "../OCPPWebSocket";
 import type { V201QueuedAction } from "./offlineReplayV201";
+import { callTimeoutLineV201 } from "./callTimeoutLineV201";
 
 /**
  * One TransactionEvent the station is delivering under E13 (#490, #529),
@@ -435,6 +436,10 @@ export class TransactionEventDeliveryV201 {
     const seconds = this._chargePoint.configuration.messageTimeout();
     const timer = this.clock.setTimeout(
       () => {
+        this._logger.warn(
+          callTimeoutLineV201(messageId, "TransactionEvent", seconds),
+          LogType.OCPP,
+        );
         // Part 4 §4.1.1: a CALL that timed out frees the slot (#708).
         this.releaseCall(messageId, false);
         this.onTransactionEventFailure(delivery, {

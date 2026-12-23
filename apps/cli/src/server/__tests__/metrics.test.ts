@@ -5,9 +5,11 @@ import { EventBus } from "../eventBus";
 import { Logger, LogType } from "@ocpp-cp-simulator/core/cp/shared/Logger";
 import {
   CALL_DURATION_BUCKETS_SECONDS,
+  CALL_TIMEOUT_LINE,
   MetricsRecorder,
   RECONNECT_ATTEMPT_PREFIX,
 } from "../metrics/MetricsRecorder";
+import { callTimeoutLineV201 } from "@ocpp-cp-simulator/core/cp/infrastructure/transport/v201/callTimeoutLineV201";
 import { renderMetrics } from "../metrics/render";
 import { emptyAutoTrafficCounters } from "@ocpp-cp-simulator/core/cp/domain/connector/AutoTraffic";
 import type { TraceRecord } from "@open-ocpp-trace/core";
@@ -574,6 +576,29 @@ describe("abandoned CALLs are counted (#302)", () => {
       expect(recorder.callTimeouts.get("StartTransaction")).toBe(1);
       // Not also a duration: nothing answered.
       expect(recorder.callDurations.get("StartTransaction")).toBeUndefined();
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it("counts the line a timed-out 2.x CALL logs (NEED-27)", () => {
+    const recorder = new MetricsRecorder();
+    const logger = new Logger();
+    const unsubscribe = recorder.attach({
+      cpId: "CP201",
+      ocppVersion: "OCPP-2.0.1",
+      logger,
+    });
+    try {
+      logger.info('Sent: [2,"m1","StatusNotification",{}]', LogType.OCPP);
+      logger.warn(
+        callTimeoutLineV201("m1", "StatusNotification", 30),
+        LogType.OCPP,
+      );
+      expect(recorder.callTimeouts.get("StatusNotification")).toBe(1);
+      expect(CALL_TIMEOUT_LINE.test(callTimeoutLineV201("x", "Y", 5))).toBe(
+        true,
+      );
     } finally {
       unsubscribe();
     }

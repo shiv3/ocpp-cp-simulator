@@ -36,6 +36,37 @@ const connect = (server: ScriptedCsms, extra: string[] = []): string[] => [
   ...extra,
 ];
 
+describe("suite run --exclude", () => {
+  it("drops the excluded template from the run", async () => {
+    const server = csms({ boot: accepted });
+    const { code, out } = await suite(
+      connect(server, [
+        "--select",
+        "cert16-tc001",
+        "--select",
+        "cert16-tc003",
+        "--exclude",
+        "=cert16-tc003-charging-plugin-first",
+        "--json",
+      ]),
+    );
+    const json = JSON.parse(out) as { results: Array<{ templateId: string }> };
+    expect(json.results.map((r) => r.templateId)).toEqual([
+      "cert16-tc001-cold-boot",
+    ]);
+    expect(code).toBe(0);
+  }, 30_000);
+
+  it("exit 2 for an exclude value that matches no template", async () => {
+    const server = csms({ boot: accepted });
+    const { code, out } = await suite(
+      connect(server, ["--select", "cert16-tc001", "--exclude", "no-such"]),
+    );
+    expect(code).toBe(2);
+    expect(out).toContain('--exclude "no-such" matches no template');
+  });
+});
+
 describe("suite run against a scripted CSMS", () => {
   it("exit 0: a self-driving template passes", async () => {
     const server = csms({ boot: accepted });

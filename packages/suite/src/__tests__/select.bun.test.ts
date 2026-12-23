@@ -100,3 +100,47 @@ describe("selectTemplates", () => {
     ).toEqual(['--select "cert201-a"']);
   });
 });
+
+describe("exclude", () => {
+  it("drops from the default set", () => {
+    expect(
+      ids(selectTemplates(all, { version: "OCPP-1.6J", exclude: ["-b"] })),
+    ).toEqual(["cert16-a", "cert16-multi"]);
+  });
+
+  it("drops from a select / tag result, with the rules of select", () => {
+    expect(
+      ids(
+        selectTemplates(all, {
+          version: "OCPP-1.6J",
+          select: ["cert16-*"],
+          exclude: ["=cert16-a", "multi"],
+        }),
+      ),
+    ).toEqual(["cert16-b"]);
+    expect(
+      ids(
+        selectTemplates(all, {
+          version: "OCPP-1.6J",
+          tags: ["x"],
+          exclude: ["cert16-?"],
+        }),
+      ),
+    ).toEqual(["cert16-multi"]);
+  });
+
+  it("can remove everything", () => {
+    expect(
+      selectTemplates(all, { version: "OCPP-1.6J", exclude: ["cert16"] }),
+    ).toEqual([]);
+  });
+
+  it("reports an exclude value that matches nothing of the version", () => {
+    expect(
+      unmatchedFilters(all, {
+        version: "OCPP-1.6J",
+        exclude: ["cert16-a", "cert201-a", "", "zzz"],
+      }),
+    ).toEqual(['--exclude "cert201-a"', '--exclude ""', '--exclude "zzz"']);
+  });
+});

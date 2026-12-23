@@ -215,7 +215,7 @@ for pair in "tls-ca:SUITE_IN_TLS_CA:--tls-ca" "tls-cert:SUITE_IN_TLS_CERT:--tls-
   fi
 done
 
-# select and tag: one or more values, separated by commas or line breaks.
+# select, exclude and tag: one or more values, separated by commas or line breaks.
 add_list() { # flag value
   local flag="$1" raw="$2" item
   while IFS= read -r item; do
@@ -227,6 +227,7 @@ add_list() { # flag value
   done <<<"${raw//,/$'\n'}"
 }
 add_list --select "$(val SUITE_IN_SELECT)"
+add_list --exclude "$(val SUITE_IN_EXCLUDE)"
 add_list --tag "$(val SUITE_IN_TAG)"
 
 [ -z "$junit_name" ] || args+=("--junit=/results/$junit_name")

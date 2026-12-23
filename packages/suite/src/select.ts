@@ -56,6 +56,11 @@ export interface SelectionOptions {
   readonly select?: readonly string[];
   /** Keep templates carrying every one of these tags. */
   readonly tags?: readonly string[];
+  /**
+   * Drop templates matching any of these, with the rules of `select`. Applied
+   * last, to the default set as well as to a `select` / `tags` result.
+   */
+  readonly exclude?: readonly string[];
 }
 
 /**
@@ -63,6 +68,7 @@ export interface SelectionOptions {
  * the version. Without `select` and `tags` the default set applies (the
  * `cert16-` / `cert201-` ids); with either, the filters apply to every
  * template of the version, so an opt-in set such as `--tag rpc` is reachable.
+ * `exclude` then removes templates from whichever set that gave.
  */
 export function selectTemplates(
   templates: readonly TemplateInfo[],
@@ -72,9 +78,11 @@ export function selectTemplates(
   const select = options.select ?? [];
   const tags = options.tags ?? [];
   const prefix = defaultPrefix(options.version);
+  const exclude = options.exclude ?? [];
   const filtered = select.length > 0 || tags.length > 0;
   return templates.filter((t) => {
     if (!t.ocppVersions.includes(label)) return false;
+    if (exclude.some((x) => matchesSelect(t.id, x))) return false;
     if (!filtered) return prefix !== null && t.id.startsWith(prefix);
     if (select.length > 0 && !select.some((s) => matchesSelect(t.id, s))) {
       return false;
@@ -85,7 +93,7 @@ export function selectTemplates(
 
 /**
  * The filter values that match nothing among the templates written for the
- * version: a typo in `--select` or `--tag` must not turn into an empty or
+ * version: a typo in `--select`, `--tag` or `--exclude` must not turn into an empty or
  * smaller run that ends green.
  */
 export function unmatchedFilters(
@@ -103,6 +111,11 @@ export function unmatchedFilters(
   for (const tag of options.tags ?? []) {
     if (tag === "" || !ofVersion.some((t) => t.tags?.includes(tag) === true)) {
       out.push(`--tag ${JSON.stringify(tag)}`);
+    }
+  }
+  for (const x of options.exclude ?? []) {
+    if (x === "" || !ofVersion.some((t) => matchesSelect(t.id, x))) {
+      out.push(`--exclude ${JSON.stringify(x)}`);
     }
   }
   return out;

@@ -93,7 +93,8 @@ minute 10). A config may override a preset's `policy`, `intent` fields and
 `EVSettings.vehicleBehavior` (`{ preset?, policy?, intent?, stopWhenDone? }`)
 selects the behavior. Because it is an EV-settings field it travels through
 every surface that writes EV settings: `set_ev_settings` (a merge patch, `null`
-removes it), a scenario's `evSettings`, the Local-mode settings. A behavior that
+removes it), a scenario's `evSettings`, the Local-mode settings, and the web
+console's connector Config dialog (**Charging behavior**, presets only). A behavior that
 cannot run (unknown preset, malformed policy, `targetSoc` outside 0–100) is
 refused before anything is written, as `invalid_params` over the control plane.
 No behavior set means the vehicle asks for all it can take, as before.

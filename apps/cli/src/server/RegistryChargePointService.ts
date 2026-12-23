@@ -619,6 +619,9 @@ export class RegistryChargePointService implements ChargePointService {
     connectorId: number,
     config: AutoMeterValueConfig,
   ): Promise<void> {
+    // Checked first: a row stored for an unknown id would be inherited by a
+    // station created later under it.
+    this.requireService(id);
     await this.deps.connectorSettingsRepository.saveAutoMeterValueConfig(
       id,
       connectorId,
@@ -642,6 +645,8 @@ export class RegistryChargePointService implements ChargePointService {
     connectorId: number,
     config: AutoTrafficConfig,
   ): Promise<void> {
+    // Checked before the row is written (see saveAutoMeterConfig).
+    const service = this.requireService(id);
     await this.deps.connectorSettingsRepository.saveAutoTrafficConfig(
       id,
       connectorId,
@@ -650,7 +655,7 @@ export class RegistryChargePointService implements ChargePointService {
     await this.deps.database?.flush?.();
     // Applied to the running charge point as well as stored: a save that only
     // wrote a row would report success and generate nothing until a restart.
-    this.requireService(id).setAutoTrafficConfig(connectorId, config);
+    service.setAutoTrafficConfig(connectorId, config);
   }
 
   /**

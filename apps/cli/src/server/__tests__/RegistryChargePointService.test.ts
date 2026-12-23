@@ -49,7 +49,8 @@ class MemoryFacadeDatabase implements Database {
   private nextLogId = 1;
 
   exec(sql: string): void {
-    if (/^(BEGIN|COMMIT|ROLLBACK)\b/.test(sql.trim())) return;
+    // Transactions (and the savepoints of `withTransaction`) are no-ops here.
+    if (/^(BEGIN|COMMIT|ROLLBACK|SAVEPOINT|RELEASE)\b/.test(sql.trim())) return;
     throw new Error(`Unexpected exec: ${sql}`);
   }
 
@@ -644,9 +645,21 @@ describe("RegistryChargePointService", () => {
     );
     expect(source).not.toContain(["TODO lane", "A1.3c"].join(" "));
 
-    const { db, service } = createFacade();
+    const { db, registry, service } = createFacade();
     const autoMeter = autoMeterConfig();
     const definition = scenarioDefinition("scenario-global", 1);
+    // A connector setting is saved for a charge point that exists.
+    registry.create(
+      {
+        cpId: "cp-global",
+        wsUrl: "ws://example.test/ocpp",
+        connectors: 1,
+        vendor: "FacadeVendor",
+        model: "FacadeModel",
+        basicAuth: null,
+      },
+      { seedDefault: false },
+    );
 
     const unsubscribeConfig = service.subscribeConfig(() => undefined);
     unsubscribeConfig();

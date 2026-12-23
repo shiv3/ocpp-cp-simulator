@@ -149,6 +149,11 @@ import cert201DataTransferJson from "./scenarios/cert201-data-transfer.json";
 import cert201EvSideDisconnectJson from "./scenarios/cert201-ev-side-disconnect.json";
 import cert201RemoteStartJson from "./scenarios/cert201-remote-start.json";
 import cert201RemoteStartRejectedJson from "./scenarios/cert201-remote-start-rejected.json";
+import cert201SetChargingProfileAllEvseJson from "./scenarios/cert201-set-charging-profile-all-evse.json";
+import cert201SetChargingProfileRecurringJson from "./scenarios/cert201-set-charging-profile-recurring.json";
+import cert201SetChargingProfileTxRunningJson from "./scenarios/cert201-set-charging-profile-tx-running.json";
+import cert201SetChargingProfileMultipleJson from "./scenarios/cert201-set-charging-profile-multiple.json";
+import cert201SetChargingProfileNotSupportedJson from "./scenarios/cert201-set-charging-profile-not-supported.json";
 import cert201RemoteStartStopJson from "./scenarios/cert201-remote-start-stop.json";
 import cert201RemoteStopJson from "./scenarios/cert201-remote-stop.json";
 import cert201RemoteStopRejectedJson from "./scenarios/cert201-remote-stop-rejected.json";
@@ -503,6 +508,21 @@ export const scenarioTemplates: ScenarioTemplate[] = [
   templateFromJson(cert201RemoteStartJson as unknown as ScenarioDefinition),
   templateFromJson(
     cert201RemoteStartRejectedJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201SetChargingProfileAllEvseJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201SetChargingProfileRecurringJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201SetChargingProfileTxRunningJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201SetChargingProfileMultipleJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert201SetChargingProfileNotSupportedJson as unknown as ScenarioDefinition,
   ),
   templateFromJson(cert201RemoteStartStopJson as unknown as ScenarioDefinition),
   templateFromJson(cert201RemoteStopJson as unknown as ScenarioDefinition),

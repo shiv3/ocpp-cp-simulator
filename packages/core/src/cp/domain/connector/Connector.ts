@@ -1,7 +1,7 @@
 import { EventEmitter } from "../../shared/EventEmitter";
 import type { Logger } from "../../shared/Logger";
 import { realClock } from "../../shared/clock";
-import type { SimClock, TimerHandle } from "../../shared/clock";
+import type { SimClock } from "../../shared/clock";
 import {
   type AutoMeterValueConfig,
   defaultAutoMeterValueConfig,
@@ -221,9 +221,6 @@ export class Connector {
    *  only. */
   private exportWh = 0;
   private exportTickedAt: number | null = null;
-  /** `meter.energyFromPower`: the 1 s timer that integrates the reported
-   *  power into the import register while a transaction runs. */
-  private importIntegrationTimer: TimerHandle | null = null;
   private readonly energy = new ConnectorEnergy({
     now: () => this.clock.now(),
     meterValueWh: () => this.meterValueWh,
@@ -257,7 +254,10 @@ export class Connector {
     isMeterSchedulerActive: () => this.meterScheduler.isActive(),
     stopMeterScheduler: () => this.meterScheduler.stop(),
     emit: (...args) => this.eventsEmitter.emit(...args),
-    applyDeliveredRegister: (value) => this.applyDeliveredRegister(value),
+    clock: () => this.clock,
+    invalidIdHoldAtWh: () => this.invalidIdHoldAtWh,
+    energyHeldForInvalidId: () => this.energyHeldForInvalidId,
+    invalidIdAllowanceUsedUp: () => this.invalidIdAllowanceUsedUp(),
   });
   private readonly runtimeSnapshot = new ConnectorRuntimeSnapshot({
     record: () => this.record,
@@ -361,15 +361,7 @@ export class Connector {
       connectorId,
       {
         getCurrentValue: () => this.meterValueWh,
-        updateValue: (value) => {
-          // `meter.energyFromPower`: the register integrates the reported
-          // power; the strategy's tick only paces the samples.
-          if (this.energy.energyFromPower()) {
-            this.energy.integrateImport();
-            return;
-          }
-          this.applyDeliveredRegister(value);
-        },
+        updateValue: (value) => this.energy.deliverTick(value),
         onSend: (id) => {
           // #722: once the station owns the periodic sampling, the configured
           // strategy's ticks move the register without sending.
@@ -1157,29 +1149,9 @@ export class Connector {
     // The export integral starts with the session, never at the previous one's
     // last tick (#826 review).
     this.exportTickedAt = this.clock.now();
-    this.startImportIntegration();
+    this.energy.startImportIntegration();
     this.startConfiguredMeterValue();
     this.eventsEmitter.emit("transactionChange", { transaction });
-  }
-
-  /** `meter.energyFromPower`: integrates from the start of this session,
-   *  every second and on every register read. */
-  private startImportIntegration(): void {
-    this.stopImportIntegration();
-    if (!this.energy.energyFromPower()) return;
-    this.energy.startImportIntegration();
-    this.importIntegrationTimer = this.clock.setInterval(
-      () => this.energy.integrateImport(),
-      1000,
-    );
-  }
-
-  private stopImportIntegration(): void {
-    if (this.importIntegrationTimer !== null) {
-      this.clock.clearInterval(this.importIntegrationTimer);
-      this.importIntegrationTimer = null;
-    }
-    this.energy.stopImportIntegration();
   }
 
   /** See {@link ConnectorEnergy.openSessionSoc}. */
@@ -1189,7 +1161,7 @@ export class Connector {
 
   stopTransaction(): void {
     this.meterScheduler.stop();
-    this.stopImportIntegration();
+    this.energy.stopImportIntegration();
     this.exportTickedAt = null;
     this.store.write({ kind: "transaction.set", transaction: null });
     this.eventsEmitter.emit("transactionChange", { transaction: null });
@@ -1243,7 +1215,7 @@ export class Connector {
 
   cleanup(): void {
     this.meterScheduler.cleanup();
-    this.stopImportIntegration();
+    this.energy.stopImportIntegration();
   }
 
   dispose(): void {
@@ -1261,19 +1233,6 @@ export class Connector {
 
   private applyMeterValue(value: number): void {
     this.energy.applyMeterValue(value);
-  }
-
-  /** A register value delivered by the meter strategy's tick (or the
-   *  `energyFromPower` integral). MaxEnergyOnInvalidId (E05.FR.03): the
-   *  register stops at the allowance, not one tick past it. */
-  private applyDeliveredRegister(value: number): void {
-    const hold = this.invalidIdHoldAtWh;
-    this.applyMeterValue(
-      hold !== null && !this.energyHeldForInvalidId
-        ? Math.min(value, hold)
-        : value,
-    );
-    this.invalidIdAllowanceUsedUp();
   }
 
   private effectiveSocPercent(): number | null {

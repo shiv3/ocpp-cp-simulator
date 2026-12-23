@@ -1,4 +1,5 @@
 import type { EventEmitter } from "../../shared/EventEmitter";
+import type { SimClock, TimerHandle } from "../../shared/clock";
 import type { Transaction } from "./Transaction";
 import type { EVSettings } from "./EVSettings";
 import type { MeterRealism } from "./MeterRealism";
@@ -30,9 +31,12 @@ export interface ConnectorEnergyHost {
   isMeterSchedulerActive(): boolean;
   stopMeterScheduler(): void;
   emit: EventEmitter<ConnectorEvents>["emit"];
-  /** Writes a register value the way the meter strategy's tick does
-   *  (the `MaxEnergyOnInvalidId` hold included). */
-  applyDeliveredRegister(value: number): void;
+  clock(): SimClock;
+  /** MaxEnergyOnInvalidId (E05.FR.03): the register ceiling, if any. */
+  invalidIdHoldAtWh(): number | null;
+  energyHeldForInvalidId(): boolean;
+  /** Marks the allowance used up once the register reaches it. */
+  invalidIdAllowanceUsedUp(): boolean;
 }
 
 /**
@@ -55,6 +59,9 @@ export class ConnectorEnergy {
   /** The fraction of a watt-hour the last integration could not publish in
    *  the integer register, carried to the next one. */
   private importCarryWh = 0;
+  /** The 1 s timer that integrates the reported power into the import
+   *  register while a transaction runs. */
+  private importTimer: TimerHandle | null = null;
 
   constructor(private readonly host: ConnectorEnergyHost) {}
 
@@ -64,14 +71,42 @@ export class ConnectorEnergy {
     return this.host.meterRealism()?.energyFromPower === true;
   }
 
+  /** The meter strategy's tick: it writes the register, except under
+   *  `meter.energyFromPower`, where the integral does and the tick only paces
+   *  the samples. */
+  deliverTick(value: number): void {
+    if (this.energyFromPower()) this.integrateImport();
+    else this.applyDeliveredRegister(value);
+  }
+
+  /** Writes a register value the way the meter strategy's tick does.
+   *  MaxEnergyOnInvalidId (E05.FR.03): the register stops at the allowance,
+   *  not one tick past it. */
+  private applyDeliveredRegister(value: number): void {
+    const hold = this.host.invalidIdHoldAtWh();
+    this.applyMeterValue(
+      hold !== null && !this.host.energyHeldForInvalidId()
+        ? Math.min(value, hold)
+        : value,
+    );
+    this.host.invalidIdAllowanceUsedUp();
+  }
+
   /** Starts the import integral at `now` (a transaction begins or is
-   *  restored); nothing before it is counted. */
+   *  restored): from there every second and on every register read. */
   startImportIntegration(): void {
+    this.stopImportIntegration();
+    if (!this.energyFromPower()) return;
     this.importTickedAt = this.host.now();
-    this.importCarryWh = 0;
+    const clock = this.host.clock();
+    this.importTimer = clock.setInterval(() => this.integrateImport(), 1000);
   }
 
   stopImportIntegration(): void {
+    if (this.importTimer !== null) {
+      this.host.clock().clearInterval(this.importTimer);
+      this.importTimer = null;
+    }
     this.importTickedAt = null;
     this.importCarryWh = 0;
   }
@@ -109,7 +144,7 @@ export class ConnectorEnergy {
     const published = Math.round(raw);
     this.importCarryWh = raw - published;
     if (published !== this.host.meterValueWh()) {
-      this.host.applyDeliveredRegister(published);
+      this.applyDeliveredRegister(published);
     }
   }
 

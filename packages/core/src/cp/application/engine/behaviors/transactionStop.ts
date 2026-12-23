@@ -175,17 +175,27 @@ export function stopTransaction(
 
   cleanTransaction(cp, connector);
   connector.stopTransaction();
-  if (connector.autoResetToAvailable) {
-    // The reset models the EV driving away: the cable goes with it, so the
-    // next plug-in reports Preparing again (#830 review).
-    connector.markEvUnplugged();
-    cp.updateConnectorStatus(connector.id, OCPPStatus.Available);
-  }
-
   // §5.2: if ChangeAvailability arrived while this transaction was running we
   // returned `Scheduled`; now that it stopped, finalize the deferred
   // availability flip and fire the follow-up StatusNotification.
   const scheduled = connector.scheduledAvailability;
+  if (connector.autoResetToAvailable) {
+    // The reset models the EV driving away: the cable goes with it, so the
+    // next plug-in reports Preparing again (#830 review).
+    connector.markEvUnplugged();
+    // 1.6 §4.9 F8: "All user actions completed and the connector is
+    // scheduled to become Unavailable" goes from Finishing to Unavailable,
+    // without an Available in between (the flip below reports it). The 2.x
+    // path keeps its Available first.
+    const toUnavailable =
+      !isOcpp2Version(cp.ocppVersion) &&
+      scheduled === "Inoperative" &&
+      connector.availability !== scheduled;
+    if (!toUnavailable) {
+      cp.updateConnectorStatus(connector.id, OCPPStatus.Available);
+    }
+  }
+
   if (scheduled && scheduled !== connector.availability) {
     cp.engine.dispatch({
       type: "connector.write",

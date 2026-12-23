@@ -138,4 +138,25 @@ describe("OCPP 1.6 Scheduled ChangeAvailability", () => {
       await s.stop();
     }
   });
+  it("goes from Finishing straight to Unavailable when the stop applies a scheduled Inoperative (§4.9 F8)", async () => {
+    const s = await stationWithTransaction("CP16-AVAIL-F8");
+    try {
+      expect(
+        await changeAvailability(s.csms, "avail-f8", 1, "Inoperative"),
+      ).toEqual({ status: "Scheduled" });
+      const from = callsOf(s.csms, "StatusNotification").length;
+
+      s.cp.stopTransaction(1, "Local");
+      await s.csms.waitForCall("StopTransaction");
+      await drainWire(s.cp, s.csms);
+      await drainWire(s.cp, s.csms);
+
+      expect(statusesSince(s.csms, from)).toEqual([
+        "1:Finishing",
+        "1:Unavailable",
+      ]);
+    } finally {
+      await s.stop();
+    }
+  });
 });

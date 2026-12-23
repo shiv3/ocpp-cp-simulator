@@ -55,6 +55,8 @@ one CSMS, each on a fresh station, and prints one outcome per template.
 Exit status: 0 no template failed, 1 at least one failed (or was skipped, with
 --fail-on-skip), 2 the run could not
 be completed (setup error, bad arguments, nothing selected).
+
+\`ocpp-cp-sim suite list --help\` shows how to list the templates and what they need.
 `;
 
 const SUITE_FLAGS: ReadonlySet<string> = new Set([
@@ -76,7 +78,7 @@ export const ENV_SECRET_FLAGS: ReadonlyArray<readonly [string, string]> = [
   ["--authorization-key", "OCPP_CP_AUTHORIZATION_KEY"],
 ];
 
-const OCPP_ALIASES: Readonly<Record<string, SuiteOcppVersion>> = {
+export const OCPP_ALIASES: Readonly<Record<string, SuiteOcppVersion>> = {
   "1.6": "OCPP-1.6J",
   "2.0.1": "OCPP-2.0.1",
   "2.1": "OCPP-2.1",

@@ -23,6 +23,8 @@ against one CSMS and exits with a code a CI job can act on. It is a self-test
 of the bundled templates for CSMS developers: it makes no claim of OCA
 conformance and carries no OCA test-case semantics. Flags, outcomes and exit
 codes are in [CLI: suite run](cli.md#suite-run).
+`ocpp-cp-sim suite list` prints the same templates, with their tags, needs and
+specRefs, without a CSMS ([CLI: suite list](cli.md#suite-list)).
 
 ## Two layers
 

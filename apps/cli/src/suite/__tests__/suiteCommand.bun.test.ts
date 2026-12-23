@@ -180,3 +180,61 @@ describe("suite run against a scripted CSMS", () => {
     expect(code).toBe(2);
   }, 60_000);
 });
+
+describe("suite list", () => {
+  async function list(
+    args: string[],
+  ): Promise<{ code: number; out: string; err: string }> {
+    let out = "";
+    let err = "";
+    const code = await runSuiteCommand(["list", ...args], {
+      stdout: (t) => void (out += t),
+      stderr: (t) => void (err += t),
+    });
+    return { code, out, err };
+  }
+
+  it("prints the templates of a version without a CSMS, exit 0", async () => {
+    const { code, out } = await list([
+      "--ocpp",
+      "1.6",
+      "--select",
+      "cert16-tc001",
+    ]);
+    expect(code).toBe(0);
+    expect(out).toContain("cert16-tc001-cold-boot");
+    expect(out).toContain("NEEDS");
+    expect(out).toMatch(/\n1 template\n$/);
+  });
+
+  it("--json lists id, versions, needs and specRefs", async () => {
+    const { code, out } = await list(["--ocpp", "2.0.1", "--json"]);
+    const json = JSON.parse(out) as {
+      version: string | null;
+      templates: Array<{
+        id: string;
+        ocppVersions: string[];
+        hooks: string[] | null;
+        profileKeys: string[] | null;
+        specRefs: string[];
+      }>;
+    };
+    expect(code).toBe(0);
+    expect(json.templates.length).toBeGreaterThan(0);
+    expect(json.templates.every((t) => t.ocppVersions.includes("2.0.1"))).toBe(
+      true,
+    );
+    expect(json.templates.every((t) => Array.isArray(t.hooks))).toBe(true);
+  });
+
+  it("exit 2 for a filter that matches nothing and for a bad flag", async () => {
+    const miss = await list(["--ocpp", "1.6", "--select", "no-such-template"]);
+    expect(miss.code).toBe(2);
+    expect(miss.err).toContain(
+      '--select "no-such-template" matches no template',
+    );
+    expect((await list(["--ws-url", "ws://x"])).code).toBe(2);
+    expect((await list(["--ocpp", "9"])).code).toBe(2);
+    expect((await list(["--help"])).code).toBe(0);
+  });
+});

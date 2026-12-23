@@ -29,6 +29,7 @@ import type { Profile } from "@ocpp-cp-simulator/suite/profile";
 import type { StationDriver } from "@ocpp-cp-simulator/suite/driver";
 import type { GateOptions } from "@ocpp-cp-simulator/suite/gate";
 import { createInProcessDriver, type DriverExtras } from "./inProcessDriver";
+import { runSuiteList } from "./listCommand";
 import { parseSuiteArgs, SUITE_USAGE } from "./parseSuiteArgs";
 
 export interface SuiteCommandDeps {
@@ -70,6 +71,8 @@ export async function runSuiteCommand(
 ): Promise<number> {
   const out = deps.stdout ?? ((t: string) => void process.stdout.write(t));
   const err = deps.stderr ?? ((t: string) => void process.stderr.write(t));
+  if (argv[0] === "list")
+    return runSuiteList(argv.slice(1), { stdout: out, stderr: err });
   if (argv[0] !== "run") {
     err(
       argv[0] === undefined

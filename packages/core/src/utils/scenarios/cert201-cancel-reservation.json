@@ -166,6 +166,13 @@
       "type": "state_transition",
       "targetStatus": "Available",
       "description": "connector reaches Available"
+    },
+    {
+      "id": "csms-status-notification-answered",
+      "type": "callresult_received",
+      "action": "StatusNotification",
+      "occurrence": 0,
+      "description": "The CSMS answers the first StatusNotification of the run with a CALLRESULT (G01)"
     }
   ]
 }

@@ -130,6 +130,13 @@
       "action": "ReserveNow",
       "status": "Occupied",
       "description": "ReserveNow answered Occupied"
+    },
+    {
+      "id": "csms-status-notification-answered",
+      "type": "callresult_received",
+      "action": "StatusNotification",
+      "occurrence": 0,
+      "description": "The CSMS answers the first StatusNotification of the run with a CALLRESULT (G01)"
     }
   ]
 }

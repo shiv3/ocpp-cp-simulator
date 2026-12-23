@@ -420,6 +420,16 @@ export function startScriptedCsms(options: {
               }
               return;
             }
+            // E01.FR.12: an event that carries an idToken is answered with the
+            // authorization status of that token.
+            if (ev.idToken?.idToken !== undefined) {
+              const status =
+                options.authorizeByToken?.[ev.idToken.idToken] ??
+                options.authorizeStatus ??
+                "Accepted";
+              reply({ idTokenInfo: { status } });
+              return;
+            }
             reply({});
             return;
           }

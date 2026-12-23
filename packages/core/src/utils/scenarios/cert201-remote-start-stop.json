@@ -214,6 +214,28 @@
       },
       "description": "TransactionEvent Ended sent",
       "occurrence": "any"
+    },
+    {
+      "id": "csms-transaction-event-authorized",
+      "type": "idtag_info_status",
+      "action": "TransactionEvent",
+      "status": "Accepted",
+      "occurrence": 0,
+      "description": "The CSMS answers the first TransactionEvent, which carries the idToken, with idTokenInfo.status Accepted for the valid token (E01.FR.12)"
+    },
+    {
+      "id": "csms-transaction-ended-answered",
+      "type": "callresult_received",
+      "action": "TransactionEvent",
+      "occurrence": 1,
+      "description": "The CSMS answers the TransactionEvent that ends the transaction with a CALLRESULT"
+    },
+    {
+      "id": "csms-status-notification-answered",
+      "type": "callresult_received",
+      "action": "StatusNotification",
+      "occurrence": 0,
+      "description": "The CSMS answers the first StatusNotification of the run with a CALLRESULT (G01)"
     }
   ]
 }

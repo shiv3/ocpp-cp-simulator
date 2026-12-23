@@ -144,6 +144,36 @@
       "action": "SetChargingProfile",
       "status": "Accepted",
       "description": "SetChargingProfile answered Accepted"
+    },
+    {
+      "id": "csms-authorize-accepted",
+      "type": "idtag_info_status",
+      "action": "Authorize",
+      "status": "Accepted",
+      "occurrence": 0,
+      "description": "The CSMS answers the Authorize of the valid token with idTagInfo.status Accepted (OCPP 1.6 4.1)"
+    },
+    {
+      "id": "csms-start-transaction-accepted",
+      "type": "idtag_info_status",
+      "action": "StartTransaction",
+      "status": "Accepted",
+      "occurrence": 0,
+      "description": "The CSMS answers StartTransaction with idTagInfo.status Accepted for the valid token (OCPP 1.6 4.8: the answer includes a transaction id and an authorization status)"
+    },
+    {
+      "id": "csms-stop-transaction-answered",
+      "type": "callresult_received",
+      "action": "StopTransaction",
+      "occurrence": 0,
+      "description": "The CSMS answers StopTransaction with a CALLRESULT (OCPP 1.6 4.10)"
+    },
+    {
+      "id": "csms-status-notification-answered",
+      "type": "callresult_received",
+      "action": "StatusNotification",
+      "occurrence": 0,
+      "description": "The CSMS answers the first StatusNotification of the run with a CALLRESULT (OCPP 1.6 4.9)"
     }
   ]
 }

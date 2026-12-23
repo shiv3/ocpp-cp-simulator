@@ -97,6 +97,34 @@
       "payload": { "status": "Installed" },
       "description": "FirmwareStatusNotification #4 is Installed",
       "occurrence": 3
+    },
+    {
+      "id": "csms-firmware-status-0-answered",
+      "type": "callresult_received",
+      "action": "FirmwareStatusNotification",
+      "occurrence": 0,
+      "description": "The CSMS answers FirmwareStatusNotification #1 with a CALLRESULT (OCPP 1.6 4.5: the Central System SHALL respond)"
+    },
+    {
+      "id": "csms-firmware-status-1-answered",
+      "type": "callresult_received",
+      "action": "FirmwareStatusNotification",
+      "occurrence": 1,
+      "description": "The CSMS answers FirmwareStatusNotification #2 with a CALLRESULT (OCPP 1.6 4.5: the Central System SHALL respond)"
+    },
+    {
+      "id": "csms-firmware-status-2-answered",
+      "type": "callresult_received",
+      "action": "FirmwareStatusNotification",
+      "occurrence": 2,
+      "description": "The CSMS answers FirmwareStatusNotification #3 with a CALLRESULT (OCPP 1.6 4.5: the Central System SHALL respond)"
+    },
+    {
+      "id": "csms-firmware-status-3-answered",
+      "type": "callresult_received",
+      "action": "FirmwareStatusNotification",
+      "occurrence": 3,
+      "description": "The CSMS answers FirmwareStatusNotification #4 with a CALLRESULT (OCPP 1.6 4.5: the Central System SHALL respond)"
     }
   ]
 }

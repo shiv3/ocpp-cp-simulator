@@ -209,6 +209,14 @@
       "action": "TransactionEvent",
       "occurrence": 2,
       "description": "The Updated TransactionEvent (chargingState SuspendedEV) is answered with a CALLRESULT"
+    },
+    {
+      "id": "csms-transaction-event-authorized",
+      "type": "idtag_info_status",
+      "action": "TransactionEvent",
+      "status": "Accepted",
+      "occurrence": 0,
+      "description": "The CSMS answers the first TransactionEvent, which carries the idToken, with idTokenInfo.status Accepted for the valid token (E01.FR.12)"
     }
   ]
 }

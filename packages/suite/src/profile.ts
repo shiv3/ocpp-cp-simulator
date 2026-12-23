@@ -59,6 +59,31 @@ export const HOOK_NAMES: readonly string[] = [
   "set_charging_profile",
   "clear_charging_profile",
   "get_composite_schedule",
+  // CSMS-initiated calls of the OCPP 2.0.1 Part 6 CSMS test cases; each has a
+  // payload contract in hookContracts.ts.
+  "set_display_message",
+  "change_availability",
+  "get_charging_profiles",
+  "customer_information",
+  "get_display_messages",
+  "install_certificate",
+  "get_transaction_status",
+  "get_monitoring_report",
+  "publish_firmware",
+  "get_log",
+  "unpublish_firmware",
+  "set_network_profile",
+  "reset_evse",
+  "get_base_report",
+  "set_variable_monitoring",
+  "set_monitoring_level",
+  "get_installed_certificates",
+  "delete_certificate",
+  "clear_variable_monitoring",
+  "clear_display_message",
+  "set_monitoring_base",
+  "get_report",
+  "data_transfer",
 ];
 
 export const DEFAULT_HOOKS_TIMEOUT_SECONDS = 30;
@@ -272,11 +297,24 @@ export function missingForTemplate(
 }
 
 /**
+ * The hook names of a template that are not documented: a typo would
+ * otherwise run the profile's `default` hook for a call nobody specified.
+ */
+export function unknownHooks(template: TemplateInfo): string[] {
+  return (template.needs?.hooks ?? []).filter((h) => !HOOK_NAMES.includes(h));
+}
+
+/**
  * The SKIP rule of #1166: a template whose hooks or profile keys the profile
- * does not have is skipped, naming each missing one.
+ * does not have is skipped, naming each missing one. A template that names
+ * a hook that is not documented is skipped too, whatever the profile has.
  */
 export function profilePrerequisite(profile: Profile): Prerequisite {
   return (template) => {
+    const unknown = unknownHooks(template);
+    if (unknown.length > 0) {
+      return `names ${unknown.map((h) => `hook ${h}`).join(", ")}, which ${unknown.length === 1 ? "is not a documented hook name" : "are not documented hook names"} (docs: scenario-templates.md, Hook names)`;
+    }
     const missing = missingForTemplate(template, profile);
     return missing.length === 0
       ? undefined

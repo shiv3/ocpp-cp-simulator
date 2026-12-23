@@ -10,6 +10,7 @@ import {
   templateProfile,
 } from "../profile";
 import { template } from "./fakeDriver";
+import { HOOK_CONTRACTS } from "../hookContracts";
 
 const ok = (text: string) => {
   const r = parseProfile(text);
@@ -160,10 +161,9 @@ hooks:
     );
     const r = ok(text);
     expect(r.warnings).toEqual([]);
+    // Every name that serves OCPP 1.6 (the example is for a 1.6 CSMS).
     expect(Object.keys(r.profile.hooks ?? {}).sort()).toEqual(
-      [...HOOK_NAMES]
-        .filter((n) => !/variables|on_idle|immediate/.test(n))
-        .sort(),
+      [...HOOK_NAMES].filter((n) => HOOK_CONTRACTS[n]?.ocpp16).sort(),
     );
     expect(text).not.toMatch(/Bearer |password:\s|pass=|token=/i);
   });

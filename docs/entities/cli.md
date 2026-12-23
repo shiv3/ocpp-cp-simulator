@@ -1079,7 +1079,10 @@ string`), a YAML syntax error names the line; no value is ever printed, since
   would otherwise be readable into a frame sent to the CSMS.
 - **SKIP.** With a profile, a template whose hook names are not under `hooks`,
   or whose `$from: "profile.…"` keys the profile lacks (`scenarioNeeds`), is
-  SKIP, naming each missing hook or key; no station is opened for it. Without
+  SKIP, naming each missing hook or key; no station is opened for it. A template
+  that names a hook which is not in [the documented list](scenario-templates.md#hook-names)
+  is SKIP too, even with a `default` hook, so a misspelt name never runs a call
+  nobody specified. Without
   `--profile`, hooks are hints and a CSMS-waiting template waits for a call you
   cause yourself, as before. **A partly skipped run is flagged**: the summary
   ends with `WARNING: N of M templates were SKIPPED, so this run does not cover

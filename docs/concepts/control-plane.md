@@ -27,7 +27,7 @@ related:
   - charging-sessions.md
   - local-authorization.md
   - fleet-templates.md
-updated: 2026-12-21
+updated: 2026-12-24
 ---
 
 # Socket.IO control plane
@@ -239,6 +239,12 @@ one rather than restating a subset.
 
 Unknown properties are stripped, not rejected — so a misspelled field is
 accepted and ignored rather than reported.
+
+`chargerCapabilities.tariffCost` (`{ currency?, tariffFallbackMessage?,
+totalCostFallbackMessage? }`, OCPP 2.x) gives the station a tariff and cost
+display: it publishes the `TariffCostCtrlr` variables and shows the fallback
+texts ([Tariff and cost](tariff-and-cost.md#tariffcostctrlr)). Absent, no
+`TariffCostCtrlr` variable exists.
 
 ##### idTag pool
 

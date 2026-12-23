@@ -4,7 +4,10 @@ import type {
 } from "@ocpp-cp-simulator/ocpp/index";
 import type { ConfigurationStore } from "../../../domain/charge-point/ConfigurationStore";
 import type { DeviceModelContext } from "./getVariablesV201";
-import { resolveDeviceModelVariable } from "./deviceModelMap";
+import {
+  resolveDeviceModelVariable,
+  withoutUnpublished,
+} from "./deviceModelMap";
 import {
   checkRange,
   checkVariableValue,
@@ -121,10 +124,13 @@ export function handleSetVariablesV201(
       ...echo,
     });
     if (violation !== undefined) return rejected(violation);
-    const resolved = resolveDeviceModelVariable(
-      data.component,
-      data.variable,
-      context.evseExists,
+    const resolved = withoutUnpublished(
+      resolveDeviceModelVariable(
+        data.component,
+        data.variable,
+        context.evseExists,
+      ),
+      (key) => store.get(key) !== undefined,
     );
     if (resolved.status !== "Found") {
       return { attributeStatus: resolved.status, ...echo };

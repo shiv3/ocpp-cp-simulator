@@ -75,6 +75,12 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])("%s GetBaseReport", (ocppVersion) => {
       if (def.component === "SimulatorCtrlr") continue;
       const id = (evse?: number) =>
         `${def.component}${evse ? `/${evse}` : ""}.${def.variable}${def.instance ? `[${def.instance}]` : ""}`;
+      // An opt-in variable (TariffCostCtrlr) only on a station that enables
+      // it; this one does not.
+      if (def.optIn !== undefined) {
+        expect(ids).not.toContain(id());
+        continue;
+      }
       if (DEVICE_MODEL.isEvseScoped(def.component)) {
         expect(ids).toContain(id(1));
         expect(ids).toContain(id(2));

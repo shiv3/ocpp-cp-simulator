@@ -700,7 +700,6 @@ export class ConfigurationStore {
     value: number,
     bounds: { readonly min?: number; readonly max?: number } = {},
   ): boolean {
-    if (this.values.has(name)) return false;
     const key: IntegerConfigurationKey = {
       name,
       required: false,
@@ -709,7 +708,18 @@ export class ConfigurationStore {
       ...(bounds.min !== undefined && { min: bounds.min }),
       ...(bounds.max !== undefined && { max: bounds.max }),
     };
-    this.values.set(name, { key, value });
+    return this.defineKey({ key, value });
+  }
+
+  /**
+   * Add `entry` with its stored override applied, when no key has its name:
+   * a key that exists only on a station that enables a feature, such as the
+   * 2.x TariffCostCtrlr keys. False, and nothing changed, when it exists.
+   */
+  defineKey(entry: ConfigurationValue): boolean {
+    const name = entry.key.name;
+    if (this.values.has(name)) return false;
+    this.values.set(name, entry);
     try {
       const stored = this.overrides.get(name);
       if (stored !== null) this.applyStoredOverride(name, stored);

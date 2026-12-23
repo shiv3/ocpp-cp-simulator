@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ChargePoint } from "../charge-point/ChargePoint";
 import { defaultConfiguration } from "../charge-point/Configuration";
+import { tariffCostConfiguration } from "../charge-point/tariffCostKeys";
 import {
   createDeviceModelRegistry,
   DEVICE_MODEL,
@@ -96,6 +97,11 @@ describe("DEVICE_MODEL", () => {
     const v201 = new Map(
       defaultConfiguration(cpOf("OCPP-2.0.1")).map((e) => [e.key.name, e]),
     );
+    // An opt-in variable is checked against the keys its option adds; a
+    // plain station has none of them.
+    const optIn = new Map(
+      tariffCostConfiguration({}).map((e) => [e.key.name, e]),
+    );
     const v16 = new Set(
       defaultConfiguration(cpOf("OCPP-1.6J")).map((e) => e.key.name),
     );
@@ -105,7 +111,10 @@ describe("DEVICE_MODEL", () => {
         expect(v201.has(def.valueKey), id).toBe(false);
         continue;
       }
-      const entry = v201.get(def.valueKey);
+      if (def.optIn !== undefined) {
+        expect(v201.has(def.valueKey), id).toBe(false);
+      }
+      const entry = (def.optIn !== undefined ? optIn : v201).get(def.valueKey);
       expect(entry, id).toBeDefined();
       if (!entry) continue;
       if (!READ_ONLY_OVER_WRITABLE_KEY.has(id)) {

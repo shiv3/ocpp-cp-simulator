@@ -18,7 +18,8 @@ import type {
   ChargePointCollaborators,
   StationContext,
 } from "./ChargePointCollaborators";
-import type { PowerSharingConfig } from "./PowerSharing";
+import type { ChargerCapabilities } from "./ChargerCapabilities";
+import { defineTariffCostKeys } from "./tariffCostKeys";
 import type { ConfigurationStore } from "./ConfigurationStore";
 
 /**
@@ -67,7 +68,7 @@ export function completeConstruction(
     readonly securityProfile: number | undefined;
     readonly authorizationKey: string | undefined;
     readonly cpoName: string | undefined;
-    readonly powerSharing: PowerSharingConfig | undefined;
+    readonly chargerCapabilities: ChargerCapabilities | undefined;
     /** #1093: the initial `WebSocketPingInterval`. */
     readonly webSocketPingIntervalSeconds?: number;
   },
@@ -96,8 +97,15 @@ export function completeConstruction(
     );
   }
   parts.configWiring.wireConfigurationListeners();
-  parts.configWiring.wirePowerSharing(options.powerSharing);
+  parts.configWiring.wirePowerSharing(
+    options.chargerCapabilities?.powerSharing,
+  );
   const ocpp2 = isOcpp2Version(ctx.ocppVersion());
+  // Block I: TariffCostCtrlr, opt-in; before the monitors are restored.
+  const tariffCost = options.chargerCapabilities?.tariffCost;
+  if (ocpp2 && tariffCost) {
+    defineTariffCostKeys(configuration, tariffCost);
+  }
   if (ocpp2) {
     // 2.x: only the BasicAuthPassword (AuthorizationKey) guard; the
     // SecurityProfile prerequisites are the 1.6 ChangeConfiguration's (#704).

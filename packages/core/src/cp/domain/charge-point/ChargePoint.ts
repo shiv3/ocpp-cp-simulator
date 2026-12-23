@@ -632,7 +632,7 @@ export class ChargePoint {
       securityProfile,
       authorizationKey,
       cpoName,
-      powerSharing: transportOptions.chargerCapabilities?.powerSharing,
+      chargerCapabilities: transportOptions.chargerCapabilities,
       webSocketPingIntervalSeconds: wsClientOptions.pingIntervalSeconds,
     });
   }

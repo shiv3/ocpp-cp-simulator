@@ -63,3 +63,20 @@ export function resolveDeviceModelVariable(
     ? { status: "UnknownVariable" }
     : { status: "Found", valueKey: def.valueKey, variable: def };
 }
+
+/**
+ * A resolution of an opt-in variable (TariffCostCtrlr) on a station that did
+ * not enable it, i.e. holds no value for it, as `UnknownVariable`: the
+ * variable is not there, as before the registry listed it. Any other
+ * resolution unchanged.
+ */
+export function withoutUnpublished(
+  resolved: DeviceModelResolution,
+  has: (valueKey: string) => boolean,
+): DeviceModelResolution {
+  return resolved.status === "Found" &&
+    resolved.variable.optIn !== undefined &&
+    !has(resolved.valueKey)
+    ? { status: "UnknownVariable" }
+    : resolved;
+}

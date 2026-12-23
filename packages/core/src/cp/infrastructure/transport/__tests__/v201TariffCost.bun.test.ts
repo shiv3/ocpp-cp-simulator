@@ -103,7 +103,16 @@ describe("OCPP 2.0.1 tariff and cost (block I)", () => {
         stoppedOffline: false,
       });
       expect(view?.tariff?.content).toBe("0.25/kWh");
+      // The Authorize answer, then the connector taking it at the start.
+      expect(changes.map((c) => [c.change, c.connectorId])).toEqual([
+        ["tariff", null],
+        ["tariff", 1],
+        ["runningCost", 1],
+        ["unknownTransaction", null],
+        ["finalCost", 1],
+      ]);
       expect(changes.map((c) => c.change)).toEqual([
+        "tariff",
         "tariff",
         "runningCost",
         "unknownTransaction",

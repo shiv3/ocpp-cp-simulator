@@ -8,6 +8,8 @@ import type { EventEmitter } from "../../shared/EventEmitter";
 import { LogType, type Logger } from "../../shared/Logger";
 import type { Connector } from "../connector/Connector";
 import type { ChargePointEvents } from "./ChargePointEvents";
+import type { ConfigurationStore } from "./ConfigurationStore";
+import { TARIFF_COST_KEYS } from "./tariffCostKeys";
 
 /** `MessageContentType` of 2.0.1 and 2.1, as far as the display reads it. */
 export interface MessageContentLike {
@@ -35,6 +37,9 @@ export interface TariffCostDisplayHost {
   readonly events: () => EventEmitter<ChargePointEvents>;
   readonly nowDate: () => Date;
   readonly logger: () => Logger;
+  /** The TariffCostCtrlr keys, when the station publishes them. */
+  readonly configuration: () => ConfigurationStore;
+  readonly isOnline: () => boolean;
 }
 
 /** Authorize tariffs kept for transactions that have not started yet. */
@@ -51,6 +56,11 @@ const MAX_PENDING_AUTHORIZE_TARIFFS = 100;
  * - the running cost, from CostUpdated (I02.FR.03) or the `totalCost` of a
  *   TransactionEventResponse to a Started / Updated event (I02.FR.04);
  * - the final cost, the `totalCost` answering the Ended event (I03.FR.03).
+ *
+ * On a station that publishes TariffCostCtrlr (`chargerCapabilities.tariffCost`)
+ * it also shows `TariffFallbackMessage` for a transaction that starts without
+ * a driver-specific tariff (I04.FR.01), `TotalCostFallbackMessage` when a
+ * transaction ends offline (I05.FR.02), and adds `Currency` to the costs.
  *
  * A connector keeps showing its last transaction after it ended, so the final
  * cost stays readable until the next transaction starts there. The running
@@ -75,14 +85,27 @@ export class TariffCostDisplay {
   wire(): void {
     const events = this.host.events();
     events.on("transactionStarted", ({ connectorId }) => {
-      this.view(connectorId);
+      const before = this.shown.get(connectorId);
+      const view = this.view(connectorId);
+      // The tariff the transaction starts with (Authorize, I04 fallback).
+      if (view !== null && view !== before && view.tariff !== null) {
+        this.announce(connectorId, view, ["tariff"]);
+      }
     });
     events.on("transactionStopped", ({ connectorId }) => {
       const transactionId = this.host.connectors().get(connectorId)
         ?.transaction?.cpTransactionId;
       if (transactionId === undefined) return;
-      if (this.view(connectorId) === null) {
-        this.shown.set(connectorId, emptyView(transactionId));
+      let view = this.view(connectorId) ?? emptyView(transactionId);
+      this.shown.set(connectorId, view);
+      // I05.FR.02: offline at the stop, the total cost cannot come.
+      const fallback = this.setting(TARIFF_COST_KEYS.totalCostFallbackMessage);
+      if (fallback !== "" && this.enabled("cost") && !this.host.isOnline()) {
+        view = {
+          ...view,
+          totalCostFallback: { content: fallback, at: this.now() },
+        };
+        this.show(connectorId, view, ["totalCostFallback"]);
       }
     });
   }
@@ -99,9 +122,10 @@ export class TariffCostDisplay {
     // or a new one that may take the tariff its token was authorized with.
     let next: TariffCostView | null = transaction.tariffCost ?? null;
     if (next === null) {
-      const tariff = this.authorizeTariffs.get(transaction.tagId);
+      const tariff =
+        this.authorizeTariffs.get(transaction.tagId) ?? this.fallbackTariff();
+      this.authorizeTariffs.delete(transaction.tagId);
       if (tariff !== undefined) {
-        this.authorizeTariffs.delete(transaction.tagId);
         next = { ...emptyView(transactionId), tariff };
         connector!.patchTransaction({ tariffCost: next });
       }
@@ -167,13 +191,23 @@ export class TariffCostDisplay {
       if (request.eventType === "Ended") {
         view = {
           ...view,
-          finalCost: { amount, at, stoppedOffline: request.offline === true },
+          finalCost: {
+            amount,
+            at,
+            stoppedOffline: request.offline === true,
+            ...this.currency(),
+          },
         };
         changes.push("finalCost");
       } else {
         view = {
           ...view,
-          runningCost: { amount, source: "TransactionEvent", at },
+          runningCost: {
+            amount,
+            source: "TransactionEvent",
+            at,
+            ...this.currency(),
+          },
         };
         changes.push("runningCost");
       }
@@ -207,7 +241,12 @@ export class TariffCostDisplay {
     }
     const view: TariffCostView = {
       ...(target.view ?? emptyView(transactionId)),
-      runningCost: { amount: totalCost, source: "CostUpdated", at: this.now() },
+      runningCost: {
+        amount: totalCost,
+        source: "CostUpdated",
+        at: this.now(),
+        ...this.currency(),
+      },
     };
     this.show(target.connectorId, view, ["runningCost"]);
     return true;
@@ -238,6 +277,14 @@ export class TariffCostDisplay {
     if (connector?.transaction?.cpTransactionId === view.transactionId) {
       connector.patchTransaction({ tariffCost: view });
     }
+    this.announce(connectorId, view, changes);
+  }
+
+  private announce(
+    connectorId: number,
+    view: TariffCostView,
+    changes: readonly TariffCostChangeKind[],
+  ): void {
     this.log(
       `connector ${connectorId} transaction ${view.transactionId}: ${changes.join(", ")} (${describe(view)})`,
     );
@@ -261,6 +308,38 @@ export class TariffCostDisplay {
     };
   }
 
+  /** I04.FR.01: the fallback tariff, when the station publishes one. */
+  private fallbackTariff(): TariffMessage | undefined {
+    const content = this.setting(TARIFF_COST_KEYS.tariffFallbackMessage);
+    if (content === "" || !this.enabled("tariff")) return undefined;
+    return {
+      format: "UTF8",
+      content,
+      source: "TariffFallbackMessage",
+      at: this.now(),
+    };
+  }
+
+  /** `Enabled[Tariff]` / `Enabled[Cost]`; false without TariffCostCtrlr. */
+  private enabled(which: "tariff" | "cost"): boolean {
+    const key =
+      which === "tariff"
+        ? TARIFF_COST_KEYS.tariffEnabled
+        : TARIFF_COST_KEYS.costEnabled;
+    return this.host.configuration()?.getBoolean(key) === true;
+  }
+
+  /** A TariffCostCtrlr string; empty without TariffCostCtrlr. */
+  private setting(key: string): string {
+    return this.host.configuration()?.getString(key) ?? "";
+  }
+
+  /** `Currency` as a cost member, when the station publishes it. */
+  private currency(): { currency?: string } {
+    const currency = this.setting(TARIFF_COST_KEYS.currency);
+    return currency === "" ? {} : { currency };
+  }
+
   private now(): string {
     return this.host.nowDate().toISOString();
   }
@@ -279,5 +358,8 @@ function describe(view: TariffCostView): string {
   if (view.tariff) parts.push(`tariff "${view.tariff.content}"`);
   if (view.runningCost) parts.push(`running ${view.runningCost.amount}`);
   if (view.finalCost) parts.push(`final ${view.finalCost.amount}`);
+  if (view.totalCostFallback) {
+    parts.push(`fallback "${view.totalCostFallback.content}"`);
+  }
   return parts.join(", ");
 }

@@ -5,6 +5,7 @@ import { COMM_AND_METERING_VARIABLES } from "./variablesCommAndMetering";
 import { AUTH_AND_TRANSACTION_VARIABLES } from "./variablesAuthAndTransaction";
 import { REQUIRED_AND_MONITORING_VARIABLES } from "./variablesRequiredAndMonitoring";
 import { SECURITY_AND_EVSE_VARIABLES } from "./variablesSecurityAndEvse";
+import { TARIFF_COST_VARIABLES } from "./variablesTariffCost";
 
 /** `MutabilityEnumType`. */
 export type DeviceModelMutability = "ReadOnly" | "ReadWrite" | "WriteOnly";
@@ -93,6 +94,12 @@ export interface DeviceModelVariableDef {
    * nothing else defines it. Volatile and ReadOnly.
    */
   readonly constant?: boolean;
+  /**
+   * The station option that publishes the variable, for one that exists only
+   * when a feature is enabled (TariffCostCtrlr: `chargerCapabilities.tariffCost`).
+   * Absent: every 2.x station publishes it.
+   */
+  readonly optIn?: string;
 }
 
 export type DeviceModelLookup =
@@ -297,6 +304,7 @@ const COMPONENTS: readonly DeviceModelComponentDef[] = [
   // for one of their variables is UnknownVariable, not UnknownComponent.
   // Variables are added with the behavior that backs them (#605, #607, #612).
   { name: "ClockCtrlr", summary: "Station clock." },
+  // Block I: variables only with chargerCapabilities.tariffCost.
   { name: "TariffCostCtrlr", summary: "Tariff and cost." },
   { name: "ISO15118Ctrlr", summary: "ISO 15118 communication." },
 ];
@@ -306,6 +314,7 @@ const VARIABLES: readonly DeviceModelVariableDef[] = [
   ...AUTH_AND_TRANSACTION_VARIABLES,
   ...REQUIRED_AND_MONITORING_VARIABLES,
   ...SECURITY_AND_EVSE_VARIABLES,
+  ...TARIFF_COST_VARIABLES,
 ];
 
 /** The Device Model of the simulator's OCPP 2.x stations. */

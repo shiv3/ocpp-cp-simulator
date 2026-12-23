@@ -28,7 +28,10 @@ import {
   type SupportedMonitorType,
   type VariableMonitor,
 } from "../../../domain/monitoring/VariableMonitor";
-import { resolveDeviceModelVariable } from "./deviceModelMap";
+import {
+  resolveDeviceModelVariable,
+  withoutUnpublished,
+} from "./deviceModelMap";
 import { MONITORING_ITEMS_PER_PART, splitIntoParts } from "./reportParts";
 import type {
   V201HandlerResult,
@@ -83,10 +86,9 @@ export function handleSetVariableMonitoringV201(
     if (data.component.evse !== undefined && !evseExists(data.component.evse)) {
       return { status: "UnknownComponent", ...echo };
     }
-    const resolved = resolveDeviceModelVariable(
-      data.component,
-      data.variable,
-      evseExists,
+    const resolved = withoutUnpublished(
+      resolveDeviceModelVariable(data.component, data.variable, evseExists),
+      (key) => configuration.get(key) !== undefined,
     );
     if (resolved.status !== "Found") {
       return { status: resolved.status, ...echo }; // N04.FR.03, FR.04

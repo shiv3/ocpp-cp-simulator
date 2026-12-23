@@ -6,6 +6,7 @@ import type { ConfigurationStore } from "../../../domain/charge-point/Configurat
 import type { DeviceModelTargets } from "../../../domain/charge-point/DeviceModelTargets";
 import {
   resolveDeviceModelVariable,
+  withoutUnpublished,
   type DeviceModelEvse,
 } from "./deviceModelMap";
 import { renderConfigValue } from "../../../domain/charge-point/renderConfigValue";
@@ -56,10 +57,13 @@ export function handleGetVariablesV201(
         variable: data.variable,
       };
     }
-    const resolved = resolveDeviceModelVariable(
-      data.component,
-      data.variable,
-      context.evseExists,
+    const resolved = withoutUnpublished(
+      resolveDeviceModelVariable(
+        data.component,
+        data.variable,
+        context.evseExists,
+      ),
+      (key) => store.get(key) !== undefined,
     );
     if (resolved.status !== "Found") {
       return {

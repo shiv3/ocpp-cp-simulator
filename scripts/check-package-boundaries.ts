@@ -287,13 +287,7 @@ export const KNOWN_VIOLATIONS: readonly KnownViolation[] = [];
  * sensible. Same shape as KNOWN_VIOLATIONS; a separate list so production
  * debt and test debt do not mix.
  */
-export const TEST_ALLOW_LIST: readonly KnownViolation[] = [
-  {
-    from: "packages/core/src/cp/infrastructure/transport/__tests__/OCPPMessageHandler.settlement.test.ts",
-    to: "apps/cli/src/server/metrics/MetricsRecorder.ts",
-    why: "One case (#302) pins the exact watchdog log line the daemon's Prometheus recorder parses: it drives the real transport watchdog with this file's fake socket and asserts the recorder's counter moves. The wording is the contract between the two packages, so the test needs both sides; moving it would mean copying the whole fake socket into apps/cli.",
-  },
-];
+export const TEST_ALLOW_LIST: readonly KnownViolation[] = [];
 
 // ---------------------------------------------------------------------------
 // Layers inside packages/core/src/cp (#571)

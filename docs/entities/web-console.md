@@ -1750,7 +1750,7 @@ Rules:
 ## Development
 
 ```bash
-npm install
+bun install
 
 # Web dev server (Local mode)
 npm run dev

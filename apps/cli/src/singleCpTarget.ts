@@ -1,4 +1,13 @@
 import type { ScenarioRunOptions } from "./service/scenarioRun";
+import {
+  facadeDisconnect,
+  facadeRunScenario,
+  legacyRunScenario,
+  needsDaemon,
+  resolveFacadeTag,
+  type DisconnectCommandOptions,
+  type RunScenarioCommandOptions,
+} from "./singleCpCommandOptions";
 import type { ResponseOverrideRequest } from "@ocpp-cp-simulator/core/cp/domain/charge-point/responseOverrideRequest";
 import type { StartTransactionOutcome } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
 import * as fs from "fs";
@@ -130,12 +139,16 @@ export type SingleCpProcessTarget =
 
 export interface SingleCpCommandOps {
   connect(): Promise<void>;
-  disconnect(): Promise<void>;
+  /** `stopTransactions`: stop every running transaction first and wait for
+   *  the CSMS, as the control plane's `disconnect` does. */
+  disconnect(options?: DisconnectCommandOptions): Promise<void>;
   reset(): Promise<void>;
   getStatus(): Promise<ChargePointStatus>;
+  /** `tagId` absent: drawn from the charge point's idTag pool (#299), as the
+   *  control plane does. */
   startTransaction(
     connectorId: number,
-    tagId: string,
+    tagId: string | undefined,
     options?: StartTransactionCommandOptions,
   ): Promise<StartTransactionOutcome | void>;
   setAutoTrafficConfig(
@@ -165,7 +178,11 @@ export interface SingleCpCommandOps {
   sendHeartbeat(): Promise<void>;
   startHeartbeat(intervalSeconds: number): Promise<void>;
   stopHeartbeat(): Promise<void>;
-  authorize(tagId: string, idTokenType?: IdTokenTypeName): Promise<void>;
+  /** `tagId` absent: drawn from the idTag pool (#299). */
+  authorize(
+    tagId: string | undefined,
+    idTokenType?: IdTokenTypeName,
+  ): Promise<void>;
   sendDataTransfer(
     vendorId: string,
     messageId?: string,
@@ -226,10 +243,17 @@ export interface SingleCpCommandOps {
       readonly active: boolean;
     }>
   >;
-  runScenario(connectorId: number, scenarioId: string): Promise<void>;
+  /** `awaitArmed`: answer once the run has armed or ended, as the control
+   *  plane's `run_scenario` does. */
+  runScenario(
+    connectorId: number,
+    scenarioId: string,
+    options?: RunScenarioCommandOptions,
+  ): Promise<void>;
   runScenarioFile(
     connectorId: number,
     filePath: string,
+    options?: { readonly strict?: boolean },
   ): Promise<{ scenarioId: string }>;
   runScenarioTemplate(
     connectorId: number,
@@ -340,7 +364,8 @@ function isFacadeSingleCpTarget(
 function legacyCommandOps(service: CLIChargePointService): SingleCpCommandOps {
   return {
     connect: () => service.connect(),
-    disconnect: async () => {
+    disconnect: async (options) => {
+      if (options?.stopTransactions === true) throw needsDaemon("disconnect");
       service.disconnect();
     },
     reset: async () => {
@@ -348,7 +373,11 @@ function legacyCommandOps(service: CLIChargePointService): SingleCpCommandOps {
     },
     getStatus: async () => service.getStatus(),
     startTransaction: async (connectorId, tagId, options) => {
-      return service.startTransaction(connectorId, tagId, options);
+      return service.startTransaction(
+        connectorId,
+        service.resolveIdTag(tagId, connectorId),
+        options,
+      );
     },
     setAutoTrafficConfig: async (connectorId, config) => {
       service.setAutoTrafficConfig(connectorId, config);
@@ -386,7 +415,7 @@ function legacyCommandOps(service: CLIChargePointService): SingleCpCommandOps {
       service.stopHeartbeat();
     },
     authorize: async (tagId, idTokenType) => {
-      service.authorize(tagId, idTokenType);
+      service.authorize(service.resolveIdTag(tagId), idTokenType);
     },
     sendDataTransfer: (vendorId, messageId, data) =>
       service.sendDataTransfer(vendorId, messageId, data),
@@ -424,15 +453,16 @@ function legacyCommandOps(service: CLIChargePointService): SingleCpCommandOps {
     loadScenario: async (connectorId, definition) =>
       service.loadScenario(connectorId, definition),
     listScenarios: async (connectorId) => service.listScenarios(connectorId),
-    runScenario: async (connectorId, scenarioId) => {
-      service.runScenario(connectorId, scenarioId);
-    },
-    runScenarioFile: async (connectorId, filePath) => {
+    runScenario: (connectorId, scenarioId, options) =>
+      legacyRunScenario(service, connectorId, scenarioId, options),
+    runScenarioFile: async (connectorId, filePath, options) => {
       const definition = JSON.parse(
         fs.readFileSync(filePath, "utf-8"),
       ) as ScenarioDefinition;
       const scenarioId = service.loadScenario(connectorId, definition);
-      service.runScenario(connectorId, scenarioId);
+      await legacyRunScenario(service, connectorId, scenarioId, {
+        strict: options?.strict,
+      });
       return { scenarioId };
     },
     runScenarioTemplate: async (
@@ -528,7 +558,7 @@ function facadeCommandOps(target: FacadeSingleCpTarget): SingleCpCommandOps {
 
   return {
     connect: () => service.connect(cpId),
-    disconnect: () => service.disconnect(cpId),
+    disconnect: (options) => facadeDisconnect(service, cpId, options),
     reset: () => service.reset(cpId),
     getStatus: async () => {
       const snapshot = await service.getChargePoint(cpId);
@@ -536,7 +566,12 @@ function facadeCommandOps(target: FacadeSingleCpTarget): SingleCpCommandOps {
       return snapshotToCliStatus(snapshot);
     },
     startTransaction: (connectorId, tagId, options) =>
-      service.startTransaction(cpId, connectorId, tagId, options),
+      service.startTransaction(
+        cpId,
+        connectorId,
+        resolveFacadeTag(service, cpId, tagId, connectorId),
+        options,
+      ),
     setAutoTrafficConfig: (connectorId, config) =>
       service.setAutoTrafficConfig(cpId, connectorId, config),
     getAutoTrafficConfig: async (connectorId) =>
@@ -560,7 +595,11 @@ function facadeCommandOps(target: FacadeSingleCpTarget): SingleCpCommandOps {
       service.startHeartbeat(cpId, intervalSeconds),
     stopHeartbeat: () => service.stopHeartbeat(cpId),
     authorize: (tagId, idTokenType) =>
-      service.authorize(cpId, tagId, idTokenType),
+      service.authorize(
+        cpId,
+        resolveFacadeTag(service, cpId, tagId),
+        idTokenType,
+      ),
     sendDataTransfer: (vendorId, messageId, data) =>
       service.sendDataTransfer(cpId, vendorId, messageId, data),
     sendOcppCall: (request) => service.sendOcppCall(cpId, request),
@@ -610,10 +649,13 @@ function facadeCommandOps(target: FacadeSingleCpTarget): SingleCpCommandOps {
       return result.scenarioId;
     },
     listScenarios: (connectorId) => service.listScenarios(cpId, connectorId),
-    runScenario: (connectorId, scenarioId) =>
-      service.runScenario(cpId, connectorId, scenarioId),
-    runScenarioFile: (connectorId, filePath) =>
-      service.runScenarioFile(cpId, filePath, { connectorId }),
+    runScenario: (connectorId, scenarioId, options) =>
+      facadeRunScenario(service, cpId, connectorId, scenarioId, options),
+    runScenarioFile: (connectorId, filePath, options) =>
+      service.runScenarioFile(cpId, filePath, {
+        connectorId,
+        ...(options?.strict === undefined ? {} : { strict: options.strict }),
+      }),
     runScenarioTemplate: (connectorId, templateId, evSettings, options) =>
       service.runScenarioTemplate(cpId, templateId, {
         connectorId,

@@ -23,7 +23,9 @@ export async function dispatchTransactionCommand(
   switch (call.method) {
     case "start_transaction": {
       const { params } = call;
-      await runFacadeOperation(() => {
+      // The outcome is the result, as on JSON Lines (#813): a refused start
+      // answers `{ started: false, denialStatus }`, not a bare success.
+      const outcome = await runFacadeOperation(() => {
         const connectorId = params.connector;
         return chargePointService.startTransaction(
           id,
@@ -38,7 +40,7 @@ export async function dispatchTransactionCommand(
           },
         );
       });
-      return handled(undefined);
+      return handled(outcome);
     }
     case "stop_transaction": {
       const { params } = call;

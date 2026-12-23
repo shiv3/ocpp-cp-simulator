@@ -23,7 +23,6 @@ import {
 import {
   requirePositiveInt,
   requireNonNegativeInt,
-  optionalNonNegativeNumber,
   requireNumber,
   optionalString,
   requireString,
@@ -32,6 +31,9 @@ import {
   optionalBoolean,
   requireBoolean,
   requireObject,
+  disconnectOptions,
+  runScenarioOptions,
+  optionalMaxDurationSeconds,
 } from "./jsonModeParams";
 import { toJsonResponse, toJsonEvent } from "./output";
 import { writeLine } from "./jsonLines";
@@ -126,7 +128,7 @@ export async function handleJsonCommand(
     }
 
     case "disconnect": {
-      await ops.disconnect();
+      await ops.disconnect(disconnectOptions(params));
       return undefined;
     }
 
@@ -141,7 +143,8 @@ export async function handleJsonCommand(
 
     case "start_transaction": {
       const connectorId = requirePositiveInt(params, "connector");
-      const tagId = requireString(params, "tagId");
+      // Optional as on the control plane: drawn from the idTag pool (#299).
+      const tagId = optionalString(params, "tagId");
       // Answers once the transaction exists or the start was refused (#813),
       // so the next command can follow at once.
       const outcome = await ops.startTransaction(connectorId, tagId, {
@@ -295,7 +298,7 @@ export async function handleJsonCommand(
     }
 
     case "authorize": {
-      const tagId = requireString(params, "tagId");
+      const tagId = optionalString(params, "tagId");
       await ops.authorize(
         tagId,
         optionalEnum(params, "idTokenType", ID_TOKEN_TYPE_VALUES),
@@ -427,7 +430,8 @@ export async function handleJsonCommand(
       const scenarioId = requireString(params, "scenarioId");
       // Legacy "mode" param is silently ignored — scenarios always run
       // one-shot now. Kept tolerant so old clients don't break.
-      await ops.runScenario(connectorId, scenarioId);
+      const options = runScenarioOptions(params);
+      await ops.runScenario(connectorId, scenarioId, options);
       return undefined;
     }
 
@@ -506,7 +510,8 @@ export async function handleJsonCommand(
     case "run_scenario_file": {
       const connectorId = requirePositiveInt(params, "connector");
       const filePath = requireString(params, "file");
-      return ops.runScenarioFile(connectorId, filePath);
+      const options = { strict: optionalBoolean(params, "strict") };
+      return ops.runScenarioFile(connectorId, filePath, options);
     }
 
     case "run_scenario_template": {
@@ -517,10 +522,7 @@ export async function handleJsonCommand(
       // declares them; before, this surface silently dropped `strict`.
       const strict = optionalBoolean(params, "strict");
       const once = optionalBoolean(params, "once");
-      const maxDurationSeconds = optionalNonNegativeNumber(
-        params,
-        "maxDurationSeconds",
-      );
+      const maxDurationSeconds = optionalMaxDurationSeconds(params);
       return ops.runScenarioTemplate(connectorId, templateId, evSettings, {
         ...(strict === undefined ? {} : { strict }),
         ...(once === undefined ? {} : { once }),

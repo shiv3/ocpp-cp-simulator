@@ -1,4 +1,9 @@
 import { isOneOf } from "@ocpp-cp-simulator/core/cp/domain/types/FirmwareLogStatus";
+import { STOP_REASONS } from "@ocpp-cp-simulator/core/cp/domain/connector/Transaction";
+import type {
+  DisconnectCommandOptions,
+  RunScenarioCommandOptions,
+} from "./singleCpCommandOptions";
 
 /**
  * Parameter readers of the JSON command surface (`jsonMode.ts`): each throws
@@ -151,4 +156,48 @@ export function requireObject(
     throw new Error(`Missing or invalid parameter: ${key} (expected object)`);
   }
   return val as Record<string, unknown>;
+}
+
+/** `run_scenario_template.maxDurationSeconds`: at most one day, as the RPC
+ *  table bounds it (`scenarioMethods.ts`); the surface parity test pins both. */
+const MAX_DURATION_SECONDS_MAX = 86_400;
+
+export function optionalMaxDurationSeconds(
+  params: Record<string, unknown>,
+): number | undefined {
+  const val = optionalNonNegativeNumber(params, "maxDurationSeconds");
+  if (val !== undefined && val > MAX_DURATION_SECONDS_MAX) {
+    throw new Error(
+      `Invalid parameter: maxDurationSeconds (expected at most ${MAX_DURATION_SECONDS_MAX})`,
+    );
+  }
+  return val;
+}
+
+/** Only the keys that are present; `undefined` when none is. */
+function presentOnly<T extends object>(value: T): T | undefined {
+  const entries = Object.entries(value).filter(([, v]) => v !== undefined);
+  return entries.length === 0 ? undefined : (Object.fromEntries(entries) as T);
+}
+
+/** `disconnect`'s `stopTransactions` / `reason`, as the RPC table declares
+ *  them (`STOP_ON_CLOSE`). */
+export function disconnectOptions(
+  params: Record<string, unknown>,
+): DisconnectCommandOptions | undefined {
+  return presentOnly({
+    stopTransactions: optionalBoolean(params, "stopTransactions"),
+    reason: optionalEnum(params, "reason", STOP_REASONS),
+  });
+}
+
+/** `run_scenario`'s `strict` / `awaitArmed` (`run_scenario_file` reads
+ *  `strict`), as the RPC table declares them. */
+export function runScenarioOptions(
+  params: Record<string, unknown>,
+): RunScenarioCommandOptions | undefined {
+  return presentOnly({
+    strict: optionalBoolean(params, "strict"),
+    awaitArmed: optionalBoolean(params, "awaitArmed"),
+  });
 }

@@ -578,8 +578,15 @@ The JSON-mode `command` IDs are **exactly** the CP-scoped Socket.IO RPC method
 names of the daemon — `connect`, `status`, `start_transaction`,
 `run_scenario`, … — and take the same `params`. The single canonical table
 (params, constraints, notes) lives in
-[Control plane → CP command methods](../concepts/control-plane.md#cp-command-methods);
-the server routes both surfaces through the same command handler.
+[Control plane → CP command methods](../concepts/control-plane.md#cp-command-methods).
+Both surfaces accept the same parameters and answer the same result: `tagId`
+of `start_transaction` / `authorize` is optional on both (drawn from the idTag
+pool, #299), `run_scenario` takes `strict` and `awaitArmed`, `run_scenario_file`
+takes `strict`, and `disconnect` takes `stopTransactions` and `reason`. The
+daemon answers a command with its own handler or with JSON mode's;
+`apps/cli/src/__tests__/tck-contract/surfaceParity.bun.test.ts` drives one
+table of commands through both surfaces and requires the same verdict, the
+same calls and the same result.
 
 #### TCK contract
 
@@ -608,7 +615,9 @@ the next command (`transaction_event`, `stop_transaction`) as soon as the reply
 arrives, without waiting for a `Started` event. The reply carries
 `data: {started, denialStatus?}`; `started: false` is still `ok: true`, and
 `denialStatus` is the non-Accepted Authorize status when that was the reason.
-`data` is an optional addition to the envelope.
+`data` is an optional addition to the envelope. The daemon's `start_transaction`
+answers the same object (Socket.IO ack and MCP tool result); before, it
+answered no result.
 
 Rules when changing these:
 

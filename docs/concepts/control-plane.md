@@ -51,8 +51,9 @@ socket.emit("rpc", { cpId, method, params }, (ack) => {
 
 `cpId` is required for CP commands and omitted for daemon-level methods. CP
 command method names are the JSON-mode command IDs verbatim (see
-[CLI → JSON Lines mode](../entities/cli.md#2-json-lines-mode)); the server
-routes them through the same command handler used by `--json`.
+[CLI → JSON Lines mode](../entities/cli.md#2-json-lines-mode)), and both
+surfaces accept the same parameters and answer the same result (pinned by a
+parity test that drives both from one table).
 
 Error codes are closed over:
 `not_found`, `invalid_params`, `internal`, `connect_failed`, `unauthorized`,

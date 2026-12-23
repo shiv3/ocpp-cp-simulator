@@ -245,7 +245,9 @@ describe("TCK contract: JSON Lines transcript (#346)", () => {
   it("reports failures as {id, ok:false, error} and unknown commands too", async () => {
     csms = startStubCsms();
     cp = startJsonMode(csms.url);
-    const missing = await cp.request("authorize", {});
+    // A tagId of the wrong type: `authorize {}` is accepted since the tag is
+    // drawn from the pool, as on the control plane (#299).
+    const missing = await cp.request("authorize", { tagId: 5 });
     expect(missing.ok).toBe(false);
     expect(typeof missing.error).toBe("string");
     expect(Object.keys(missing).sort()).toEqual(["error", "id", "ok"]);

@@ -11,11 +11,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // factory is hoisted above these imports, so a normal module-scope const
 // would be read before its own initializer runs.
 const clientMockState = vi.hoisted(() => {
-  return { fetchStoredLogs: vi.fn() };
+  return { fetchStoredLogs: vi.fn(), fetchCpTraceOcppVersion: vi.fn() };
 });
 
 vi.mock("../../client", () => ({
   fetchStoredLogs: clientMockState.fetchStoredLogs,
+  fetchCpTraceOcppVersion: clientMockState.fetchCpTraceOcppVersion,
 }));
 
 import { DEFAULT_HTTP_PORT } from "../../server/constants";
@@ -90,6 +91,8 @@ describe("runAnalyze --from-daemon", () => {
 
   beforeEach(() => {
     clientMockState.fetchStoredLogs.mockReset();
+    clientMockState.fetchCpTraceOcppVersion.mockReset();
+    clientMockState.fetchCpTraceOcppVersion.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -206,5 +209,32 @@ describe("runAnalyze --from-daemon", () => {
     expect(stderr).toContain(
       "Error: cannot read logs from daemon: Cannot connect to http://127.0.0.1:9700",
     );
+  });
+
+  it("excludes and counts a 2.0.1 station's frames instead of reading them as 1.6", async () => {
+    clientMockState.fetchCpTraceOcppVersion.mockResolvedValue("2.0.1");
+    clientMockState.fetchStoredLogs.mockResolvedValue([
+      wireLogLine(
+        "sent",
+        [2, "1", "Authorize", { idToken: { idToken: "T", type: "Local" } }],
+        "2026-01-01T00:00:00.000Z",
+      ),
+      wireLogLine(
+        "received",
+        [3, "1", { idTokenInfo: { status: "Accepted" } }],
+        "2026-01-01T00:00:01.000Z",
+      ),
+    ]);
+
+    const { result: code, stderr } = await withCapturedIo(() =>
+      runAnalyze({ fromDaemon: true, cpId: "CP201" }),
+    );
+
+    expect(clientMockState.fetchCpTraceOcppVersion).toHaveBeenCalledWith(
+      { httpUrl: DEFAULT_DAEMON_URL, basicAuth: null },
+      "CP201",
+    );
+    expect(code).toBe(1);
+    expect(stderr).toContain("2 non-1.6 record(s)");
   });
 });

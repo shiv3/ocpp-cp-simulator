@@ -22,7 +22,7 @@ import {
   splitTraceRecords,
   type TraceSplit,
 } from "./splitTrace";
-import { fetchStoredLogs } from "../client";
+import { fetchCpTraceOcppVersion, fetchStoredLogs } from "../client";
 import { logLinesToTrace } from "@ocpp-cp-simulator/trace/logEntryToTrace";
 import { DEFAULT_HTTP_PORT } from "../server/constants";
 import type { AnalysisResult } from "@ocpp-debugkit/toolkit/reporter";
@@ -44,14 +44,19 @@ const DEFAULT_DAEMON_URL = `http://127.0.0.1:${DEFAULT_HTTP_PORT}`;
  * text and the caller reports "nothing to analyze".
  */
 async function fetchDaemonTraceJsonl(opts: AnalyzeOptions): Promise<string> {
-  const lines = await fetchStoredLogs(
-    {
-      httpUrl: opts.httpUrl ?? DEFAULT_DAEMON_URL,
-      basicAuth: opts.httpBasicAuth ?? null,
-    },
-    opts.cpId as string,
-  );
-  const records = logLinesToTrace(lines, { chargePointId: opts.cpId });
+  const loc = {
+    httpUrl: opts.httpUrl ?? DEFAULT_DAEMON_URL,
+    basicAuth: opts.httpBasicAuth ?? null,
+  };
+  const lines = await fetchStoredLogs(loc, opts.cpId as string);
+  // The stored lines carry no version; stamp the station's so a 2.x station's
+  // frames are excluded (counted) instead of read as 1.6. An unanswered
+  // lookup keeps the version-less (1.6J) reading.
+  const ocppVersion = await fetchCpTraceOcppVersion(loc, opts.cpId as string);
+  const records = logLinesToTrace(lines, {
+    chargePointId: opts.cpId,
+    ...(ocppVersion ? { ocppVersion } : {}),
+  });
   return recordsToJsonl(records);
 }
 

@@ -6,6 +6,7 @@ import type {
 import { RemoteChargePointService } from "@ocpp-cp-simulator/client/remote/RemoteChargePointService";
 import { toJsonResponse } from "./output";
 import type { JsonCommand } from "./types";
+import { toTraceOcppVersion } from "@ocpp-cp-simulator/trace/traceOcppVersion";
 import type { SerializedLogLine } from "@ocpp-cp-simulator/trace/logEntryToTrace";
 import { scrubUrlCredentials } from "@ocpp-cp-simulator/suite/redact";
 
@@ -91,6 +92,36 @@ export async function fetchStoredLogs(
     return ack.result.filter(isSerializedLogLine);
   } catch (err) {
     throw new Error(formatSocketError(err, loc), { cause: err });
+  } finally {
+    service.dispose();
+  }
+}
+
+/**
+ * The OCPP version of one registered charge point (`cp.list`), as the plain
+ * trace-format number ("1.6", "2.0.1", "2.1"). Resolves to `undefined` when the
+ * daemon does not answer, does not list the station or reports no version, so
+ * the caller can keep its version-less behaviour instead of failing.
+ */
+export async function fetchCpTraceOcppVersion(
+  loc: ClientLocation,
+  cpId: string,
+): Promise<string | undefined> {
+  const service = createRemoteService(loc);
+  try {
+    const ack = await service.runRawRpc("cp.list", {});
+    if (!ack.ok || !Array.isArray(ack.result)) return undefined;
+    for (const item of ack.result) {
+      if (typeof item !== "object" || item === null) continue;
+      const entry = item as { cpId?: unknown; ocppVersion?: unknown };
+      if (entry.cpId !== cpId) continue;
+      return typeof entry.ocppVersion === "string" && entry.ocppVersion !== ""
+        ? toTraceOcppVersion(entry.ocppVersion)
+        : undefined;
+    }
+    return undefined;
+  } catch {
+    return undefined;
   } finally {
     service.dispose();
   }

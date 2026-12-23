@@ -38,6 +38,36 @@ export function mayMatchThroughParent(
     );
 }
 
+/**
+ * Whether `tagId` is a master pass token: its group, as the start request
+ * names it or as the station knows it (Local Authorization List,
+ * Authorization Cache, the last Authorize answer), is
+ * `AuthCtrlr.MasterPassGroupId`. Such a token "SHALL NOT be allowed to start
+ * a transaction" (2.0.1 C12.FR.09, C16.FR.03); 2.x only, unset means none.
+ */
+function isMasterPassToken(
+  cp: ChargePoint,
+  tagId: string,
+  groupIdToken: string | undefined,
+): boolean {
+  if (!isOcpp2Version(cp.ocppVersion)) return false;
+  const masterPass = cp.configuration.getString("MasterPassGroupId");
+  if (!masterPass) return false;
+  return (groupIdToken ?? cp.knownParentIdOf(tagId)) === masterPass;
+}
+
+function refuseMasterPass(
+  cp: ChargePoint,
+  tagId: string,
+  connectorId: number,
+): StartTransactionOutcome {
+  cp.logger.warn(
+    `${tagId} is a master pass token (group MasterPassGroupId); refusing the transaction start on connector ${connectorId} (OCPP 2.0.1 C12.FR.09)`,
+    LogType.TRANSACTION,
+  );
+  return { started: false };
+}
+
 export async function startTransaction(
   cp: ChargePoint,
   ports: TransactionPorts,
@@ -101,6 +131,12 @@ export async function startTransaction(
         return { started: false, denialStatus: status };
       }
     }
+    if (
+      options.triggerReason !== "RemoteStart" &&
+      isMasterPassToken(cp, tagId, options.groupIdToken)
+    ) {
+      return refuseMasterPass(cp, tagId, connectorId);
+    }
     logger.info(
       `TxStartPoint is EVConnected: ${tagId} is authorized; the transaction on connector ${connectorId} starts at the plug-in`,
       LogType.TRANSACTION,
@@ -145,6 +181,9 @@ export async function startTransaction(
       cp.events.emit("authorizeDenied", { connectorId, tagId, status });
       return { started: false, denialStatus: status };
     }
+  }
+  if (isLocalStart && isMasterPassToken(cp, tagId, options.groupIdToken)) {
+    return refuseMasterPass(cp, tagId, connectorId);
   }
 
   // A reservation holds its connector for its own tag (1.6 §5.13: the station
@@ -359,6 +398,10 @@ async function authorizeAwaitingTransaction(
       });
       return { started: false, denialStatus: status };
     }
+  }
+  if (!remote && isMasterPassToken(cp, tagId, options.groupIdToken)) {
+    // The transaction the cable started keeps waiting for an idToken.
+    return refuseMasterPass(cp, tagId, connector.id);
   }
   // The wait for the Authorize may have outlived the transaction.
   const live = connector.transaction;

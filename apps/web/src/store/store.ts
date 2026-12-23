@@ -18,11 +18,6 @@ export interface NetworkSimStore {
   perCp: Record<string, NetworkSimLayerConfig>;
 }
 
-const key = "config";
-export const configAtom = atomWithStorage<Config | null>(key, null, undefined, {
-  getOnInit: true,
-});
-
 export const NETWORK_SIM_STORAGE_KEY = "networkSim";
 export const networkSimAtom = atomWithStorage<NetworkSimStore>(
   NETWORK_SIM_STORAGE_KEY,

@@ -113,13 +113,6 @@ export function readValueShape(value: unknown, allowFrom = true): ValueShape {
   return { mode: "constant", type: constantTypeOf(value) };
 }
 
-/** Whether `value` can be shown as `type` without changing it. JSON shows
- *  any defined value. */
-export function fitsConstantType(value: unknown, type: ConstantType): boolean {
-  if (value === undefined) return false;
-  return type === "json" || constantTypeOf(value) === type;
-}
-
 /** The value a type change starts from: the current value when it already
  *  is of that type, else the nearest one (text of a number, a number read
  *  from text, true, null). JSON keeps the value as it is. */

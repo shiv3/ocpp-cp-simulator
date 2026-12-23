@@ -238,6 +238,40 @@ describe("recovery_time", () => {
     );
   });
 
+  it("with capture order, a Boot logged just before the connection event counts as 0 ms", () => {
+    // The station sends BootNotification from the socket-open handler and
+    // emits "connected" afterwards: Boot at 3.999 s, event noted at 4 s
+    // after 2 frames. The drop was noted after 1 frame, so b0 (frame 0)
+    // belongs to the old connection and b1 (frame 1) to the new one.
+    const early = [call("b0", 0, "BootNotification"), call("b1", 3999, "BootNotification")];
+    const ordered = obs({
+      events: [
+        { kind: "disconnected", t: T0 + 1000, seq: 1 },
+        { kind: "connected", t: T0 + 4000, seq: 2 },
+        { kind: "reconnected", t: T0 + 4000, seq: 2 },
+      ],
+    });
+    const r = recovery(
+      { event: "reconnected", action: "BootNotification", maxMs: 500 },
+      early,
+      ordered,
+    );
+    expect(r.status).toBe("passed");
+    expect(r.measuredMs).toBe(0);
+    expect(r.frameRefs).toEqual([1]);
+    // Without capture order only the clock counts: 3.999 s < 4 s.
+    const timesOnly = obs({
+      events: ordered.events.map(({ kind, t }) => ({ kind, t })),
+    });
+    expect(
+      recovery(
+        { event: "reconnected", action: "BootNotification", maxMs: 500 },
+        early,
+        timesOnly,
+      ).detail,
+    ).toBe("no sent BootNotification after reconnected #0 before the run ended");
+  });
+
   it("no event, or no observations, fails", () => {
     expect(
       recovery({ event: "power_restored", action: "StatusNotification", maxMs: 1 }, boot, dropped)

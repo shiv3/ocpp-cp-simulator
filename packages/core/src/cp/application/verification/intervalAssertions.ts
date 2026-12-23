@@ -14,7 +14,7 @@ import type {
   AssertionSpec,
   StationEventKind,
 } from "../scenario/ScenarioTypes";
-import type { RunObservations } from "./stationObservations";
+import type { RunObservations, StationEvent } from "./stationObservations";
 import { deepPartialMatch } from "../../../scenario/deepPartialMatch";
 
 const EVENTS: readonly StationEventKind[] = [
@@ -228,14 +228,18 @@ export function evaluateRecoveryTime(
     );
   }
   const calls = findAllCalls(frames, direction, action);
+  const ordered = all.every((e) => e.seq !== undefined);
   const measured: number[] = [];
   const refs: CallFrame[] = [];
   for (const { e, n } of picked) {
-    const next = all[n + 1]?.t ?? Infinity;
-    const call = calls.find((c) => {
-      const t = frameTimeMs(c);
-      return t >= e.t && t < next;
-    });
+    const following = all[n + 1];
+    const next = following?.t ?? Infinity;
+    const call = ordered
+      ? findInCaptureOrder(frames, calls, obs.events, e, following)
+      : calls.find((c) => {
+          const t = frameTimeMs(c);
+          return t >= e.t && t < next;
+        });
     if (!call) {
       return {
         ...makeResult(
@@ -248,7 +252,10 @@ export function evaluateRecoveryTime(
         evidence: `${measured.length} of ${picked.length} ${event}(s) recovered; expected ${bound}`,
       };
     }
-    const ms = Math.round((frameTimeMs(call) - e.t) * scale);
+    // A message captured before the event was noted (the station sends
+    // BootNotification from the socket-open handler, before it announces
+    // the connection) counts as 0 ms, never as a negative time.
+    const ms = Math.max(0, Math.round((frameTimeMs(call) - e.t) * scale));
     refs.push(call);
     if (!within(spec, ms)) {
       return {
@@ -277,4 +284,41 @@ export function evaluateRecoveryTime(
     evidence: `${picked.length} ${event}(s), ${action} after ${measured.join(", ")} ms; expected ${bound}`,
     measuredMs: worst,
   };
+}
+
+/**
+ * Index of the first transcript frame that belongs to the period opened by
+ * `e`. For `connected`/`reconnected` that is the frame after the preceding
+ * `disconnected` (or the start of the transcript): the station logs its
+ * first messages on a new socket before it emits the connection event.
+ * For every other kind it is the frame after the event itself.
+ */
+function periodStart(events: readonly StationEvent[], e: StationEvent): number {
+  const seq = e.seq ?? 0;
+  if (e.kind !== "connected" && e.kind !== "reconnected") return seq;
+  let start = 0;
+  for (const other of events) {
+    if (other === e) break;
+    if (other.kind === "disconnected" && other.seq !== undefined) {
+      start = other.seq;
+    }
+  }
+  return Math.min(start, seq);
+}
+
+/** First matching CALL captured in the period of `e`, before the period of
+ *  the next event of the same kind. */
+function findInCaptureOrder(
+  frames: readonly Frame[],
+  calls: readonly CallFrame[],
+  events: readonly StationEvent[],
+  e: StationEvent,
+  following: StationEvent | undefined,
+): CallFrame | undefined {
+  const from = periodStart(events, e);
+  const to = following ? periodStart(events, following) : Infinity;
+  return calls.find((c) => {
+    const i = frames.indexOf(c);
+    return i >= from && i < to;
+  });
 }

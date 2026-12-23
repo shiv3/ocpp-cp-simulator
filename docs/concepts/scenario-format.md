@@ -988,7 +988,10 @@ spacing on a pass and the offending one on a failure.
 after the event and before the next event of the same kind; every judged event must have one within the bounds. The
 events are `connected` (every connection, the first included), `reconnected` (a connection after a disconnect seen in
 this run), `disconnected`, `power_lost` and `power_restored`. No such event, or no such CALL before the next event or the
-end of the run, fails. `measuredMs` is the slowest recovery. Events are recorded only for runs whose assertions include
+end of the run, fails. "After" is capture order: the station logs its first messages on a new socket (BootNotification)
+before it announces the connection, so for `connected` and `reconnected` the frames captured since the preceding
+`disconnected` belong to the new connection, and such a message counts as 0 ms. `measuredMs` is the slowest recovery.
+Events are recorded only for runs whose assertions include
 `message_interval` or `recovery_time` (the runtime is told so when the run starts); a runner that records none, such as
 the k6 export, which judges frames only, fails `recovery_time` with a detail that starts with `not evaluated:` and
 measures `message_interval` without a time scale.

@@ -170,16 +170,19 @@ export class ScenarioRunRecorder {
         );
       }
     }
-    const observer = specs.some(
-      (s) => s.type === "message_interval" || s.type === "recovery_time",
-    )
-      ? new StationObserver(this.deps.chargePoint)
-      : null;
     const transcript = new TranscriptBuffer(
       this.deps.chargePoint.logger,
       clockOf(this.deps.chargePoint),
     );
     transcript.start();
+    const observer = specs.some(
+      (s) => s.type === "message_interval" || s.type === "recovery_time",
+    )
+      ? new StationObserver(
+          this.deps.chargePoint,
+          () => transcript.frames.length,
+        )
+      : null;
     this.open.set(openKey(connector.id, scenarioId), {
       transcript,
       startedAt: new Date(this.now()).toISOString(),

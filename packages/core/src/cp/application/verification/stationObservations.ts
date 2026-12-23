@@ -23,6 +23,12 @@ export interface StationEvent {
   kind: StationEventKind;
   /** Time in the transcript time base (see the module doc). */
   t: number;
+  /**
+   * How many transcript frames had been captured when the event was
+   * recorded: frames from this index on came after it. Absent when the
+   * observer was given no frame count.
+   */
+  seq?: number;
 }
 
 export interface RunObservations {
@@ -49,7 +55,12 @@ export class StationObserver {
   private disconnectedSeen = false;
   private stopped = false;
 
-  constructor(private readonly chargePoint: ChargePoint) {
+  /** `frameCount`: the number of transcript frames captured so far, to
+   *  place each event in the transcript (see {@link StationEvent.seq}). */
+  constructor(
+    private readonly chargePoint: ChargePoint,
+    private readonly frameCount?: () => number,
+  ) {
     this.clock = clockOf(chargePoint);
   }
 
@@ -85,7 +96,12 @@ export class StationObserver {
   }
 
   private note(kind: StationEventKind): void {
-    this.events.push({ kind, t: this.now() });
+    const seq = this.frameCount?.();
+    this.events.push({
+      kind,
+      t: this.now(),
+      ...(seq !== undefined ? { seq } : {}),
+    });
   }
 
   /** Detach everything. Safe to call more than once. */

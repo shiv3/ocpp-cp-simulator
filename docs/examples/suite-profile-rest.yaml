@@ -1,3 +1,11 @@
+# Where this runs: the hooks below use `curl` and `jq`, so this file is for the
+# CLI on a host that has both. The GitHub Action and the Docker image have
+# neither (they are `oven/bun` on Alpine). There a hook may use `sh`, the busybox
+# tools, `wget` (no TLS) and `bun`; for an HTTPS API use `bun -e`, for example:
+#   bun -e 'await fetch(process.env.CSMS_API + "/operations/Reset", {method: "POST"})'
+# (list CSMS_API in the Action's `hook-env` so it reaches the container). See
+# docs/entities/github-action.md#hooks.
+#
 # A run profile for `ocpp-cp-sim suite run --profile`, written for a CSMS with a
 # REST API shaped like SteVe's `/api/v1/operations/<Operation>` (the calls
 # scripts/steve-verify makes). Every host, user and id here is a placeholder.

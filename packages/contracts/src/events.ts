@@ -371,6 +371,33 @@ export function redactSimulatorConfig(
 // Status (per-CP snapshot) — config redacted via WireCpConfig
 // ---------------------------------------------------------------------------
 
+/**
+ * What the vehicle behavior of a connector wants (#835), as status surfaces
+ * show it: the phase, the demand and the objective of its `VehicleSnapshot`.
+ * `requestedPowerW` is `null` when the vehicle sets no limit of its own (the
+ * domain's `Infinity`, which JSON cannot carry). Present only while a behavior
+ * is set and a cable is connected. As of the snapshot: a demand that changes
+ * without a status change is read fresh by the next status call.
+ */
+export const vehicleStatusWireSchema = z
+  .object({
+    phase: z.enum(["waiting", "charging", "suspended", "complete", "departed"]),
+    readyToCharge: z.boolean(),
+    requestedPowerW: z.number().finite().min(0).nullable(),
+    stopRequested: z.boolean(),
+    reason: STR_256.optional(),
+    objective: z
+      .object({
+        status: z.enum(["none", "pending", "met", "unmet"]),
+        remainingSoc: z.number().finite().optional(),
+        remainingWh: z.number().finite().optional(),
+      })
+      .strict(),
+  })
+  .strict();
+
+export type VehicleStatusWire = z.infer<typeof vehicleStatusWireSchema>;
+
 export const connectorStatusWireSchema = z
   .object({
     id: z.number().int().min(0),
@@ -392,6 +419,8 @@ export const connectorStatusWireSchema = z
     evConnection: z
       .enum(["disconnected", "connected-ready", "connected-not-ready"])
       .optional(),
+    // #835: absent without a vehicle behavior (and from an older daemon).
+    vehicle: vehicleStatusWireSchema.optional(),
   })
   .strict();
 

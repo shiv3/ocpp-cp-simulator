@@ -1,4 +1,5 @@
 import type { BootstrapPacing } from "./server/bootstrapPacing";
+import type { VehicleStatusWire } from "@ocpp-cp-simulator/contracts/events";
 import type {
   OcppSecurityProfile,
   OcppTlsOptions,
@@ -440,6 +441,8 @@ export interface ConnectorStatus {
   /** The EV and cable state (#453). */
   readonly evConnection?:
     "disconnected" | "connected-ready" | "connected-not-ready";
+  /** What the vehicle behavior wants (#835); absent without one. */
+  readonly vehicle?: VehicleStatusWire;
 }
 
 export interface ChargePointStatus {

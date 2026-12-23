@@ -12,6 +12,7 @@ sources:
   - packages/core/src/cp/domain/connector/Connector.ts
   - packages/core/src/cp/domain/charge-point/VehicleBehaviorDriver.ts
   - scripts/check-package-boundaries.ts
+  - packages/core/src/cp/domain/connector/vehicleStatus.ts
   - "issue #835"
   - "issue #453"
   - "issue #327"
@@ -22,7 +23,7 @@ related:
   - meter-realism.md
   - control-plane.md
   - ../overview.md
-updated: 2026-11-15
+updated: 2026-12-24
 ---
 
 # Vehicle behavior
@@ -147,6 +148,16 @@ evSettings.targetSoc`) is the intent unless `intent` overrides it; progress is
 - **Protocol honesty.** OCPP 1.6 cannot carry charging intent, and nothing here
   pretends it can. ISO 15118 charging needs, V2G and battery physics are out of
   scope.
+
+- **Observable.** While a behavior is set and a cable is connected, each
+  connector of `status` (and the client's connector snapshot, Local mode
+  included) carries `vehicle`: `phase`, `readyToCharge`, `requestedPowerW`
+  (`null` for a vehicle with no limit of its own, the domain's `Infinity`),
+  `stopRequested`, `reason` and `objective` (`status`, `remainingSoc`,
+  `remainingWh`) — what the vehicle wants, apart from what the connector
+  delivers. Without a behavior the key is absent. It is read when the status
+  is built: a demand step that changes no status is seen by the next `status`
+  call, not pushed.
 
 Not yet connected: background traffic (#300) still draws sessions by duration;
 it can instantiate a `VehicleBehaviorSpec` through the same package.

@@ -503,7 +503,14 @@ export function buildCompositeWattsSchedule(
   for (const profile of profiles) {
     addProfileBoundaries(profile, anchor, durationSeconds, boundaries);
   }
-  const sorted = Array.from(boundaries)
+  // `startPeriod` is an integer (1.6 §7.15, 2.0.1 ChargingSchedulePeriodType):
+  // a window anchored between whole seconds of a schedule rounds each
+  // boundary up to the first whole second at which the new limit holds. The
+  // offsets are first cut to millisecond precision, so float noise on an
+  // exact second does not push it one second later.
+  const sorted = Array.from(
+    new Set(Array.from(boundaries, (s) => Math.ceil(Number(s.toFixed(3))))),
+  )
     .filter((s) => s >= 0 && s < durationSeconds)
     .sort((a, b) => a - b);
 

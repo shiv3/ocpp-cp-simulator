@@ -163,7 +163,9 @@ export async function runSuiteCommand(
   try {
     const driver = (deps.driverFor ?? createInProcessDriver)(args.options, {
       signal: abort.signal,
-      note: (line) => err(`${line}\n`),
+      // Notes carry the cp id and CSMS-sent text: redacted and escaped like
+      // every other line this command prints.
+      note: (line) => err(`${escapeControl(redact(line))}\n`),
       ...(profile ? { profile } : {}),
       ...(hooks ? { hookRunner: hooks } : {}),
       ...(profile?.connector_id === undefined

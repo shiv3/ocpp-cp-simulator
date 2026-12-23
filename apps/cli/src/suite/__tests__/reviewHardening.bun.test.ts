@@ -240,3 +240,23 @@ describe("a killed run does not leave the earlier report (finding 4)", () => {
     expect(page).toContain("did not finish");
   }, 30_000);
 });
+
+describe("driver notes on stderr", () => {
+  it("are redacted and have their control characters escaped", async () => {
+    const { err } = await suite(
+      ["--ws-url", "ws://user:hunter22@127.0.0.1:1/", "--cp-id", "C"],
+      {
+        driverFor: (_options, context) => ({
+          listTemplates: () => {
+            context.note?.("\u001b[2K\rPASS  forged line, password hunter22");
+            return Promise.reject(new SetupError("stop here"));
+          },
+          open: () => Promise.reject(new Error("unused")),
+        }),
+      },
+    );
+    expect(err).not.toContain("hunter22");
+    expect(err).not.toContain("\u001b");
+    expect(err).not.toContain("\r");
+  }, 30_000);
+});

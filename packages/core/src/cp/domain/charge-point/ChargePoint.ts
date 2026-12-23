@@ -92,7 +92,7 @@ import type { ChargePointRepositories } from "../persistence/ChargePointReposito
 import type { LogSink } from "../persistence/LogSink";
 import type { PendingMessageRepository } from "../persistence/PendingMessageRepository";
 import {
-  OCPPStatus,
+  type OCPPStatus,
   type StatusNotificationOptions,
   type BootNotification,
   type BootReason,
@@ -269,9 +269,9 @@ export class ChargePoint {
     reservationManager: () => this._reservationManager,
     stateManager: () => this._stateManager,
     stationProfiles: () => this._stationProfiles,
-    status: () => this._status,
+    status: () => this._parts.statusControl.stationStatus,
     setStatus: (status) => {
-      this._status = status;
+      this._parts.statusControl.stationStatus = status;
     },
     timelineProjector: () => this._timelineProjector,
     topology: () => this._topology,
@@ -342,11 +342,6 @@ export class ChargePoint {
   }
   private readonly _configuration: ConfigurationStore;
 
-  // §7.7: connectorId=0 status MUST be Available / Unavailable / Faulted.
-  // The narrower type stops the rest of the code from accidentally setting
-  // Charging / Preparing / Reserved etc. on the CP main controller.
-  private _status: ChargePointStatus = OCPPStatus.Unavailable;
-  private _error = "";
   private _autoMeterValueSetting: AutoMeterValueSetting | null;
   // Network simulation summary: { enabled, manualRuleIds } when a config has
   // been applied via setNetworkSimConfig, null for SOAP CPs or when no config
@@ -599,7 +594,7 @@ export class ChargePoint {
     this._stateManager = deps.createStateManager({
       logger: this._logger,
       events: this._events,
-      chargePoint: () => ({ status: this._status, error: this._error }),
+      chargePoint: () => ({ status: this.status, error: this.error }),
       clock: this._clock,
       rng: this.rng("state-history"),
     });
@@ -754,7 +749,7 @@ export class ChargePoint {
   }
 
   get status(): ChargePointStatus {
-    return this._status;
+    return this._parts.statusControl.stationStatus;
   }
 
   /** Whether the Central System's latest BootNotification answer was
@@ -855,16 +850,12 @@ export class ChargePoint {
   }
 
   get error(): string {
-    return this._error;
+    return this._parts.statusControl.stationError;
   }
 
+  /** Emits `error` on a real change only. @see ConnectorStatusControl.stationError */
   set error(value: string) {
-    // Only emit on a real transition. boot() clears the error to "" on every
-    // connect, which otherwise emitted a spurious {"event":"error",
-    // "data":{"error":""}} on the JSON/event stream before "connected".
-    if (this._error === value) return;
-    this._error = value;
-    this._events.emit("error", { error: value });
+    this._parts.statusControl.stationError = value;
   }
 
   get events(): EventEmitter<ChargePointEvents> {

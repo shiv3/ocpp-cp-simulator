@@ -282,9 +282,7 @@ describe("matchCase: minLength and maxLength (schema 1.14)", () => {
       expect(matcherProblem(m({ maxLength: bad }))?.kind).toBe(
         "badMatcherArgument",
       );
-      expect(matcherProblem(m({ minLength: bad }))?.operator).toBe(
-        "minLength",
-      );
+      expect(matcherProblem(m({ minLength: bad }))?.operator).toBe("minLength");
     }
   });
   it("describe themselves", () => {

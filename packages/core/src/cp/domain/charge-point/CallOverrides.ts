@@ -4,6 +4,11 @@ import type {
   ResponseOverrideRepeat,
   ResponseOverrideSpec,
 } from "./ChargePointTypes";
+import { csmsActionAliases } from "../types/csmsActionNames";
+import {
+  buildResponseOverride,
+  type ResponseOverrideRequest,
+} from "./responseOverrideRequest";
 
 /**
  * Small registries that change how the charge point answers CSMS calls:
@@ -73,10 +78,33 @@ export class CallOverrides {
     this._responseOverrides.delete(action);
   }
 
-  /** Drop every armed response override (connection closed, issue #110). */
-  clearResponseOverrides(): number {
-    const cleared = this._responseOverrides.size;
-    this._responseOverrides.clear();
+  /**
+   * Arm a response override from its flat request form (`set_response_override`,
+   * the `responseOverride` scenario node). Refuses a mode without the field it
+   * needs with an `invalid_payload` {@link OcppCallRejectedError}.
+   */
+  setResponseOverride(request: ResponseOverrideRequest): ResponseOverrideSpec {
+    const { spec, repeat } = buildResponseOverride(request);
+    this.armResponse(request.action, spec, repeat);
+    return spec;
+  }
+
+  /** Drop every armed response override (connection closed, issue #110), or
+   *  only the one armed for `action` (under either spelling on 2.x). Returns
+   *  how many were dropped. */
+  clearResponseOverrides(action?: string): number {
+    if (action === undefined) {
+      const cleared = this._responseOverrides.size;
+      this._responseOverrides.clear();
+      return cleared;
+    }
+    let cleared = 0;
+    for (const name of csmsActionAliases(action)) {
+      if (this.hasResponseOverride(name)) {
+        this.clearResponseOverride(name);
+        cleared += 1;
+      }
+    }
     return cleared;
   }
 

@@ -78,13 +78,20 @@ describe("redaction", () => {
   });
 
   it("scrubs Authorization values of any scheme, and signed-URL parameters", () => {
-    for (const scheme of ["Token", "ApiKey", "Negotiate", "SharedAccessSignature"]) {
+    for (const scheme of [
+      "Token",
+      "ApiKey",
+      "Negotiate",
+      "SharedAccessSignature",
+    ]) {
       expect(scrubUrlCredentials(`Authorization: ${scheme} abc123`)).toBe(
         "Authorization: [redacted]",
       );
     }
     expect(
-      scrubUrlCredentials("https://x.example/a?sig=s3cr3t&jwt=e.y.z&id_token=t"),
+      scrubUrlCredentials(
+        "https://x.example/a?sig=s3cr3t&jwt=e.y.z&id_token=t",
+      ),
     ).toBe(
       "https://x.example/a?sig=[redacted]&jwt=[redacted]&id_token=[redacted]",
     );

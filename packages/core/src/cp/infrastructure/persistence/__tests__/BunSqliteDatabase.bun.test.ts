@@ -321,7 +321,7 @@ describe("BunSqliteDatabase", () => {
           "ON CONFLICT (key) DO UPDATE SET value = excluded.value",
         ["v24"],
       );
-      expect(() => runMigrations(db)).toThrow(/not a number/);
+      expect(() => runMigrations(db)).toThrow(SchemaVersionMismatchError);
       expect(
         db.get<{ value: string }>(
           "SELECT value FROM schema_meta WHERE key = 'version'",
@@ -1170,7 +1170,10 @@ describe("connector_runtime.transaction_json that cannot be read", () => {
   for (const [label, json] of [
     ["truncated JSON", '{"id":1,'],
     ["a JSON number", "123"],
-    ["an unparsable startTime", '{"id":1,"connectorId":1,"startTime":"garbage","stopTime":null}'],
+    [
+      "an unparsable startTime",
+      '{"id":1,"connectorId":1,"startTime":"garbage","stopTime":null}',
+    ],
   ] as const) {
     it(`restores no transaction from ${label}, with a warning`, () => {
       const db = BunSqliteDatabase.open(":memory:");

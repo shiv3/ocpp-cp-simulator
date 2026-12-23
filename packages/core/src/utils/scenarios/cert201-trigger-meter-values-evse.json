@@ -1,0 +1,134 @@
+{
+  "id": "cert201-trigger-meter-values-evse",
+  "name": "OCPP 2.x CP: Trigger Message — MeterValues (one EVSE)",
+  "description": "The CSMS triggers MeterValues for EVSE 1 (comparable to TC_F_11_CSMS): the charge point answers Accepted and sends MeterValues, which the CSMS must answer.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "trigger-message",
+      "type": "csmsCallTrigger",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "Wait for TriggerMessage",
+        "action": "TriggerMessage",
+        "hook": "trigger_message",
+        "timeout": 0
+      }
+    },
+    {
+      "id": "delay-cp-sends",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "CP sends the requested message",
+        "delaySeconds": 2
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "trigger-message"
+    },
+    {
+      "id": "e2",
+      "source": "trigger-message",
+      "target": "delay-cp-sends"
+    },
+    {
+      "id": "e3",
+      "source": "delay-cp-sends",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["2.0.1", "2.1"],
+  "csmsExpectations": {
+    "calls": [
+      {
+        "action": "TriggerMessage",
+        "node": "trigger-message",
+        "example": {
+          "requestedMessage": "MeterValues",
+          "evse": {
+            "id": 1
+          }
+        },
+        "expectedStatus": "Accepted",
+        "note": "The charge point answers Accepted and then sends MeterValues; the CSMS must answer it."
+      }
+    ]
+  },
+  "assertions": [
+    {
+      "id": "trigger-accepted",
+      "type": "response_status",
+      "action": "TriggerMessage",
+      "status": "Accepted",
+      "description": "TriggerMessage answered Accepted"
+    },
+    {
+      "id": "meter-values-after-trigger",
+      "type": "message_after",
+      "before": {
+        "action": "TriggerMessage",
+        "direction": "received"
+      },
+      "after": {
+        "action": "MeterValues"
+      },
+      "description": "MeterValues sent after TriggerMessage"
+    },
+    {
+      "id": "meter-values-evse",
+      "type": "payload_match",
+      "action": "MeterValues",
+      "payload": {
+        "evseId": 1
+      },
+      "description": "MeterValues reports EVSE 1"
+    },
+    {
+      "id": "meter-values-answered",
+      "type": "callresult_received",
+      "action": "MeterValues",
+      "occurrence": 0,
+      "description": "The CSMS answers the triggered MeterValues with a CALLRESULT"
+    }
+  ]
+}

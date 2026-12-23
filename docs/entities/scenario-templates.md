@@ -218,6 +218,35 @@ A `statusTrigger` waits for a connector status, not for a call. In `cert16-tc051
 
 One name per action (plus the variant the template distinguishes: Soft / Hard, OnIdle / Immediate, Full / Differential, the answer the station is armed to give to a TriggerMessage). A hook that starts a transaction needs `OCPP_ID_TOKEN`, which is empty until a transaction runs: a profile supplies the token itself (for example from `id_tokens.valid`). The `cert16-*` and `cert201-*` templates keep their literals (`idTag`, payload conditions) as they are, since replacing one by a `profile` reference would change a run without a profile. Where a `$from: "profile.…"` would help later (the tag a `ReserveNow` or `RemoteStartTransaction` hook sends, the key a `GetConfiguration` asks for) is a follow-up, not part of this change.
 
+## Hook-driven CSMS test cases
+
+**Issue #1324.** Templates for the OCPP 2.0.1 Part 6 CSMS test cases that begin with a call only the CSMS can send, driven by
+hook names of the table above. The hook makes the CSMS send the call (the payload is the template's own `csmsExpectations`
+example, so one `default` hook command serves them all, as in `e2e/suite/profile.yaml`), the station answers, and the run
+judges what the CSMS does with the message the station sends next: a `callresult_received` assertion, together with the
+always-on response schema check. The call itself and the station's answer are asserted too, but they test the simulator,
+so they are not cited (see [Specification coverage](#specification-coverage)). A profile that maps a hook name to a command of
+its own must send the call `$OCPP_CALL_ACTION` / `$OCPP_CALL_PAYLOAD` name: `trigger_message` now stands for several
+requested messages.
+
+| Template id                              | Hook              | Comparable Part 6 case | The CSMS must                                                                                    | `specRefs` |
+| ---------------------------------------- | ----------------- | ---------------------- | ------------------------------------------------------------------------------------------------ | ---------- |
+| `cert201-trigger-meter-values-evse`      | `trigger_message` | TC_F_11_CSMS           | answer the MeterValues the station sends for EVSE 1                                              | none       |
+| `cert201-trigger-meter-values-all`       | `trigger_message` | TC_F_12_CSMS           | answer the MeterValues the station sends for every EVSE                                          | none       |
+| `cert201-trigger-transaction-event-evse` | `trigger_message` | TC_F_13_CSMS           | answer the TransactionEvent Updated (triggerReason Trigger) of the running transaction on EVSE 1 | none       |
+| `cert201-trigger-transaction-event-all`  | `trigger_message` | TC_F_14_CSMS           | answer the same event, triggered without an EVSE                                                 | none       |
+| `cert201-trigger-log-status`             | `trigger_message` | TC_F_15_CSMS           | answer LogStatusNotification Idle                                                                | none       |
+| `cert201-trigger-firmware-status`        | `trigger_message` | TC_F_18_CSMS           | answer FirmwareStatusNotification Idle                                                           | none       |
+| `cert201-trigger-heartbeat`              | `trigger_message` | TC_F_20_CSMS           | answer the Heartbeat (with `currentTime`, schema check)                                          | none       |
+| `cert201-reset-no-transaction-onidle`    | `reset_on_idle`   | TC_B_20_CSMS           | answer the BootNotification after the reboot; `Accepted` is a warning-severity check             | none       |
+
+Why no `specRefs`: the answers to MeterValues and TransactionEvent (J01.FR.18, J02.FR.19), to a Heartbeat (G02.FR.03) and
+to a BootNotification (B01.FR.02) are each cited by one other template already, and a requirement is cited in one place
+only; LogStatusNotification and FirmwareStatusNotification have no CSMS-side requirement in the list. The reset template
+accepts any boot status as a pass (B02 and B03 let the CSMS answer `Pending` or `Rejected`) and warns on anything but
+`Accepted`, which the test case expects of a station it already accepted. The transaction templates use the token
+`CERT-TRG01` with role `valid`.
+
 ## OCPP 2.0.1 / 2.1 variants
 
 Until the variants existed only the two `dataflow-*-201` templates targeted 2.x: the `cert16-*` set speaks 1.6 (its

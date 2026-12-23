@@ -1,0 +1,132 @@
+{
+  "id": "cert201-reset-no-transaction-onidle",
+  "name": "OCPP 2.x CP: Reset (OnIdle, no transaction)",
+  "description": "The CSMS resets an idle charge point with type OnIdle (comparable to TC_B_20_CSMS): the charge point answers Accepted, reboots and sends BootNotification, which the CSMS must answer; Accepted is expected (any other status only warns).",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "trigger-reset",
+      "type": "csmsCallTrigger",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "Wait for Reset (OnIdle)",
+        "action": "Reset",
+        "hook": "reset_on_idle",
+        "timeout": 0
+      }
+    },
+    {
+      "id": "delay-reboot",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "CP reboots and boots again",
+        "delaySeconds": 5
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "trigger-reset"
+    },
+    {
+      "id": "e2",
+      "source": "trigger-reset",
+      "target": "delay-reboot"
+    },
+    {
+      "id": "e3",
+      "source": "delay-reboot",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["2.0.1", "2.1"],
+  "csmsExpectations": {
+    "calls": [
+      {
+        "action": "Reset",
+        "node": "trigger-reset",
+        "example": {
+          "type": "OnIdle"
+        },
+        "expectedStatus": "Accepted",
+        "note": "Sent with no transaction running: the charge point resets at once and boots again."
+      }
+    ]
+  },
+  "assertions": [
+    {
+      "id": "reset-accepted",
+      "type": "response_status",
+      "action": "Reset",
+      "status": "Accepted",
+      "description": "Reset answered Accepted"
+    },
+    {
+      "id": "boot-after-reset",
+      "type": "message_after",
+      "before": {
+        "action": "Reset",
+        "direction": "received"
+      },
+      "after": {
+        "action": "BootNotification"
+      },
+      "description": "BootNotification sent after Reset"
+    },
+    {
+      "id": "reboot-boot-answered",
+      "type": "callresult_received",
+      "action": "BootNotification",
+      "occurrence": 0,
+      "description": "The CSMS answers the BootNotification after the reset with a CALLRESULT"
+    },
+    {
+      "id": "reboot-boot-accepted",
+      "type": "response_status",
+      "action": "BootNotification",
+      "direction": "sent",
+      "occurrence": 0,
+      "status": "Accepted",
+      "severity": "warning",
+      "description": "The CSMS accepts the charge point again after the reset"
+    }
+  ]
+}

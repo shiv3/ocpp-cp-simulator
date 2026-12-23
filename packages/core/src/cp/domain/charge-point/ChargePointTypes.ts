@@ -230,6 +230,12 @@ export interface CertificateQuirks {
    *  unknownKey array instead of the configurationKey list. Unset/empty =
    *  no keys are hidden (default behavior). */
   hiddenConfigurationKeys?: string[];
+  /** 2.x only (A03.FR.02, #1157): when the Charging Station or V2G
+   *  certificate in use expires within this many seconds, the station starts
+   *  the A03 renewal itself with a SignCertificateRequest. One month is
+   *  2592000. Unset or 0 (default): the station never renews on its own and
+   *  only answers the CSMS (A02). */
+  renewBeforeExpirySeconds?: number;
 }
 
 /**

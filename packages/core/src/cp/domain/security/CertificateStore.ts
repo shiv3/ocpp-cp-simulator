@@ -305,6 +305,38 @@ export class CertificateStore {
     }
   }
 
+  /**
+   * The validity period of the certificate the station uses for `use`: the
+   * leaf of the newest stored chain, as measured by the start of its
+   * validity (A02.FR.15), among those whose validity has begun; when none
+   * has begun yet, the newest. Public material only. Absent when no chain of
+   * that use is stored, or when its leaf does not parse (#1157, A03.FR.02).
+   */
+  currentLeafValidity(
+    use: SignedCertificateUse,
+  ): { leaf: string; notBefore: Date; notAfter: Date } | undefined {
+    const now = this.clock.now();
+    const parsed = this.listSignedChains(use).flatMap((chain) => {
+      try {
+        const cert = new x509.X509Certificate(chain.pems[0]);
+        return [
+          {
+            leaf: chain.pems[0],
+            notBefore: cert.notBefore,
+            notAfter: cert.notAfter,
+          },
+        ];
+      } catch {
+        return [];
+      }
+    });
+    const started = parsed.filter((c) => c.notBefore.getTime() <= now);
+    const pool = started.length > 0 ? started : parsed;
+    return pool.sort(
+      (a, b) => b.notBefore.getTime() - a.notBefore.getTime(),
+    )[0];
+  }
+
   /** Whether {@link tlsClientIdentity} has an identity to export, without
    *  exporting the key. */
   hasTlsClientIdentity(): boolean {

@@ -183,7 +183,7 @@ function setup(version: Version) {
     logger,
     VERSIONS[version].registry(),
   );
-  return { socket, handler, certificateStore };
+  return { socket, handler, certificateStore, chargePoint };
 }
 
 /** Lets the CSR generation (WebCrypto, not timers) settle. */
@@ -1118,3 +1118,167 @@ describe.each([
     ).toEqual(["http://ocsp.example.com/sub"]);
   });
 });
+
+/**
+ * #1157, A03.FR.02/03: the station starts the update of its own certificate
+ * when it expires within `renewBeforeExpirySeconds`. Off by default.
+ */
+describe.each(Object.keys(VERSIONS) as Version[])(
+  "%s station-initiated renewal (A03)",
+  (version) => {
+    const HOUR = 3_600_000;
+
+    beforeEach(() => {
+      vi.useFakeTimers({
+        toFake: [
+          "setTimeout",
+          "clearTimeout",
+          "setInterval",
+          "clearInterval",
+          "Date",
+        ],
+      });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** Stores a Charging Station certificate that expires in `lifetimeMs`. */
+    async function withCertificate(lifetimeMs: number) {
+      const ctx = setup(version);
+      await trigger(ctx.socket, "SignChargingStationCertificate");
+      await settle(ctx.socket, 1);
+      const [sign] = ctx.socket.calls("SignCertificate");
+      ctx.socket.deliverResult(sign.messageId, { status: "Accepted" });
+      const root = await selfSignedRoot("01", "Renewal Root");
+      const leaf = await leafForCsr("02", sign.payload.csr as string, root, {
+        notAfterOffsetMs: lifetimeMs,
+      });
+      expect(
+        await deliverSigned(ctx.socket, { certificateChain: leaf }),
+      ).toEqual({ status: "Accepted" });
+      return { ...ctx, root, leaf };
+    }
+
+    it("does nothing unless armed", async () => {
+      const { socket, handler } = await withCertificate(HOUR / 2);
+      handler.setBootStatus({ status: "Accepted" });
+      vi.advanceTimersByTime(10 * 60_000);
+      expect(socket.calls("SignCertificate")).toHaveLength(1);
+      handler.onWebSocketClosed();
+    });
+
+    it("waits until the certificate is within the lead time", async () => {
+      const { socket, handler, chargePoint } = await withCertificate(24 * HOUR);
+      chargePoint.certificateQuirks.renewBeforeExpirySeconds = 2 * 3600;
+      handler.setBootStatus({ status: "Accepted" });
+      vi.advanceTimersByTime(21 * HOUR);
+      expect(socket.calls("SignCertificate")).toHaveLength(1);
+      vi.advanceTimersByTime(HOUR);
+      await settle(socket, 2);
+      handler.onWebSocketClosed();
+    });
+
+    it("sends a new CSR with the certificate type and installs the renewed chain (A03.FR.02/03/08)", async () => {
+      const { socket, handler, chargePoint, certificateStore, root, leaf } =
+        await withCertificate(HOUR / 2);
+      chargePoint.certificateQuirks.renewBeforeExpirySeconds = 3600;
+      handler.setBootStatus({ status: "Accepted" });
+      await settle(socket, 2);
+
+      const [first, renewal] = socket.calls("SignCertificate");
+      expect(renewal.payload.certificateType).toBe(
+        "ChargingStationCertificate",
+      );
+      expect(renewal.payload.csr).not.toBe(first.payload.csr);
+      expect(certificateStore.pendingCsr("ChargingStationCertificate")).toBe(
+        renewal.payload.csr,
+      );
+      expect(VERSIONS[version].validSign(renewal.payload)).toBe(true);
+
+      socket.deliverResult(renewal.messageId, { status: "Accepted" });
+      const renewed = await leafForCsr(
+        "03",
+        renewal.payload.csr as string,
+        root,
+      );
+      expect(
+        await deliverSigned(socket, { certificateChain: renewed }),
+      ).toEqual({ status: "Accepted" });
+      expect(
+        certificateStore.currentLeafValidity("ChargingStationCertificate")
+          ?.leaf,
+      ).toBe(renewed.trim());
+      expect(renewed.trim()).not.toBe(leaf.trim());
+
+      // The renewed certificate is valid for a day: nothing more to do.
+      vi.advanceTimersByTime(60 * 60_000);
+      expect(socket.calls("SignCertificate")).toHaveLength(2);
+      handler.onWebSocketClosed();
+    });
+
+    it("renews a certificate once: resends follow the back-off, then it stops (A03.FR.17-19)", async () => {
+      const { socket, handler, chargePoint } = await withCertificate(HOUR / 2);
+      chargePoint.certificateQuirks.renewBeforeExpirySeconds = 3600;
+      handler.setBootStatus({ status: "Accepted" });
+      await settle(socket, 2);
+      socket.deliverResult(socket.calls("SignCertificate")[1].messageId, {
+        status: "Accepted",
+      });
+      // CertSigningWaitMinimum 10 s, two repeats: 10 s + 20 s of resends.
+      vi.advanceTimersByTime(10_000);
+      socket.deliverResult(socket.calls("SignCertificate")[2].messageId, {
+        status: "Accepted",
+      });
+      vi.advanceTimersByTime(20_000);
+      socket.deliverResult(socket.calls("SignCertificate")[3].messageId, {
+        status: "Accepted",
+      });
+      expect(socket.calls("SignCertificate")).toHaveLength(4);
+
+      // A03.FR.19: no new request until the CSMS triggers one.
+      vi.advanceTimersByTime(3 * HOUR);
+      expect(socket.calls("SignCertificate")).toHaveLength(4);
+      handler.onWebSocketClosed();
+    });
+
+    it("keeps the old certificate when the renewed chain is already expired (A03.FR.06/07)", async () => {
+      const { socket, handler, chargePoint, certificateStore, root, leaf } =
+        await withCertificate(HOUR / 2);
+      chargePoint.certificateQuirks.renewBeforeExpirySeconds = 3600;
+      handler.setBootStatus({ status: "Accepted" });
+      await settle(socket, 2);
+      const renewal = socket.calls("SignCertificate")[1];
+      socket.deliverResult(renewal.messageId, { status: "Accepted" });
+
+      const expired = await leafForCsr(
+        "04",
+        renewal.payload.csr as string,
+        root,
+        {
+          notBeforeOffsetMs: -2 * HOUR,
+          notAfterOffsetMs: -HOUR,
+        },
+      );
+      expect(
+        await deliverSigned(socket, { certificateChain: expired }),
+      ).toEqual({ status: "Rejected" });
+      expect(
+        certificateStore.currentLeafValidity("ChargingStationCertificate")
+          ?.leaf,
+      ).toBe(leaf.trim());
+      handler.onWebSocketClosed();
+    });
+
+    it("does not start a renewal while a CSR for the use is still pending", async () => {
+      const { socket, handler, chargePoint } = await withCertificate(HOUR / 2);
+      await trigger(socket, "SignChargingStationCertificate");
+      await settle(socket, 2);
+      chargePoint.certificateQuirks.renewBeforeExpirySeconds = 3600;
+      handler.setBootStatus({ status: "Accepted" });
+      vi.advanceTimersByTime(5 * 60_000);
+      expect(socket.calls("SignCertificate")).toHaveLength(2);
+      handler.onWebSocketClosed();
+    });
+  },
+);

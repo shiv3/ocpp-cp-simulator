@@ -103,7 +103,7 @@ import {
   type ChargePointStatus,
   type OCPPAvailability,
 } from "../types/OcppTypes";
-import { isSoapVersion } from "../types/OcppVersion";
+import { isOcpp2Version, isSoapVersion } from "../types/OcppVersion";
 import { DeviceModelTargets } from "./DeviceModelTargets";
 import type {
   IdTokenTypeName,
@@ -132,7 +132,11 @@ import {
   type NetworkProfileVerdict,
 } from "../security/networkProfiles";
 import { MonitoringStore } from "../monitoring/MonitoringStore";
-import { DisplayMessageStore } from "../display/DisplayMessageStore";
+import {
+  DEFAULT_MAX_DISPLAY_MESSAGES,
+  DisplayMessageStore,
+} from "../display/DisplayMessageStore";
+import { DISPLAY_MESSAGES_COUNT_KEY } from "../device-model/variablesDisplayMessage";
 import { displayMessageCapabilities } from "../display/displayMessageCapabilities";
 import { DEFAULT_MONITOR_CATALOG } from "../monitoring/monitorCatalog";
 import type { MonitorEvaluation } from "../monitoring/MonitorEvaluation";
@@ -603,6 +607,8 @@ export class ChargePoint {
       displayMessageCapabilities({
         ocppVersion: this._ocppVersion,
         connectors: () => this._connectors,
+        // Assigned at the end of the constructor; read per request.
+        configuration: () => this._configuration,
       }),
       this._clock,
     );
@@ -651,6 +657,17 @@ export class ChargePoint {
       powerSharing: transportOptions.chargerCapabilities?.powerSharing,
       webSocketPingIntervalSeconds: wsClientOptions.pingIntervalSeconds,
     });
+    // DisplayMessageCtrlr.DisplayMessages: the messages stored now.
+    if (isOcpp2Version(this._ocppVersion)) {
+      const publishCount = () =>
+        this._configuration.defineRuntimeIntegerKey(
+          DISPLAY_MESSAGES_COUNT_KEY,
+          this._displayMessages.size,
+          { min: 0, max: DEFAULT_MAX_DISPLAY_MESSAGES },
+        );
+      publishCount();
+      this._displayMessages.onChange(publishCount);
+    }
   }
 
   /** The clock every timer and timestamp of this charge point reads. */

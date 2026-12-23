@@ -123,7 +123,7 @@ measurand list against the station version's `MeasurandEnumType` and answers
 
 `OCPPCommCtrlr`, `TxCtrlr`, `SampledDataCtrlr`, `AlignedDataCtrlr`, `DeviceDataCtrlr`,
 `LocalAuthListCtrlr`, `AuthCtrlr`, `AuthCacheCtrlr`, `ReservationCtrlr`, `MonitoringCtrlr`,
-`ChargingStation`, `SecurityCtrlr`, `SimulatorCtrlr` (read-only scenario read model on a station with a scenario runtime, #927), and the EVSE-scoped `EVSE` and `Connector`
+`ChargingStation`, `SecurityCtrlr`, `DisplayMessageCtrlr` ([display messages](../concepts/display-messages.md)), `SimulatorCtrlr` (read-only scenario read model on a station with a scenario runtime, #927), and the EVSE-scoped `EVSE` and `Connector`
 (which need `component.evse`). `ClockCtrlr` publishes `DateTime` and `TimeSource` (#704). `TariffCostCtrlr` and `ISO15118Ctrlr` exist with no variable yet: a request for
 one of their variables answers `UnknownVariable`, not `UnknownComponent`.
 
@@ -201,6 +201,11 @@ one of their variables answers `UnknownVariable`, not `UnknownComponent`.
 | `EVSE.Power`                                               | `EVSEPower`                               | ReadOnly   | decimal    | unit W                                                 | runtime                                           | Volatile    |
 | `EVSE.AvailabilityState`                                   | `EVSEAvailabilityState`                   | ReadOnly   | OptionList | one of Available/Occupied/Reserved/Unavailable/Faulted | runtime                                           | Volatile    |
 | `Connector.AvailabilityState`                              | `ConnectorAvailabilityState`              | ReadOnly   | OptionList | one of Available/Occupied/Reserved/Unavailable/Faulted | runtime                                           | Volatile    |
+| `DisplayMessageCtrlr.Available`                            | `DisplayMessageAvailable`                 | ReadOnly   | boolean    | –                                                      | true                                              | Persistent  |
+| `DisplayMessageCtrlr.Enabled`                              | `DisplayMessageEnabled`                   | ReadWrite  | boolean    | –; false: SetDisplayMessage `Rejected`                 | true                                              | Persistent  |
+| `DisplayMessageCtrlr.DisplayMessages`                      | `DisplayMessages`                         | ReadOnly   | integer    | min 0, max 10 (maxLimit); messages stored              | 0                                                 | Volatile    |
+| `DisplayMessageCtrlr.SupportedFormats`                     | `DisplayMessageSupportedFormats`          | ReadOnly   | MemberList | ASCII/HTML/URI/UTF8 (2.1: and QRCODE)                  | all of the version                                | Persistent  |
+| `DisplayMessageCtrlr.SupportedPriorities`                  | `DisplayMessageSupportedPriorities`       | ReadOnly   | MemberList | AlwaysFront/InFront/NormalCycle                        | all three                                         | Persistent  |
 
 ### Required variables (#704)
 

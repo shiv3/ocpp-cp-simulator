@@ -1,0 +1,65 @@
+// Device Model variable table: DisplayMessageCtrlr (2.0.1 Part 2 §2.12,
+// 2.1 Part 2 §2.13), the display messages of O01-O06.
+import type { DeviceModelVariableDef } from "./DeviceModelRegistry";
+import {
+  DEFAULT_MAX_DISPLAY_MESSAGES,
+  MESSAGE_FORMATS_V201,
+  MESSAGE_PRIORITIES,
+} from "../display/DisplayMessageStore";
+import { persistent, runtime } from "./deviceModelVariableHelpers";
+
+/** The runtime key holding the number of stored display messages. */
+export const DISPLAY_MESSAGES_COUNT_KEY = "DisplayMessages";
+
+export const DISPLAY_MESSAGE_VARIABLES: readonly DeviceModelVariableDef[] = [
+  // §2.12.2: display messages are supported.
+  persistent("DisplayMessageCtrlr", "Available", "DisplayMessageAvailable", {
+    sharedWith16: false,
+    mutability: "ReadOnly",
+    dataType: "boolean",
+    default: true,
+  }),
+  // §2.12.1.
+  persistent("DisplayMessageCtrlr", "Enabled", "DisplayMessageEnabled", {
+    sharedWith16: false,
+    mutability: "ReadWrite",
+    dataType: "boolean",
+    default: true,
+    effect:
+      "While false, SetDisplayMessage is answered Rejected; the stored messages stay.",
+  }),
+  // §2.12.3 NumberOfDisplayMessages: the messages stored now; maxLimit is
+  // the most the station stores (O01.FR.11).
+  runtime(
+    "DisplayMessageCtrlr",
+    "DisplayMessages",
+    DISPLAY_MESSAGES_COUNT_KEY,
+    { dataType: "integer", min: 0, max: DEFAULT_MAX_DISPLAY_MESSAGES },
+  ),
+  // §2.12.4: on 2.1 the value also lists QRCODE.
+  persistent(
+    "DisplayMessageCtrlr",
+    "SupportedFormats",
+    "DisplayMessageSupportedFormats",
+    {
+      sharedWith16: false,
+      mutability: "ReadOnly",
+      dataType: "MemberList",
+      valuesList: MESSAGE_FORMATS_V201,
+      default: MESSAGE_FORMATS_V201,
+    },
+  ),
+  // §2.12.5.
+  persistent(
+    "DisplayMessageCtrlr",
+    "SupportedPriorities",
+    "DisplayMessageSupportedPriorities",
+    {
+      sharedWith16: false,
+      mutability: "ReadOnly",
+      dataType: "MemberList",
+      valuesList: MESSAGE_PRIORITIES,
+      default: MESSAGE_PRIORITIES,
+    },
+  ),
+];

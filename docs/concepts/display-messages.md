@@ -5,12 +5,14 @@ summary: How a 2.0.1 / 2.1 station stores the messages a CSMS sets with SetDispl
 sources:
   - packages/core/src/cp/domain/display/DisplayMessageStore.ts
   - packages/core/src/cp/domain/display/displayMessageCapabilities.ts
+  - packages/core/src/cp/domain/device-model/variablesDisplayMessage.ts
   - packages/core/src/cp/infrastructure/transport/v201/displayMessagesV201.ts
   - packages/core/src/cp/infrastructure/transport/v201/reportParts.ts
   - OCPP 2.0.1 Part 2 §O01–O06, §2.12; OCPP 2.1 Part 2 §O01–O06, §2.13
 related:
   - ocpp-versions-and-transports.md
   - variable-monitoring.md
+  - ../entities/device-model.md
 updated: 2026-12-24
 ---
 
@@ -51,6 +53,20 @@ An accepted message replaces the stored one with the same id, all parameters
 included (O06.FR.01); a replacement does not count against the maximum. An
 accepted `AlwaysFront` message replaces the `AlwaysFront` message already
 set, which is removed (O01.FR.16, O02.FR.18).
+
+## DisplayMessageCtrlr variables
+
+| Variable              | Value                                                                     |
+| --------------------- | ------------------------------------------------------------------------- |
+| `Available`           | `true`, ReadOnly                                                          |
+| `Enabled`             | `true`, ReadWrite; while `false` every `SetDisplayMessage` is `Rejected`  |
+| `DisplayMessages`     | the number of stored messages; `maxLimit` 10, the most the station stores |
+| `SupportedFormats`    | `ASCII,HTML,URI,UTF8` (2.1: and `QRCODE`), ReadOnly; read by every set    |
+| `SupportedPriorities` | `AlwaysFront,InFront,NormalCycle`, ReadOnly; read by every set            |
+
+The referenced name of `DisplayMessages` is `NumberOfDisplayMessages`
+(2.0.1 Part 2 §2.12.3). 2.0.1 defines no `SupportedStates` variable although
+O01.FR.02 refers to one: every state of the version is supported.
 
 ## Time window and transaction
 

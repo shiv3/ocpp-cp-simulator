@@ -193,7 +193,7 @@ describe("buildBootstrap", () => {
         emptyMeterValues: true,
         meterValueDecimalSeparator: ",",
         transport: { reconnect: { maxAttempts: 3 } },
-        inboundValidation: "strict",
+        inboundValidation: "enforce",
         useBehaviors: ["a", "b"],
         behaviorParams: { a: { x: 1 } },
       }),
@@ -202,7 +202,7 @@ describe("buildBootstrap", () => {
     expect(b.emptyMeterValues).toBe(true);
     expect(b.meterValueDecimalSeparator).toBe(",");
     expect(b.transport).toEqual({ reconnect: { maxAttempts: 3 } });
-    expect(b.inboundValidation).toBe("strict");
+    expect(b.inboundValidation).toBe("enforce");
     expect(b.behaviors).toEqual(["a", "b"]);
     expect(b.behaviorParams).toEqual({ a: { x: 1 } });
   });

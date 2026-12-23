@@ -110,7 +110,9 @@ describe("2.0.1 SendLocalList (D01)", () => {
       send({
         versionNumber: 3,
         updateType: "Differential",
-        localAuthorizationList: [],
+        // An empty list is what D01.FR.05 is about; the type wants one item.
+        localAuthorizationList:
+          [] as unknown as SendLocalListRequestV201["localAuthorizationList"],
       }),
     ).toBe("Accepted");
     expect(manager.size()).toBe(1);
@@ -188,7 +190,7 @@ describe("2.0.1 SendLocalList (D01)", () => {
       updateType: "Full",
       localAuthorizationList: [item("A", accepted)],
     });
-    const three = [
+    const three: SendLocalListRequestV201["localAuthorizationList"] = [
       item("X", accepted),
       item("Y", accepted),
       item("Z", accepted),

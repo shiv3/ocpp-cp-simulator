@@ -53,15 +53,15 @@ describe("getStatus", () => {
     const s = getStatus(host);
     expect(s.id).toBe("CP1");
     expect(s.connectors).toEqual([]);
-    expect(s.config.ocppVersion).toBe("OCPP-1.6J");
-    expect(s.config.bootNotification).toBeNull();
+    expect(s.config!.ocppVersion).toBe("OCPP-1.6J");
+    expect(s.config!.bootNotification).toBeNull();
     expect(s.heartbeat).toEqual({ intervalSeconds: 30, lastSentAt: null });
     expect("modem" in s).toBe(false);
   });
 
   test("an explicit ocpp version is reported as is", () => {
     const { host } = hostWith({ ocppVersion: "OCPP-2.0.1" });
-    expect(getStatus(host).config.ocppVersion).toBe("OCPP-2.0.1");
+    expect(getStatus(host).config!.ocppVersion).toBe("OCPP-2.0.1");
   });
 
   test("a connector with no transaction reports nulls for the transaction", () => {
@@ -112,7 +112,7 @@ describe("getStatus", () => {
   test("heartbeat lastSentAt is an ISO string once sent", () => {
     const { host, chargePoint } = hostWith({});
     chargePoint.heartbeat.lastSentAt = new Date("2026-12-24T01:02:03.000Z");
-    expect(getStatus(host).heartbeat.lastSentAt).toBe(
+    expect(getStatus(host).heartbeat!.lastSentAt).toBe(
       "2026-12-24T01:02:03.000Z",
     );
   });
@@ -127,13 +127,13 @@ describe("getStatus", () => {
     const behaviors = ["a"];
     const params = { a: { x: 1 } };
     const { host } = hostWith({ behaviors, behaviorParams: params });
-    const cfg = getStatus(host).config;
+    const cfg = getStatus(host).config!;
     expect(cfg.behaviors).toEqual(["a"]);
     expect(cfg.behaviors).not.toBe(behaviors);
     expect(cfg.behaviorParams).toEqual(params);
     expect(cfg.behaviorParams).not.toBe(params);
     const { host: bare } = hostWith({});
-    const bareCfg = getStatus(bare).config;
+    const bareCfg = getStatus(bare).config!;
     expect("behaviors" in bareCfg).toBe(false);
     expect("behaviorParams" in bareCfg).toBe(false);
   });

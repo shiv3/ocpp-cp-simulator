@@ -68,6 +68,7 @@ beforeAll(() => {
       if (url.pathname.startsWith("/ocpp/")) {
         const ok = srv.upgrade(req, {
           headers: { "Sec-WebSocket-Protocol": "ocpp1.6" },
+          data: undefined,
         });
         if (ok) return undefined;
       }
@@ -146,7 +147,7 @@ describe("cp probe exit status", () => {
         "CP1",
         "--ws-url",
         "ws://127.0.0.1:1/ocpp",
-        ...flags,
+        ...(flags as string[]),
       ]);
       expect(code).toBe(1);
       expect(stderr).toContain(

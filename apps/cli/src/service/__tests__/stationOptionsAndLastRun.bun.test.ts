@@ -62,7 +62,7 @@ describe("LastRunStatuses", () => {
     m.set("a", status("completed"));
     m.set("b", status("error"));
     expect(m.lastFinishedScenarioId).toBe("b");
-    expect(m.get("a")).toEqual({ state: "completed" });
+    expect(m.get("a")).toEqual(status("completed"));
   });
 
   test("a later run of an earlier scenario moves the marker back", () => {
@@ -71,7 +71,7 @@ describe("LastRunStatuses", () => {
     m.set("b", status("completed"));
     m.set("a", status("error"));
     expect(m.lastFinishedScenarioId).toBe("a");
-    expect(m.get("a")).toEqual({ state: "error" });
+    expect(m.get("a")).toEqual(status("error"));
     expect(m.size).toBe(2);
   });
 

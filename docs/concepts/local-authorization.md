@@ -181,7 +181,11 @@ update time.
 
 The Local Authorization List keeps each entry's `expiryDate` and
 `parentIdTag` when SendLocalList carries them, because the offline rules
-need the expiry. The list itself still lives in memory only: it survives a
+need the expiry. On 2.x these are the entry's `cacheExpiryDateTime` and
+`groupIdToken.idToken`, and the status is kept as sent (`NoCredit`,
+`NotAtThisTime` and the other 2.x values included, D01.FR.15/16): an
+expired entry is refused offline as `Expired` (C13.FR.05/06), and its group
+is the one reservations match (H03.FR.04/07). The list itself still lives in memory only: it survives a
 connection loss (it is what authorizes offline) but not a restart or a
 deletion of the charge point.
 
@@ -191,15 +195,16 @@ OCPP 2.0.1 and 2.1 charge points run the same decision on the same store.
 Get/SetVariables and GetBaseReport reach the keys through the [device model registry](../entities/device-model.md)
 (2.0.1 Part 2, referenced components §2.3–§2.4):
 
-| Component.Variable                       | Store key                    |
-| ---------------------------------------- | ---------------------------- |
-| `AuthCacheCtrlr.Enabled`                 | `AuthorizationCacheEnabled`  |
-| `AuthCacheCtrlr.LifeTime`                | `AuthCacheLifeTime`          |
-| `AuthCtrlr.LocalPreAuthorize`            | `LocalPreAuthorize`          |
-| `AuthCtrlr.LocalAuthorizeOffline`        | `LocalAuthorizeOffline`      |
-| `AuthCtrlr.OfflineTxForUnknownIdEnabled` | `AllowOfflineTxForUnknownId` |
-| `AuthCtrlr.MasterPassGroupId`            | `MasterPassGroupId`          |
-| `LocalAuthListCtrlr.Enabled`             | `LocalAuthListEnabled`       |
+| Component.Variable                          | Store key                    |
+| ------------------------------------------- | ---------------------------- |
+| `AuthCacheCtrlr.Enabled`                    | `AuthorizationCacheEnabled`  |
+| `AuthCacheCtrlr.LifeTime`                   | `AuthCacheLifeTime`          |
+| `AuthCtrlr.LocalPreAuthorize`               | `LocalPreAuthorize`          |
+| `AuthCtrlr.LocalAuthorizeOffline`           | `LocalAuthorizeOffline`      |
+| `AuthCtrlr.OfflineTxForUnknownIdEnabled`    | `AllowOfflineTxForUnknownId` |
+| `AuthCtrlr.MasterPassGroupId`               | `MasterPassGroupId`          |
+| `LocalAuthListCtrlr.Enabled`                | `LocalAuthListEnabled`       |
+| `LocalAuthListCtrlr.SupportsExpiryDateTime` | constant `true` (read-only)  |
 
 - `GetLocalListVersion` answers `versionNumber: 0` ("no Local Authorization
   List") when `LocalAuthListCtrlr.Enabled` is not true (D02.FR.03) and when
@@ -286,9 +291,9 @@ with ISO `expiresAt`, `insertedAt` and `updatedAt`.
   expiry and the parent id, and drops `IdTokenType.type`, `evseId` and
   the other `idTokenInfo` fields that 2.1 C10.FR.14 asks to store.
 - The local list always honours its entries' expiry dates
-  (`localListChecksExpiry` is fixed to `true` in `ChargePointSetup.ts`):
-  `LocalAuthListCtrlr.SupportsExpiryDateTime` (C13.FR.02/.05) is not
-  modelled.
+  (`localListChecksExpiry` is fixed to `true` in `ChargePointSetup.ts`), so
+  2.x publishes `LocalAuthListCtrlr.SupportsExpiryDateTime` as a read-only
+  `true` (Part 2 2.5.8, C13.FR.05/06); it cannot be switched off.
 - A local or offline refusal, a timeout fallback included, emits
   `authorizeDenied` only. The
   [operational timeline](operational-timeline.md) listens to

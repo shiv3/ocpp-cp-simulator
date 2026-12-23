@@ -2,7 +2,11 @@
 // (#877): OCPPCommCtrlr, TxCtrlr, SampledDataCtrlr, AlignedDataCtrlr and LocalAuthListCtrlr variables.
 import type { DeviceModelVariableDef } from "./DeviceModelRegistry";
 import { MAX_TIMER_MS } from "../../shared/timers";
-import { METER_MEASURANDS, persistent } from "./deviceModelVariableHelpers";
+import {
+  METER_MEASURANDS,
+  persistent,
+  runtime,
+} from "./deviceModelVariableHelpers";
 
 export const COMM_AND_METERING_VARIABLES: readonly DeviceModelVariableDef[] = [
   persistent("OCPPCommCtrlr", "HeartbeatInterval", "HeartbeatInterval", {
@@ -250,6 +254,18 @@ export const COMM_AND_METERING_VARIABLES: readonly DeviceModelVariableDef[] = [
       mutability: "ReadOnly",
       dataType: "integer",
       default: 100,
+    },
+  ),
+  // Part 2 2.5.8: the station honours cacheExpiryDateTime of list entries
+  // (C13.FR.05/06); without this variable C13.FR.02/04 would forbid it.
+  runtime(
+    "LocalAuthListCtrlr",
+    "SupportsExpiryDateTime",
+    "LocalAuthListSupportsExpiryDateTime",
+    {
+      dataType: "boolean",
+      default: true,
+      constant: true,
     },
   ),
 ];

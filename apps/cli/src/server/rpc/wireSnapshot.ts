@@ -96,6 +96,9 @@ function connectorSnapshotToWire(
     transactionTagId: connector.transactionTagId,
     transactionBatteryCapacityKwh: connector.transactionBatteryCapacityKwh,
     evConnection: connector.evConnection,
+    ...(connector.electricalLimit
+      ? { electricalLimit: connector.electricalLimit }
+      : {}),
   };
 }
 

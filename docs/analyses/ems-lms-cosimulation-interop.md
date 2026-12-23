@@ -34,15 +34,21 @@ rejected alternative, and the follow-up list is a proposal (no issues were filed
 
 ## Implementation status
 
-- **Stage 1 (in progress):** the external term and the lease store exist in
-  core: `cp/domain/connector/ExternalLimit.ts` (the term,
+- **Stage 1:** the external term and the lease store exist in core:
+  `cp/domain/connector/ExternalLimit.ts` (the term,
   `OperatingPoint.externalCapW`, `limitedBy: "external"`) and
   `cp/domain/charge-point/ExternalLimitStore.ts` (leases per connector and
-  source on the station clock, `externalLimitsOf(station)`). No control-plane
-  method yet; with no limit set the resolver output is unchanged. Not built
-  from D4/D5: `phaseCount`, `onExpiry`, the min-current pause and
-  `releaseOnDisconnect`. A current cap on a DC connector applies to the DC
-  output (the simulator has no grid-side current model).
+  source on the station clock, `externalLimitsOf(station)`). With no limit
+  set the resolver output is unchanged. A current cap on a DC connector
+  applies to the DC output (the simulator has no grid-side current model).
+- **Stage 2:** `electrical.limit.set|renew|clear|get`, the status field
+  `connectors[].electricalLimit` and the `electrical_limit` event; see
+  [Control plane → External electrical limits](../concepts/control-plane.md#external-electrical-limits-931).
+  The atomic multi-CP snapshot, the full D6 snapshot (`requestedW`,
+  `gridInputW`, energy counters, `tick`) and a coalesced periodic event are
+  not built.
+- **Not built from D4/D5:** `phaseCount`, `onExpiry`, the min-current pause,
+  `releaseOnDisconnect`; step mode (D7) and every third-party adapter.
 
 ## Recommendation in one paragraph
 

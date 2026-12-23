@@ -119,6 +119,7 @@ import {
   type RegistryEventBridge,
 } from "./registryEvents";
 import type { FileReloadManager } from "./FileReloadManager";
+import { electricalLimitRpc } from "./rpc/electricalRpcs";
 import {
   deleteScenarioDefinition,
   listScenarioDefinitions,
@@ -586,6 +587,11 @@ export async function dispatchRpcCore(
       return powerLossRpc(deps, call.params);
     case "power.restore":
       return powerRestoreRpc(deps, call.params);
+    case "electrical.limit.set":
+    case "electrical.limit.renew":
+    case "electrical.limit.clear":
+    case "electrical.limit.get":
+      return electricalLimitRpc(deps, call);
     case "scenario.templates":
       return deps.chargePointService.getScenarioTemplates();
     case "scenario.runs.list":

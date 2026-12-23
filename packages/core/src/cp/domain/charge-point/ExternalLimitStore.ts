@@ -367,3 +367,11 @@ export function externalLimitsOf(
   stores.set(station, store);
   return store;
 }
+
+/** The store of a station if one was ever created, without creating it: a
+ *  read model (the daemon status) must not bind a store it does not need. */
+export function peekExternalLimits(
+  station: ExternalLimitStation,
+): ExternalLimitStore | undefined {
+  return stores.get(station);
+}

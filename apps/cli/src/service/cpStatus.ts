@@ -4,6 +4,16 @@ import type {
   ChargePointStatus,
   ConnectorStatus,
 } from "../types";
+import { electricalLimitSnapshotOf } from "./electricalLimits";
+
+/** `electricalLimit` (#931) only while the connector has an active one. */
+function electricalLimitFields(
+  chargePoint: ChargePoint,
+  connectorId: number,
+): Pick<ConnectorStatus, "electricalLimit"> {
+  const snapshot = electricalLimitSnapshotOf(chargePoint, connectorId);
+  return snapshot ? { electricalLimit: snapshot } : {};
+}
 
 /** What the status / credential-change functions need from `CLIChargePointService`. */
 export interface CpStatusHost {
@@ -39,6 +49,7 @@ export function getStatus(host: CpStatusHost): ChargePointStatus {
       transactionTagId: tx?.tagId ?? null,
       transactionBatteryCapacityKwh: tx?.batteryCapacityKwh ?? null,
       evConnection: connector.evConnection,
+      ...electricalLimitFields(host.chargePoint, connector.id),
     });
   });
 

@@ -996,6 +996,7 @@ Guarantees a conformance driver can rely on:
 | `network_sim.cellular.*`                                             | see [Network simulation → SIM-scoped service](network-simulation.md#sim-scoped-service-and-throttling-930) (`get`, `save { policies }`, `status`) | SIM-scoped service and throttling policies (#930).                                                                                                                                                                                                                                                                                                                                                        |
 | `modem.get` / `modem.command`                                        | see [Cellular modem and SIM](cellular-modem.md) (`cpId`, `command`, `sim?`, `networkInterface?`)                                                  | Read and change a charge point's SIM (#928).                                                                                                                                                                                                                                                                                                                                                              |
 | `power.loss` / `power.restore`                                       | see [Power loss and transaction recovery](power-loss.md) (`cpId`, `restoreAfterMs?`, `transactions?`, `txResumptionTimeoutSeconds?`)              | Simulate a power loss and its recovery (#455).                                                                                                                                                                                                                                                                                                                                                            |
+| `electrical.limit.set` / `.renew` / `.clear` / `.get`                | see [External electrical limits](#external-electrical-limits-931) (`cpId`, `connectorId`, `source`, `maxPowerW?`, `maxCurrentA?`, …)              | Cap a connector from outside the CSMS, with a lease (#931).                                                                                                                                                                                                                                                                                                                                               |
 | `vehicle_profiles.list` / `.save` / `.delete`                        | see [Vehicle profiles and catalog](#vehicle-profiles-and-catalog)                                                                                 | Saved [vehicle profiles](vehicle-profiles.md) (#458).                                                                                                                                                                                                                                                                                                                                                     |
 | `vehicle_catalog.*`                                                  | see [Vehicle profiles and catalog](#vehicle-profiles-and-catalog)                                                                                 | Search and read the vehicle catalog through the daemon, with the daemon's API key ([Open EV Directory](../entities/open-ev-directory.md)).                                                                                                                                                                                                                                                                |
 
@@ -1145,6 +1146,59 @@ with the reason in the message; a value longer than 500 characters (1.6, the `Ke
 (`SecurityProfile`, `ChargingScheduleMaxPeriods`; the 1.6 §5.3
 `ChangeConfiguration` rule for a change that needs a reboot, 2.0.1 Part 2 §3.79 `SetVariableStatusEnumType`). A
 write-only value (`AuthorizationKey`) is never returned: `value` is empty and `mutability` is `WriteOnly` (also on 1.6). A write is logged on the `Configuration` channel (`Operator set <key>='<value>' → <status>`, a write-only value replaced by `[redacted]`), as a CSMS `ChangeConfiguration` is.
+
+### External electrical limits (#931)
+
+A site energy or load management system that is not the CSMS caps a
+connector with `electrical.limit.*` (MCP: `call_method`). The limit is one
+more independent term of the connector's operating point, next to the
+charging profile, the charger's hardware cap and the vehicle: the tightest
+binds, and the profile, the EV settings and the OCPP configuration are never
+written, so nothing changes on the wire except what the lower power itself
+changes (`Power.Active.Import`, `Power.Offered`, `Current.Import`, the energy
+register). With no limit the station behaves exactly as before. Design and
+the deferred parts: [EMS / LMS co-simulation](../analyses/ems-lms-cosimulation-interop.md).
+
+| Method                   | Params                                                                                                  | Answer                                   |
+| ------------------------ | ------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| `electrical.limit.set`   | `cpId`, `connectorId` (≥ 1), `source`, `maxPowerW?`, `maxCurrentA?`, `side?`, `ttlMs?` or `validUntil?` | `{ limit, effective }`                   |
+| `electrical.limit.renew` | `cpId`, `connectorId`, `source`, `ttlMs?` or `validUntil?`                                              | `{ limit, effective }`                   |
+| `electrical.limit.clear` | `cpId`, `connectorId`, `source?` (absent: every source)                                                 | `{ cleared, effective }`                 |
+| `electrical.limit.get`   | `cpId`, `connectorId?`                                                                                  | `{ limits[], connectors[] }` (effective) |
+
+- **Owners.** `source` (`[a-z0-9._-]{1,64}`) owns its limit; the same source
+  writing again replaces it, other sources are untouched (at most 8 per
+  connector). Several sources combine by the minimum, so the order of writes
+  does not matter.
+- **Units.** `maxPowerW` and `maxCurrentA`, at least one; with both the lower
+  after conversion wins. Amperes convert with the connector's own voltage,
+  active phases and power factor, so the reported `Current.Import` reads the
+  limit back. `side: "grid"` (default) caps the AC input: on a DC connector
+  with a conversion efficiency the output is the cap times the efficiency.
+  `side: "vehicle"` caps the output. On DC a current cap always applies to the
+  DC output. A cap of 0 stops delivery but does not change the connector
+  status.
+- **Lease.** `ttlMs` (default 60 000, at most a day) or `validUntil`
+  (simulation-clock epoch ms). When it runs out the limit falls away and the
+  connector recovers at once; renew before then to keep it. Limits are in
+  memory: an OCPP `Reset` or a WebSocket outage keeps them, a daemon restart
+  drops them. A controller that disconnects changes nothing by itself.
+- **`effective`** is read from the connector's operating point:
+  `externalCapW` (vehicle side) and `boundW` (the tightest of profile,
+  charger and external), `null` for no cap, and `limitedBy`.
+- **Read model and event.** While a limit is active the daemon status
+  carries `connectors[].electricalLimit` (`externalCapW`, `boundW`,
+  `limitedBy`, `limits[]`); without one the field is absent. The CP event
+  `electrical_limit` (`connectorId`, `reason`: `set` / `renew` / `clear` /
+  `expire`, `externalCapW`, `boundW`, `limitedBy`, `limits`) is pushed when a
+  change of the limits moves the effective cap or bound; a renewal or a looser
+  second source that moves nothing stays quiet.
+- **Errors.** Unknown charge point or connector, or `renew` of a limit that
+  does not exist: `not_found`. A request that breaks a rule above:
+  `invalid_params` with the reason.
+- **Not yet:** a station-wide (EVSE 0) limit, a fallback cap at expiry
+  (`onExpiry`), phase switching, a pause below the minimum current, step-mode
+  time.
 
 ## Event push and rooms
 

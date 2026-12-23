@@ -8,6 +8,7 @@
 // `eventToWire` still defensively deep-strips sensitive keys such as
 // `password` and `AuthorizationKey` as a belt-and-suspenders guard.
 
+import { electricalLimitSnapshotSchema } from "./methods/electricalMethods";
 import { z } from "zod";
 import { normalizeKeyName, redactSensitiveValue } from "./redaction";
 import { OBJ_MAX_BYTES, STR_256, STR_64K, boundedObject } from "./limits";
@@ -392,6 +393,8 @@ export const connectorStatusWireSchema = z
     evConnection: z
       .enum(["disconnected", "connected-ready", "connected-not-ready"])
       .optional(),
+    // #931: only while an external electrical limit is active.
+    electricalLimit: electricalLimitSnapshotSchema.optional(),
   })
   .strict();
 

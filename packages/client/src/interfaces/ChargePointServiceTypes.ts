@@ -1,5 +1,6 @@
 import type { EvConnectionState } from "@ocpp-cp-simulator/core/cp/domain/connector/EvConnection";
 import type { TransportConfigWire } from "@ocpp-cp-simulator/contracts/transportConfig";
+import type { ElectricalLimitSnapshotWire } from "@ocpp-cp-simulator/contracts/methods/electricalMethods";
 import type { AutoMeterValueConfig } from "@ocpp-cp-simulator/core/cp/domain/connector/MeterValueCurve";
 import type { ActiveChargingProfile } from "@ocpp-cp-simulator/core/cp/domain/connector/Connector";
 import type { EVSettings } from "@ocpp-cp-simulator/core/cp/domain/connector/EVSettings";
@@ -47,6 +48,9 @@ export interface ConnectorSnapshot {
   transactionBatteryCapacityKwh: number | null;
   /** The EV and cable state (#453). Absent from a daemon that predates it. */
   evConnection?: EvConnectionState;
+  /** External electrical limits and what binds the connector (#931); only
+   *  while a limit is active, and only from a daemon. */
+  electricalLimit?: ElectricalLimitSnapshotWire;
 }
 
 export interface ChargePointSnapshot {

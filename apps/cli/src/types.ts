@@ -14,6 +14,7 @@ import type { IdTagDistribution } from "@ocpp-cp-simulator/core/cp/domain/auth/I
 import type { Labels } from "@ocpp-cp-simulator/contracts/labels";
 import type { ModemWire } from "@ocpp-cp-simulator/contracts/events";
 import type { JsonObject } from "@ocpp-cp-simulator/contracts/behavior";
+import type { ElectricalLimitSnapshotWire } from "@ocpp-cp-simulator/contracts/methods/electricalMethods";
 
 export interface SoapTunnelConfig {
   readonly provider: "ngrok";
@@ -440,6 +441,8 @@ export interface ConnectorStatus {
   /** The EV and cable state (#453). */
   readonly evConnection?:
     "disconnected" | "connected-ready" | "connected-not-ready";
+  /** External electrical limits (#931); only while one is active. */
+  readonly electricalLimit?: ElectricalLimitSnapshotWire;
 }
 
 export interface ChargePointStatus {

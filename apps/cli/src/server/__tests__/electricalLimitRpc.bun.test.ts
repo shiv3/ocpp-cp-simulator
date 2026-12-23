@@ -201,6 +201,69 @@ describe("electrical.limit.* (#931)", () => {
     }
   });
 
+  it("electrical.snapshot reads every term from the operating point", async () => {
+    const { deps, registry } = setup();
+    try {
+      registry.get(CP_ID)!.chargePoint.getConnector(1)!.evSettings = {
+        ...registry.get(CP_ID)!.chargePoint.getConnector(1)!.evSettings,
+        maxChargingPowerKw: 11,
+        currentType: "AC",
+        voltageV: 230,
+        phases: 3,
+        powerFactor: 1,
+      };
+      await runRpc(deps, {
+        method: "update_connector_status",
+        cpId: CP_ID,
+        params: { connector: 1, status: "Charging" },
+      });
+      await runRpc(deps, {
+        method: "electrical.limit.set",
+        params: {
+          cpId: CP_ID,
+          connectorId: 1,
+          source: "ems",
+          maxCurrentA: 8,
+        },
+      });
+      const snap = (await runRpc(deps, {
+        method: "electrical.snapshot",
+        params: { cpId: CP_ID, connectorId: 1 },
+      })) as {
+        version: number;
+        connectors: Array<Record<string, unknown>>;
+      };
+      expect(snap.version).toBe(1);
+      // 8 A x 230 V x 3 phases x 1 = 5 520 W, below the 11 kW vehicle.
+      expect(snap.connectors).toHaveLength(1);
+      expect(snap.connectors[0]).toMatchObject({
+        connectorId: 1,
+        ocppStatus: "Charging",
+        state: "charging",
+        requestedW: null,
+        deliveredW: 5520,
+        gridInputW: 5520,
+        phases: 3,
+        voltageV: 230,
+        bounds: {
+          scheduleW: null,
+          chargerW: null,
+          externalW: 5520,
+          vehicleW: 11000,
+        },
+        limitedBy: "external",
+      });
+      expect(snap.connectors[0].currentA as number).toBeCloseTo(8, 9);
+      expect(
+        (snap.connectors[0].limits as Array<{ source: string }>).map(
+          (l) => l.source,
+        ),
+      ).toEqual(["ems"]);
+    } finally {
+      registry.remove(CP_ID);
+    }
+  });
+
   it("refuses bad requests", async () => {
     const { deps, registry } = setup();
     try {

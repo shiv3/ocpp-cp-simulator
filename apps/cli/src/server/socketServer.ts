@@ -591,6 +591,7 @@ export async function dispatchRpcCore(
     case "electrical.limit.renew":
     case "electrical.limit.clear":
     case "electrical.limit.get":
+    case "electrical.snapshot":
       return electricalLimitRpc(deps, call);
     case "scenario.templates":
       return deps.chargePointService.getScenarioTemplates();

@@ -5,7 +5,11 @@ import {
   type ExternalLimitLease,
   type ExternalLimitStore,
 } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ExternalLimitStore";
+import { OCPPStatus } from "@ocpp-cp-simulator/core/cp/domain/types/OcppTypes";
+import { vehicleTermOf } from "@ocpp-cp-simulator/core/cp/domain/connector/OperatingPoint";
+import type { Connector } from "@ocpp-cp-simulator/core/cp/domain/connector/Connector";
 import type {
+  ElectricalConnectorSnapshotWire,
   ElectricalEffectiveWire,
   ElectricalLimitSnapshotWire,
   ElectricalLimitWire,
@@ -94,4 +98,69 @@ export function externalLimitsWithEvents(
     });
   });
   return store;
+}
+
+/** The coarse state an energy controller reads (D6). */
+function stateOf(
+  connector: Connector,
+): ElectricalConnectorSnapshotWire["state"] {
+  switch (connector.status) {
+    case OCPPStatus.Charging:
+      return "charging";
+    case OCPPStatus.SuspendedEV:
+    case OCPPStatus.SuspendedEVSE:
+      return "suspended";
+  }
+  switch (connector.evConnection) {
+    case "connected-ready":
+      return "ready";
+    case "connected-not-ready":
+      return "connected";
+    default:
+      return "disconnected";
+  }
+}
+
+/**
+ * `electrical.snapshot` for one connector, `undefined` for an unknown one.
+ * `vehicleW` is the lower of the vehicle's own ceiling and its demand (the
+ * charging curve is not applied: it is the battery's acceptance, already in
+ * `deliveredW`).
+ */
+export function electricalSnapshotOf(
+  chargePoint: ChargePoint,
+  connectorId: number,
+): ElectricalConnectorSnapshotWire | undefined {
+  const connector = chargePoint.getConnector(connectorId);
+  if (!connector) return undefined;
+  const point = connector.operatingPoint();
+  const vehicleW = Math.min(
+    vehicleTermOf(connector.evSettings).maxW,
+    point.demandW,
+  );
+  return {
+    connectorId,
+    ocppStatus: connector.status,
+    state: stateOf(connector),
+    requestedW: finiteOrNull(point.demandW),
+    offeredW: point.offeredW,
+    deliveredW: point.acceptedW,
+    gridInputW: point.inputW,
+    currentA: point.currentA,
+    offeredCurrentA: point.offeredCurrentA,
+    voltageV: point.voltageV,
+    phases: point.activePhases,
+    soc: point.soc,
+    energyImportWh: connector.meterValue,
+    bounds: {
+      scheduleW: finiteOrNull(point.scheduleLimitW),
+      chargerW: finiteOrNull(point.chargerCapW),
+      externalW: finiteOrNull(point.externalCapW),
+      vehicleW: finiteOrNull(vehicleW),
+    },
+    limitedBy: point.limitedBy,
+    limits: (peekExternalLimits(chargePoint)?.list(connectorId) ?? []).map(
+      limitToWire,
+    ),
+  };
 }

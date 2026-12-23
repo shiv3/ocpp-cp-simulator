@@ -44,9 +44,10 @@ rejected alternative, and the follow-up list is a proposal (no issues were filed
 - **Stage 2:** `electrical.limit.set|renew|clear|get`, the status field
   `connectors[].electricalLimit` and the `electrical_limit` event; see
   [Control plane → External electrical limits](../concepts/control-plane.md#external-electrical-limits-931).
-  The atomic multi-CP snapshot, the full D6 snapshot (`requestedW`,
-  `gridInputW`, energy counters, `tick`) and a coalesced periodic event are
-  not built.
+- **Stage 3:** `electrical.snapshot` v1 (per connector: state, requested,
+  offered, delivered, grid input, currents, voltage, phases, SoC, energy,
+  bounds by term, `limitedBy`, limits). Not built: the atomic multi-CP form,
+  a `tick`, and a coalesced periodic event.
 - **Not built from D4/D5:** `phaseCount`, `onExpiry`, the min-current pause,
   `releaseOnDisconnect`; step mode (D7) and every third-party adapter.
 

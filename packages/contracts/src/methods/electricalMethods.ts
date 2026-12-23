@@ -82,6 +82,46 @@ export const electricalLimitSnapshotSchema = effectiveSchema
   .extend({ limits: z.array(electricalLimitSchema).max(8) })
   .strict();
 
+/**
+ * One connector's electrical state (#931, D6 of the design note), version 1.
+ * Every number comes from the connector's operating point (or, for energy,
+ * the register MeterValues read): no second calculation. W, A, V, Wh, %; a
+ * quantity with no known bound is `null`, never Infinity.
+ */
+export const electricalConnectorSnapshotSchema = z
+  .object({
+    connectorId: z.number().int(),
+    ocppStatus: STR_64K,
+    state: z.enum([
+      "disconnected",
+      "connected",
+      "ready",
+      "charging",
+      "suspended",
+    ]),
+    requestedW: z.number().nullable(),
+    offeredW: z.number(),
+    deliveredW: z.number(),
+    gridInputW: z.number(),
+    currentA: z.number(),
+    offeredCurrentA: z.number(),
+    voltageV: z.number(),
+    phases: z.number().int(),
+    soc: z.number().nullable(),
+    energyImportWh: z.number(),
+    bounds: z
+      .object({
+        scheduleW: z.number().nullable(),
+        chargerW: z.number().nullable(),
+        externalW: z.number().nullable(),
+        vehicleW: z.number().nullable(),
+      })
+      .strict(),
+    limitedBy: effectiveSchema.shape.limitedBy,
+    limits: z.array(electricalLimitSchema).max(8),
+  })
+  .strict();
+
 const limitResult = z
   .object({ limit: electricalLimitSchema, effective: effectiveSchema })
   .strict();
@@ -142,10 +182,28 @@ export const ELECTRICAL_METHODS = {
       })
       .strict(),
   },
+  "electrical.snapshot": {
+    params: z.object({
+      cpId: STR_64K,
+      connectorId: target.connectorId.optional(),
+    }),
+    result: z
+      .object({
+        version: z.literal(1),
+        cpId: STR_64K,
+        /** Simulation-clock epoch ms of the read. */
+        at: z.number(),
+        connectors: z.array(electricalConnectorSnapshotSchema).max(1_000),
+      })
+      .strict(),
+  },
 } satisfies Record<string, { params: z.ZodTypeAny; result: z.ZodTypeAny }>;
 
 export type ElectricalLimitWire = z.infer<typeof electricalLimitSchema>;
 export type ElectricalEffectiveWire = z.infer<typeof effectiveSchema>;
 export type ElectricalLimitSnapshotWire = z.infer<
   typeof electricalLimitSnapshotSchema
+>;
+export type ElectricalConnectorSnapshotWire = z.infer<
+  typeof electricalConnectorSnapshotSchema
 >;

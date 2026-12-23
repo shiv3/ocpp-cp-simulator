@@ -996,7 +996,7 @@ Guarantees a conformance driver can rely on:
 | `network_sim.cellular.*`                                             | see [Network simulation → SIM-scoped service](network-simulation.md#sim-scoped-service-and-throttling-930) (`get`, `save { policies }`, `status`) | SIM-scoped service and throttling policies (#930).                                                                                                                                                                                                                                                                                                                                                        |
 | `modem.get` / `modem.command`                                        | see [Cellular modem and SIM](cellular-modem.md) (`cpId`, `command`, `sim?`, `networkInterface?`)                                                  | Read and change a charge point's SIM (#928).                                                                                                                                                                                                                                                                                                                                                              |
 | `power.loss` / `power.restore`                                       | see [Power loss and transaction recovery](power-loss.md) (`cpId`, `restoreAfterMs?`, `transactions?`, `txResumptionTimeoutSeconds?`)              | Simulate a power loss and its recovery (#455).                                                                                                                                                                                                                                                                                                                                                            |
-| `electrical.limit.set` / `.renew` / `.clear` / `.get`                | see [External electrical limits](#external-electrical-limits-931) (`cpId`, `connectorId`, `source`, `maxPowerW?`, `maxCurrentA?`, …)              | Cap a connector from outside the CSMS, with a lease (#931).                                                                                                                                                                                                                                                                                                                                               |
+| `electrical.limit.*`, `electrical.snapshot`                          | see [External electrical limits](#external-electrical-limits-931) (`cpId`, `connectorId`, `source`, `maxPowerW?`, `maxCurrentA?`, …)              | Cap a connector from outside the CSMS, with a lease (#931).                                                                                                                                                                                                                                                                                                                                               |
 | `vehicle_profiles.list` / `.save` / `.delete`                        | see [Vehicle profiles and catalog](#vehicle-profiles-and-catalog)                                                                                 | Saved [vehicle profiles](vehicle-profiles.md) (#458).                                                                                                                                                                                                                                                                                                                                                     |
 | `vehicle_catalog.*`                                                  | see [Vehicle profiles and catalog](#vehicle-profiles-and-catalog)                                                                                 | Search and read the vehicle catalog through the daemon, with the daemon's API key ([Open EV Directory](../entities/open-ev-directory.md)).                                                                                                                                                                                                                                                                |
 
@@ -1165,6 +1165,7 @@ the deferred parts: [EMS / LMS co-simulation](../analyses/ems-lms-cosimulation-i
 | `electrical.limit.renew` | `cpId`, `connectorId`, `source`, `ttlMs?` or `validUntil?`                                              | `{ limit, effective }`                   |
 | `electrical.limit.clear` | `cpId`, `connectorId`, `source?` (absent: every source)                                                 | `{ cleared, effective }`                 |
 | `electrical.limit.get`   | `cpId`, `connectorId?`                                                                                  | `{ limits[], connectors[] }` (effective) |
+| `electrical.snapshot`    | `cpId`, `connectorId?`                                                                                  | `{ version: 1, cpId, at, connectors[] }` |
 
 - **Owners.** `source` (`[a-z0-9._-]{1,64}`) owns its limit; the same source
   writing again replaces it, other sources are untouched (at most 8 per
@@ -1193,6 +1194,16 @@ the deferred parts: [EMS / LMS co-simulation](../analyses/ems-lms-cosimulation-i
   `expire`, `externalCapW`, `boundW`, `limitedBy`, `limits`) is pushed when a
   change of the limits moves the effective cap or bound; a renewal or a looser
   second source that moves nothing stays quiet.
+- **Snapshot.** `electrical.snapshot` reads, per connector and from the same
+  operating point the energy register and MeterValues read: `ocppStatus`,
+  `state` (`disconnected`, `connected`, `ready`, `charging`, `suspended`),
+  `requestedW` (the vehicle's demand, `null` when it takes all it can),
+  `offeredW`, `deliveredW` (vehicle side), `gridInputW` (AC input, DC
+  conversion losses included), `currentA`, `offeredCurrentA`, `voltageV`,
+  `phases`, `soc`, `energyImportWh` (the register), `bounds` (`scheduleW`,
+  `chargerW`, `externalW`, `vehicleW`: the lower of the vehicle's ceiling and
+  its demand; `null` for none), `limitedBy` and `limits[]`. `at` is the
+  station's simulation-clock time. A read never creates the limit store.
 - **Errors.** Unknown charge point or connector, or `renew` of a limit that
   does not exist: `not_found`. A request that breaks a rule above:
   `invalid_params` with the reason.

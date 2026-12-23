@@ -14,6 +14,8 @@ sources:
   - packages/ocpp-rpc/src/malformedFrames.ts
   - packages/ocpp-rpc/src/__tests__/RpcEndpoint.test.ts
   - packages/ocpp-rpc/src/__tests__/webSocket.bun.test.ts
+  - packages/ocpp-rpc/src/testing/index.ts
+  - "issue #1086"
   - scripts/check-package-boundaries.ts
   - scripts/check-direct-time.ts
   - packages/core/src/cp/infrastructure/transport/
@@ -28,7 +30,7 @@ related:
   - ../concepts/network-simulation.md
   - ../concepts/trace-format.md
   - ../concepts/charger-engine.md
-updated: 2026-11-24
+updated: 2026-12-24
 ---
 
 # Reusable OCPP protocol stack
@@ -381,6 +383,75 @@ station and CSMS examples installed from packed tarballs). No SOAP exchange is
 covered, the 2.1 message types are exchanged in memory only, and the WebSocket
 test is a test, not a transport:
 it wires a raw socket to `send` / `receive` by hand.
+
+## Test support: `ocpp-rpc/testing`
+
+[#1086](https://github.com/shiv3/ocpp-cp-simulator/issues/1086) asked whether
+socket-free OCPP-J tests need an outside harness. They do not: the package
+ships its own fixtures under a test-support entry point,
+`@ocpp-cp-simulator/ocpp-rpc/testing/index`
+([`src/testing/index.ts`](../../packages/ocpp-rpc/src/testing/index.ts)). It has
+the package's rules (no simulator domain, no `bun:` / `node:`, imports `ocpp`
+only) and arms no platform timer. It is for tests; nothing in production imports
+it. Whether the existing mock CSMS helpers move onto it is
+[#1062](https://github.com/shiv3/ocpp-cp-simulator/issues/1062)'s question, not
+decided here.
+
+| Export                                         | What it does                                                                                                                                                                                                                                                                                                      |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RpcLink`, `RpcLinkCloseEvent`                 | One end of a text-frame link: `send`, `onMessage`, `onClose`, `onError`, `close(code, reason)`, `isOpen`; each `on*` returns its remover                                                                                                                                                                          |
+| `createMemoryLink(options)`, `MemoryLink`      | A duplex link with a `station` and a `csms` end. Frames arrive in send order per direction, in a promise job (never inside `send`); `delivery: "manual"` holds them for `flush()` / `deliverNext(from)`; `latencyMs` (a number or a function of the frame) holds them on the supplied `clock`, without overtaking |
+| `MemoryLinkEnd.dropNext(n)`, `failNextSend(e)` | Lose the next frames an end sends (`send` succeeds, `link.dropped` lists them), or make the next `send` throw                                                                                                                                                                                                     |
+| `MemoryLinkEnd.close`, `MemoryLink.fail(e)`    | `close` stops both ends sending, delivers what is queued, then fires `onClose` on each end with the closer's code and reason. `fail` drops the queue, calls `onError` on both ends, then `onClose` with 1006                                                                                                      |
+| `createLinkedEndpoint(link, options)`          | An `RpcEndpoint` on a link end: `send` writes to it, every delivered frame goes to `receive`, a close closes the endpoint                                                                                                                                                                                         |
+| `ManualClock`                                  | An `RpcClock` that moves only on `advance(ms)`, firing timers in due order                                                                                                                                                                                                                                        |
+| `createMockCsms(options)`, `MockCsms`          | A scriptable CSMS on `RpcEndpoint` for 1.6, 2.0.1 and 2.1 (see below)                                                                                                                                                                                                                                             |
+
+`MockCsms` takes `version`, `link` and optionally `answers` (by action),
+`fallback`, `validate` (OCA schemas, off by default), `clock`, `callTimeoutMs`
+and `messageIdPrefix` (default `csms-`). It has **no built-in OCPP behaviour**:
+
+- `answer(action, payloadOrFunction)` answers a CALL with a fixed CALLRESULT
+  payload or with what a function of the request returns; a function that throws
+  `RpcHandlerError` answers with that CALLERROR. `answerError(action, code,
+description)` is the shorthand. A CALL with no answer gets `fallback` if set,
+  else `NotImplemented`, as `RpcEndpoint` does.
+- `call(action, payload)` sends a CSMS-initiated CALL; on 2.1, `send` writes a
+  SEND and `sendCallResultError` a CALLRESULTERROR. `acceptSend(action, fn)`
+  takes the station's SENDs (an untaken one is still recorded, and listed in
+  `problems` as `unhandled-send`; it is never answered, Part 4 §4.2.4).
+  `sendRaw(text)` writes a frame as given.
+- `frames` records every frame in both directions, raw and decoded;
+  `calls(action?)`, `sends(action?)`, `waitForCall(action)` (each CALL once,
+  already received or still to come), `problems` and `callResultErrors` read it.
+
+```ts
+const clock = new ManualClock();
+const link = createMemoryLink();
+const csms = createMockCsms({
+  version: "2.0.1",
+  link: link.csms,
+  clock,
+  answers: {
+    BootNotification: { status: "Accepted", currentTime, interval: 300 },
+  },
+});
+const station = createLinkedEndpoint(link.station, {
+  dialect: OCPP2X_RPC_DIALECT,
+  clock,
+  nextMessageId: () => crypto.randomUUID(),
+});
+await station.call("BootNotification", boot); // resolves with the answer
+link.csms.dropNext(); // the next answer is lost
+const lost = station.call("Heartbeat", {});
+clock.advance(30_000); // rejects with RpcTimeoutError, no real wait
+```
+
+Tests: `src/__tests__/testing.memoryLink.test.ts` and
+`src/__tests__/testing.mockCsms.test.ts` (every case on 1.6, 2.0.1 and 2.1).
+Not covered: SOAP, and a full simulator station, which opens its connection
+with the global `WebSocket` and needs a WebSocket-shaped adapter to run on a
+memory link.
 
 ## Decisions
 

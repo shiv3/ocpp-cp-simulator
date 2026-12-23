@@ -1,0 +1,114 @@
+{
+  "id": "cert201-set-variables-single",
+  "name": "OCPP 2.x CP: Set Variables (one value)",
+  "description": "The CSMS sets OCPPCommCtrlr.OfflineThreshold to 123 with SetVariables (comparable to TC_B_09_CSMS); the charge point accepts it.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "trigger-set-variables",
+      "type": "csmsCallTrigger",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "Wait for SetVariables",
+        "action": "SetVariables",
+        "hook": "set_variables",
+        "timeout": 0
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "trigger-set-variables"
+    },
+    {
+      "id": "e2",
+      "source": "trigger-set-variables",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["2.0.1", "2.1"],
+  "csmsExpectations": {
+    "calls": [
+      {
+        "action": "SetVariables",
+        "node": "trigger-set-variables",
+        "example": {
+          "setVariableData": [
+            {
+              "component": {
+                "name": "OCPPCommCtrlr"
+              },
+              "variable": {
+                "name": "OfflineThreshold"
+              },
+              "attributeValue": "123"
+            }
+          ]
+        },
+        "note": "The charge point answers attributeStatus Accepted."
+      }
+    ]
+  },
+  "assertions": [
+    {
+      "id": "set-variables-received",
+      "type": "ocpp_received",
+      "action": "SetVariables",
+      "description": "SetVariables received from the CSMS"
+    },
+    {
+      "id": "set-variables-offline-threshold",
+      "type": "payload_match",
+      "action": "SetVariables",
+      "direction": "received",
+      "payload": {
+        "setVariableData": [
+          {
+            "component": {
+              "name": "OCPPCommCtrlr"
+            },
+            "variable": {
+              "name": "OfflineThreshold"
+            },
+            "attributeValue": "123"
+          }
+        ]
+      },
+      "description": "SetVariables sets OCPPCommCtrlr.OfflineThreshold to 123"
+    }
+  ]
+}

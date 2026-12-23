@@ -167,6 +167,20 @@ hooks:
     | curl -fsS -u "$CSMS_API_USER:$CSMS_API_PASSWORD"
     -H 'Content-Type: application/json' -d @-
     "$CSMS_API/operations/GetCompositeSchedule"
+  # The call the template waits for is in OCPP_CALL_PAYLOAD; these two take
+  # the fields its contract gives the template (scenario-templates.md).
+  change_availability: >-
+    jq -n --arg cp "$OCPP_CP_ID" --argjson call "$OCPP_CALL_PAYLOAD"
+    '{chargeBoxIdList:[$cp],connectorId:$call.connectorId,availType:$call.type}'
+    | curl -fsS -u "$CSMS_API_USER:$CSMS_API_PASSWORD"
+    -H 'Content-Type: application/json' -d @-
+    "$CSMS_API/operations/ChangeAvailability"
+  data_transfer: >-
+    jq -n --arg cp "$OCPP_CP_ID" --argjson call "$OCPP_CALL_PAYLOAD"
+    '{chargeBoxIdList:[$cp],vendorId:$call.vendorId,messageId:$call.messageId,data:$call.data}'
+    | curl -fsS -u "$CSMS_API_USER:$CSMS_API_PASSWORD"
+    -H 'Content-Type: application/json' -d @-
+    "$CSMS_API/operations/DataTransfer"
 
 # Generic form: one command for every hook name. A hook named `default` runs for
 # each name above that has no command of its own; delete the named hooks and keep

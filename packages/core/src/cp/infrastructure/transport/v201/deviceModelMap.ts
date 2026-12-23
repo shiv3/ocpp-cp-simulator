@@ -4,6 +4,7 @@
 // request's component / variable / evse onto a registry entry and the
 // ConfigurationStore key behind it.
 import { evseValueKey } from "../../../domain/charge-point/runtimeValueKeys";
+import { OCPP_2_1 } from "../../../domain/types/OcppVersion";
 import {
   DEVICE_MODEL,
   type DeviceModelRegistry,
@@ -33,13 +34,34 @@ export type DeviceModelResolution =
  * topology, #628). The value key is per EVSE: on the 1:1 topology the
  * `Connector` component of EVSE N is that EVSE's only connector. A
  * station-wide component ignores
- * `component.evse` here, as GetVariables / SetVariables always did.
+ * `component.evse` here, as GetVariables / SetVariables always did. A 2.1-only
+ * variable (`ocpp21Only`) is unknown unless `ocppVersion` is OCPP 2.1.
  */
 export function resolveDeviceModelVariable(
   component: { readonly name: string; readonly evse?: DeviceModelEvse },
   variable: { readonly name: string; readonly instance?: string },
   evseExists: (evse: DeviceModelEvse) => boolean = () => false,
   registry: DeviceModelRegistry = DEVICE_MODEL,
+  ocppVersion?: string,
+): DeviceModelResolution {
+  const resolution = resolveInRegistry(
+    component,
+    variable,
+    evseExists,
+    registry,
+  );
+  return resolution.status === "Found" &&
+    resolution.variable.ocpp21Only === true &&
+    ocppVersion !== OCPP_2_1
+    ? { status: "UnknownVariable" }
+    : resolution;
+}
+
+function resolveInRegistry(
+  component: { readonly name: string; readonly evse?: DeviceModelEvse },
+  variable: { readonly name: string; readonly instance?: string },
+  evseExists: (evse: DeviceModelEvse) => boolean,
+  registry: DeviceModelRegistry,
 ): DeviceModelResolution {
   if (!registry.hasComponent(component.name)) {
     return { status: "UnknownComponent" };

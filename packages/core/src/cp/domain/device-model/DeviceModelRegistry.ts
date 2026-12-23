@@ -93,6 +93,11 @@ export interface DeviceModelVariableDef {
    * nothing else defines it. Volatile and ReadOnly.
    */
   readonly constant?: boolean;
+  /**
+   * OCPP 2.1 only: the variable is new in 2.1 or newly required there, so a
+   * 2.0.1 station does not have it (it is UnknownVariable and not reported).
+   */
+  readonly ocpp21Only?: boolean;
 }
 
 export type DeviceModelLookup =

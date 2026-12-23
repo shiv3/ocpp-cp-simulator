@@ -65,7 +65,7 @@ export function handleSetVariableMonitoringV201(
   req: SetVariableMonitoringRequestV201,
   monitoring: MonitoringStore,
   configuration: ConfigurationStore,
-  { evseExists = () => false, targets }: DeviceModelContext,
+  { evseExists = () => false, targets, ocppVersion }: DeviceModelContext,
 ): SetVariableMonitoringResponseV201 {
   // N04.FR.01 / FR.02: one result per item, echoing its target. Items are
   // applied in order, so a later item sees the monitors of earlier ones.
@@ -87,6 +87,8 @@ export function handleSetVariableMonitoringV201(
       data.component,
       data.variable,
       evseExists,
+      undefined,
+      ocppVersion,
     );
     if (resolved.status !== "Found") {
       return { status: resolved.status, ...echo }; // N04.FR.03, FR.04

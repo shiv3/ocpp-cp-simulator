@@ -27,6 +27,8 @@ const REQUIRED: ReadonlyArray<[string, string]> = [
   ["ClockCtrlr", "TimeSource"],
   ["LocalAuthListCtrlr", "Entries"],
   ["SecurityCtrlr", "BasicAuthPassword"],
+  // 2.1 Part 2 §2.3.9; 2.1 only (`ocpp21Only`).
+  ["AuthCtrlr", "SupportedIdTokenTypes"],
 ];
 
 /** Required by the spec, declined with the reason. */

@@ -38,6 +38,9 @@ const loop = (
 ) => edge(id, source, target, { kind: "loop", loop: bounds, ...extra });
 
 const start = () => node("start", ScenarioNodeType.START, { label: "Start" });
+// A flow-control node (`parallel`, `join`) is not a ScenarioNodeType member.
+const flow = (id: string, type: "parallel" | "join") =>
+  node(id, type as unknown as ScenarioNodeType, { label: id });
 const end = () => node("end", ScenarioNodeType.END, { label: "End" });
 const step = (id: string, key = id, value: unknown = true): ScenarioNode =>
   node(id, ScenarioNodeType.SET_STATE, { label: id, key, value });
@@ -446,6 +449,37 @@ describe("counters", () => {
       ),
     );
     expect(count(r, "h")).toBe(6);
+    expect(completed(r)).toBe(true);
+  });
+
+  it("a loop around a parallel/join keeps its counter", async () => {
+    const r = await run(
+      graph(
+        [
+          start(),
+          step("h"),
+          flow("P", "parallel"),
+          step("a"),
+          step("b"),
+          flow("J", "join"),
+          step("src"),
+          end(),
+        ],
+        [
+          edge("e1", "start", "h"),
+          edge("e2", "h", "P"),
+          edge("e3", "P", "a"),
+          edge("e4", "P", "b"),
+          edge("e5", "a", "J"),
+          edge("e6", "b", "J"),
+          edge("e7", "J", "src"),
+          edge("e8", "src", "end"),
+          loop("l", "src", "h", { times: 3 }),
+        ],
+      ),
+    );
+    expect(count(r, "h")).toBe(3);
+    expect(count(r, "src")).toBe(3);
     expect(completed(r)).toBe(true);
   });
 

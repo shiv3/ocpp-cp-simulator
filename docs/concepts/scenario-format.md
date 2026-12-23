@@ -56,7 +56,7 @@ related:
   - ../entities/cli.md
   - vehicle-profiles.md
   - charger-engine.md
-updated: 2026-12-21
+updated: 2026-12-24
 ---
 
 # Scenario File Format (v1.14)
@@ -1914,7 +1914,9 @@ waits and take no timeout edge.
 ### Parallel and join (schema 1.9)
 
 Start already runs its edges as parallel branches; schema 1.9 forks anywhere
-and meets the branches again. Two node types, data `label` only plus a join's
+and meets the branches again. When a branch from Start fails, its sibling
+branches are cancelled the same way (their waits are withdrawn, they run no
+further node) before the run reports `error`. Two node types, data `label` only plus a join's
 `mode`:
 
 ```json
@@ -2011,7 +2013,8 @@ that edge an exit, built like conditional branching:
 - **Counters are per branch.** Rounds and the loop's start time live on the branch (parallel branches in the same
   loop count separately). They start afresh whenever the branch arrives at the loop's header by anything other than
   the loop edge itself, an ordinary edge or the branch starting there, so a nested loop restarts when the outer body
-  enters it again; arriving along the loop edge keeps them.
+  enters it again; arriving along the loop edge keeps them. A `parallel` / `join` inside the loop body keeps them
+  too: the branch that goes on after the join carries its loops' counters.
 - **Resume.** A branch that starts or resumes inside a loop body has no counters: they start at 0, and `forSeconds`
   counts from when that branch's walk began. After a restart a loop therefore runs its full bounds again. Resuming
   at the loop's source node itself treats that node as done and goes on along its ordinary edges (the loop edge is

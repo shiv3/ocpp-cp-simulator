@@ -431,6 +431,49 @@ describe("parallel and join (schema 1.9)", () => {
     expect(h.statuses).toEqual([]);
   });
 
+  it("a failing branch of a Start fan-out cancels its siblings", async () => {
+    const h = harness();
+    const executor = new ScenarioExecutor(
+      scenario(
+        [
+          delay("A", 1),
+          node("R", "callResponse", { kind: "accepted" }),
+          waitForever("B"),
+          mark("AfterB"),
+          delay("C", 5),
+          mark("AfterC"),
+        ],
+        edges("start>A", "A>R", "start>B", "B>AfterB", "start>C", "C>AfterC"),
+      ),
+      h.callbacks,
+    );
+
+    const run = executor.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await run;
+    expect(executor.getContext().state).toBe("error");
+    expect(h.onError).toHaveBeenCalledTimes(1);
+    // The parked wait of the sibling is withdrawn at once ...
+    expect(h.statusWaits[0]!.cancel).toHaveBeenCalled();
+    // ... and the delayed sibling does not walk on after the run failed.
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(h.statuses).toEqual([]);
+  });
+
+  it("a stopped delay leaves no timer behind", async () => {
+    const h = harness();
+    const executor = new ScenarioExecutor(
+      scenario([delay("D", 3600)], edges("start>D")),
+      h.callbacks,
+    );
+    const timersBefore = vi.getTimerCount();
+    const run = executor.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    executor.stop();
+    await run;
+    expect(vi.getTimerCount()).toBe(timersBefore);
+  });
+
   it("a join no parallel started is a plain step", async () => {
     const h = harness();
     const executor = new ScenarioExecutor(

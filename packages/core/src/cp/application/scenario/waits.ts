@@ -4,6 +4,7 @@ import { cancelIfCancellable } from "./cancellable";
 import { WaitControl, type WaitSignal } from "./WaitControl";
 import type { Flow, NodeRunContext } from "./nodes/context";
 import type { BranchScope } from "./branchScope";
+import type { TimerHandle } from "../../shared/clock";
 
 /**
  * Park on a trigger wait (#240). The executor owns the node's timeout
@@ -147,10 +148,12 @@ export async function waitWithProgress(
   scope: BranchScope,
 ): Promise<void> {
   if (ctx.callbacks.onDelay) {
-    await ctx.waitWithOptionalForceSkip(
-      ctx.callbacks.onDelay(totalSeconds),
-      scope,
-    );
+    const delay = ctx.callbacks.onDelay(totalSeconds);
+    try {
+      await ctx.waitWithOptionalForceSkip(delay, scope);
+    } finally {
+      cancelIfCancellable(delay);
+    }
     return;
   }
 
@@ -233,18 +236,16 @@ export async function waitForStep(
     return;
   }
 
-  let localResolve: (() => void) | null = null;
+  let localResolve: () => void = () => {};
   const stepPromise = new Promise<void>((resolve) => {
     localResolve = () => resolve();
-    ctx.stepResolve = localResolve;
   });
+  ctx.stepWaiters.push(localResolve);
 
   try {
     await Promise.race([stepPromise, scope.ended]);
   } finally {
-    if (ctx.stepResolve === localResolve) {
-      ctx.stepResolve = null;
-    }
+    removeWaiter(ctx.stepWaiters, localResolve);
   }
 }
 
@@ -259,19 +260,23 @@ export async function waitWithOptionalForceSkip(
     return;
   }
 
-  let localResolve: (() => void) | null = null;
+  let localResolve: () => void = () => {};
   const forcePromise = new Promise<void>((resolve) => {
-    localResolve = resolve;
+    localResolve = () => resolve();
   });
-  ctx.forceSkipResolve = localResolve;
+  ctx.forceSkipWaiters.push(localResolve);
 
   try {
     await Promise.race([waitPromise, forcePromise, scope.ended]);
   } finally {
-    if (ctx.forceSkipResolve === localResolve) {
-      ctx.forceSkipResolve = null;
-    }
+    removeWaiter(ctx.forceSkipWaiters, localResolve);
   }
+}
+
+/** Drops `waiter` from `waiters` if a step or skip did not take it yet. */
+function removeWaiter(waiters: Array<() => void>, waiter: () => void): void {
+  const index = waiters.indexOf(waiter);
+  if (index >= 0) waiters.splice(index, 1);
 }
 
 /**
@@ -285,8 +290,15 @@ export function sleep(
   if (ctx.aborted || scope.cancelled) {
     return Promise.resolve();
   }
-  return Promise.race([
-    new Promise<void>((resolve) => ctx.clock.setTimeout(resolve, ms)),
-    scope.ended,
-  ]);
+  let handle: TimerHandle | null = null;
+  const timer = new Promise<void>((resolve) => {
+    handle = ctx.clock.setTimeout(() => {
+      handle = null;
+      resolve();
+    }, ms);
+  });
+  return Promise.race([timer, scope.ended]).finally(() => {
+    // A stopped or cancelled branch leaves no live timer behind.
+    if (handle !== null) ctx.clock.clearTimeout(handle);
+  });
 }

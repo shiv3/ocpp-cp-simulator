@@ -86,10 +86,11 @@ describe("required device-model variables (#704)", () => {
   });
 
   it("answers GetVariables for each, in the report, with the right mutability", () => {
-    const s = store();
-    const report = buildBaseReportData(s);
     for (const [c, v] of REQUIRED) {
       const def = DEVICE_MODEL.find(c, v);
+      // A 2.1-only variable is not on a 2.0.1 station.
+      const s = store(def?.ocpp21Only ? "OCPP-2.1" : "OCPP-2.0.1");
+      const report = buildBaseReportData(s);
       const res = get(s, c, v);
       if (def?.mutability === "WriteOnly") {
         expect(res.attributeStatus, `${c}.${v}`).toBe("Rejected");

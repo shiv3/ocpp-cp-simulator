@@ -153,8 +153,7 @@ describe("meter.energyFromPower: the register integrates the reported power", ()
     const caps = (meter: unknown) =>
       chargerCapabilitiesSchema.safeParse({
         connectors: [{ connectorId: 1, maxDeliveryPowerW: 22_000, meter }],
-      })
-        .success;
+      }).success;
     expect(caps({ energyFromPower: true })).toBe(true);
     expect(caps({ energyFromPower: 1 })).toBe(false);
   });

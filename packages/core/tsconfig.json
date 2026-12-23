@@ -19,8 +19,5 @@
     {
       "path": "../vehicle"
     }
-  ],
-  "exclude": [
-    "src/cp/infrastructure/transport/__tests__/OCPPMessageHandler.settlement.test.ts"
   ]
 }

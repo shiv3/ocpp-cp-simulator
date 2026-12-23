@@ -1,13 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { OCPPMessageHandler } from "../OCPPMessageHandler";
 import { OCPPStatus } from "../../../domain/types/OcppTypes";
-import { Logger, LogLevel } from "../../../shared/Logger";
+import { Logger, LogLevel, LogType } from "../../../shared/Logger";
 import type { ProtocolCodec } from "../profile/ProtocolProfile";
 import type { OCPPWebSocket } from "../OCPPWebSocket";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import type { Settlement } from "../network-sim";
 import type { GenerationToken } from "../network-sim";
-import { MetricsRecorder } from "../../../../../../../apps/cli/src/server/metrics/MetricsRecorder";
+import { formatCallTimeoutLine } from "../v16/callTimeoutLine";
 
 /**
  * Controllable fake OCPPWebSocket for testing settlement-based serializer custody.
@@ -224,21 +224,26 @@ describe("OCPPMessageHandler settlement-based serializer custody", () => {
       // The daemon counts abandoned CALLs off this exact log line, because the
       // transport also runs in the browser and must not import a Prometheus
       // recorder. That makes the wording load-bearing: drive the real watchdog
-      // and assert the emitted line still reaches the counter.
-      const recorder = new MetricsRecorder();
-      const unsubscribe = recorder.attach({
-        cpId: "TEST-CP",
-        ocppVersion: "OCPP-1.6J",
-        logger,
+      // and assert it emits formatCallTimeoutLine's output as an OCPP line;
+      // apps/cli/src/server/__tests__/callTimeoutLine.test.ts asserts that the
+      // recorder counts that output.
+      const lines: { type: LogType; message: string }[] = [];
+      const unsubscribe = logger.on("log.*", (entry) => {
+        lines.push({ type: entry.type, message: entry.message });
       });
       try {
         handler.sendHeartbeat();
         const heartbeatId = fakeSocket.pendingSettlements[0].id;
         fakeSocket.settleSynchronously(heartbeatId, { outcome: "written" });
 
-        expect(recorder.callTimeouts.size).toBe(0);
+        const expected = formatCallTimeoutLine(
+          heartbeatId,
+          "Heartbeat",
+          30_000,
+        );
+        expect(lines.some((l) => l.message === expected)).toBe(false);
         vi.advanceTimersByTime(30_000 + 1);
-        expect(recorder.callTimeouts.get("Heartbeat")).toBe(1);
+        expect(lines).toContainEqual({ type: LogType.OCPP, message: expected });
       } finally {
         unsubscribe();
       }

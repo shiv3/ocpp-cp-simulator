@@ -50,7 +50,8 @@ export function payloadTransactionId(payload: unknown): number | undefined {
  * order, see `toRecord`). Key order is visible in every JSONL line
  * (byte-compared), and callers keep the record's reference, so the keys
  * after the slot are re-added in their old order rather than the record
- * being rebuilt.
+ * being rebuilt. A `connectorId` the record already has is replaced and
+ * moved into the slot, never kept.
  */
 export function insertConnectorId(
   record: TraceRecord,
@@ -60,7 +61,10 @@ export function insertConnectorId(
   const keys = Object.keys(target);
   const afterCp = keys.indexOf("chargePointId");
   const slot = afterCp !== -1 ? afterCp + 1 : keys.indexOf("messageId");
-  const moved = slot === -1 ? [] : keys.slice(slot);
+  const moved = (slot === -1 ? [] : keys.slice(slot)).filter(
+    (key) => key !== "connectorId",
+  );
+  delete target.connectorId;
   const values = moved.map((key) => target[key]);
   for (const key of moved) delete target[key];
   target.connectorId = connectorId;

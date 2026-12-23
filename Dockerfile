@@ -61,10 +61,12 @@ WORKDIR /app
 # layer stays cached until one of them (or the lockfile) changes.
 COPY package.json bun.lock bunfig.toml ./
 COPY packages/ocpp/package.json ./packages/ocpp/package.json
+COPY packages/ocpp-rpc/package.json ./packages/ocpp-rpc/package.json
 COPY packages/contracts/package.json ./packages/contracts/package.json
 COPY packages/trace/package.json ./packages/trace/package.json
-COPY packages/k6-runtime/package.json ./packages/k6-runtime/package.json
+COPY packages/k6-host/package.json ./packages/k6-host/package.json
 COPY packages/vehicle/package.json ./packages/vehicle/package.json
+COPY packages/suite/package.json ./packages/suite/package.json
 COPY packages/core/package.json ./packages/core/package.json
 COPY packages/client/package.json ./packages/client/package.json
 COPY apps/cli/package.json ./apps/cli/package.json
@@ -116,6 +118,8 @@ COPY scripts/tsconfig.json ./scripts/tsconfig.json
 COPY scripts/licenseNotices.ts ./scripts/licenseNotices.ts
 # `bun run build:cli:bun` writes the CLI bundle's notices with this (#870).
 COPY scripts/generate-cli-notices.ts ./scripts/generate-cli-notices.ts
+# ... and the k6 engine `export-k6` embeds (#1126).
+COPY scripts/generate-k6-engine.ts ./scripts/generate-k6-engine.ts
 COPY tailwind.config.js postcss.config.js ./
 COPY public ./public
 COPY packages ./packages
@@ -212,8 +216,8 @@ EXPOSE 9700
 #   2. Compose --http-host 0.0.0.0 --unix-socket none --web-console
 #      $HTTP_PORT [--state-db $STATE_DB] and append any user CMD args.
 #   3. Exec bun dist-cli/main.js as the non-root `bun` user.
-# When the first argument is `cli`, `analyze`, `export-k6` or `behavior`, or
-# `--json` is among the arguments, step 2 is skipped and the arguments go to
+# When the first argument is `cli`, `analyze`, `export-k6`, `behavior`, `cp` or
+# `suite`, or `--json` is among the arguments, step 2 is skipped and the arguments go to
 # the CLI as they are (JSON mode over stdin, subcommands), without su-exec so
 # the caller's identity (`--user`, mounted host directories) is kept; #346.
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

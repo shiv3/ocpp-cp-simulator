@@ -1,0 +1,155 @@
+{
+  "id": "rpc-reconnect-after-reboot-201",
+  "name": "RPC robustness (2.0.1): Reconnect after reboot",
+  "description": "Reboots the station (the socket closes and reconnects as after a local reset), waits until it is connected and Available, then sends a Heartbeat. Passes when the CSMS accepts the new BootNotification and answers the Heartbeat with a CALLRESULT (OCPP 2.0.1 Part 2 B01.FR.02 and B01.FR.03 (a BootNotification after every reboot, which the CSMS answers)). It needs no CSMS action, but a CSMS that accepts this station at once: Pending or Rejected fails the check. Opt-in: tag rpc, not part of the default suite set.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "ocppVersions": ["2.0.1"],
+  "tags": ["rpc"],
+  "specRefs": ["B01.FR.02", "G02.FR.03"],
+  "csmsExpectations": {
+    "calls": [],
+    "note": "No CSMS action, but the CSMS must accept the station's BootNotification at once (not Pending or Rejected). The connection drops on purpose: the station reboots itself."
+  },
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "reboot",
+      "type": "stationReboot",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "Reboot the station"
+      }
+    },
+    {
+      "id": "wait-connected",
+      "type": "connectionTrigger",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "Wait until the station is connected",
+        "event": "connected",
+        "timeout": 30
+      }
+    },
+    {
+      "id": "wait-available",
+      "type": "statusTrigger",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "Wait until the station is Available (booted)",
+        "targetStatus": "Available",
+        "timeout": 30
+      }
+    },
+    {
+      "id": "heartbeat",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 450
+      },
+      "data": {
+        "label": "Heartbeat: is the station still usable?",
+        "action": "Heartbeat",
+        "payload": {}
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 550
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "reboot"
+    },
+    {
+      "id": "e2",
+      "source": "reboot",
+      "target": "wait-connected"
+    },
+    {
+      "id": "e3",
+      "source": "wait-connected",
+      "target": "wait-available"
+    },
+    {
+      "id": "e4",
+      "source": "wait-available",
+      "target": "heartbeat"
+    },
+    {
+      "id": "e5",
+      "source": "heartbeat",
+      "target": "end-1"
+    },
+    {
+      "id": "e6",
+      "source": "wait-connected",
+      "target": "end-1",
+      "kind": "timeout"
+    },
+    {
+      "id": "e7",
+      "source": "wait-available",
+      "target": "end-1",
+      "kind": "timeout"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "boot-sent",
+      "type": "ocpp_sent",
+      "action": "BootNotification",
+      "description": "The station sends a BootNotification after the reconnect"
+    },
+    {
+      "id": "boot-accepted",
+      "type": "response_status",
+      "action": "BootNotification",
+      "direction": "sent",
+      "status": "Accepted",
+      "description": "The CSMS accepts the BootNotification"
+    },
+    {
+      "id": "station-usable",
+      "type": "callresult_received",
+      "action": "Heartbeat",
+      "description": "After the reboot a Heartbeat is answered with a CALLRESULT"
+    }
+  ]
+}

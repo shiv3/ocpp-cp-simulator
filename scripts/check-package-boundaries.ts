@@ -46,11 +46,13 @@ import ts from "typescript";
 
 export const PACKAGE_NAMES = [
   "ocpp",
+  "ocpp-rpc",
   "contracts",
   "trace",
-  "k6-runtime",
   "vehicle",
+  "suite",
   "core",
+  "k6-host",
   "client",
   "apps/cli",
   "apps/web",
@@ -71,11 +73,13 @@ export interface MapEntry {
 /** Workspace directory of each package. */
 export const PACKAGE_DIRS: Readonly<Record<PackageName, string>> = {
   ocpp: "packages/ocpp",
+  "ocpp-rpc": "packages/ocpp-rpc",
   contracts: "packages/contracts",
   trace: "packages/trace",
   vehicle: "packages/vehicle",
-  "k6-runtime": "packages/k6-runtime",
+  suite: "packages/suite",
   core: "packages/core",
+  "k6-host": "packages/k6-host",
   client: "packages/client",
   "apps/cli": "apps/cli",
   "apps/web": "apps/web",
@@ -96,16 +100,23 @@ export function packageNameOf(pkg: PackageName): string {
  * What lives where (the reasons the files were placed this way):
  * - packages/ocpp: generated message types, validators and the vendored OCA
  *   schemas.
+ * - packages/ocpp-rpc: the OCPP-J frame codec and a role-agnostic RPC
+ *   endpoint (#978), with no simulator domain: it may import only ocpp.
  * - packages/contracts: the wire/RPC vocabulary shared by daemon and clients.
  * - packages/trace: the trace format reader/writer.
  * - packages/vehicle: the vehicle behavior domain (#835): what the vehicle
  *   wants and when. Imports nothing, so it can leave the repository unchanged.
- * - packages/k6-runtime: dependency-free files copied verbatim into an
- *   export; runtimeManifest.test.ts enforces that they import nothing outside
- *   themselves.
+ * - packages/suite: the CSMS suite runner (#1164): template selection, setup
+ *   gate, outcomes, exit codes, reports and redaction of what it prints. It
+ *   talks to a simulator only through the `StationDriver` port, imports no
+ *   other workspace package and is meant to move to open-ocpp-tck unchanged.
  * - packages/core: the charge point engine, the scenario engine and what they
  *   need (scenario templates and their JSON, blueprints, the WebCrypto
  *   ambient types, the test helpers every package's tests share).
+ * - packages/k6-host: runs the real engine inside k6 (#1126): the host shims
+ *   (polyfills, the `k6/websockets` adapter), the fleet runner and the bundler
+ *   that builds `engine.js` for `export-k6`. Depends on core, never the other
+ *   way; not portable (the bundler needs Bun).
  * - packages/client: how a UI or tool talks to a daemon or to an in-process
  *   engine.
  * - apps/cli: the CLI, the daemon, the MCP endpoint, export-k6, analyze, and
@@ -114,11 +125,13 @@ export function packageNameOf(pkg: PackageName): string {
  */
 export const PACKAGE_MAP: readonly MapEntry[] = [
   { match: "packages/ocpp/", pkg: "ocpp" },
+  { match: "packages/ocpp-rpc/", pkg: "ocpp-rpc" },
   { match: "packages/contracts/", pkg: "contracts" },
   { match: "packages/trace/", pkg: "trace" },
-  { match: "packages/k6-runtime/", pkg: "k6-runtime" },
   { match: "packages/vehicle/", pkg: "vehicle" },
+  { match: "packages/suite/", pkg: "suite" },
   { match: "packages/core/", pkg: "core" },
+  { match: "packages/k6-host/", pkg: "k6-host" },
   { match: "packages/client/", pkg: "client" },
   { match: "apps/cli/", pkg: "apps/cli" },
   { match: "apps/web/", pkg: "apps/web" },
@@ -129,14 +142,24 @@ export const ALLOWED_DEPENDENCIES: Readonly<
   Record<PackageName, readonly PackageName[]>
 > = {
   ocpp: [],
+  "ocpp-rpc": ["ocpp"],
   contracts: [],
   trace: [],
-  "k6-runtime": [],
   vehicle: [],
-  core: ["ocpp", "contracts", "trace", "k6-runtime", "vehicle"],
+  suite: [],
+  core: ["ocpp", "ocpp-rpc", "contracts", "trace", "vehicle"],
+  "k6-host": ["contracts", "core"],
   client: ["core", "contracts", "ocpp", "trace"],
-  "apps/cli": ["ocpp", "contracts", "trace", "k6-runtime", "core", "client"],
-  "apps/web": ["ocpp", "contracts", "trace", "k6-runtime", "core", "client"],
+  "apps/cli": [
+    "ocpp",
+    "contracts",
+    "trace",
+    "core",
+    "k6-host",
+    "client",
+    "suite",
+  ],
+  "apps/web": ["ocpp", "contracts", "trace", "core", "client"],
 };
 
 // ---------------------------------------------------------------------------
@@ -146,10 +169,11 @@ export const ALLOWED_DEPENDENCIES: Readonly<
 /** Packages that must run in both Bun and the browser. */
 export const PORTABLE_PACKAGES: ReadonlySet<PackageName> = new Set([
   "ocpp",
+  "ocpp-rpc",
   "contracts",
   "trace",
-  "k6-runtime",
   "vehicle",
+  "suite",
   "core",
   "client",
 ]);
@@ -229,6 +253,10 @@ export const SPECIFIER_ALLOW_LIST: Readonly<
   "packages/core/src/cp/infrastructure/persistence/BunSqliteDatabase.ts": {
     specifiers: ["node:path", "node:fs"],
     why: "The Bun-only Database implementation behind the daemon's state file (`bun:sqlite` is loaded through process.getBuiltinModule since #916). Never reached from the browser bundle (browserBundleNoDaemonXml.bun.test.ts guards that); the web console uses SqlJsDatabase instead.",
+  },
+  "packages/suite/src/hookRunner.ts": {
+    specifiers: ["node:child_process"],
+    why: "The shell hook runner of `suite run` (#1166) starts `sh -c` in its own process group, so it needs child_process. The suite layer runs in Bun (the CLI, later open-ocpp-tck), never in the browser, and nothing but the CLI's suite command imports this file; every other file of the package stays free of Node built-ins.",
   },
   "packages/core/src/cp/infrastructure/persistence/NodeSqliteDatabase.ts": {
     specifiers: ["node:path", "node:fs"],

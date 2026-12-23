@@ -8,7 +8,12 @@
 
 import { LogType } from "../../shared/Logger";
 import type { Logger, LogEntry } from "../../shared/Logger";
+import { RealClock, ScaledClock, type SimClock } from "../../shared/clock";
 import { parseFrameMessage, type Frame } from "./ocpp";
+import {
+  parseRawFrameOutcome,
+  type RawFrameOutcomeRecord,
+} from "./rawFrameOutcome";
 
 /**
  * A captured {@link Frame} plus its position in this buffer's capture
@@ -28,10 +33,21 @@ export type TranscriptFrame = Frame & { seq: number };
 export class TranscriptBuffer {
   private readonly _logger: Logger;
   private readonly _frames: TranscriptFrame[] = [];
+  private readonly _rawOutcomes: RawFrameOutcomeRecord[] = [];
   private _seq = 0;
   private _unsubscribe: (() => void) | null = null;
+  private _unsubscribeScenario: (() => void) | null = null;
 
-  constructor(logger: Logger) {
+  /**
+   * `clock` is the charge point's clock. When it is neither the platform
+   * clock nor a scaled one (a virtual clock, or a view of one), each frame
+   * also carries its station-clock capture time (`at`), because the log
+   * timestamp is wall time there; assertions on timing read it.
+   */
+  constructor(
+    logger: Logger,
+    private readonly _clock?: SimClock,
+  ) {
     this._logger = logger;
   }
 
@@ -54,11 +70,34 @@ export class TranscriptBuffer {
           entry.timestamp.toISOString(),
         );
         if (frame) {
-          this._frames.push({ ...frame, seq: this._seq });
+          const at = this.stationTime();
+          this._frames.push({
+            ...frame,
+            ...(at === undefined ? {} : { at }),
+            seq: this._seq,
+          });
           this._seq += 1;
         }
       },
     );
+    // #1169: what `rawFrame` nodes saw leaves no frame (a closed socket,
+    // silence), so each writes its outcome as a scenario log line.
+    this._unsubscribeScenario = this._logger.on(
+      `log.${LogType.SCENARIO}`,
+      (entry: LogEntry) => {
+        const record = parseRawFrameOutcome(entry.message);
+        if (record) this._rawOutcomes.push(record);
+      },
+    );
+  }
+
+  /** The station-clock time to stamp a frame with, or undefined on wall time. */
+  private stationTime(): number | undefined {
+    const clock = this._clock;
+    if (!clock || clock instanceof RealClock || clock instanceof ScaledClock) {
+      return undefined;
+    }
+    return clock.now();
   }
 
   /** Unsubscribes from the logger. Safe to call multiple times, or before
@@ -68,6 +107,15 @@ export class TranscriptBuffer {
       this._unsubscribe();
       this._unsubscribe = null;
     }
+    if (this._unsubscribeScenario) {
+      this._unsubscribeScenario();
+      this._unsubscribeScenario = null;
+    }
+  }
+
+  /** The outcomes `rawFrame` nodes recorded during the run, in order. */
+  get rawFrameOutcomes(): readonly RawFrameOutcomeRecord[] {
+    return this._rawOutcomes;
   }
 
   /** Captured frames, in capture order. */

@@ -42,9 +42,25 @@ export function redactUrl(url: string): string {
 export function redactTransport(
   transport: TransportConfigWire,
 ): TransportConfigWire {
-  const proxy = transport.ws?.proxy;
-  if (proxy === undefined || !transport.ws) return transport;
-  return { ...transport, ws: { ...transport.ws, proxy: redactUrl(proxy) } };
+  const ws = transport.ws;
+  if (!ws) return transport;
+  // #1092: header values and a `?token=` in the path suffix are credentials as
+  // often as not; the names and the shape stay visible.
+  const redacted = {
+    ...ws,
+    ...(ws.proxy !== undefined ? { proxy: redactUrl(ws.proxy) } : {}),
+    ...(ws.headers
+      ? {
+          headers: Object.fromEntries(
+            Object.keys(ws.headers).map((name) => [name, "[redacted]"]),
+          ),
+        }
+      : {}),
+    ...(ws.pathSuffix?.includes("?")
+      ? { pathSuffix: `${ws.pathSuffix.split("?")[0]}?[redacted]` }
+      : {}),
+  };
+  return { ...transport, ws: redacted };
 }
 
 interface FullBootNotification {
@@ -61,6 +77,8 @@ interface FullBootNotification {
 export interface WireCapabilityProfile {
   disabledActions?: readonly string[];
   triggerMessageTargets?: readonly string[];
+  disabledActionErrorCode?: "NotImplemented" | "NotSupported";
+  statusTransitions?: "warn" | "enforce";
 }
 
 interface FullCpConfig {
@@ -79,6 +97,10 @@ interface FullCpConfig {
   txUpdatedMeterValues?: boolean;
   inboundValidation?: "off" | "warn" | "enforce";
   reservationAuthorizeIdTag?: boolean;
+  /** #1133: `","` formats OCPP 1.6 meter values with a decimal comma. */
+  meterValueDecimalSeparator?: "." | ",";
+  /** #1134: periodic / clock-aligned samples go out with no sampled values. */
+  emptyMeterValues?: boolean;
   capabilityProfile?: WireCapabilityProfile;
   /** Reconnect policy and WebSocket client options (#609, #611). */
   transport?: TransportConfigWire;
@@ -122,6 +144,8 @@ export function redactCp(config: FullCpConfig): WireCpConfig {
     txUpdatedMeterValues: config.txUpdatedMeterValues,
     inboundValidation: config.inboundValidation,
     reservationAuthorizeIdTag: config.reservationAuthorizeIdTag,
+    meterValueDecimalSeparator: config.meterValueDecimalSeparator,
+    emptyMeterValues: config.emptyMeterValues,
     capabilityProfile: config.capabilityProfile
       ? {
           ...(config.capabilityProfile.disabledActions
@@ -132,6 +156,17 @@ export function redactCp(config: FullCpConfig): WireCpConfig {
                 triggerMessageTargets: [
                   ...config.capabilityProfile.triggerMessageTargets,
                 ],
+              }
+            : {}),
+          ...(config.capabilityProfile.disabledActionErrorCode
+            ? {
+                disabledActionErrorCode:
+                  config.capabilityProfile.disabledActionErrorCode,
+              }
+            : {}),
+          ...(config.capabilityProfile.statusTransitions
+            ? {
+                statusTransitions: config.capabilityProfile.statusTransitions,
               }
             : {}),
         }
@@ -211,10 +246,16 @@ export const wireCpConfigSchema = z
     txUpdatedMeterValues: z.boolean().optional(),
     inboundValidation: z.enum(["off", "warn", "enforce"]).optional(),
     reservationAuthorizeIdTag: z.boolean().optional(),
+    meterValueDecimalSeparator: z.enum([".", ","]).optional(),
+    emptyMeterValues: z.boolean().optional(),
     capabilityProfile: z
       .object({
         disabledActions: z.array(STR_256).optional(),
         triggerMessageTargets: z.array(STR_256).optional(),
+        disabledActionErrorCode: z
+          .enum(["NotImplemented", "NotSupported"])
+          .optional(),
+        statusTransitions: z.enum(["warn", "enforce"]).optional(),
       })
       .optional(),
     transport: transportConfigSchema.optional(),

@@ -16,6 +16,13 @@ import {
   type ScenarioRunResult,
   type ScenarioStateSnapshot,
 } from "./ScenarioAssertions";
+import {
+  responseViolationAssertion,
+  validateCsmsResponses,
+  type ResponseValidationMode,
+  type ResponseValidationReport,
+} from "./csmsResponseValidation";
+import { transactionIdsOf } from "./ocpp";
 import { TranscriptBuffer } from "./TranscriptBuffer";
 
 /**
@@ -55,6 +62,8 @@ export interface ScenarioRunFinish {
   readonly errors: string[];
   readonly timeout: { nodeId: string; expectation?: unknown } | null;
   readonly stopped?: boolean;
+  /** Schema 1.13: the run ended at the scenario's `maxDurationSeconds`. */
+  readonly endedBy?: "maxDuration";
 }
 
 /** A stable, human-legible run id: `scenarioId#<epochMs>-<rand>`. */
@@ -89,6 +98,7 @@ interface OpenRun {
   readonly initialState: ScenarioStateSnapshot;
   readonly strict: boolean | undefined;
   readonly interventions: ScenarioWaitIntervention[];
+  readonly responseValidation: ResponseValidationMode;
 }
 
 export class ScenarioRunRecorder {
@@ -117,10 +127,18 @@ export class ScenarioRunRecorder {
   begin(
     scenarioId: string,
     connector: Connector,
-    options?: { strict?: boolean },
+    options?: {
+      strict?: boolean;
+      /** #1167: what a CSMS answer that breaks the protocol does to the
+       *  verdict. Default `report`: listed, verdict untouched. */
+      validateResponses?: ResponseValidationMode;
+    },
   ): void {
     this.discard(scenarioId, connector.id);
-    const transcript = new TranscriptBuffer(this.deps.chargePoint.logger);
+    const transcript = new TranscriptBuffer(
+      this.deps.chargePoint.logger,
+      clockOf(this.deps.chargePoint),
+    );
     transcript.start();
     this.open.set(openKey(connector.id, scenarioId), {
       transcript,
@@ -128,11 +146,24 @@ export class ScenarioRunRecorder {
       initialState: connectorStateSnapshot(connector),
       strict: options?.strict,
       interventions: [],
+      responseValidation: options?.validateResponses ?? "report",
     });
   }
 
   isOpen(scenarioId: string, connectorId: number): boolean {
     return this.open.has(openKey(connectorId, scenarioId));
+  }
+
+  /**
+   * The ids of the transactions the open run of `scenarioId` has seen start,
+   * in order (see {@link transactionIdsOf}); empty when no run is open.
+   */
+  transactionIdsOf(
+    scenarioId: string,
+    connectorId: number,
+  ): Array<number | string> {
+    const run = this.open.get(openKey(connectorId, scenarioId));
+    return run ? transactionIdsOf(run.transcript.frames) : [];
   }
 
   /** #240: an operator extended, retried or continued a parked wait. */
@@ -182,7 +213,18 @@ export class ScenarioRunRecorder {
     const assertions = evaluateAssertions(
       definition?.assertions ?? [],
       run.transcript.frames,
+      run.transcript.rawFrameOutcomes,
     );
+    // #1167: judge the CSMS's answers from the frames already captured.
+    const responseValidation = this.judgeResponses(
+      run,
+      definition,
+      run.transcript.frames,
+    );
+    const violationResult = responseValidation
+      ? responseViolationAssertion(responseValidation)
+      : null;
+    if (violationResult) assertions.push(violationResult);
     // Effective strict: per-run option, then the scenario definition, then off.
     const effectiveStrict =
       run.strict !== undefined
@@ -234,11 +276,14 @@ export class ScenarioRunRecorder {
       ),
       executionState: finish.executionState,
       stopped,
+      transactionIds: transactionIdsOf(run.transcript.frames),
+      ...(finish.endedBy ? { endedBy: finish.endedBy } : {}),
       verdict: verdictSummary.verdict,
       conformanceVerdict: verdictSummary.conformanceVerdict,
       compatibilityVerdict: verdictSummary.compatibilityVerdict,
       strict: verdictSummary.strict,
       assertions,
+      ...(responseValidation ? { responseValidation } : {}),
       transcript,
       errors: finish.errors,
       timeout: finish.timeout,
@@ -247,6 +292,22 @@ export class ScenarioRunRecorder {
       finalState,
     };
     return this.record(result) ? result : null;
+  }
+
+  /** The report of the CSMS answers of a run, or undefined when the scenario
+   *  opted out, the version has no JSON frames, or the check failed. */
+  private judgeResponses(
+    run: OpenRun,
+    definition: ScenarioDefinition | undefined,
+    frames: Parameters<typeof validateCsmsResponses>[0],
+  ): ResponseValidationReport | undefined {
+    if (definition?.validateCsmsResponses === false) return undefined;
+    try {
+      const found = validateCsmsResponses(frames, this.deps.ocppVersion());
+      return found ? { mode: run.responseValidation, ...found } : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   /** Stores a run result in the run history (which applies retention), then

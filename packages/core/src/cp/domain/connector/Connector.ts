@@ -14,11 +14,8 @@ import {
 import type {
   ChargePointErrorCode,
   OCPPAvailability,
-  ChargingProfileKindType,
-  ChargingRateUnitType,
-  RecurrencyKindType,
 } from "../types/OcppTypes";
-import { OCPPStatus, ChargingProfilePurposeType } from "../types/OcppTypes";
+import { OCPPStatus } from "../types/OcppTypes";
 import type { ScenarioMode } from "@ocpp-cp-simulator/contracts/scenario";
 import type { Transaction } from "./Transaction";
 import {
@@ -38,21 +35,8 @@ import {
 import {
   type EVSettings,
   type EVSettingsPatch,
-  assertRequiredFieldsKept,
-  defaultEVSettings,
   getDefaultEVSettings,
-  withoutNulls,
 } from "./EVSettings";
-import {
-  isScheduleInEffect,
-  resolveEffectiveLimitWatts,
-  resolveEffectivePhaseLimit,
-} from "./ChargingScheduleResolver";
-import {
-  electricalModelOf,
-  resolveActivePhases,
-  withNormalizedChargingCurve,
-} from "./ChargingCurve";
 import {
   resolveOperatingPoint,
   chargerTermOf,
@@ -61,131 +45,30 @@ import {
   type OperatingPoint,
 } from "./OperatingPoint";
 import { evConnectionOf, type EvConnectionState } from "./EvConnection";
-import {
-  evaluateVehicleBehavior,
-  startVehicleSession,
-} from "@ocpp-cp-simulator/vehicle/evaluate";
 import type {
   VehicleBehaviorSpec,
   VehicleSnapshot,
 } from "@ocpp-cp-simulator/vehicle/contracts";
-import { resolveVehicleBehaviorConfig } from "@ocpp-cp-simulator/vehicle/config";
 import type { MeterRealism } from "./MeterRealism";
 import { resolveSessionIntent, type SessionIntent } from "./SessionIntent";
+import { ScheduleLimiter } from "./ScheduleLimiter";
+import { ConnectorChargingProfiles } from "./ConnectorChargingProfiles";
+import { ConnectorEnergy } from "./ConnectorEnergy";
+import { ConnectorVehicle } from "./ConnectorVehicle";
+import { ConnectorEvSettings } from "./ConnectorEvSettings";
+import { ConnectorRuntimeSnapshot } from "./connectorRuntimeSnapshot";
 import {
-  partitionProfiles,
-  upsertProfile,
   type ApplyChargingProfileOptions,
   type ChargingProfileStore,
   type ProfileRemoveCriteria,
 } from "../charge-point/ChargingProfileStore";
 
-export interface ChargingSchedulePeriod {
-  startPeriod: number;
-  limit: number;
-  numberPhases?: number;
-}
-
-/**
- * Represents an active charging profile for a connector.
- * Populated by SetChargingProfile, cleared by ClearChargingProfile.
- *
- * OCPP 1.6J Smart Charging Profile Management
- * ===========================================
- *
- * SIMPLIFIED IMPLEMENTATION NOTES:
- *
- * 1. Profile Storage:
- *    - Each connector stores its own array of profiles
- *    - Profiles from connectorId=0 are duplicated to each connector (non-spec-compliant)
- *    - SPEC: Charge-point-level profiles should be stored centrally at ChargePoint level
- *
- * 2. Active Profile Selection (getActiveChargingProfile):
- *    - Returns profile with highest stackLevel among currently valid profiles
- *    - Checks validFrom/validTo for time-based validity
- *    - Does NOT implement purpose-based precedence (TxProfile > TxDefaultProfile)
- *    - SPEC: Should apply purpose precedence, then stackLevel within purpose
- *
- * 3. Recurring Profiles:
- *    - Stored as-is without calculating current period based on time elapsed
- *    - SPEC: Should calculate which period applies based on Daily/Weekly recurrence
- *
- * 4. ChargePointMaxProfile:
- *    - Treated as regular profile without enforcing station-wide total limit
- *    - SPEC: Should enforce that sum of all connector draws doesn't exceed this limit
- *
- * For production charge point implementation, see OCPP 1.6J spec section 5.10.
- */
-export interface ActiveChargingProfile {
-  chargingProfileId: number;
-  connectorId: number;
-  stackLevel: number;
-  chargingProfilePurpose: ChargingProfilePurposeType;
-  chargingProfileKind: ChargingProfileKindType;
-  chargingRateUnit: ChargingRateUnitType;
-  recurrencyKind?: RecurrencyKindType;
-  validFrom?: string; // ISO 8601 timestamp
-  validTo?: string; // ISO 8601 timestamp
-  /**
-   * `chargingSchedule.startSchedule`: the instant an Absolute or Recurring
-   * schedule's `startPeriod` offsets count from (1.6 §7.13). Distinct from
-   * `validFrom`, which only bounds when the profile may apply.
-   */
-  startSchedule?: string; // ISO 8601 timestamp
-  /** `chargingSchedule.duration` in seconds: the schedule ends after it (per cycle for Recurring). */
-  duration?: number;
-  /** `chargingSchedule.minChargingRate`, kept so the profile round-trips. */
-  minChargingRate?: number;
-  chargingSchedulePeriods: ChargingSchedulePeriod[];
-}
-
-export interface ConnectorEvents {
-  statusChange: { status: OCPPStatus; previousStatus: OCPPStatus };
-  /**
-   * Fires when `beginTransaction` or `stopTransaction` flips the
-   * `transaction` field, distinct from `transactionIdChange`
-   * (which only fires when the CSMS confirms a real id on an
-   * already-active transaction). Persistence listeners use this to
-   * catch the "transaction object just started" / "just cleared" edges
-   * without needing a polling read.
-   */
-  transactionChange: { transaction: Transaction | null };
-  transactionIdChange: { transactionId: number };
-  /**
-   * `restoreRuntimeSnapshot` put a running transaction back after a restart.
-   * `transactionChange` stays silent on a restore (it would persist and
-   * announce what is already stored), so a subscriber that has to act on a
-   * transaction that is running again (the periodic sampler, #722) listens
-   * to this one.
-   */
-  transactionRestored: { transaction: Transaction };
-  meterValueChange: { meterValue: number };
-  socChange: { soc: number | null };
-  availabilityChange: { availability: OCPPAvailability };
-  autoMeterValueChange: { config: AutoMeterValueConfig };
-  modeChange: { mode: ScenarioMode };
-  autoResetToAvailableChange: { enabled: boolean };
-  evSettingsChange: { settings: EVSettings };
-  chargingProfileChange: { profile: ActiveChargingProfile | null };
-  chargingProfilesChange: { profiles: ActiveChargingProfile[] };
-  /** Emitted when the auto-meter has reached an automatic stop condition
-   *  (currently: SoC >= EVSettings.targetSoc with stopAtTargetSoc). The
-   *  ChargePoint subscribes and ends the in-flight transaction. */
-  autoStopRequested: { reason: "targetSocReached" };
-  /** Emitted when the resolved schedule limit crosses the paused boundary
-   *  (i.e. enters or leaves a limit=0 period of the active charging
-   *  profile). The ChargePoint listens and flips Charging ↔ SuspendedEVSE
-   *  accordingly. `watts` is the new effective cap. */
-  scheduleLimitChange: { paused: boolean; watts: number };
-  /** The `MaxEnergyOnInvalidId` allowance of a transaction whose id was not
-   *  accepted is used up: the energy hold has just started (E05.FR.02;
-   *  2.x only, 1.6 errata 3.17 is #736). The ChargePoint moves the connector to
-   *  SuspendedEVSE. */
-  invalidIdEnergyExhausted: Record<string, never>;
-  /** `dispose()` is tearing the connector down (the ChargePoint removed it).
-   *  Emitted once, before every listener is dropped. */
-  disposed: Record<string, never>;
-}
+export type {
+  ChargingSchedulePeriod,
+  ActiveChargingProfile,
+  ConnectorEvents,
+} from "./ConnectorEvents";
+import type { ActiveChargingProfile, ConnectorEvents } from "./ConnectorEvents";
 
 interface IncrementStrategyConfig {
   intervalSeconds: number;
@@ -321,12 +204,6 @@ export class Connector {
   private modeValue: ScenarioMode = "manual";
   private _autoResetToAvailable = true;
   private _evSettings: EVSettings = getDefaultEVSettings();
-  // True while an explicit/scenario override is active (#105): a running
-  // scenario's evSettings must win over any later Default EV Settings
-  // propagation (e.g. a browser reload in remote mode re-pushing the
-  // default onto every connector while a scenario is mid-flight on the
-  // daemon). Cleared when the scenario that set it stops/completes.
-  private _evSettingsOverridden = false;
   /** The charger's delivery cap on this connector in watts (#327);
    *  `undefined` when the hardware declares none. Set once at construction. */
   private _maxDeliveryPowerW: number | undefined;
@@ -344,120 +221,118 @@ export class Connector {
    *  only. */
   private exportWh = 0;
   private exportTickedAt: number | null = null;
-  /** Register values the last Interval sample of each stream was measured
-   *  from (#615): one baseline per stream (sampled, aligned, transaction-end
-   *  history), so two readers never share one. */
-  private intervalBaselines = new Map<
-    string,
-    { key: string; importWh: number; exportWh: number }
-  >();
-  private _chargingProfiles: ActiveChargingProfile[] = [];
+  private readonly energy = new ConnectorEnergy({
+    now: () => this.clock.now(),
+    meterValueWh: () => this.meterValueWh,
+    setMeterValueWh: (v) => {
+      this.meterValueWh = v;
+    },
+    socPercent: () => this.socPercent,
+    setSocPercent: (v) => {
+      this.socPercent = v;
+    },
+    socAwaitsNextTransaction: () => this.socAwaitsNextTransaction,
+    setSocAwaitsNextTransaction: (v) => {
+      this.socAwaitsNextTransaction = v;
+    },
+    patchTransaction: (fields) => this.patchTransaction(fields),
+    exportWh: () => this.exportWh,
+    exportRegisterWh: () => this.exportRegisterWh,
+    setExportWh: (v) => {
+      this.exportWh = v;
+    },
+    exportTickedAt: () => this.exportTickedAt,
+    setExportTickedAt: (v) => {
+      this.exportTickedAt = v;
+    },
+    socMeterSyncEnabled: () => this.socMeterSyncEnabledValue,
+    meterRealism: () => this._meterRealism,
+    evSettings: () => this._evSettings,
+    transaction: () => this.transaction,
+    sessionIntent: () => this.sessionIntent(),
+    operatingPoint: () => this.operatingPoint(),
+    isMeterSchedulerActive: () => this.meterScheduler.isActive(),
+    stopMeterScheduler: () => this.meterScheduler.stop(),
+    emit: (...args) => this.eventsEmitter.emit(...args),
+  });
+  private readonly runtimeSnapshot = new ConnectorRuntimeSnapshot({
+    record: () => this.record,
+    writeRecord: (w) => this.store.write(w),
+    meterValueWh: () => this.meterValueWh,
+    setMeterValueWh: (v) => {
+      this.meterValueWh = v;
+    },
+    socPercent: () => this.socPercent,
+    setSocPercent: (v) => {
+      this.socPercent = v;
+    },
+    socAwaitsNextTransaction: () => this.socAwaitsNextTransaction,
+    setSocAwaitsNextTransaction: (v) => {
+      this.socAwaitsNextTransaction = v;
+    },
+    lastAutoStartedScenarioKey: () => this.lastAutoStartedScenarioKeyValue,
+    setLastAutoStartedScenarioKey: (v) => {
+      this.lastAutoStartedScenarioKeyValue = v;
+    },
+    setEvCableConnected: (v) => {
+      this.evCableConnected = v;
+    },
+    setEvReady: (v) => {
+      this.evReadyValue = v;
+    },
+    transaction: () => this.transaction,
+    hasRunningTransaction: () => this.hasRunningTransaction,
+    emit: (...args) => this.eventsEmitter.emit(...args),
+  });
+  private readonly scheduleLimiter = new ScheduleLimiter({
+    nowDate: () => this.nowDate(),
+    getActiveChargingProfile: (now) => this.getActiveChargingProfile(now),
+    stationProfiles: () => this.stationProfilesProvider(),
+    evSettings: () => this._evSettings,
+    transaction: () => this.transaction,
+    status: () => this.status,
+    emitScheduleLimitChange: (e) =>
+      this.eventsEmitter.emit("scheduleLimitChange", e),
+  });
+  private readonly evSettingsWriter = new ConnectorEvSettings({
+    evSettings: () => this._evSettings,
+    setEvSettings: (v) => {
+      this._evSettings = v;
+    },
+    emit: (...args) => this.eventsEmitter.emit(...args),
+  });
+  private readonly vehicle = new ConnectorVehicle({
+    now: () => this.clock.now(),
+    evCableConnected: () => this.evCableConnected,
+    vehicleConnectedAt: () => this.vehicleConnectedAt,
+    setVehicleConnectedAt: (v) => {
+      this.vehicleConnectedAt = v;
+    },
+    evSettings: () => this._evSettings,
+    sessionIntent: () => this.sessionIntent(),
+    transaction: () => this.transaction,
+    hasRunningTransaction: () => this.hasRunningTransaction,
+    meterValueWh: () => this.meterValueWh,
+    effectiveSocPercent: () => this.effectiveSocPercent(),
+  });
+  private readonly profiles = new ConnectorChargingProfiles({
+    nowDate: () => this.nowDate(),
+    stationProfiles: () => this.stationProfilesProvider(),
+    transaction: () => this.transaction,
+    emitChargingProfilesChange: (e) =>
+      this.eventsEmitter.emit("chargingProfilesChange", e),
+    emitChargingProfileChange: (e) =>
+      this.eventsEmitter.emit("chargingProfileChange", e),
+  });
 
-  /**
-   * Capture the runtime state needed to resume this connector after a
-   * daemon restart. Paired with {@link restoreRuntimeSnapshot}. The
-   * returned shape is a structural copy: callers can persist it and
-   * round-trip it through JSON without aliasing live connector state.
-   */
-  snapshotRuntime(): {
-    status: OCPPStatus;
-    availability: OCPPAvailability;
-    scheduledAvailability: OCPPAvailability | null;
-    transaction: Transaction | null;
-    meterValueWh: number;
-    socPercent: number | null;
-    socAwaitsNextTransaction: boolean;
-    lastAutoStartedScenarioKey: string | null;
-  } {
-    // The engine-owned part is read from the connector's record, which is
-    // the charger engine's state, in one go.
-    const record = this.record;
-    return {
-      status: record.status,
-      availability: record.availability,
-      scheduledAvailability: record.scheduledAvailability,
-      transaction: record.transaction
-        ? transactionOfRecord(record.transaction)
-        : null,
-      meterValueWh: this.meterValueWh,
-      socPercent: this.socPercent,
-      socAwaitsNextTransaction: this.socAwaitsNextTransaction,
-      lastAutoStartedScenarioKey: this.lastAutoStartedScenarioKeyValue,
-    };
+  snapshotRuntime(): ReturnType<ConnectorRuntimeSnapshot["snapshotRuntime"]> {
+    return this.runtimeSnapshot.snapshotRuntime();
   }
 
-  /**
-   * Apply a snapshot captured before a daemon restart. Writes the
-   * private fields directly so we do NOT emit `statusChange` /
-   * `meterChange` / etc. — emitting on restore would cause the
-   * ChargePoint to push a duplicate StatusNotification or MeterValues
-   * before the WebSocket is even up, and would cause the auto-start
-   * dedup key to be cleared by re-triggering its setter.
-   *
-   * Restore is idempotent on already-default values: nulls and
-   * `meterValueWh = 0` simply rewrite the existing zero state.
-   */
-  restoreRuntimeSnapshot(snapshot: {
-    status: OCPPStatus;
-    availability: OCPPAvailability;
-    scheduledAvailability: OCPPAvailability | null;
-    transaction: Transaction | null;
-    meterValueWh: number;
-    socPercent: number | null;
-    /** Absent in snapshots written before this field existed; `false` there,
-     *  which is the behaviour those builds had. */
-    /** Absent in snapshots written before this field existed; `false` there,
-     *  so a restored value is treated as a leftover rather than inherited by
-     *  the next transaction. */
-    socAwaitsNextTransaction?: boolean;
-    lastAutoStartedScenarioKey: string | null;
-  }): void {
-    this.store.write({
-      kind: "restore",
-      status: snapshot.status,
-      availability: snapshot.availability,
-      scheduledAvailability: snapshot.scheduledAvailability,
-      transaction: snapshot.transaction
-        ? recordOfTransaction({
-            ...snapshot.transaction,
-            signedBeginOcmf: undefined,
-          })
-        : null,
-    });
-    // #315: the signing key is in memory only, so a begin reading signed
-    // before the restart no longer matches MeterPublicKey<id>; drop it.
-    this.meterValueWh = snapshot.meterValueWh;
-    this.socPercent = snapshot.socPercent;
-    // Carried across the restart with the SoC it describes. Without it a
-    // restored meter-derived SoC came back looking explicit, and the next
-    // transaction on that connector opened on the previous battery's charge
-    // again — the defect this marker exists to prevent, reachable a second
-    // time through persistence (#301).
-    // Carried across the restart with the SoC it describes, not inferred from
-    // it. Reconstructing this from "does the snapshot carry a transaction?"
-    // could not see the case that matters: a session that has *ended* leaves a
-    // value that is session-owned and transaction-less, indistinguishable from
-    // one waiting for the next session (#301).
-    this.socAwaitsNextTransaction = snapshot.socAwaitsNextTransaction ?? false;
-    this.lastAutoStartedScenarioKeyValue = snapshot.lastAutoStartedScenarioKey;
-    // The cable is not stored (#453). What a restart shows of it is inferred
-    // from what the snapshot proves: a running transaction, or a status that
-    // only exists with an EV on the cable, means a plugged-in EV. Nothing
-    // else is invented; a restart is not a cable event.
-    this.evCableConnected =
-      (snapshot.transaction !== null &&
-        snapshot.transaction.stopTime === null) ||
-      snapshot.status === OCPPStatus.Preparing ||
-      snapshot.status === OCPPStatus.Finishing ||
-      snapshot.status === OCPPStatus.SuspendedEV ||
-      snapshot.status === OCPPStatus.SuspendedEVSE ||
-      snapshot.status === OCPPStatus.Charging;
-    this.evReadyValue = snapshot.status !== OCPPStatus.SuspendedEV;
-    if (this.transaction && this.hasRunningTransaction) {
-      this.eventsEmitter.emit("transactionRestored", {
-        transaction: this.transaction,
-      });
-    }
+  restoreRuntimeSnapshot(
+    snapshot: Parameters<ConnectorRuntimeSnapshot["restoreRuntimeSnapshot"]>[0],
+  ): void {
+    this.runtimeSnapshot.restoreRuntimeSnapshot(snapshot);
   }
 
   /**
@@ -517,7 +392,7 @@ export class Connector {
           // The register tick is a tick owner: it announces a schedule
           // crossing, the resolve itself is pure (#327).
           const point = this.operatingPoint();
-          this.announceScheduleCrossing(point.scheduleLimitW);
+          this.scheduleLimiter.announceScheduleCrossing(point.scheduleLimitW);
           return point.accumulationCapW;
         },
       },
@@ -531,209 +406,20 @@ export class Connector {
     return new Date(this.clock.now());
   }
 
-  /**
-   * Resolve the effective wattage cap from the active charging profile (if
-   * any) at the current instant, anchored to the in-flight transaction's
-   * start time. Returns `Infinity` when uncapped — i.e. no profile, or no
-   * transaction context to anchor a Relative schedule on.
-   *
-   * A profile expressed in amperes is converted through this connector's
-   * declared electrical model, so an amp limit survives the trip through
-   * watts and back into the reported `Current.Import` (#301).
-   *
-   * Side-effect: if the paused/active state flipped since the last call,
-   * emits `scheduleLimitChange` so the ChargePoint can move the connector
-   * between Charging and SuspendedEVSE.
-   *
-   * That emission is **edge-triggered and idempotent**, which is what makes it
-   * safe to call this more than once for the same instant — `MeterValueBuilder`
-   * does, once for accepted power and once for offered power. `lastSchedulePaused`
-   * is written before the emit, so a second call at the same boundary state
-   * finds it equal and emits nothing; an uncapped second call finds it already
-   * reset to `null` and does nothing either. A subscriber counting transitions
-   * therefore sees one per real crossing, not one per sample. Contrast
-   * {@link activePhaseCount} below, which is side-effect-free outright because
-   * it has no boundary state to latch — the two are safe for the same reason
-   * stated two different ways (#301).
-   *
-   * Idempotent against *repetition* is not the same as safe in every state,
-   * and the difference cost a real defect: a crossing seen while the connector
-   * is `Preparing` cannot move it anywhere, so latching it there consumed the
-   * only edge that would ever be announced. The announcement is therefore
-   * skipped entirely outside `Charging` / `SuspendedEVSE`, latch included. Mid-tick crossings of a period
-   * boundary inside a Recurring or Absolute profile are picked up this way
-   * without needing an extra timer.
-   */
+  /** See {@link ScheduleLimiter.currentScheduleLimitWatts}. */
   currentScheduleLimitWatts(): number {
-    const { watts } = this.resolveScheduleConstraints(this.nowDate());
-    this.announceScheduleCrossing(watts);
-    return watts;
+    return this.scheduleLimiter.currentScheduleLimitWatts();
   }
 
-  /**
-   * The watt cap and the active phase count, resolved from **one** instant.
-   *
-   * One instant covers every clock-dependent question the resolve asks:
-   * which Tx-layer profile applies (`validFrom` / `validTo`), which station
-   * `ChargePointMaxProfile` applies, which schedule period of each is active,
-   * and the phase restriction in force.
-   *
-   * Both constraints are read for every MeterValue, and each used to resolve
-   * against its own `new Date()`. A charging-schedule period boundary falling
-   * between the two calls took the cap from one period and the divisor from
-   * the next: a 10 A three-phase period yields 6900 W, divided as one phase
-   * and reported as 30 A — a sample set describing two instants at once,
-   * which is the property the single schedule resolve was introduced to hold.
-   * A profile-validity boundary falling between the two active-profile
-   * lookups was the same defect one layer up, and is closed the same way
-   * (#301).
-   *
-   * Emits `scheduleLimitChange` on a crossing exactly as
-   * {@link currentScheduleLimitWatts} does, and is the call a sampling path
-   * should make instead of those two.
-   */
+  /** See {@link ScheduleLimiter.scheduleConstraints}. */
   scheduleConstraints(): { watts: number; activePhases: number } {
-    const constraints = this.resolveScheduleConstraints(this.nowDate());
-    this.announceScheduleCrossing(constraints.watts);
-    return constraints;
+    return this.scheduleLimiter.scheduleConstraints();
   }
 
-  /**
-   * Resolve both schedule-derived constraints at `now`. Pure: the crossing
-   * announcement is {@link announceScheduleCrossing}'s job, so a caller that
-   * only wants a number — `activePhaseCount` — can share this without
-   * acquiring a side effect.
-   */
-  private resolveScheduleConstraints(now: Date): {
-    watts: number;
-    activePhases: number;
-  } {
-    // `now` reaches the *selection* of both profiles, not only the period and
-    // phase resolvers below. Both lookups defaulted to a clock reading of
-    // their own, so a `validFrom` / `validTo` boundary falling between them
-    // and the pinned instant selected a profile belonging to a different
-    // moment than the periods were then resolved against — applied a moment
-    // early, or omitted a moment late (#301). Every applicable-profile
-    // question in this method is now asked about one instant.
-    const txProfile = this.getActiveChargingProfile(now);
-    const stationMax =
-      this.stationProfilesProvider()?.getActive(
-        ChargingProfilePurposeType.ChargePointMaxProfile,
-        now,
-      ) ?? null;
-    const start = this.transaction?.startTime ?? null;
-    const resolved = resolveEffectiveLimitWatts(
-      txProfile,
-      stationMax,
-      start,
-      now,
-      // A `ChargingRateUnit=A` limit is converted with this connector's own
-      // volts/phases/cos φ when it declares them, so that the current
-      // `MeterValueBuilder` derives back from the resulting cap never exceeds
-      // the amperage the CSMS set (#301). `undefined` for a connector that
-      // declares no electrical model — that is the pre-#301 conversion and it
-      // stays exactly where it was.
-      electricalModelOf(this._evSettings),
-    );
-    const limitPhases = resolveEffectivePhaseLimit(
-      txProfile,
-      stationMax,
-      start,
-      now,
-    );
-    return {
-      watts: resolved.watts,
-      activePhases: resolveActivePhases(
-        this._evSettings,
-        limitPhases ?? undefined,
-      ),
-    };
-  }
-
-  /** Emit `scheduleLimitChange` when the paused/active boundary has moved
-   *  since the last resolve. Edge-triggered: see
-   *  {@link currentScheduleLimitWatts}'s note on why repeated calls at one
-   *  boundary state emit once. */
-  private announceScheduleCrossing(watts: number): void {
-    // No profile in force: disarm, whatever the connector's status. This is
-    // bookkeeping, not an announcement — it emits nothing — so it deliberately
-    // runs before the status guard below. The case it carries is a withdrawal
-    // seen *inside* a live session, in a status the listener ignores: the car
-    // pauses (`SuspendedEV`), the CSMS withdraws the zero-limit profile while
-    // it is stopped, the car resumes, and a fresh zero-limit profile arrives.
-    // Skipping the disarm there left the latch at `true` for a crossing that
-    // had genuinely been undone, and the new pause went unannounced — the
-    // meter capped at zero while the connector reported Charging (#301).
-    // Across a *transaction* boundary the latch is re-armed by
-    // {@link beginTransaction} instead, which is where its lifetime ends;
-    // this disarm cannot cover that case, because a profile that survives the
-    // session is never cleared and nothing samples in the gap.
-    if (watts === Infinity) {
-      this.lastSchedulePaused = null;
-      return;
-    }
-
-    // The status guard gates **the announcement only**, not the disarm above.
-    // The ChargePoint listener toggles Charging ↔ SuspendedEVSE and does
-    // nothing otherwise, so latching a crossing seen while `Preparing` — a
-    // scenario's first MeterValue lands there, before StartTransaction is
-    // accepted — consumed the one edge that would ever be reported: every
-    // later resolve found the latch already set and stayed silent. The latch
-    // is idempotent against repetition (see {@link currentScheduleLimitWatts}),
-    // which is a different thing from being safe against a crossing nobody
-    // could act on. Leaving the latch untouched here means the first resolve
-    // that *can* act announces it (#301).
-    if (
-      this.status !== OCPPStatus.Charging &&
-      this.status !== OCPPStatus.SuspendedEVSE
-    ) {
-      return;
-    }
-
-    const paused = watts === 0;
-    if (
-      this.lastSchedulePaused === null ||
-      paused !== this.lastSchedulePaused
-    ) {
-      this.lastSchedulePaused = paused;
-      this.eventsEmitter.emit("scheduleLimitChange", { paused, watts });
-    }
-  }
-
-  /**
-   * How many phases this connector is delivering on right now: its own wiring
-   * (1 for DC), narrowed by the tightest `numberPhases` any applicable
-   * charging profile imposes.
-   *
-   * The restriction is composed across the Tx-layer profile and the
-   * `ChargePointMaxProfile` **independently** of the watt cap, because they
-   * are independent constraints: the profile that supplies the lower wattage
-   * need not be the one that restricts the phases, and a restriction still in
-   * force must not be dropped merely because the other profile won on watts
-   * (#301). The per-phase MeterValues samples read this, so they cannot claim
-   * consumption on a phase the CSMS excluded.
-   *
-   * Unlike {@link currentScheduleLimitWatts} this has no side effects — it
-   * never emits `scheduleLimitChange` — because it is called while building a
-   * sample set, not while driving the meter.
-   */
+  /** See {@link ScheduleLimiter.activePhaseCount}. */
   activePhaseCount(): number {
-    return this.resolveScheduleConstraints(this.nowDate()).activePhases;
+    return this.scheduleLimiter.activePhaseCount();
   }
-
-  /**
-   * Snapshot of the last resolved "paused" state, used to detect crossings of
-   * the limit=0 boundary across schedule periods. `null` means nothing has
-   * been announced yet.
-   *
-   * **Its lifetime is one transaction.** It records what this session last
-   * told the ChargePoint, and the `scheduleLimitChange` listener returns
-   * without a transaction attached, so "already announced" is only a
-   * meaningful claim within one. It is re-armed to `null` by
-   * {@link beginTransaction}, and disarmed mid-session by
-   * {@link announceScheduleCrossing} whenever no profile is in force (#301).
-   */
-  private lastSchedulePaused: boolean | null = null;
 
   /**
    * Every physical quantity for this instant, resolved once (#327): the
@@ -751,7 +437,8 @@ export class Connector {
    */
   operatingPoint(): OperatingPoint {
     const now = this.nowDate();
-    const { watts, activePhases } = this.resolveScheduleConstraints(now);
+    const { watts, activePhases } =
+      this.scheduleLimiter.resolveScheduleConstraints(now);
     return resolveOperatingPoint({
       at: now.getTime(),
       charging: this.status === OCPPStatus.Charging,
@@ -763,7 +450,7 @@ export class Connector {
         stationShareW: this.stationShareProvider?.(),
         conversionEfficiency: this._dcEfficiency,
       }),
-      demand: this.vehicleDemandTerm(now.getTime()),
+      demand: this.vehicle.vehicleDemandTerm(now.getTime()),
       meter: {
         realism: this._meterRealism,
         sessionStartedAt: this.hasRunningTransaction
@@ -824,81 +511,19 @@ export class Connector {
     this._dcEfficiency = efficiency;
   }
 
-  /** The behavior the vehicle follows, resolved from its EV settings
-   *  (`vehicleBehavior`), `null` when none is set (#835). */
+  /** See {@link ConnectorVehicle.vehicleBehavior}. */
   get vehicleBehavior(): VehicleBehaviorSpec | null {
-    return resolveVehicleBehaviorConfig(this._evSettings.vehicleBehavior);
+    return this.vehicle.vehicleBehavior;
   }
 
-  /** Stamp the instant the vehicle connected, if a cable is on and nothing
-   *  was stamped yet: a vehicle that was there before its behavior was set
-   *  keeps its plug-in time (#835). */
+  /** See {@link ConnectorVehicle.ensureVehicleSession}. */
   ensureVehicleSession(): void {
-    if (this.evCableConnected && this.vehicleConnectedAt === null) {
-      this.vehicleConnectedAt = this.clock.now();
-    }
+    this.vehicle.ensureVehicleSession();
   }
 
-  /**
-   * What the vehicle wants now, separately from what the connector delivers
-   * (#835): its phase, its demand and the state of its objective. `null`
-   * without a behavior or a cable. Pure: the same connector state at the same
-   * instant gives the same snapshot.
-   */
+  /** See {@link ConnectorVehicle.vehicleSnapshot}. */
   vehicleSnapshot(): VehicleSnapshot | null {
-    return this.vehicleSnapshotAt(this.clock.now());
-  }
-
-  private vehicleSnapshotAt(now: number): VehicleSnapshot | null {
-    const spec = this.vehicleBehavior;
-    if (!spec || !this.evCableConnected) return null;
-    const intent = this.sessionIntent();
-    const settings = this._evSettings;
-    const transaction = this.transaction;
-    const delivered =
-      transaction && this.hasRunningTransaction
-        ? Math.max(0, this.meterValueWh - (transaction.meterStart ?? 0))
-        : 0;
-    return evaluateVehicleBehavior(
-      {
-        ...spec,
-        intent: {
-          ...(intent.targetSoc !== undefined && {
-            targetSoc: intent.targetSoc,
-          }),
-          ...(intent.requestedWh !== undefined && {
-            requestedEnergyWh: intent.requestedWh,
-          }),
-          ...(intent.departureAt !== undefined && {
-            departureAt: intent.departureAt,
-          }),
-          ...spec.intent,
-        },
-      },
-      {
-        ...(settings.maxChargingPowerKw > 0 && {
-          maxPowerW: settings.maxChargingPowerKw * 1000,
-        }),
-        ...(settings.batteryCapacityKwh > 0 && {
-          batteryCapacityWh: settings.batteryCapacityKwh * 1000,
-        }),
-      },
-      startVehicleSession(this.vehicleConnectedAt ?? now),
-      { soc: this.effectiveSocPercent(), deliveredWh: delivered },
-      now,
-    );
-  }
-
-  /** The demand term of the resolution: absent without a behavior (the
-   *  vehicle asks for all it can take), else what the vehicle asks for now. */
-  private vehicleDemandTerm(now: number): { requestedW: number } | undefined {
-    const snapshot = this.vehicleSnapshotAt(now);
-    if (!snapshot) return undefined;
-    return {
-      requestedW: snapshot.demand.readyToCharge
-        ? snapshot.demand.requestedPowerW
-        : 0,
-    };
+    return this.vehicle.vehicleSnapshot();
   }
 
   /** The opt-in meter realism of this connector, `undefined` when none. */
@@ -917,51 +542,17 @@ export class Connector {
     return Math.round(this.exportWh);
   }
 
-  /** Integrate the export power since the previous tick. Called at the start
-   *  of every register tick; a no-op without a discharge term. */
+  /** See {@link ConnectorEnergy.integrateExport}. */
   private integrateExport(): void {
-    if (!this._meterRealism?.export) return;
-    const now = this.clock.now();
-    const point = this.operatingPoint();
-    if (this.exportTickedAt !== null && point.exportW > 0) {
-      this.exportWh +=
-        (point.exportW * (now - this.exportTickedAt)) / 3_600_000;
-    }
-    this.exportTickedAt = now;
+    this.energy.integrateExport();
   }
 
-  /**
-   * The energy moved since the previous Interval sample (#615,
-   * `Energy.Active.{Import,Export}.Interval`), then start a new interval. The
-   * first Interval sample of a transaction starts at its `meterStart` (import)
-   * or at the export register as it reads then. Called by the
-   * sample builder only when an Interval measurand is asked for.
-   */
+  /** See {@link ConnectorEnergy.takeIntervalEnergyWh}. */
   takeIntervalEnergyWh(stream = "sampled"): {
     importWh: number;
     exportWh: number;
   } {
-    const key = String(this.transaction?.startTime?.getTime() ?? "none");
-    const importNow = this.meterValueWh;
-    const exportNow = this.exportRegisterWh;
-    const previous = this.intervalBaselines.get(stream);
-    const start =
-      previous?.key === key
-        ? previous
-        : {
-            key,
-            importWh: this.transaction?.meterStart ?? importNow,
-            exportWh: exportNow,
-          };
-    this.intervalBaselines.set(stream, {
-      key,
-      importWh: importNow,
-      exportWh: exportNow,
-    });
-    return {
-      importWh: Math.max(0, importNow - start.importWh),
-      exportWh: Math.max(0, exportNow - start.exportWh),
-    };
+    return this.energy.takeIntervalEnergyWh(stream);
   }
 
   /**
@@ -971,7 +562,9 @@ export class Connector {
    * boundary emits nothing.
    */
   announceScheduleCrossingNow(): void {
-    this.announceScheduleCrossing(this.operatingPoint().scheduleLimitW);
+    this.scheduleLimiter.announceScheduleCrossing(
+      this.operatingPoint().scheduleLimitW,
+    );
   }
 
   /** This session's opening and target SoC: see {@link resolveSessionIntent}. */
@@ -984,18 +577,7 @@ export class Connector {
   }
 
   private socFromMeterValue(meterValueWh: number): number | null {
-    const transactionCapacity = this.transaction?.batteryCapacityKwh;
-    const capacity =
-      transactionCapacity && transactionCapacity > 0
-        ? transactionCapacity
-        : this._evSettings.batteryCapacityKwh;
-    if (capacity <= 0) return null;
-
-    const initial = this.sessionIntent().initialSoc ?? 0;
-    const meterStart = this.transaction?.meterStart ?? 0;
-    const deliveredKWh = Math.max(0, meterValueWh - meterStart) / 1000;
-    const derived = initial + (deliveredKWh / capacity) * 100;
-    return Math.min(100, Math.max(0, derived));
+    return this.energy.socFromMeterValue(meterValueWh);
   }
 
   get id(): number {
@@ -1404,133 +986,34 @@ export class Connector {
   }
 
   set evSettings(settings: EVSettings) {
-    // Normalized here, at the one boundary every write to evSettings passes
-    // through (the setter, `applyEvSettingsOverride` and
-    // `applyDefaultEvSettings` all funnel here) — so every reader
-    // (`powerFractionAtSoc`, the meter scheduler) can assume an
-    // already-sorted, already-validated curve rather than re-normalizing
-    // per sample (#301).
-    // A `null` is a merge patch's "remove" (#458): never stored, and refused
-    // for a required field before anything is written.
-    assertRequiredFieldsKept(settings);
-    this._evSettings = withNormalizedChargingCurve(
-      withoutNulls({ ...settings }),
-    );
-    this.eventsEmitter.emit("evSettingsChange", { settings: this._evSettings });
+    this.evSettingsWriter.set(settings);
   }
 
-  /**
-   * Explicit/scenario set (#105): merges `partial` into the current EV
-   * settings and marks the connector as overridden, so a later Default EV
-   * Settings propagation (`applyDefaultEvSettings`) no-ops until
-   * {@link clearEvSettingsOverride} runs.
-   */
-  applyEvSettingsOverride(partial: EVSettingsPatch): void {
-    // Refused before the override is claimed: a rejected write changes
-    // nothing, the ownership included.
-    assertRequiredFieldsKept(partial);
-    this._evSettingsOverridden = true;
-    // A merge patch: absent keys keep their value, `null` removes the key
-    // (the setter drops it).
-    this.evSettings = { ...this._evSettings, ...partial } as EVSettings;
+  /** See {@link ConnectorEvSettings.applyEvSettingsOverride}. */
+  applyEvSettingsOverride(partial: EVSettingsPatch): boolean {
+    return this.evSettingsWriter.applyEvSettingsOverride(partial);
   }
 
-  /**
-   * Default-EV-settings propagation (#105), only when no override is active —
-   * a running scenario/explicit override wins over this until cleared.
-   *
-   * Merged onto the built-in {@link defaultEVSettings} (#333), as
-   * {@link applyEvSettingsOverride} merges onto the current settings: a field
-   * the default omits reads back as the built-in value rather than vanishing,
-   * so a partial `ev_settings.apply_default` can no longer leave a required
-   * field such as `initialSoc` absent. Onto the constant, not the current
-   * settings: a default that names no `chargingCurve` describes a car without
-   * one, so nothing of an earlier default or override carries over.
-   */
+  /** See {@link ConnectorEvSettings.applyDefaultEvSettings}. */
   applyDefaultEvSettings(settings: EVSettingsPatch): void {
-    if (this._evSettingsOverridden) return;
-    this.evSettings = { ...defaultEVSettings, ...settings } as EVSettings;
+    this.evSettingsWriter.applyDefaultEvSettings(settings);
   }
 
-  /**
-   * Unmark the override (current values are kept as-is) so the next
-   * `applyDefaultEvSettings` call can take effect. Called when the scenario
-   * that set the override stops or completes.
-   */
+  /** See {@link ConnectorEvSettings.clearEvSettingsOverride}. */
   clearEvSettingsOverride(): void {
-    this._evSettingsOverridden = false;
+    this.evSettingsWriter.clearEvSettingsOverride();
   }
 
-  /**
-   * Get all charging profiles for this connector, sorted by stack level (highest first)
-   */
+  /** Get all charging profiles for this connector, highest stack level first. */
   get chargingProfiles(): ActiveChargingProfile[] {
-    return [...this._chargingProfiles].sort(
-      (a, b) => b.stackLevel - a.stackLevel,
-    );
+    return this.profiles.chargingProfiles;
   }
 
-  /**
-   * Resolve the connector's currently active **Tx-layer** charging profile
-   * per OCPP 1.6 §3.13.3 precedence rules:
-   *
-   *   1. The connector's own TxProfile (highest valid stackLevel) — if
-   *      one exists it completely overrules anything else at the Tx layer.
-   *   2. Otherwise, the highest valid TxDefaultProfile among:
-   *        - this connector's own TxDefaultProfile(s), and
-   *        - the station-wide TxDefaultProfile(s) (installed by the CSMS
-   *          via SetChargingProfile.req with connectorId=0).
-   *
-   * The ChargePointMaxProfile lives separately on the ChargePoint and is
-   * combined with this result via `min` inside the resolver.
-   *
-   * Returns `null` when no Tx-layer profile applies.
-   */
+  /** See {@link ConnectorChargingProfiles.getActiveChargingProfile}. */
   getActiveChargingProfile(
     now: Date = this.nowDate(),
   ): ActiveChargingProfile | null {
-    const txStart = this.transaction?.startTime ?? null;
-    const isValid = (profile: ActiveChargingProfile) => {
-      if (profile.validFrom && new Date(profile.validFrom) > now) return false;
-      if (profile.validTo && new Date(profile.validTo) <= now) return false;
-      // A schedule past its `duration` (or not yet at its `startSchedule`)
-      // yields to the next lower stackLevel (1.6 errata 3.43).
-      return isScheduleInEffect(profile, txStart, now);
-    };
-
-    // Tier 1: TxProfile on this connector wins outright (§3.13.3).
-    const txProfiles = this._chargingProfiles.filter(
-      (p) =>
-        p.chargingProfilePurpose === ChargingProfilePurposeType.TxProfile &&
-        isValid(p),
-    );
-    if (txProfiles.length > 0) {
-      return txProfiles.reduce((best, c) =>
-        c.stackLevel > best.stackLevel ? c : best,
-      );
-    }
-
-    // Tier 2: TxDefaultProfile — connector-own and station-wide compete
-    // by stackLevel. (If a CSMS wants connector defaults to always win
-    // over station defaults, it sets them at a higher stackLevel.)
-    const ownDefaults = this._chargingProfiles.filter(
-      (p) =>
-        p.chargingProfilePurpose ===
-          ChargingProfilePurposeType.TxDefaultProfile && isValid(p),
-    );
-    const stationDefaults =
-      this.stationProfilesProvider()
-        ?.all()
-        .filter(
-          (p) =>
-            p.chargingProfilePurpose ===
-              ChargingProfilePurposeType.TxDefaultProfile && isValid(p),
-        ) ?? [];
-    const defaults = [...ownDefaults, ...stationDefaults];
-    if (defaults.length === 0) return null;
-    return defaults.reduce((best, c) =>
-      c.stackLevel > best.stackLevel ? c : best,
-    );
+    return this.profiles.getActiveChargingProfile(now);
   }
 
   /**
@@ -1546,79 +1029,32 @@ export class Connector {
    * @deprecated Use addChargingProfile() or setChargingProfiles() instead
    */
   set chargingProfile(profile: ActiveChargingProfile | null) {
-    if (profile === null) {
-      this.clearAllChargingProfiles();
-    } else {
-      this._chargingProfiles = [profile];
-      this.emitProfileChanges();
-    }
+    this.profiles.chargingProfile = profile;
   }
 
-  /**
-   * Add or update a charging profile. If a profile with the same ID exists, it is replaced.
-   * @returns Whether a profile with the same ID was replaced
-   */
+  /** Add or update a charging profile; returns whether one was replaced. */
   addChargingProfile(
     profile: ActiveChargingProfile,
     options: ApplyChargingProfileOptions = {},
   ): boolean {
-    const { profiles, replaced } = upsertProfile(
-      this._chargingProfiles,
-      profile,
-      options,
-    );
-    this._chargingProfiles = profiles;
-    this.emitProfileChanges();
-    return replaced;
+    return this.profiles.addChargingProfile(profile, options);
   }
 
-  /**
-   * Remove the charging profiles matching every given criterion
-   * @returns The removed profiles
-   */
+  /** Remove the charging profiles matching every given criterion. */
   takeChargingProfiles(
     criteria: ProfileRemoveCriteria,
   ): ActiveChargingProfile[] {
-    const { kept, removed } = partitionProfiles(
-      this._chargingProfiles,
-      criteria,
-    );
-    this._chargingProfiles = kept;
-    if (removed.length > 0) {
-      this.emitProfileChanges();
-    }
-    return removed;
+    return this.profiles.takeChargingProfiles(criteria);
   }
 
-  /**
-   * Clear all charging profiles
-   */
+  /** Clear all charging profiles. */
   clearAllChargingProfiles(): void {
-    if (this._chargingProfiles.length > 0) {
-      this._chargingProfiles = [];
-      this.emitProfileChanges();
-    }
+    this.profiles.clearAllChargingProfiles();
   }
 
-  /**
-   * Set all charging profiles (replaces existing profiles)
-   */
+  /** Set all charging profiles (replaces existing profiles). */
   setChargingProfiles(profiles: ActiveChargingProfile[]): void {
-    this._chargingProfiles = [...profiles];
-    this.emitProfileChanges();
-  }
-
-  /**
-   * Emit events when charging profiles change
-   */
-  private emitProfileChanges(): void {
-    this.eventsEmitter.emit("chargingProfilesChange", {
-      profiles: this.chargingProfiles,
-    });
-    // Also emit backwards-compatible event
-    this.eventsEmitter.emit("chargingProfileChange", {
-      profile: this.getActiveChargingProfile(),
-    });
+    this.profiles.setChargingProfiles(profiles);
   }
 
   get autoMeterValueConfig(): AutoMeterValueConfig {
@@ -1701,7 +1137,7 @@ export class Connector {
     // than at `stopTransaction`, is deliberate: this is the only path that
     // attaches a transaction to this connector, and any resolve in the gap
     // has no `startTime` to resolve against and so disarms on its own.
-    this.lastSchedulePaused = null;
+    this.scheduleLimiter.rearm();
     this.energyOfferSuspendedValue = false;
     // A transaction means an EV on the cable (#453): a start without a prior
     // plug-in, and a restored transaction, imply one.
@@ -1720,96 +1156,9 @@ export class Connector {
     this.eventsEmitter.emit("transactionChange", { transaction });
   }
 
-  /**
-   * Replace a SoC left over from the previous session with this session's
-   * opening value, before the meter scheduler's first interval runs.
-   *
-   * `stopTransaction` intentionally leaves `socPercent` alone, so a connector
-   * that finished at 82% still reads 82% when the next car plugs in. Every
-   * other part of the domain already treats
-   * `transaction.initialSoc ?? evSettings.initialSoc` as the new session's
-   * starting point — `socFromMeterValue` computes exactly that on the first
-   * meter tick — so the curve was being evaluated against the wrong battery
-   * for precisely one interval, the one that sets the opening power (#301).
-   * This does the same reset one tick earlier, and does it whether or not
-   * meter/SoC sync is on: with sync off nothing would ever have corrected it.
-   *
-   * A `"pending"` SoC is kept and claimed for this session: it was set while
-   * the connector was idle, so it describes the car plugged in now — typed
-   * into the side panel before pressing Start, or handed to
-   * `startTransaction` as `initialSoc`, which the ChargePoint writes through
-   * the `soc` setter just before this runs. Everything else belongs to a
-   * session that has ended and is replaced. That is what closes the leak an
-   * explicit `initialSoc` used to have: it arrives `"pending"`, becomes
-   * `"session"` here, and the *next* `beginTransaction` therefore treats it as
-   * the leftover it has become rather than as a fresh statement about a new
-   * car.
-   */
+  /** See {@link ConnectorEnergy.openSessionSoc}. */
   private openSessionSoc(transaction: Transaction): void {
-    if (this.socAwaitsNextTransaction) {
-      this.socAwaitsNextTransaction = false;
-      // Keeping the value is not enough: it also has to become what this
-      // session computes from. `socFromMeterValue` derives SoC as
-      // `transaction.initialSoc ?? evSettings.initialSoc` plus delivered
-      // energy, so with meter/SoC sync on — the default — the very first meter
-      // update recomputed from the EV default and overwrote the operator's
-      // number. Owning the value and being the baseline are different
-      // questions, and answering only the first left the curve and the
-      // auto-stop running on a figure nobody entered (#301). Adopting it here
-      // makes every derivation agree by construction, and it rides along in
-      // the persisted transaction so a restart keeps the same answer.
-      // Unconditionally, not only when the transaction named none: a claimed
-      // pending value *is* this session's opening SoC, so the two must not be
-      // able to disagree. On the real path they never do —
-      // `ChargePoint.startTransaction` writes its `initialSoc` through the
-      // `soc` setter moments before this runs, so the assignment is a no-op —
-      // and where they could, the connector's own value is the later statement
-      // and the one the operator can see.
-      if (this.socPercent !== null) {
-        this.patchTransaction({ initialSoc: this.socPercent });
-      }
-      return;
-    }
-    const opening = resolveSessionIntent(
-      transaction,
-      this._evSettings,
-    ).initialSoc;
-    if (opening === undefined) {
-      // No opening value anywhere, and the SoC on hand belongs to a session
-      // that has ended — so there is nothing to replace it *with*, and keeping
-      // it would open the transaction on the previous session's battery, which
-      // is exactly what this method exists to prevent. Every other derivation
-      // already treats the absent case as `0`: `socFromMeterValue` computes
-      // `transaction.initialSoc ?? evSettings.initialSoc ?? 0`, and
-      // `resolveSocForCurve` falls back the same way. Clearing to `null` makes
-      // the curve and the auto-stop read that same fallback from the first
-      // tick instead of the leftover — with meter/SoC sync on the leftover
-      // survived exactly one interval, the one that sets the opening power,
-      // and with sync off it survived the whole session (#301).
-      //
-      // `null`, not `0`: "not reported" is what we know, and every reader
-      // already resolves it to `0`. This also makes the `undefined` case agree
-      // with a JSON `null` `initialSoc`, which reaches the assignment below
-      // and clears the value already.
-      //
-      // `EVSettings.initialSoc` is typed `number`, so TypeScript believes this
-      // is unreachable. Until #333 it was not: `applyDefaultEvSettings`
-      // replaced the settings wholesale, so an `ev_settings.apply_default`
-      // that omitted `initialSoc` landed here. Both entry points now merge
-      // (`applyEvSettingsOverride` onto the current settings,
-      // `applyDefaultEvSettings` onto `defaultEVSettings`), so no known write
-      // drops it. The branch stays as the guard for settings cast past the
-      // type: the `evSettings` setter refuses a `null` required field, not an
-      // absent one.
-      if (this.socPercent !== null) {
-        this.socPercent = null;
-        this.eventsEmitter.emit("socChange", { soc: null });
-      }
-      return;
-    }
-    if (this.socPercent === opening) return;
-    this.socPercent = opening;
-    this.eventsEmitter.emit("socChange", { soc: opening });
+    this.energy.openSessionSoc(transaction);
   }
 
   stopTransaction(): void {
@@ -1883,100 +1232,14 @@ export class Connector {
   }
 
   private applyMeterValue(value: number): void {
-    // OCPP 1.6 register meter values — StartTransaction.meterStart,
-    // StopTransaction.meterStop and MeterValues sampled values for
-    // Energy.Active.Import.Register — are integer watt-hours. The auto-meter
-    // curve interpolates in kWh and can yield a fractional Wh, so round to an
-    // integer here. A fractional meterStop is rejected by a strict CSMS with a
-    // FormationViolation ("cannot unmarshal number … into … of type int"),
-    // which silently strands the transaction in "Charging".
-    const meterValueWh = Math.round(value);
-    this.meterValueWh = meterValueWh;
-    this.eventsEmitter.emit("meterValueChange", { meterValue: meterValueWh });
-    // Mirror the new meter value into SoC when the UI has flipped Sync on.
-    // We do it here (not just in UI handlers) so the scenario's auto-meter
-    // scheduler and any other domain caller also drive SoC. capacity=0 means
-    // we have no way to convert — leave SoC untouched in that case.
-    if (this.socMeterSyncEnabledValue) {
-      const derived = this.socFromMeterValue(meterValueWh);
-      if (derived !== null && this.socPercent !== derived) {
-        this.socPercent = derived;
-        this.socAwaitsNextTransaction = false;
-        this.eventsEmitter.emit("socChange", { soc: derived });
-      }
-    }
-    this.checkAutoStop();
+    this.energy.applyMeterValue(value);
   }
 
-  /**
-   * Effective SoC used for the auto-stop check. Prefers the explicit
-   * `socPercent` (manual override, or values reported via MeterValue
-   * SoC samples) and falls back to the value implied by the meter
-   * (initialSoc + deliveredKWh / capacityKWh × 100).
-   */
   private effectiveSocPercent(): number | null {
-    if (this.socPercent !== null) return this.socPercent;
-    return this.socFromMeterValue(this.meterValueWh);
+    return this.energy.effectiveSocPercent();
   }
 
-  /**
-   * If `stopAtTargetSoc` is enabled and the connector has hit its target,
-   * stop the in-flight meter scheduler and fire `autoStopRequested` so
-   * the ChargePoint can end the transaction.
-   */
   private checkAutoStop(): void {
-    if (!this.transaction) return;
-    if (!this.sessionIntent().stopAtTarget) return;
-    if (!this.meterScheduler.isActive()) return;
-    const current = this.effectiveSocPercent();
-    if (current === null) return;
-    const targetSoc = this.sessionIntent().targetSoc;
-    if (targetSoc === undefined || current < targetSoc) return;
-
-    // We've reached or exceeded the target SoC. A coarse curve / increment tick
-    // can land WELL past the target in a single step (e.g. 95% when the target
-    // is 80%), and we only stop *after* the value was applied — so clamp the
-    // meter back to the energy for exactly the target SoC and re-sync before
-    // stopping. Otherwise the session ends at the overshot value (#105).
-    const targetMeterWh = this.meterWhForSoc(targetSoc);
-    if (targetMeterWh !== null && this.meterValueWh > targetMeterWh) {
-      this.meterValueWh = targetMeterWh;
-      this.eventsEmitter.emit("meterValueChange", {
-        meterValue: targetMeterWh,
-      });
-      if (this.socMeterSyncEnabledValue) {
-        const derived = this.socFromMeterValue(targetMeterWh);
-        if (derived !== null && this.socPercent !== derived) {
-          this.socPercent = derived;
-          this.eventsEmitter.emit("socChange", { soc: derived });
-        }
-      }
-    }
-
-    this.meterScheduler.stop();
-    this.exportTickedAt = null;
-    this.eventsEmitter.emit("autoStopRequested", {
-      reason: "targetSocReached",
-    });
-  }
-
-  /**
-   * Inverse of {@link socFromMeterValue}: the integer meter Wh corresponding to
-   * exactly `soc` percent, using the same capacity / initialSoc / meterStart
-   * inputs so the round-trip is consistent. Returns null when capacity is
-   * unknown.
-   */
-  private meterWhForSoc(soc: number): number | null {
-    const transactionCapacity = this.transaction?.batteryCapacityKwh;
-    const capacity =
-      transactionCapacity && transactionCapacity > 0
-        ? transactionCapacity
-        : this._evSettings.batteryCapacityKwh;
-    if (capacity <= 0) return null;
-    const initial = this.sessionIntent().initialSoc ?? 0;
-    const meterStart = this.transaction?.meterStart ?? 0;
-    const deliveredKWh = ((soc - initial) / 100) * capacity;
-    if (deliveredKWh <= 0) return meterStart;
-    return Math.round(meterStart + deliveredKWh * 1000);
+    this.energy.checkAutoStop();
   }
 }

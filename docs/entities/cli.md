@@ -4,8 +4,13 @@ type: entity
 summary: The headless binary (Node >= 22.13 or Bun) — interactive REPL, JSON Lines mode, daemon launcher, and Socket.IO client modes — plus the full flag reference.
 sources:
   - apps/cli/src/main.ts
-  - apps/cli/src/exportK6/runtimeSources.ts
-  - scripts/generate-k6-runtime.ts
+  - apps/cli/src/cli/
+  - apps/cli/src/bundledDist.ts
+  - apps/cli/src/exportK6/
+  - packages/k6-host/
+  - scripts/generate-k6-engine.ts
+  - scripts/verify/k6/smoke.ts
+  - "issue #1126"
   - apps/cli/src/types.ts
   - package.json (`bin`, `files`)
   - scripts/verify-cli-tarball.sh
@@ -23,9 +28,14 @@ sources:
   - "issue #346"
   - "issue #886"
   - apps/cli/src/behavior/
+  - apps/cli/src/suite/
+  - packages/suite/
+  - "issue #1165"
+  - docker/entrypoint.sh
   - packages/contracts/eslint/behavior.js
   - examples/behaviors/
 related:
+  - suite-driver.md
   - ../concepts/error-reporting.md
   - daemon.md
   - analyze.md
@@ -38,7 +48,7 @@ related:
   - ../concepts/log-format.md
   - ../concepts/local-authorization.md
   - ../concepts/charger-engine.md
-updated: 2026-11-15
+updated: 2026-12-24
 ---
 
 # CLI (`ocpp-cp-sim`)
@@ -372,10 +382,11 @@ so a broken `cli-latest` is still noticed between such changes.
 
 Both are built by `prepack` (and explicitly by `cli-release.yml`), never
 committed. The bundle finds `dist/` one level up from itself
-(`resolveBundledDist` in `main.ts`), and `export-k6` writes its k6 runtime
-from an embedded copy (`apps/cli/src/exportK6/runtimeSources.ts`, generated from
-`runtime/` by `bun run gen:k6-runtime`; a stale copy fails
-`runtimeManifest.test.ts`). Nothing in the package depends on the source
+(`resolveBundledDist` in `apps/cli/src/bundledDist.ts`), and `export-k6` writes its k6 engine
+from an embedded copy (`apps/cli/src/exportK6/engine.generated.ts`, the
+`packages/k6-host` bundle, written by `bun run gen:k6-engine`; not committed,
+`build:cli`, `build:cli:bun`, the sidecar build and the CI compile smoke run it
+first, and a checkout builds the engine on the fly). Nothing in the package depends on the source
 layout, which is what let the sources move into `packages/` and `apps/`
 (#578) without the published CLI noticing. The same holds for the
 [Open OCPP Trace SDK](../concepts/trace-format.md#reference-implementation)
@@ -395,7 +406,7 @@ prefix (refusing one that ships `src/`, `packages/` or `apps/`, or a `workspace:
 `bun build --compile` over the installed bundle (every bare specifier it kept
 must resolve from the installed package), the daemon answering
 `GET /v1/healthz` with a charge point bootstrapped, `export-k6` writing its
-runtime, and, when `dist/` is present, the web console serving its shell. It
+engine, and, when `dist/` is present, the web console serving its shell. It
 runs on every pull request (`ci.yml`) as well as at release time, so
 packaging breaks on the PR that breaks it. `apps/cli/src/build/__tests__/cliBundle.bun.test.ts`
 pins the same shape without `npm pack`: it builds the bundle into a directory
@@ -417,7 +428,7 @@ The [Docker image](docker-image.md) does not run the published bundle: it
 builds `dist-cli/main.js` with `bun run build:cli:bun` (`bun build --target=bun`,
 a `bun` shebang) and runs that under Bun, and
 `cliBundle.bun.test.ts` pins that bundle. The desktop [sidecar](desktop-app.md)
-is `bun build --compile` of `apps/cli/src/main.ts`; the embedded k6 runtime
+is `bun build --compile` of `apps/cli/src/main.ts`; the embedded k6 engine
 serves both.
 
 All flags described below apply whether you run the installed `ocpp-cp-sim`
@@ -517,6 +528,11 @@ ChargePoint: CP001  Status: ...
 
 Machine-readable mode for automation and AI agent integration. Each line of
 stdin is a JSON command; each line of stdout is a JSON response or event.
+By default the simulator's own log lines (`[ts] [INFO] ...`, including every
+`Sent:` / `Received:` wire line, see the TCK contract below) share stdout with
+the JSON lines. Add `--log-to-stderr` to send them to stderr so stdout is pure
+JSON Lines (#1088); `--log-file <path>` keeps a copy in a file and
+`--log-level` thins them out.
 
 ```bash
 ocpp-cp-sim --ws-url ws://localhost:9000/ocpp --cp-id CP001 --json
@@ -578,7 +594,7 @@ tests named below fail on an incompatible change:
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | JSON Lines commands     | `connect`, `status`, `start_transaction`, `stop_transaction`, `authorize`, `heartbeat`, `send_meter_value`, `transaction_event`, `load_scenario_template`, `get_scenario`, `remove_scenario`, `load_scenario`, `run_scenario`, `run_scenario_template` keep their name and the parameters of the [CP command table](../concepts/control-plane.md#cp-command-methods). The test sends the optional parameters with non-default values (`context: "Sample.Clock"`, `reason: "EVDisconnected"`, 2.0.1 `CablePluggedIn` / `EVConnected` / `EVDeparted`, `once: true`) and reads them back off the wire, because JSON mode ignores keys it does not know | `apps/cli/src/__tests__/tck-contract/tck.jsonLines.golden.bun.test.ts`    |
 | Template-once flow      | On one connector, before `connect`: `load_scenario_template`, `get_scenario`, `remove_scenario`, then `load_scenario` of the same definition with `enabled: false`. The scenario id is kept (`<templateId>-c<connector>`), the disabled copy does not auto-start when the station boots, and `run_scenario` with the original id starts it                                                                                                                                                                                                                                                                                                          | same                                                                      |
-| Parameter shapes        | The keys of each command above and whether each is optional. Required keys and existing keys never change; a new key must be optional (`idTokenType` of `authorize` / `start_transaction` is one, #599 / #672). A rename goes through an alias period (rules below)                                                                                                                                                                                                                                                                                                                                                                                 | `packages/contracts/src/__tests__/tckContract.methods.test.ts`            |
+| Parameter shapes        | The keys of each command above and whether each is optional. Required keys and existing keys never change; a new key must be optional (`idTokenType` of `authorize` / `start_transaction` is one, #599 / #672; so is `maxDurationSeconds` of `run_scenario_template`, #1101). A rename goes through an alias period (rules below)                                                                                                                                                                                                                                                                                                                   | `packages/contracts/src/__tests__/tckContract.methods.test.ts`            |
 | Response envelope       | `{id, ok: true, data?}` / `{id, ok: false, error}`; `data` is absent, not `null`, for commands without a result; `load_scenario_template` answers `{scenarioId}` (`<templateId>-c<connector>`), `remove_scenario` answers `{removed}`                                                                                                                                                                                                                                                                                                                                                                                                               | same                                                                      |
 | Events                  | `{event, data, timestamp}` on the same stream, e.g. `boot_notification`, `scenario_started`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | same                                                                      |
 | Exit                    | EOF on stdin ends the process with exit code 0                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | same                                                                      |
@@ -769,6 +785,10 @@ ocpp-cp-sim --cp-id CP001 --http-url http://127.0.0.1:9700 \
   --send '{"command":"status"}' \
   --http-basic-auth-user admin --http-basic-auth-pass secret
 
+# Stop CP001's running transactions (reason Other), wait for the answers, then disconnect
+ocpp-cp-sim --cp-id CP001 \
+  --send '{"command":"disconnect","params":{"stopTransactions":true}}'
+
 # Shut down the server
 ocpp-cp-sim --stop
 ```
@@ -777,8 +797,37 @@ ocpp-cp-sim --stop
 methods such as `cp.create`, `logs.get`, and `state.reset` are available over
 the Socket.IO RPC contract documented in
 [Control plane → Daemon methods](../concepts/control-plane.md#daemon-methods)
-and through the browser UI. How the client authenticates to a protected
+and through the browser UI. `stopTransactions` on `disconnect` and `cp.delete` is a daemon feature
+([Control plane → Stopping transactions on close](../concepts/control-plane.md#stopping-transactions-on-close)):
+the standalone JSON Lines and REPL `disconnect` ignore it. How the client authenticates to a protected
 daemon is covered in [Access control](../concepts/access-control.md#authenticating-to-a-protected-daemon).
+
+### Time scale
+
+`--time-scale <N>` (every mode, daemon included) makes the charge points of the process read a clock that runs N times
+faster than the wall clock (a `ScaledClock`: timers fire after `ms / N` real milliseconds, `now()` advances N times faster
+from the wall-clock time the process started at). A scenario with a 5-minute Auto MeterValue node finishes in 5 / N
+minutes against a **real** CSMS, which the in-process `VirtualClock` of the tests cannot do (it only moves when told to
+and keeps real I/O out).
+
+```bash
+ocpp-cp-sim --ws-url ws://localhost:9000/ocpp --cp-id CP001 --json --time-scale 20
+```
+
+Limits, all consequences of only the charge point's clock being accelerated:
+
+- **Wire timestamps run ahead of the wall clock** (`StartTransaction.timestamp`, `MeterValues` sampled times, a
+  reservation's expiry the charge point computes): after 60 s of real time at N = 20 they are 20 minutes ahead. A CSMS that
+  validates timestamps against its own clock may reject or flag them.
+- **The CSMS sees N times the traffic**: Heartbeats, MeterValues and retries come N times as often, and the energy a
+  meter node adds per interval is unchanged, so a transaction accrues N times the energy per real second. A CSMS that
+  rate-limits or disconnects a chatty station will react.
+- **CSMS-side timeouts do not accelerate**, the charge point's do: its own wait for an answer (the call timeout of the
+  serial CALL queue, retry intervals, reconnect back-off) shrinks to `ms / N` real milliseconds, so a CSMS that answers
+  slowly looks unresponsive at a high N. Keep N small (20 or less) against a real CSMS; a local mock tolerates more.
+- Scenario `forSeconds` loops, `delay` nodes, wait timeouts and `maxDurationSeconds` count station time, so they speed up
+  with it. The run history's `startedAt` / `endedAt` and `durationMs` are wall-clock.
+- It is read once at startup; there is no command to change it while the process runs.
 
 ## Subcommands
 
@@ -788,6 +837,356 @@ daemon is covered in [Access control](../concepts/access-control.md#authenticati
 detection over a [trace file](../concepts/trace-format.md) or a running
 daemon's stored logs and writes a Markdown / HTML report. It has its own page:
 [analyze](analyze.md).
+
+### cp probe
+
+`ocpp-cp-sim cp probe` checks whether a charge point with the given settings
+would get into the CSMS, before anything is created (#1132). It takes the
+connection flags of a local charge point — `--cp-id`, `--ws-url`,
+`--ocpp-version`, `--basic-auth-user` / `--basic-auth-pass`,
+`--security-profile`, `--authorization-key`, `--tls-ca` / `--tls-cert` /
+`--tls-key`, `--header`, `--ws-subprotocol` and the `--ws-*` handshake flags —
+opens one WebSocket handshake exactly as that charge point would, and closes
+it. No OCPP message is sent and nothing is created.
+
+```shell
+ocpp-cp-sim cp probe --cp-id CP001 --ws-url wss://csms.example.com/ocpp \
+  --security-profile 2 --authorization-key 0011…ff --json
+# {"ok":false,"code":"credentials_refused","stage":"upgrade","httpStatus":401,
+#  "url":"wss://csms.example.com/ocpp/CP001","message":"…","hint":"…",…}
+```
+
+- Without `--json` it prints `ok: <url> (subprotocol …)`, or `failed: <code> at
+<stage>` with the URL, message and hint, then any warnings (e.g. a URL that
+  already ends with the charge point id).
+- Exit status: **0** when the verdict is `ok`, **1** otherwise, including a
+  probe that could not run (bad flags, an unreachable daemon).
+- The budget is `--ws-handshake-timeout-ms` (default 8000).
+- `--http-url <url>` (with `--http-basic-auth-*`) runs the check on that daemon
+  instead, from its network, through the `cp.probe` RPC; TLS files are then
+  read on the daemon's host.
+- The SOAP versions have no WebSocket and are refused.
+
+The verdict fields and every `code` / `stage` are listed under
+[cp.probe](../concepts/control-plane.md#cpprobe--connection-check-before-creating-1132).
+
+### suite run
+
+`ocpp-cp-sim suite run` runs the bundled templates against one CSMS and exits
+with a code for CI (#1164). It is a self-test of the simulator's own templates:
+no OCA conformance claim. It takes the connection flags of a local charge point
+(`--cp-id`, `--ws-url`, `--basic-auth-*`, `--security-profile`,
+`--authorization-key`, `--tls-*`, `--header`, ...) and these of its own:
+
+| Flag                       | Meaning                                                                                                                                                                                              |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--ocpp <1.6\|2.0.1\|2.1>` | The OCPP-J version; an alias of `--ocpp-version OCPP-1.6J\|OCPP-2.0.1\|OCPP-2.1` (suite only; naming two different versions is an error)                                                             |
+| `--select <text>`          | Keep templates whose id contains the text; repeatable, any of them matches. A value that matches no template (or is empty) exits 2                                                                   |
+| `--tag <tag>`              | Keep templates carrying every given tag; repeatable. Tags are optional template metadata. A tag nothing carries (or an empty one) exits 2                                                            |
+| `--template-timeout <s>`   | Cap per template, default 120, at most 2147483 (a timer longer than that would fire at once). The suite stops the template at the cap and it FAILs with "timed out after N s"; its station is closed |
+| `--json`                   | One JSON object on stdout instead of the table                                                                                                                                                       |
+| `--junit <file>`           | Write a JUnit XML report (#1165)                                                                                                                                                                     |
+| `--html <file>`            | Write one self-contained HTML report (#1165)                                                                                                                                                         |
+| `--profile <file>`         | Run profile, YAML or JSON (#1166, below)                                                                                                                                                             |
+| `--summary <file>`         | Write a Markdown summary (counts, then FAIL, WARN and SKIP with reasons), escaped for Markdown; the [GitHub Action](github-action.md) appends it to the step summary (#1171)                         |
+| `--fail-on-skip`           | Exit 1 when any selected template was skipped; the summary, `--json` (`failOnSkip`, `exitReason`), JUnit and HTML say so. Recommended for CI (#1166)                                                 |
+| `--log-level <level>`      | Station log lines go to stderr from this level up (default `warn`), so stdout holds only the result                                                                                                  |
+
+Without `--select` and `--tag` the set is the `cert16-*` templates for 1.6 and
+the `cert201-*` templates for 2.0.1; 2.1 has no default set, so it needs
+`--select` or `--tag`. With either flag the filters apply to every template
+written for the version.
+
+Each template runs on a **fresh station** (same charge point id, new
+connection). Registration is a setup step: BootNotification `Accepted`
+continues; `Pending` is retried up to 3 times after the interval the CSMS gave
+(clamped to 1-30 s; a Pending without an interval, or with 0, waits a default
+of 10 s). The retry sends the station's own, unchanged BootNotification.
+`Rejected`, a CALLERROR answer to it (the error code is in the message), no
+answer within 30 s, an unreachable CSMS or a refused upgrade stops the whole run
+as a setup error (the message comes from the same classification as `cp probe`).
+
+Only the flags above and the connection/identity flags are accepted; a flag
+that would do nothing here (`--trace-output`, `--log-file`,
+`--scenario-template`, `--time-scale`, ...) exits 2 instead of being ignored.
+
+A template whose connection to the CSMS drops during the run FAILs ("connection
+lost"), unless the template causes or expects it (a Reset call, a
+`connectionTrigger` node). SIGINT/SIGTERM stops the running template, closes the
+station, prints the results gathered so far and exits 2; a second signal exits
+at once. Text that came from the CSMS is printed with control characters
+escaped (`\n`, `\x1b`), so it cannot forge lines or colours.
+
+Outcome per template:
+
+| Outcome | When                                                                                                                                                                                                                                                                |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PASS`  | the verdict is PASS, the run completed and at least one assertion passed                                                                                                                                                                                            |
+| `WARN`  | the verdict is PASS and a warning-severity assertion failed                                                                                                                                                                                                         |
+| `FAIL`  | the verdict is FAIL; **or BLOCKED** (the run errored, or the CSMS never sent what the template waits for), with the reason; the cap was hit; the connection was lost; the run was stopped; or the result is incomplete or unknown (no verdict, no passed assertion) |
+| `SKIP`  | the template has no assertions                                                                                                                                                                                                                                      |
+
+Exit status: **0** no template failed (WARN and SKIP do not fail; a CI job that
+must cover every template adds `--fail-on-skip`, which makes a skip exit **1**), **1** at
+least one failed, **2** the run could not be completed: setup error, bad
+arguments, nothing selected or every selected template skipped, interrupted. The results gathered before a setup error are
+printed (and are in the `--json` object) all the same. A bad flag exits 2, not
+the 1 the flag parser of a charge point uses.
+
+`--json` prints `{version, csms, summary: {pass, fail, warn, skip}, results:
+[{templateId, outcome, verdict?, runId?, reason?, skipReason?, durationMs,
+assertions: [not-passed assertions]}], setupError?}`. The URL in `csms` and in
+every message has its credentials removed.
+
+**Transactions a template leaves running (#1202).** Some templates end while
+their transaction is still running (`cert201-remote-start`, `cert201-reset-onidle`).
+Closing the station, after the template's report was read (also after a FAIL, a cap
+timeout and an interrupted run), ends every such transaction with the station's own
+stop path: StopTransaction in 1.6, TransactionEvent Ended in 2.x, reason `Other` (and
+trigger reason `AbnormalCondition` in 2.x): the stop is neither the EV driver's
+(`Local`) nor the CSMS's (`Remote`), the reason the daemon uses for the same stop.
+The connector state is not touched. The wait for the CSMS's answer is bounded
+(`OPEN_TRANSACTIONS_WAIT_MS`, 4 s) and comes after the report: the end is in no
+report, assertion or verdict of the template. A CALLERROR to the end, no answer in
+time, or a connection that is gone each print one stderr note and the run goes on
+(exit code unchanged). A transaction that cannot be sent because the connection is
+down is not queued for later: the station is discarded. A template without a running
+transaction sends nothing extra.
+
+**Connecting the next template (#1172).** Every template opens a fresh station
+with the same id, right after the previous one closed. A CSMS may still be
+closing the previous connection and refuse the new one for a moment (CitrineOS
+does for about 20 ms). `close()` therefore waits, bounded to 2 s, for the close
+handshake before the next station opens, and a connect that fails after at least
+one station of the run connected is retried: any failure counts, the pause
+starts at 100 ms and doubles, and the whole retrying takes at most 5 s (an
+interrupted run stops it at once). The diagnosis of the failure (the extra
+connections of `probeConnection`) runs once, after the last attempt. A retried
+connect prints one line to stderr, `suite: connecting <id> took N attempts in M
+ms: ...`; it changes neither a verdict nor the exit code. The first connect of a
+run is never retried: wrong credentials or a wrong URL are a setup error (exit 2) at once, and so is a CSMS that stays unreachable for the whole budget.
+
+**Reports (#1165).** `--junit <file>` writes one `<testsuite>` per OCPP version
+and one `<testcase>` per template. A FAIL has a `<failure>` with the failed
+assertions (id, severity, detail) and the transcript frames their `frameRefs`
+point at; a SKIP has `<skipped>` with the reason; a WARN passes and carries the
+warning in `<system-out>`; a setup error is one extra testcase with an
+`<error type="SetupError">`, so a CI viewer shows the run as red. `--html
+<file>` writes one page with no script and no external asset (a
+content-security policy forbids both): the summary, one row per template, and
+for every FAIL / WARN the failed assertions and the ten transcript frames around
+the first one a failed assertion points at. Both are written even after a setup
+error (with what was gathered); a file that cannot be written ends the run with
+exit 2. A template that declares `specRefs` (specification requirement ids, see
+[scenario templates](scenario-templates.md#specification-coverage)) has them
+printed next to its FAIL / WARN in the terminal, and in `--json` (`specRefs`),
+JUnit, HTML and the Markdown summary (a Requirements column). The JSON-Lines / RPC `scenario_report` takes `format: "junit"` too and
+returns the stored run as a one-testcase JUnit document
+([control plane](../concepts/control-plane.md#cp-command-methods)).
+
+**Redaction.** Redaction works on the free-text values of the result (the CSMS
+text, reasons, assertion descriptions and details, run errors, transcript
+strings and the station log lines on stderr), before a renderer writes the
+terminal table, `--json`, JUnit or HTML, and never on the finished text. The
+outcomes, ids, keys, counts, exit code and markup are decided and built on the
+real data, so a secret such as `FAIL`, `0` or `a<b&"c` cannot change a verdict,
+a count or the exit code, and cannot break the JSON or the XML; the XML and HTML
+are escaped after the redaction. It removes the Basic Auth password and
+`user:password`, the userinfo of `--ws-url`, the `--authorization-key` and the
+password a station derives from it, the values of credential-looking `--header`
+names, and for `Authorization: Basic ...` what the value decodes to. Every
+`--header` value is treated as a secret, whatever its name (`X-Custom` can carry
+a credential): the only values kept are a few ordinary words (`true`, `false`,
+`null`, `none`, `yes`, `json`, `text`, `utf-8`, `gzip`, `close`, `keep-alive`)
+under a header whose name does not say credential, because removing them would
+shred every text they occur in; a value shorter than four characters follows
+the short-secret rule below. The Basic header is registered in the form the
+station sends (latin-1 `btoa`, as core builds it) and in UTF-8, so a hex
+`--authorization-key` or a non-ASCII password is covered too. The userinfo of a
+URL ends at its last `@` before the first `/`, `?` or `#`;
+each in its raw, URL-encoded (upper and lower case), JSON-escaped,
+XML/HTML-escaped, Base64 (with and without padding) and Base64url form. It also
+removes credentials embedded in URLs, secret-looking query parameters and
+`Authorization` header values, from any text, including what the CSMS sends
+back. A secret of four or more characters is removed wherever it occurs; a
+shorter one only where it stands alone as a token (not touching a letter, digit
+or underscore), because inside a word or number it would shred the text. A very
+short secret therefore cannot be hidden inside a longer word: use a longer one.
+Transcript payloads are redacted by key name by the simulator already. The
+messages of the flag parser name the flag, never the value it was given. What a
+CSMS sends is untrusted: it reaches the XML and HTML escaped, and characters
+XML 1.0 cannot carry are replaced by U+FFFD. A report file that cannot be
+written is found out before the first template runs (exit 2), and the file is
+replaced at once by a valid report that says the run did not finish, so a run
+that is killed never leaves the report of an earlier run. In the terminal,
+`escapeControl` also escapes U+FFFE, U+FFFF and the bidirectional controls
+(U+202A to U+202E, U+2066 to U+2069); HTML replaces the characters HTML does not
+allow (NUL, ESC and the other controls, noncharacters) with U+FFFD. A token on
+the command line that is neither a known flag nor the value of one (`suite run
+foo`, `-s tc001`) is exit 2, never ignored. The redaction is linear in the size
+of the text: a megabyte of CSMS text costs milliseconds.
+
+**Response validation (#1167).** `suite run` runs every template with
+`validateResponses` set to `failing`: a CSMS CALLRESULT that does not match the
+response schema of its action, or a CALLERROR with an error code the version
+does not know or without an `errorDetails` object, FAILs the template
+(assertion `csms-response-schema`). `--lenient` makes it a WARN. The
+BootNotification answer of the setup gate arrives before a run starts, and the
+run only judges frames captured during it, so the in-process driver judges that
+answer too, with the same function (`validateCsmsResponses`) and the same rule:
+a violation there FAILs (or with `--lenient` WARNs) the template that follows.
+The violations appear as the failed assertion in the terminal output,
+`--json`, JUnit and HTML; their frame reference is `-1` for the boot answer,
+which is not in the run's transcript. Other entry points keep their verdicts
+(the default there is `report`).
+
+**Run profile (#1166).** `--profile <file>` reads a YAML or JSON file:
+
+```yaml
+station: { vendor: Example, model: SuiteStation, serial: SUITE-0001 }
+id_tokens: { valid: "CERT010", invalid: "REFUSED01" } # free-form names
+connector_id: 1
+evse_id: 1
+default_timeout: 120 # seconds per template
+hooks_timeout: 30 # seconds per hook
+hooks:
+  remote_start: curl -fsS -X POST "https://csms.example.com/admin/start?cp=$OCPP_CP_ID&token=$OCPP_ID_TOKEN"
+```
+
+A complete example for a REST-driven CSMS, covering the calls of
+`scripts/steve-verify`, is `docs/examples/suite-profile-rest.yaml`.
+
+- **Checked before anything connects.** An unknown key at any level, a value of
+  the wrong type (an id token must be a string: quote `0123`), a duplicate key,
+  an unreadable file or a file that is not YAML or JSON is exit 2. The message
+  names the key and what is wrong (`hooks.remote_start: must be a non-empty
+string`), a YAML syntax error names the line; no value is ever printed, since
+  a profile holds tokens and commands. `id_tokens` and `hooks` have free-form
+  names; a hook name that is not in [the documented list](scenario-templates.md#hook-names)
+  is a warning on stderr, because no bundled template calls it. A profile file
+  is at most 1 MiB, with at most 100 `hooks` and 100 `id_tokens`; `default_timeout`
+  and `hooks_timeout` are at most 2147483 seconds (a longer timer would fire at
+  once); a YAML alias bomb is exit 2. Every problem is one line of the message.
+- **Precedence.** A flag on the command line wins over the profile, the
+  profile wins over the defaults. `station.vendor` / `station.model` give way
+  to `--vendor` / `--model`; `station.serial` is the BootNotification
+  `chargePointSerialNumber`; `connector_id` is the connector the templates run
+  on (raised above `--connectors` if needed, an error if `--connectors` is given
+  and is lower); `default_timeout` is the cap per template unless
+  `--template-timeout` is given. `evse_id` is the value of `OCPP_EVSE_ID`.
+- **What templates read.** `$from: "profile.<key>"` reads the profile as the
+  run sees it: everything except `hooks`, whose commands may hold a token and
+  would otherwise be readable into a frame sent to the CSMS.
+- **SKIP.** With a profile, a template whose hook names are not under `hooks`,
+  or whose `$from: "profile.…"` keys the profile lacks (`scenarioNeeds`), is
+  SKIP, naming each missing hook or key; no station is opened for it. Without
+  `--profile`, hooks are hints and a CSMS-waiting template waits for a call you
+  cause yourself, as before. **A partly skipped run is flagged**: the summary
+  ends with `WARNING: N of M templates were SKIPPED, so this run does not cover
+them.` and the reasons grouped with counts, `--json` has `coverage:
+{selected, evaluated, skipped}`, the HTML report has a banner and the JUnit
+  `<properties>` a `skipped-templates` entry. A run in which every template is
+  skipped is exit 2. A skip alone is not a failure, so the exit status stays 0;
+  **use `--fail-on-skip` in CI**: any skipped template then exits 1, with the
+  reason in every output.
+- **Shell hooks.** A `hook` on a CSMS-waiting node makes the driver run the
+  profile's command, then wait for the call it should cause; only calls that
+  arrive after the hook started count. The command is run as `sh -c`, in its own
+  process group, with no stdin and stdout discarded. The whole group is killed
+  after `hooks_timeout` (default 30 s), when the node stops waiting, when the
+  run is stopped or interrupted (SIGINT/SIGTERM), and when the shell exits, so a
+  child left in the background does not outlive it (a child that calls `setsid`
+  escapes, and nothing can follow it). A non-zero exit or a timeout fails the
+  template with the exit code and the last 2000 characters of stderr, escaped
+  and redacted like any CSMS text.
+- **Environment.** `OCPP_CP_ID`, `OCPP_CONNECTOR_ID`, `OCPP_EVSE_ID`,
+  `OCPP_ID_TOKEN` (the running transaction's token, else `id_tokens.valid`) and
+  `OCPP_TRANSACTION_ID` (empty when none). The values reach the command only as
+  environment variables, never inside the command string, so a transaction id
+  that came from the CSMS cannot become shell syntax (quote the variable:
+  `"$OCPP_TRANSACTION_ID"`). **Hooks inherit the whole environment of the
+  process that runs `suite run`**; the simulator adds no variable of its own
+  (not the Basic Auth password, not the authorization key).
+- **One generic hook (#1166).** The driver also tells a hook which call the
+  template waits for, so one command can serve every hook name:
+  `OCPP_TEMPLATE_ID`, `OCPP_CALL_ACTION` (e.g. `RemoteStopTransaction`) and
+  `OCPP_CALL_PAYLOAD` (the JSON of the template's example for that node, whole:
+  never cut at a length limit; a payload over 100,000 bytes is an error instead).
+  `<transactionId>` is filled with the running transaction (a number on 1.6, a
+  string on 2.x), `<now+Ns>` with a time N seconds ahead, `<uploadUrl>` and
+  `<firmwareUrl>` with the profile keys `upload_url` and `firmware_url`. What
+  cannot be filled is never sent as a literal: `OCPP_CALL_PAYLOAD` is empty and
+  `OCPP_CALL_ERROR` says why (no transaction, no example for the node). A template
+  whose call needs `upload_url` or `firmware_url` that the profile lacks is SKIP,
+  naming the key. A hook named `default` runs for every hook name that has no
+  command of its own, so no template is SKIP for a missing hook name.
+  On OCPP 1.6, when the station has sent StartTransaction and the CSMS has not
+  answered yet, the driver waits for the transaction id before it starts the
+  hook (at most half of `hooks_timeout`, counted within it, ended with the node);
+  with no transaction the hook starts at once with an empty id. Calls that
+  arrive during that wait do not count.
+
+  ```yaml
+  hooks:
+    default: >-
+      curl -fsS -X POST -H 'Content-Type: application/json'
+      -d "{\"cpId\":\"$OCPP_CP_ID\",\"action\":\"$OCPP_CALL_ACTION\",\"payload\":$OCPP_CALL_PAYLOAD}"
+      "$CSMS_API/command"
+  ```
+
+- **Never build JSON around a variable.** A 2.x transaction id and an id token
+  are free strings, and a 1.6 id is whatever the CSMS answered. Shell quoting
+  keeps them from becoming shell syntax but not from changing a JSON body written
+  as `"{\"transactionId\":$OCPP_TRANSACTION_ID}"`. On 1.6 `OCPP_TRANSACTION_ID`
+  is set only when the id is a whole number; otherwise it is empty and
+  `OCPP_CALL_ERROR` says why. Post `$OCPP_CALL_PAYLOAD` as it is, or build a
+  different body with `jq -n --arg k "$OCPP_ID_TOKEN" '{idTag:$k}'`
+  (`docs/examples/suite-profile-rest.yaml` does).
+
+- **Connector and EVSE.** `connectorId` in a call example that equals the
+  template's own `1` becomes the run's `connector_id`, and on 2.x `evseId` /
+  `evse.id` the profile's `evse_id`. Other values (`0`, the unknown connector of
+  a probe, a reservation id) are left alone.
+- **Secrets from the environment (#1171).** `suite run` reads
+  `OCPP_CP_BASIC_AUTH_PASSWORD` as `--basic-auth-pass` and
+  `OCPP_CP_AUTHORIZATION_KEY` as `--authorization-key` when the flag is not
+  given (a flag wins). No other command reads them. The values are redacted like
+  the flags' (they are in the run's options), and keep a secret off the command
+  line, which the [GitHub Action](github-action.md) relies on.
+- **Id token roles.** A cert template names the role of each id token it uses in
+  `csmsExpectations.tokens` (`valid`, `invalid`, `expired`, `blocked`, `list_a`,
+  `list_b`, `list_c`). When the profile has that name under `id_tokens`, the
+  driver replaces the template's token, whole-token, by the profile's in the
+  scenario, its assertions and the example payload, and `OCPP_ID_TOKEN` is the
+  token the template uses. A role the profile lacks leaves the template's token.
+  Without `--profile` nothing changes.
+- **Redaction.** The hook command lines are never printed. They, the
+  credential-looking parts of them (`token=…`, `Bearer …`, `user:pass@host`,
+  and `-u user:pass` as an option of `curl` only), the userinfo and the query
+  values of `upload_url` / `firmware_url` (host and path stay), and the value of
+  an environment variable they refer to are added to the secrets that are removed from every
+  output, so a hook that echoes its command (`set -x`) or a variable on stderr
+  does not leak it. A variable whose name looks like a credential (`TOKEN`,
+  `KEY`, `SECRET`, `PASS`, `AUTH`, ...) is always removed, however short; any
+  other only when its value has 8 characters or more and is not a plain URL
+  without userinfo or query, so `connector 1` and the CSMS address stay
+  readable. The stderr tail of a hook is redacted on a longer stretch and cut
+  afterwards, so a secret is not left as the rest of itself. This is best effort: keep the secret itself in the
+  environment, not in the file. **Id tokens are not redacted**: they are the
+  identifiers a report is about (a refused token appears in an assertion's
+  detail), and the transcript carries them as the CSMS saw them; do not use a
+  production credential as an id token.
+- **Where hooks run.** Only in the process that started `suite run`; see
+  [Access control](../concepts/access-control.md#hooks-run-only-in-the-process-that-starts-the-run).
+
+Many bundled templates wait for a call the CSMS has to send (RemoteStart,
+Reset, ...): without a profile whose hooks cause them they wait for a call you
+make by hand and end BLOCKED (FAIL) when the cap runs out. The runner is
+described, with the seam it uses, in
+[Suite runner and the StationDriver seam](suite-driver.md).
+
+In the Docker image, `suite` and `cp` as first argument run the CLI, like
+`analyze` does ([Docker image](docker-image.md)).
 
 ### Behavior code: `--behavior` and `behavior build`
 
@@ -901,168 +1300,106 @@ ocpp-cp-sim --http-port 8080 --allow-behavior-code --watch-behaviors --behavior 
 
 ### export-k6
 
-Export a scenario JSON as a runnable [k6](https://k6.io) load-test bundle:
+Export a scenario, behavior code or both as a runnable [k6](https://k6.io) load-test bundle (#1126):
 
 ```shell
 ocpp-cp-sim export-k6 --scenario charge.json -o loadtest/
+CSMS_URL=wss://csms.example.com/ocpp CHARGERS=200 DURATION=5m k6 run loadtest/script.js
 ```
 
-(`--behavior` instead of `--scenario` exports behavior code: [below](#behaviors-export-k6---behavior).)
+The export runs **the simulator's own engine**: `engine.js` is the real `ChargePoint`, `ScenarioExecutor` and
+charger engine of `packages/core`, bundled for k6's JavaScript engine (Sobek) by
+[`packages/k6-host`](../../packages/k6-host/). There is no second implementation of scenario semantics. Every node
+type, wait, behavior, configuration key and CSMS-initiated call works exactly as in the daemon, because it is the same
+code (the golden-wire suite pins it for both). Requires k6 >= v1.6.0 (the stable `k6/websockets` module). OCPP 1.6J
+only: `--ocpp-version` accepts `1.6` and refuses anything else, as it always did; the bundle leaves out the OCPP
+2.0.1 / 2.1 schemas, X.509 and the SOAP stack, which a 1.6J station over `ws://` / `wss://` never reaches.
 
-The bundle contains a `scenario.k6.ts` entry, a self-contained TypeScript
-OCPP runtime (`ocpp-runtime/`), the scenario, and a README with the full
-environment-variable reference (`PROFILE=spike|steady|soak`, `VUS`,
-`CP_IDS_FILE`, mTLS notes). Requires k6 >= v1.6.0 (the bundle uses the
-stable `k6/websockets` module, not the deprecated
-`k6/experimental/websockets`). Phase 1 supports OCPP 1.6J.
+| Flag                    | Meaning                                                                                                         |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `--scenario <file>`     | Scenario JSON from the simulator (schema-validated).                                                            |
+| `--behavior <file>`     | [Behavior code](#behavior-code---behavior-and-behavior-build); repeatable. Alone or together with `--scenario`. |
+| `-o`, `--out <dir>`     | Output directory (default `k6-loadtest`).                                                                       |
+| `--chargers-per-vu <n>` | Charge points one k6 VU drives (default 50); `CHARGERS_PER_VU` overrides it at run time.                        |
+| `--ocpp-version <v>`    | `1.6` only.                                                                                                     |
+| `--force`               | Overwrite a non-empty output directory.                                                                         |
 
-```shell
-CSMS_URL=wss://csms.example.com/ocpp k6 run loadtest/scenario.k6.ts
-```
+The output directory holds `engine.js` (the bundle, about 0.9 MB), `script.js` (k6 `options`, metrics, wiring),
+`scenario.json`, `behaviors/*.bundle.js` (when `--behavior` is given), `ids.example.json` and a README with the full
+environment-variable reference.
 
-#### What the exported runtime models
+#### Run-time environment
 
-The bundle is a **second implementation** of the scenario semantics, not the
-daemon compiled to another target, and it models a deliberately reduced
-subset: enough to put realistic OCPP traffic on a CSMS at volume, not enough
-to reproduce the simulator's meter physics. The line was drawn when the
-charging-curve model landed — [the k6 export ignores the curve and keeps its
-flat rate](../analyses/fleet-load-and-observability-roadmap.md#4a-charging-curve-ev-model)
-rather than porting the model into the runtime — and it is stated here so each
-difference is not discovered one at a time.
+| Variable                                                     | Default         | Meaning                                                                                                              |
+| ------------------------------------------------------------ | --------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `CSMS_URL`                                                   | required        | Base `ws://` / `wss://` URL; the charge point id is appended as a path segment                                       |
+| `CHARGERS`                                                   | `10`            | Charge points in the **whole** test (all k6 instances together)                                                      |
+| `CHARGERS_PER_VU`                                            | `50`            | Charge points per VU. 50 to 100 is the sweet spot: a VU costs 10-20 MB, 200 in one VU ran 20-25 % slower             |
+| `PROFILE`                                                    | `steady`        | `steady`: run the scenario again until `DURATION`; `once`: one run; `soak`: one run, stay connected until `DURATION` |
+| `DURATION`, `RAMP_DURATION`                                  | `5m`, `30s`     | Run length after the ramp; connect starts are spread evenly over the ramp                                            |
+| `CP_ID_PREFIX`, `CP_ID_PAD`, `CP_ID_OFFSET`                  | `CP-`, `5`, `0` | Ids are `<prefix><index + 1 + offset>`, zero-padded                                                                  |
+| `CP_IDS_FILE`                                                | none            | JSON array of `{ "cpId", "basicPassword"? }`, one entry per charger                                                  |
+| `BASIC_AUTH_PASSWORD`, `SEED`, `METER_VALUE_SAMPLE_INTERVAL` | none            | Shared Basic password (security profile 1); seed of the random streams (per charge point); sampling interval         |
 
-| Behaviour                                                             | In the exported runtime                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Auto-meter time curve, session-relative                               | **Yes**, and agreeing: the curve is shifted so its value **at session start** (`t = 0`, not its earliest point) lands on the register the run started from, so a second session never rewinds and a curve beginning above zero is not double-counted. The trajectory between the points agrees too — see the row below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Auto-meter curve shape between its points                             | **Yes**, since #329: both runtimes evaluate the same De Casteljau Bezier over all control points, from [one module](../../packages/k6-runtime/src/curve.ts) the bundle copies verbatim. The export used to interpolate piecewise-linearly, which agreed only on a two-point curve and from three points on ran ahead by up to ~15% of the curve's span at its midpoint. **A bundle regenerated after #329 can therefore send different MeterValues** than one generated before it, for a curve with three or more control points. A curve of three or more points **can** send different values, not always: the Bezier and the polyline coincide when the control points are evenly spaced on a straight line (a plain `(0,0) (10,10) (20,20)` ramp) or all carry the same value. Collinearity alone is not enough — `(0,0) (5,5) (20,20)` is collinear, unevenly spaced, and differs by 2.5 kWh at its widest. |
-| Energy register integral on the wire                                  | **Yes**: `meterStart`, `meterStop` and the register sample are rounded at the wire, and the unrounded value is carried between ticks.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `maxValue` / `maxTime` / target-SoC stop conditions                   | **Yes**, judged on the delivered value.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Battery charging curve (`evSettings.chargingCurve`)                   | **No** — `chargingCurve` is not read; the rate is the scenario's own increment or time curve.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| Electrical model (`currentType`, `phases`, `voltageV`, `powerFactor`) | **No** — the runtime sends one measurand, `Energy.Active.Import.Register`. No current, voltage, power or power-factor samples, and so no per-phase samples.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `SetChargingProfile` limits                                           | **No** — the auto-responder Accepts the call and the profile is never applied, so nothing caps the meter.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| State of charge                                                       | **Arithmetic only** — SoC is computed inside the target-SoC stop condition. It is not tracked, sampled or persisted, so the SoC-ownership rules do not apply.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| Persistence / restart resume                                          | **No** — a k6 VU is a fresh charge point each run.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| EV-side disconnect (`connectorPlug` plug-out, #488)                   | **No** — a plug-out sends StatusNotification `Available`; `StopTransactionOnEVSideDisconnect` is not modelled, so only a `transaction` stop node ends the transaction.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+The old `PROFILE=spike` and `VUS` / `CP_ID_TEMPLATE` variables are gone: ramp with `RAMP_DURATION`, size with `CHARGERS`.
 
-A scenario that relies on anything in the "No" rows still exports and runs; it
-simply generates traffic at the scenario's configured rate rather than the
-simulated one. The rows marked "Yes" are the ones a change to scenario
-behaviour has to reach in both places (#301).
+#### One fleet over several k6 instances
 
-#### The subset, field by field
+A charger's id comes from k6's **test-wide** VU id (`exec.vu.idInTest`), which `--execution-segment` allocates
+consistently across instances, so the instances of one distributed test never share an id: run the same script with the
+same environment everywhere, set `CHARGERS` to the whole fleet and let k6 split the VUs
+([Distributed load tests with the k6 operator](../analyses/distributed-load-tests-k6-operator.md)). Verified with two
+local k6 instances on complementary segments by `scripts/verify/k6/smoke.ts`, which CI runs on every pull request:
+20 chargers, 20 distinct ids, none connected twice.
 
-The tables below are the machine-checked half of the same boundary:
-`apps/cli/src/exportK6/__tests__/documentedSubset.test.ts` reads them out of this
-page and compares them against `packages/core/schema/scenario.schema.json` and the runtime's
-own source, so a scenario node type or an `evSettings` field cannot be added to
-the domain — or quietly implemented in the export — without this page moving
-too. A missing or wrongly-marked row fails that test with a message naming the
-field and the two ways out: implement it in the runtime, or record here that
-the export does not (#329).
+#### Metrics
 
-"Honoured" means the exported runtime reads the field, or walks the node type,
-at all. It is not a claim that the behaviour matches the simulator's in every
-detail — the table above is where those differences live.
+Fed directly from the frames the socket writes and reads (`ChargePoint.onWireFrame`), not from log lines:
 
-| Scenario node type   | Honoured |
-| -------------------- | -------- |
-| `start`              | Yes      |
-| `end`                | Yes      |
-| `statusChange`       | Yes      |
-| `transaction`        | Yes      |
-| `meterValue`         | Yes      |
-| `delay`              | Yes      |
-| `notification`       | Yes      |
-| `connectorPlug`      | Yes      |
-| `remoteStartTrigger` | Yes      |
-| `remoteStopTrigger`  | Yes      |
-| `statusTrigger`      | Yes      |
-| `reserveNow`         | Yes      |
-| `cancelReservation`  | Yes      |
-| `reservationTrigger` | Yes      |
-| `statusNotification` | Yes      |
-| `unlockOutcome`      | Yes      |
-| `configSet`          | Yes      |
-| `dataTransfer`       | Yes      |
-| `csmsCallTrigger`    | Yes      |
-| `responseOverride`   | Yes      |
-| `inboundPolicy`      | No       |
-| `certQuirks`         | No       |
-| `connectionTrigger`  | No       |
-| `ocppCall`           | Yes      |
-| `callResponse`       | No       |
-| `useBehavior`        | No       |
-| `notify`             | No       |
-| `switch`             | No       |
-| `choice`             | No       |
-| `setState`           | No       |
-| `parallel`           | No       |
-| `join`               | No       |
+| Metric                                            | Kind                    | Tags / meaning                                                                                                                                                          |
+| ------------------------------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ocpp_calls`, `ocpp_errors`, `ocpp_call_duration` | counter, counter, trend | by `action`: CALLs the station sent, CALLERRORs received, time to the answer                                                                                            |
+| `ocpp_csms_calls`                                 | counter                 | by `action`: CALLs the CSMS sent to a charge point                                                                                                                      |
+| `ocpp_boot_time`, `ocpp_boot_rejected`            | trend, counter          | BootNotification round trip; a boot the CSMS did not accept                                                                                                             |
+| `ocpp_scenario_cycles`, `ocpp_scenario_duration`  | counter, trend          | scenario runs finished, and their duration                                                                                                                              |
+| `ocpp_assertions`, `scenario_success`             | rate                    | scenario assertions (tag `assertion`) evaluated by core's own engine; runs that completed with every assertion passing (threshold `rate>0.99` when there is a scenario) |
 
-A scenario containing a node type marked "No" is refused by `export-k6` with
-the offending type named, rather than exported and silently skipped. The schema 1.5 additions
-([Scenario format](../concepts/scenario-format.md#csmscalltrigger-replace-callresponse-from-and-usebehavior-schema-15))
-are refused with their own reason: `callResponse` and `useBehavior` (they need a station behavior
-engine the k6 runtime does not have), a `csmsCallTrigger` with `behavior: "replace"` (or an `onBusy`),
-and an `ocppCall` whose payload holds `{"$from": …}`. The schema 1.6 additions ([#654](https://github.com/shiv3/ocpp-cp-simulator/issues/654)) are refused too: the `notify`, `switch`, `choice` and `setState` nodes, and a `delay` with `until` or `jitterSeconds` (the k6 runtime waits for `delaySeconds` only). The schema 1.9 [`parallel` and `join`](../concepts/scenario-format.md#parallel-and-join-schema-19) nodes are refused (the k6 interpreter has no branch-scoped cancellation). A [timeout edge](../concepts/scenario-format.md#timeout-edges-schema-18) (schema 1.8, an edge with `kind: "timeout"`) is refused naming the edge and its source: the k6 runtime fails the iteration when a wait times out. A [loop edge](../concepts/scenario-format.md#loop-edges-schema-110) (schema 1.10, an edge with `kind: "loop"`) is refused naming the edge and its source: the k6 runtime has no loop bounds (`times`, `forSeconds`, `until`), so run such a scenario on the simulator. The k6 runtime always lets the station answer a
+#### Cost, and why it is accepted
 
-CALL, so none of them is ever exported as the observing node it resembles.
+The price of running the real engine is weight. Measured on k6 v2.4.0 (OCPP 1.6J, `ws://`, a charge-and-meter loop;
+[the numbers](../analyses/distributed-load-tests-k6-operator.md#sizing)): about **2 MB of memory per running charge
+point** and about **0.6 ms of CPU per OCPP message**, against 0.25-0.3 MB and 0.2-0.4 ms for the hand-written
+runtime this replaced; 1,000 chargers need about 2 GB and 0.7 cores. The project chose that over keeping two engines
+(#1126): scale comes from running k6 distributed, not from a thinner station. There is no light mode.
 
 #### Behaviors: `export-k6 --behavior`
 
 ```shell
 ocpp-cp-sim export-k6 --behavior examples/behaviors/flaky-firmware.ts -o loadtest/
-CSMS_URL=ws://localhost:9000 VUS=5 DURATION=30s RUN_FOR_MS=14000 k6 run loadtest/behavior.k6.ts
+CSMS_URL=ws://localhost:9000/ocpp CHARGERS=5 DURATION=30s k6 run loadtest/script.js
 ```
 
-`--behavior <file>` (repeatable; exclusive with `--scenario`) exports [behavior code](#behavior-code---behavior-and-behavior-build)
-instead of a scenario. The file is type-checked and bundled as by `behavior build`, the bundle is copied to
-`behaviors/`, and `behavior.k6.ts` imports it statically (nothing is loaded by name at run time). OCPP 1.6J only.
-The k6 side is `BehaviorHost` (`packages/k6-runtime/src/behaviorHost.ts`): `ctx` over the same charge point the
-scenario interpreter drives. `ctx.sleep` and `ctx.until` are timers of the host, never k6 `sleep()`, so one VU can
-drive several charge points (`CHARGERS_PER_VU`) and stopping rejects every pending wait.
+`--behavior <file>` (repeatable) exports [behavior code](#behavior-code---behavior-and-behavior-build). The file is
+type-checked and bundled as by `behavior build` (ES2017, `k6/*` external; the syntax k6 hangs on is refused), the
+bundle is copied to `behaviors/`, and `script.js` imports it statically (nothing is loaded by name at run time). Every
+charge point of the export loads every behavior through `ChargePoint.loadBehavior`, exactly as the daemon does, so
+all of `ctx` works, including `ctx.connector`, the physical verbs, `mode: "extend"` and `ctx.defaultBehavior`, and
+responses are schema-checked like anywhere else. The export checks at export time what `loadBehavior` checks at run
+time (`requires`, rules, `beforeSend`) on a throwaway OCPP 1.6J station and refuses a behavior that cannot load, with
+the file, the id and the reason named; two behaviors with one id are refused too. A bundle that imports `k6` modules
+cannot be inspected at export and is refused with that reason. With behaviors only, the charge points connect, boot
+and run the behaviors until `DURATION`. `SEED` seeds `ctx.random` with the same algorithm and key as the simulator.
 
-What an iteration does: each VU connects its charge points, starts every `main` and `onCall` rule, and stops when
-every `main` returned, at `RUN_FOR_MS`, or 2 s before the end of a `steady` / `soak` run (`DURATION`, or its default of 5 m / 1 h), whichever is first (a
-behavior with no `main` and no `RUN_FOR_MS` serves CALLs for 60 s). Stopping sets `ctx.stopping`, rejects the waits
-and closes the sockets before k6's `gracefulStop` starts counting; a `main` that waits on something the host does
-not own is abandoned after 1.5 s and the iteration is reported failed. `SEED` seeds `ctx.random` (same algorithm and
-key as the simulator).
+Measured results of the earlier, hand-written behavior host are in
+[Charger engine migration → Verification results](../analyses/charger-engine-migration.md#verification-results);
+that host is gone (#1126).
 
-Refused at export, with the file and the reason named:
+#### What the export does not do
 
-| Refused                                                                                                     | Why                                                                                                                    |
-| ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `requires` of `physical` or `ocpp2.x`                                                                       | The k6 host has no connector model, runs on real time, and speaks 1.6J only.                                           |
-| `mode: "extend"`, `ctx.defaultBehavior`                                                                     | The k6 auto-responder has no default behavior with follow-ups to extend.                                               |
-| `ctx.connector`, `ctx.plugIn`, `unplug`, `authorize`, `startCharging`, `stopCharging`, `setConnectorStatus` | No connector model. The check is syntactic (it also flags a property of that name); the members throw at run time too. |
-| `on.connectorStatus`, `on.transactionStarted`, `on.transactionStopped`                                      | They need a connector and transaction model the k6 host does not have; never silently ignored.                         |
-| A bundle that imports `k6` modules                                                                          | The export loads the bundle to read `requires` and the rules; it cannot do that.                                       |
-
-The k6 host does provide `on.connected`, `on.disconnected`, `on.callResult`, `on.callReceived` (same delivery
-rule as in the simulator: after the turn, FIFO, not awaited), `beforeSend` (the k6 client asks the host before it
-queues any CALL, the automatic Heartbeat included; a dropped CALL rejects its caller with `OcppCallNoAnswerError`
-and is never queued) and `ctx.accepted` / `ctx.rejected` (the export writes the 1.6 answers into `behavior.k6.ts`).
-Per-charger assignment and reload do not apply to k6 (one export, one set of behaviors).
-
-Responses are not checked against the OCPP schema (`skipValidation` has nothing to skip), and a CALL no rule claims
-is answered by the same auto-responder as in a scenario export. Environment variables are in the generated README.
-Measured results: [Charger engine migration → Verification results](../analyses/charger-engine-migration.md#verification-results).
-
-| `evSettings` field   | Honoured                                                               |
-| -------------------- | ---------------------------------------------------------------------- |
-| `batteryCapacityKwh` | Yes — denominator of the target-SoC stop condition                     |
-| `initialSoc`         | Yes — opening SoC of the target-SoC stop condition                     |
-| `targetSoc`          | Yes — the target-SoC stop condition's threshold                        |
-| `maxChargingPowerKw` | Yes — default rate when the meterValue node sets no `outputKw`         |
-| `modelName`          | No — cosmetic; nothing on the wire carries it                          |
-| `chargingCurve`      | No — the rate is the scenario's own increment or time curve            |
-| `currentType`        | No — one measurand only, `Energy.Active.Import.Register`               |
-| `phases`             | No — no per-phase samples                                              |
-| `voltageV`           | No — no voltage or current samples                                     |
-| `powerFactor`        | No — no reactive-power model                                           |
-| `vehicleBehavior`    | No — no vehicle model; the rate is the scenario's own increment (#835) |
-| `attribution`        | No — informational credit for imported data (#458)                     |
+- OCPP 2.0.1 / 2.1 (the bundle is the lean 1.6J build) and SOAP.
+- Per-charge-point client certificates: k6 configures `tlsAuth` per domain, not per VU.
+- The Socket.IO control plane, persistence and the run recorder: a k6 charge point is in-memory and starts fresh.
+- Real-time only: the engine runs on k6's timers (`SEED` makes the random draws repeatable, not the schedule).
 
 ## Events
 
@@ -1073,27 +1410,29 @@ Events are emitted in all modes:
 - Daemon mode emits Socket.IO `event` envelopes with `kind: "cp"` or
   `kind: "registry"` (see [Control plane → Event push and rooms](../concepts/control-plane.md#event-push-and-rooms)).
 
-| Event                   | Data Fields                               | Description                                                                                                                                                                                                                                    |
-| ----------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `connected`             | -                                         | WebSocket to the CSMS opened — transport only, not registration: see `boot_notification`                                                                                                                                                       |
-| `boot_notification`     | `status`, `interval`, `currentTime`       | Answer to BootNotification.conf processed: `status` is `Accepted` / `Pending` / `Rejected`, `interval` and `currentTime` the CSMS's. Once per BootNotification.conf, after `connected` and before its status changes (#395)                    |
-| `disconnected`          | `code`, `reason`                          | Disconnected from CSMS. Once per socket, before the `connected` of the socket that replaces it; a reset of an open socket reports `code` 1005 (see [Log format](../concepts/log-format.md#websocket-close-lines), #478)                        |
-| `status_change`         | `status`                                  | Charge point status changed                                                                                                                                                                                                                    |
-| `error`                 | `error`                                   | Error occurred. A WebSocket close raises one only when the CP did not ask for it (not a disconnect, reset or network-sim cut) and its code is neither 1000 nor 1005 (#474); the next boot clears it with `""`                                  |
-| `connector_status`      | `connectorId`, `status`, `previousStatus` | Connector status changed                                                                                                                                                                                                                       |
-| `transaction_started`   | `connectorId`, `transactionId`, `tagId`   | Transaction started. On OCPP 1.6 it is emitted twice: once with the local placeholder id `0`, again with the id `StartTransaction.conf` assigned — whatever integer that is, `0` included (#328). Tell the two apart by order, never by value. |
-| `transaction_stopped`   | `connectorId`, `transactionId`            | Transaction stopped                                                                                                                                                                                                                            |
-| `meter_value`           | `connectorId`, `meterValue`               | Meter value updated                                                                                                                                                                                                                            |
-| `scenario_started`      | `connectorId`, `scenarioId`               | Scenario execution started                                                                                                                                                                                                                     |
-| `scenario_completed`    | `connectorId`, `scenarioId`               | Scenario execution completed                                                                                                                                                                                                                   |
-| `scenario_error`        | `connectorId`, `scenarioId`, `error`      | Scenario execution failed                                                                                                                                                                                                                      |
-| `scenario_node_execute` | `connectorId`, `scenarioId`, `nodeId`     | Scenario node executed                                                                                                                                                                                                                         |
-| `scenario_wait_changed` | `connectorId`, `scenarioId`, `kind`       | An operator extended, retried or continued the wait the scenario is parked on (`kind`: `extend` / `retry` / `continue`; also carries `nodeId` and `runId`) (#240)                                                                              |
-| `scenario_run_recorded` | `connectorId`, `scenarioId`, `runId`      | A finished run's report was added to the daemon's [run history](../concepts/control-plane.md#scenario-run-history), so a client listing runs can re-list (#388)                                                                                |
-| `timeline_entry`        | the entry (`seq`, `timestamp`, `kind`, …) | An entry was added to the charge point's [operational timeline](../concepts/operational-timeline.md) (#448)                                                                                                                                    |
-| `charging_session`      | the whole session (`sessionId`, …)        | A [charging session](../concepts/charging-sessions.md) was opened, updated or closed and stored; carries the full record (#447)                                                                                                                |
-| `csms_call_received`    | `action`, `messageId`, `payload`          | The CSMS sent a CALL (any OCPP-J action; a dispatchable SOAP one), announced before it is handled; see [CSMS call events](#csms-call-events) (#396)                                                                                            |
-| `csms_call_completed`   | `action`, `messageId`, `outcome`          | The simulator decided its answer to that CALL: `CallResult`, `CallError` (with `errorCode`) or `NoResponse`; see [CSMS call events](#csms-call-events) (#396)                                                                                  |
+| Event                            | Data Fields                                                   | Description                                                                                                                                                                                                                                                                                                                                   |
+| -------------------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `connected`                      | -                                                             | WebSocket to the CSMS opened — transport only, not registration: see `boot_notification`                                                                                                                                                                                                                                                      |
+| `boot_notification`              | `status`, `interval`, `currentTime`                           | Answer to BootNotification.conf processed: `status` is `Accepted` / `Pending` / `Rejected`, `interval` and `currentTime` the CSMS's. Once per BootNotification.conf, after `connected` and before its status changes (#395)                                                                                                                   |
+| `disconnected`                   | `code`, `reason`                                              | Disconnected from CSMS. Once per socket, before the `connected` of the socket that replaces it; a reset of an open socket reports `code` 1005 (see [Log format](../concepts/log-format.md#websocket-close-lines), #478)                                                                                                                       |
+| `status_change`                  | `status`                                                      | Charge point status changed                                                                                                                                                                                                                                                                                                                   |
+| `error`                          | `error`                                                       | Error occurred. A WebSocket close raises one only when the CP did not ask for it (not a disconnect, reset or network-sim cut) and its code is neither 1000 nor 1005 (#474); the next boot clears it with `""`                                                                                                                                 |
+| `connector_status`               | `connectorId`, `status`, `previousStatus`                     | Connector status changed                                                                                                                                                                                                                                                                                                                      |
+| `status_notification_suppressed` | `connectorId`, `from`, `to`, `reason`                         | A status change outside the OCPP 1.6 §4.9 table was applied locally (a `connector_status` precedes it) but its StatusNotification was not sent: the capability profile sets `statusTransitions: "enforce"`; `reason` is `invalidTransition` ([Status transitions](../concepts/call-precedence.md#status-transitions-statustransitions), #618) |
+| `transaction_started`            | `connectorId`, `transactionId`, `tagId`                       | Transaction started. On OCPP 1.6 it is emitted twice: once with the local placeholder id `0`, again with the id `StartTransaction.conf` assigned — whatever integer that is, `0` included (#328). Tell the two apart by order, never by value.                                                                                                |
+| `transaction_stopped`            | `connectorId`, `transactionId`                                | Transaction stopped                                                                                                                                                                                                                                                                                                                           |
+| `meter_value`                    | `connectorId`, `meterValue`                                   | Meter value updated                                                                                                                                                                                                                                                                                                                           |
+| `scenario_started`               | `connectorId`, `scenarioId`                                   | Scenario execution started                                                                                                                                                                                                                                                                                                                    |
+| `scenario_completed`             | `connectorId`, `scenarioId`                                   | Scenario execution completed                                                                                                                                                                                                                                                                                                                  |
+| `scenario_error`                 | `connectorId`, `scenarioId`, `error`                          | Scenario execution failed                                                                                                                                                                                                                                                                                                                     |
+| `scenario_node_execute`          | `connectorId`, `scenarioId`, `nodeId`                         | Scenario node executed                                                                                                                                                                                                                                                                                                                        |
+| `scenario_state_changed`         | `connectorId`, `scenarioId`, `state`, `nodeId`, `expectation` | The scenario's execution state changed (`idle`, `running`, `waiting`, `paused`, `completed`, `error`, ...); `nodeId` is the current node, `expectation` the condition a parked wait awaits (`type`, `action`, `targetStatus`, ...) or `null`; also `runId`, and `error` on failure. Block on it with `wait_for` (#1090)                       |
+| `scenario_wait_changed`          | `connectorId`, `scenarioId`, `kind`                           | An operator extended, retried or continued the wait the scenario is parked on (`kind`: `extend` / `retry` / `continue`; also carries `nodeId` and `runId`) (#240)                                                                                                                                                                             |
+| `scenario_run_recorded`          | `connectorId`, `scenarioId`, `runId`                          | A finished run's report was added to the daemon's [run history](../concepts/control-plane.md#scenario-run-history), so a client listing runs can re-list (#388)                                                                                                                                                                               |
+| `timeline_entry`                 | the entry (`seq`, `timestamp`, `kind`, …)                     | An entry was added to the charge point's [operational timeline](../concepts/operational-timeline.md) (#448)                                                                                                                                                                                                                                   |
+| `charging_session`               | the whole session (`sessionId`, …)                            | A [charging session](../concepts/charging-sessions.md) was opened, updated or closed and stored; carries the full record (#447)                                                                                                                                                                                                               |
+| `csms_call_received`             | `action`, `messageId`, `payload`                              | The CSMS sent a CALL (any OCPP-J action; a dispatchable SOAP one), announced before it is handled; see [CSMS call events](#csms-call-events) (#396)                                                                                                                                                                                           |
+| `csms_call_completed`            | `action`, `messageId`, `outcome`                              | The simulator decided its answer to that CALL: `CallResult`, `CallError` (with `errorCode`) or `NoResponse`; see [CSMS call events](#csms-call-events) (#396)                                                                                                                                                                                 |
 
 ### CSMS call events
 
@@ -1224,12 +1563,14 @@ the OCPP answer are unchanged.
 | `--log-level <level>`                       | No       | `debug`                                 | `debug`, `info`, `warn` or `error`: lines below it are dropped from the console and `--log-file`. The `logs` table and `logs.get` keep every entry. See [Log format → Level and file output](../concepts/log-format.md#level-and-file-output).                                                                                                                                                                                                                                                |
 | `--log-file <path>`                         | No       | none                                    | Also append the console log lines (the Logger output, including the wire lines) to this file.                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `--log-max-size <size>`                     | No       | none                                    | Rotate `--log-file` before it passes this size (`10m`, `512k`, bytes).                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `--log-to-stderr`                           | No       | off                                     | With `--json`: print log lines (wire lines included) on stderr so stdout is pure JSON Lines (#1088)                                                                                                                                                                                                                                                                                                                                                                                           |
 | `--log-rotate-daily`                        | No       | off                                     | Rotate `--log-file` when the local date changes.                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `--log-keep <n>`                            | No       | `5`                                     | Rotated files kept (`file.1` … `file.n`).                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `--shutdown-stop-transactions`              | No       | off                                     | On any shutdown (SIGINT / SIGTERM, `server.shutdown`) stop every running transaction and wait for the CSMS to answer before exiting. See [Daemon → Shutdown and restore](daemon.md#shutdown-and-restore).                                                                                                                                                                                                                                                                                     |
-| `--shutdown-wait-ms <ms>`                   | No       | `5000`                                  | Longest wait for those answers. A second signal ends the wait.                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `--shutdown-wait-ms <ms>`                   | No       | `5000`                                  | Longest wait for those answers. A second signal ends the wait. Also the wait of `cp.delete` / `disconnect` with `stopTransactions: true` ([Control plane](../concepts/control-plane.md#stopping-transactions-on-close)), which needs no `--shutdown-stop-transactions`.                                                                                                                                                                                                                       |
 | `--no-connect-restored`                     | No       | off                                     | Restore the charge points of `--state-db` without dialling them; connect with `cp.connect` / `cp.bulk`.                                                                                                                                                                                                                                                                                                                                                                                       |
-| `--cp-bulk-wait-ms <ms>`                    | No       | `10000`                                 | Per-charge-point wait of `cp.bulk` and `cp.scenario.run` ([Control plane](../concepts/control-plane.md#charge-point-labels)).                                                                                                                                                                                                                                                                                                                                                                 |
+| `--cp-bulk-wait-ms <ms>`                    | No       | `10000`                                 | Per-charge-point wait of `cp.bulk`, `cp.scenario.run` and `cp.network_sim.save` ([Control plane](../concepts/control-plane.md#charge-point-labels)).                                                                                                                                                                                                                                                                                                                                          |
+| `--time-scale <N>`                          | No       | `1`                                     | Run every charge point's clock N times faster than the wall clock (0 < N <= 10000; process-wide, not persisted): a 5-minute scenario takes 5 / N minutes. See [Time scale](#time-scale).                                                                                                                                                                                                                                                                                                      |
 | `--trace-output <path>`                     | No       | -                                       | Append each OCPP-J (WebSocket) wire message as a JSONL trace record ([Trace format](../concepts/trace-format.md)) in REPL, JSON, and daemon modes; SOAP transport is not captured yet.                                                                                                                                                                                                                                                                                                        |
 | `--health-path <path>`                      | No       | `/v1/healthz`                           | Absolute path for the unauthenticated health-check JSON. The browser UI build must use matching `VITE_HEALTH_PATH` when this changes.                                                                                                                                                                                                                                                                                                                                                         |
 | `--metrics`                                 | No       | off                                     | Server mode: serve `GET /metrics` (Prometheus text exposition). See [Daemon → Metrics](daemon.md#metrics)                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -1245,7 +1586,10 @@ the OCPP answer are unchanged.
 | `--oed-base-url <url\|none>`                | No       | `OED_BASE_URL`, else public             | Server mode: the [Open EV Directory](open-ev-directory.md) API the console imports [vehicle profiles](../concepts/vehicle-profiles.md) through (#458). Default `https://evdb.juherr.dev`, called only on import. `none` turns import off (`vehicle_catalog.*` answers `unavailable`). Anything else not http(s) is exit 1, a malformed `OED_BASE_URL` too.                                                                                                                                    |
 | `--oed-api-key-file <path>`                 | No       | `OED_API_KEY_FILE`, else `OED_API_KEY`  | Server mode: file holding your personal Open EV Directory API key (e.g. a Docker secret); optional, the catalog is anonymous too. An unreadable or empty file is exit 1. No flag takes the key itself (a command line shows in `ps`); a key with import off only warns.                                                                                                                                                                                                                       |
 | `--reservation-authorize-id-tag`            | No       | off                                     | OCPP 1.6: authorize the `idTag` of a ReserveNow (local rules, then Authorize.req) before accepting it; a tag that is not `Accepted` answers `Rejected`. The station's own checks run first (#595). See [Default behaviors](default-behaviors.md).                                                                                                                                                                                                                                             |
+| `--meter-value-decimal-separator <.\|,>`    | No       | `.`                                     | OCPP 1.6 (JSON and SOAP): decimal separator of every `SampledValue.value` sent (`"112,5"` with `,`, #1133). Exits 1 with `,` on any other `--ocpp-version`. See [Meter realism](../concepts/meter-realism.md#wire-quirks-1133-1134).                                                                                                                                                                                                                                                          |
+| `--empty-meter-values`                      | No       | off                                     | Negative testing: the periodic and clock-aligned samples of a running transaction go out with an empty `sampledValue` list (non-conformant; on 2.x the outbound schema warning is logged, #1134). See [Meter realism](../concepts/meter-realism.md#wire-quirks-1133-1134).                                                                                                                                                                                                                    |
 | `--reconnect-max-attempts <n>`              | No       | `-1`                                    | Reconnect attempts after a connection loss before giving up (`-1` unlimited, `0` never). See [Reconnect policy](../concepts/ocpp-versions-and-transports.md#reconnect-policy-and-retrybackoff-609).                                                                                                                                                                                                                                                                                           |
+| `--no-reconnect`                            | No       | off                                     | Never reconnect after a connection loss; the same as `--reconnect-max-attempts 0` (#1089).                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `--reconnect-mode <m>`                      | No       | `exponential`                           | `exponential` or `fixed`. OCPP 2.x follows `OCPPCommCtrlr.RetryBackOff*` instead of the base delay and the jitter.                                                                                                                                                                                                                                                                                                                                                                            |
 | `--reconnect-base-delay-ms <ms>`            | No       | `1000`                                  | Wait before the first reconnect attempt.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `--reconnect-max-delay-ms <ms>`             | No       | `30000`                                 | Cap of the exponential wait; at least the base delay.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
@@ -1255,6 +1599,11 @@ the OCPP answer are unchanged.
 | `--ws-max-payload <bytes>`                  | No       | off                                     | Largest incoming message. Node only: under Bun the start is refused.                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `--ws-proxy <url>`                          | No       | off                                     | `http(s)://` proxy for the upgrade (`CONNECT`). Bun only.                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `--ws-local-address <ip>`                   | No       | off                                     | Local address to bind. Node only: under Bun the start is refused.                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `--ws-offer-subprotocol <name>`             | No       | the OCPP version's                      | Offer exactly this `Sec-WebSocket-Protocol` instead of the default, as given (case variants, unknown names); repeat to offer several. `--ws-subprotocol` adds one to the default (#1092)                                                                                                                                                                                                                                                                                                      |
+| `--ws-no-subprotocol`                       | No       | off                                     | Offer no subprotocol at all (#1092)                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `--ws-path-suffix <s>`                      | No       | -                                       | Append `<s>` to the URL after the charge point id, as given: `/`, `/extra`, `?token=x` (#1092)                                                                                                                                                                                                                                                                                                                                                                                                |
+| `--ws-cp-id-raw`                            | No       | off                                     | Put the charge point id in the path as given instead of percent-encoding it (#1092)                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `--ws-ping-interval <s>`                    | No       | `0`                                     | Send a WebSocket ping every `<s>` seconds; sets the OCPP key `WebSocketPingInterval`, which ChangeConfiguration changes later (#1093)                                                                                                                                                                                                                                                                                                                                                         |
 | `--boot-retry-limit <n>`                    | No       | `-1`                                    | Automatic BootNotification re-sends after `Rejected` before stopping (`-1` unlimited).                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 \* `--cp-id` is **optional** in server mode (no bootstrap CP). Required for

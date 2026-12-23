@@ -66,7 +66,7 @@ describe("docker/entrypoint.sh argument logic (#346)", () => {
     ]);
   });
 
-  it.each(["analyze", "export-k6", "behavior"])(
+  it.each(["analyze", "export-k6", "behavior", "cp", "suite"])(
     "passes the %s subcommand through",
     (sub) => {
       expect(argvFor([sub, "--out", "/tmp/x"])).toEqual([

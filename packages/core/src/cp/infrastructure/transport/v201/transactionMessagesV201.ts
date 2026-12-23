@@ -29,6 +29,7 @@ import {
   type OcmfReading,
 } from "../../../domain/connector/SignedMeterData";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
+import { emptiesSample } from "../../../domain/connector/meterQuirks";
 import { clockOf } from "../../../shared/clock";
 import type { SimClock } from "../../../shared/clock";
 import type { Rng } from "../../../shared/rng";
@@ -54,12 +55,14 @@ export interface TransactionMessagesContext {
     | "getConnector"
     | "holdEnergyOnInvalidId"
     | "mainMeter"
+    | "meterQuirks"
     | "notifyStartTransactionNotAccepted"
     | "ocppVersion"
     | "recordAuthorizationResult"
     | "recordTxEndedSample"
     | "signedMeterFor"
     | "stopTransaction"
+    | "topology"
   >;
   readonly logger: Logger;
   rng(name: string): Rng;
@@ -219,8 +222,9 @@ export class TransactionMessagesV201 {
     const seqNo = transaction.cpNextSeqNo ?? 0;
     this.patchTx(connectorId, transaction, { cpNextSeqNo: seqNo + 1 });
     // #335: a driven start may name the state the transaction opens in
-    // (e.g. `EVConnected` for a cable-first session); `Charging` is the
-    // historical default and stays so for every existing caller.
+    // (e.g. `EVConnected` for a cable-first session); otherwise the start
+    // derives it from the cable (#846). `Charging` covers a transaction
+    // that carries no start state.
     const chargingState = transaction.startChargingState ?? "Charging";
     this.patchTx(connectorId, transaction, {
       cpLastTransactionEventChargingState: chargingState,
@@ -251,6 +255,8 @@ export class TransactionMessagesV201 {
           ? { remoteStartId: transaction.remoteStartId }
           : {}),
       },
+      // E03.FR.03 / H01.FR.15 (#839): only the first TransactionEvent of
+      // the transaction carries the reservation it ends.
       ...(transaction.reservationId !== undefined
         ? { reservationId: transaction.reservationId }
         : {}),
@@ -263,7 +269,7 @@ export class TransactionMessagesV201 {
               transaction.idTokenType,
             ),
           }),
-      evse: v201TransactionEvse(connectorId),
+      evse: v201TransactionEvse(this._chargePoint.topology, connectorId),
       meterValue: [
         {
           timestamp: transaction.startTime.toISOString(),
@@ -335,10 +341,7 @@ export class TransactionMessagesV201 {
         transactionId: transaction.cpTransactionId as string,
         chargingState,
       },
-      ...(transaction.reservationId !== undefined
-        ? { reservationId: transaction.reservationId }
-        : {}),
-      evse: v201TransactionEvse(connectorId),
+      evse: v201TransactionEvse(this._chargePoint.topology, connectorId),
     };
     this.sendTransactionEventCall(connectorId, payload);
   }
@@ -400,9 +403,6 @@ export class TransactionMessagesV201 {
         // unnamed one is derived from the 1.6-shaped `stopReason`.
         stoppedReason: endedStoppedReason(transaction),
       },
-      ...(transaction.reservationId !== undefined
-        ? { reservationId: transaction.reservationId }
-        : {}),
       ...(transaction.tagId
         ? {
             idToken: this.wireIdToken(
@@ -411,7 +411,7 @@ export class TransactionMessagesV201 {
             ),
           }
         : {}),
-      evse: v201TransactionEvse(connectorId),
+      evse: v201TransactionEvse(this._chargePoint.topology, connectorId),
       meterValue:
         transaction.meterStop !== null
           ? ([
@@ -519,11 +519,13 @@ export class TransactionMessagesV201 {
         },
         context,
       );
-      if (sampledValue.length > 0) {
+      // #1134: read, then sent empty (minItems 1: the pipeline logs a warning).
+      const empty = emptiesSample(this._chargePoint, connector, context);
+      if (empty || sampledValue.length > 0) {
         meterValue = [
           {
             timestamp,
-            sampledValue: sampledValue as [
+            sampledValue: (empty ? [] : sampledValue) as [
               V201MeterValuesSampledValue,
               ...V201MeterValuesSampledValue[],
             ],
@@ -567,9 +569,6 @@ export class TransactionMessagesV201 {
           ? { remoteStartId: options.remoteStartId }
           : {}),
       },
-      ...(transaction.reservationId !== undefined
-        ? { reservationId: transaction.reservationId }
-        : {}),
       ...(options.idToken
         ? {
             idToken: this.wireIdToken(
@@ -578,7 +577,7 @@ export class TransactionMessagesV201 {
             ),
           }
         : {}),
-      evse: v201TransactionEvse(connectorId),
+      evse: v201TransactionEvse(this._chargePoint.topology, connectorId),
       ...(meterValue ? { meterValue } : {}),
     };
     this.sendTransactionEventCall(connectorId, payload);
@@ -757,7 +756,10 @@ export class TransactionMessagesV201 {
         context,
       );
     }
-    if (sampledValue.length === 0) {
+    // #1134: read, then sent empty (minItems 1: the pipeline logs a warning).
+    if (emptiesSample(this._chargePoint, connector, context)) {
+      sampledValue = [] as unknown as typeof sampledValue;
+    } else if (sampledValue.length === 0) {
       this._logger.debug(
         `[v2.0.1] sendMeterValue: no sampled values for connector ${connectorId}`,
         LogType.METER_VALUE,
@@ -766,7 +768,7 @@ export class TransactionMessagesV201 {
     }
 
     const payload: MeterValuesRequestV201 = {
-      evseId: v201MeterEvseId(connectorId),
+      evseId: v201MeterEvseId(this._chargePoint.topology, connectorId),
       meterValue: [
         {
           timestamp: timestamp.toISOString(),

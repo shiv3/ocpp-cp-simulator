@@ -13,16 +13,22 @@ sources:
   - packages/core/src/cp/infrastructure/transport/v201/getVariablesV201.ts
   - packages/core/src/cp/infrastructure/transport/v201/variableStatusInfo.ts
   - packages/core/src/cp/infrastructure/transport/v201/variablesRequestLimits.ts
+  - packages/core/src/cp/domain/security/networkProfiles.ts
   - "issue #604"
   - "issue #606"
   - "issue #569"
   - "issue #605"
+  - packages/core/src/cp/domain/device-model/variablesCommAndMetering.ts
+  - packages/core/src/cp/domain/device-model/variablesAuthAndTransaction.ts
+  - packages/core/src/cp/domain/device-model/variablesRequiredAndMonitoring.ts
+  - packages/core/src/cp/domain/device-model/variablesSecurityAndEvse.ts
+  - packages/core/src/cp/domain/device-model/deviceModelVariableHelpers.ts
 related:
   - ../concepts/variable-monitoring.md
   - ../concepts/local-authorization.md
   - default-behaviors.md
   - ../sources/github-issues.md
-updated: 2026-11-14
+updated: 2026-12-21
 ---
 
 # Device Model registry
@@ -31,7 +37,11 @@ The registry is the one place that says which OCPP 2.0.1 / 2.1 components and
 variables the simulator has and what each is (#604, part of the #569 remote
 configuration epic). It is data plus lookups, in
 [`DeviceModelRegistry.ts`](../../packages/core/src/cp/domain/device-model/DeviceModelRegistry.ts);
-`DEVICE_MODEL` is the instance the handlers use. The values stay in the
+`DEVICE_MODEL` is the instance the handlers use. Its variable table is the
+concatenation, in order, of four data files beside it (`variablesCommAndMetering.ts`,
+`variablesAuthAndTransaction.ts`, `variablesRequiredAndMonitoring.ts`,
+`variablesSecurityAndEvse.ts`), built with the `persistent` / `runtime` helpers of
+`deviceModelVariableHelpers.ts` (#877). The values stay in the
 `ConfigurationStore`: a variable shared with a 1.6 key reads and writes the
 same store entry as `GetConfiguration` / `ChangeConfiguration`, so there is
 one value, one validation and one persistence path.
@@ -113,7 +123,7 @@ measurand list against the station version's `MeasurandEnumType` and answers
 
 `OCPPCommCtrlr`, `TxCtrlr`, `SampledDataCtrlr`, `AlignedDataCtrlr`, `DeviceDataCtrlr`,
 `LocalAuthListCtrlr`, `AuthCtrlr`, `AuthCacheCtrlr`, `ReservationCtrlr`, `MonitoringCtrlr`,
-`ChargingStation`, `SecurityCtrlr`, and the EVSE-scoped `EVSE` and `Connector`
+`ChargingStation`, `SecurityCtrlr`, `SimulatorCtrlr` (read-only scenario read model on a station with a scenario runtime, #927), and the EVSE-scoped `EVSE` and `Connector`
 (which need `component.evse`). `ClockCtrlr` publishes `DateTime` and `TimeSource` (#704). `TariffCostCtrlr` and `ISO15118Ctrlr` exist with no variable yet: a request for
 one of their variables answers `UnknownVariable`, not `UnknownComponent`.
 
@@ -121,29 +131,29 @@ one of their variables answers `UnknownVariable`, not `UnknownComponent`.
 
 | Variable                                                   | Store key                                 | Mutability | Data type  | Limits                                                 | Default                                           | Persistence |
 | ---------------------------------------------------------- | ----------------------------------------- | ---------- | ---------- | ------------------------------------------------------ | ------------------------------------------------- | ----------- |
-| `OCPPCommCtrlr.HeartbeatInterval`                          | `HeartbeatInterval` (1.6)                 | ReadWrite  | integer    | –                                                      | 300                                               | Persistent  |
-| `OCPPCommCtrlr.WebSocketPingInterval`                      | `WebSocketPingInterval` (1.6)             | ReadWrite  | integer    | min 0, max 2147483                                     | 0                                                 | Persistent  |
+| `OCPPCommCtrlr.HeartbeatInterval`                          | `HeartbeatInterval` (1.6)                 | ReadWrite  | integer    | unit s                                                 | 300                                               | Persistent  |
+| `OCPPCommCtrlr.WebSocketPingInterval`                      | `WebSocketPingInterval` (1.6)             | ReadWrite  | integer    | min 0, max 2147483, unit s                             | 0                                                 | Persistent  |
 | `OCPPCommCtrlr.ResetRetries`                               | `ResetRetries` (1.6)                      | ReadWrite  | integer    | –                                                      | 1                                                 | Persistent  |
 | `OCPPCommCtrlr.MessageAttempts[TransactionEvent]`          | `TransactionMessageAttempts` (1.6)        | ReadWrite  | integer    | –                                                      | 3                                                 | Persistent  |
-| `OCPPCommCtrlr.MessageAttemptInterval[TransactionEvent]`   | `TransactionMessageRetryInterval` (1.6)   | ReadWrite  | integer    | –                                                      | 60                                                | Persistent  |
-| `OCPPCommCtrlr.MessageTimeout[Default]`                    | `MessageTimeout`                          | ReadOnly   | integer    | min 1                                                  | 30                                                | Persistent  |
-| `OCPPCommCtrlr.OfflineThreshold`                           | `OfflineThreshold`                        | ReadWrite  | integer    | min 0                                                  | 60                                                | Persistent  |
-| `OCPPCommCtrlr.RetryBackOffWaitMinimum`                    | `RetryBackOffWaitMinimum`                 | ReadWrite  | integer    | min 1, max 2147483                                     | 1                                                 | Persistent  |
-| `OCPPCommCtrlr.RetryBackOffRandomRange`                    | `RetryBackOffRandomRange`                 | ReadWrite  | integer    | min 0, max 2147483                                     | 0                                                 | Persistent  |
+| `OCPPCommCtrlr.MessageAttemptInterval[TransactionEvent]`   | `TransactionMessageRetryInterval` (1.6)   | ReadWrite  | integer    | unit s                                                 | 60                                                | Persistent  |
+| `OCPPCommCtrlr.MessageTimeout[Default]`                    | `MessageTimeout`                          | ReadOnly   | integer    | min 1, unit s                                          | 30                                                | Persistent  |
+| `OCPPCommCtrlr.OfflineThreshold`                           | `OfflineThreshold`                        | ReadWrite  | integer    | min 0, unit s                                          | 60                                                | Persistent  |
+| `OCPPCommCtrlr.RetryBackOffWaitMinimum`                    | `RetryBackOffWaitMinimum`                 | ReadWrite  | integer    | min 1, max 2147483, unit s                             | 1                                                 | Persistent  |
+| `OCPPCommCtrlr.RetryBackOffRandomRange`                    | `RetryBackOffRandomRange`                 | ReadWrite  | integer    | min 0, max 2147483, unit s                             | 0                                                 | Persistent  |
 | `OCPPCommCtrlr.RetryBackOffRepeatTimes`                    | `RetryBackOffRepeatTimes`                 | ReadWrite  | integer    | min 0, max 30                                          | 5                                                 | Persistent  |
 | `DeviceDataCtrlr.ItemsPerMessage[GetReport]`               | `ItemsPerMessageGetReport`                | ReadOnly   | integer    | min 1                                                  | 100                                               | Volatile    |
 | `DeviceDataCtrlr.BytesPerMessage[GetReport]`               | `BytesPerMessageGetReport`                | ReadOnly   | integer    | min 1                                                  | 65536                                             | Volatile    |
-| `TxCtrlr.EVConnectionTimeOut`                              | `ConnectionTimeOut` (1.6)                 | ReadWrite  | integer    | –                                                      | 60                                                | Persistent  |
-| `SampledDataCtrlr.TxUpdatedInterval`                       | `MeterValueSampleInterval` (1.6)          | ReadWrite  | integer    | –                                                      | 60                                                | Persistent  |
+| `TxCtrlr.EVConnectionTimeOut`                              | `ConnectionTimeOut` (1.6)                 | ReadWrite  | integer    | unit s                                                 | 60                                                | Persistent  |
+| `SampledDataCtrlr.TxUpdatedInterval`                       | `MeterValueSampleInterval` (1.6)          | ReadWrite  | integer    | unit s                                                 | 60                                                | Persistent  |
 | `SampledDataCtrlr.TxUpdatedMeasurands`                     | `MeterValuesSampledData` (1.6)            | ReadWrite  | MemberList | the measurands of `MeterValueBuilder`                  | Energy.Active.Import.Register,Power.Active.Import | Persistent  |
 | `SampledDataCtrlr.SignReadings`                            | `SampledDataSignReadings` (1.6)           | ReadWrite  | boolean    | –                                                      | false                                             | Persistent  |
 | `SampledDataCtrlr.TxStartedMeasurands`                     | `TxStartedMeasurands`                     | ReadWrite  | MemberList | the measurands of `MeterValueBuilder`                  | (empty)                                           | Persistent  |
 | `SampledDataCtrlr.TxEndedMeasurands`                       | `StopTxnSampledData` (1.6)                | ReadWrite  | MemberList | the measurands of `MeterValueBuilder`                  | (empty)                                           | Persistent  |
-| `SampledDataCtrlr.TxEndedInterval`                         | `TxEndedInterval`                         | ReadWrite  | integer    | min 0, max 2147483                                     | 0                                                 | Persistent  |
-| `AlignedDataCtrlr.Interval`                                | `ClockAlignedDataInterval` (1.6)          | ReadWrite  | integer    | min 0, max 86400                                       | 0                                                 | Persistent  |
+| `SampledDataCtrlr.TxEndedInterval`                         | `TxEndedInterval`                         | ReadWrite  | integer    | min 0, max 2147483, unit s                             | 0                                                 | Persistent  |
+| `AlignedDataCtrlr.Interval`                                | `ClockAlignedDataInterval` (1.6)          | ReadWrite  | integer    | min 0, max 86400, unit s                               | 0                                                 | Persistent  |
 | `AlignedDataCtrlr.Measurands`                              | `MeterValuesAlignedData` (1.6)            | ReadWrite  | MemberList | the measurands of `MeterValueBuilder`                  | (empty)                                           | Persistent  |
 | `AlignedDataCtrlr.TxEndedMeasurands`                       | `StopTxnAlignedData` (1.6)                | ReadWrite  | MemberList | the measurands of `MeterValueBuilder`                  | (empty)                                           | Persistent  |
-| `AlignedDataCtrlr.TxEndedInterval`                         | `AlignedDataTxEndedInterval`              | ReadWrite  | integer    | min 0, max 2147483                                     | 0                                                 | Persistent  |
+| `AlignedDataCtrlr.TxEndedInterval`                         | `AlignedDataTxEndedInterval`              | ReadWrite  | integer    | min 0, max 2147483, unit s                             | 0                                                 | Persistent  |
 | `AlignedDataCtrlr.SendDuringIdle`                          | `AlignedDataSendDuringIdle`               | ReadWrite  | boolean    | –                                                      | false                                             | Persistent  |
 | `LocalAuthListCtrlr.Enabled`                               | `LocalAuthListEnabled` (1.6)              | ReadWrite  | boolean    | –                                                      | true                                              | Persistent  |
 | `LocalAuthListCtrlr.ItemsPerMessage`                       | `SendLocalListMaxLength` (1.6)            | ReadOnly   | integer    | –                                                      | 100                                               | Persistent  |
@@ -153,7 +163,7 @@ one of their variables answers `UnknownVariable`, not `UnknownComponent`.
 | `AuthCtrlr.OfflineTxForUnknownIdEnabled`                   | `AllowOfflineTxForUnknownId` (1.6)        | ReadWrite  | boolean    | –                                                      | false                                             | Persistent  |
 | `AuthCtrlr.MasterPassGroupId`                              | `MasterPassGroupId`                       | ReadWrite  | string     | –                                                      | (empty)                                           | Persistent  |
 | `AuthCacheCtrlr.Enabled`                                   | `AuthorizationCacheEnabled` (1.6)         | ReadWrite  | boolean    | –                                                      | false                                             | Persistent  |
-| `AuthCacheCtrlr.LifeTime`                                  | `AuthCacheLifeTime`                       | ReadWrite  | integer    | min 0                                                  | 0                                                 | Persistent  |
+| `AuthCacheCtrlr.LifeTime`                                  | `AuthCacheLifeTime`                       | ReadWrite  | integer    | min 0, unit s                                          | 0                                                 | Persistent  |
 | `TxCtrlr.StopTxOnInvalidId`                                | `StopTransactionOnInvalidId` (1.6)        | ReadWrite  | boolean    | –                                                      | true                                              | Persistent  |
 | `TxCtrlr.MaxEnergyOnInvalidId`                             | `MaxEnergyOnInvalidId` (1.6)              | ReadWrite  | integer    | unit Wh                                                | 0                                                 | Persistent  |
 | `ReservationCtrlr.NonEvseSpecific`                         | `ReserveConnectorZeroSupported` (1.6)     | ReadOnly   | boolean    | –                                                      | false                                             | Persistent  |
@@ -164,6 +174,8 @@ one of their variables answers `UnknownVariable`, not `UnknownComponent`.
 | `DeviceDataCtrlr.BytesPerMessage[GetVariables]`            | `BytesPerMessageGetVariables`             | ReadOnly   | integer    | –                                                      | 65536                                             | Volatile    |
 | `DeviceDataCtrlr.ItemsPerMessage[SetVariables]`            | `ItemsPerMessageSetVariables`             | ReadOnly   | integer    | –                                                      | 100                                               | Volatile    |
 | `DeviceDataCtrlr.BytesPerMessage[SetVariables]`            | `BytesPerMessageSetVariables`             | ReadOnly   | integer    | –                                                      | 65536                                             | Volatile    |
+| `DeviceDataCtrlr.ConfigurationValueSize`                   | `ConfigurationValueSize`                  | ReadOnly   | integer    | min 1, max 1000                                        | 1000                                              | Volatile    |
+| `DeviceDataCtrlr.ReportingValueSize`                       | `ReportingValueSize`                      | ReadOnly   | integer    | min 1, max 2500                                        | 2500                                              | Volatile    |
 | `MonitoringCtrlr.ItemsPerMessage[SetVariableMonitoring]`   | `ItemsPerMessageSetVariableMonitoring`    | ReadOnly   | integer    | –                                                      | 100                                               | Volatile    |
 | `MonitoringCtrlr.BytesPerMessage[SetVariableMonitoring]`   | `BytesPerMessageSetVariableMonitoring`    | ReadOnly   | integer    | –                                                      | 65536                                             | Volatile    |
 | `MonitoringCtrlr.ItemsPerMessage[ClearVariableMonitoring]` | `ItemsPerMessageClearVariableMonitoring`  | ReadOnly   | integer    | –                                                      | 100                                               | Volatile    |
@@ -174,8 +186,10 @@ one of their variables answers `UnknownVariable`, not `UnknownComponent`.
 | `ChargingStation.AvailabilityState`                        | `ChargingStationAvailabilityState`        | ReadOnly   | OptionList | one of Available/Occupied/Reserved/Unavailable/Faulted | runtime                                           | Volatile    |
 | `SecurityCtrlr.CertificateEntries`                         | `CertificateEntries`                      | ReadOnly   | integer    | min 0                                                  | 0                                                 | Persistent  |
 | `SecurityCtrlr.MaxCertificateChainSize`                    | `MaxCertificateChainSize`                 | ReadOnly   | integer    | min 1, max 10000                                       | 10000                                             | Persistent  |
-| `SecurityCtrlr.CertSigningWaitMinimum`                     | `CertSigningWaitMinimum`                  | ReadWrite  | integer    | min 1                                                  | 60                                                | Persistent  |
+| `SecurityCtrlr.CertSigningWaitMinimum`                     | `CertSigningWaitMinimum`                  | ReadWrite  | integer    | min 1, unit s                                          | 60                                                | Persistent  |
 | `SecurityCtrlr.CertSigningRepeatTimes`                     | `CertSigningRepeatTimes`                  | ReadWrite  | integer    | min 0                                                  | 3                                                 | Persistent  |
+| `SecurityCtrlr.Identity`                                   | `ChargePointIdentity`                     | ReadWrite  | string     | 1-48 URL-safe characters                               | the active identity                               | Persistent  |
+| `SecurityCtrlr.AllowSecurityProfileDowngrade`              | `AllowSecurityProfileDowngrade`           | ReadWrite  | boolean    | –                                                      | false                                             | Persistent  |
 | `SecurityCtrlr.SecurityProfile`                            | `SecurityProfile`                         | ReadOnly   | integer    | min 0, max 3                                           | 0                                                 | Persistent  |
 | `SecurityCtrlr.OrganizationName`                           | `CpoName`                                 | ReadOnly   | string     | –                                                      | empty                                             | Persistent  |
 | `SecurityCtrlr.BasicAuthPassword`                          | `AuthorizationKey`                        | WriteOnly  | string     | –                                                      | empty                                             | Persistent  |
@@ -269,6 +283,7 @@ wins, in this order:
 | More elements than `ItemsPerMessage[<message>]`: every element                                                        | `Rejected`                             | `TooManyElements`     | B05.FR.11, B06.FR.05               |
 | Request payload longer than `BytesPerMessage[<message>]` (JSON, UTF-8): every element                                 | `Rejected`                             | `TooLargeElement`     | B05.FR.11, B06.FR.05               |
 | Unknown component / variable                                                                                          | `UnknownComponent` / `UnknownVariable` | none                  | B05.FR.04, FR.05, B06.FR.06, FR.07 |
+| Set: `attributeValue` longer than `ConfigurationValueSize` characters                                                 | `Rejected`                             | `TooLargeElement`     | Part 2 DeviceDataCtrlr             |
 | `attributeType` the variable lacks                                                                                    | `NotSupportedAttributeType`            | none                  | B05.FR.06, B06.FR.08               |
 | Set: value not of the variable's `dataType` (not an integer, decimal or `true` / `false`), or not in its `valuesList` | `Rejected`                             | `InvalidValue`        | B05.FR.07                          |
 | Set: number below `min` or above `max`                                                                                | `Rejected`                             | `ValueOutOfRange`     | B05.FR.08                          |
@@ -284,7 +299,16 @@ constants of 100 and 65536. Over the limit the spec allows a CALLERROR for
 `FormatViolation`) but requires nothing for `SetVariables`; the simulator
 answers both with per-element results so the response keeps one result per
 element, and applies nothing. The byte count is that of the request payload, not
-of the OCPP-J frame around it. An integer is `-?digits` only: `1e2`, `1.5`,
+of the OCPP-J frame around it.
+
+`ConfigurationValueSize` (1000) and `ReportingValueSize` (2500) are read-only
+constants at the schema's `maxLength` of `SetVariableData.attributeValue` and
+`GetVariableResult.attributeValue` / `VariableAttribute.value`. They count
+characters (code points), as `maxLength` does. A `GetVariables` value and a
+`NotifyReport` value longer than `ReportingValueSize` are truncated, not
+refused. At the default sizes the frame's schema validation already refuses a
+longer `SetVariables` value with a CALLERROR; the per-element
+`TooLargeElement` shows when an operator or scenario lowers the runtime key. An integer is `-?digits` only: `1e2`, `1.5`,
 `+5` and padded values are `InvalidValue`.
 
 ### MinSet and MaxSet
@@ -311,8 +335,9 @@ like a `Target`:
 
 ## Adding a variable
 
-Add the value to the store first (a configuration key in `Configuration.ts`,
-or a runtime key a service publishes), then one entry to `VARIABLES` in the
-registry. Give a writable entry its `effect` and make sure the behavior
+Add the value to the store first (a configuration key in `Configuration.ts`
+or its `configurationKeysCore.ts` / `configurationKeysCustom.ts` groups,
+or a runtime key a service publishes), then one entry to the variable table
+file of its component (the `VARIABLES` of the registry spreads them). Give a writable entry its `effect` and make sure the behavior
 exists; otherwise register it `ReadOnly`. The registry test then checks the
 entry against the store.

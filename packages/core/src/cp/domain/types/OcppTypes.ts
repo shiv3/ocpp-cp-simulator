@@ -12,11 +12,8 @@ import { OCPPStatus } from "@ocpp-cp-simulator/contracts/connectorStatus";
 // Defined in `packages/contracts/src` (#578); re-exported for the existing import sites.
 export { OCPPStatus };
 
-export enum OCPPMessageType {
-  CALL = 2,
-  CALLRESULT = 3,
-  CALLERROR = 4,
-}
+// The OCPP-J frame codec lives in ocpp-rpc (#978); re-exported for the existing import sites.
+export { OCPPMessageType } from "@ocpp-cp-simulator/ocpp-rpc/index";
 
 /**
  * Subset of `OCPPStatus` valid for `connectorId = 0` (the Charge Point main
@@ -82,6 +79,14 @@ export interface StatusNotificationOptions {
   vendorId?: string;
   timestamp?: Date;
   suppressChargingStateTransactionEvent?: boolean;
+  /**
+   * Not a StatusNotification field: the status change is sent even when the
+   * capability profile enforces the OCPP 1.6 §4.9 transition table and the
+   * change is not in it (#618). It does not count for
+   * {@link hasStatusNotificationOptions}: on its own it keeps the normal path
+   * (connector updated, then reported), which is the path it applies to.
+   */
+  allowInvalidTransition?: boolean;
 }
 
 export function hasStatusNotificationOptions(

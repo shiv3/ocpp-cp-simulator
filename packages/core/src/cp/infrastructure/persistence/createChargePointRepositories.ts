@@ -1,7 +1,7 @@
 import { NoopAuthorizationCacheRepository } from "../../domain/persistence/AuthorizationCacheRepository";
 import { NoopCertificateRepository } from "../../domain/persistence/CertificateRepository";
 import type { ChargePointRepositories } from "../../domain/persistence/ChargePointRepositories";
-import { NoopConfigurationOverrideRepository } from "../../domain/persistence/ConfigurationOverrideRepository";
+import { InMemoryConfigurationOverrideRepository } from "../../domain/persistence/ConfigurationOverrideRepository";
 import { NoopConnectorSettingsRepository } from "../../domain/persistence/ConnectorSettingsRepository";
 import type { Database } from "../../domain/persistence/Database";
 import { NoopModemRepository } from "../../domain/persistence/ModemRepository";
@@ -25,7 +25,7 @@ export function createChargePointRepositories(
     return {
       authorizationCache: new NoopAuthorizationCacheRepository(),
       certificates: new NoopCertificateRepository(),
-      configuration: new NoopConfigurationOverrideRepository(),
+      configuration: new InMemoryConfigurationOverrideRepository(),
       connectorSettings: new NoopConnectorSettingsRepository(),
       modem: new NoopModemRepository(),
       pendingMessages: new NoopPendingMessageRepository(),

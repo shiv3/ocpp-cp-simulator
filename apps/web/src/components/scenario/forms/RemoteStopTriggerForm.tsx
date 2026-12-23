@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { NumberField, TextField } from "./FormFields";
+import { HookField } from "./HookField";
 import type { NodeFormComponentProps, NodeFormData } from "./types";
 
 export default function RemoteStopTriggerForm({
@@ -25,6 +26,7 @@ export default function RemoteStopTriggerForm({
           {t("scenarioEditor.remoteStop.timeoutHelp")}
         </p>
       </div>
+      <HookField value={value} onChange={onChange} />
     </div>
   );
 }

@@ -1,15 +1,12 @@
 import type {
   Behavior,
-  BehaviorCapability,
   BehaviorEvents,
   BehaviorContext,
   CallBehavior,
-  CallOutcome,
   ChargerSnapshot,
   ConnectorSnapshot,
   JsonObject,
   JsonValue,
-  RandomStream,
   TransactionEvent,
 } from "@ocpp-cp-simulator/contracts/behavior";
 import type { ChargePoint } from "../../domain/charge-point/ChargePoint";
@@ -19,23 +16,12 @@ import type {
   ConnectorWrite,
 } from "../../domain/connector/ConnectorRecord";
 import { isAllowedConnectorStatusTransition } from "../../domain/connector/ConnectorTransitions";
-import type { OCPPStatus } from "../../domain/types/OcppTypes";
 import { isOcpp2Version } from "../../domain/types/OcppVersion";
-import {
-  RESERVED_PREFIX,
-  behaviorFitProblem,
-  behaviorShapeProblem,
-} from "./behaviorFit";
+import { RESERVED_PREFIX } from "./behaviorFit";
 import { LogType } from "../../shared/Logger";
-import type { SimClock, TimerHandle } from "../../shared/clock";
+import type { SimClock } from "../../shared/clock";
 import { csmsActionAliases } from "../../domain/types/csmsActionNames";
-import { ruleKey, ruleOwnerKey } from "../behavior/BehaviorRegistry";
-import type {
-  BehaviorCall,
-  BehaviorRule,
-  HeldExchange,
-  RuleOwner,
-} from "../behavior/BehaviorRegistry";
+import type { RuleOwner } from "../behavior/BehaviorRegistry";
 import {
   assertJsonSerializable,
   initialChargerState,
@@ -53,109 +39,27 @@ import type {
   LoadBehaviorOptions,
 } from "../../domain/engine/ChargePointEngine";
 import { registerDefaultBehaviors } from "./behaviors";
+import { EMPTY_PARAMS } from "../behavior/paramsSchema";
 import {
-  EMPTY_PARAMS,
-  freezeParams,
-  mergeParams,
-} from "../behavior/paramsSchema";
-import { cannedResponse, responseProblems } from "./responseValidation";
+  BehaviorStopped,
+  BehaviorTimeout,
+  Scope,
+  describe,
+  isThenable,
+  jsonCopy,
+  type CallEnv,
+} from "./scope";
+import { BehaviorLifecycle } from "./behaviorLifecycle";
+import { CallRunner } from "./callRunner";
+import {
+  makeBehaviorContext,
+  snapshotChargerOf,
+  snapshotConnectorOf,
+} from "./behaviorContext";
+
+export { BehaviorStopped, BehaviorTimeout };
 
 /** Ids with this prefix belong to the built-in behaviors; none can be loaded. */
-
-/** Thrown into a behavior's waits when it is unloaded or its connection ends. */
-export class BehaviorStopped extends Error {
-  constructor(message = "The behavior was stopped") {
-    super(message);
-    this.name = "BehaviorStopped";
-  }
-}
-
-/** A `ctx.until` whose time ran out. */
-export class BehaviorTimeout extends Error {
-  constructor(ms: number) {
-    super(`Timed out after ${ms}ms`);
-    this.name = "BehaviorTimeout";
-  }
-}
-
-/**
- * A set of waits that is cancelled together. A behavior's `main` has one for
- * the life of the behavior; each CALL a behavior or a default behavior answers
- * has one that also ends when the connection does.
- */
-class Scope {
-  /** `ctx.stopping`: the owner asked the work to wind down. */
-  stopping = false;
-  /** Waits reject: the work is cut off. A scope can be stopping a while before. */
-  cancelled = false;
-  private readonly cancels = new Map<TimerHandle, () => void>();
-
-  constructor(
-    readonly behaviorId: string,
-    public connectionBound: boolean,
-  ) {}
-
-  track(handle: TimerHandle, cancel: () => void): void {
-    this.cancels.set(handle, cancel);
-  }
-
-  untrack(handle: TimerHandle): void {
-    this.cancels.delete(handle);
-  }
-
-  /** Ask the work to finish (`ctx.stopping` turns true); its waits keep working. */
-  requestStop(): void {
-    this.stopping = true;
-  }
-
-  cancel(): void {
-    this.stopping = true;
-    this.cancelled = true;
-    for (const cancel of [...this.cancels.values()]) cancel();
-    this.cancels.clear();
-  }
-}
-
-/**
- * Default behaviors whose follow-up stops when the connection closes: the
- * firmware status trains, whose timers `ChargePoint` cleared on a close before
- * the engine. The log and diagnostics uploads were not tied to the socket and
- * go on across a reconnect. Rule 4 of docs/concepts/charger-engine.md: this is
- * the behavior of ca01d302, kept as it was.
- */
-const CONNECTION_BOUND_DEFAULTS: ReadonlySet<string> = new Set([
-  "default.firmware",
-  "default.signedFirmware",
-]);
-
-/** Per-CALL data a context needs. */
-interface CallEnv {
-  readonly action: string;
-  readonly mode: CallBehavior["mode"] | "default";
-  /** Effects of default behaviors run through `ctx.defaultBehavior`. */
-  readonly defaultEffects: Array<() => void>;
-}
-
-function isThenable(value: unknown): value is PromiseLike<unknown> {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    typeof (value as { then?: unknown }).then === "function"
-  );
-}
-
-function jsonCopy(value: unknown): unknown {
-  if (value === undefined) return undefined;
-  try {
-    return JSON.parse(JSON.stringify(value));
-  } catch {
-    return value;
-  }
-}
-
-function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 /**
  * One per charge point (docs/concepts/charger-engine.md, "Charger engine").
@@ -234,6 +138,43 @@ export class ChargerEngine implements ChargePointEngine {
   >();
 
   constructor(private readonly host: ChargePoint) {
+    this.lifecycle = new BehaviorLifecycle({
+      host: this.host,
+      loaded: this.loaded,
+      dormant: this.dormant,
+      holders: this.holders,
+      mainScopes: this.mainScopes,
+      resumeScopes: this.resumeScopes,
+      mainRuns: this.mainRuns,
+      pendingMains: this.pendingMains,
+      callScopes: this.callScopes,
+      defaultsById: this.defaultsById,
+      selectionParams: this.selectionParams,
+      paramLayers: this.paramLayers,
+      hookContexts: this.hookContexts,
+      orphans: () => this.orphans,
+      disposed: () => this.disposed,
+      dispatch: (event) => this.dispatch(event),
+      warn: (message) => this.warn(message),
+      hasDefaultFor: (action) => this.hasDefaultFor(action),
+      isIdle: (id) => this.isIdle(id),
+      refreshHooked: () => this.refreshHooked(),
+      adoptState: (id, data) => this.adoptState(id, data),
+      endScope: (scope) => this.endScope(scope),
+      endHookContext: (id) => this.endHookContext(id),
+      runDetached: (id, scope, run) => this.runDetached(id, scope, run),
+      runCall: (behavior, call, callInfo, exchange) =>
+        this.calls.runCall(behavior, call, callInfo, exchange),
+    });
+    this.calls = new CallRunner({
+      host: this.host,
+      callScopes: this.callScopes,
+      defaults: this.defaults,
+      touch: () => this.touch(),
+      warn: (message) => this.warn(message),
+      endScope: (scope) => this.endScope(scope),
+      makeContext: (id, scope, env) => this.makeContext(id, scope, env),
+    });
     registerDefaultBehaviors(this, host);
   }
 
@@ -434,13 +375,23 @@ export class ChargerEngine implements ChargePointEngine {
     const { write } = event;
     this.emitWriteHooks(event.connectorId, previous, write);
     if (write.kind !== "status" || write.scope === "local") return;
+    // OCPP 1.6 §4.9: a change the transition table does not list. By default
+    // only a warning: scenarios and tests may force any transition. Under
+    // `statusTransitions: "enforce"` (#618, 1.6J) the connector still changes
+    // (the simulated hardware did) but the StatusNotification stays off the
+    // wire, so the CSMS under test only ever sees a conformant peer, unless
+    // the write asked for it explicitly (`allowInvalidTransition`).
+    let suppress = false;
     if (
       write.scope === "full" &&
       !isAllowedConnectorStatusTransition(previous.status, write.status)
     ) {
-      // Only a warning: scenarios and tests may force any transition.
+      suppress =
+        this.host.enforcesStatusTransitions && !write.allowInvalidTransition;
       this.warn(
-        `Connector ${event.connectorId} status ${previous.status} → ${write.status} is not an expected transition`,
+        suppress
+          ? `Connector ${event.connectorId} status ${previous.status} → ${write.status} is not an OCPP 1.6 §4.9 transition; StatusNotification not sent (statusTransitions: enforce)`
+          : `Connector ${event.connectorId} status ${previous.status} → ${write.status} is not an expected transition`,
       );
     }
     this.host.events.emit("connectorStatusChange", {
@@ -448,8 +399,20 @@ export class ChargerEngine implements ChargePointEngine {
       status: write.status,
       previousStatus: previous.status,
     });
+    if (suppress) {
+      this.host.events.emit("statusNotificationSuppressed", {
+        connectorId: event.connectorId,
+        from: previous.status,
+        to: write.status,
+        reason: "invalidTransition",
+      });
+    }
     if (write.scope === "full") {
-      this.host.afterConnectorStatus(event.connectorId, write.status);
+      this.host.afterConnectorStatus(
+        event.connectorId,
+        write.status,
+        !suppress,
+      );
     }
   }
 
@@ -855,18 +818,14 @@ export class ChargerEngine implements ChargePointEngine {
     this.hookContexts.delete(id);
   }
 
-  // ---- code behaviors -----------------------------------------------------
+  // ---- code behaviors (see behaviorLifecycle.ts) --------------------------
+
+  private readonly lifecycle: BehaviorLifecycle;
+  private readonly calls: CallRunner;
 
   /** Throws if this station cannot run `behavior`. */
   assertLoadable(behavior: Behavior): void {
-    const shape = behaviorShapeProblem(behavior, (action) =>
-      this.hasDefaultFor(action),
-    );
-    if (shape) throw new Error(shape);
-    const problem = behaviorFitProblem(behavior, {
-      ocppVersion: this.host.ocppVersion,
-    });
-    if (problem) throw new Error(problem);
+    this.lifecycle.assertLoadable(behavior);
   }
 
   /**
@@ -875,42 +834,11 @@ export class ChargerEngine implements ChargePointEngine {
    * this station cannot meet; nothing is registered then.
    */
   loadBehavior(behavior: Behavior, options: LoadBehaviorOptions = {}): void {
-    this.assertLoadable(behavior);
-    if (this.loaded.has(behavior.id)) {
-      throw new Error(`Behavior ${behavior.id} is already loaded`);
-    }
-    if (options.params !== undefined) {
-      // Refuse before anything is registered or started.
-      mergeParams(behavior.id, behavior.params, [options.params]);
-    }
-    if (!options.dormant) {
-      this.registerRules(behavior, { kind: "code", behaviorId: behavior.id });
-    }
-    // Only now that nothing can throw any more: a failed load leaves no entry.
-    if (options.params !== undefined) {
-      this.selectionParams.set(behavior.id, options.params);
-    }
-    this.loaded.set(behavior.id, behavior);
-    if (options.dormant) this.dormant.add(behavior.id);
-    this.refreshHooked();
-    this.dispatch({ type: "behavior.loaded", behaviorId: behavior.id });
-    const orphan = this.orphans[behavior.id];
-    if (orphan) {
-      delete this.orphans[behavior.id];
-      this.adoptState(behavior.id, orphan);
-    }
-    if (behavior.main && !options.dormant) {
-      const scope = new Scope(behavior.id, false);
-      this.mainScopes.set(behavior.id, scope);
-      this.mainRuns.set(
-        behavior.id,
-        this.runDetached(behavior.id, scope, (ctx) => behavior.main!(ctx)),
-      );
-    }
+    this.lifecycle.loadBehavior(behavior, options);
   }
 
   /** How long a running `main` gets to finish once a reload asked it to stop. */
-  static readonly RELOAD_GRACE_MS = 5_000;
+  static readonly RELOAD_GRACE_MS = BehaviorLifecycle.RELOAD_GRACE_MS;
 
   /**
    * Replace a loaded behavior with a new version of the same id (a reload).
@@ -926,91 +854,7 @@ export class ChargerEngine implements ChargePointEngine {
    * has returned or the grace time is over, whichever is first.
    */
   replaceBehavior(next: Behavior): void {
-    const previous = this.loaded.get(next.id);
-    if (!previous) {
-      throw new Error(
-        `No behavior with id "${next.id}" is loaded on this station`,
-      );
-    }
-    this.assertLoadable(next);
-    // The params in force must fit the new version's schema, or it is refused
-    // and the old version keeps running.
-    mergeParams(next.id, next.params, this.layersOf(next.id));
-    const dormant = this.dormant.has(next.id);
-    if (!dormant) {
-      // Register the new rules in place of the old ones; the exchanges the old
-      // rules hold open are left to finish (their closures keep the old code).
-      const owned = (owner: RuleOwner): boolean =>
-        owner.kind === "code" && owner.behaviorId === next.id;
-      // The new rules take the place of the old ones in the ranking: a reload
-      // must not make this behavior win or lose against another one.
-      const ranks = this.host.behaviors.ranks(owned);
-      this.host.behaviors.release(owned);
-      try {
-        this.registerRules(next, { kind: "code", behaviorId: next.id }, ranks);
-      } catch (error) {
-        this.host.behaviors.release(owned);
-        this.registerRules(
-          previous,
-          { kind: "code", behaviorId: next.id },
-          ranks,
-        );
-        throw error;
-      }
-    }
-    this.loaded.set(next.id, next);
-    this.refreshHooked();
-    // The hooks of the old version wind down like its main.
-    const oldHooks = this.hookContexts.get(next.id);
-    this.hookContexts.delete(next.id);
-    const oldMain = this.mainScopes.get(next.id);
-    this.mainScopes.delete(next.id);
-    const oldRun = this.mainRuns.get(next.id);
-    this.mainRuns.delete(next.id);
-    const oldResume = this.resumeScopes.get(next.id);
-    this.resumeScopes.delete(next.id);
-    this.pendingMains.get(next.id)?.();
-    this.pendingMains.delete(next.id);
-
-    let startedNew = false;
-    const startNew = (): void => {
-      if (startedNew) return;
-      startedNew = true;
-      if (this.isIdle(next.id) || !next.main || this.disposed) return;
-      if (this.loaded.get(next.id) !== next) return;
-      const scope = new Scope(next.id, false);
-      this.mainScopes.set(next.id, scope);
-      this.mainRuns.set(
-        next.id,
-        this.runDetached(next.id, scope, (ctx) => next.main!(ctx)),
-      );
-    };
-    const winding = [oldMain, oldResume, oldHooks?.scope].filter(
-      (scope): scope is Scope => scope !== undefined,
-    );
-    for (const scope of winding) scope.requestStop();
-    if (winding.length === 0) {
-      startNew();
-    } else {
-      const clock = this.host.clock;
-      const endGrace = (): void => {
-        clock.clearTimeout(timer);
-        this.pendingMains.delete(next.id);
-        for (const scope of winding) scope.cancel();
-        startNew();
-      };
-      const timer = clock.setTimeout(endGrace, ChargerEngine.RELOAD_GRACE_MS);
-      // Unload, dispose or another reload before the grace time is over: cut
-      // the old work off now, and the new main (if not started) never starts.
-      this.pendingMains.set(next.id, () => {
-        clock.clearTimeout(timer);
-        for (const scope of winding) scope.cancel();
-        startedNew = true;
-      });
-      if (oldRun) void oldRun.then(startNew);
-      else startNew();
-    }
-    this.dispatch({ type: "behavior.loaded", behaviorId: next.id });
+    this.lifecycle.replaceBehavior(next);
   }
 
   /**
@@ -1026,34 +870,7 @@ export class ChargerEngine implements ChargePointEngine {
    * `default.*` behavior always answers: selecting one only sets its params.
    */
   activateBehavior(id: string, owner: RuleOwner, params?: JsonObject): void {
-    const builtin = this.defaultsById.get(id);
-    const behavior = builtin ?? this.loaded.get(id);
-    if (!behavior) {
-      throw new Error(`No behavior with id "${id}" is loaded on this station`);
-    }
-    const key = ruleOwnerKey(owner);
-    // Selecting a behavior again under the same owner (a `useBehavior` node
-    // in a loop) replaces its params and rules instead of stacking them.
-    this.setParamLayer(id, behavior, owner, params);
-    if (builtin || !this.dormant.has(id)) return;
-    this.host.behaviors.release((held) => ruleOwnerKey(held) === key);
-    this.registerRules(behavior, owner);
-    const held = this.holders.get(id) ?? new Map<string, RuleOwner>();
-    const first = held.size === 0;
-    held.set(key, owner);
-    this.holders.set(id, held);
-    if (!first) return;
-    // The first owner switches the whole behavior on: `main` starts, hooks
-    // and `beforeSend` are delivered.
-    this.refreshHooked();
-    if (behavior.main && !this.mainScopes.has(id) && !this.disposed) {
-      const scope = new Scope(id, false);
-      this.mainScopes.set(id, scope);
-      this.mainRuns.set(
-        id,
-        this.runDetached(id, scope, (ctx) => behavior.main!(ctx)),
-      );
-    }
+    this.lifecycle.activateBehavior(id, owner, params);
   }
 
   /**
@@ -1066,67 +883,11 @@ export class ChargerEngine implements ChargePointEngine {
    * station cannot take scenario rules.
    */
   disableBehavior(id: string, owner: RuleOwner): void {
-    const behavior = this.defaultsById.get(id) ?? this.loaded.get(id);
-    if (!behavior) {
-      throw new Error(`No behavior with id "${id}" is loaded on this station`);
-    }
-    const answers: Array<[string, Record<string, unknown>]> = [];
-    for (const action of Object.keys(behavior.onCall ?? {})) {
-      try {
-        answers.push([
-          action,
-          cannedResponse(action, this.host.ocppVersion, "accepted"),
-        ]);
-      } catch {
-        // Not an action of this station's version, or no plain acceptance.
-      }
-    }
-    if (answers.length === 0) {
-      throw new Error(
-        `useBehavior disable: ${id} answers no CALL on ${this.host.ocppVersion} that has an Accepted answer, so there is nothing to disable`,
-      );
-    }
-    const key = ruleOwnerKey(owner);
-    this.host.behaviors.release((held) => ruleOwnerKey(held) === key);
-    const unregister: Array<() => void> = [];
-    try {
-      for (const [action, response] of answers) {
-        unregister.push(
-          this.host.behaviors.register({
-            owner,
-            action,
-            mode: "replace",
-            take: (_call, exchange) => {
-              this.warn(
-                `${action}: answered Accepted without acting (${id} is disabled by the running scenario)`,
-              );
-              exchange.reply({ ...response });
-            },
-          } satisfies BehaviorRule),
-        );
-      }
-    } catch (error) {
-      for (const off of unregister) off();
-      throw error;
-    }
+    this.lifecycle.disableBehavior(id, owner);
   }
 
-  // ---- params -------------------------------------------------------------
-
-  /** The behavior with this id, built-in or loaded. */
   private declaredBehavior(id: string): Behavior | undefined {
-    return this.defaultsById.get(id) ?? this.loaded.get(id);
-  }
-
-  /** The params layers of `id` over its defaults, oldest first. */
-  private layersOf(id: string): JsonObject[] {
-    const layers: JsonObject[] = [];
-    const selected = this.selectionParams.get(id);
-    if (selected) layers.push(selected);
-    for (const layer of this.paramLayers.get(id)?.values() ?? []) {
-      layers.push(layer.params);
-    }
-    return layers;
+    return this.lifecycle.declaredBehavior(id);
   }
 
   /**
@@ -1135,8 +896,7 @@ export class ChargerEngine implements ChargePointEngine {
    * Throws when they do not fit the schema.
    */
   effectiveParams(id: string): JsonObject {
-    const behavior = this.declaredBehavior(id);
-    return mergeParams(id, behavior?.params, this.layersOf(id));
+    return this.lifecycle.effectiveParams(id);
   }
 
   /**
@@ -1145,20 +905,7 @@ export class ChargerEngine implements ChargePointEngine {
    * nothing on a mismatch. Applies to the contexts made from now on.
    */
   setSelectionParams(id: string, params: JsonObject | undefined): void {
-    const behavior = this.declaredBehavior(id);
-    if (!behavior) {
-      throw new Error(`No behavior with id "${id}" is loaded on this station`);
-    }
-    const layers: JsonObject[] = params ? [params] : [];
-    for (const layer of this.paramLayers.get(id)?.values() ?? []) {
-      layers.push(layer.params);
-    }
-    mergeParams(id, behavior.params, layers);
-    if (params && Object.keys(params).length > 0) {
-      this.selectionParams.set(id, params);
-    } else {
-      this.selectionParams.delete(id);
-    }
+    this.lifecycle.setSelectionParams(id, params);
   }
 
   /**
@@ -1169,51 +916,12 @@ export class ChargerEngine implements ChargePointEngine {
    * nothing when the params do not fit the schema.
    */
   reselectBehaviorParams(id: string, params: JsonObject | undefined): void {
-    const behavior = this.loaded.get(id);
-    if (!behavior) {
-      throw new Error(`No behavior with id "${id}" is loaded on this station`);
-    }
-    const before = this.selectionParams.get(id);
-    this.setSelectionParams(id, params);
-    try {
-      this.replaceBehavior(behavior);
-    } catch (error) {
-      if (before) this.selectionParams.set(id, before);
-      else this.selectionParams.delete(id);
-      throw error;
-    }
+    this.lifecycle.reselectBehaviorParams(id, params);
   }
 
   /** The params the station's selection gave each behavior, a copy. */
   get selectedParams(): Record<string, JsonObject> {
-    return Object.fromEntries(this.selectionParams);
-  }
-
-  private setParamLayer(
-    id: string,
-    behavior: Behavior,
-    owner: RuleOwner,
-    params: JsonObject | undefined,
-  ): void {
-    const key = ruleOwnerKey(owner);
-    const held = this.paramLayers.get(id);
-    const others = [...(held ?? [])]
-      .filter(([otherKey]) => otherKey !== key)
-      .map(([, layer]) => layer.params);
-    const selected = this.selectionParams.get(id);
-    mergeParams(id, behavior.params, [
-      ...(selected ? [selected] : []),
-      ...others,
-      ...(params ? [params] : []),
-    ]);
-    if (!params || Object.keys(params).length === 0) {
-      held?.delete(key);
-      return;
-    }
-    const layers = held ?? new Map();
-    layers.delete(key);
-    layers.set(key, { owner, params });
-    this.paramLayers.set(id, layers);
+    return this.lifecycle.selectedParams;
   }
 
   /**
@@ -1222,90 +930,13 @@ export class ChargerEngine implements ChargePointEngine {
    * Rules are released with `BehaviorRegistry.release`, which the caller does.
    */
   deactivateBehaviors(owned: (owner: RuleOwner) => boolean): void {
-    for (const [id, layers] of [...this.paramLayers]) {
-      for (const [key, layer] of [...layers]) {
-        if (owned(layer.owner)) layers.delete(key);
-      }
-      if (layers.size === 0) this.paramLayers.delete(id);
-    }
-    for (const [id, held] of [...this.holders]) {
-      for (const [key, owner] of [...held]) if (owned(owner)) held.delete(key);
-      if (held.size > 0) continue;
-      this.holders.delete(id);
-      this.pendingMains.get(id)?.();
-      this.pendingMains.delete(id);
-      this.mainScopes.get(id)?.cancel();
-      this.mainScopes.delete(id);
-      this.mainRuns.delete(id);
-      this.endHookContext(id);
-    }
-    this.refreshHooked();
-  }
-
-  private registerRules(
-    behavior: Behavior,
-    owner: RuleOwner,
-    ranks?: ReadonlyMap<string, number>,
-  ): void {
-    const unregister: Array<() => void> = [];
-    try {
-      for (const [action, call] of Object.entries(behavior.onCall ?? {})) {
-        const rank = ranks?.get(ruleKey(owner, action));
-        unregister.push(
-          this.host.behaviors.register(
-            {
-              owner,
-              action,
-              ...(call.match ? { match: call.match } : {}),
-              mode: call.mode,
-              ...(call.onBusy ? { onBusy: call.onBusy } : {}),
-              take: (callInfo, exchange) =>
-                this.runCall(behavior, call, callInfo, exchange),
-            } satisfies BehaviorRule,
-            rank === undefined ? undefined : { rank },
-          ),
-        );
-      }
-    } catch (error) {
-      for (const off of unregister) off();
-      throw error;
-    }
+    this.lifecycle.deactivateBehaviors(owned);
   }
 
   /** Unload a behavior: stop its waits, release its rules, settle its open CALLs. */
   unloadBehavior(id: string): boolean {
-    const behavior = this.loaded.get(id);
-    if (!behavior) return false;
-    this.loaded.delete(id);
-    this.dormant.delete(id);
-    this.holders.delete(id);
-    this.selectionParams.delete(id);
-    this.paramLayers.delete(id);
-    this.refreshHooked();
-    this.endHookContext(id);
-    this.pendingMains.get(id)?.();
-    this.pendingMains.delete(id);
-    this.mainScopes.get(id)?.cancel();
-    this.mainScopes.delete(id);
-    this.resumeScopes.get(id)?.cancel();
-    this.resumeScopes.delete(id);
-    for (const scope of [...this.callScopes]) {
-      if (scope.behaviorId === id) this.endScope(scope);
-    }
-    const open = this.host.behaviors.release(
-      (owner) => owner.kind === "code" && owner.behaviorId === id,
-    );
-    for (const exchange of open) {
-      this.warn(
-        `Behavior ${id} was unloaded while ${exchange.action} was unanswered; answering InternalError`,
-      );
-      exchange.replyError("InternalError", `Behavior ${id} was unloaded`);
-    }
-    this.dispatch({ type: "behavior.unloaded", behaviorId: id });
-    return true;
+    return this.lifecycle.unloadBehavior(id);
   }
-
-  private resumeWaiting = false;
 
   /**
    * Run `onResume` once the CSMS has accepted the next BootNotification: the
@@ -1314,25 +945,17 @@ export class ChargerEngine implements ChargePointEngine {
    * changed by waiting.
    */
   resumeAfterBoot(): void {
-    this.resumeWaiting = true;
+    this.lifecycle.resumeAfterBoot();
   }
 
   /** The station's boot was accepted: run the `onResume` that was waiting for it. */
   bootAccepted(): void {
-    if (!this.resumeWaiting) return;
-    this.resumeWaiting = false;
-    this.resume();
+    this.lifecycle.bootAccepted();
   }
 
   /** Run `onResume` of every loaded behavior now; call it after state was restored. */
   resume(): void {
-    for (const behavior of this.loaded.values()) {
-      if (!behavior.onResume || this.dormant.has(behavior.id)) continue;
-      this.resumeScopes.get(behavior.id)?.cancel();
-      const scope = new Scope(behavior.id, false);
-      this.resumeScopes.set(behavior.id, scope);
-      this.runDetached(behavior.id, scope, (ctx) => behavior.onResume!(ctx));
-    }
+    this.lifecycle.resume();
   }
 
   private runDetached(
@@ -1348,174 +971,6 @@ export class ChargerEngine implements ChargePointEngine {
         this.warn(`Behavior ${behaviorId} failed: ${describe(error)}`);
       })
       .finally(() => this.touch());
-  }
-
-  // ---- answering a CALL ---------------------------------------------------
-
-  /** A rule of a code behavior took the CALL. */
-  private runCall(
-    behavior: Behavior,
-    call: CallBehavior,
-    info: BehaviorCall,
-    exchange: HeldExchange,
-  ): void {
-    const scope = new Scope(behavior.id, true);
-    this.callScopes.add(scope);
-    const env: CallEnv = {
-      action: info.action,
-      mode: call.mode,
-      defaultEffects: [],
-    };
-    const ctx = this.makeContext(behavior.id, scope, env);
-    const fail = (error: unknown): void => {
-      this.touch();
-      this.endScope(scope);
-      const stopped = error instanceof BehaviorStopped;
-      if (!stopped) {
-        this.warn(
-          `Behavior ${behavior.id} failed on ${info.action}: ${describe(error)}`,
-        );
-      }
-      // A handler cut off while its CALL is still open (the behavior was
-      // unloaded after a reload had let go of the rule that held the CALL)
-      // answers InternalError, as an unload with the rule in place does.
-      if (exchange.state === "open") {
-        exchange.replyError(
-          "InternalError",
-          stopped
-            ? `Behavior ${behavior.id} was stopped`
-            : describe(error).slice(0, 255),
-        );
-      }
-    };
-    const finish = (outcome: CallOutcome): void => {
-      this.touch();
-      try {
-        this.answer(behavior.id, scope, ctx, env, info, exchange, outcome);
-      } catch (error) {
-        fail(error);
-      }
-    };
-    let handled: CallOutcome | Promise<CallOutcome>;
-    try {
-      handled = call.handle(info.payload, ctx);
-    } catch (error) {
-      fail(error);
-      return;
-    }
-    // Only a real promise defers the answer: a synchronous handler answers in
-    // the turn the CALL arrived (#456).
-    if (isThenable(handled)) {
-      Promise.resolve(handled).then(finish, fail);
-    } else {
-      finish(handled);
-    }
-  }
-
-  private answer(
-    behaviorId: string,
-    scope: Scope,
-    ctx: BehaviorContext,
-    env: CallEnv,
-    info: BehaviorCall,
-    exchange: HeldExchange,
-    outcome: CallOutcome,
-  ): void {
-    if (exchange.state !== "open" && exchange.state !== "abandoned") {
-      this.endScope(scope);
-      return;
-    }
-    const afterUser = outcome.after;
-    const effect = (settled?: string): void => {
-      // The follow-up the default behaviors of ctx.defaultBehavior started
-      // keeps the rules of the response queue (as before the engine). The
-      // follow-up of the behavior itself needs its answer on the wire.
-      for (const defaultEffect of env.defaultEffects) defaultEffect();
-      if (afterUser && (settled === undefined || settled === "written")) {
-        this.runAfter(behaviorId, scope, ctx, afterUser);
-      } else {
-        if (afterUser) {
-          this.warn(
-            `Behavior ${behaviorId}: the answer to ${info.action} was not delivered (${settled}); its follow-up is skipped`,
-          );
-        }
-        this.endScope(scope);
-      }
-    };
-    const dropped = (reason: string): void => {
-      this.warn(
-        `Behavior ${behaviorId}: the answer to ${info.action} was not delivered (${reason}); its follow-up is skipped`,
-      );
-      this.endScope(scope);
-    };
-    if ("noResponse" in outcome) {
-      if (exchange.state !== "open") {
-        // The CALL was abandoned (the connection closed) while the handler
-        // ran: nothing was suppressed, so nothing follows.
-        dropped("the connection closed");
-        return;
-      }
-      void exchange.suppress();
-      effect();
-      return;
-    }
-    if ("error" in outcome) {
-      exchange.replyError(outcome.error.code, outcome.error.description, {
-        effect,
-        onEffectDropped: dropped,
-      });
-      return;
-    }
-    if (!outcome.skipValidation) {
-      const problems = responseProblems(
-        info.action,
-        this.host.ocppVersion,
-        outcome.response,
-      );
-      if (problems.length > 0) {
-        this.warn(
-          `Behavior ${behaviorId} produced an invalid ${info.action} response: ${problems.join("; ")}`,
-        );
-        this.endScope(scope);
-        exchange.replyError(
-          "InternalError",
-          `Invalid ${info.action} response from behavior ${behaviorId}`.slice(
-            0,
-            255,
-          ),
-        );
-        return;
-      }
-    }
-    exchange.reply(outcome.response, { effect, onEffectDropped: dropped });
-  }
-
-  private runAfter(
-    behaviorId: string,
-    scope: Scope,
-    ctx: BehaviorContext,
-    after: () => Promise<void>,
-  ): void {
-    // Started in the turn the response settled (as the effects it replaces
-    // were), up to its first wait.
-    let running: Promise<void>;
-    try {
-      running = Promise.resolve(after());
-    } catch (error) {
-      running = Promise.reject(error);
-    }
-    void running
-      .catch((error: unknown) => {
-        if (error instanceof BehaviorStopped) return;
-        this.warn(
-          `Behavior ${behaviorId}: follow-up failed: ${describe(error)}`,
-        );
-      })
-      .finally(() => {
-        this.touch();
-        this.endScope(scope);
-      });
-    void ctx;
   }
 
   // ---- default behaviors --------------------------------------------------
@@ -1545,48 +1000,7 @@ export class ChargerEngine implements ChargePointEngine {
    * starts the follow-up once the response settled.
    */
   runDefault(action: string, payload: unknown): DefaultResult {
-    const entry = this.defaults.get(action);
-    if (!entry) throw new Error(`No default behavior answers ${action}`);
-    // Not connection-bound while the answer is in the pipeline: a close before
-    // the follow-up starts cancels nothing (the follow-up then runs, as the
-    // old code ran it). See `CONNECTION_BOUND_DEFAULTS` for what binds it once
-    // it runs.
-    const scope = new Scope(entry.behavior.id, false);
-    this.callScopes.add(scope);
-    const env: CallEnv = { action, mode: "default", defaultEffects: [] };
-    const ctx = this.makeContext(entry.behavior.id, scope, env);
-    let outcome: CallOutcome | Promise<CallOutcome>;
-    try {
-      outcome = entry.call.handle(payload, ctx);
-    } catch (error) {
-      this.endScope(scope);
-      throw error;
-    }
-    if (isThenable(outcome)) {
-      this.endScope(scope);
-      throw new Error(
-        `Default behavior of ${action} must answer synchronously`,
-      );
-    }
-    if (!("response" in outcome)) {
-      this.endScope(scope);
-      throw new Error(
-        `Default behavior of ${action} did not produce a response`,
-      );
-    }
-    const after = outcome.after;
-    if (!after) {
-      this.endScope(scope);
-      return { response: outcome.response };
-    }
-    const effect = (): void => {
-      scope.connectionBound = CONNECTION_BOUND_DEFAULTS.has(entry.behavior.id);
-      this.runAfter(entry.behavior.id, scope, ctx, after);
-    };
-    // The response queue drops an effect on a close the station made, a stale
-    // generation or a dispose: nothing would end this scope then.
-    effect.onDropped = (): void => this.endScope(scope);
-    return { response: outcome.response, effect };
+    return this.calls.runDefault(action, payload);
   }
 
   // ---- the context --------------------------------------------------------
@@ -1596,227 +1010,25 @@ export class ChargerEngine implements ChargePointEngine {
     scope: Scope,
     env?: CallEnv,
   ): BehaviorContext {
-    const touch = (): void => this.touch();
-    const warn = (message: string): void => this.warn(message);
-    const readState = (): ChargerState => this._state;
-    const runDefault = (action: string, req: unknown): DefaultResult =>
-      this.runDefault(action, req);
-    const host = this.host;
-    const snapshotCharger = (): ChargerSnapshot => this.snapshotCharger();
-    const clock = host.clock;
-    const behavior = this.loaded.get(behaviorId);
-    const requires = new Set(behavior?.requires ?? []);
-    // Fixed for the life of the context: a CALL and its follow-up see the
-    // params the CALL arrived with.
-    const params = freezeParams(this.paramsForContext(behaviorId));
-    const needs = (capability: BehaviorCapability, what: string): void => {
-      if (!requires.has(capability) && !behaviorId.startsWith("default.")) {
-        throw new Error(
-          `Behavior ${behaviorId} uses ${what} but does not list "${capability}" in requires`,
-        );
-      }
-    };
-    const stopped = (): Promise<never> => Promise.reject(new BehaviorStopped());
-    // A context outlives its scope in a closure the behavior kept: once the
-    // scope was cut off (unload, a grace time over, a closed connection for a
-    // CALL's handler) it may no longer act on the station.
-    const live = (): void => {
-      if (scope.cancelled) throw new BehaviorStopped();
-    };
-    const connectorSnapshot = (id: number): ConnectorSnapshot | undefined =>
-      this.snapshotConnector(id);
-    const ctx: BehaviorContext = {
-      now: () => clock.now(),
-      sleep: (ms: number): Promise<void> => {
-        touch();
-        if (scope.cancelled) return stopped();
-        return new Promise<void>((resolve, reject) => {
-          const handle = clock.setTimeout(() => {
-            scope.untrack(handle);
-            resolve();
-          }, ms);
-          scope.track(handle, () => {
-            clock.clearTimeout(handle);
-            reject(new BehaviorStopped());
-          });
-        });
+    return makeBehaviorContext(
+      {
+        host: this.host,
+        touch: () => this.touch(),
+        warn: (message) => this.warn(message),
+        readState: () => this._state,
+        runDefault: (action, req) => this.runDefault(action, req),
+        snapshotCharger: () => this.snapshotCharger(),
+        snapshotConnector: (id) => this.snapshotConnector(id),
+        loadedBehavior: (id) => this.loaded.get(id),
+        paramsForContext: (id) => this.paramsForContext(id),
+        interceptDepth: () => this.interceptDepth,
+        notifyStatus: (kind, status, requestId) =>
+          this.notifyStatus(kind, status, requestId),
       },
-      until: <T>(promise: Promise<T>, opts: { ms: number }): Promise<T> => {
-        touch();
-        if (scope.cancelled) return stopped();
-        return new Promise<T>((resolve, reject) => {
-          const handle = clock.setTimeout(() => {
-            scope.untrack(handle);
-            reject(new BehaviorTimeout(opts.ms));
-          }, opts.ms);
-          scope.track(handle, () => {
-            clock.clearTimeout(handle);
-            reject(new BehaviorStopped());
-          });
-          promise.then(
-            (value) => {
-              clock.clearTimeout(handle);
-              scope.untrack(handle);
-              resolve(value);
-            },
-            (error: unknown) => {
-              clock.clearTimeout(handle);
-              scope.untrack(handle);
-              reject(error);
-            },
-          );
-        });
-      },
-      random(stream: string): RandomStream {
-        const rng = host.rng(`${behaviorId}/${stream}`);
-        // The contract's int() is inclusive at both ends; the core stream's
-        // is [min, max).
-        return {
-          next: () => rng.next(),
-          int: (minInclusive, maxInclusive) =>
-            rng.int(minInclusive, maxInclusive + 1),
-          pick: (items) => rng.pick(items),
-          uuid: () => rng.uuid(),
-        };
-      },
-      get stopping(): boolean {
-        return scope.stopping;
-      },
-      get state(): Record<string, JsonValue> {
-        const all = readState().behaviors;
-        // A context kept past the unload of its behavior must not bring the
-        // entry back (it would be stored again): it gets a loose object.
-        if (
-          scope.cancelled &&
-          !behaviorId.startsWith(RESERVED_PREFIX) &&
-          all[behaviorId] === undefined
-        ) {
-          return {};
-        }
-        return (all[behaviorId] ??= {});
-      },
-      send: async (action, payload, opts) => {
-        touch();
-        live();
-        // From inside a beforeSend the CALL waits for its turn, so it goes
-        // out after the CALL being intercepted.
-        if (this.interceptDepth > 0) await Promise.resolve();
-        live();
-        const request = host.sendOcppCall({
-          action,
-          payload: payload as Record<string, unknown>,
-        });
-        if (opts?.fireAndForget) {
-          request.catch((error: unknown) =>
-            warn(
-              `Behavior ${behaviorId}: ${action} failed: ${describe(error)}`,
-            ),
-          );
-          return undefined;
-        }
-        const outcome = await request;
-        if (outcome.kind === "callError") {
-          throw new Error(
-            `${action} was answered with ${outcome.errorCode}: ${outcome.errorDescription}`,
-          );
-        }
-        return outcome.payload;
-      },
-      raw: (frame) => {
-        needs("raw-frames", "ctx.raw");
-        live();
-        host
-          .sendRawFrame({ frame })
-          .catch((error: unknown) =>
-            warn(
-              `Behavior ${behaviorId}: raw frame failed: ${describe(error)}`,
-            ),
-          );
-      },
-      plugIn: (connectorId) => {
-        needs("physical", "ctx.plugIn");
-        live();
-        // The cable model (#453): an idle Available connector reports
-        // Preparing; in any other state the cable is only recorded.
-        host.evPlugIn(connectorId);
-      },
-      unplug: (connectorId) => {
-        needs("physical", "ctx.unplug");
-        live();
-        // The EV side of the cable: a running transaction is stopped or
-        // suspended per StopTransactionOnEVSideDisconnect, as for any unplug.
-        host.evDisconnected(connectorId);
-      },
-      authorize: (idTag) => {
-        needs("physical", "ctx.authorize");
-        live();
-        host.authorize(idTag);
-      },
-      startCharging: (connectorId, idTag) => {
-        needs("physical", "ctx.startCharging");
-        live();
-        host
-          .startTransaction(host.resolveIdTag(idTag, connectorId), connectorId)
-          .catch((error: unknown) =>
-            warn(
-              `Behavior ${behaviorId}: startCharging failed: ${describe(error)}`,
-            ),
-          );
-      },
-      stopCharging: (connectorId, reason) => {
-        needs("physical", "ctx.stopCharging");
-        live();
-        const connector = host.getConnector(connectorId);
-        if (connector?.transaction) {
-          host.stopTransaction(connector, (reason ?? "Local") as never);
-        }
-      },
-      setConnectorStatus: (connectorId, status) => {
-        needs("physical", "ctx.setConnectorStatus");
-        live();
-        host.updateConnectorStatus(connectorId, status as OCPPStatus);
-      },
-      notify: {
-        firmwareStatus: (status, opts) => {
-          live();
-          this.notifyStatus("firmware", status, opts?.requestId);
-        },
-        signedFirmwareStatus: (status, requestId) => {
-          live();
-          this.notifyStatus("signedFirmware", status, requestId);
-        },
-        logStatus: (status, opts) => {
-          live();
-          this.notifyStatus("log", status, opts?.requestId);
-        },
-        diagnosticsStatus: (status) => {
-          live();
-          this.notifyStatus("diagnostics", status);
-        },
-      },
-      defaultBehavior: (req) => {
-        if (!env || env.mode !== "extend") {
-          throw new Error(
-            "ctx.defaultBehavior is only available in an extend handler",
-          );
-        }
-        const result = runDefault(env.action, req);
-        if (result.effect) env.defaultEffects.push(result.effect);
-        return result.response;
-      },
-      accepted: (action) =>
-        cannedResponse(action, host.ocppVersion, "accepted"),
-      rejected: (action) =>
-        cannedResponse(action, host.ocppVersion, "rejected"),
-      connector: connectorSnapshot,
-      params,
-      get charger(): ChargerSnapshot {
-        return snapshotCharger();
-      },
-      log: (message) =>
-        host.logger.info(`[behavior ${behaviorId}] ${message}`, LogType.OCPP),
-    };
-    return ctx;
+      behaviorId,
+      scope,
+      env,
+    );
   }
 
   /**
@@ -1824,34 +1036,12 @@ export class ChargerEngine implements ChargePointEngine {
    * what the scenario `$from` root `connector` reads (#654).
    */
   snapshotConnector(id: number): ConnectorSnapshot | undefined {
-    const connector = this.host.getConnector(id);
-    if (!connector) return undefined;
-    const point = connector.operatingPoint();
-    return {
-      id: connector.id,
-      status: connector.status,
-      availability: connector.availability,
-      transactionId: connector.transaction
-        ? (connector.transaction.cpTransactionId ?? connector.transaction.id)
-        : null,
-      idTag: connector.transaction?.tagId ?? null,
-      power: {
-        acceptedW: point.acceptedW,
-        offeredW: point.offeredW,
-        soc: point.soc,
-        limitedBy: point.limitedBy,
-      },
-    };
+    return snapshotConnectorOf(this.host, id);
   }
 
   /** A read-only view of the station: `ctx.charger`, and the `$from` root `charger`. */
   snapshotCharger(): ChargerSnapshot {
-    return {
-      id: this.host.id,
-      ocppVersion: this.host.ocppVersion,
-      status: String(this.host.status),
-      connectorIds: [...this.host.connectors.keys()],
-    };
+    return snapshotChargerOf(this.host);
   }
 
   /**

@@ -7,6 +7,7 @@ sources:
   - docker-compose.yml
   - .github/workflows/docker-publish.yml
   - .github/workflows/ci.yml
+  - action.yml
   - .tool-versions
   - docker/
   - bunfig.toml
@@ -22,7 +23,7 @@ related:
   - ../concepts/access-control.md
   - ../sources/reverse-proxy-sso-example.md
   - ../analyses/testing-strategy.md
-updated: 2026-11-14
+updated: 2026-12-21
 ---
 
 # Docker image
@@ -51,6 +52,7 @@ merge (#302 is the case that slipped through before this guard).
 | `X.Y.Z` (e.g. `1.2.3`)   | immutable | **Reproducible release pin** — recommended for IaC / production.                                            |
 | `X.Y` (e.g. `1.2`) / `X` | mutable   | Auto-track patch / minor releases within a version line.                                                    |
 
+The `X` tag is published from major 1 on: a `v0.Y.Z` release has `0.Y.Z` and `0.Y`, and no `0`.
 Semver tags are published when a `vX.Y.Z` git tag is pushed (the same tag that
 cuts the [desktop-app release](../../.github/workflows/release.yml)). For
 production, pin to a full `X.Y.Z` (or a digest) rather than `latest`/`main`:
@@ -240,7 +242,7 @@ by looking at the arguments:
 
 | Arguments                                                                                    | What runs                                                                                                                          |
 | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `--json` anywhere, or first argument `analyze`, `export-k6` or `behavior`                    | `bun dist-cli/main.js <your arguments>`: nothing is added                                                                          |
+| `--json` anywhere, or first argument `analyze`, `export-k6`, `behavior`, `cp` or `suite`     | `bun dist-cli/main.js <your arguments>`: nothing is added                                                                          |
 | first argument `cli`                                                                         | the same; `cli` is dropped, so any CLI flag combination can be forced (`cli --cp-id CP1 --ws-url …` runs the REPL, not the daemon) |
 | anything else, including a flag-first line such as `--cp-id cp1 --ws-url …`, or no arguments | the daemon: `--http-host 0.0.0.0 --unsafe-remote --web-console $HTTP_PORT` (+ `--state-db`, `--health-path`) then your arguments   |
 
@@ -266,6 +268,13 @@ Behaviour change: before CLI mode, `--json` anywhere on the command line was
 ignored by the image, because the daemon wins in `main.ts`, and the container
 started the daemon. It now starts JSON mode, which exits 0 as soon as stdin is
 closed, so `docker run -d <image> --json …` without `-i` ends immediately.
+
+### What is in the image for a hook
+
+The runtime stage is `oven/bun` on Alpine plus `su-exec`: `sh` and the busybox
+tools (including `wget`, which the `HEALTHCHECK` uses) and `bun`. **`curl` and `jq`
+are not installed**, and the image is not grown for them; a [suite hook](github-action.md#hooks)
+uses `wget` or `bun -e`. The GitHub Action's self-test lists what the image has.
 
 The container exits 0 when stdin reaches EOF. This is the supported way to
 drive the simulator from a test runner such as
@@ -304,7 +313,7 @@ Unless overridden, the image runs the Bun that CI tests on, not the latest
 `scripts/__tests__/bunVersionPin.bun.test.ts` fails when the `Dockerfile`
 default drifts from it. `docker-compose.yml` passes no `BUN_VERSION`, so a
 compose build uses the pinned default. `--build-arg BUN_VERSION=<x.y.z>`
-still overrides it; Bun 1.4.4 breaks the WebSocket client (see
+still overrides it; Bun 1.4.4 can close a valid WebSocket connection (see
 [Testing strategy](../analyses/testing-strategy.md)).
 
 Unless it is running the CLI (see [Running the CLI](#running-the-cli)), the
@@ -331,7 +340,7 @@ The image **doesn't** contain Vite / Tauri / dev dependencies, sources or
 `THIRD-PARTY-LICENSES.txt`, #857)
 and `bun run build:cli:bun` (the CLI and daemon as one bundle,
 `dist-cli/main.js`, with the notices of the packages it inlines in
-`dist-cli/THIRD-PARTY-LICENSES.txt`, #870), and the runtime layer holds only those two, the scenario
+`dist-cli/THIRD-PARTY-LICENSES.txt`, #870; both files end with the OCA schema attribution, #1052), and the runtime layer holds only those two, the scenario
 examples and `docker/entrypoint.sh`, which starts `bun dist-cli/main.js`. That
 is the same pair the npm tarball ships, so the two cannot drift apart the way
 the source-based image and the tarball once did (#320); see

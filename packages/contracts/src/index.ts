@@ -12,10 +12,12 @@ export * from "./envelope";
 export * from "./vehicle";
 export * from "./labels";
 export * from "./chargerCapabilities";
+export * from "./connectionProbe";
 export {
   METHODS,
   EXPLICIT_METHODS,
   createParamsSchema,
+  cpProbeParamsSchema,
   cpListParamsSchema,
   cpLabelsSetParamsSchema,
   cpBehaviorsSetParamsSchema,
@@ -29,6 +31,7 @@ export {
   cpBulkParamsSchema,
   cpBulkResultSchema,
   cpScenarioRunParamsSchema,
+  cpNetworkSimSaveParamsSchema,
   cpScenarioRunResultSchema,
   CP_BULK_ACTIONS,
   createManyParamsSchema,

@@ -401,6 +401,8 @@ test(
       const started = await waitForTransactionEvent(cpId, "Started", sinceSeq);
       const transactionId = transactionIdOf(started);
 
+      // #846 / E02.FR.13: Started carries the state of the cable (Idle, no
+      // cable in); the first ChargingStateChanged is the suspension below.
       cp.updateConnectorStatus(1, OCPPStatus.SuspendedEVSE);
       const suspended = await waitForChargingStateUpdated(
         cpId,
@@ -430,7 +432,7 @@ test(
 
       expect(payloadOf(started)).toMatchObject({
         eventType: "Started",
-        transactionInfo: { transactionId, chargingState: "Charging" },
+        transactionInfo: { transactionId, chargingState: "Idle" },
       });
       expect(payloadOf(suspended)).toMatchObject({
         eventType: "Updated",
@@ -465,7 +467,7 @@ test(
             : `TransactionEvent:${payload.eventType}`;
         }),
       ).toEqual([
-        "TransactionEvent:Started:Charging",
+        "TransactionEvent:Started:Idle",
         "TransactionEvent:Updated:SuspendedEVSE",
         "TransactionEvent:Updated:Charging",
         "TransactionEvent:Ended",

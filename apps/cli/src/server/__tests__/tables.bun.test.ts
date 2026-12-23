@@ -77,6 +77,10 @@ function populate(db: BunSqliteDatabase, cpIds: readonly string[]): void {
       [cp, t],
     );
     db.run(
+      "INSERT INTO tx_ended_samples (cp_id, connector_id, seq, sample_json) VALUES (?, 1, 0, '{}')",
+      [cp],
+    );
+    db.run(
       "INSERT INTO scenario_runs (cp_id, run_id, connector_id, scenario_id, started_at, ended_at, execution_state, verdict, summary_json, report_json) VALUES (?, 'r1', 1, 's', ?, ?, 'completed', 'PASS', '{}', '{}')",
       [cp, t, t],
     );

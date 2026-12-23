@@ -1,0 +1,5 @@
+# Known deviations of gocpp-csms in serve mode (pinned in e2e/suite/gocpp-csms.version)
+# against the bundled templates, run with e2e/suite/profile.yaml. Format and rules:
+# docs/entities/csms-peers.md#the-known-deviations-ledger. Only deviations are listed;
+# every other template must PASS.
+deviations: []

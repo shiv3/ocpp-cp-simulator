@@ -10,6 +10,9 @@ import {
   type OcppCallCatalog,
 } from "@ocpp-cp-simulator/core/cp/infrastructure/transport/codec/ocppCallCatalog";
 import EmptyState from "../../components/EmptyState";
+import SegmentedControl from "../../components/SegmentedControl";
+import ExpertPayloadForm from "./ExpertPayloadForm";
+import type { JsonSchemaNode } from "../../lib/expertForm";
 import { type MessageKey } from "../../../i18n";
 
 export interface ExpertCallPanelProps {
@@ -37,6 +40,8 @@ function parsePayload(
   return { payload: parsed as Record<string, unknown> };
 }
 
+type EditMode = "json" | "form";
+
 /**
  * Expert OCPP call panel (#389): pick a station-initiated action of the CP's
  * OCPP-J version, edit its payload (pre-filled with the smallest valid one),
@@ -44,6 +49,11 @@ function parsePayload(
  * The schema check runs as you type; a schema-invalid payload goes out only
  * with the explicit skip ticked. Uses `chargePointService.sendOcppCall`, the
  * same API the control plane and the `ocppCall` scenario node use.
+ *
+ * The payload is edited as JSON text (default) or, since #1084, through a form
+ * built from the action's request schema. The text is the single source of
+ * truth: the form reads it and rewrites only the path you edit, switching modes
+ * changes nothing, and what is sent is exactly the text's object.
  */
 const ExpertCallPanel: React.FC<ExpertCallPanelProps> = ({
   cpId,
@@ -98,6 +108,7 @@ const ExpertCallForm: React.FC<{
   );
   const [skipValidation, setSkipValidation] = useState(false);
   const [applyResponse, setApplyResponse] = useState(false);
+  const [mode, setMode] = useState<EditMode>("json");
   const [isPending, setIsPending] = useState(false);
   const [outcome, setOutcome] = useState<OcppCallOutcome | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -141,10 +152,18 @@ const ExpertCallForm: React.FC<{
     }
   };
 
+  const requestSchema = useMemo(
+    () => catalog.requestSchema(action) as JsonSchemaNode | null,
+    [catalog, action],
+  );
+
   const problem = "problemKey" in parsed ? t(parsed.problemKey) : schemaWarning;
 
   return (
-    <div className="space-y-4 rounded-[10px] border border-cx-border bg-cx-card shadow-[0_1px_2px_rgba(20,20,30,0.05)] dark:shadow-none p-6 text-sm">
+    <div
+      data-testid="expert-panel"
+      className="space-y-4 rounded-[10px] border border-cx-border bg-cx-card shadow-[0_1px_2px_rgba(20,20,30,0.05)] dark:shadow-none p-6 text-sm"
+    >
       <p className="text-cx-fg2">
         {t("cpPanels.expert.intro", { version: ocppVersion })}
       </p>
@@ -158,7 +177,7 @@ const ExpertCallForm: React.FC<{
             aria-label={t("cpPanels.expert.action")}
             value={action}
             onChange={(e) => loadDefault(e.target.value)}
-            className="rounded-md border border-cx-border-strong px-2 py-1 text-sm text-cx-fg"
+            className="rounded-md border border-cx-border-strong bg-cx-card px-2 py-1 text-sm text-cx-fg"
           >
             {catalog.actions.map((name) => (
               <option key={name} value={name}>
@@ -177,19 +196,54 @@ const ExpertCallForm: React.FC<{
         </Button>
       </div>
 
-      <label className="flex flex-col gap-1">
-        <span className="text-xs font-semibold text-cx-fg2">
-          {t("cpPanels.expert.payloadJson")}
-        </span>
-        <Textarea
-          aria-label={t("cpPanels.expert.payloadAria")}
-          value={payloadText}
-          onChange={(e) => setPayloadText(e.target.value)}
-          rows={12}
-          spellCheck={false}
-          className="font-mono text-xs"
-        />
-      </label>
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-xs font-semibold text-cx-fg2">
+            {t("cpPanels.expert.payload")}
+          </span>
+          <SegmentedControl<EditMode>
+            label={t("cpPanels.expert.form.mode")}
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: "form", label: t("cpPanels.expert.form.modeForm") },
+              { value: "json", label: t("cpPanels.expert.form.modeJson") },
+            ]}
+          />
+        </div>
+
+        {mode === "json" ? (
+          <Textarea
+            aria-label={t("cpPanels.expert.payloadAria")}
+            value={payloadText}
+            onChange={(e) => setPayloadText(e.target.value)}
+            rows={12}
+            spellCheck={false}
+            className="font-mono text-xs"
+          />
+        ) : "payload" in parsed && requestSchema ? (
+          <ExpertPayloadForm
+            key={action}
+            schema={requestSchema}
+            payload={parsed.payload}
+            warning={schemaWarning}
+            onChange={(next) => setPayloadText(pretty(next))}
+          />
+        ) : (
+          <p
+            role="status"
+            className="rounded-md border border-cx-border bg-cx-sub p-3 text-xs text-cx-fg2"
+          >
+            {"problemKey" in parsed
+              ? t(
+                  parsed.problemKey === "cpPanels.expert.notJson"
+                    ? "cpPanels.expert.form.disabledNotJson"
+                    : "cpPanels.expert.form.disabledNotObject",
+                )
+              : t("cpPanels.expert.form.disabledNoSchema")}
+          </p>
+        )}
+      </div>
 
       {problem && (
         <p role="alert" className="whitespace-pre-wrap text-xs text-cx-amber">

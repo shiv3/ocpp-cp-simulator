@@ -201,7 +201,12 @@ CREATE TABLE IF NOT EXISTS charge_points (
   reservation_authorize_id_tag INTEGER,
   -- #327: a JSON object of the charger-side delivery caps per connector;
   -- NULL (a row older than the column) is no cap.
-  charger_capabilities TEXT
+  charger_capabilities TEXT,
+  -- #1133: "," when OCPP 1.6 meter values use a decimal comma; NULL is ".".
+  meter_value_decimal_separator TEXT,
+  -- #1134: 1 when periodic / clock-aligned samples go out with no sampled
+  -- values; NULL (a row older than the column) is off.
+  empty_meter_values INTEGER
 );
 
 -- Per-CP UI / operator state. Currently holds the "desired connected"
@@ -263,6 +268,9 @@ CREATE TABLE IF NOT EXISTS connector_runtime (
   updated_at                       TEXT NOT NULL,
   PRIMARY KEY (cp_id, connector_id)
 );
+
+-- Transaction-end meter history (#1049): one row per entry, appended as recorded.
+${TX_ENDED_SAMPLES_TABLE_SQL}
 
 -- The charger engine's own state across a restart: the firmware, log and
 -- diagnostics statuses and the \`ctx.state\` of behavior code, as one JSON
@@ -402,6 +410,7 @@ export const TABLES: readonly TableSpec[] = [
   { name: "fleet_templates", perCp: false, resetOnStateReset: true },
   { name: "charge_point_state", perCp: true, resetOnStateReset: true },
   { name: "connector_runtime", perCp: true, resetOnStateReset: true },
+  { name: "tx_ended_samples", perCp: true, resetOnStateReset: true },
   { name: "engine_state", perCp: true, resetOnStateReset: true },
   { name: "scenario_runs", perCp: true, resetOnStateReset: true },
   { name: "charging_sessions", perCp: true, resetOnStateReset: true },
@@ -423,6 +432,7 @@ export function perChargePointTables(): readonly string[] {
 import type { Database } from "../../domain/persistence/Database";
 import { latestVersion, MIGRATIONS, type Migration } from "./migrations";
 import { FLEET_TEMPLATES_TABLE_SQL } from "./migrations/0027-fleet-templates";
+import { TX_ENDED_SAMPLES_TABLE_SQL } from "./migrations/0033-tx-ended-samples";
 import {
   LEGACY_STARTUP_SOURCE_PREFIX,
   legacyGeneratedBaseId,

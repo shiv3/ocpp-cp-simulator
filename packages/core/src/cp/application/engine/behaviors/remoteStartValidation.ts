@@ -1,5 +1,6 @@
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import { startRefusalByReservation } from "../../../domain/reservation/reservationModel";
+import { OCPPStatus } from "../../../domain/types/OcppTypes";
 import { OCPP_2_1 } from "../../../domain/types/OcppVersion";
 
 /** `IdTokenEnumType` of OCPP 2.0.1 Part 2 §3.43. On 2.1 `IdTokenType.type` is
@@ -121,7 +122,7 @@ function checkIdToken(
  *   F01.FR.20), then an Available one.
  *
  * Reason codes are Appendix ch. 5 codes only. Where the Appendix has none
- * (an inoperative EVSE, no free EVSE) the code is `Unspecified` and
+ * (an inoperative or Faulted EVSE, no free EVSE) the code is `Unspecified` and
  * `additionalInfo` says what happened.
  */
 export function decideRemoteStart(
@@ -187,14 +188,23 @@ export function decideRemoteStart(
     cp.reservationManager.reservationFor(id, idToken, groupId) !== undefined;
 
   if (request.evseId !== undefined) {
+    // The EVSE's connector through the station topology (#628); on the 1:1
+    // station EVSE N holds only connector N.
+    const evseConnectorId = cp.topology.connectorsOf(request.evseId)[0];
     const connector =
-      request.evseId >= 1 ? cp.getConnector(request.evseId) : undefined;
+      evseConnectorId === undefined
+        ? undefined
+        : cp.getConnector(evseConnectorId);
     if (!connector) {
       return reject("UnknownEvse", `EVSE ${request.evseId} does not exist`);
     }
     if (connector.availability !== "Operative") {
       // F01.FR.23: Rejected; the Appendix has no reason code for it.
       return reject("Unspecified", `EVSE ${request.evseId} is inoperative`);
+    }
+    if (connector.status === OCPPStatus.Faulted) {
+      // F01.FR.23 covers Faulted too, as 1.6 does since #775 (#839).
+      return reject("Unspecified", `EVSE ${request.evseId} is faulted`);
     }
     if (busy(connector.id)) {
       return reject(

@@ -89,12 +89,13 @@ function render(entry: ConfigurationValue): string {
 function describe(
   entry: ConfigurationValue,
   is2x: boolean,
+  hostReadOnly = false,
 ): ConfigurationKeyInfo | null {
   const base = {
     key: entry.key.name,
     value: render(entry),
     type: entry.key.type,
-    readonly: entry.key.readonly,
+    readonly: entry.key.readonly || hostReadOnly,
   } as const;
   // The 1.6 flag set has no write-only; the store's rule (`AuthorizationKey`)
   // is reported the way 2.x does so a client can hide the value.
@@ -109,11 +110,11 @@ function describe(
   return {
     ...base,
     // The registry decides in 2.x; a pinned test keeps it equal to the flag.
-    readonly: mutability === "ReadOnly",
+    readonly: mutability === "ReadOnly" || hostReadOnly,
     component: def.component,
     variable: def.variable,
     ...(def.instance === undefined ? {} : { instance: def.instance }),
-    mutability,
+    mutability: hostReadOnly ? "ReadOnly" : mutability,
   };
 }
 
@@ -127,7 +128,11 @@ export function readConfigurationKeys(
   const infos: ConfigurationKeyInfo[] = [];
   const missing = [...unknown];
   for (const entry of known) {
-    const info = describe(entry, is2x);
+    const info = describe(
+      entry,
+      is2x,
+      store.changeInterceptors.isReadOnlyOnThisHost(entry.key.name),
+    );
     if (info) infos.push(info);
     // A key outside the Device Model is "unknown" only when it was asked for;
     // a full read lists what is registered and nothing else.
@@ -156,7 +161,11 @@ export function writeConfigurationKey(
   if (!entry) throw new UnknownConfigurationKeyError(key);
   // The access key (#922) is no Device Model variable, so on 2.x `describe`
   // does not know it; the operator can still write it.
-  const info = describe(entry, is2x);
+  const info = describe(
+    entry,
+    is2x,
+    store.changeInterceptors.isReadOnlyOnThisHost(key),
+  );
   if (!info && !store.isOperatorWritable(key)) {
     throw new UnknownConfigurationKeyError(key);
   }

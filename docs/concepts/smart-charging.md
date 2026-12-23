@@ -152,5 +152,7 @@ separate fields, as sent: K01.FR.36 / K01.FR.37 make the profile valid when
 leaves out a field that was not sent (a profile with only `startSchedule` has
 no `validFrom`). The anchor table above applies to 2.x too: an Absolute or
 Recurring schedule counts from `startSchedule`, else `validFrom`, else the
-transaction start. The 2.x `duration` and `minChargingRate` of a schedule are
-not stored yet.
+transaction start. The 2.x `duration` of a schedule is stored, reported and
+ends the schedule as in 1.6: a period whose `startPeriod` is at or past it is
+never executed and the next lower `stackLevel` applies once it has elapsed
+(K01.FR.11-13). `minChargingRate` is not stored yet.

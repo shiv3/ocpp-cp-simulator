@@ -131,6 +131,24 @@ export const powerSharingSchema = z
     message: "powerSharing needs totalPowerW or currentLimit",
   });
 
+/** The discharge side of one connector (V2X, OCPP 2.1 block Q, #1159). */
+export const bidirectionalSchema = z
+  .object({
+    maxDischargePowerW: z
+      .number()
+      .positive()
+      .finite()
+      .describe("Most the hardware takes out of a vehicle, watts"),
+    derControls: z
+      .array(z.string().min(1).max(50))
+      .max(22)
+      .optional()
+      .describe(
+        "DER control types the EVSE supports (OCPP 2.1 DERControlEnumType); absent: none",
+      ),
+  })
+  .strict();
+
 /**
  * What the charger hardware delivers (#327): the charger side of "vehicle
  * demand ∩ charger capability ∩ CSMS allocation". Per connector, in watts;
@@ -161,6 +179,7 @@ export const chargerCapabilitiesSchema = z
                 "DC conversion efficiency; the grid-side meter reads the input",
               ),
             meter: meterRealismSchema.optional(),
+            bidirectional: bidirectionalSchema.optional(),
           })
           .strict(),
       )
@@ -183,6 +202,7 @@ export interface ReadonlyChargerCapabilities {
     readonly maxDeliveryPowerW: number;
     readonly dcEfficiency?: number;
     readonly meter?: z.infer<typeof meterRealismSchema>;
+    readonly bidirectional?: Readonly<z.infer<typeof bidirectionalSchema>>;
   }>;
   readonly mainMeter?: z.infer<typeof mainMeterSchema>;
   readonly powerSharing?: z.infer<typeof powerSharingSchema>;

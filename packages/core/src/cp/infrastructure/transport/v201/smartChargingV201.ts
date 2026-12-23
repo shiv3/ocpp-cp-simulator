@@ -33,6 +33,7 @@ import type {
   V201HandlerResult,
   V201InboundContext,
 } from "./inboundRegistryV201";
+import { wireKindOf, wirePeriodOf } from "../v21/v2xProfileWire";
 
 const REPORT_SOURCE = "CSO";
 const REPRESENTABLE_PERIOD_KEYS = new Set([
@@ -201,17 +202,23 @@ function domainProfileToV201(
     id: profile.chargingProfileId,
     stackLevel: profile.stackLevel,
     chargingProfilePurpose: purposeToV201(profile.chargingProfilePurpose),
-    chargingProfileKind: profile.chargingProfileKind,
+    // A 2.1 Dynamic profile and V2X periods report as the CSMS sent them
+    // (#1159); every other profile is unchanged by the two wire helpers.
+    ...wireKindOf(profile),
     ...(profile.recurrencyKind && { recurrencyKind: profile.recurrencyKind }),
     ...(profile.validFrom && { validFrom: profile.validFrom }),
     ...(profile.validTo && { validTo: profile.validTo }),
     chargingSchedule: [
       {
         id: profile.chargingProfileId,
-        ...(profile.startSchedule && { startSchedule: profile.startSchedule }),
+        ...(profile.startSchedule &&
+          !profile.dynamic && { startSchedule: profile.startSchedule }),
+        ...(profile.duration !== undefined &&
+          profile.dynamic && { duration: profile.duration }),
         chargingRateUnit: profile.chargingRateUnit,
-        chargingSchedulePeriod:
-          profile.chargingSchedulePeriods as ReportChargingProfileType["chargingSchedule"][number]["chargingSchedulePeriod"],
+        chargingSchedulePeriod: profile.chargingSchedulePeriods.map(
+          wirePeriodOf,
+        ) as ReportChargingProfileType["chargingSchedule"][number]["chargingSchedulePeriod"],
       },
     ],
   };
@@ -259,20 +266,24 @@ function affectedConnectors(
   return evseConnectors(ctx, evseId);
 }
 
-function applyProfileStatusV201(
+export function applyProfileStatusV201(
   ctx: V201InboundContext,
   evseId: number | undefined,
 ): void {
   for (const connector of affectedConnectors(ctx, evseId)) {
     if (!connector.transaction) continue;
     const watts = connector.currentScheduleLimitWatts();
-    if (watts === 0 && connector.status === OCPPStatus.Charging) {
+    // A V2X period that discharges has an import cap of zero and is not a
+    // pause (#1159); 0 for every classic period.
+    const flowing =
+      watts > 0 || connector.operatingPoint().dischargeRequestW > 0;
+    if (!flowing && connector.status === OCPPStatus.Charging) {
       ctx.chargePoint.updateConnectorStatus(
         connector.id,
         OCPPStatus.SuspendedEVSE,
       );
     } else if (
-      watts > 0 &&
+      flowing &&
       connector.status === OCPPStatus.SuspendedEVSE &&
       !connector.energyHeld
     ) {
@@ -361,6 +372,9 @@ function duplicatesTxDefaultAcrossScopes(
 export function handleSetChargingProfileV201(
   payload: unknown,
   ctx: V201InboundContext,
+  /** Adds what the classic conversion does not carry to the profile about to
+   *  be installed (the 2.1 V2X terms, #1159). */
+  decorate?: (domain: ActiveChargingProfile) => void,
 ): V201HandlerResult {
   const req = payload as SetChargingProfileRequestV201;
   const incoming = req.chargingProfile as unknown as IncomingChargingProfile;
@@ -371,6 +385,7 @@ export function handleSetChargingProfileV201(
   if (!domain || !isCoherentProfileTarget(domain, req.evseId)) {
     return { response: rejected() };
   }
+  decorate?.(domain);
 
   if (domain.chargingProfilePurpose === ChargingProfilePurposeType.TxProfile) {
     const reasonCode = txProfileRejection(

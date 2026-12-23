@@ -18,11 +18,12 @@ sources:
   - "issue #729"
   - "issue #737"
 related:
+  - bidirectional-charging.md
   - charging-sessions.md
   - charger-engine.md
   - ocpp-versions-and-transports.md
   - ../entities/default-behaviors.md
-updated: 2026-11-15
+updated: 2026-12-24
 ---
 
 # Smart charging
@@ -113,6 +114,16 @@ without `transactionId` binds to the running transaction (K01.FR.03 is an
 obligation of the CSMS; the station does not reject the omission). The same
 `id` replaces the installed profile (K01.FR.05); two specific EVSEs may reuse a
 stack level.
+
+## V2X periods and Dynamic profiles (2.1)
+
+A period with an `operationMode`, a `setpoint` or a `dischargeLimit`, and a
+profile of kind `Dynamic`, are Rejected like any period the station cannot
+represent, unless the station has a bidirectional connector (#1159). Then
+`ChargingOnly`, `CentralSetpoint`, `CentralFrequency` and `Idle` periods are
+stored with their V2X fields, `UpdateDynamicSchedule` updates a Dynamic
+profile, and the rejections carry the reason codes of blocks K and Q:
+[Bidirectional charging](bidirectional-charging.md).
 
 ## GetChargingProfiles (2.0.1 and 2.1)
 

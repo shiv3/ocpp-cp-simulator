@@ -190,6 +190,9 @@ export function redactCp(config: FullCpConfig): WireCpConfig {
               ? { dcEfficiency: c.dcEfficiency }
               : {}),
             ...(c.meter ? { meter: structuredClone(c.meter) } : {}),
+            ...(c.bidirectional
+              ? { bidirectional: structuredClone(c.bidirectional) }
+              : {}),
           })),
           ...(config.chargerCapabilities.mainMeter
             ? {

@@ -15,11 +15,12 @@ sources:
   - packages/core/src/cp/infrastructure/transport/__tests__/meterValueQuirks.bun.test.ts
   - "issues #614, #615, #616, #617, #1133, #1134"
 related:
+  - bidirectional-charging.md
   - scenario-format.md
   - control-plane.md
   - state-persistence.md
   - ocpp-versions-and-transports.md
-updated: 2026-11-25
+updated: 2026-12-24
 ---
 
 # Meter realism
@@ -70,6 +71,13 @@ Measurand; 2.0.1 MeasurandEnumType). An Interval is the energy moved since the
 previous Interval sample **of the same stream**, the first one since the transaction's `meterStart`. The streams are the sampled readings (periodic, trigger, begin / end), the clock-aligned ones, and the transaction-end history of each (#607), so two readers in one tick do not take each other's interval. The export register integrates from the start of a session, not over the idle time before it.
 Without a `meter` object they stay the historical `"0"` without unit. Reactive
 measurands are still zero.
+
+A connector with a `bidirectional` capability (#1159) counts as one with a
+`meter` object here, and its export follows the charging profile's setpoint
+instead of a fixed `export.powerW`; it also reports the signed 2.1 measurands
+`Power.Active.Setpoint` and `Power.Active.Residual`
+([Bidirectional charging](bidirectional-charging.md)). A fixed `export.powerW`
+on the same connector wins over the setpoint.
 
 ### SampledValue overrides and units (#616)
 

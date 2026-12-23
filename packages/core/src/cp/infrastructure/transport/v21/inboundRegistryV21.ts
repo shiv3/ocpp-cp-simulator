@@ -41,6 +41,7 @@ import {
   V21_CERTIFICATE_MAPPING,
 } from "../v201/certificatesV201";
 import { createGetMonitoringReportHandlerV201 } from "../v201/variableMonitoringV201";
+import { handleSetChargingProfileV21 } from "./setChargingProfileV21";
 
 // Shared actions whose 2.1 payload differs from 2.0.1's.
 const V21_SHARED_HANDLERS: Readonly<
@@ -48,6 +49,9 @@ const V21_SHARED_HANDLERS: Readonly<
 > = {
   // 2.1 N02.FR.22: NotifyMonitoringReport carries eventNotificationType.
   GetMonitoringReport: createGetMonitoringReportHandlerV201("v21"),
+  // 2.1 K01.FR.115, K01.FR.120, K01.FR.122-126: profile options the station
+  // does not support are Rejected with a reasonCode.
+  SetChargingProfile: handleSetChargingProfileV21,
 };
 
 function noLocalCostCalculation(): V201HandlerResult {

@@ -152,5 +152,6 @@
   "cp.configKeys.saved": "保存しました",
   "cp.configKeys.rebootRequired": "保存しました。再起動後に有効になります",
   "cp.configKeys.readOnly": "読み取り専用",
-  "cp.configKeys.readWrite": "読み書き可"
+  "cp.configKeys.readWrite": "読み書き可",
+  "cp.section.overrides": "受信応答"
 }

@@ -152,5 +152,6 @@
   "cp.configKeys.saved": "Saved",
   "cp.configKeys.rebootRequired": "Saved; takes effect after a reboot",
   "cp.configKeys.readOnly": "Read-only",
-  "cp.configKeys.readWrite": "Read-write"
+  "cp.configKeys.readWrite": "Read-write",
+  "cp.section.overrides": "Inbound answers"
 }

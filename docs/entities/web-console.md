@@ -374,9 +374,9 @@ The charge point page (`/cp/:id`) is one column, top to bottom:
   does not scroll, and the panel stays put. Its **header bar** holds an
   underline tab strip (`role="tablist"`, _Charge point sections_): **Message
   log** (the default), **Transactions**, **Operational events**, **Session
-  analysis**, **Diagnostics**, **Configuration**, **Expert** and **Network simulation** (only when the
+  analysis**, **Diagnostics**, **Configuration**, **Expert**, **Network simulation** (only when the
   charge point has network simulation, that is, its snapshot's `networkSim`
-  is not `null`); the arrow keys, Home and End move along it, and the strip
+  is not `null`) and **Inbound answers** (`?tab=overrides`); the arrow keys, Home and End move along it, and the strip
   scrolls sideways when it does not fit. At the right end of the bar sit the
   tab's actions (on the Message log tab, **Open in Message Log →**) and a
   **chevron** (**Collapse panel** / **Expand panel**, `aria-expanded`) that
@@ -1512,6 +1512,35 @@ default. The section shows the frame as sent and the CALLRESULT or CALLERROR, or
 why the call was refused; a SOAP CP gets a notice instead of the form. It
 works in both modes.
 
+The **Inbound answers** tab (`?tab=overrides`) arms a
+[response override](../concepts/call-precedence.md) for the next
+CSMS-initiated CALL of an action, without writing a scenario. Pick an action of
+the CP's OCPP-J version and the answer: **Status** (the values of the action's
+response `status`; not offered when the response has none), **CALLRESULT
+payload** (pre-filled with the smallest schema-valid CALLRESULT, **Reset to
+schema default** restores it; any JSON value, sent as written), **CALLERROR**
+(any code, the usual ones suggested, and a description), **Normal answer,
+late**, or **No answer**. An optional delay (ms) holds back any answer but
+**No answer**; the form accepts at most 25000 ms, the bound of the
+`set_response_override` RPC contract (core and the call-precedence page allow
+600000; see the open finding on the contract). **Applies to** chooses the next
+call, the next N calls (`times`) or every call until cleared (`persistent`).
+**Arm** calls `ChargePointService.setResponseOverride`: the
+`set_response_override` control-plane method in Remote mode, the browser's
+charge point in Local mode. Arming an action again replaces its override, as
+the engine does.
+
+Below the form, **Armed from this console** lists what this console armed on
+the CP, with the uses left, a **Remove** per action
+(`clear_response_overrides { action }`) and **Clear all**
+(`clear_response_overrides {}`, which also drops overrides a scenario or
+another client armed). The control plane has no method that lists armed
+overrides, so the list is the console's own: it survives switching tabs, a
+use is counted when the station logs the override's answer, and it empties
+when the CP disconnects (the engine drops overrides on connection close). An
+override armed elsewhere is not shown. A SOAP CP gets a notice instead of the
+form.
+
 The run page's **Run history** lists the recorded runs (the daemon's, or the
 browser's `scenario_runs` table in Local mode, #394) of that
 scenario on that connector — the latest 20, newest first, with each run's
@@ -1641,6 +1670,9 @@ ngrok` / `--soap-public-base-url`), the SOAP callback URL is optional in the
 - Review a charge point's [charging sessions](../concepts/charging-sessions.md)
   (duration, energy, stop reason, outcome) on its
   [Transactions tab](#transactions-tab).
+- Arm what a charge point answers the next CSMS-initiated call with (status,
+  CALLRESULT payload, CALLERROR, delay, no answer) on its
+  [Inbound answers tab](#charge-point-page), and clear it again.
 - View the message log and download it as JSON Lines in the shared
   [log format](../concepts/log-format.md) (the same shape the daemon writes
   and the [trace adapter](../concepts/trace-format.md#producing-records) consumes).

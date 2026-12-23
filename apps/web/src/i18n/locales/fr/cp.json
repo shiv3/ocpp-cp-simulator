@@ -152,5 +152,6 @@
   "cp.configKeys.saved": "Enregistré",
   "cp.configKeys.rebootRequired": "Enregistré ; prend effet après un redémarrage",
   "cp.configKeys.readOnly": "Lecture seule",
-  "cp.configKeys.readWrite": "Lecture-écriture"
+  "cp.configKeys.readWrite": "Lecture-écriture",
+  "cp.section.overrides": "Réponses entrantes"
 }

@@ -36,7 +36,12 @@ services:
     container_name: ocpp-cp-sim
     restart: unless-stopped
     ports:
-      - "${HTTP_PORT:-9700}:9700"
+      # Published on the host's loopback address only: the daemon in the
+      # container accepts control-plane calls without authentication
+      # (--unsafe-remote), so anyone who can reach the port can drive it.
+      # HTTP_BIND=0.0.0.0 publishes it on every interface; pair that with
+      # --web-console-basic-auth-user/pass or a trusted network.
+      - "${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-9700}:9700"
     environment:
       HTTP_PORT: "9700"
       # The image's ENTRYPOINT passes --state-db $STATE_DB to ocpp-cp-sim.

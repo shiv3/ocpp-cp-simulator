@@ -139,6 +139,55 @@ const SOAP_XML_PARSER = new XMLParser({
 
 const FORBIDDEN_XML_DECLARATION_PATTERN = /<!\s*(?:DOCTYPE|ENTITY)\b/i;
 
+// The parser keeps entities literal (processEntities: false) so it never
+// expands DOCTYPE entities. Decode only the five predefined XML entities and
+// numeric character references afterwards, in one pass so "&amp;lt;" becomes
+// "&lt;" and not "<". Unknown named references stay as they are.
+const XML_REFERENCE_PATTERN =
+  /&(?:#x([0-9a-fA-F]+)|#([0-9]+)|(amp|lt|gt|quot|apos));/g;
+const PREDEFINED_XML_ENTITIES: Readonly<Record<string, string>> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+};
+
+function decodeXmlReferences(text: string): string {
+  if (!text.includes("&")) return text;
+  return text.replace(
+    XML_REFERENCE_PATTERN,
+    (
+      match,
+      hex: string | undefined,
+      dec: string | undefined,
+      name?: string,
+    ) => {
+      if (name) return PREDEFINED_XML_ENTITIES[name] ?? match;
+      const codePoint = Number.parseInt(hex ?? dec ?? "", hex ? 16 : 10);
+      if (!Number.isFinite(codePoint) || codePoint > 0x10ffff) return match;
+      return String.fromCodePoint(codePoint);
+    },
+  );
+}
+
+function decodeParsedXml(value: unknown): unknown {
+  if (typeof value === "string") return decodeXmlReferences(value);
+  if (Array.isArray(value)) return value.map(decodeParsedXml);
+  if (value !== null && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [key, child] of Object.entries(value)) {
+      out[key] = decodeParsedXml(child);
+    }
+    return out;
+  }
+  return value;
+}
+
+function parseSoapXml(xml: string): unknown {
+  return decodeParsedXml(SOAP_XML_PARSER.parse(xml));
+}
+
 // XML escaping functions for hand-rolled builder
 function escapeXmlText(text: string): string {
   return text
@@ -749,7 +798,7 @@ export function parseSoapEnvelope(
     throw new Error("SOAP XML containing DOCTYPE or ENTITY is not supported");
   }
 
-  const parsed = SOAP_XML_PARSER.parse(xml) as unknown;
+  const parsed = parseSoapXml(xml);
   const document = requireRecord(parsed, "document");
   const [envelopeKey, envelopeValue] = requireElement(document, "Envelope");
   const envelope = requireRecord(envelopeValue, "Envelope");
@@ -848,7 +897,7 @@ export function parseSoapFaultEnvelope(xml: string): ParsedSoapFault | null {
     throw new Error("SOAP XML containing DOCTYPE or ENTITY is not supported");
   }
 
-  const parsed = SOAP_XML_PARSER.parse(xml) as unknown;
+  const parsed = parseSoapXml(xml);
   const document = requireRecord(parsed, "document");
   const [envelopeKey, envelopeValue] = requireElement(document, "Envelope");
   const envelope = requireRecord(envelopeValue, "Envelope");

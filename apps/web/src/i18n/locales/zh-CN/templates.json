@@ -280,5 +280,13 @@
   "templates.cert201-sampled-values-ended.name": "OCPP 2.x CP: 结束事件中的采样电表值",
   "templates.cert201-sampled-values-ended.description": "OCPP 2.0.1 / 2.1 的 CP 端流程：TransactionEvent Ended 携带交易的采样电表值（context 为 Sample.Periodic，最后一个为 Transaction.End）；CSMS 必须应答每个 TransactionEvent。",
   "templates.cert201-sampled-values-signed.name": "OCPP 2.x CP: 结束事件中的签名采样电表值",
-  "templates.cert201-sampled-values-signed.description": "OCPP 2.0.1 / 2.1 的 CP 端流程：TransactionEvent Ended 携带签名的采样电表值（每个采样值都有 signedMeterValue）；CSMS 必须应答每个 TransactionEvent。"
+  "templates.cert201-sampled-values-signed.description": "OCPP 2.0.1 / 2.1 的 CP 端流程：TransactionEvent Ended 携带签名的采样电表值（每个采样值都有 signedMeterValue）；CSMS 必须应答每个 TransactionEvent。",
+  "templates.cert16-diagnostics-status-notification.name": "OCPP 1.6 CP: 应答 DiagnosticsStatusNotification",
+  "templates.cert16-diagnostics-status-notification.description": "OCPP 1.6 的 CP 端流程：充电桩发送 DiagnosticsStatusNotification（UploadFailed），Central System 必须用 DiagnosticsStatusNotification.conf 应答。",
+  "templates.cert16-firmware-status-notification.name": "OCPP 1.6 CP: 应答 FirmwareStatusNotification",
+  "templates.cert16-firmware-status-notification.description": "OCPP 1.6 的 CP 端流程：充电桩发送 FirmwareStatusNotification（DownloadFailed），Central System 必须用 FirmwareStatusNotification.conf 应答。",
+  "templates.cert16-transaction-delivered-late.name": "OCPP 1.6 CP: 延迟送达的交易消息",
+  "templates.cert16-transaction-delivered-late.description": "OCPP 1.6 的 CP 端流程：如同离线一段时间之后，充电桩送达先前记录的交易：时间戳在过去的 StartTransaction 和 StopTransaction（带 transactionData）；Central System 必须应答这两条消息。",
+  "templates.cert16-time-notation.name": "OCPP 1.6 CP: 接受时区偏移和小数秒",
+  "templates.cert16-time-notation.description": "OCPP 1.6 的 CP 端流程：充电桩发送时间戳带小数秒和时区偏移的 StatusNotification 与 MeterValues，然后发送 Heartbeat；Central System 必须应答每一条，currentTime 须为 ISO 8601。"
 }

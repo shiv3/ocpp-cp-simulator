@@ -144,6 +144,26 @@ const CASES: readonly Case[] = [
     version: "OCPP-2.0.1",
     fails: ["TransactionEvent"],
   },
+  {
+    id: "cert16-diagnostics-status-notification",
+    version: "OCPP-1.6J",
+    fails: ["DiagnosticsStatusNotification"],
+  },
+  {
+    id: "cert16-firmware-status-notification",
+    version: "OCPP-1.6J",
+    fails: ["FirmwareStatusNotification"],
+  },
+  {
+    id: "cert16-transaction-delivered-late",
+    version: "OCPP-1.6J",
+    fails: ["StartTransaction", "StopTransaction"],
+  },
+  {
+    id: "cert16-time-notation",
+    version: "OCPP-1.6J",
+    fails: ["StatusNotification", "MeterValues", "Heartbeat"],
+  },
 ];
 
 async function run(

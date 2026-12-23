@@ -558,6 +558,10 @@ export const PINNED_TEMPLATE_IDS: readonly string[] = [
   "cert201-sampled-values-updated",
   "cert201-sampled-values-ended",
   "cert201-sampled-values-signed",
+  "cert16-diagnostics-status-notification",
+  "cert16-firmware-status-notification",
+  "cert16-transaction-delivered-late",
+  "cert16-time-notation",
 ];
 
 /**

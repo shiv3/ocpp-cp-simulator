@@ -280,5 +280,13 @@
   "templates.cert201-sampled-values-ended.name": "OCPP 2.x CP: 終了イベントに含まれるサンプリングメーター値",
   "templates.cert201-sampled-values-ended.description": "OCPP 2.0.1 / 2.1のCP側フロー: TransactionEvent Endedがトランザクションのサンプリングメーター値（contextはSample.Periodic、最後はTransaction.End）を含みます。CSMSは各TransactionEventに応答しなければなりません。",
   "templates.cert201-sampled-values-signed.name": "OCPP 2.x CP: 終了イベントに含まれる署名付きサンプリングメーター値",
-  "templates.cert201-sampled-values-signed.description": "OCPP 2.0.1 / 2.1のCP側フロー: TransactionEvent Endedが署名付きのサンプリングメーター値（すべてのサンプル値にsignedMeterValue）を含みます。CSMSは各TransactionEventに応答しなければなりません。"
+  "templates.cert201-sampled-values-signed.description": "OCPP 2.0.1 / 2.1のCP側フロー: TransactionEvent Endedが署名付きのサンプリングメーター値（すべてのサンプル値にsignedMeterValue）を含みます。CSMSは各TransactionEventに応答しなければなりません。",
+  "templates.cert16-diagnostics-status-notification.name": "OCPP 1.6 CP: DiagnosticsStatusNotificationへの応答",
+  "templates.cert16-diagnostics-status-notification.description": "OCPP 1.6のCP側フロー: 充電ポイントがDiagnosticsStatusNotification（UploadFailed）を送信し、Central SystemはDiagnosticsStatusNotification.confで応答しなければなりません。",
+  "templates.cert16-firmware-status-notification.name": "OCPP 1.6 CP: FirmwareStatusNotificationへの応答",
+  "templates.cert16-firmware-status-notification.description": "OCPP 1.6のCP側フロー: 充電ポイントがFirmwareStatusNotification（DownloadFailed）を送信し、Central SystemはFirmwareStatusNotification.confで応答しなければなりません。",
+  "templates.cert16-transaction-delivered-late.name": "OCPP 1.6 CP: 遅れて届くトランザクションメッセージ",
+  "templates.cert16-transaction-delivered-late.description": "OCPP 1.6のCP側フロー: オフライン期間の後のように、充電ポイントが以前に記録したトランザクションを送ります。タイムスタンプが過去のStartTransactionとStopTransaction（transactionData付き）です。Central Systemは両方に応答しなければなりません。",
+  "templates.cert16-time-notation.name": "OCPP 1.6 CP: タイムゾーンオフセットと小数秒の受理",
+  "templates.cert16-time-notation.description": "OCPP 1.6のCP側フロー: 充電ポイントが小数秒とタイムゾーンオフセットを含むタイムスタンプのStatusNotificationとMeterValuesを送り、続いてHeartbeatを送ります。Central Systemはそれぞれに応答し、currentTimeはISO 8601でなければなりません。"
 }

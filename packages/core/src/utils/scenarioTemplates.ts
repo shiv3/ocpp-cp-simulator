@@ -203,6 +203,10 @@ import cert201TransactionBeginEvseUnknownJson from "./scenarios/cert201-transact
 import cert201SampledValuesUpdatedJson from "./scenarios/cert201-sampled-values-updated.json";
 import cert201SampledValuesEndedJson from "./scenarios/cert201-sampled-values-ended.json";
 import cert201SampledValuesSignedJson from "./scenarios/cert201-sampled-values-signed.json";
+import cert16DiagnosticsStatusNotificationJson from "./scenarios/cert16-diagnostics-status-notification.json";
+import cert16FirmwareStatusNotificationJson from "./scenarios/cert16-firmware-status-notification.json";
+import cert16TransactionDeliveredLateJson from "./scenarios/cert16-transaction-delivered-late.json";
+import cert16TimeNotationJson from "./scenarios/cert16-time-notation.json";
 
 export interface ScenarioTemplateAssertionInfo {
   id: string;
@@ -681,6 +685,16 @@ export const scenarioTemplates: ScenarioTemplate[] = [
   templateFromJson(
     cert201SampledValuesSignedJson as unknown as ScenarioDefinition,
   ),
+  templateFromJson(
+    cert16DiagnosticsStatusNotificationJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert16FirmwareStatusNotificationJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    cert16TransactionDeliveredLateJson as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(cert16TimeNotationJson as unknown as ScenarioDefinition),
 
   // RPC robustness (#1169): opt-in, `--tag rpc`.
   templateFromJson(rpcUnknownAction16Json as unknown as ScenarioDefinition),

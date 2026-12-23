@@ -1,0 +1,96 @@
+{
+  "id": "cert16-diagnostics-status-notification",
+  "name": "OCPP 1.6 CP: DiagnosticsStatusNotification Answered",
+  "description": "CP-side flow for OCPP 1.6: the charge point sends a DiagnosticsStatusNotification (UploadFailed) and the Central System must answer it with DiagnosticsStatusNotification.conf.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "diagnostics-status",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "DiagnosticsStatusNotification (UploadFailed)",
+        "action": "DiagnosticsStatusNotification",
+        "payload": {
+          "status": "UploadFailed"
+        }
+      }
+    },
+    {
+      "id": "delay-1",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "Wait 1s",
+        "delaySeconds": 1
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "diagnostics-status"
+    },
+    {
+      "id": "e2",
+      "source": "diagnostics-status",
+      "target": "delay-1"
+    },
+    {
+      "id": "e3",
+      "source": "delay-1",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["1.6"],
+  "specRefs": ["1.6:4.4"],
+  "csmsExpectations": {
+    "calls": [],
+    "note": "No Central System call; the Central System must answer the DiagnosticsStatusNotification.req with a DiagnosticsStatusNotification.conf (section 4.4). The status is UploadFailed because section 4.4 lets a charge point send Idle only after a TriggerMessage."
+  },
+  "assertions": [
+    {
+      "id": "diagnostics-status-answered",
+      "type": "callresult_received",
+      "action": "DiagnosticsStatusNotification",
+      "occurrence": 0,
+      "description": "The DiagnosticsStatusNotification is answered with a CALLRESULT"
+    }
+  ]
+}

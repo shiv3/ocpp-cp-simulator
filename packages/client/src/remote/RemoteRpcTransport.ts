@@ -1,6 +1,7 @@
 import {
   RPC_TIMEOUT_MS,
   RpcFailure,
+  type EventEnvelope,
   type Params,
   type Result,
   type RpcAck,
@@ -103,10 +104,41 @@ export class RemoteRpcTransport {
             });
           },
           () => {
-            this.rejectPending("timeout");
+            // Only this request timed out; the others may still be answered.
+            settle(() => reject(publicFailure("timeout")));
           },
         );
     });
+  }
+
+  /**
+   * Adds a raw `event` listener and subscribes `scope`. The listener is
+   * removed again when the subscription fails; on success the returned
+   * function removes it.
+   */
+  async subscribeRawEvents(
+    scope: string,
+    handler: (event: EventEnvelope) => void,
+  ): Promise<() => void> {
+    const off = () => {
+      this.socket.off("event", handler);
+    };
+    this.socket.on("event", handler);
+    let ack: RpcAck;
+    try {
+      ack = await this.emitRpcAck({
+        method: "events.subscribe",
+        params: { scope },
+      });
+    } catch (err) {
+      off();
+      throw err;
+    }
+    if (!ack.ok) {
+      off();
+      throw new RpcFailure(ack.error.code, ack.error.message);
+    }
+    return off;
   }
 
   rejectPending(code: RpcErrorCode): void {

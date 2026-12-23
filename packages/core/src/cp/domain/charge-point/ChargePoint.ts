@@ -116,10 +116,8 @@ import {
 } from "../connector/MeterValueBuilder";
 import { ReservationManager } from "../reservation/Reservation";
 import { LocalAuthListManager } from "../auth/LocalAuthList";
-import type {
-  CsmsAuthorizationResult,
-  StationAuthorization,
-} from "../auth/StationAuthorization";
+import type { StationAuthorization } from "../auth/StationAuthorization";
+import type { AuthorizationFlow } from "./AuthorizationFlow";
 import {
   ChargingProfileStore,
   type ApplyChargingProfileOptions,
@@ -961,10 +959,9 @@ export class ChargePoint {
    *  report a conflict with the Local Authorization List (#744).
    *  @see AuthorizationFlow.recordAuthorizationResult */
   recordAuthorizationResult(
-    idToken: string,
-    result: CsmsAuthorizationResult,
+    ...args: Parameters<AuthorizationFlow["recordAuthorizationResult"]>
   ): void {
-    this._parts.authorizationFlow.recordAuthorizationResult(idToken, result);
+    this._parts.authorizationFlow.recordAuthorizationResult(...args);
   }
 
   /** ClearCache (1.6 §5.4): empty the Authorization Cache. Returns whether

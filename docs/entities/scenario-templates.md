@@ -106,6 +106,16 @@ Five general-purpose templates have no end of their own that an unattended run c
 
 `run_scenario_template { "maxDurationSeconds": N }` overrides the bound per run (`0` removes it).
 
+Every other bundled template is bounded the same way, so that a CSMS that never acts can neither hang a run (in the
+web console, the daemon or the TCK image; `suite run` caps each template at 120 s anyway) nor let it pass. Each wait
+node (`csmsCallTrigger`, `remoteStartTrigger`, `remoteStopTrigger`, `reservationTrigger`, `statusTrigger`,
+`connectionTrigger`) has a finite `timeout`: a wait that had `0` (wait forever) has 300 s, and its expiry fails the run
+with the node's timeout error. Each template has a `maxDurationSeconds` derived from its graph: the sum of its wait
+timeouts, delays, meter windows (`maxTime`; an `evSettings` meter counts 300 s) and loop `forSeconds`, plus 30 s,
+rounded up to 10 s and at least 120 s. It is an upper bound of a run in which every wait takes its whole timeout, so a
+wait's own timeout fires first and names the node. A template that declared a bound keeps it. The catalogue test in
+`templateExpectations.bun.test.ts` fails for a template that waits forever or has no bound.
+
 ## Running a set: `suite run`
 
 `ocpp-cp-sim suite run` runs the `cert16-*` (1.6) or `cert201-*` (2.0.1)

@@ -181,6 +181,7 @@
       "description": "StopTransaction follows StartTransaction"
     }
   ],
+  "maxDurationSeconds": 120,
   "ocppVersions": ["1.6"],
   "csmsExpectations": { "calls": [], "note": "No CSMS action." }
 }

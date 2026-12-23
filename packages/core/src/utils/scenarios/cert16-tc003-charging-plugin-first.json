@@ -86,6 +86,7 @@
     { "id": "e7", "source": "tx-stop", "target": "plug-out" },
     { "id": "e8", "source": "plug-out", "target": "end-1" }
   ],
+  "maxDurationSeconds": 120,
   "ocppVersions": ["1.6"],
   "specRefs": ["1.6:4.8"],
   "csmsExpectations": {

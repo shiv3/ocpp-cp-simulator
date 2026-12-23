@@ -150,6 +150,7 @@
       "description": "Connector status reported after the reboot"
     }
   ],
+  "maxDurationSeconds": 1240,
   "ocppVersions": ["1.6", "2.0.1", "2.1"],
   "csmsExpectations": {
     "calls": [],

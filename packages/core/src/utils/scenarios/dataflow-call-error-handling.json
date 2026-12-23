@@ -341,6 +341,7 @@
       "target": "end-1"
     }
   ],
+  "maxDurationSeconds": 120,
   "ocppVersions": ["1.6", "2.0.1", "2.1"],
   "csmsExpectations": {
     "calls": [],

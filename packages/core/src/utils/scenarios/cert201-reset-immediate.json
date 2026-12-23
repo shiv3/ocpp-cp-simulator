@@ -76,7 +76,7 @@
         "label": "Wait for Reset (Hard)",
         "action": "Reset",
         "hook": "reset_immediate",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -118,6 +118,7 @@
       "target": "end-1"
     }
   ],
+  "maxDurationSeconds": 330,
   "ocppVersions": ["2.0.1", "2.1"],
   "csmsExpectations": {
     "tokens": {

@@ -168,6 +168,7 @@
       "description": "No StartTransaction for a rejected idTag"
     }
   ],
+  "maxDurationSeconds": 120,
   "ocppVersions": ["1.6"],
   "csmsExpectations": {
     "calls": [],

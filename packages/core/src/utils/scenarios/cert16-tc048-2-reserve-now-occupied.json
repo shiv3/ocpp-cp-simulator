@@ -45,7 +45,7 @@
         "label": "Wait for ReserveNow (answered Occupied)",
         "action": "ReserveNow",
         "hook": "reserve_now",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -94,6 +94,7 @@
       "target": "end-1"
     }
   ],
+  "maxDurationSeconds": 330,
   "ocppVersions": ["1.6"],
   "csmsExpectations": {
     "tokens": {

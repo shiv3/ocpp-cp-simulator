@@ -65,6 +65,7 @@
     { "id": "e4", "source": "meter-auto", "target": "tx-stop" },
     { "id": "e5", "source": "tx-stop", "target": "end-1" }
   ],
+  "maxDurationSeconds": 120,
   "ocppVersions": ["1.6"],
   "specRefs": ["1.6:4.1"],
   "csmsExpectations": {

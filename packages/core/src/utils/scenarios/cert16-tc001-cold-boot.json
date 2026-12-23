@@ -34,6 +34,7 @@
     { "id": "e1", "source": "start-1", "target": "delay-idle" },
     { "id": "e3", "source": "delay-idle", "target": "end-1" }
   ],
+  "maxDurationSeconds": 120,
   "ocppVersions": ["1.6"],
   "csmsExpectations": {
     "calls": [],

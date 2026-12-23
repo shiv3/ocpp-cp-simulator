@@ -24,7 +24,7 @@
       "data": {
         "label": "Wait for Available",
         "targetStatus": "Available",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {

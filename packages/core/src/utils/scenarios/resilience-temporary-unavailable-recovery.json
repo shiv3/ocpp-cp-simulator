@@ -135,6 +135,7 @@
       "description": "Connector reported Available again"
     }
   ],
+  "maxDurationSeconds": 1350,
   "ocppVersions": ["1.6"],
   "csmsExpectations": {
     "calls": [

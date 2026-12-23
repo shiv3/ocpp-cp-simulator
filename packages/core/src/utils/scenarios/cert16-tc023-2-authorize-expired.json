@@ -56,6 +56,7 @@
     { "id": "e4", "source": "delay-1", "target": "plug-out" },
     { "id": "e5", "source": "plug-out", "target": "end-1" }
   ],
+  "maxDurationSeconds": 120,
   "ocppVersions": ["1.6"],
   "specRefs": ["1.6:4.1"],
   "csmsExpectations": {

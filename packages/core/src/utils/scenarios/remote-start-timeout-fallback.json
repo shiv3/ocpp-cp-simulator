@@ -80,6 +80,7 @@
     },
     { "id": "e6", "source": "status-available", "target": "end-timeout" }
   ],
+  "maxDurationSeconds": 120,
   "ocppVersions": ["1.6"],
   "csmsExpectations": {
     "calls": [

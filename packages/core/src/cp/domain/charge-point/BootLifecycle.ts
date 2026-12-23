@@ -1,11 +1,12 @@
 import { LogType, type Logger } from "../../shared/Logger";
 import type { EventEmitter } from "../../shared/EventEmitter";
-import type { SimClock } from "../../shared/clock";
+import type { SimClock, TimerHandle } from "../../shared/clock";
 import type { MonitorEvaluation } from "../monitoring/MonitorEvaluation";
 import type { Outbox } from "../transport/Outbox";
 import { OCPPStatus } from "../types/OcppTypes";
 import type { BootReason } from "../types/OcppTypes";
 import { bootNotificationFor } from "../modem/bootIdentifiers";
+import { isOcpp2Version } from "../types/OcppVersion";
 import type { BootNotification } from "../types/OcppTypes";
 import type { CellularLinkController } from "./CellularLinkController";
 import type { ChargePoint } from "./ChargePoint";
@@ -19,6 +20,10 @@ import type { ConfigurationStore } from "./ConfigurationStore";
 import type { OutageLifecycle } from "./OutageLifecycle";
 import type { PowerLossController } from "./PowerLossController";
 import type { ReconnectPolicy } from "../../shared/ReconnectPolicy";
+
+/** B02.FR.07 / B03.FR.05: the wait the station picks itself when a
+ *  non-Accepted answer carries interval 0. */
+const FALLBACK_RETRY_SECONDS = 60;
 
 /** The boot facts the charge point shares with the boot lifecycle: they are
  *  also read and written by `boot()`, the socket open and the teardown, so
@@ -97,6 +102,9 @@ export class BootLifecycle {
   startupEventPending = true;
   /** A boot give-up waiting for its `bootNotificationResult` to be emitted. */
   private _bootGaveUp: number | null = null;
+  /** The automatic re-send armed by the last Rejected (or 2.x Pending)
+   *  answer; a newer answer replaces it. */
+  private _retryTimer: TimerHandle | undefined;
 
   /** The static boot data the station was built with; set by the charge
    *  point constructor. Replaced, never mutated, by `setFirmwareVersion`. */
@@ -151,6 +159,8 @@ export class BootLifecycle {
    */
   sendBootNotification(reason?: BootReason): void {
     this.host.assertPowered();
+    // This boot supersedes an automatic re-send still waiting (#1390).
+    this.clearBootRetry();
     if (reason) this.host.state.bootReason = reason;
     // A boot asked for while the socket is down (a Reset, a retry timer) is
     // lost on the wire: the next open must send it (#702).
@@ -202,9 +212,14 @@ export class BootLifecycle {
     queueMicrotask(() => this.host.chargePoint.engine.bootAccepted());
   }
 
-  markBootPending(): void {
+  /**
+   * `retryAfterSeconds` (2.x only, #1390): B02.FR.08 sends BootNotification
+   * again once the interval has passed; 1.6 waits for the CSMS.
+   */
+  markBootPending(retryAfterSeconds?: number): void {
     this.host.state.bootAccepted = false;
     this.host.outbox().setBootStatus({ status: "Pending" });
+    if (retryAfterSeconds !== undefined) this.armBootRetry(retryAfterSeconds);
   }
 
   markBootRejected(retryAfterSeconds: number): void {
@@ -213,6 +228,10 @@ export class BootLifecycle {
       status: "Rejected",
       retryAfter: new Date(this.host.clock().now() + retryAfterSeconds * 1000),
     });
+    this.armBootRetry(retryAfterSeconds);
+  }
+
+  private armBootRetry(retryAfterSeconds: number): void {
     // #609: `bootRetryLimit` caps the automatic re-sends (-1: no cap).
     const limit = this.host.reconnectPolicy().bootRetryLimit;
     if (limit >= 0 && this.bootRetries >= limit) {
@@ -228,9 +247,18 @@ export class BootLifecycle {
     }
     this.bootRetries++;
     // Re-send BootNotification.req once the interval elapses (§4.2).
-    this.host.clock().setTimeout(() => {
+    this._retryTimer = this.host.clock().setTimeout(() => {
+      this._retryTimer = undefined;
       this.host.chargePoint.boot();
     }, retryAfterSeconds * 1000);
+  }
+
+  /** A newer answer (or a triggered boot answered first) replaces the
+   *  waiting re-send. */
+  private clearBootRetry(): void {
+    if (this._retryTimer === undefined) return;
+    this.host.clock().clearTimeout(this._retryTimer);
+    this._retryTimer = undefined;
   }
 
   /**
@@ -242,6 +270,7 @@ export class BootLifecycle {
    */
   onBootNotificationResult(result: BootNotificationResult): void {
     this.host.state.bootUnanswered = false;
+    this.clearBootRetry();
     const status: RegistrationStatus =
       result.status === "Accepted" || result.status === "Pending"
         ? result.status
@@ -268,13 +297,20 @@ export class BootLifecycle {
             }`,
             LogType.OCPP,
           );
-        // Spec: stay quiet but keep the WebSocket open. No retry timer here;
-        // CSMS can move us to Accepted/Rejected via subsequent flow.
-        this.markBootPending();
+        // Stay quiet but keep the WebSocket open. 1.6: no retry timer, the
+        // CSMS moves the station on. 2.x B02.FR.07/08: BootNotification
+        // again after the interval, or after the Rejected fallback when 0.
+        this.markBootPending(
+          isOcpp2Version(this.host.ocppVersion())
+            ? interval > 0
+              ? interval
+              : FALLBACK_RETRY_SECONDS
+            : undefined,
+        );
         break;
       case "Rejected": {
         this.host.state.bootedWith = null;
-        const wait = interval > 0 ? interval : 60;
+        const wait = interval > 0 ? interval : FALLBACK_RETRY_SECONDS;
         this.host
           .logger()
           .error(

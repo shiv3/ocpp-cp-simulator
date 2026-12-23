@@ -449,19 +449,21 @@ export function firmwareBehavior(cp: ChargePoint): Behavior {
               try {
                 const failureMode = resolveFailure(cp, ctx, false);
                 await ctx.sleep(Math.max(0, startsAt - ctx.now()));
-                for (const step of [
-                  "Downloading",
-                  "Downloaded",
-                  "Installing",
-                  "Installed",
-                ]) {
-                  if (
-                    step === "Downloaded" &&
-                    failureMode === "DownloadFailed"
-                  ) {
+                // §6.53: `retries` is how many times the download is tried
+                // again before giving up (as GetDiagnostics reads it, #743),
+                // `retryInterval` the seconds between the attempts.
+                const attempts = 1 + Math.max(0, Math.trunc(req.retries ?? 0));
+                for (let attempt = 1; ; attempt += 1) {
+                  ctx.notify.firmwareStatus("Downloading");
+                  await stepPause(ctx);
+                  if (failureMode !== "DownloadFailed") break;
+                  if (attempt >= attempts) {
                     ctx.notify.firmwareStatus("DownloadFailed");
                     return;
                   }
+                  await ctx.sleep(Math.max(0, req.retryInterval ?? 0) * 1000);
+                }
+                for (const step of ["Downloaded", "Installing", "Installed"]) {
                   if (
                     step === "Installing" &&
                     // Nothing asked: no extra turn, the former timing.

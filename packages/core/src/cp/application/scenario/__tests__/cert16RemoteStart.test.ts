@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { ScenarioExecutor } from "../ScenarioExecutor";
 import { createScenarioExecutorCallbacks } from "../ScenarioRuntime";
-import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import { OCPPStatus } from "../../../domain/types/OcppTypes";
 import { getTemplateById } from "../../../../utils/scenarioTemplates";
 import { StartTransactionResultHandler } from "../../../infrastructure/transport/handlers/callresult/TransactionResultHandlers";

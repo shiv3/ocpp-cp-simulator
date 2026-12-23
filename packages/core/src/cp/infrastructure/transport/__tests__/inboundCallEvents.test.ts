@@ -4,7 +4,6 @@ import { OCPPMessageHandler } from "../OCPPMessageHandler";
 import type { OCPPWebSocket, OcppMessageErrorPayload } from "../OCPPWebSocket";
 import type { ProtocolCodec } from "../profile/ProtocolProfile";
 import { outgoingV16Warning } from "../codec/validateV16";
-import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import { type StartTransactionOutcome } from "../../../domain/charge-point/ChargePoint";
 import { OCPPAction, OCPPMessageType } from "../../../domain/types/OcppTypes";
 import { Logger, LogLevel } from "../../../shared/Logger";

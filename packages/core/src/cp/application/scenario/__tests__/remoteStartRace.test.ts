@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { createScenarioExecutorCallbacks } from "../ScenarioRuntime";
 import { cancelIfCancellable } from "../cancellable";
-import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import { RemoteStartTransactionHandler } from "../../../infrastructure/transport/handlers/call/RemoteStartTransactionHandler";
 import { RemoteStopTransactionHandler } from "../../../infrastructure/transport/handlers/call/RemoteStopTransactionHandler";
 import type { HandlerContext } from "../../../infrastructure/transport/handlers/MessageHandlerRegistry";

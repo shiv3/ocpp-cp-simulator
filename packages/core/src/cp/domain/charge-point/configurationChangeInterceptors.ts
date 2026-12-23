@@ -20,6 +20,8 @@ type ChangeInterceptor = (rawValue: string) => ConfigurationChangeStatus;
  */
 export class ConfigurationChangeInterceptors {
   private identityRenamable = false;
+  /** #569: keys a host reports read-only while a predicate holds. */
+  private readonly readOnlyWhile = new Map<string, () => boolean>();
   private readonly handlers = new Map<string, ChangeInterceptor>([
     [CHARGE_POINT_IDENTITY_KEY, () => "Rejected"],
   ]);
@@ -47,7 +49,18 @@ export class ConfigurationChangeInterceptors {
    *  because every write to it is answered Rejected (standalone CLI, browser
    *  local mode, SOAP). */
   isReadOnlyOnThisHost(name: string): boolean {
+    if (this.readOnlyWhile.get(name)?.() === true) return true;
     return name === CHARGE_POINT_IDENTITY_KEY && !this.identityRenamable;
+  }
+
+  /**
+   * #569: report `name` read-only while `predicate` holds (`SimCsmsUrl`
+   * while its opt-in is off, when every write is answered Rejected). `null`
+   * removes it.
+   */
+  setReadOnlyWhile(name: string, predicate: (() => boolean) | null): void {
+    if (predicate) this.readOnlyWhile.set(name, predicate);
+    else this.readOnlyWhile.delete(name);
   }
 }
 

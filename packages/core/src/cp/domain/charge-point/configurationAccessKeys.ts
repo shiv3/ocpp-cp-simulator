@@ -19,4 +19,6 @@ export const ACCESS_KEY_NAMES: ReadonlySet<string> = new Set([
   "RealLogUpload",
   "DiagnosticBundle",
   "LogUploadAllowPrivateHosts",
+  // #569: opt-in to the CSMS URL change (SimCsmsUrl), daemon-hosted 1.6J.
+  "SimCsmsUrlChange",
 ]);

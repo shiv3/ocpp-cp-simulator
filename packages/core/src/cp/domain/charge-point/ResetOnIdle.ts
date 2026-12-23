@@ -5,6 +5,7 @@ import type { ConfigurationStore } from "./ConfigurationStore";
 import type { ChargePointResetType } from "./ChargePointTypes";
 import type { ChargePoint } from "./ChargePoint";
 import type { IdentityRename } from "./IdentityRename";
+import type { CsmsUrlChange } from "./CsmsUrlChange";
 
 /** What the pending-reset queue needs from its charge point. */
 export interface ResetOnIdleHost {
@@ -29,6 +30,8 @@ export interface ResetOnIdleHost {
   readonly assertPowered: () => void;
   /** #924: a reboot applies a pending identity. */
   readonly identityRename: () => IdentityRename;
+  /** #569: a 1.6 Reset applies a pending `SimCsmsUrl`. */
+  readonly csmsUrlChange: () => CsmsUrlChange;
   /** #734: reported once the station is back with an Accepted boot. */
   readonly markStartupEventPending: () => void;
 }
@@ -88,6 +91,9 @@ export class ResetOnIdle {
     };
     // #924: a pending identity is applied instead of rebooting this instance.
     if (this.host.identityRename().applyPendingAtReboot(reboot)) return;
+    // #569: so is a pending CSMS URL (a pending identity goes first; the URL
+    // then waits for the next Reset).
+    if (this.host.csmsUrlChange().applyPendingAtReboot(reboot)) return;
     reboot();
   }
 

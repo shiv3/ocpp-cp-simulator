@@ -688,6 +688,29 @@ export class ConfigurationStore {
   }
 
   /**
+   * #569: declare a key a host of the charge point adds (the daemon's
+   * `SimCsmsUrl*` keys), so a station without that host has none and its
+   * GetConfiguration is unchanged. A value stored earlier is read back for a
+   * writable or operator-writable key. Never shadows a key that already
+   * exists; returns whether the key was declared.
+   */
+  defineHostKey(key: ConfigurationKey, value: ConfigurationValueType): boolean {
+    if (this.values.has(key.name)) return false;
+    this.values.set(key.name, { key, value } as ConfigurationValue);
+    try {
+      const stored = this.overrides.get(key.name);
+      if (stored !== null) this.applyStoredOverride(key.name, stored);
+    } catch (err) {
+      console.error("Failed to load config override:", err);
+    }
+    this.emit(
+      key.name,
+      this.values.get(key.name)?.value as ConfigurationValueType,
+    );
+    return true;
+  }
+
+  /**
    * Declare a writable, persisted integer key the station owns beyond the
    * standard list, such as a vendor current limit (#608). `ChangeConfiguration`
    * answers `Accepted` for it (OCPP 1.6 §5.3: an unknown key is

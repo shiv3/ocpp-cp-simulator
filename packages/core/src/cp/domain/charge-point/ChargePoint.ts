@@ -296,6 +296,8 @@ export class ChargePoint {
   private readonly _parts = createCollaborators(this, this._ctx);
   /** #924: renaming this charge point through `ChargePointIdentity`. */
   readonly identityRename = this._parts.identityRename;
+  /** #569: CSMS URL change through `SimCsmsUrl` (1.6J, daemon-hosted). */
+  readonly csmsUrlChange = this._parts.csmsUrlChange;
   // @ts-expect-error TS6133: tests read and replace the boot data by cast
   private get _bootNotification(): BootNotification {
     return this._parts.boot.bootNotification;
@@ -1546,6 +1548,7 @@ export class ChargePoint {
    */
   dispose(): void {
     this._parts.identityRename.stop(); // #924
+    this._parts.csmsUrlChange.stop(); // #569
     this._parts.outage.dispose();
   }
 

@@ -32,6 +32,12 @@ import {
   type IdentityRenameContext,
 } from "./registry/identityRename";
 import {
+  applyPendingCsmsUrlsFromDatabase,
+  armProbation,
+  wireCsmsUrlChange,
+  type CsmsUrlChangeContext,
+} from "./registry/csmsUrlChange";
+import {
   notifyInitChange,
   notifyRegistryMembership,
   notifySessionSettled,
@@ -222,7 +228,24 @@ export class CPRegistry {
   restoreFromDatabase(opts: { connect?: boolean } = {}): string[] {
     // #924: a restart is a reboot, so pending identities apply first.
     applyPendingIdentitiesFromDatabase(this.identityRenameContext());
-    return restoreFromDatabase(this.restoreContext(), opts);
+    // #569: and so do pending CSMS URLs, each on probation once restored.
+    const switched = applyPendingCsmsUrlsFromDatabase(this.database);
+    const restored = restoreFromDatabase(this.restoreContext(), opts);
+    for (const [cpId, fallbackUrl] of switched) {
+      const svc = this.services.get(cpId);
+      if (svc)
+        armProbation(this.csmsUrlChangeContext(), cpId, svc, fallbackUrl);
+    }
+    return restored;
+  }
+
+  private csmsUrlChangeContext(): CsmsUrlChangeContext {
+    return {
+      database: this.database,
+      services: this.services,
+      rebuild: (init, configurationOverrides) =>
+        this.update(init, { configurationOverrides }),
+    };
   }
 
   private restoreContext(): RestoreContext {
@@ -528,7 +551,16 @@ export class CPRegistry {
    * we don't delete it. The caller is expected to follow up with
    * `svc.connect()` so the new config takes effect.
    */
-  update(init: ChargePointInitOptions): CLIChargePointService {
+  update(
+    init: ChargePointInitOptions,
+    {
+      configurationOverrides,
+    }: {
+      /** #569: the configuration of the replaced station, carried over
+       *  when there is no state database. */
+      configurationOverrides?: { key: string; value: string }[];
+    } = {},
+  ): CLIChargePointService {
     const existing = this.services.get(init.cpId);
     if (!existing) {
       throw new Error(`cpId not found: ${init.cpId}`);
@@ -575,7 +607,10 @@ export class CPRegistry {
     ); // ON CONFLICT UPDATE — leaves scenarios intact
     let svc: CLIChargePointService;
     try {
-      svc = this.instantiate(preparedInit, { engineState });
+      svc = this.instantiate(preparedInit, {
+        engineState,
+        configurationOverrides,
+      });
     } catch (error) {
       // The new configuration cannot run: put the old station back, row and
       // service, rather than leave the id gone.
@@ -589,7 +624,10 @@ export class CPRegistry {
           }
         : previousInit;
       this.persistCreate(stored, previousColumn, previousParamsColumn);
-      const back = this.instantiate(previousInit, { engineState });
+      const back = this.instantiate(previousInit, {
+        engineState,
+        configurationOverrides,
+      });
       // Everything the success path restores: the old station comes back whole.
       this.networkSimManager?.onCpCreated(previousInit.cpId);
       back.restoreScenariosFromDatabase();
@@ -688,6 +726,9 @@ export class CPRegistry {
       unsubCredentials();
       unsubFirmware();
     });
+    // #569: before the identity wiring, which puts carried-over overrides
+    // back (the opt-in among them) once every key exists.
+    wireCsmsUrlChange(() => this.csmsUrlChangeContext(), svc, init.cpId);
     wireIdentityRename(
       () => this.identityRenameContext(),
       svc,

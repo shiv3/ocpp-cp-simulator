@@ -1,4 +1,5 @@
 import type { Database } from "@ocpp-cp-simulator/core/cp/domain/persistence/Database";
+import { joinIdTagEntries } from "@ocpp-cp-simulator/core/cp/domain/auth/IdTagPool";
 import { perChargePointTables } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/schema";
 import { buildUpsert } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/upsert";
 import type { ChargePointInitOptions } from "../../types";
@@ -58,7 +59,12 @@ export function persistCreate(
         init.supervisionUrls ? JSON.stringify(init.supervisionUrls) : null,
       ],
       ["url_distribution", init.urlDistribution ?? null],
-      ["id_tags", init.idTags ? JSON.stringify(init.idTags) : null],
+      [
+        "id_tags",
+        init.idTags
+          ? JSON.stringify(joinIdTagEntries(init.idTags, init.idTagTypes))
+          : null,
+      ],
       ["id_tag_distribution", init.idTagDistribution ?? null],
       ["id_tag_file", init.idTagFile ?? null],
       ["connectors", init.connectors],

@@ -6,6 +6,10 @@ import type {
 } from "@ocpp-cp-simulator/contracts/behavior";
 import { BehaviorLibrary } from "../behavior/BehaviorLibrary";
 import type { ChargePointInitOptions } from "../types";
+import {
+  joinIdTagEntries,
+  type IdTagTypes,
+} from "@ocpp-cp-simulator/core/cp/domain/auth/IdTagPool";
 import type { AutoTrafficConfig } from "@ocpp-cp-simulator/core/cp/domain/connector/AutoTraffic";
 import type { EventBus } from "./eventBus";
 import { SqliteModemRepository } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/SqliteModemRepository";
@@ -361,7 +365,11 @@ export class CPRegistry {
    * pool at all — there is nothing to replace, and inventing one here would
    * make a `--watch` daemon behave differently from a plain `cp.create`.
    */
-  applyIdTagReload(cpId: string, tags: readonly string[]): boolean {
+  applyIdTagReload(
+    cpId: string,
+    tags: readonly string[],
+    types?: IdTagTypes,
+  ): boolean {
     const svc = this.services.get(cpId);
     if (!svc) return false;
     // Asked without mutating, so the write below can come first.
@@ -378,10 +386,10 @@ export class CPRegistry {
     // concurrent draw can present a tag that is not durable; ordering it this
     // way means no reader ever sees one.
     this.database?.run("UPDATE charge_points SET id_tags = ? WHERE cp_id = ?", [
-      JSON.stringify(tags),
+      JSON.stringify(joinIdTagEntries(tags, types)),
       cpId,
     ]);
-    return svc.replaceIdTags(tags);
+    return svc.replaceIdTags(tags, types);
   }
 
   /**

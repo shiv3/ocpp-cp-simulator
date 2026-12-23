@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_ID_TAG, IdTagPool } from "../IdTagPool";
+import {
+  DEFAULT_ID_TAG,
+  IdTagPool,
+  joinIdTagEntries,
+  splitIdTagEntries,
+} from "../IdTagPool";
 
 const TAGS = ["TAG-A", "TAG-B", "TAG-C"];
 
@@ -184,5 +189,49 @@ describe("the scenario executor draws through a callback (#299)", () => {
     // unchanged.
     expect(await run(() => null)).toBe(DEFAULT_ID_TAG);
     expect(await run(undefined)).toBe(DEFAULT_ID_TAG);
+  });
+});
+
+describe("typed entries (NEED-34)", () => {
+  it("splits a mixed list into the tags in order and the declared types", () => {
+    expect(
+      splitIdTagEntries([
+        "A",
+        { idToken: "B", type: "eMAID" },
+        { idToken: "C" },
+      ]),
+    ).toEqual({ tags: ["A", "B", "C"], types: { B: "eMAID" } });
+  });
+
+  it("returns no types for strings only, and joins back to the same entries", () => {
+    expect(splitIdTagEntries(["A", "B"])).toEqual({ tags: ["A", "B"] });
+    expect(joinIdTagEntries(["A", "B"], { B: "Central" })).toEqual([
+      "A",
+      { idToken: "B", type: "Central" },
+    ]);
+    expect(joinIdTagEntries(["A", "B"])).toEqual(["A", "B"]);
+  });
+
+  it("draws the same tags with or without types and reports a type per token", () => {
+    const typed = new IdTagPool(TAGS, "round-robin", "CP1", {
+      "TAG-B": "KeyCode",
+    });
+    const plain = new IdTagPool(TAGS, "round-robin", "CP1");
+    expect([0, 1, 2].map(() => typed.next())).toEqual(
+      [0, 1, 2].map(() => plain.next()),
+    );
+    expect(typed.typeOf("TAG-B")).toBe("KeyCode");
+    expect(typed.typeOf("TAG-A")).toBeUndefined();
+    expect(plain.typeOf("TAG-B")).toBeUndefined();
+  });
+
+  it("replaces the types with the tags", () => {
+    const pool = new IdTagPool(TAGS, "round-robin", "CP1", {
+      "TAG-A": "eMAID",
+    });
+    pool.replaceTags(["TAG-A"], { "TAG-A": "Local" });
+    expect(pool.typeOf("TAG-A")).toBe("Local");
+    pool.replaceTags(["TAG-A"]);
+    expect(pool.typeOf("TAG-A")).toBeUndefined();
   });
 });

@@ -1,7 +1,10 @@
+import type { IdTokenTypeName } from "@ocpp-cp-simulator/contracts/transactionVocabulary";
+
 import {
   DEFAULT_ID_TAG,
   type IdTagDistribution,
   type IdTagPool,
+  type IdTagTypes,
 } from "../auth/IdTagPool";
 import type { ChargePoint } from "./ChargePoint";
 
@@ -31,6 +34,19 @@ export class IdTagSource {
    */
   nextIdTag(connectorId = 0): string | null {
     return this.pool?.next(connectorId) ?? null;
+  }
+
+  /**
+   * The `IdToken.type` the pool declares for `tag` (NEED-34), `undefined`
+   * without a pool or for a bare-string entry.
+   */
+  idTokenTypeOf(tag: string): IdTokenTypeName | undefined {
+    return this.pool?.typeOf(tag);
+  }
+
+  /** The declared types, for persistence. */
+  idTagTypes(): IdTagTypes | undefined {
+    return this.pool?.typeMap();
   }
 
   /**
@@ -79,11 +95,11 @@ export class IdTagSource {
    * conjuring one here would make a `--watch` daemon behave differently from
    * the `cp.create` that produced the charge point.
    */
-  replaceIdTags(tags: readonly string[]): boolean {
+  replaceIdTags(tags: readonly string[], types?: IdTagTypes): boolean {
     if (!this.pool || !this.host.chargePoint.canReplaceIdTags(tags)) {
       return false;
     }
-    this.pool.replaceTags(tags);
+    this.pool.replaceTags(tags, types);
     return true;
   }
 }

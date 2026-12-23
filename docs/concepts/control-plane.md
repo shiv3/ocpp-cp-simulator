@@ -252,7 +252,24 @@ cache, its local auth list, or its per-tag concurrency rules.
 ```jsonc
 "idTagPool": { "tags": ["RFID-001", "RFID-002"], "distribution": "connector-affinity" }
 "idTagPool": { "file": "./tags.json" }   // a JSON array of strings
+"idTagPool": { "tags": ["RFID-001", { "idToken": "DE*ABC*E1234", "type": "eMAID" }] }
 ```
+
+An entry is a string, or an object `{ "idToken": string, "type"?: string }`
+(NEED-34). `type` is one of the OCPP 2.x `IdToken.type` values the
+`idTokenType` parameter takes (`Central`, `eMAID`, `ISO14443`, `ISO15693`,
+`KeyCode`, `Local`, `MacAddress`, `NoAuthorization`, and on 2.1 `DirectPayment`,
+`EVCCID`, `VIN`). Strings and objects mix in one list, in an inline `tags` list
+and in a `file` alike. A token with a declared `type` presents it on 2.x in its
+Authorize and TransactionEvents, whoever drew it (a control-plane call without
+`tagId`, a scenario transaction node, background traffic); an explicit
+`idTokenType` on the call still wins. A bare string, and every token on OCPP
+1.6, behave as before: the default `ISO14443` on 2.x and the string only on
+1.6, byte for byte. One token may not be declared with two types, and an entry
+object takes no other key: a `groupIdToken` is not accepted, because the
+station never sends one (it learns the group from the CSMS's `idTokenInfo`).
+The types are persisted inside `charge_points.id_tags` as the same objects, so
+no schema version changed and a database written by an older build still reads.
 
 Exactly one of `tags` or `file` — naming both, or neither, is refused.
 

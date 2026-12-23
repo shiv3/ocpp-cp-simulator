@@ -10,6 +10,7 @@ import {
   boundedObject,
 } from "../limits";
 import { labelsSchema } from "../labels";
+import { ID_TOKEN_TYPE_VALUES } from "../transactionVocabulary";
 import { modemConfigSchema } from "../modem";
 import { transportConfigSchema } from "../transportConfig";
 import {
@@ -45,12 +46,24 @@ export const cpParamsBaseSchema = z.object({
     ),
   idTagPool: z
     .object({
-      tags: ARRAY_1000(STR_256.min(1))
+      tags: ARRAY_1000(
+        z.union([
+          STR_256.min(1),
+          z
+            .object({
+              idToken: STR_256.min(1),
+              type: z.enum(ID_TOKEN_TYPE_VALUES).optional(),
+            })
+            .strict(),
+        ]),
+      )
         .min(1)
         .optional()
-        .describe("Inline idTags"),
+        .describe(
+          "Inline idTags: a string, or { idToken, type? } where type is the OCPP 2.x IdToken.type presented for that token (1.6 uses the string only)",
+        ),
       file: STR_1K.optional().describe(
-        "Path to a JSON file holding a string array of idTags, resolved at creation and re-read on change only when the daemon runs with --watch",
+        "Path to a JSON file holding an array of idTags (strings or { idToken, type? } objects), resolved at creation and re-read on change only when the daemon runs with --watch",
       ),
       distribution: z
         .enum(["round-robin", "random", "connector-affinity"])

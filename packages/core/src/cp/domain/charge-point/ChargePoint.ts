@@ -135,7 +135,11 @@ import { MonitoringStore } from "../monitoring/MonitoringStore";
 import { DEFAULT_MONITOR_CATALOG } from "../monitoring/monitorCatalog";
 import type { MonitorEvaluation } from "../monitoring/MonitorEvaluation";
 import type { OcmfMeter } from "../connector/SignedMeterData";
-import { IdTagPool, type IdTagDistribution } from "../auth/IdTagPool";
+import {
+  IdTagPool,
+  type IdTagDistribution,
+  type IdTagTypes,
+} from "../auth/IdTagPool";
 import { assertWsClientOptions } from "../../shared/WsClientOptions";
 import { meterQuirksOf, type MeterQuirks } from "../connector/meterQuirks";
 import {
@@ -574,6 +578,7 @@ export class ChargePoint {
             transportOptions.idTags,
             transportOptions.idTagDistribution,
             this._id,
+            transportOptions.idTagTypes,
           )
         : null,
       { chargePoint: this },
@@ -825,6 +830,18 @@ export class ChargePoint {
     return this._idTags.idTagPoolInfo();
   }
 
+  /** The `IdToken.type` the pool declares for `tag` (NEED-34).
+   *  @see IdTagSource.idTokenTypeOf */
+  idTokenTypeOfPoolTag(tag: string): IdTokenTypeName | undefined {
+    return this._idTags.idTokenTypeOf(tag);
+  }
+
+  /** The pool's declared types, for persistence.
+   *  @see IdTagSource.idTagTypes */
+  idTagTypes(): IdTagTypes | undefined {
+    return this._idTags.idTagTypes();
+  }
+
   /** The idTag a control-plane call presents (#299): an explicit tag wins, the
    *  pool only fills a gap. @see IdTagSource.resolveIdTag */
   resolveIdTag(tagId: string | undefined, connectorId?: number): string {
@@ -839,8 +856,8 @@ export class ChargePoint {
 
   /** Replace the pool's tags after an `idTagPool.file` was edited (#314).
    *  @see IdTagSource.replaceIdTags */
-  replaceIdTags(tags: readonly string[]): boolean {
-    return this._idTags.replaceIdTags(tags);
+  replaceIdTags(tags: readonly string[], types?: IdTagTypes): boolean {
+    return this._idTags.replaceIdTags(tags, types);
   }
 
   /** The PEM bundle that validates the current CSMS connection (#537), as
@@ -1173,7 +1190,7 @@ export class ChargePoint {
     return this._parts.authorizationFlow.authorizeAndWait(
       tagId,
       timeoutMs,
-      idTokenType,
+      idTokenType ?? this._idTags.idTokenTypeOf(tagId),
       options,
     );
   }
@@ -1561,9 +1578,12 @@ export class ChargePoint {
     idTokenType?: IdTokenTypeName,
     hooks?: AuthorizeSendHooks,
   ): void {
-    if (hooks !== undefined) this._outbox.authorize(tagId, idTokenType, hooks);
-    else if (idTokenType === undefined) this._outbox.authorize(tagId);
-    else this._outbox.authorize(tagId, idTokenType);
+    // NEED-34: a pool token with a declared type presents it unless the call
+    // names one; without declared types this is `idTokenType` unchanged.
+    const type = idTokenType ?? this._idTags.idTokenTypeOf(tagId);
+    if (hooks !== undefined) this._outbox.authorize(tagId, type, hooks);
+    else if (type === undefined) this._outbox.authorize(tagId);
+    else this._outbox.authorize(tagId, type);
   }
 
   set status(newStatus: ChargePointStatus) {
@@ -1581,6 +1601,11 @@ export class ChargePoint {
     options: StartTransactionOptions = {},
   ): Promise<StartTransactionOutcome> {
     this.assertPowered();
+    // NEED-34: the pool's declared type for this token, unless the call has one.
+    const poolType =
+      options.idTokenType === undefined
+        ? this._idTags.idTokenTypeOf(tagId)
+        : undefined;
     return this._transactions.start(
       this,
       this.transactionPorts,
@@ -1588,7 +1613,7 @@ export class ChargePoint {
       connectorId,
       batteryCapacityKwh,
       initialSoc,
-      options,
+      poolType === undefined ? options : { ...options, idTokenType: poolType },
     );
   }
 

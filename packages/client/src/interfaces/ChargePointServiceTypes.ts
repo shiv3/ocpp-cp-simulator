@@ -22,7 +22,10 @@ import type {
 } from "@ocpp-cp-simulator/core/cp/infrastructure/transport/wsUrlWithBasic";
 import type { TransportConfig } from "@ocpp-cp-simulator/core/cp/infrastructure/transport/TransportConfig";
 import type { UrlDistribution } from "@ocpp-cp-simulator/core/cp/domain/transport/UrlDistribution";
-import type { IdTagDistribution } from "@ocpp-cp-simulator/core/cp/domain/auth/IdTagPool";
+import type {
+  IdTagDistribution,
+  IdTagTypes,
+} from "@ocpp-cp-simulator/core/cp/domain/auth/IdTagPool";
 import type { Labels } from "@ocpp-cp-simulator/contracts/labels";
 import type { ModemConfig } from "@ocpp-cp-simulator/core/cp/domain/modem/CellularModem";
 import type { ModemWire } from "@ocpp-cp-simulator/contracts/events";
@@ -148,6 +151,8 @@ export interface CreateChargePointParams {
    * with no pool at all.
    */
   idTags?: readonly string[];
+  /** `IdToken.type` per pool tag, for the entries that declared one (NEED-34). */
+  idTagTypes?: IdTagTypes;
   /** Where `idTags` was read from, when it came from `idTagPool.file` (#314).
    *  Declared here for the same reason `idTags` is: the facade is where a
    *  create parameter goes to be silently dropped. */

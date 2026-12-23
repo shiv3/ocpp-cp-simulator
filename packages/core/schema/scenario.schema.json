@@ -650,6 +650,10 @@
                       "EVCCID",
                       "VIN"
                     ]
+                  },
+                  "ifNoTransaction": {
+                    "$comment": "Only for action stop. What the node does when the connector has no transaction: \"fail\" (default) fails the run; \"skip\" logs it and goes on (a stop the station may already have made).",
+                    "enum": ["fail", "skip"]
                   }
                 }
               }
@@ -681,7 +685,11 @@
                     "type": "array",
                     "items": { "$ref": "#/$defs/curvePoint" }
                   },
-                  "autoCalculateInterval": { "type": "boolean" }
+                  "autoCalculateInterval": { "type": "boolean" },
+                  "ifNoTransaction": {
+                    "$comment": "With autoIncrement and a value bound (maxValue, maxChargeKwh, stopMode evSettings): what the node does when the connector has no transaction. \"fail\" (default) fails the run; \"skip\" logs it and goes on without starting the meter.",
+                    "enum": ["fail", "skip"]
+                  }
                 }
               }
             }
@@ -717,7 +725,10 @@
               "data": {
                 "required": ["messageType", "payload"],
                 "properties": {
-                  "messageType": { "type": "string" },
+                  "messageType": {
+                    "$comment": "Heartbeat or StatusNotification (with payload.status). Any other type fails the run: nothing would be sent; use an ocppCall node.",
+                    "type": "string"
+                  },
                   "payload": { "type": "object" }
                 }
               }

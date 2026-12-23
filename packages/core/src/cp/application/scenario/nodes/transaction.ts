@@ -80,6 +80,18 @@ export async function executeTransaction(
       }
     }
   } else if (data.action === "stop") {
+    if (ctx.callbacks.onHasTransaction?.() === false) {
+      if (data.ifNoTransaction === "skip") {
+        ctx.callbacks.log?.(
+          "Transaction stop: no transaction on the connector; skipped (ifNoTransaction: skip)",
+          "info",
+        );
+        return;
+      }
+      throw new Error(
+        'transaction stop: the connector has no transaction, nothing was stopped (set ifNoTransaction: "skip" if that is expected)',
+      );
+    }
     if (ctx.callbacks.onStopTransaction) {
       const reason = ctx.remoteStopReason ?? data.stopReason ?? undefined;
       const options = ctx.remoteStopOptions;

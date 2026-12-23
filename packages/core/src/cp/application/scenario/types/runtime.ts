@@ -191,6 +191,10 @@ export interface ScenarioExecutorCallbacks {
     reason?: string,
     options?: StopTransactionOptions,
   ) => Promise<void>;
+  /** Whether the run's connector has a transaction now. A host without it
+   *  skips the no-transaction checks of the transaction stop and meterValue
+   *  nodes. */
+  onHasTransaction?: () => boolean;
   onSetMeterValue?: (value: number) => void;
   onSendMeterValue?: () => Promise<void>;
   onStartAutoMeterValue?: (config: {

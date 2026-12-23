@@ -105,6 +105,23 @@ export async function executeMeterValue(
       resolvedMaxValue && resolvedMaxValue > 0
         ? meterStart + resolvedMaxValue
         : undefined;
+    // The value bound is watched on the transaction: without one the wait
+    // used to return at once, as if the energy had been delivered.
+    if (
+      resolvedMaxMeterValue !== undefined &&
+      ctx.callbacks.onHasTransaction?.() === false
+    ) {
+      if (data.ifNoTransaction === "skip") {
+        ctx.callbacks.log?.(
+          `[${ctx.scenario.name}] meterValue: no transaction on the connector; skipped (ifNoTransaction: skip)`,
+          "info",
+        );
+        return;
+      }
+      throw new Error(
+        'meterValue: the connector has no transaction, so the maxValue bound can never be reached (set ifNoTransaction: "skip" if that is expected)',
+      );
+    }
     const autoMeterConfig: AutoMeterStartConfig = {
       intervalSeconds: data.incrementInterval || 10,
       incrementValue: data.incrementAmount || 1000,

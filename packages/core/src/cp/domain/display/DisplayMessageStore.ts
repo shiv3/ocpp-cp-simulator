@@ -123,6 +123,9 @@ export interface DisplayMessageView {
   readonly displayed: boolean;
 }
 
+/** The longest delay `setTimeout` keeps; a longer one fires at once. */
+const MAX_TIMER_DELAY_MS = 2_147_483_647;
+
 function timeOf(iso: string | undefined): number | undefined {
   if (iso === undefined) return undefined;
   const t = Date.parse(iso);
@@ -360,7 +363,11 @@ export class DisplayMessageStore {
       }
     }
     if (earliest === undefined) return;
-    const delay = Math.max(1, earliest - this.clock.now());
+    // Timers take at most 2^31-1 ms; a later end re-arms when this one fires.
+    const delay = Math.min(
+      MAX_TIMER_DELAY_MS,
+      Math.max(1, earliest - this.clock.now()),
+    );
     this.expiryTimer = this.clock.setTimeout(() => {
       this.expiryTimer = undefined;
       this.purgeExpired();

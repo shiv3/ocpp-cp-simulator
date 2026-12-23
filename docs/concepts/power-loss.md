@@ -72,7 +72,7 @@ it does not survive a daemon restart: a daemon restarted during an outage comes
 back powered and connects, and a requested `end` recovery that had not run yet
 never runs (on 2.0.1, where `end` is the default, the transaction then stays
 open). Persisting it, and the "persisted restart path" tests, are not done
-yet; #455 stays open for that part. `poweredOff` is not part of the `cp.get`
+yet; #455 stays open for that part. `poweredOff` is not part of the `status`
 snapshot, and `connect` is the one place that refuses while off.
 
 ## After the power returns

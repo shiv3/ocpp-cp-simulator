@@ -272,8 +272,10 @@ entries go to the most recently started one. The full run report stays in the
 
 ## Limits
 
-- A charging profile sent inside RemoteStartTransaction / RequestStartTransaction
-  is ignored by the simulator, so it never reaches the timeline.
+- A charging profile sent inside a 1.6 RemoteStartTransaction is ignored by
+  the simulator, so it never reaches the timeline. The one of a 2.x
+  RequestStartTransaction is installed when the transaction begins and is
+  recorded with `source: "RequestStartTransaction"`.
 - A schedule period switching between a zero and a non-zero limit is not an
   entry; during a transaction its effect shows as the `connector_status`
   change between `Charging` and `SuspendedEVSE`.

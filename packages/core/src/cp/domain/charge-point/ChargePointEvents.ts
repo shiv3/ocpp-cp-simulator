@@ -36,7 +36,10 @@ export interface NetworkFaultInjected {
 
 /** What installed a charging profile (#469). RemoteStart profiles are
  *  ignored by the simulator, so the CSMS's SetChargingProfile is the only one. */
-export type ChargingProfileSource = "SetChargingProfile";
+/** What installed a charging profile: SetChargingProfile, or the
+ *  `chargingProfile` of a 2.x RequestStartTransaction (F01.FR.10). */
+export type ChargingProfileSource =
+  "SetChargingProfile" | "RequestStartTransaction";
 
 /** Why charging profiles were removed (#469). */
 export type ChargingProfileClearReason =

@@ -3,6 +3,7 @@ import type {
   BehaviorParams,
 } from "@ocpp-cp-simulator/contracts/behavior";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
+import type { ActiveChargingProfile } from "../../../domain/connector/Connector";
 import type { IdTokenTypeName } from "../../../domain/connector/Transaction";
 import { OCPPStatus } from "../../../domain/types/OcppTypes";
 import { isOcpp2Version } from "../../../domain/types/OcppVersion";
@@ -174,6 +175,7 @@ export function transactionBehavior(cp: ChargePoint): Behavior {
                 req.remoteStartId,
                 requestIdTokenType(req.idToken.type),
                 req.groupIdToken?.idToken,
+                decision.chargingProfile,
               );
             },
           };
@@ -301,6 +303,7 @@ async function remoteStart(
   remoteStartId: number | undefined,
   idTokenType?: IdTokenTypeName,
   groupIdToken?: string,
+  chargingProfile?: ActiveChargingProfile,
 ): Promise<void> {
   const ocpp2 = isOcpp2Version(cp.ocppVersion);
   const centrallyAuthorized =
@@ -364,6 +367,7 @@ async function remoteStart(
     ...(remoteStartId !== undefined ? { remoteStartId } : {}),
     ...(idTokenType !== undefined ? { idTokenType } : {}),
     ...(groupIdToken !== undefined ? { groupIdToken } : {}),
+    ...(chargingProfile !== undefined ? { chargingProfile } : {}),
   });
 }
 

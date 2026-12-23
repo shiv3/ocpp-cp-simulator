@@ -34,7 +34,7 @@ related:
   - cli.md
   - ../concepts/scenario-format.md
   - ../concepts/diagnostics-and-log-upload.md
-updated: 2026-12-21
+updated: 2026-12-24
 ---
 
 # Default behaviors
@@ -240,6 +240,10 @@ engine holds in `default.firmware` / `default.logs` whether a behavior, a scenar
 firmware status was `Installed` (L01.FR.25); a failed status such as `DownloadFailed` is repeated. A log is
 `Uploading` while uploading and `Idle` otherwise (F06.FR.14 / FR.15); `requestId` is optional for `Idle`
 when triggered, FirmwareStatusNotification and N01.FR.13). Every other requested message is `NotImplemented`.
+A `StatusNotification` or `MeterValues` for an EVSE the station does not have is `Rejected` with
+`statusInfo.reasonCode` `UnknownEvse`, and one for a connector the EVSE lacks `Rejected` with
+`UnknownConnectorId`: an `Accepted` message must be sent (F06.FR.10), and there is nothing to send. For
+the other messages the EVSE is not relevant and is ignored (F06.FR.03).
 
 On 2.1 the station has no local cost calculation, so `SetDefaultTariff` (I07.FR.01) and
 `ChangeTransactionTariff` (I11.FR.01) are answered with the CALLERROR `NotSupported`, not a `Rejected`

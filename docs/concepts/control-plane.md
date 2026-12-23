@@ -867,6 +867,44 @@ The MCP tool is `cp_probe` ([MCP endpoint](../entities/mcp-endpoint.md)); the
 CLI runs the same check in-process or on a daemon with
 [`ocpp-cp-sim cp probe`](../entities/cli.md#cp-probe).
 
+#### TLS root registry (#1143)
+
+The daemon keeps a shared registry of **public CA certificates**, by the
+SHA-256 fingerprint of the DER certificate. It is the pool a charge point's
+trust anchors are chosen from (design: [Per-charge-point TLS
+trust](../analyses/per-charge-point-tls-trust.md)); on its own it changes how
+no charge point connects. It is separate from the certificates a CSMS installs
+over OCPP (`InstallCertificate`, [Security profiles](security-profiles.md)).
+
+| Method            | Params                               | Returns                                         |
+| ----------------- | ------------------------------------ | ----------------------------------------------- |
+| `tls_root.list`   | `{}`                                 | `TlsRoot[]`, ordered by fingerprint             |
+| `tls_root.import` | `{ pem }` or `{ der }` (exactly one) | `{ imported: TlsRoot[], duplicates: string[] }` |
+| `tls_root.delete` | `{ fingerprint }`                    | `{ ok: true }`; `not_found` when unknown        |
+
+A `TlsRoot` is `{ fingerprint, subject, issuer, notBefore, notAfter,
+selfSigned, expired, createdAt }`. The listing never carries the PEM.
+
+- **`pem`** is one or more certificates (a bundle), at most 64 and 256 KiB per
+  call; **`der`** is one base64 DER certificate.
+- Refused as `invalid_params`, storing nothing from that call: any private key
+  anywhere in the input, a PEM block other than `CERTIFICATE`, a malformed or
+  unterminated block, a certificate without `basicConstraints cA`, a
+  `keyUsage` without `keyCertSign`, both or neither of `pem` and `der`, and an
+  import that would take the registry past 256 roots.
+- **Deduplicated by fingerprint**: the same certificate as PEM, DER or in a
+  bundle is one root; the fingerprints that were already stored come back in
+  `duplicates`.
+- An **expired or not-yet-valid root is stored** and reported (`expired:
+true`): it is a useful negative fixture. A CA that is **not self-signed**
+  (an intermediate) is stored with `selfSigned: false`; whether a runtime
+  accepts it as a trust anchor is up to its TLS stack.
+- Persisted in the state database (`tls_roots`, schema v34); without
+  `--state-db` it lives in memory for the life of the daemon, like
+  [blueprints](#blueprints). `state.reset` clears it.
+- Deleting a root a charge point references is refused once charge points can
+  reference roots (#1144).
+
 #### Transaction event parameters
 
 Since #335 the OCPP 2.0.1 `TransactionEvent` builder no longer fixes
@@ -962,6 +1000,7 @@ Guarantees a conformance driver can rely on:
 | `cp.create_many`                                                     | See [cp.create_many](#cpcreate_many--the-batch-fields) below                                                                                      | Create N CPs sharing every parameter but the generated id. Partial success is a normal result.                                                                                                                                                                                                                                                                                                            |
 | `cp.probe`                                                           | See [cp.probe](#cpprobe--connection-check-before-creating-1132) below                                                                             | One handshake with the station's settings, then closed; no OCPP message, nothing created. The verdict `{ ok, code, stage, url, message, hint?, … }` is the result.                                                                                                                                                                                                                                        |
 | `blueprint.list` / `.save` / `.delete`                               | See [Blueprints](#blueprints) below                                                                                                               | Named, reusable CP hardware descriptions; instantiate with `cp.create_many { blueprintId }`.                                                                                                                                                                                                                                                                                                              |
+| `tls_root.list` / `.import` / `.delete`                              | See [TLS root registry](#tls-root-registry-1143) below                                                                                            | Public CA certificates, by SHA-256 fingerprint; nothing connects differently yet (#1143)                                                                                                                                                                                                                                                                                                                  |
 | `fleet.template.list` / `.get` / `.save` / `.delete`, `fleet.create` | See [Fleet templates](fleet-templates.md)                                                                                                         | Describe a heterogeneous fleet once (blueprint, scenario, EV, network simulation, labels per charge point) and instantiate it; partial success is a normal result of `fleet.create`.                                                                                                                                                                                                                      |
 | `cp.update`                                                          | Same as `cp.create`                                                                                                                               | Replace an existing CP config and **rebuild** the CP (its socket closes); `autoConnect: true` reconnects it after update. Omitted `labels` are kept.                                                                                                                                                                                                                                                      |
 | `cp.labels.set`                                                      | `{ "cpId": string, "labels": object }`                                                                                                            | Replace a CP's labels in place, without the rebuild `cp.update` does ([Charge-point labels](#charge-point-labels)).                                                                                                                                                                                                                                                                                       |

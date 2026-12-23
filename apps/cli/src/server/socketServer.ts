@@ -37,6 +37,7 @@ import { appVersion } from "../appVersion";
 import { createScenarioRepository } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/createScenarioRepository";
 import { SqliteConnectorSettingsRepository } from "@ocpp-cp-simulator/client/sqlite/SqliteConnectorSettingsRepository";
 import { BlueprintRepository } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/BlueprintRepository";
+import type { TlsRootRepository } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/TlsRootRepository";
 import { VehicleProfileRepository } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/VehicleProfileRepository";
 import type { VehicleCatalog } from "@ocpp-cp-simulator/core/cp/domain/vehicle/VehicleCatalog";
 import {
@@ -106,6 +107,7 @@ import {
   resetState,
 } from "./rpc/cpRpcs";
 import { probeCp } from "./rpc/cpProbe";
+import { deleteTlsRoot, importTlsRoots, listTlsRoots } from "./rpc/tlsRoots";
 import {
   modemCommandRpc,
   powerLossRpc,
@@ -170,6 +172,8 @@ export interface SocketIoDeps {
    * transport `not_found` over the other.
    */
   readonly blueprints?: BlueprintRepository;
+  /** Shared for the same reason as `blueprints` (#1143). */
+  readonly tlsRoots?: TlsRootRepository;
   /** Shared for the same reason as `blueprints` (#445). */
   readonly fleetTemplates?: FleetTemplateRepository;
   /** Shared for the same reason as `blueprints` (#458). */
@@ -196,6 +200,7 @@ export interface RuntimeSocketIoDeps extends SocketIoDeps {
   readonly chargePointService: RegistryChargePointService;
   readonly registryEvents: RegistryEventBridge | null;
   readonly blueprints: BlueprintRepository;
+  readonly tlsRoots: TlsRootRepository;
   readonly fleetTemplates: FleetTemplateRepository;
   readonly vehicleProfiles: VehicleProfileRepository;
   readonly vehicleCatalog: VehicleCatalog | null;
@@ -350,6 +355,7 @@ export function createRuntimeDeps(
     configRepository,
     registryEvents,
     blueprints: deps.blueprints ?? new BlueprintRepository(database),
+    tlsRoots: deps.tlsRoots ?? deps.registry.tlsRoots,
     fleetTemplates:
       deps.fleetTemplates ?? new FleetTemplateRepository(database),
     vehicleProfiles:
@@ -514,6 +520,12 @@ export async function dispatchRpcCore(
       return saveBlueprint(deps, call.params);
     case "blueprint.delete":
       return deleteBlueprint(deps, call.params);
+    case "tls_root.list":
+      return listTlsRoots(deps);
+    case "tls_root.import":
+      return importTlsRoots(deps, call.params);
+    case "tls_root.delete":
+      return deleteTlsRoot(deps, call.params);
     case "fleet.template.list":
       return deps.fleetTemplates.list();
     case "fleet.template.get":

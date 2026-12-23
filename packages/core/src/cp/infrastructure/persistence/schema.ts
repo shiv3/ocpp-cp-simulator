@@ -233,6 +233,9 @@ CREATE TABLE IF NOT EXISTS blueprints (
 -- composed into one reusable fleet. Daemon-side only, like \`blueprints\`.
 ${FLEET_TEMPLATES_TABLE_SQL}
 
+-- Shared registry of public CA certificates (#1143). Daemon-side only.
+${TLS_ROOTS_TABLE_SQL}
+
 CREATE TABLE IF NOT EXISTS charge_point_state (
   cp_id             TEXT PRIMARY KEY,
   desired_connected INTEGER NOT NULL DEFAULT 0,
@@ -408,6 +411,7 @@ export const TABLES: readonly TableSpec[] = [
   { name: "charge_points", perCp: true, resetOnStateReset: true },
   { name: "blueprints", perCp: false, resetOnStateReset: true },
   { name: "fleet_templates", perCp: false, resetOnStateReset: true },
+  { name: "tls_roots", perCp: false, resetOnStateReset: true },
   { name: "charge_point_state", perCp: true, resetOnStateReset: true },
   { name: "connector_runtime", perCp: true, resetOnStateReset: true },
   { name: "tx_ended_samples", perCp: true, resetOnStateReset: true },
@@ -433,6 +437,7 @@ import type { Database } from "../../domain/persistence/Database";
 import { latestVersion, MIGRATIONS, type Migration } from "./migrations";
 import { FLEET_TEMPLATES_TABLE_SQL } from "./migrations/0027-fleet-templates";
 import { TX_ENDED_SAMPLES_TABLE_SQL } from "./migrations/0033-tx-ended-samples";
+import { TLS_ROOTS_TABLE_SQL } from "./migrations/0034-tls-roots";
 import {
   LEGACY_STARTUP_SOURCE_PREFIX,
   legacyGeneratedBaseId,

@@ -13,6 +13,7 @@ export * from "./vehicle";
 export * from "./labels";
 export * from "./chargerCapabilities";
 export * from "./connectionProbe";
+export * from "./tlsRoot";
 export {
   METHODS,
   EXPLICIT_METHODS,

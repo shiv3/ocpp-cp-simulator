@@ -48,6 +48,7 @@ import {
   persistSecurityCredentials,
 } from "./registry/persistence";
 import { restoreFromDatabase, type RestoreContext } from "./registry/restore";
+import { TlsRootRepository } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/TlsRootRepository";
 import { labelsColumn, preserveOmittedInit } from "./registry/rowMapping";
 
 /**
@@ -131,6 +132,11 @@ export class CPRegistry {
    */
   private readonly storedParams = new Map<string, string | null>();
 
+  /** The shared TLS root registry (#1143): one instance per daemon, so the
+   *  socket.io and MCP transports and the charge points see the same roots
+   *  with and without `--state-db`. */
+  readonly tlsRoots: TlsRootRepository;
+
   constructor(
     private readonly bus: EventBus,
     /** Shared daemon DB threaded into every CLIChargePointService we
@@ -159,6 +165,7 @@ export class CPRegistry {
     this.scenarioRuns = createScenarioRunRepository(database);
     this.chargingSessions = createChargingSessionRepository(database);
     this.scenarioDefinitions = createScenarioRepository(database);
+    this.tlsRoots = new TlsRootRepository(database);
   }
 
   /** `state.reset` without `--state-db`: drop the in-memory definitions,

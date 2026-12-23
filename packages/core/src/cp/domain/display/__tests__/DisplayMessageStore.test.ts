@@ -205,6 +205,17 @@ describe("DisplayMessageStore queries and removal", () => {
     expect(store.list()).toEqual([]);
   });
 
+  it("keeps a message that ends beyond the longest timer delay until it ends (O01.FR.07)", async () => {
+    const { clock, store } = setup();
+    const sixtyDays = 60 * 24 * 3600 * 1000;
+    store.set(msg(1, { endDateTime: iso(START + sixtyDays) }));
+    await clock.advanceBy(1000);
+    expect(store.list().map((m) => m.id)).toEqual([1]);
+    expect(clock.pending).toBe(1);
+    await clock.advanceBy(sixtyDays);
+    expect(store.list()).toEqual([]);
+  });
+
   it("removes the messages of a transaction once it ended (O02.FR.02)", () => {
     const { store, transactions } = setup();
     store.set(msg(1, { transactionId: "tx-1" }));

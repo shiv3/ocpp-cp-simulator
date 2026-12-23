@@ -40,7 +40,8 @@ const PARAMS: BehaviorParams = {
  * OCPP 2.x (F05): an unknown `(evseId, connectorId)` pair answers
  * `UnknownConnector` (F05.FR.03), an ongoing
  * authorized transaction `OngoingAuthorizedTransaction` (it is neither
- * unlocked nor stopped), otherwise `Unlocked` or `UnlockFailed` after the
+ * unlocked nor stopped; F05.FR.02, so not one that still waits for its
+ * idToken), otherwise `Unlocked` or `UnlockFailed` after the
  * connector's configured response.
  */
 export function unlockBehavior(cp: ChargePoint): Behavior {
@@ -66,7 +67,12 @@ export function unlockBehavior(cp: ChargePoint): Behavior {
             const connector =
               id === undefined ? undefined : cp.getConnector(id);
             if (!connector) return { response: { status: "UnknownConnector" } };
-            if (connector.transaction) {
+            // F05.FR.02: only an authorized transaction that still runs
+            // keeps the connector locked. One the cable started that waits
+            // for its idToken (TxStartPoint EVConnected, #697) is not
+            // authorized yet: the unlock is attempted (F05.FR.04/05).
+            const tx = connector.transaction;
+            if (tx && tx.stopTime === null && !tx.awaitingAuthorization) {
               return {
                 response: { status: "OngoingAuthorizedTransaction" },
               };

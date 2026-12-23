@@ -39,9 +39,7 @@ for (const version of ["2.0.1", "2.1"] as const) {
       expect(tx?.stopTime).toBeNull();
 
       expect(
-        reply(
-          await run.call("UnlockConnector", { evseId: 1, connectorId: 1 }),
-        ),
+        reply(await run.call("UnlockConnector", { evseId: 1, connectorId: 1 })),
       ).toBe("Unlocked");
     });
   });

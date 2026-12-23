@@ -62,6 +62,8 @@ export interface OutageHost {
   /** The boot facts the charge point shares with the boot lifecycle. */
   readonly state: BootState;
   readonly boot: () => BootLifecycle;
+  /** #1155: pick the network profile of the connection about to open. */
+  readonly armNetworkFailover: () => void;
   readonly callOverrides: () => CallOverrides;
   readonly cellular: () => CellularLinkController;
   readonly certSwitch: () => ClientCertificateSwitch;
@@ -192,6 +194,8 @@ export class OutageLifecycle {
       }
       return;
     }
+    // #1155 B10.FR.04: a connect starts at the first network profile.
+    host.armNetworkFailover();
     this.bootOnNextOpen = true;
     webSocket.connect(
       () => {

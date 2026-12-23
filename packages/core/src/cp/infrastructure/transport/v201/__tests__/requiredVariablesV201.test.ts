@@ -27,14 +27,14 @@ const REQUIRED: ReadonlyArray<[string, string]> = [
   ["ClockCtrlr", "TimeSource"],
   ["LocalAuthListCtrlr", "Entries"],
   ["SecurityCtrlr", "BasicAuthPassword"],
+  // #1155: network profile failover (B09, B10).
+  ["OCPPCommCtrlr", "NetworkConfigurationPriority"],
+  ["OCPPCommCtrlr", "ActiveNetworkProfile"],
+  ["OCPPCommCtrlr", "NetworkProfileConnectionAttempts"],
 ];
 
 /** Required by the spec, declined with the reason. */
-const DECLINED: Record<string, string> = {
-  "OCPPCommCtrlr/NetworkConfigurationPriority": "network profiles → #569",
-  "OCPPCommCtrlr/ActiveNetworkProfile": "network profiles → #569",
-  "OCPPCommCtrlr/NetworkProfileConnectionAttempts": "network profiles → #569",
-};
+const DECLINED: Record<string, string> = {};
 
 const store = (version = "OCPP-2.0.1") => {
   const cp = {

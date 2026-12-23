@@ -11,6 +11,7 @@ sources:
   - packages/core/src/cp/infrastructure/transport/v201/certificatesV201.ts (2.x certificate handlers, issue #456)
   - packages/core/src/cp/domain/security/SignCertificateBackoff.ts (A02.FR.17-19 resend back-off, issue #537)
   - packages/core/src/cp/domain/security/networkProfiles.ts (2.x SetNetworkProfile checks and slots, B09)
+  - packages/core/src/cp/domain/security/networkProfileFailover.ts (2.x network profile failover, B10, issue #1155)
   - packages/core/src/cp/infrastructure/transport/v201/certificateSigningV201.ts (2.x SignCertificate, GetCertificateStatus, issue #537)
   - packages/core/src/cp/infrastructure/transport/v201/eventQueuesV201.ts (2.x SecurityEventNotification, issues #537, #552)
   - packages/core/src/cp/infrastructure/transport/handlers/call/CertificateManagementHandlers.ts (1.6 DeleteCertificate M04.FR.06, issue #537)
@@ -791,10 +792,11 @@ registered too (#704, see [Device Model registry](../entities/device-model.md#re
 `configurationSlot`
 ([`networkProfiles.ts`](../../packages/core/src/cp/domain/security/networkProfiles.ts)).
 It never changes the connection: no reconnect, and `SecurityProfile`,
-`MessageTimeout` and the CSMS URL stay as they are. Switching to a stored
-profile belongs to a later Reset / `NetworkConfigurationPriority` change,
-which the simulator does not implement yet (#569). The slots live in memory
-only (a profile can carry passwords), so a restart empties them.
+`MessageTimeout` and the CSMS URL stay as they are (B09 remarks). A stored
+profile is used from the next connect, as set out under
+[Network profile failover (B10)](#network-profile-failover-b10) below. The
+slots live in memory only (a profile can carry passwords), so a restart
+empties them.
 
 A refusal is `Rejected` with
 `statusInfo.reasonCode` (codes from the 2.1 appendix list; 2.0.1 accepts any
@@ -813,6 +815,53 @@ is replaced (B09.FR.02). `apn` and `vpn` are stored as received; the
 simulator has no modem or VPN to check them against. The CA and client
 certificates that profiles 2 and 3 need are not checked here: they matter
 when the profile is used.
+
+#### Network profile failover (B10)
+
+Off by default: `OCPPCommCtrlr.NetworkConfigurationPriority` is empty and the
+station connects to its own URL (`--ws-url` / the configured URL), as before.
+Three 2.x variables control it ([`networkProfileFailover.ts`](../../packages/core/src/cp/domain/security/networkProfileFailover.ts)):
+
+| Variable                           | Access | Default | Meaning                                                                                                                        |
+| ---------------------------------- | ------ | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `NetworkConfigurationPriority`     | RW     | empty   | `SequenceList` of slots 0-9, in connection order, e.g. `1,0`; persisted; answers `RebootRequired` (B10 sequence)               |
+| `NetworkProfileConnectionAttempts` | RW     | `3`     | Attempts on one slot before the next slot is tried (B10.FR.03); 1-100                                                          |
+| `ActiveNetworkProfile`             | RO     | `-1`    | The slot the connection runs on; `-1` while it uses the station's own URL (a simulator choice: the spec has no value for that) |
+
+- A write of `NetworkConfigurationPriority` is `Rejected` with reason
+  `InvalidNetworkConf` when a slot holds no stored profile (B10.FR.02), when a
+  slot is repeated or outside the `valuesList`, and the old list is kept. Slots
+  are listed as the `valuesList` 0-9 (B09.FR.05).
+- The list is read at every connect: the first connect, a Reset, an operator
+  `connect` (B10.FR.04). A change made while connected takes effect then, not
+  before (the profiles of B09 do not activate until a reboot).
+- Each connection attempt uses the current slot's `ocppCsmsUrl`,
+  `securityProfile` and `basicAuthPassword` (the station's own
+  `AuthorizationKey` when the profile has none). After `NetworkProfileConnectionAttempts`
+  failed attempts the next slot follows; after the last one the first is tried
+  again and the retries never stop (B10.FR.08, B10.FR.09). The wait between
+  attempts is still the [reconnect policy](../concepts/ocpp-versions-and-transports.md)
+  (`RetryBackOff*`); a policy with a limited `maxAttempts` ends the retries.
+- After a connection that opened is lost, the slot that connected is retried
+  first (B10.FR.07).
+- A slot is skipped, with a WARN log line, when it holds no profile (the
+  simulator restarted), when its `ocppVersion` names another version than the
+  station speaks (`OCPP20` / `OCPP201` for 2.0.1, `OCPP21` for 2.1; absent is
+  fine), or when it would lower the `SecurityProfile` in force and
+  `AllowSecurityProfileDowngrade` does not permit it (B09.FR.04 applies at
+  activation too: no silent downgrade). With no usable slot the station
+  connects to its own URL.
+- A connection that opens through a slot sets `ActiveNetworkProfile` and the
+  `SecurityProfile` value to the profile's, so a later `SetNetworkProfile` is
+  checked against the profile in force. When the slot differs from the one
+  connected before, the station sends a BootNotification even without a restart
+  (B10.FR.10).
+
+Not done: `messageTimeout`, `identity`, `apn` / `vpn` and `ocppInterface` of a
+profile are stored but have no effect on the connection; the link state of a
+modem, Ethernet or Wi-Fi interface does not select a slot; the profiles
+are in memory only, so after a restart `NetworkConfigurationPriority` still
+lists slots that are empty until the CSMS sets them again.
 
 The dispatcher of 2.x inbound CALLs awaits a handler only when it returns a
 promise. A synchronous handler still answers in the same tick, so a

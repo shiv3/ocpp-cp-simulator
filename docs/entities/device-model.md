@@ -225,8 +225,9 @@ characters or 32-40 hex digits). The characteristics report `maxLimit` 40 and
 station log line of a `SetVariables` shows `[REDACTED]` instead of the value
 (A01.FR.12). The Security-log event of A01.FR.11 stays the gap tracked in #839.
 The network-profile variables (`NetworkConfigurationPriority`,
-`ActiveNetworkProfile`, `NetworkProfileConnectionAttempts`) are not registered:
-#569.
+`ActiveNetworkProfile`, `NetworkProfileConnectionAttempts`) are registered on
+`OCPPCommCtrlr` (#1155; see
+[Network profile failover](../concepts/security-profiles.md#network-profile-failover-b10)).
 
 ## Reports: GetBaseReport and NotifyReport
 

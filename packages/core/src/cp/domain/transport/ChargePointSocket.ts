@@ -13,6 +13,16 @@ import type {
   ResolvedNetworkSimConfig,
 } from "./networkSim";
 
+/** Chooses the URL of each connection attempt; the transport reports how
+ *  the attempt went. `SupervisionUrlPool` and the network profile failover
+ *  both are one. */
+export interface ConnectionUrlPool {
+  next(): string;
+  current(): string;
+  onSuccess(): void;
+  onFailure(): void;
+}
+
 /** What the charge point is told about a socket's close. */
 export type SocketClose = Pick<CloseEvent, "code" | "reason">;
 
@@ -63,6 +73,12 @@ export interface ChargePointSocket {
     authorizationKey?: string;
   }): void;
   armSecurityProfileFallback(fallback: () => void): void;
+  /**
+   * #1155: choose the URL of each connection attempt from `pool` (a
+   * network profile failover) instead of the configured one; `null` goes
+   * back to the configured URL (or the supervision URL pool).
+   */
+  setNetworkProfilePool(pool: ConnectionUrlPool | null): void;
   hasConfiguredTrustAnchors(): boolean;
   hasClientCertificate(): boolean;
   usesClientCertificate(): boolean;

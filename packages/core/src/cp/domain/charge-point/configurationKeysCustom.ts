@@ -182,6 +182,32 @@ export const CustomConfigurationKeys = {
     min: 0,
     max: 30,
   } as IntegerConfigurationKey,
+  // #1155: OCPP 2.0.1 / 2.1 OCPPCommCtrlr network profile variables (Part 2
+  // B09, B10), 2.x only. NetworkConfigurationPriority is the comma separated
+  // slots in connection order ("" = no profile is used); the attempts per
+  // slot come from NetworkProfileConnectionAttempts; ActiveNetworkProfile
+  // is the slot the connection runs on (-1 = the station's own URL).
+  NetworkConfigurationPriority: {
+    name: "NetworkConfigurationPriority",
+    required: false,
+    readonly: false,
+    type: "string",
+  } as StringConfigurationKey,
+  NetworkProfileConnectionAttempts: {
+    name: "NetworkProfileConnectionAttempts",
+    required: false,
+    readonly: false,
+    type: "integer",
+    min: 1,
+    max: 100,
+  } as IntegerConfigurationKey,
+  ActiveNetworkProfile: {
+    name: "ActiveNetworkProfile",
+    required: false,
+    readonly: true,
+    type: "integer",
+    min: -1,
+  } as IntegerConfigurationKey,
   // #538: OCPP 2.0.1 / 2.1 MonitoringCtrlr.OfflineQueuingSeverity (Part 2
   // §2.11.7 / 2.1 §2.13.7, ReadWrite): while offline, NotifyEvents of
   // monitors at or below this severity are queued (N07.FR.04, N08.FR.03).

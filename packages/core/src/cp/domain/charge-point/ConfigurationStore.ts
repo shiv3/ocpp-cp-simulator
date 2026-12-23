@@ -57,6 +57,9 @@ const REBOOT_REQUIRED_KEYS = new Set<string>([
   // transport that applies it installs a guard for it (#724) and answers
   // `Accepted` instead. One without (OCPP-S) keeps answering RebootRequired.
   "SecurityProfile",
+  // #1155 B10: a new priority list is used from the next connect (a Reset),
+  // not by the connection that is open.
+  "NetworkConfigurationPriority",
   // (Extend as additional reboot-sensitive keys are wired in.)
 ]);
 

@@ -17,7 +17,8 @@ export type DeviceModelDataType =
   | "decimal"
   | "boolean"
   | "OptionList"
-  | "MemberList";
+  | "MemberList"
+  | "SequenceList";
 
 export type DeviceModelDefault = string | number | boolean | readonly string[];
 
@@ -201,10 +202,13 @@ export function createDeviceModelRegistry(
     if (v.min !== undefined && v.max !== undefined && v.min > v.max) {
       fail("min above max");
     }
-    const listed = v.dataType === "OptionList" || v.dataType === "MemberList";
+    const listed =
+      v.dataType === "OptionList" ||
+      v.dataType === "MemberList" ||
+      v.dataType === "SequenceList";
     if (listed !== (v.valuesList !== undefined)) {
       fail(
-        "valuesList goes with OptionList and MemberList, and only with them",
+        "valuesList goes with OptionList, MemberList and SequenceList, and only with them",
       );
     }
     if (v.allowedLists !== undefined) {
@@ -230,8 +234,10 @@ export function createDeviceModelRegistry(
     if (v.valuesList !== undefined && v.default !== undefined) {
       const members =
         typeof v.default === "string"
-          ? v.dataType === "MemberList"
-            ? v.default.split(",")
+          ? v.dataType === "MemberList" || v.dataType === "SequenceList"
+            ? v.default === ""
+              ? []
+              : v.default.split(",")
             : [v.default]
           : Array.isArray(v.default)
             ? v.default

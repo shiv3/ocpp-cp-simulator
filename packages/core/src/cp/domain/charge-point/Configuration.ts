@@ -5,6 +5,10 @@ import {
 } from "../../shared/ReconnectPolicy";
 import { OcppFeatureProfile } from "../types/OcppTypes";
 import { isOcpp2Version } from "../types/OcppVersion";
+import {
+  DEFAULT_NETWORK_PROFILE_CONNECTION_ATTEMPTS,
+  NO_ACTIVE_NETWORK_PROFILE,
+} from "../security/networkProfileFailover";
 import { CoreConfigurationKeys } from "./configurationKeysCore";
 import { CustomConfigurationKeys } from "./configurationKeysCustom";
 
@@ -335,6 +339,21 @@ export const defaultConfiguration: (cp: ChargePoint) => Configuration = (
           intVal(
             ConfigurationKeys.Custom.RetryBackOffRepeatTimes,
             retryBackOff.repeatTimes,
+          ),
+        ]
+      : []),
+    // #1155: 2.x only (OCPPCommCtrlr network profiles); no priority list,
+    // so the station connects to its own URL as before.
+    ...(isOcpp2Version(cp.ocppVersion)
+      ? [
+          strVal(ConfigurationKeys.Custom.NetworkConfigurationPriority, ""),
+          intVal(
+            ConfigurationKeys.Custom.NetworkProfileConnectionAttempts,
+            DEFAULT_NETWORK_PROFILE_CONNECTION_ATTEMPTS,
+          ),
+          intVal(
+            ConfigurationKeys.Custom.ActiveNetworkProfile,
+            NO_ACTIVE_NETWORK_PROFILE,
           ),
         ]
       : []),

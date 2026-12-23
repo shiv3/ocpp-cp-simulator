@@ -102,6 +102,7 @@ export function completeConstruction(
     // 2.x: only the BasicAuthPassword (AuthorizationKey) guard; the
     // SecurityProfile prerequisites are the 1.6 ChangeConfiguration's (#704).
     parts.configWiring.wireAuthorizationKeyGuard();
+    parts.configWiring.wireNetworkProfileConfiguration();
   } else if (ctx.webSocket()) {
     parts.configWiring.wireSecurityConfiguration();
   }

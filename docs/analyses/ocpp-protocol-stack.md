@@ -460,9 +460,10 @@ refuses with `error`, then `close` 1006). The simulator's transport takes it
 through its host seam `setOcppWebSocketConstructor`: core's
 `transport/__tests__/memoryCsms.ts` (`startMemoryCsms`) runs a real
 `ChargePoint` against a `MockCsms` with no `Bun.serve` and no port, and the
-boot-handshake and unknown-action tests for 1.6 and 2.0.1
-(`bootHandshake`, `v201BootHandshake`, `unknownAction`,
-`v201UnknownAction`) use it with their golden snapshots unchanged.
+boot-handshake tests for 1.6, 2.0.1 and 2.1 and the unknown-action tests for
+1.6 and 2.0.1 (`bootHandshake`, `v201BootHandshake`, `v21BootHandshake`,
+`unknownAction`, `v201UnknownAction`) use it with their golden snapshots
+unchanged.
 
 Tests: `src/__tests__/testing.memoryLink.test.ts`,
 `src/__tests__/testing.mockCsms.test.ts` (every case on 1.6, 2.0.1 and 2.1)

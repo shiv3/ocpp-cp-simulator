@@ -8,7 +8,18 @@ import { realClock, type SimClock } from "../../cp/shared/clock";
 import { Rig } from "../goldenWire/rig";
 import type { WireFrame } from "../goldenWire/FakeCsms";
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Poll a condition on the station's own state, failing at a deadline. */
+async function until(
+  pred: () => boolean,
+  what: string,
+  timeoutMs = 10_000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!pred()) {
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
 const FUTURE = new Date(Date.now() + 3_600_000).toISOString();
 
 const statusFrames = (frames: readonly WireFrame[], status: string) =>
@@ -38,7 +49,11 @@ test("an availability change whose StatusNotification was lost in the drop is re
       operationalStatus: "Inoperative",
       evse: { id: 1 },
     });
-    await wait(300);
+    // The notification is on the wire (and, being muted, unanswered) once the
+    // frame is recorded; no sleep needed to decide that "exactly one" is final.
+    await rig.csms.waitForFrame(
+      (f) => statusFrames([f], "Unavailable").length === 1,
+    );
     expect(statusFrames(rig.csms.frames, "Unavailable")).toHaveLength(1);
     const before = rig.csms.frames.length;
     rig.csms.dropConnection();
@@ -114,7 +129,7 @@ test("a reservation that expired offline is reported Expired after the reconnect
 
     const before = rig.csms.frames.length;
     rig.csms.dropConnection();
-    while (rig.cp.bootAccepted) await wait(10);
+    await until(() => !rig.cp.bootAccepted, "the station to notice the drop");
     // The station's clock passes the expiry while it is offline.
     skewMs = 2 * 3_600_000;
     await rig.reconnected();
@@ -151,7 +166,7 @@ test("a plug-in while offline is reported once after the reconnect", async () =>
   try {
     await rig.cp.configuration.applyChange("OfflineThreshold", "3600");
     rig.csms.dropConnection();
-    await wait(50);
+    await until(() => !rig.cp.bootAccepted, "the station to notice the drop");
     rig.plugIn();
     await rig.reconnected();
     await rig.csms.settle();

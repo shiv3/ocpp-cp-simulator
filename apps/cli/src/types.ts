@@ -1,3 +1,4 @@
+import type { RolePreset } from "@ocpp-cp-simulator/contracts/controlPlaneAccess";
 import type { BootstrapPacing } from "./server/bootstrapPacing";
 import type {
   OcppSecurityProfile,
@@ -150,6 +151,8 @@ export interface CLIOptions {
   readonly webConsoleBasicAuth: {
     readonly username: string;
     readonly password: string;
+    /** #979: `--web-console-basic-auth-role`; absent = admin. */
+    readonly role?: RolePreset;
   } | null;
   readonly vendor: string;
   /** Overrides of the BootNotification fields (a `suite run` profile's `station.serial`); absent: the defaults. */

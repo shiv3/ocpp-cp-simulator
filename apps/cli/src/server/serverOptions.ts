@@ -1,3 +1,4 @@
+import type { RolePreset } from "@ocpp-cp-simulator/contracts/controlPlaneAccess";
 import type { ChargePointInitOptions, SoapTunnelConfig } from "../types";
 import type { BehaviorLibrary } from "../behavior/BehaviorLibrary";
 import type { Behavior } from "@ocpp-cp-simulator/contracts/behavior";
@@ -112,6 +113,8 @@ export interface ServerOptions {
   readonly webConsoleBasicAuth: {
     readonly username: string;
     readonly password: string;
+    /** #979: `--web-console-basic-auth-role`; absent = admin. */
+    readonly role?: RolePreset;
   } | null;
   readonly insecureTlsKeyPerms: boolean;
   /**

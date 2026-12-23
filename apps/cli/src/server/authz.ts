@@ -19,10 +19,12 @@ import {
   FIXED_EVENT_SCOPES,
   HTTP_ROUTE_ACCESS,
   METHOD_PERMISSIONS,
+  ROLE_PRESETS,
   eventScopeKind,
   type AccessRequirement,
   type ControlPermission,
   type HttpRoute,
+  type RolePreset,
 } from "@ocpp-cp-simulator/contracts/controlPlaneAccess";
 import { RpcFailure } from "@ocpp-cp-simulator/contracts/index";
 
@@ -45,20 +47,29 @@ export const LOCAL_PRINCIPAL: Principal = Object.freeze({
   permissions: ALL_PERMISSIONS,
 });
 
-/** The principal behind the shared Basic Auth credential: everything. */
-export function basicAuthPrincipal(username: string): Principal {
+/** The principal behind the shared Basic Auth credential: everything, or
+ *  the preset `--web-console-basic-auth-role` names. */
+export function basicAuthPrincipal(
+  username: string,
+  role?: RolePreset,
+): Principal {
   return {
     id: `basic:${username}`,
     kind: "basic-auth",
-    permissions: ALL_PERMISSIONS,
+    permissions: role ? new Set(ROLE_PRESETS[role]) : ALL_PERMISSIONS,
   };
 }
 
 /** The principal today's authentication configuration yields. */
 export function principalForAuthMode(
-  basicAuth: { readonly username: string } | null | undefined,
+  basicAuth:
+    | { readonly username: string; readonly role?: RolePreset }
+    | null
+    | undefined,
 ): Principal {
-  return basicAuth ? basicAuthPrincipal(basicAuth.username) : LOCAL_PRINCIPAL;
+  return basicAuth
+    ? basicAuthPrincipal(basicAuth.username, basicAuth.role)
+    : LOCAL_PRINCIPAL;
 }
 
 /** The principal of a daemon's callers: the configured one, else the one its

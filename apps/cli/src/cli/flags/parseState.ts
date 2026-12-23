@@ -36,6 +36,8 @@ export interface ParseState {
   // upgrade; these gate *incoming* HTTP requests to this daemon.
   webConsoleBasicAuthUser: string;
   webConsoleBasicAuthPass: string;
+  /** #979: role preset of the Basic Auth principal; "" = admin. */
+  webConsoleBasicAuthRole: string;
   // Basic Auth the CLI *client* modes (--send/--stop/--events) send TO a
   // daemon protected by --web-console-basic-auth-*. Outbound, mirror image of
   // webConsoleBasicAuth* above (which is the daemon's inbound gate).
@@ -149,6 +151,7 @@ export function createParseState(): ParseState {
     basicAuthPass: "",
     webConsoleBasicAuthUser: "",
     webConsoleBasicAuthPass: "",
+    webConsoleBasicAuthRole: "",
     httpBasicAuthUser: "",
     httpBasicAuthPass: "",
     vendor: "CLI-Vendor",

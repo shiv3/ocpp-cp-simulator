@@ -15,6 +15,7 @@ import { LogType } from "../../../shared/Logger";
 import { startRefusalByReservation } from "../../../domain/reservation/reservationModel";
 import { reservationAdmits } from "../../../domain/reservation/Reservation";
 import { nowDate, startsInProgress } from "./transactionStop";
+import { installRemoteStartProfile } from "./remoteStartProfile";
 
 /**
  * Whether `tagId` is a stranger to a reservation that concerns `connectorId`
@@ -246,6 +247,9 @@ export async function startTransaction(
 
   const cablePluggedBefore = evConnection !== "disconnected";
   connector.beginTransaction(transaction);
+  // 1.6 §5.11: the profile of the RemoteStartTransaction.req that led here
+  // applies to this transaction, from its first sample on.
+  if (!ocpp2) installRemoteStartProfile(cp, connector, tagId);
   // 2.x idToken-first (E03): a transaction started before the cable is in does
   // not put one there. The plug-in that follows is a cable event of its own
   // (Updated CablePluggedIn / EVConnected) and stops EVConnectionTimeOut.

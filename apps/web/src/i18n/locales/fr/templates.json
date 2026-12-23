@@ -86,7 +86,7 @@
   "templates.cert16-tc057-central-smart-charging-txprofile.name": "Cert 1.6 SmartCharging: TC_057 Smart Charging centralisé — TxProfile",
   "templates.cert16-tc057-central-smart-charging-txprofile.description": "Une session de recharge tourne avec une transaction active ; le CSMS envoie SetChargingProfile avec un TxProfile pour la transaction en cours sur le connecteur 1. La borne valide et enregistre le profil puis applique le planning, puis le scénario arrête la transaction et revient à Available.",
   "templates.cert16-tc059-remote-start-with-profile.name": "Cert 1.6 SmartCharging: TC_059 Démarrage à distance avec profil de charge",
-  "templates.cert16-tc059-remote-start-with-profile.description": "Le CSMS envoie RemoteStartTransaction avec un ChargingProfile joint. La borne accepte la requête et démarre la transaction (selon le §5.11, une borne sans Smart Charging peut ignorer le profil) mais n’enregistre ni n’applique le profil joint.",
+  "templates.cert16-tc059-remote-start-with-profile.description": "Le CSMS envoie RemoteStartTransaction avec un ChargingProfile joint. La borne accepte la requête, démarre la transaction et lui applique le TxProfile (§5.11, errata 3.42) ; le profil est supprimé à la fin de la transaction.",
   "templates.cert16-tc061-clear-cache.name": "Cert 1.6 Core: TC_061 Vidage du cache d’autorisation",
   "templates.cert16-tc061-clear-cache.description": "Le CSMS envoie ClearCache. La borne vide son cache d’autorisation (§5.4) et confirme Accepted, y compris lorsque AuthorizationCacheEnabled vaut false.",
   "templates.cert16-tc064-data-transfer.name": "Cert 1.6 Core: TC_064 Transfert de données vers le système central",

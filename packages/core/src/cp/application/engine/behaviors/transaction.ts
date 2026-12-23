@@ -10,6 +10,12 @@ import { LogType } from "../../../shared/Logger";
 import { startRefusalByReservation } from "../../../domain/reservation/reservationModel";
 import { decideRemoteStart } from "./remoteStartValidation";
 import { mayMatchThroughParent } from "./transactionStart";
+import {
+  dropRemoteStartProfile,
+  holdRemoteStartProfile,
+  remoteStartProfileProblem,
+  type RemoteStartChargingProfileV16,
+} from "./remoteStartProfile";
 
 export { startTransaction } from "./transactionStart";
 export { cleanTransaction, stopTransaction } from "./transactionStop";
@@ -75,10 +81,28 @@ export function transactionBehavior(cp: ChargePoint): Behavior {
       RemoteStartTransaction: {
         mode: "replace",
         handle: (request, ctx) => {
-          const { idTag, connectorId } = request as {
+          const { idTag, connectorId, chargingProfile } = request as {
             idTag: string;
             connectorId?: number;
+            chargingProfile?: RemoteStartChargingProfileV16;
           };
+          // §5.11: a station without Smart Charging ignores the profile; one
+          // with it uses the profile for the transaction, so it must be one
+          // the transaction can take (TxProfile, no transactionId).
+          const profile =
+            chargingProfile && cp.configuration.smartChargingSupported()
+              ? chargingProfile
+              : undefined;
+          const profileProblem = profile
+            ? remoteStartProfileProblem(profile)
+            : null;
+          if (profileProblem) {
+            cp.logger.warn(
+              `RemoteStartTransaction rejected: ${profileProblem} (§5.11, errata 3.41)`,
+              LogType.OCPP,
+            );
+            return { response: { status: "Rejected" } };
+          }
           // 1.6 §5.11 (errata 3.32): `Accepted` means a start will be
           // attempted. A named connector must be able to start; without one
           // the lowest connector that can start is used.
@@ -94,6 +118,7 @@ export function transactionBehavior(cp: ChargePoint): Behavior {
             acceptOnlyLog(cp, "RemoteStartTransaction", resolved);
             return { response: { status: "Accepted" } };
           }
+          if (profile) holdRemoteStartProfile(cp, resolved, idTag, profile);
           // 1.6 §5.11: with AuthorizeRemoteTxRequests the request is answered,
           // then authorized like a local action (#921; the order the OCA
           // TC_010 / TC_011_1 / TC_059 cases check). Otherwise the
@@ -332,6 +357,8 @@ async function remoteStart(
           tagId: idTag,
           status,
         });
+        const connector = cp.getConnector(connectorId);
+        if (connector) dropRemoteStartProfile(connector);
         return;
       }
     } else if (learnParent) {

@@ -86,7 +86,7 @@
   "templates.cert16-tc057-central-smart-charging-txprofile.name": "Cert 1.6 SmartCharging: TC_057 セントラルスマート充電 — TxProfile",
   "templates.cert16-tc057-central-smart-charging-txprofile.description": "進行中のトランザクションで充電セッションが実行されている状態で、CSMS がコネクタ 1 の実行中のトランザクションに対して TxProfile の SetChargingProfile を送信します。CP はプロファイルを検証して保存しスケジュールを適用し、その後シナリオはトランザクションを停止して Available に戻ります。",
   "templates.cert16-tc059-remote-start-with-profile.name": "Cert 1.6 SmartCharging: TC_059 充電プロファイル付きリモート開始",
-  "templates.cert16-tc059-remote-start-with-profile.description": "CSMS が ChargingProfile を添付した RemoteStartTransaction を送信します。CP はリクエストを受け付けてトランザクションを開始しますが (§5.11 により、スマート充電に非対応の CP はプロファイルを無視してもよい)、添付されたプロファイルの保存や適用は行いません。",
+  "templates.cert16-tc059-remote-start-with-profile.description": "CSMS が ChargingProfile を添付した RemoteStartTransaction を送信します。CP はリクエストを受け付けてトランザクションを開始し、その TxProfile をトランザクションに適用します (§5.11、errata 3.42)。プロファイルはトランザクション終了時に削除されます。",
   "templates.cert16-tc061-clear-cache.name": "Cert 1.6 Core: TC_061 認証キャッシュのクリア",
   "templates.cert16-tc061-clear-cache.description": "CSMS が ClearCache を送信します。CP は認証キャッシュ (§5.4) を空にして Accepted を返します。AuthorizationCacheEnabled が false の場合も同様です。",
   "templates.cert16-tc064-data-transfer.name": "Cert 1.6 Core: TC_064 中央システムへの Data Transfer",

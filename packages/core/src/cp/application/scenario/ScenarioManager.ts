@@ -14,6 +14,13 @@ import type { EventEmitter } from "../../shared/EventEmitter";
 import type { ScenarioRunRecorder } from "../verification/ScenarioRunRecorder";
 import { redactSensitiveText } from "../../shared/redaction";
 
+/** The open report of one run (`beginRun`): `end` closes it with the
+ *  executor's final context, so a `maxDurationSeconds` cut is reported. */
+interface OpenRunHandle {
+  end: (ended?: ReturnType<ScenarioExecutor["getContext"]>) => void;
+  error: (message: string) => void;
+}
+
 /**
  * Scenario Manager
  * Manages multiple scenarios for a single connector
@@ -335,8 +342,7 @@ export class ScenarioManager {
 
     // #394: this executor's own errors reach its own run, never the next
     // run of the same scenario id (the event emitter is shared).
-    let run: { end: () => void; error: (message: string) => void } | null =
-      null;
+    let run: OpenRunHandle | null = null;
     const callbacks =
       typeof this.callbacks === "function" ? this.callbacks() : this.callbacks;
     const reportingErrors: ScenarioExecutorCallbacks = {
@@ -366,7 +372,7 @@ export class ScenarioManager {
     } catch (error) {
       console.error(`[ScenarioManager] Scenario execution error:`, error);
     } finally {
-      run?.end();
+      run?.end(executor.getContext());
       // Clean up when completed — but only our own slot: a re-run under the
       // same id stops this run and installs its executor before this
       // `finally` runs, and must stay stoppable.
@@ -462,9 +468,7 @@ export class ScenarioManager {
    * `end()` closes it when the executor settles on its own; `null` without a
    * recorder.
    */
-  private beginRun(
-    scenarioId: string,
-  ): { end: () => void; error: (message: string) => void } | null {
+  private beginRun(scenarioId: string): OpenRunHandle | null {
     const recorder = this.runRecorder;
     const emitter = this.eventEmitter;
     if (!recorder) return null;
@@ -491,7 +495,7 @@ export class ScenarioManager {
         hadError = true;
         errors.push(redactSensitiveText(message));
       },
-      end: () => {
+      end: (ended) => {
         unsubscribe.forEach((off) => off());
         // Only the run that is still registered: a stop (or a re-run) has
         // already closed this one and may have opened another.
@@ -506,6 +510,11 @@ export class ScenarioManager {
           blocked: false,
           errors,
           timeout: null,
+          // SCN-05: report a cut by `maxDurationSeconds` as the daemon does.
+          ...(ended?.endedBy ? { endedBy: ended.endedBy } : {}),
+          ...(ended?.endedWhileWaitingOn
+            ? { endedWhileWaitingOn: ended.endedWhileWaitingOn }
+            : {}),
         });
       },
     };

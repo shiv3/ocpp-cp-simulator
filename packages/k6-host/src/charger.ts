@@ -189,15 +189,21 @@ export async function runCharger(
             ? evaluateAssertions(assertionSpecs, frames)
             : [];
         for (const r of results) hooks.assertion(r.id, r.status === "passed");
+        // SCN-05: a run its `maxDurationSeconds` cut while a wait was still
+        // parked never saw what it waited for: not a successful cycle.
+        const cutWhileWaiting = (context.endedWhileWaitingOn?.length ?? 0) > 0;
         const ok =
           thrown === undefined &&
           context.state === "completed" &&
+          !cutWhileWaiting &&
           results.every((r) => r.status === "passed");
         const cut = Date.now() >= o.deadlineAt && context.state !== "completed";
         if (!cut) hooks.cycle(ok, Date.now() - started);
         if (!ok && !cut) {
           hooks.log(
-            `${o.id}: scenario ${context.state}${(thrown ?? context.error) ? `: ${thrown ?? context.error}` : ""}`,
+            cutWhileWaiting
+              ? `${o.id}: scenario cut by maxDurationSeconds while waiting on ${(context.endedWhileWaitingOn ?? []).join(", ")}`
+              : `${o.id}: scenario ${context.state}${(thrown ?? context.error) ? `: ${thrown ?? context.error}` : ""}`,
           );
           // Back off so a scenario that fails at once does not spin.
           await sleep(1000);

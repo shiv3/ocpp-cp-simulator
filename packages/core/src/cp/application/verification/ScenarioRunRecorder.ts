@@ -64,6 +64,9 @@ export interface ScenarioRunFinish {
   readonly stopped?: boolean;
   /** Schema 1.13: the run ended at the scenario's `maxDurationSeconds`. */
   readonly endedBy?: "maxDuration";
+  /** With `endedBy`: the wait nodes still parked at the cut. A run cut while
+   *  waiting never saw what it waited for, so it is judged BLOCKED. */
+  readonly endedWhileWaitingOn?: readonly string[];
 }
 
 /** A stable, human-legible run id: `scenarioId#<epochMs>-<rand>`. */
@@ -230,9 +233,16 @@ export class ScenarioRunRecorder {
       run.strict !== undefined
         ? run.strict
         : (definition?.strictCompatibility ?? false);
+    // SCN-05: a run that `maxDurationSeconds` cut while parked on a wait
+    // never saw what it was waiting for; its assertions (an absence, or one
+    // met before the wait) cannot make it a PASS.
+    const endedWhileWaitingOn =
+      finish.endedBy === "maxDuration"
+        ? [...(finish.endedWhileWaitingOn ?? [])]
+        : [];
     const verdictSummary = computeVerdictSummary(assertions, {
       executionState: finish.executionState,
-      blocked: finish.blocked,
+      blocked: finish.blocked || endedWhileWaitingOn.length > 0,
       strict: effectiveStrict,
     });
     const stopped = finish.stopped ?? false;
@@ -278,6 +288,7 @@ export class ScenarioRunRecorder {
       stopped,
       transactionIds: transactionIdsOf(run.transcript.frames),
       ...(finish.endedBy ? { endedBy: finish.endedBy } : {}),
+      ...(endedWhileWaitingOn.length > 0 ? { endedWhileWaitingOn } : {}),
       verdict: verdictSummary.verdict,
       conformanceVerdict: verdictSummary.conformanceVerdict,
       compatibilityVerdict: verdictSummary.compatibilityVerdict,

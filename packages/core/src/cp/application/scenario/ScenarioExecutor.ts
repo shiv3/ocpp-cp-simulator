@@ -118,6 +118,9 @@ export class ScenarioExecutor {
   // Schema 1.13: the run reached its `maxDurationSeconds` and was ended by it
   // (not stopped by an operator).
   private endedByMaxDuration = false;
+  /** The waits that were still parked when `maxDurationSeconds` cut the run:
+   *  what the scenario was waiting for and never got (SCN-05). */
+  private endedWhileWaitingOn: string[] = [];
   private readonly clock: SimClock;
   private readonly rng: Rng;
   /** The state of the run (schema 1.6 `setState`); fresh for every start. */
@@ -331,6 +334,7 @@ export class ScenarioExecutor {
     this.rootScope = BranchScope.root(this.abortPromise);
     // Dispatch START event to transition to running state
     this.endedByMaxDuration = false;
+    this.endedWhileWaitingOn = [];
     this.service.send({ type: "START", mode });
     this.notifyStateChange();
     const stopBound = this.armMaxDuration();
@@ -488,6 +492,7 @@ export class ScenarioExecutor {
     const handle = this.clock.setTimeout(() => {
       if (this.aborted) return;
       this.endedByMaxDuration = true;
+      this.endedWhileWaitingOn = this.parkedWaits.map((w) => w.nodeId);
       this.callbacks.log?.(
         `[${this.scenario.name}] Reached maxDurationSeconds (${seconds}); ending the run`,
         "info",
@@ -656,6 +661,9 @@ export class ScenarioExecutor {
       currentNodeStartedAt: parked?.startedAt ?? this.currentNodeStartedAt,
       waitDeadlineAt: parked?.control.deadlineAt ?? null,
       ...(this.endedByMaxDuration ? { endedBy: "maxDuration" as const } : {}),
+      ...(this.endedWhileWaitingOn.length > 0
+        ? { endedWhileWaitingOn: [...this.endedWhileWaitingOn] }
+        : {}),
     };
   }
 

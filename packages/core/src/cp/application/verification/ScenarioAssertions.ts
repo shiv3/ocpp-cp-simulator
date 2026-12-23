@@ -578,6 +578,9 @@ export interface ScenarioRunResult {
   /** Schema 1.13: `"maxDuration"` when the scenario's `maxDurationSeconds`
    *  ended the run (a normal end, not a stop). Absent otherwise. */
   endedBy?: "maxDuration";
+  /** With `endedBy`: the wait nodes still parked when the bound cut the run;
+   *  such a run is BLOCKED. Absent when none was parked. */
+  endedWhileWaitingOn?: string[];
   /** Ids of the transactions the run saw start, in order (1.6: the
    *  `transactionId` the CSMS assigned; 2.x: the charge point's UUID). Absent
    *  on reports recorded before the field existed. */

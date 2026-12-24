@@ -105,9 +105,14 @@ describe("2.x: a queued NotifyEvent dropped by beforeSend on replay", () => {
       await run.settle();
       (
         run.cp as unknown as {
-          _outbox: { queueNotifyEvent(e: MonitoringEvent[]): void };
+          _outbox: {
+            publish(e: {
+              kind: "notifyEventQueued";
+              events: MonitoringEvent[];
+            }): void;
+          };
         }
-      )._outbox.queueNotifyEvent([EVENT]);
+      )._outbox.publish({ kind: "notifyEventQueued", events: [EVENT] });
       run.cp.stopTransaction(c);
       await run.settle();
       await reconnect(run);

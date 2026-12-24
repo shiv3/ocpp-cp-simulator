@@ -1,3 +1,4 @@
+import type { MonitoringEvent } from "../monitoring/MonitorEvaluation";
 import type {
   DiagnosticsStatus,
   FirmwareStatus,
@@ -15,7 +16,9 @@ export type StationEvent =
   | StatusReport
   | SecurityEventRaised
   | SecurityEventQueued
-  | QueuedSecurityEventsReleased;
+  | QueuedSecurityEventsReleased
+  | NotifyEventReported
+  | NotifyEventQueued;
 
 /** The status notifications of an update, a log upload or a diagnostics
  *  upload. */
@@ -74,4 +77,18 @@ export interface SecurityEventQueued {
  *  oldest first. Other versions ignore it. */
 export interface QueuedSecurityEventsReleased {
   readonly kind: "queuedSecurityEventsReleased";
+}
+
+/** 2.x NotifyEvent for variable-monitor events (N07, #457): one request,
+ *  one eventData per event. 1.6 and SOAP have no such message. */
+export interface NotifyEventReported {
+  readonly kind: "notifyEvent";
+  readonly events: readonly MonitoringEvent[];
+}
+
+/** 2.x (N07.FR.04, N08.FR.03, #538): the same events raised while offline,
+ *  queued for delivery after the next Boot Accepted. */
+export interface NotifyEventQueued {
+  readonly kind: "notifyEventQueued";
+  readonly events: readonly MonitoringEvent[];
 }

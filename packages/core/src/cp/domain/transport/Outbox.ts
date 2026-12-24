@@ -99,18 +99,6 @@ export class Outbox implements IChargePointMessageHandler {
     this.handler.sendReservationStatusUpdate?.(reservationId, status);
   }
 
-  sendNotifyEvent(
-    events: Parameters<IChargePointMessageHandler["sendNotifyEvent"]>[0],
-  ): ReturnType<IChargePointMessageHandler["sendNotifyEvent"]> {
-    return this.handler.sendNotifyEvent(events);
-  }
-
-  queueNotifyEvent(
-    events: Parameters<IChargePointMessageHandler["queueNotifyEvent"]>[0],
-  ): ReturnType<IChargePointMessageHandler["queueNotifyEvent"]> {
-    return this.handler.queueNotifyEvent(events);
-  }
-
   highestQueuedNotifyEventId(): ReturnType<
     IChargePointMessageHandler["highestQueuedNotifyEventId"]
   > {

@@ -45,7 +45,6 @@ import type {
   SecurityEventRaised,
   StationEvent,
 } from "../../domain/transport/StationEvent";
-import type { MonitoringEvent } from "../../domain/monitoring/MonitorEvaluation";
 import type { Logger } from "../../shared/Logger";
 import { LogType } from "../../shared/Logger";
 import type {
@@ -479,6 +478,15 @@ export class OCPPMessageHandler {
       case "queuedSecurityEventsReleased":
         this._securityEvents.flushQueuedSecurityEvents();
         return;
+      case "notifyEvent":
+      case "notifyEventQueued":
+        // 2.x variable monitoring never runs on 1.6, so nothing reaches
+        // this (#457, #538).
+        this._logger.debug(
+          "NotifyEvent is OCPP 2.x only; ignoring it on OCPP 1.6",
+          LogType.OCPP,
+        );
+        return;
       default:
         this._statusReports.publish(event);
     }
@@ -520,20 +528,6 @@ export class OCPPMessageHandler {
     const messageId = this.generateMessageId();
     const payload: SignCertificateRequestV16 = { csr: payloadCsr };
     this._delivery.sendRequest(OCPPAction.SignCertificate, messageId, payload);
-  }
-
-  /** OCPP 1.6 has no NotifyEvent; 2.x variable monitoring never runs on
-   *  1.6, so nothing reaches this (#457). */
-  public sendNotifyEvent(_events: readonly MonitoringEvent[]): void {
-    this._logger.debug(
-      "NotifyEvent is OCPP 2.x only; ignoring it on OCPP 1.6",
-      LogType.OCPP,
-    );
-  }
-
-  /** Same as above: nothing to queue on 1.6 (#538). */
-  public queueNotifyEvent(events: readonly MonitoringEvent[]): void {
-    this.sendNotifyEvent(events);
   }
 
   public highestQueuedNotifyEventId(): number {

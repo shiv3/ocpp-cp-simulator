@@ -32,7 +32,6 @@ import type {
 } from "../../../domain/connector/Transaction";
 import { isRunningTransactionStartedBy } from "../../../domain/connector/Transaction";
 import type { TransactionLifecycleEvent } from "../../../domain/transport/TransactionLifecycleEvent";
-import type { MonitoringEvent } from "../../../domain/monitoring/MonitorEvaluation";
 import type {
   BootNotification,
   ChargePointErrorCode,
@@ -404,22 +403,16 @@ export class OCPPSoapHandler implements IChargePointMessageHandler {
       case "securityEventQueued":
       case "queuedSecurityEventsReleased":
         return;
+      case "notifyEvent":
+      case "notifyEventQueued":
+        this._logger.debug(
+          `${this._dialect.version} SOAP has no NotifyEvent; ignoring it`,
+          LogType.OCPP,
+        );
+        return;
       default:
         this._statusReports.publish(event);
     }
-  }
-
-  /** NotifyEvent is OCPP 2.x only (#457); SOAP stations never send it. */
-  public sendNotifyEvent(_events: readonly MonitoringEvent[]): void {
-    this._logger.debug(
-      `${this._dialect.version} SOAP has no NotifyEvent; ignoring it`,
-      LogType.OCPP,
-    );
-  }
-
-  /** Same as above: nothing to queue on SOAP (#538). */
-  public queueNotifyEvent(events: readonly MonitoringEvent[]): void {
-    this.sendNotifyEvent(events);
   }
 
   public highestQueuedNotifyEventId(): number {

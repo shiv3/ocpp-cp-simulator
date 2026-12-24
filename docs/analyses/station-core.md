@@ -364,6 +364,17 @@ sets it after a write to another connector of the EVSE (`blockSiblings`), so the
 connector's own status goes out before the others'. It is not stored: a restore
 computes it again.
 
+**Availability has three levels** in the slice `availability`: what a
+ChangeAvailability set on the station, an EVSE or a connector. The one function
+that puts them together is `effectiveAvailability` (`station-kernel/
+availability.ts`). What is in force at a connector is its record's `availability`,
+which follows once no transaction holds it back; a scheduled change of the
+connector itself waits in the slice. `latestRequestWins`, true for a station
+without a topology, is the only difference between the two kinds of station: there
+a request that names a connector counts although the station is Inoperative. It
+waits for a decision; without that argument the three levels hold everywhere. The
+slice replaces the hold that `ConnectorWiring` kept beside the connectors.
+
 ### M8: slices
 
 The station's state is one JSON value, the `StationDocument`
@@ -382,18 +393,19 @@ changed exactly as before, keeping no copy of its own. `StationTimers` is the
 window of the `timers` slice (M9). The charger engine's `ChargerState` joins the
 document with the store in M11.
 
-| Slice                | Kernel file             | Window                                              | Stored in                               |
-| -------------------- | ----------------------- | --------------------------------------------------- | --------------------------------------- |
-| `timers`             | `timers.ts`             | `StationTimers`                                     | not stored yet (M11)                    |
-| `localAuthList`      | `localAuthList.ts`      | `LocalAuthListManager`                              | `local_auth_list` (new, schema v35)     |
-| `authorizationCache` | `authorizationCache.ts` | `AuthorizationCache`                                | `authorization_cache` (rows, as before) |
-| `chargingProfiles`   | `chargingProfiles.ts`   | `ChargingProfileStore`, `ConnectorChargingProfiles` | not stored (as before)                  |
-| `reservations`       | `reservations.ts`       | `ReservationManager`                                | not stored (as before)                  |
-| `registration`       | `registration.ts`       | `BootStateStore`                                    | not stored (as before)                  |
-| `power`              | `power.ts`              | `PowerLossController`                               | not stored (as before)                  |
-| `modem`              | `modem.ts`              | `CellularModem`                                     | `kv` row `modem:<cpId>` (as before)     |
-| `monitoring`         | `monitoring.ts`         | `MonitoringStore`                                   | `variable_monitors` rows (as before)    |
-| `variables`          | `variables.ts`          | `DeviceModelTargets`, `ConfigurationStore`          | not stored (as before)                  |
+| Slice                | Kernel file             | Window                                              | Stored in                                           |
+| -------------------- | ----------------------- | --------------------------------------------------- | --------------------------------------------------- |
+| `timers`             | `timers.ts`             | `StationTimers`                                     | not stored yet (M11)                                |
+| `localAuthList`      | `localAuthList.ts`      | `LocalAuthListManager`                              | `local_auth_list` (new, schema v35)                 |
+| `authorizationCache` | `authorizationCache.ts` | `AuthorizationCache`                                | `authorization_cache` (rows, as before)             |
+| `chargingProfiles`   | `chargingProfiles.ts`   | `ChargingProfileStore`, `ConnectorChargingProfiles` | not stored (as before)                              |
+| `availability`       | `availability.ts`       | `AvailabilityLevels`                                | `connector_settings` (EVSE: new column, schema v38) |
+| `reservations`       | `reservations.ts`       | `ReservationManager`                                | not stored (as before)                              |
+| `registration`       | `registration.ts`       | `BootStateStore`                                    | not stored (as before)                              |
+| `power`              | `power.ts`              | `PowerLossController`                               | not stored (as before)                              |
+| `modem`              | `modem.ts`              | `CellularModem`                                     | `kv` row `modem:<cpId>` (as before)                 |
+| `monitoring`         | `monitoring.ts`         | `MonitoringStore`                                   | `variable_monitors` rows (as before)                |
+| `variables`          | `variables.ts`          | `DeviceModelTargets`, `ConfigurationStore`          | not stored (as before)                              |
 
 **StationStore (M11).** The one port a station's state is read through when it
 starts and written through when a slice changes (`domain/persistence/

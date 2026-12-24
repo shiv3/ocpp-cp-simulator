@@ -143,7 +143,7 @@ for (const version of ["2.0.1", "2.1"] as const) {
       const before = run.callsOf("StatusNotification").length;
       expect(await change("Operative", { id: 1 })).toBe("Accepted");
       expect(statuses()).toEqual([on, off]);
-      expect(run.cp.status).toBe("Unavailable");
+      expect(String(run.cp.status)).toBe(off);
       expect(
         run
           .callsOf("StatusNotification")
@@ -178,7 +178,7 @@ describe("1.6: connector 0 is the station and all connectors (§5.2)", () => {
     await change16(0, "Inoperative");
     expect(await change16(1, "Operative")).toBe("Accepted");
     expect(statuses()).toEqual([on, off]);
-    expect(run.cp.status).toBe("Unavailable");
+    expect(String(run.cp.status)).toBe(off);
     await run.dispose();
     run = await runBehavior(options);
     expect(statuses()).toEqual([on, off]);

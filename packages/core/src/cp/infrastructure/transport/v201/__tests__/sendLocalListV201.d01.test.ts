@@ -235,9 +235,6 @@ describe("2.0.1 local list entries in the authorization decision (C14)", () => {
     });
   });
 
-  // Product defect TT-D1 (findings/t-top20-bugs.md): the 2.0.1 handler keeps
-  // only idTokenInfo.status, so cacheExpiryDateTime never reaches the list
-  // and an expired entry is still started locally.
   it("an Accepted entry whose cacheExpiryDateTime has passed is sent to the CSMS (C14.FR.05)", () => {
     const { send, auth } = build();
     send({

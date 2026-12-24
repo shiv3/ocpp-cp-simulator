@@ -214,9 +214,9 @@ export class ChargePoint {
   private readonly _events = new EventEmitter<ChargePointEvents>();
   private readonly _webSocket: ChargePointSocket | null;
   private readonly _clock: SimClock;
-  /** The deadlines of every timer of this station, and what arms them. */
   /** The station's state document (`StationState`). */
   private readonly _stationState = new StationState();
+  /** The deadlines of every timer of this station, and what arms them. */
   private readonly _timers: StationTimers;
   /** #609 */
   private readonly _reconnectPolicy: ReconnectPolicy;

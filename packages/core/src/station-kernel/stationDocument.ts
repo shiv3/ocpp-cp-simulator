@@ -13,6 +13,7 @@
  * Nothing in this directory may import anything outside it.
  */
 
+import type { AuthorizationCacheState } from "./authorizationCache";
 import type { LocalAuthListState } from "./localAuthList";
 import type { TimersState } from "./timers";
 
@@ -20,6 +21,8 @@ import type { TimersState } from "./timers";
 export interface StationSlices {
   /** Named deadlines (`timers.ts`). */
   readonly timers?: TimersState;
+  /** The authorization cache (`authorizationCache.ts`). */
+  readonly authorizationCache?: AuthorizationCacheState;
   /** The local authorization list and its version (`localAuthList.ts`). */
   readonly localAuthList?: LocalAuthListState;
 }

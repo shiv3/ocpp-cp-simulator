@@ -12,7 +12,7 @@
  * Nothing in this directory may import anything outside it.
  */
 
-import { foldIdToken } from "./idToken";
+import { foldIdToken, setByKey } from "./idToken";
 
 /** 1.6 AuthorizationStatus, plus the 2.x AuthorizationStatusEnumType values. */
 export type LocalAuthorizationStatus =
@@ -125,7 +125,7 @@ export function applyFullUpdate(
   const entries: Record<string, LocalAuthorizationEntry> = {};
   for (const item of next) {
     if (item.idTagInfo) {
-      define(entries, foldIdToken(item.idTag), toEntry(item.idTagInfo));
+      setByKey(entries, foldIdToken(item.idTag), toEntry(item.idTagInfo));
     }
   }
   return { status: "Accepted", next: { version: listVersion, entries } };
@@ -162,7 +162,7 @@ export function applyDifferentialUpdate(
   };
   for (const item of updates) {
     const key = foldIdToken(item.idTag);
-    if (item.idTagInfo) define(entries, key, toEntry(item.idTagInfo));
+    if (item.idTagInfo) setByKey(entries, key, toEntry(item.idTagInfo));
     else delete entries[key];
   }
   const size = Object.keys(entries).length;
@@ -173,21 +173,6 @@ export function applyDifferentialUpdate(
     };
   }
   return { status: "Accepted", next: { version: listVersion, entries } };
-}
-
-/** An own property even for a key such as `__proto__`, which a plain
- *  assignment would take for the prototype. */
-function define(
-  entries: Record<string, LocalAuthorizationEntry>,
-  key: string,
-  value: LocalAuthorizationEntry,
-): void {
-  Object.defineProperty(entries, key, {
-    value,
-    enumerable: true,
-    writable: true,
-    configurable: true,
-  });
 }
 
 /** Copy only the fields the list keeps, dropping any extras of the wire. */

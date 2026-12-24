@@ -39,9 +39,11 @@ export function createStationAuthorization(options: {
 }): StationAuthorization {
   const configuration = options.configuration;
   return new StationAuthorization({
-    cache: new AuthorizationCache(options.repositories.authorizationCache, {
-      clock: options.clock,
-    }),
+    cache: new AuthorizationCache(
+      options.repositories.authorizationCache,
+      { clock: options.clock },
+      options.state,
+    ),
     localList: new LocalAuthListManager(
       options.logger,
       options.state,

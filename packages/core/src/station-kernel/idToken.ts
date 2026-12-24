@@ -8,3 +8,18 @@
 export function foldIdToken(idToken: string): string {
   return idToken.replace(/[A-Z]/g, (c) => c.toLowerCase());
 }
+
+/** Set `key` of `record` as an own property even for a key such as
+ *  `__proto__`, which a plain assignment would take for the prototype. */
+export function setByKey<T>(
+  record: Record<string, T>,
+  key: string,
+  value: T,
+): void {
+  Object.defineProperty(record, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  });
+}

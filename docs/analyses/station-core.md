@@ -247,10 +247,21 @@ changed exactly as before, keeping no copy of its own. `StationTimers` is the
 window of the `timers` slice (M9). The charger engine's `ChargerState` joins the
 document with the store in M11.
 
-| Slice           | Kernel file        | Window                 | Stored in                           |
-| --------------- | ------------------ | ---------------------- | ----------------------------------- |
-| `timers`        | `timers.ts`        | `StationTimers`        | not stored yet (M11)                |
-| `localAuthList` | `localAuthList.ts` | `LocalAuthListManager` | `local_auth_list` (new, schema v35) |
+| Slice                | Kernel file             | Window                 | Stored in                               |
+| -------------------- | ----------------------- | ---------------------- | --------------------------------------- |
+| `timers`             | `timers.ts`             | `StationTimers`        | not stored yet (M11)                    |
+| `localAuthList`      | `localAuthList.ts`      | `LocalAuthListManager` | `local_auth_list` (new, schema v35)     |
+| `authorizationCache` | `authorizationCache.ts` | `AuthorizationCache`   | `authorization_cache` (rows, as before) |
+
+**Authorization cache.** The entries (by the folded identifier, each with the
+spelling last received and its insertion and update times) are the
+`authorizationCache` slice; insert or update with eviction (NOT-valid entries
+first, then the oldest valid), removal and the restore that folds rows spelt
+differently are pure functions in the kernel, with the time as an argument. The
+function that says an Accepted entry past its expiry is `Expired` lives there
+too, and the authorization resolver re-exports it. `AuthorizationCache` writes
+the rows that a change names (the evicted ones and the old spelling are
+deleted, the entry is upserted), as before; the table is unchanged.
 
 **Local authorization list (D3).** The one intended behaviour change of the
 stage: the list and its version are restored by core, in every host that has a

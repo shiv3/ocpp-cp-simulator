@@ -1,0 +1,100 @@
+{
+  "id": "cert16-meter-values",
+  "name": "OCPP 1.6 CP: MeterValues Answered",
+  "description": "CP-side flow for OCPP 1.6: the charge point sends one MeterValues without a transaction and the Central System must answer it with MeterValues.conf.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "meter-send",
+      "type": "meterValue",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "Send MeterValues outside a transaction",
+        "value": 500,
+        "sendMessage": true
+      }
+    },
+    {
+      "id": "delay-1",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "Wait 1s",
+        "delaySeconds": 1
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "meter-send"
+    },
+    {
+      "id": "e2",
+      "source": "meter-send",
+      "target": "delay-1"
+    },
+    {
+      "id": "e3",
+      "source": "delay-1",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["1.6"],
+  "specRefs": ["1.6:4.7"],
+  "csmsExpectations": {
+    "calls": [],
+    "note": "No CSMS call; the Central System must answer the MeterValues with MeterValues.conf (section 4.7)."
+  },
+  "assertions": [
+    {
+      "id": "meter-values-sent",
+      "type": "ocpp_sent",
+      "action": "MeterValues",
+      "description": "MeterValues sent"
+    },
+    {
+      "id": "meter-values-answered",
+      "type": "callresult_received",
+      "action": "MeterValues",
+      "occurrence": "all",
+      "description": "Every MeterValues is answered with a CALLRESULT"
+    }
+  ]
+}

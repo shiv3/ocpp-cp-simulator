@@ -76,18 +76,19 @@ function evaluateOne(
     );
   }
 
-  // `"all"` only means something to response_time and payload_match;
+  // `"all"` only means something to response_time, payload_match and callresult_received;
   // elsewhere it used to fall back to the first CALL without saying so.
   if (
     spec.occurrence === "all" &&
     spec.type !== "response_time" &&
-    spec.type !== "payload_match"
+    spec.type !== "payload_match" &&
+    spec.type !== "callresult_received"
   ) {
     return makeResult(
       spec,
       "failed",
       fallbackDescription,
-      `occurrence "all" is only supported by response_time and payload_match, not ${spec.type}`,
+      `occurrence "all" is only supported by response_time, payload_match and callresult_received, not ${spec.type}`,
     );
   }
 

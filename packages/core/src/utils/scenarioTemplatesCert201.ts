@@ -3,6 +3,7 @@ import type { ScenarioDefinition } from "../cp/application/scenario/ScenarioType
 import cert201AuthorizeBlockedJson from "./scenarios/cert201-authorize-blocked.json";
 import cert201AuthorizeExpiredJson from "./scenarios/cert201-authorize-expired.json";
 import cert201AuthorizeInvalidJson from "./scenarios/cert201-authorize-invalid.json";
+import cert201AuthorizeKeycodeInvalidJson from "./scenarios/cert201-authorize-keycode-invalid.json";
 import cert201CancelReservationJson from "./scenarios/cert201-cancel-reservation.json";
 import cert201CancelReservationRejectedJson from "./scenarios/cert201-cancel-reservation-rejected.json";
 import cert201SendLocalListFullEntriesJson from "./scenarios/cert201-send-local-list-full-entries.json";
@@ -25,6 +26,8 @@ import cert201TriggerNotImplementedJson from "./scenarios/cert201-trigger-not-im
 import cert201ColdBootJson from "./scenarios/cert201-cold-boot.json";
 import cert201DataTransferJson from "./scenarios/cert201-data-transfer.json";
 import cert201EvSideDisconnectJson from "./scenarios/cert201-ev-side-disconnect.json";
+import cert201MeterValuesJson from "./scenarios/cert201-meter-values.json";
+import cert201NotifyEventJson from "./scenarios/cert201-notify-event.json";
 import cert201RemoteStartJson from "./scenarios/cert201-remote-start.json";
 import cert201RemoteStartRejectedJson from "./scenarios/cert201-remote-start-rejected.json";
 import cert201SetChargingProfileAllEvseJson from "./scenarios/cert201-set-charging-profile-all-evse.json";
@@ -119,6 +122,7 @@ export const cert201BlockDefinitions: ScenarioDefinition[] = [
   cert201AuthorizeBlockedJson as unknown as ScenarioDefinition,
   cert201AuthorizeExpiredJson as unknown as ScenarioDefinition,
   cert201AuthorizeInvalidJson as unknown as ScenarioDefinition,
+  cert201AuthorizeKeycodeInvalidJson as unknown as ScenarioDefinition,
   cert201CancelReservationJson as unknown as ScenarioDefinition,
   cert201CancelReservationRejectedJson as unknown as ScenarioDefinition,
   cert201SendLocalListFullEntriesJson as unknown as ScenarioDefinition,
@@ -141,6 +145,8 @@ export const cert201BlockDefinitions: ScenarioDefinition[] = [
   cert201ColdBootJson as unknown as ScenarioDefinition,
   cert201DataTransferJson as unknown as ScenarioDefinition,
   cert201EvSideDisconnectJson as unknown as ScenarioDefinition,
+  cert201MeterValuesJson as unknown as ScenarioDefinition,
+  cert201NotifyEventJson as unknown as ScenarioDefinition,
   cert201RemoteStartJson as unknown as ScenarioDefinition,
   cert201RemoteStartRejectedJson as unknown as ScenarioDefinition,
   cert201SetChargingProfileAllEvseJson as unknown as ScenarioDefinition,

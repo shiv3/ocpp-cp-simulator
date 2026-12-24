@@ -1157,7 +1157,8 @@ auto-start triggers), in the k6 host and in `export-k6`:
   Before, these surfaced as a FAIL at the end of the run that read like a CSMS
   problem, or not at all.
 - Printed and run: graph diagnostics of severity `warning` (a second edge that
-  never runs, an unreachable node, …).
+  never runs, an unreachable node, …). For k6, `export-k6` prints them, not
+  every simulated charger.
 
 The JSON schema check above stays advisory. Browser local mode does not run
 the check yet; the editor shows the graph diagnostics while the scenario is

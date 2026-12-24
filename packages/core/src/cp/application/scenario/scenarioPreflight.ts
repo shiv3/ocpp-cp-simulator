@@ -72,10 +72,21 @@ function assertionProblems(assertions: unknown): string[] {
     }
     specs.push(spec as AssertionSpec);
   });
-  // An empty transcript: only the shape checks can fail with their detail.
-  for (const result of evaluateAssertions(specs, [], [])) {
-    if (result.status === "failed" && SHAPE_PROBLEM.test(result.detail ?? "")) {
-      problems.push(`assertion "${result.id}": ${result.detail}`);
+  // An empty transcript: only the shape checks can fail with their detail. A
+  // field of the wrong type may make the evaluator throw instead.
+  for (const spec of specs) {
+    try {
+      const [result] = evaluateAssertions([spec], [], []);
+      if (
+        result?.status === "failed" &&
+        SHAPE_PROBLEM.test(result.detail ?? "")
+      ) {
+        problems.push(`assertion "${spec.id}": ${result.detail}`);
+      }
+    } catch (err) {
+      problems.push(
+        `assertion "${spec.id}": malformed (${err instanceof Error ? err.message : String(err)})`,
+      );
     }
   }
   return problems;

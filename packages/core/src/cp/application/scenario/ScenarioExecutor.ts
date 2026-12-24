@@ -92,7 +92,6 @@ export class ScenarioExecutor {
   // reason. Cleared as soon as the stop node consumes it.
   private remoteStopReason: string | null = null;
   private remoteStopOptions: StopTransactionOptions | null = null;
-  private transactionStartRan = false;
   private currentNodeId: string | null = null;
   // #240: epoch ms when the current node began executing; null when no
   // node is active. Lets a client compute time-on-step and, with
@@ -247,12 +246,6 @@ export class ScenarioExecutor {
       set remoteStopOptions(value) {
         host.remoteStopOptions = value;
       },
-      get transactionStartRan() {
-        return host.transactionStartRan;
-      },
-      set transactionStartRan(value) {
-        host.transactionStartRan = value;
-      },
       get stepWaiters() {
         return host.stepWaiters;
       },
@@ -321,7 +314,6 @@ export class ScenarioExecutor {
     this.currentNodeStartedAt = null;
     this.parkedWaits = [];
     this.executedNodes = [];
-    this.transactionStartRan = false;
     this.runState = Object.create(null) as Record<string, unknown>;
     this.stepWaiters = [];
     this.forceSkipWaiters = [];

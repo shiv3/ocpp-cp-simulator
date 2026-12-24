@@ -1,4 +1,17 @@
+import type { TransactionNodeData } from "../ScenarioTypes";
+import { ScenarioNodeType } from "../ScenarioTypes";
 import type { NodeRunContext } from "./context";
+
+/** A transaction start node ran in this run, whatever came of it. Read from
+ *  the executed nodes, which a resumed run gets back. */
+function transactionStartRan(ctx: NodeRunContext): boolean {
+  return ctx.scenario.nodes.some(
+    (n) =>
+      n.type === ScenarioNodeType.TRANSACTION &&
+      (n.data as TransactionNodeData).action === "start" &&
+      ctx.executedNodes.includes(n.id),
+  );
+}
 
 /**
  * Whether a node that works on the connector's transaction has nothing to
@@ -22,7 +35,7 @@ export function passOverWithoutTransaction(
 ): boolean {
   if (ctx.callbacks.onHasTransaction?.() !== false) return false;
   const skip = ifNoTransaction === "skip";
-  const startRan = ifNoTransaction === undefined && ctx.transactionStartRan;
+  const startRan = ifNoTransaction === undefined && transactionStartRan(ctx);
   if (!skip && !startRan) {
     throw new Error(
       `${node}: ${problem} (set ifNoTransaction: "skip" if that is expected)`,

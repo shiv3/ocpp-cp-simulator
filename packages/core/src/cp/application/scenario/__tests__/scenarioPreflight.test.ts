@@ -98,6 +98,7 @@ describe("preflightScenario", () => {
         { id: "d", type: "payload_match", ...base, payload: {}, evseId: 1 },
         { id: "e", type: "callresult_received", ...base, occurrence: "any" },
         { id: "f", type: "payload_match", ...base, payload: {}, of: "x" },
+        { id: "m", type: "no_unexpected", actions: "Heartbeat" },
         { id: "g", type: "ocpp_sent", action: "X requires Y" },
         { id: "h", type: "payload_match", ...base, payload: {} },
       ],
@@ -109,6 +110,7 @@ describe("preflightScenario", () => {
       "d",
       "e",
       "f",
+      "m",
     ]);
   });
 

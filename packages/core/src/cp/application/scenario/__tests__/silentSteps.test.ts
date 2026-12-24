@@ -88,6 +88,7 @@ function oneStep(
 async function run(
   def: ScenarioDefinition,
   over: Partial<ScenarioExecutorCallbacks> = {},
+  start?: Parameters<ScenarioExecutor["start"]>[0],
 ): Promise<{ state: string; errors: string[] }> {
   const cp = newChargePoint(`CP-${def.id}`);
   const connector = cp.getConnector(1)!;
@@ -98,7 +99,7 @@ async function run(
     onError: (e: Error) => errors.push(e.message),
   });
   try {
-    await timeout(executor.start(), 2000);
+    await timeout(executor.start(start), 2000);
     return { state: executor.getContext().state, errors };
   } finally {
     executor.stop();
@@ -217,6 +218,30 @@ describe("steps that would do nothing fail the run", () => {
       expect(r.errors).toEqual([]);
       expect(r.state).toBe("completed");
     }
+  });
+
+  it("a resumed run remembers the start it ran before", async () => {
+    const def = oneStep(NodeType.TRANSACTION, { action: "stop" });
+    const tx = {
+      id: "tx-start",
+      type: NodeType.TRANSACTION,
+      position: { x: 0, y: 50 },
+      data: { label: "Tx", action: "start" },
+    } as ScenarioDefinition["nodes"][number];
+    const r = await run(
+      {
+        ...def,
+        nodes: [...def.nodes, tx],
+        edges: [...def.edges, { id: "e3", source: "tx-start", target: "step" }],
+      },
+      {},
+      {
+        resumeFromNodeId: "tx-start",
+        executedNodes: ["start-1", "tx-start"],
+      },
+    );
+    expect(r.errors).toEqual([]);
+    expect(r.state).toBe("completed");
   });
 
   it('ifNoTransaction "fail" fails even after a denied start', async () => {

@@ -56,7 +56,6 @@ export async function executeTransaction(
         : ctx.remoteStartOptions;
       ctx.remoteStartTagId = null;
       ctx.remoteStartOptions = null;
-      ctx.transactionStartRan = true;
       const outcome = options
         ? await ctx.callbacks.onStartTransaction(
             tagId,

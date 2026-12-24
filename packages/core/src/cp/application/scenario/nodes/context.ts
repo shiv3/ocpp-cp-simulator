@@ -90,8 +90,6 @@ export interface NodeRunContext {
   remoteStartOptions: StartTransactionOptions | null;
   remoteStopReason: string | null;
   remoteStopOptions: StopTransactionOptions | null;
-  /** A transaction start node ran in this run, whatever came of it. */
-  transactionStartRan: boolean;
   /** Step / force-skip plumbing of the wait helpers (waits.ts). */
   /** Branches parked for a step, oldest first (parallel branches each
    *  wait for their own step). */

@@ -72,6 +72,12 @@ export function classifyFacadeError(err: unknown): RpcFailure | null {
   if (err instanceof InvalidAuthorizationCacheSeedError) {
     return new RpcFailure("invalid_params", err.message);
   }
+  // A scenario that cannot run as written, refused before it started: the
+  // message names what is wrong with the definition. Before
+  // the text matches below, since it holds the scenario's own id.
+  if (err instanceof ScenarioNotRunnableError) {
+    return new RpcFailure("invalid_params", err.message);
+  }
   if (!(err instanceof Error)) return null;
   if (err.message.includes("already exists")) {
     return new RpcFailure("invalid_params", "");
@@ -97,11 +103,6 @@ export function classifyFacadeError(err: unknown): RpcFailure | null {
   // not running, not parked on a wait, …) is a caller error, not a daemon
   // fault. The message names only the scenario id.
   if (err instanceof ScenarioRunStateError) {
-    return new RpcFailure("invalid_params", err.message);
-  }
-  // A scenario that cannot run as written, refused before it started: the
-  // message names what is wrong with the definition.
-  if (err instanceof ScenarioNotRunnableError) {
     return new RpcFailure("invalid_params", err.message);
   }
   // #389: an expert OCPP call refused before anything was written (SOAP

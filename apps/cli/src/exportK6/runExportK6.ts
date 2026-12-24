@@ -69,6 +69,9 @@ export async function runExportK6(args: ExportK6Args): Promise<number> {
         `scenario cannot be exported:\n  ${preflight.errors.join("\n  ")}`,
       );
     }
+    for (const warning of preflight.warnings) {
+      process.stderr.write(`export-k6: scenario ${scenario.id}: ${warning}\n`);
+    }
   }
 
   const behaviors = await buildBehaviors(args.behaviorFiles ?? []);

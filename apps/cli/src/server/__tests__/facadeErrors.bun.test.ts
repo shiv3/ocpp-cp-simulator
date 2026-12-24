@@ -51,7 +51,7 @@ describe("classifyFacadeError: caller mistakes are invalid_params", () => {
     ],
     [
       "scenario that cannot run",
-      new ScenarioNotRunnableError("s", {
+      new ScenarioNotRunnableError("s already exists", {
         errors: ["missingStart"],
         warnings: [],
       }),

@@ -5,6 +5,13 @@ on:
   push:
     branches: [main]
 
+# Least privilege: the repository default token is read/write, and every job
+# here runs code from the branch under test (bun install, test suites). Read
+# access is all any job needs. Each job repeats the two scopes it uses because a
+# job-level `permissions` block replaces the workflow-level one.
+permissions:
+  contents: read
+
 # A new push to a pull request makes the run for the previous push useless:
 # cancel it. Runs on main are never cancelled, so every merge commit is tested.
 concurrency:
@@ -16,6 +23,9 @@ jobs:
   # below, in parallel: they used to run one after the other here, and then a
   # second time for coverage, which made this job about 18 minutes long.
   test:
+    permissions:
+      contents: read # actions/checkout
+      packages: read # bun install resolves @open-ocpp-trace/* from GitHub Packages with github.token
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -173,6 +183,9 @@ jobs:
   # this: they stay on Bun.
   cli-runtimes:
     name: ${{ matrix.name }}
+    permissions:
+      contents: read # actions/checkout
+      packages: read # bun install resolves @open-ocpp-trace/* from GitHub Packages with github.token
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -228,6 +241,9 @@ jobs:
   # CODECOV_TOKEN repo secret; without it the upload is skipped rather than
   # failing CI.
   vitest:
+    permissions:
+      contents: read # actions/checkout
+      packages: read # bun install resolves @open-ocpp-trace/* from GitHub Packages with github.token
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -297,6 +313,9 @@ jobs:
   # split into fixed shards by scripts/bun-test-shard.sh (files sorted and
   # dealt round-robin). Codecov merges the shards' reports for the commit.
   bun:
+    permissions:
+      contents: read # actions/checkout
+      packages: read # bun install resolves @open-ocpp-trace/* from GitHub Packages with github.token
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -346,6 +365,9 @@ jobs:
   # once and completed one cycle, no id used twice, k6's frame metrics equal to
   # the CALLs the CSMS saw. Takes about 30 s of run time.
   k6-export:
+    permissions:
+      contents: read # actions/checkout
+      packages: read # bun install resolves @open-ocpp-trace/* from GitHub Packages with github.token
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -383,6 +405,9 @@ jobs:
   # cache is shared with docker-publish.yml, which uses the same cache
   # scope.
   docker-build:
+    permissions:
+      contents: read # actions/checkout
+      packages: read # the image build passes github.token as the github_token build secret for bun install
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -470,6 +495,9 @@ jobs:
   # the file name avoids the `bun.test` substring `test:bun` filters on, so
   # this is the only place it runs. Same toolchain as `test`, nothing else.
   bench-slow:
+    permissions:
+      contents: read # actions/checkout
+      packages: read # bun install resolves @open-ocpp-trace/* from GitHub Packages with github.token
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

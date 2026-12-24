@@ -113,12 +113,12 @@ describe("OCPP 1.6 starts that overlap in the Authorize wait", () => {
   it.each([
     [
       "made Inoperative",
-      "inoperative",
+      "inoperative" as const,
       () => (cp.getConnector(1)!.availability = "Inoperative"),
     ],
     [
       "that failed",
-      "faulted",
+      "faulted" as const,
       () => cp.updateConnectorStatus(1, OCPPStatus.Faulted),
     ],
   ])(

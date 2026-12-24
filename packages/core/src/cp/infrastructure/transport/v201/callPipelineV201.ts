@@ -333,6 +333,11 @@ export class CallPipelineV201 {
     if (pump) this.pumpCalls();
   }
 
+  /** The CALL written and not yet answered, timed out or dropped. */
+  public callsAwaitingAnswer(): readonly string[] {
+    return this._callSlot?.phase === "written" ? [this._callSlot.id] : [];
+  }
+
   /** Take a CALL back out of the queue if it has not been handed to the
    *  socket (#389: its caller was told "no answer"). */
   public withdrawQueued(messageId: string): boolean {

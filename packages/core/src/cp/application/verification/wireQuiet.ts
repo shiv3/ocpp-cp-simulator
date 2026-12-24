@@ -93,7 +93,10 @@ export function waitForWireQuiet(
     return Promise.resolve({ reason: "virtual_clock", outstandingCalls: 0 });
   }
   return new Promise<WireQuietOutcome>((resolve) => {
-    const awaiting = new Set<string>();
+    // What was written before the wait began and is still unanswered counts
+    // too: its answer is a frame the wait is for.
+    const seeded = chargePoint.callsAwaitingAnswer ?? [];
+    const awaiting = new Set<string>(seeded);
     let quietTimer: TimerHandle | null = null;
     let maxTimer: TimerHandle | null = null;
     let unsubscribe: (() => void) | null = null;
@@ -110,8 +113,16 @@ export function waitForWireQuiet(
     const armQuiet = (): void => {
       if (quietTimer !== null) clock.clearTimeout(quietTimer);
       quietTimer = clock.setTimeout(() => {
+        // A CALL that was on the wire before the wait and has timed out or been
+        // dropped since will never be answered: it stops counting.
+        if (seeded.length > 0) {
+          const live = new Set(chargePoint.callsAwaitingAnswer);
+          for (const id of seeded) if (!live.has(id)) awaiting.delete(id);
+        }
         if (awaiting.size === 0) finish("quiet");
         else if (!chargePoint.isOnline()) finish("offline");
+        // A CALL from before the wait gives no frame when it times out: ask again.
+        else if (seeded.length > 0) armQuiet();
       }, quietMs);
     };
 

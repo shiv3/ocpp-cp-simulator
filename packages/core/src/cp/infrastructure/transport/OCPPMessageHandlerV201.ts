@@ -711,6 +711,10 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
     );
   }
 
+  public callsAwaitingAnswer(): readonly string[] {
+    return this._calls.callsAwaitingAnswer();
+  }
+
   public hasTransactionMessagesInFlight(): boolean {
     return this._transactionEvents.hasTransactionMessagesInFlight();
   }

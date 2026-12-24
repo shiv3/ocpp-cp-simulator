@@ -893,6 +893,11 @@ export class ChargePoint {
   }
 
   /** The messages waiting for delivery, from the queue itself. */
+  /** CALLs written and unanswered (the wire-quiet wait). */
+  get callsAwaitingAnswer(): readonly string[] {
+    return this._outbox.callsAwaitingAnswer();
+  }
+
   get outboxRows(): StoredPendingMessage[] {
     return this._outbox.pendingRows();
   }

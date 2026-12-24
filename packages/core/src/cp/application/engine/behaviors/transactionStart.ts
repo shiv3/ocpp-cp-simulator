@@ -38,12 +38,11 @@ export function mayMatchThroughParent(
   tagId: string,
 ): boolean {
   if (cp.knownParentIdOf(tagId) !== undefined) return false;
-  const holder = cp.reservationManager.holderOf(connectorId);
   return cp.reservationManager
     .getAllReservations()
     .some(
       (r) =>
-        (r.connectorId === holder || r.connectorId === 0) &&
+        cp.reservationManager.concerns(r, connectorId) &&
         r.parentIdTag !== undefined &&
         !reservationAdmits(r, tagId),
     );

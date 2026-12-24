@@ -64,6 +64,20 @@ describe("ReservationManager as a window onto the station document", () => {
     expect(state.document().reservations).toBeUndefined();
   });
 
+  it("keeps the connector type a reservation asks for", () => {
+    const { state, manager } = build();
+    const expiry = new Date(START + 60_000);
+    manager.createReservation(0, expiry, "TAG", undefined, 1, {
+      connectorType: "cCCS2",
+    });
+    expect(state.document().reservations).toMatchObject([
+      { connectorId: 0, connectorType: "cCCS2" },
+    ]);
+    expect(manager.getReservation(1)?.connectorType).toBe("cCCS2");
+    // No connector of this station is known to have the type.
+    expect(manager.reservationFor(1, "TAG")).toBeUndefined();
+  });
+
   it("drops a lapsed reservation from the slice and tells the owner", async () => {
     const { clock, state, manager, expired } = build();
     manager.createReservation(2, new Date(START + 1000), "TAG", undefined, 1);

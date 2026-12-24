@@ -414,6 +414,14 @@ export class ConnectorStatusControl {
       this.host.connectionTimeouts().clear(connectorId);
     }
 
+    // A connector that leaves Faulted has no error to report any more: the
+    // code, info and vendor code of the fault go (1.6 §7.6, NoError).
+    if (previous === OCPPStatus.Faulted && status !== OCPPStatus.Faulted) {
+      connector.currentErrorCode = "NoError";
+      connector.errorInfo = null;
+      connector.vendorErrorCode = null;
+    }
+
     // Faulted state propagates the connector's currentErrorCode; warning-grade
     // notifications during Preparing/Suspended* also do, so the CSMS can
     // see e.g. EVCommunicationError context. NoError is sent for the

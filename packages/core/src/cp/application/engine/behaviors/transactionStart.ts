@@ -176,6 +176,15 @@ export async function startTransaction(
     return refused(pending ? "starting" : "inSession");
   }
   const wasFaulted = isFaulted(connector);
+  // A Faulted connector offers no charging; the fault is not cleared by a
+  // start. A remote start was Rejected for it before it got here (F01.FR.23).
+  if (wasFaulted && options.triggerReason !== "RemoteStart") {
+    logger.warn(
+      `Connector ${connectorId} is Faulted; refusing to start transaction`,
+      LogType.TRANSACTION,
+    );
+    return refused("faulted");
+  }
 
   // #697: TxStartPoint without Authorized (EVConnected alone): the
   // authorization does not start the transaction, the plug-in does. The

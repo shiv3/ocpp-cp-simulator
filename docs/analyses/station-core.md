@@ -3,6 +3,7 @@ title: Station core re-architecture
 type: analysis
 summary: The plan that moves a station's state into one version-neutral document with OCPP 1.6 and 2.x as projections of it — the problem, the final decisions D1-D8, the target slices with today's owner, and the stages M0-M12 with what each has done.
 sources:
+  - packages/core/src/station-kernel/
   - packages/core/src/cp/domain/engine/ChargerState.ts
   - packages/core/src/cp/domain/connector/ConnectorRecord.ts
   - packages/core/src/cp/domain/connector/Connector.ts
@@ -106,7 +107,7 @@ identical. M2 is the one stage with a declared second copy of a fact.
 | Stage | Content                                                                                                              | Status  |
 | ----- | -------------------------------------------------------------------------------------------------------------------- | ------- |
 | M0    | This page, the inventory, the decisions                                                                              | done    |
-| M1    | Document types, connector machine, the two status projections                                                        | planned |
+| M1    | Document types, connector machine, the two status projections                                                        | done    |
 | M2    | The engine also writes the facts; the golden wire test compares their 1.6 projection with the stored status          | planned |
 | M3    | Cable, EV readiness and the energy holds move from `Connector` fields to the engine record; the cable is stored (D3) | planned |
 | M4    | The 2.x handler derives `chargingState` from facts                                                                   | planned |
@@ -121,3 +122,26 @@ identical. M2 is the one stage with a declared second copy of a fact.
 
 M2 to M4 run in order, as do M5 to M7. M9 and M10 can start after M1, the
 slices of M8 after M3.
+
+### M1: vocabulary
+
+`packages/core/src/station-kernel/` holds the facts of one connector
+(`document.ts`), the functions that change them and read the version-neutral
+phase out of them (`connectorMachine.ts`), and the two status projections
+(`projections.ts`). It imports nothing outside itself; the boundary check
+enforces that. No production code uses it before M2.
+
+A connector has the first phase that applies:
+
+| Phase         | When                                      | 1.6 status                                                         | 2.x status    |
+| ------------- | ----------------------------------------- | ------------------------------------------------------------------ | ------------- |
+| `faulted`     | a fault is present                        | `Faulted`                                                          | `Faulted`     |
+| `inSession`   | a session is open                         | by energy: `Preparing`, `Charging`, `SuspendedEV`, `SuspendedEVSE` | `Occupied`    |
+| `unavailable` | station, EVSE or connector is inoperative | `Unavailable`                                                      | `Unavailable` |
+| `reserved`    | a reservation holds it                    | `Reserved`                                                         | `Reserved`    |
+| `finishing`   | a session ended and it has not been left  | `Finishing`                                                        | `Occupied`    |
+| `occupied`    | a cable or a presence                     | `Preparing`                                                        | `Occupied`    |
+| `free`        | none of these                             | `Available`                                                        | `Available`   |
+
+The phase of a connector whose sibling is in use (D4) comes with the EVSE
+records in M7: before that nothing can put a connector in it.

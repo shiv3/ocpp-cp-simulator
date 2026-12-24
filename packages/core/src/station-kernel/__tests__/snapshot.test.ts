@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buildSnapshot, SNAPSHOT_SCHEMA } from "../snapshot";
+import {
+  buildSnapshot,
+  readSnapshot,
+  SNAPSHOT_SCHEMA,
+  SnapshotRefusal,
+} from "../snapshot";
 import type { StationDocument } from "../stationDocument";
 
 const doc = (over: Record<string, unknown> = {}): StationDocument =>
@@ -104,5 +109,57 @@ describe("buildSnapshot", () => {
     const copy = JSON.stringify(d);
     buildSnapshot(d, "OCPP-1.6J", { isSecretVariable: secret });
     expect(JSON.stringify(d)).toBe(copy);
+  });
+});
+
+describe("readSnapshot", () => {
+  const own = () =>
+    JSON.parse(
+      JSON.stringify(
+        buildSnapshot(doc(), "OCPP-1.6J", { isSecretVariable: secret }),
+      ),
+    ) as Record<string, unknown>;
+  const refusal = (value: unknown, version = "OCPP-1.6J") => {
+    try {
+      readSnapshot(value, version);
+    } catch (error) {
+      expect(error).toBeInstanceOf(SnapshotRefusal);
+      return error as SnapshotRefusal;
+    }
+    throw new Error("not refused");
+  };
+
+  it("reads what buildSnapshot made", () => {
+    const s = own();
+    expect(readSnapshot(s, "OCPP-1.6J")).toEqual(s);
+  });
+
+  it("refuses a snapshot of another OCPP version, saying so (D7)", () => {
+    const error = refusal(own(), "OCPP-2.0.1");
+    expect(error.reason).toBe("otherVersion");
+    expect(error.message).toContain("OCPP-1.6J");
+    expect(error.message).toContain("OCPP-2.0.1");
+  });
+
+  it("refuses a newer schema and a newer part with a message that says to update", () => {
+    expect(refusal({ ...own(), schema: SNAPSHOT_SCHEMA + 1 }).reason).toBe(
+      "newerSchema",
+    );
+    expect(refusal({ ...own(), connectors: { v: 2, data: {} } }).reason).toBe(
+      "newerPart",
+    );
+    expect(
+      refusal({
+        ...own(),
+        protocol: { version: "OCPP-1.6J", state: { v: 1, data: {} } },
+      }).reason,
+    ).toBe("newerPart");
+  });
+
+  it("refuses what is not a snapshot", () => {
+    for (const value of [null, 7, [], {}, { ...own(), station: null }]) {
+      expect(refusal(value).reason).toBe("malformed");
+    }
+    expect(refusal({ ...own(), withheld: [1] }).reason).toBe("malformed");
   });
 });

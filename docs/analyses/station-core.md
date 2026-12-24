@@ -344,15 +344,23 @@ which logs it and carries on in memory as before). The windows
 takes the store, and the station restores them from what `load` read, in the
 order it builds them (the configuration comes last because it needs its
 definitions). A station without a database gets a store over no-op
-repositories. Not behind the port yet: the certificates, the connector
-settings (core lane) and the pending messages (the outbox, part B).
+repositories. The connectors' runtime rows and availability, the engine state
+and the pending messages (the outbox) are behind it too (M11 B1). Not behind the
+port yet: the certificates.
 
 **Snapshot (M11).** `ChargePoint.snapshot()` returns the station as one JSON
 value, `{ schema, station, protocol: { version, state }, outbox, connectors,
 engine, withheld }` (`station-kernel/snapshot.ts`). `station` is the station
 document; `protocol.state`, `outbox`, `connectors` and `engine` are named,
-versioned parts (`{ v, data }`) that stay empty until their owners have settled
-(part B). Two things never go in. A value the station derived at run time
+versioned parts (`{ v, data }`). `connectors` holds, per connector id, the
+runtime exactly as its `connector_runtime` row stores it (status, stored facts,
+availability, scheduled availability, the transaction with its history, cable,
+meter, SoC, the auto-start key) and the error fields, which no row stores;
+`engine` is `PersistedEngineState` as it is; `outbox` is the stored pending
+messages in replay order, the payloads as JSON (a station without a database
+stores none, so its outbox is empty: what it holds in memory a restart loses).
+`protocol.state` (`seqNo`, transaction ids, the last status sent) stays empty
+until its owner has settled. Two things never go in. A value the station derived at run time
 (`setRuntimeValue`, the base of a key that was changed since) is a `derived`
 attribute of its variable, apart from the `actual` value that a change set: the
 snapshot drops it and a restore never brings it back, so a derived value cannot
@@ -368,13 +376,26 @@ round), and the kernel declares the secret fields of a slice beside its type
 surface already shows masked). The snapshot asks the configuration which keys are
 secret. A test ties the flag to the names the text redactors know, both ways, so
 a log line, an error text and a payload that go through the redactors agree with
-what a snapshot withholds. Not in the station document yet, and so not
+what a snapshot withholds. Not in the snapshot yet, and so not
 exported: the network profiles (their `basicAuthPassword` and the APN and VPN
 passwords and the SIM pin of the connection data) and the certificates with
 their keys; when they join, their secret fields are declared the same way.
 Identifiers (the idTags of the cache and of the local list) are not credentials
-and are kept. What a restart keeps or loses is as before: nothing reads a
-snapshot yet.
+and are kept.
+
+**Restore (M11 B1).** `restoreSnapshot(store, snapshot, ocppVersion)`
+(`domain/persistence/restoreSnapshot.ts`) reads the snapshot whole, then writes
+it into the store as the rows a running station writes (local list, cache,
+modem, the `actual` values as configuration overrides, monitors, connector
+runtime and availability, engine state, outbox). It refuses, before writing
+anything, a snapshot that is not one, one of a newer schema or with a part of a
+newer version, and one of another OCPP version (D7: a station is not converted).
+A station started over that store then comes back as it does after a restart,
+no more and no less, so what a restart loses on purpose (D3) is lost here too,
+and the report names it (`notRestored`): the slices no table holds (`timers`,
+`registration`, `power`, `reservations`, `chargingProfiles`) and the error fields of
+the connectors. The secrets a snapshot was taken without are not written and are
+named in `missingSecrets`; the station keeps what it has for them.
 
 **Identifier keys.** The cache and the local list are records keyed by the
 folded identifier with a `~` in front (`tokenKey`). A bare key would be listed

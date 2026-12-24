@@ -1,0 +1,120 @@
+import { afterEach, describe, expect, it } from "vitest";
+import type { ChargePoint } from "../../charge-point/ChargePoint";
+import { makeChargePoint } from "../../charge-point/__tests__/chargePointFixtures";
+import { restoreSnapshot } from "../restoreSnapshot";
+import type { StationChange, StationStore } from "../StationStore";
+
+const stations: ChargePoint[] = [];
+afterEach(() => {
+  for (const s of stations.splice(0)) s.dispose();
+});
+
+/** A store that only records what it is told. */
+function recording(): { store: StationStore; changes: StationChange[] } {
+  const changes: StationChange[] = [];
+  const store = { changed: (c: StationChange) => changes.push(c) };
+  return { store: store as unknown as StationStore, changes };
+}
+
+const KEY = "correct-horse-battery-staple";
+
+function station(): ChargePoint {
+  const cp = makeChargePoint({ connectorCount: 2 });
+  stations.push(cp);
+  return cp;
+}
+
+describe("restoreSnapshot", () => {
+  it("writes the rows a running station writes, connectors and all", () => {
+    const cp = station();
+    cp.configuration.applyChange("HeartbeatInterval", "120");
+    cp.getConnector(1)!.meterValue = 900;
+    const { store, changes } = recording();
+    const report = restoreSnapshot(
+      store,
+      JSON.parse(JSON.stringify(cp.snapshot())),
+      cp.ocppVersion,
+    );
+    expect(report.missingSecrets).toEqual([]);
+    expect(changes).toContainEqual({
+      slice: "configuration",
+      key: "HeartbeatInterval",
+      value: "120",
+    });
+    const connector = changes.find(
+      (c) => c.slice === "connector" && c.connectorId === 1,
+    );
+    expect(connector).toMatchObject({
+      runtime: { meterValueWh: 900 },
+    });
+    expect(changes.filter((c) => c.slice === "connectorSettings")).toHaveLength(
+      2,
+    );
+    expect(changes).toContainEqual({ slice: "outbox", clear: true });
+    expect(changes.some((c) => c.slice === "engine")).toBe(true);
+  });
+
+  it("names the secrets a snapshot was taken without and writes none of them", () => {
+    const cp = station();
+    cp.configuration.applyChange("AuthorizationKey", KEY);
+    const { store, changes } = recording();
+    const report = restoreSnapshot(
+      store,
+      JSON.parse(JSON.stringify(cp.snapshot())),
+      cp.ocppVersion,
+    );
+    expect(report.missingSecrets).toEqual(["variables.AuthorizationKey"]);
+    expect(JSON.stringify(changes)).not.toContain(KEY);
+    expect(
+      changes.some(
+        (c) => c.slice === "configuration" && c.key === "AuthorizationKey",
+      ),
+    ).toBe(false);
+  });
+
+  it("takes the secrets of a snapshot that has them", () => {
+    const cp = station();
+    cp.configuration.applyChange("AuthorizationKey", KEY);
+    const { store, changes } = recording();
+    const report = restoreSnapshot(
+      store,
+      JSON.parse(JSON.stringify(cp.snapshot(true))),
+      cp.ocppVersion,
+    );
+    expect(report.missingSecrets).toEqual([]);
+    expect(changes).toContainEqual({
+      slice: "configuration",
+      key: "AuthorizationKey",
+      value: JSON.stringify(KEY),
+    });
+  });
+
+  it("changes nothing when it refuses: another version, a newer schema, a broken part", () => {
+    const cp = station();
+    const snapshot = JSON.parse(JSON.stringify(cp.snapshot()));
+    const broken = {
+      ...snapshot,
+      connectors: { v: 1, data: { "1": { runtime: { status: 7 } } } },
+    };
+    for (const [value, version] of [
+      [snapshot, "OCPP-2.0.1"],
+      [{ ...snapshot, schema: 2 }, cp.ocppVersion],
+      [broken, cp.ocppVersion],
+    ] as const) {
+      const { store, changes } = recording();
+      expect(() => restoreSnapshot(store, value, version)).toThrow();
+      expect(changes).toEqual([]);
+    }
+  });
+
+  it("says what a restart does not keep either", () => {
+    const cp = station();
+    const { store } = recording();
+    const report = restoreSnapshot(
+      store,
+      JSON.parse(JSON.stringify(cp.snapshot())),
+      cp.ocppVersion,
+    );
+    expect(report.notRestored).toContain("connectors.error");
+  });
+});

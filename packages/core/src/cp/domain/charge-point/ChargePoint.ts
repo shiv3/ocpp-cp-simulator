@@ -344,7 +344,9 @@ export class ChargePoint {
     this._stationState,
   );
   // #538: Target attributes of the 2.1 device model (EVSE.Power).
-  private readonly _deviceModelTargets = new DeviceModelTargets();
+  private readonly _deviceModelTargets = new DeviceModelTargets(
+    this._stationState,
+  );
   // OCPP 2.x NetworkConnectionProfiles stored by SetNetworkProfile (B09).
   private readonly _networkProfiles = new NetworkProfileStore();
   // Their evaluation into NotifyEvent (kept by the device model publisher).

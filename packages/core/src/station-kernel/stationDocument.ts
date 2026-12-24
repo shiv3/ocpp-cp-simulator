@@ -19,6 +19,7 @@ import type { ModemState } from "./modem";
 import type { MonitoringState } from "./monitoring";
 import type { PowerState } from "./power";
 import type { RegistrationState } from "./registration";
+import type { VariablesState } from "./variables";
 import type { ReservationsState } from "./reservations";
 import type { LocalAuthListState } from "./localAuthList";
 import type { TimersState } from "./timers";
@@ -34,6 +35,8 @@ export interface StationSlices {
   readonly chargingProfiles?: ChargingProfilesState;
   /** The active reservations (`reservations.ts`). */
   readonly reservations?: ReservationsState;
+  /** The attributes set on device-model variables (`variables.ts`). */
+  readonly variables?: VariablesState;
   /** The variable monitors, level and base (`monitoring.ts`). */
   readonly monitoring?: MonitoringState;
   /** The cellular modem and its SIM card (`modem.ts`); present only for a

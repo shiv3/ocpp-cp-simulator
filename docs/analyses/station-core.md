@@ -258,6 +258,7 @@ document with the store in M11.
 | `power`              | `power.ts`              | `PowerLossController`                               | not stored (as before)                  |
 | `modem`              | `modem.ts`              | `CellularModem`                                     | `kv` row `modem:<cpId>` (as before)     |
 | `monitoring`         | `monitoring.ts`         | `MonitoringStore`                                   | `variable_monitors` rows (as before)    |
+| `variables`          | `variables.ts`          | `DeviceModelTargets` (Actual values: later)         | not stored (as before)                  |
 
 **Identifier keys.** The cache and the local list are records keyed by the
 folded identifier with a `~` in front (`tokenKey`). A bare key would be listed
@@ -341,6 +342,15 @@ checks of a value) stays in the domain; the catalog of hardwired and
 preconfigured monitors is static data of the window. `MonitoringStore` keeps
 its listeners and its events, and the rows of the monitor table are written as
 before.
+
+**Variables (D8).** One record per device-model variable, keyed by its value
+key (for the variables shared with OCPP 1.6 that is the 1.6 key, so the 1.6
+view and the 2.x attributes read the same record), holding the attributes that
+were set. The first step moves the Target, MinSet and MaxSet of the variables
+that have them (`DeviceModelTargets`, which keeps only which keys have a
+Target); the Actual values of the configuration follow. A variable with nothing
+set has no record, and wire listings follow the registry, so the order of the
+record cannot reach the wire. Not stored, as before.
 
 **Local authorization list (D3).** The one intended behaviour change of the
 stage: the list and its version are restored by core, in every host that has a

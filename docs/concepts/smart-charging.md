@@ -145,6 +145,18 @@ obligation of the CSMS; the station does not reject the omission). The same
 `id` replaces the installed profile (K01.FR.05); two specific EVSEs may reuse a
 stack level.
 
+## RequestStartTransaction with a chargingProfile (2.0.1 and 2.1)
+
+The `chargingProfile` of a `RequestStartTransaction` is checked like a
+`SetChargingProfile` (the schedule rules above); one that fails is answered
+`Rejected` with `InvalidSchedule` or `InvalidProfile` and nothing starts
+(K05.FR.05). An accepted one becomes the TxProfile of the transaction the
+request starts: it is installed on the EVSE as the transaction begins, before
+the first meter value, reported by `GetChargingProfiles`, used by
+`GetCompositeSchedule` (F01.FR.10, K05.FR.03) and removed when the transaction
+ends. A scenario that takes the request (`remoteStartTrigger`) starts the
+transaction itself and does not install the profile.
+
 ## GetChargingProfiles (2.0.1 and 2.1)
 
 The answer is `Accepted` (or `NoProfiles`) and the profiles follow in

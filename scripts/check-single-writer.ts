@@ -65,6 +65,7 @@ export const GUARDED_FIELDS = new Set([
  * them with `connector.patchTransaction({...})`.
  */
 export const TRANSACTION_FIELDS = new Set([
+  "sessionId",
   "id",
   "startCallError",
   "connectorId",

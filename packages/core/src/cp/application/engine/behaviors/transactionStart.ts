@@ -325,6 +325,7 @@ export async function startTransaction(
   const ocpp2 = isOcpp2Version(cp.ocppVersion);
 
   const transaction: Transaction = {
+    sessionId: cp.rng("transaction-id").uuid(),
     id: 0,
     connectorId,
     tagId,

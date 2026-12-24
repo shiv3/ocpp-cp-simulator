@@ -207,6 +207,9 @@ export type TxEndedSampleKind = "begin" | "periodic" | "clock";
 export const TX_ENDED_SAMPLES_MAX = 1000;
 
 export interface Transaction {
+  /** The station's own name for the session (`SessionState.sessionId`), the
+   *  same on every OCPP version. Always set on a connector's transaction. */
+  sessionId?: string;
   /** CSMS-assigned (OCPP 1.x); `0` until StartTransaction.conf assigns it.
    *  No transaction is `connector.transaction === null`, never a null id. */
   id: number;

@@ -6,6 +6,7 @@ sources:
   - packages/core/src/station-kernel/
   - packages/core/src/cp/domain/engine/ChargerState.ts
   - packages/core/src/cp/domain/connector/ConnectorRecord.ts
+  - packages/core/src/cp/domain/connector/TransactionRecord.ts
   - packages/core/src/cp/domain/connector/Connector.ts
   - packages/core/src/cp/domain/charge-point/ChargePoint.ts
   - packages/core/src/cp/infrastructure/transport/OCPPMessageHandlerV201.ts
@@ -112,7 +113,7 @@ identical. M2 is the one stage with a declared second copy of a fact.
 | M3    | Cable, EV readiness and the energy holds move from `Connector` fields to the engine record; the cable is stored (D3)           | done    |
 | M4    | The 2.x handler derives `chargingState` from facts                                                                             | done    |
 | M5    | Status is computed from the facts; the three write scopes go away                                                              | done    |
-| M6    | Session aggregate: neutral id, version ids in adapter state, the start as a state machine                                      | planned |
+| M6    | Session aggregate: neutral id, version ids in adapter state, the start as a state machine                                      | partly  |
 | M7    | EVSE records with more than one connector (#628)                                                                               | planned |
 | M8    | The remaining slices, one at a time: local list (persistent, D3), cache, profiles, reservations, registration, power and modem | done    |
 | M9    | Timers become state, one kind at a time (heartbeat, connection, reservation, sampling, boot retry done)                        | partly  |
@@ -296,6 +297,19 @@ table. A row from an older database has no facts and restores from its status, a
 before; its next save stores them. The same goes for a row whose facts and transaction
 disagree on whether a session is open (a stop that no status write had followed
 yet): the transaction decides that.
+
+### M6: the session
+
+**A session has a name of its own** (`station-kernel/session.ts`). `sessionId`
+is drawn from the station's `transaction-id` stream when the start has passed
+its checks, on every OCPP version, and goes in with the write that opens the
+session: the kernel draws nothing. On 2.x it is also the `transactionId` of the
+wire, so a seeded run sends the ids it always sent; `cpTransactionId` appears on
+the transaction, as before, with the `Started` event. A start that is refused
+draws nothing.
+
+A transaction stored before there was a `sessionId` gets one when it is
+restored: its 2.x transaction id, else the connector and the start time.
 
 ### M8: slices
 

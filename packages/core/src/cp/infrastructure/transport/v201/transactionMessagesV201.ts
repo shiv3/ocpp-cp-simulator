@@ -16,6 +16,7 @@ import {
   type TransactionChargingState,
   type TransactionUpdateOptions,
 } from "../../../domain/connector/Transaction";
+import { sessionIdOf } from "../../../domain/connector/TransactionRecord";
 import {
   buildSampledValues,
   unitOfMeasurandV2x,
@@ -96,10 +97,6 @@ export class TransactionMessagesV201 {
   /** The charge point's clock (the platform clock for a stand-in without one). */
   private get clock(): SimClock {
     return clockOf(this._chargePoint);
-  }
-
-  private rng(name: string): Rng {
-    return this.ctx.rng(name);
   }
 
   private generateMessageId(): string {
@@ -215,7 +212,7 @@ export class TransactionMessagesV201 {
   ): void {
     if (!transaction.cpTransactionId) {
       this.patchTx(connectorId, transaction, {
-        cpTransactionId: this.rng("transaction-id").uuid(),
+        cpTransactionId: sessionIdOf(transaction),
       });
     }
     const transactionId = transaction.cpTransactionId as string;
@@ -327,7 +324,7 @@ export class TransactionMessagesV201 {
 
     if (!transaction.cpTransactionId) {
       this.patchTx(connectorId, transaction, {
-        cpTransactionId: this.rng("transaction-id").uuid(),
+        cpTransactionId: sessionIdOf(transaction),
       });
     }
     const seqNo = transaction.cpNextSeqNo ?? 0;
@@ -389,8 +386,10 @@ export class TransactionMessagesV201 {
     connectorId: number,
     endPoint?: OperatingPoint,
   ): void {
+    // A stop from a listener of the start's own status goes out before the
+    // Started event, under an id of its own.
     const transactionId =
-      transaction.cpTransactionId ?? this.rng("transaction-id").uuid();
+      transaction.cpTransactionId ?? this.ctx.rng("transaction-id").uuid();
     const timestamp = (
       transaction.stopTime ?? new Date(this.clock.now())
     ).toISOString();
@@ -495,7 +494,7 @@ export class TransactionMessagesV201 {
     }
     if (!transaction.cpTransactionId) {
       this.patchTx(connectorId, transaction, {
-        cpTransactionId: this.rng("transaction-id").uuid(),
+        cpTransactionId: sessionIdOf(transaction),
       });
     }
     const timestamp = (

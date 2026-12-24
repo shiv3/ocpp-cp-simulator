@@ -397,7 +397,12 @@ test(
       await connectBootReady(cp, cpId);
       const sinceSeq = lastSeq(cpId);
 
-      cp.startTransaction("TAG-OK", 1);
+      // Wait for the start flow itself (Authorize, then Started) rather than
+      // only for the Started frame to reach the CSMS: the connector status
+      // change below must not interleave with what the flow still does after
+      // sending Started.
+      const outcome = await cp.startTransaction("TAG-OK", 1);
+      expect(outcome.started).toBe(true);
       const started = await waitForTransactionEvent(cpId, "Started", sinceSeq);
       const transactionId = transactionIdOf(started);
 

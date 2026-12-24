@@ -1,4 +1,4 @@
-import { createChargePoint } from "@ocpp-cp-simulator/core/cp/infrastructure/charge-point/createChargePoint";
+import { StationRuntime } from "@ocpp-cp-simulator/core/cp/infrastructure/charge-point/StationRuntime";
 import type {
   AutoMeterValueSetting,
   ChargePoint,
@@ -55,26 +55,26 @@ export function buildChargePoint(
   definition: LocalChargePointDefinition,
 ): ChargePoint {
   assertBrowserLocalTlsSupported(definition);
-  const chargePoint = createChargePoint(
-    definition.id,
-    definition.bootNotification,
-    definition.connectorNumber,
-    definition.wsUrl,
-    definition.basicAuth,
-    definition.autoMeterValueSetting,
-    database,
-    {},
-    [],
-    definition.ocppVersion,
+  const { chargePoint } = StationRuntime.build(
     {
-      centralSystemUrl: definition.centralSystemUrl,
-      soapCallbackUrl: definition.soapCallbackUrl,
-      soapPath: definition.soapPath,
+      id: definition.id,
+      bootNotification: definition.bootNotification,
+      connectors: definition.connectorNumber,
+      wsUrl: definition.wsUrl,
+      basicAuth: definition.basicAuth,
+      autoMeterValue: definition.autoMeterValueSetting,
+      ocppVersion: definition.ocppVersion,
+      transport: {
+        centralSystemUrl: definition.centralSystemUrl,
+        soapCallbackUrl: definition.soapCallbackUrl,
+        soapPath: definition.soapPath,
+      },
+      securityProfile: definition.securityProfile,
+      authorizationKey: definition.authorizationKey,
+      cpoName: definition.cpoName,
+      tls: definition.tls,
     },
-    definition.securityProfile,
-    definition.authorizationKey,
-    definition.cpoName,
-    definition.tls,
+    { database },
   );
   chargePoint.txUpdatedMeterValues = definition.txUpdatedMeterValues !== false;
 

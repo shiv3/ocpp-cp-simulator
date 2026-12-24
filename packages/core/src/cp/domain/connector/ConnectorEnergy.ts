@@ -1,5 +1,5 @@
 import type { EventEmitter } from "../../shared/EventEmitter";
-import type { SimClock, TimerHandle } from "../../shared/clock";
+import type { StationTimers } from "../services/StationTimers";
 import type { Transaction } from "./Transaction";
 import type { EVSettings } from "./EVSettings";
 import type { MeterRealism } from "./MeterRealism";
@@ -31,7 +31,10 @@ export interface ConnectorEnergyHost {
   isMeterSchedulerActive(): boolean;
   stopMeterScheduler(): void;
   emit: EventEmitter<ConnectorEvents>["emit"];
-  clock(): SimClock;
+  /** The station's timers, and the name of this connector's import tick in
+   *  them. */
+  timers(): StationTimers;
+  importTimerName(): string;
   /** MaxEnergyOnInvalidId (E05.FR.03): the register ceiling, if any. */
   invalidIdHoldAtWh(): number | null;
   energyHeldForInvalidId(): boolean;
@@ -59,9 +62,10 @@ export class ConnectorEnergy {
   /** The fraction of a watt-hour the last integration could not publish in
    *  the integer register, carried to the next one. */
   private importCarryWh = 0;
-  /** The 1 s timer that integrates the reported power into the import
-   *  register while a transaction runs. */
-  private importTimer: TimerHandle | null = null;
+  /** The handler of the 1 s deadline that integrates the reported power into
+   *  the import register while a transaction runs is registered on first
+   *  use. */
+  private importRegistered = false;
 
   constructor(private readonly host: ConnectorEnergyHost) {}
 
@@ -98,15 +102,17 @@ export class ConnectorEnergy {
     this.stopImportIntegration();
     if (!this.energyFromPower()) return;
     this.importTickedAt = this.host.now();
-    const clock = this.host.clock();
-    this.importTimer = clock.setInterval(() => this.integrateImport(), 1000);
+    const timers = this.host.timers();
+    const name = this.host.importTimerName();
+    if (!this.importRegistered) {
+      this.importRegistered = true;
+      timers.register(name, () => this.integrateImport());
+    }
+    timers.armEvery(name, 1000);
   }
 
   stopImportIntegration(): void {
-    if (this.importTimer !== null) {
-      this.host.clock().clearInterval(this.importTimer);
-      this.importTimer = null;
-    }
+    this.host.timers().cancel(this.host.importTimerName());
     this.importTickedAt = null;
     this.importCarryWh = 0;
   }

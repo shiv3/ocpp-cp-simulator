@@ -883,7 +883,11 @@ describe.each([
 ] as const)("%s SecurityEventNotification", (version, validEvent) => {
   it("sends type, timestamp and techInfo", () => {
     const { socket, handler } = setup(version);
-    handler.sendSecurityEventNotification("FirmwareUpdated", "v1.2.3");
+    handler.publish({
+      kind: "securityEvent",
+      type: "FirmwareUpdated",
+      techInfo: "v1.2.3",
+    });
     const [event] = socket.calls("SecurityEventNotification");
     expect(event.payload).toEqual({
       type: "FirmwareUpdated",
@@ -898,7 +902,7 @@ describe.each([
 
   it("leaves techInfo out when none is given", () => {
     const { socket, handler } = setup(version);
-    handler.sendSecurityEventNotification("ResetOrReboot");
+    handler.publish({ kind: "securityEvent", type: "ResetOrReboot" });
     const [event] = socket.calls("SecurityEventNotification");
     expect(event.payload).not.toHaveProperty("techInfo");
     expect(validEvent(event.payload)).toBe(true);
@@ -910,7 +914,7 @@ describe.each([
     it("resolves once the CALL is written, without waiting for an answer", async () => {
       const { socket, handler } = setup(version);
       await expect(
-        handler.sendSecurityEventNotification("ResetOrReboot"),
+        handler.publish({ kind: "securityEvent", type: "ResetOrReboot" }),
       ).resolves.toBeUndefined();
       expect(socket.calls("SecurityEventNotification")).toHaveLength(1);
     });
@@ -925,7 +929,9 @@ describe.each([
         },
       );
       const done = vi.fn();
-      void handler.sendSecurityEventNotification("ResetOrReboot").then(done);
+      void handler
+        .publish({ kind: "securityEvent", type: "ResetOrReboot" })
+        .then(done);
 
       await Promise.resolve();
       expect(done).not.toHaveBeenCalled();
@@ -938,7 +944,10 @@ describe.each([
       vi.spyOn(socket, "isConnected").mockReturnValue(false);
 
       // Non-critical: a critical type would be queued (A04.FR.02, #552).
-      const sending = handler.sendSecurityEventNotification("InvalidMessages");
+      const sending = handler.publish({
+        kind: "securityEvent",
+        type: "InvalidMessages",
+      });
 
       await expect(sending).rejects.toBeInstanceOf(OcppCallNoAnswerError);
       await expect(sending).rejects.toMatchObject({
@@ -960,7 +969,7 @@ describe.each([
         );
 
         await expect(
-          handler.sendSecurityEventNotification("InvalidMessages"),
+          handler.publish({ kind: "securityEvent", type: "InvalidMessages" }),
         ).rejects.toMatchObject({
           reason: "dropped",
           message: expect.stringContaining(outcome),
@@ -973,7 +982,7 @@ describe.each([
       vi.spyOn(socket, "sendAction").mockReturnValue(false);
 
       await expect(
-        handler.sendSecurityEventNotification("ResetOrReboot"),
+        handler.publish({ kind: "securityEvent", type: "ResetOrReboot" }),
       ).rejects.toMatchObject({ reason: "dropped" });
     });
   });

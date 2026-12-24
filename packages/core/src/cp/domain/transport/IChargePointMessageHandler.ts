@@ -8,11 +8,6 @@ import type {
   ResolvedOcppCallRequest,
 } from "../types/OcppCall";
 import type {
-  DiagnosticsStatus,
-  FirmwareStatus,
-  UploadLogStatus,
-} from "../types/FirmwareLogStatus";
-import type {
   BootNotification,
   BootReason,
   ChargePointErrorCode,
@@ -23,6 +18,7 @@ import type {
   ReadingContext,
 } from "../connector/MeterValueBuilder";
 import type { TransactionLifecycleEvent } from "./TransactionLifecycleEvent";
+import type { SecurityEventRaised, StationEvent } from "./StationEvent";
 import type { MonitoringEvent } from "../monitoring/MonitorEvaluation";
 import type {
   IdTokenTypeName,
@@ -102,36 +98,17 @@ export interface IChargePointMessageHandler {
    * {@link OCPP_CALL_RESPONSE_TIMEOUT_MS}.
    */
   sendOcppCall(request: ResolvedOcppCallRequest): Promise<OcppCallOutcome>;
-  /**
-   * Security event (#537). On 2.x, resolves once the CALL is written, not
-   * answered, and rejects with `OcppCallNoAnswerError` when it is dropped.
-   * 1.6 resolves once it is queued or the boot gate suppressed it; SOAP only
-   * logs it.
-   */
-  sendSecurityEventNotification(type: string, techInfo?: string): Promise<void>;
-  /**
-   * 1.6 (#734): raise a critical security event now and send it after the
-   * next Accepted boot (A04.FR.02). Absent on the other handlers.
-   */
-  queueSecurityEventNotification?(type: string, techInfo?: string): void;
-  /** 1.6 (#734): send the queued security events, oldest first. */
-  flushQueuedSecurityEvents?(): void;
   sendSignCertificate(csr?: string): Promise<void>;
-  sendDiagnosticsStatusNotification(status: DiagnosticsStatus): void;
-  /** FirmwareStatusNotification.req. `requestId` is carried on 2.0.1 (from
-   *  the UpdateFirmware that was acked when omitted); 1.6's request has no
-   *  such field and drops it (#345). */
-  sendFirmwareStatusNotification(
-    status: FirmwareStatus,
-    requestId?: number,
-  ): void;
-  /** LogStatusNotification.req (1.6 Security Whitepaper / 2.0.1 N01).
-   *  `requestId` defaults to the GetLog that was acked on 2.0.1 (#345). */
-  sendLogStatusNotification(status: UploadLogStatus, requestId?: number): void;
-  sendSignedFirmwareStatusNotification(
-    status: FirmwareStatus,
-    requestId?: number,
-  ): void;
+  /**
+   * Report a station-level event (firmware, log, diagnostics status and
+   * security events); the handler encodes it for its version. A security
+   * event is answered with a promise: on 2.x it resolves once the CALL is
+   * written, not answered, and rejects with `OcppCallNoAnswerError` when it
+   * is dropped; 1.6 resolves once it is queued or the boot gate suppressed
+   * it; SOAP only logs it.
+   */
+  publish(event: SecurityEventRaised): Promise<void>;
+  publish(event: StationEvent): void;
   /** OCPP 2.x ReservationStatusUpdate.req (H04.FR.01, H01.FR.16/17, #712):
    *  a reservation ended without a transaction. 1.6 has no such message. */
   sendReservationStatusUpdate?(

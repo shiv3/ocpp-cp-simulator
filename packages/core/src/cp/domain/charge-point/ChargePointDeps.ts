@@ -1,3 +1,4 @@
+import type { StationTimers } from "../services/StationTimers";
 import type { OcppSecurityProfile } from "@ocpp-cp-simulator/contracts/securityProfile";
 import type { EventEmitter } from "../../shared/EventEmitter";
 import type { Logger } from "../../shared/Logger";
@@ -62,7 +63,11 @@ export interface ChargePointServiceFactories {
    * Builds the heartbeat once the outbox exists; the charge point then
    * installs the callback that sends a Heartbeat.req.
    */
-  createHeartbeat(logger: Logger, clock: SimClock): ChargePointHeartbeat;
+  createHeartbeat(
+    logger: Logger,
+    clock: SimClock,
+    timers: StationTimers,
+  ): ChargePointHeartbeat;
   /** Builds the state history recorder, once the connectors exist. */
   createStateManager(ctx: StateManagerContext): ChargePointStateManager;
   /**

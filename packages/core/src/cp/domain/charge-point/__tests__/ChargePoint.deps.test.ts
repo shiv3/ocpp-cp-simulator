@@ -293,12 +293,18 @@ describe("ChargePoint service factories (#575)", () => {
         order.push("engine");
         return DEFAULT_SERVICES.createEngine(cp);
       }),
-      createHeartbeat: vi.fn<Factories["createHeartbeat"]>((logger, clock) => {
-        order.push("heartbeat");
-        const heartbeat = DEFAULT_SERVICES.createHeartbeat(logger, clock);
-        vi.spyOn(heartbeat, "setHeartbeatCallback");
-        return heartbeat;
-      }),
+      createHeartbeat: vi.fn<Factories["createHeartbeat"]>(
+        (logger, clock, timers) => {
+          order.push("heartbeat");
+          const heartbeat = DEFAULT_SERVICES.createHeartbeat(
+            logger,
+            clock,
+            timers,
+          );
+          vi.spyOn(heartbeat, "setHeartbeatCallback");
+          return heartbeat;
+        },
+      ),
       createStateManager: vi.fn<Factories["createStateManager"]>((ctx) => {
         order.push("stateManager");
         return DEFAULT_SERVICES.createStateManager(ctx);
@@ -368,7 +374,11 @@ describe("ChargePoint service factories (#575)", () => {
     expect(order.indexOf("heartbeat")).toBeGreaterThan(
       order.indexOf("transport"),
     );
-    expect(spies.createHeartbeat).toHaveBeenCalledWith(cp.logger, cp.clock);
+    expect(spies.createHeartbeat).toHaveBeenCalledWith(
+      cp.logger,
+      cp.clock,
+      expect.anything(),
+    );
     const heartbeat = spies.createHeartbeat.mock.results[0]!.value;
     expect(cp.heartbeat).toBe(heartbeat);
     expect(heartbeat.setHeartbeatCallback).toHaveBeenCalledTimes(1);

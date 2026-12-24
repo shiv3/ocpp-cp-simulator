@@ -1,3 +1,4 @@
+import { StationTimers } from "../services/StationTimers";
 import type { VehicleBehaviorDriver } from "./VehicleBehaviorDriver";
 import type { ConnectorWiring } from "./ConnectorWiring";
 import type {
@@ -22,7 +23,7 @@ import {
 import { CapabilityGate } from "./CapabilityGate";
 import { IdTagSource } from "./IdTagSource";
 import { EventEmitter } from "../../shared/EventEmitter";
-import { realClock, type SimClock, type TimerHandle } from "../../shared/clock";
+import { realClock, type SimClock } from "../../shared/clock";
 import {
   RngStreams,
   systemRngStreams,
@@ -209,6 +210,8 @@ export class ChargePoint {
   private readonly _events = new EventEmitter<ChargePointEvents>();
   private readonly _webSocket: ChargePointSocket | null;
   private readonly _clock: SimClock;
+  /** The deadlines of every timer of this station, and what arms them. */
+  private readonly _timers: StationTimers;
   /** #609 */
   private readonly _reconnectPolicy: ReconnectPolicy;
 
@@ -272,6 +275,7 @@ export class ChargePoint {
       this._parts.statusControl.stationStatus = status;
     },
     timelineProjector: () => this._timelineProjector,
+    timers: () => this._timers,
     topology: () => this._topology,
     txEndedAligned: () => this._txEndedAligned,
     vehicleDrivers: () => this._vehicleDrivers,
@@ -424,6 +428,7 @@ export class ChargePoint {
   ) {
     this._parts.boot.bootNotification = _bootNotification;
     this._clock = simulation.clock ?? realClock;
+    this._timers = new StationTimers(this._clock);
     // #628: the 1:1 station until the topology is configurable. Before the
     // engine and the transport, which read it.
     this._topology = StationTopology.identity(connectorCount);
@@ -539,11 +544,17 @@ export class ChargePoint {
     }
     this._outbox = new Outbox(this._messageHandler);
 
-    this._heartbeat = deps.createHeartbeat(this._logger, this._clock);
+    this._heartbeat = deps.createHeartbeat(
+      this._logger,
+      this._clock,
+      this._timers,
+    );
     this._heartbeat.setHeartbeatCallback(() => this._outbox.sendHeartbeat());
     this._clockAligned = new ClockAlignedMeterScheduler(
       (boundary) => this.emitClockAlignedSamples(boundary),
       this._clock,
+      this._timers,
+      "meterAligned",
     );
     this._txEndedAligned = new ClockAlignedMeterScheduler(
       (boundary) =>
@@ -552,6 +563,8 @@ export class ChargePoint {
           boundary,
         ),
       this._clock,
+      this._timers,
+      "txEndedAligned",
     );
 
     // #299: a charge point that draws from a pool when a call names no tag.
@@ -568,6 +581,7 @@ export class ChargePoint {
           reservation,
         ),
       this._clock,
+      this._timers,
     );
     this._localAuthListManager = new LocalAuthListManager(this._logger);
     // #452: the policy is read on every decision, so ChangeConfiguration
@@ -1344,12 +1358,12 @@ export class ChargePoint {
   }
 
   /** Programmatic trigger for SecurityEventNotification; see
-   *  {@link IChargePointMessageHandler.sendSecurityEventNotification}. */
+   *  {@link StationEvent}. */
   sendSecurityEventNotification(
     type: string,
     techInfo?: string,
   ): Promise<void> {
-    return this._outbox.sendSecurityEventNotification(type, techInfo);
+    return this._outbox.publish({ kind: "securityEvent", type, techInfo });
   }
 
   /** Generate or forward a CSR and send OCPP 1.6 SignCertificate.req. */
@@ -1359,7 +1373,7 @@ export class ChargePoint {
 
   /** Send DiagnosticsStatusNotification.req — see OCPPMessageHandler doc. */
   sendDiagnosticsStatusNotification(status: DiagnosticsStatus): void {
-    this._outbox.sendDiagnosticsStatusNotification(status);
+    this._outbox.publish({ kind: "diagnosticsStatus", status });
   }
 
   /** Send FirmwareStatusNotification.req — see OCPPMessageHandler doc.
@@ -1699,8 +1713,8 @@ export class ChargePoint {
   }
 
   // @ts-expect-error TS6133: read by tests through a cast, not by this class
-  private get _periodicSamplers(): Map<number, TimerHandle> {
-    return this._parts.sampling.samplers;
+  private get _periodicSamplers(): Set<string> {
+    return this._parts.sampling.armedSamplers();
   }
 
   /** Drive an OCPP 2.x TransactionEvent(Updated) on a running transaction

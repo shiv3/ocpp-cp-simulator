@@ -88,23 +88,29 @@ describe("empty CALLRESULTs on OCPP 1.6 (#407)", () => {
   it.each<[OCPPAction, (handler: OCPPMessageHandler) => void]>([
     [
       OCPPAction.SecurityEventNotification,
-      (h) => h.sendSecurityEventNotification("StartupOfTheDevice"),
+      (h) => h.publish({ kind: "securityEvent", type: "StartupOfTheDevice" }),
     ],
     [
       OCPPAction.FirmwareStatusNotification,
-      (h) => h.sendFirmwareStatusNotification("Downloading"),
+      (h) => h.publish({ kind: "firmwareStatus", status: "Downloading" }),
     ],
     [
       OCPPAction.DiagnosticsStatusNotification,
-      (h) => h.sendDiagnosticsStatusNotification("Uploading"),
+      (h) => h.publish({ kind: "diagnosticsStatus", status: "Uploading" }),
     ],
     [
       OCPPAction.LogStatusNotification,
-      (h) => h.sendLogStatusNotification("Uploading", 1),
+      (h) =>
+        h.publish({ kind: "logStatus", status: "Uploading", requestId: 1 }),
     ],
     [
       OCPPAction.SignedFirmwareStatusNotification,
-      (h) => h.sendSignedFirmwareStatusNotification("Downloading", 1),
+      (h) =>
+        h.publish({
+          kind: "signedFirmwareStatus",
+          status: "Downloading",
+          requestId: 1,
+        }),
     ],
   ])("treats %s's empty confirmation as handled", (action, send) => {
     const h = harness();
@@ -126,7 +132,7 @@ describe("SecurityEventNotification.req on OCPP 1.6 (#537)", () => {
   it("resolves as soon as it is queued, before any answer", async () => {
     const h = harness();
     await expect(
-      h.handler.sendSecurityEventNotification("StartupOfTheDevice"),
+      h.handler.publish({ kind: "securityEvent", type: "StartupOfTheDevice" }),
     ).resolves.toBeUndefined();
   });
 
@@ -134,7 +140,7 @@ describe("SecurityEventNotification.req on OCPP 1.6 (#537)", () => {
     const h = harness();
     h.handler.setBootStatus({ status: "Pending" });
     await expect(
-      h.handler.sendSecurityEventNotification("StartupOfTheDevice"),
+      h.handler.publish({ kind: "securityEvent", type: "StartupOfTheDevice" }),
     ).resolves.toBeUndefined();
     expect(h.info).toHaveBeenCalledWith(
       expect.stringContaining("Queued security event StartupOfTheDevice"),
@@ -146,7 +152,7 @@ describe("SecurityEventNotification.req on OCPP 1.6 (#537)", () => {
     const h = harness();
     h.handler.setBootStatus({ status: "Pending" });
     await expect(
-      h.handler.sendSecurityEventNotification("InvalidMessages"),
+      h.handler.publish({ kind: "securityEvent", type: "InvalidMessages" }),
     ).resolves.toBeUndefined();
     expect(h.warn).toHaveBeenCalledWith(
       expect.stringContaining("Suppressing SecurityEventNotification"),

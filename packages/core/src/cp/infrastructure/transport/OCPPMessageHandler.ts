@@ -31,6 +31,7 @@ import {
 } from "../../domain/errors/OcppCallErrors";
 import type { ChargePoint } from "../../domain/charge-point/ChargePoint";
 import { type TransactionUpdateOptions } from "../../domain/connector/Transaction";
+import type { StoredPendingMessage } from "../../domain/persistence/PendingMessageRepository";
 import { PendingMessageQueue } from "../../domain/transport/PendingMessageQueue";
 import { clockOf } from "../../shared/clock";
 import type { SimClock } from "../../shared/clock";
@@ -629,6 +630,10 @@ export class OCPPMessageHandler {
    * `onTransactionMessageCallError` and `discardResendPastLimit` hold to
    * `TransactionMessageAttempts`.
    */
+  public pendingRows(): StoredPendingMessage[] {
+    return this._pendingQueue.rows();
+  }
+
   public flushPendingQueue(): void {
     if (this._pendingQueue.size() === 0) return;
     this._securityEvents.flushQueuedSecurityEvents();

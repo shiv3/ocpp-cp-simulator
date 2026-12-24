@@ -1,5 +1,6 @@
 import type { OCPPAction } from "../types/OcppTypes";
 import { noDatabaseStationStore } from "../persistence/noDatabaseRepositories";
+import type { StoredPendingMessage } from "../persistence/PendingMessageRepository";
 import type { StationStore } from "../persistence/StationStore";
 import { realClock } from "../../shared/clock";
 import type { SimClock } from "../../shared/clock";
@@ -97,6 +98,12 @@ export class PendingMessageQueue<A extends string = OCPPAction> {
   /** Snapshot of the current queue (FIFO order). */
   all(): PendingMessage<A>[] {
     return this.items.map(toPendingMessage);
+  }
+
+  /** Every queued message, the one being delivered included, as the row a
+   *  database would hold for it (replay order). */
+  rows(): StoredPendingMessage[] {
+    return this.items.map(storedRow);
   }
 
   size(): number {
@@ -323,18 +330,7 @@ export class PendingMessageQueue<A extends string = OCPPAction> {
 
   private insertRow(row: PendingRow<A>): void {
     try {
-      this.store.changed({
-        slice: "outbox",
-        insert: {
-          messageId: row.messageId,
-          action: row.action,
-          connectorId: row.connectorId ?? null,
-          payload: JSON.stringify(row.payload),
-          attempts: row.attempts,
-          createdAt: new Date(row.queuedAt).toISOString(),
-          seq: row.seq,
-        },
-      });
+      this.store.changed({ slice: "outbox", insert: storedRow(row) });
     } catch (err) {
       console.error("Failed to enqueue pending message:", err);
     }
@@ -366,6 +362,18 @@ export class PendingMessageQueue<A extends string = OCPPAction> {
     const suffix = (this.nextIdSuffix += 1);
     return `${this.clock.now().toString(36)}-${suffix.toString(36)}`;
   }
+}
+
+function storedRow<A extends string>(row: PendingRow<A>): StoredPendingMessage {
+  return {
+    messageId: row.messageId,
+    action: row.action,
+    connectorId: row.connectorId ?? null,
+    payload: JSON.stringify(row.payload),
+    attempts: row.attempts,
+    createdAt: new Date(row.queuedAt).toISOString(),
+    seq: row.seq,
+  };
 }
 
 /** Strip the persistence-only columns so callers see exactly the declared

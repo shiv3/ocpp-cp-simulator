@@ -399,9 +399,12 @@ versioned parts (`{ v, data }`). `connectors` holds, per connector id, the
 runtime exactly as its `connector_runtime` row stores it (status, stored facts,
 availability, scheduled availability, the transaction with its history, cable,
 meter, SoC, the auto-start key) and the error fields, which no row stores;
-`engine` is `PersistedEngineState` as it is; `outbox` is the stored pending
-messages in replay order, the payloads as JSON (a station without a database
-stores none, so its outbox is empty: what it holds in memory a restart loses).
+`engine` is `PersistedEngineState` as it is; `outbox` is the pending
+messages in replay order, the payloads as JSON, read from the message queue
+itself (the one being delivered included, as a stored row would show it), so a
+station without a database exports what waits in its memory too; what a restart
+of such a station keeps does not change. Every part comes from the live station,
+not from its tables.
 `protocol.state` (`seqNo`, transaction ids, the last status sent) stays empty
 until its owner has settled. Two things never go in. A value the station derived at run time
 (`setRuntimeValue`, the base of a key that was changed since) is a `derived`
@@ -439,6 +442,16 @@ and the report names it (`notRestored`): the slices no table holds (`timers`,
 `registration`, `power`, `reservations`, `chargingProfiles`) and the error fields of
 the connectors. The secrets a snapshot was taken without are not written and are
 named in `missingSecrets`; the station keeps what it has for them.
+The equivalence test (`snapshotEquivalence.bun.test.ts`) runs a station to a
+point, snapshots it, restores it into a new station over a new database and goes
+on, against the same run uninterrupted, for an idle, a plugged-in, a charging, a
+reserved and a faulted connector and with messages waiting, on 1.6 and 2.0.1.
+The frames are equal but for what a restart does not keep: a connector that is
+idle after the restart boots as Available (so a plugged-in station reports
+Preparing again at the session start), the error code of a faulted connector is
+gone, and a reservation is gone (the session start names none). The restored
+station's own handshake is not in the compared frames; for the messages waiting,
+the delivered messages are.
 
 **Identifier keys.** The cache and the local list are records keyed by the
 folded identifier with a `~` in front (`tokenKey`). A bare key would be listed

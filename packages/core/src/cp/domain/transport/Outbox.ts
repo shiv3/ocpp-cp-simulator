@@ -2,6 +2,7 @@
 // handler; ordering, boot-gate, and version-encoding will migrate here in
 // later 0b increments.
 import type { IChargePointMessageHandler } from "./IChargePointMessageHandler";
+import type { StationEvent } from "./StationEvent";
 import type { TransactionLifecycleEvent } from "./TransactionLifecycleEvent";
 
 export class Outbox implements IChargePointMessageHandler {
@@ -79,6 +80,10 @@ export class Outbox implements IChargePointMessageHandler {
     return this.handler.sendOcppCall(request);
   }
 
+  publish(event: StationEvent): void {
+    this.handler.publish(event);
+  }
+
   sendSecurityEventNotification(
     type: Parameters<
       IChargePointMessageHandler["sendSecurityEventNotification"]
@@ -102,51 +107,6 @@ export class Outbox implements IChargePointMessageHandler {
     csr?: Parameters<IChargePointMessageHandler["sendSignCertificate"]>[0],
   ): ReturnType<IChargePointMessageHandler["sendSignCertificate"]> {
     return this.handler.sendSignCertificate(csr);
-  }
-
-  sendDiagnosticsStatusNotification(
-    status: Parameters<
-      IChargePointMessageHandler["sendDiagnosticsStatusNotification"]
-    >[0],
-  ): ReturnType<
-    IChargePointMessageHandler["sendDiagnosticsStatusNotification"]
-  > {
-    return this.handler.sendDiagnosticsStatusNotification(status);
-  }
-
-  sendFirmwareStatusNotification(
-    status: Parameters<
-      IChargePointMessageHandler["sendFirmwareStatusNotification"]
-    >[0],
-    requestId?: Parameters<
-      IChargePointMessageHandler["sendFirmwareStatusNotification"]
-    >[1],
-  ): ReturnType<IChargePointMessageHandler["sendFirmwareStatusNotification"]> {
-    return this.handler.sendFirmwareStatusNotification(status, requestId);
-  }
-
-  sendLogStatusNotification(
-    status: Parameters<
-      IChargePointMessageHandler["sendLogStatusNotification"]
-    >[0],
-    requestId?: Parameters<
-      IChargePointMessageHandler["sendLogStatusNotification"]
-    >[1],
-  ): ReturnType<IChargePointMessageHandler["sendLogStatusNotification"]> {
-    return this.handler.sendLogStatusNotification(status, requestId);
-  }
-
-  sendSignedFirmwareStatusNotification(
-    status: Parameters<
-      IChargePointMessageHandler["sendSignedFirmwareStatusNotification"]
-    >[0],
-    requestId?: Parameters<
-      IChargePointMessageHandler["sendSignedFirmwareStatusNotification"]
-    >[1],
-  ): ReturnType<
-    IChargePointMessageHandler["sendSignedFirmwareStatusNotification"]
-  > {
-    return this.handler.sendSignedFirmwareStatusNotification(status, requestId);
   }
 
   sendReservationStatusUpdate(

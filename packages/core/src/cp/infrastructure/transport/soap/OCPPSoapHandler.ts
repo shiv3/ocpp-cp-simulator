@@ -4,16 +4,10 @@ import {
   type DataTransferResult,
 } from "../../../domain/types/DataTransfer";
 import type {
-  DiagnosticsStatus,
-  FirmwareStatus,
-  UploadLogStatus,
-} from "../../../domain/types/FirmwareLogStatus";
-import type {
   AuthorizeRequestV16,
   AuthorizeResponseV16,
   BootNotificationResponseV16,
   DataTransferRequestV16,
-  DiagnosticsStatusNotificationRequestV16,
   HeartbeatRequestV16,
   HeartbeatResponseV16,
   MeterValuesResponseV16,
@@ -53,6 +47,7 @@ import {
 import type { Logger } from "../../../shared/Logger";
 import { LogType } from "../../../shared/Logger";
 import type { IChargePointMessageHandler } from "../../../domain/transport/IChargePointMessageHandler";
+import type { StationEvent } from "../../../domain/transport/StationEvent";
 import { DataTransferHandler } from "../handlers";
 import {
   AuthorizeResultHandler,
@@ -77,6 +72,7 @@ import {
 } from "./soapEnvelope";
 import type { SoapDialect } from "./dialect";
 import { OCPP15_DIALECT } from "./dialect";
+import { StatusReportsSoap } from "./statusReportsSoap";
 import { OCPP_1_2, OCPP_1_6_SOAP } from "../../../domain/types/OcppVersion";
 import {
   idTagInfoFromPayload,
@@ -127,6 +123,7 @@ export class OCPPSoapHandler implements IChargePointMessageHandler {
   private readonly _dialect: SoapDialect;
   private readonly _wireProfile: ClientWireProfile;
   private readonly _requests: SoapRequestQueue;
+  private readonly _statusReports: StatusReportsSoap;
 
   constructor(
     private readonly _chargePoint: ChargePoint,
@@ -142,6 +139,11 @@ export class OCPPSoapHandler implements IChargePointMessageHandler {
       dialect: this._dialect,
       bootGate: this._bootGate,
       postSoap: (operation, payload) => this.postSoap(operation, payload),
+    });
+    this._statusReports = new StatusReportsSoap({
+      logger: this._logger,
+      dialect: this._dialect,
+      requests: this._requests,
     });
   }
 
@@ -384,53 +386,10 @@ export class OCPPSoapHandler implements IChargePointMessageHandler {
     });
   }
 
-  public sendDiagnosticsStatusNotification(status: DiagnosticsStatus): void {
-    const payload: DiagnosticsStatusNotificationRequestV16 = { status };
-    if (this._dialect.version === OCPP_1_6_SOAP) {
-      // For 1.6S, actually send the DiagnosticsStatusNotification request
-      this._requests.enqueueRequest(
-        "DiagnosticsStatusNotification",
-        soapPayload(payload),
-        (env) => {
-          this._logger.info(
-            `DiagnosticsStatusNotification response: ${JSON.stringify(env.payload)}`,
-            LogType.OCPP,
-          );
-        },
-      );
-    } else {
-      this._logger.warn(
-        `${this._dialect.version} SOAP DiagnosticsStatusNotification is not implemented in this client slice: ${JSON.stringify(payload)}`,
-        LogType.OCPP,
-      );
-    }
-  }
-
-  public sendFirmwareStatusNotification(
-    status: FirmwareStatus,
-    _requestId?: number,
-  ): void {
-    // SOAP 1.x FirmwareStatusNotification carries no requestId, and a
-    // 2.0.1-only status is sent as given, as on the 1.6 WebSocket wire.
-    const payload = { status };
-    if (this._dialect.version === OCPP_1_6_SOAP) {
-      // For 1.6S, actually send the FirmwareStatusNotification request
-      this._requests.enqueueRequest(
-        "FirmwareStatusNotification",
-        soapPayload(payload),
-        (env) => {
-          this._logger.info(
-            `FirmwareStatusNotification response: ${JSON.stringify(env.payload)}`,
-            LogType.OCPP,
-          );
-        },
-      );
-    } else {
-      this._logger.warn(
-        `${this._dialect.version} SOAP FirmwareStatusNotification is not implemented in this client slice: ${JSON.stringify(payload)}`,
-        LogType.OCPP,
-      );
-    }
+  /** Report a station-level event: the 1.6S diagnostics and firmware
+   *  statuses are sent, everything else is only logged. */
+  public publish(event: StationEvent): void {
+    this._statusReports.publish(event);
   }
 
   public sendSecurityEventNotification(
@@ -442,26 +401,6 @@ export class OCPPSoapHandler implements IChargePointMessageHandler {
       LogType.OCPP,
     );
     return Promise.resolve();
-  }
-
-  public sendLogStatusNotification(
-    status: UploadLogStatus,
-    requestId?: number,
-  ): void {
-    this._logger.warn(
-      `${this._dialect.version} SOAP has no security extension; ignoring LogStatusNotification ${JSON.stringify({ status, requestId })}`,
-      LogType.OCPP,
-    );
-  }
-
-  public sendSignedFirmwareStatusNotification(
-    status: FirmwareStatus,
-    requestId?: number,
-  ): void {
-    this._logger.warn(
-      `${this._dialect.version} SOAP has no security extension; ignoring SignedFirmwareStatusNotification ${JSON.stringify({ status, requestId })}`,
-      LogType.OCPP,
-    );
   }
 
   /** NotifyEvent is OCPP 2.x only (#457); SOAP stations never send it. */

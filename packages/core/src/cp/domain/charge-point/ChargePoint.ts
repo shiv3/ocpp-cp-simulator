@@ -1359,7 +1359,7 @@ export class ChargePoint {
 
   /** Send DiagnosticsStatusNotification.req — see OCPPMessageHandler doc. */
   sendDiagnosticsStatusNotification(status: DiagnosticsStatus): void {
-    this._outbox.sendDiagnosticsStatusNotification(status);
+    this._outbox.publish({ kind: "diagnosticsStatus", status });
   }
 
   /** Send FirmwareStatusNotification.req — see OCPPMessageHandler doc.

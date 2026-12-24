@@ -2,6 +2,7 @@ import type { SimClock, TimerHandle } from "../../shared/clock";
 import {
   clearDeadline,
   initialTimers,
+  nextPeriodicDue,
   setDeadline,
   timerNames,
   type TimersState,
@@ -25,8 +26,6 @@ export class StationTimers {
   private state: TimersState = initialTimers();
   private readonly handles = new Map<string, TimerHandle>();
   private readonly handlers = new Map<string, (key: string) => void>();
-  /** Names that arm themselves again when they fire, and their period. */
-  private readonly periods = new Map<string, number>();
   private disposed = false;
 
   constructor(private readonly clock: SimClock) {}
@@ -43,39 +42,37 @@ export class StationTimers {
 
   /** Arm `name` to fall due in `delayMs`. A name already armed moves. */
   arm(name: string, delayMs: number): void {
-    this.periods.delete(name);
-    this.schedule(name, delayMs);
+    this.schedule(name, this.clock.now() + delayMs);
   }
 
   /**
    * Arm `name` to fall due every `periodMs`. It is armed again before its
    * handler runs, as an interval of the clock is, so the handler can cancel
    * it and the next deadline is ordered among the others as that interval's
-   * was.
+   * was. The next deadline is one period after the one that fell due, not
+   * after the moment the callback ran, so a late callback does not shift the
+   * later ones; periods missed altogether are skipped (`nextPeriodicDue`).
+   * The period is part of the deadline, so the state alone says what is armed.
    */
   armEvery(name: string, periodMs: number): void {
-    if (this.disposed) return;
-    this.schedule(name, periodMs);
-    this.periods.set(name, periodMs);
+    this.schedule(name, this.clock.now() + periodMs, periodMs);
   }
 
-  private schedule(name: string, delayMs: number): void {
+  private schedule(name: string, dueAt: number, periodMs?: number): void {
     if (this.disposed) return;
-    this.cancelDeadline(name);
-    this.state = setDeadline(this.state, name, this.clock.now() + delayMs);
+    this.cancel(name);
+    this.state = setDeadline(this.state, name, dueAt, periodMs);
     this.handles.set(
       name,
-      this.clock.setTimeout(() => this.fire(name), delayMs),
+      this.clock.setTimeout(
+        () => this.fire(name),
+        Math.max(0, dueAt - this.clock.now()),
+      ),
     );
   }
 
   /** Disarm `name`. Returns whether it was armed. */
   cancel(name: string): boolean {
-    this.periods.delete(name);
-    return this.cancelDeadline(name);
-  }
-
-  private cancelDeadline(name: string): boolean {
     const handle = this.handles.get(name);
     if (handle === undefined) return false;
     this.clock.clearTimeout(handle);
@@ -110,15 +107,20 @@ export class StationTimers {
     this.disposed = true;
     for (const handle of this.handles.values()) this.clock.clearTimeout(handle);
     this.handles.clear();
-    this.periods.clear();
     this.state = initialTimers();
   }
 
   private fire(name: string): void {
+    const due = this.state.deadlines[name];
     this.handles.delete(name);
     this.state = clearDeadline(this.state, name);
-    const period = this.periods.get(name);
-    if (period !== undefined) this.schedule(name, period);
+    if (due?.periodMs !== undefined) {
+      this.schedule(
+        name,
+        nextPeriodicDue(due.dueAt, due.periodMs, this.clock.now()),
+        due.periodMs,
+      );
+    }
     const handler = this.handlers.get(name) ?? this.handlers.get(kindOf(name));
     handler?.(name.slice(kindOf(name).length + 1));
   }

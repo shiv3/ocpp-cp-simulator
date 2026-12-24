@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { VirtualClock } from "../../../shared/clock";
+import {
+  VirtualClock,
+  type SimClock,
+  type TimerHandle,
+} from "../../../shared/clock";
 import { StationTimers } from "../StationTimers";
 
 describe("StationTimers", () => {
@@ -83,5 +87,80 @@ describe("StationTimers", () => {
     await clock.advanceBy(100);
     expect(n).toBe(2);
     expect(clock.pending).toBe(0);
+  });
+
+  describe("a periodic deadline on a clock whose callbacks run late", () => {
+    /** A clock that fires a timer when the test says, however late. */
+    function lateClock() {
+      let current = 0;
+      let pending: { fn: () => void; at: number } | null = null;
+      const clock: SimClock = {
+        now: () => current,
+        setTimeout: (fn, ms) => {
+          const timer = { fn, at: current + ms };
+          pending = timer;
+          return timer as unknown as TimerHandle;
+        },
+        clearTimeout: (h) => {
+          if (pending === (h as unknown)) pending = null;
+        },
+        setInterval: () => {
+          throw new Error("unused");
+        },
+        clearInterval: () => {},
+      };
+      return {
+        clock,
+        /** Run the armed timer `lateBy` ms after it was due. */
+        fireLate(lateBy: number): number {
+          const timer = pending!;
+          current = timer.at + lateBy;
+          pending = null;
+          timer.fn();
+          return timer.at;
+        },
+        pendingAt: () => pending?.at ?? null,
+      };
+    }
+
+    it("keeps the phase: after N periods the deadline is start + N * period", () => {
+      const { clock, fireLate, pendingAt } = lateClock();
+      const timers = new StationTimers(clock);
+      let runs = 0;
+      timers.register("tick", () => runs++);
+      timers.armEvery("tick", 1000);
+      for (let n = 1; n <= 50; n++) {
+        expect(pendingAt()).toBe(n * 1000);
+        fireLate(37); // every callback 37 ms late
+      }
+      expect(runs).toBe(50);
+      expect(timers.snapshot().deadlines.tick).toEqual({
+        dueAt: 51_000,
+        seq: expect.any(Number),
+        periodMs: 1000,
+      });
+    });
+
+    it("skips periods that were missed whole instead of bursting", () => {
+      const { clock, fireLate, pendingAt } = lateClock();
+      const timers = new StationTimers(clock);
+      let runs = 0;
+      timers.register("tick", () => runs++);
+      timers.armEvery("tick", 1000);
+      fireLate(3500); // woke at 4500: 2000, 3000 and 4000 are skipped
+      expect(runs).toBe(1);
+      expect(pendingAt()).toBe(5000);
+    });
+
+    it("the period is part of the state and a one-shot has none", () => {
+      const { clock } = lateClock();
+      const timers = new StationTimers(clock);
+      timers.armEvery("a", 10);
+      timers.arm("b", 10);
+      expect(timers.snapshot().deadlines.a?.periodMs).toBe(10);
+      expect(timers.snapshot().deadlines.b?.periodMs).toBeUndefined();
+      timers.arm("a", 10);
+      expect(timers.snapshot().deadlines.a?.periodMs).toBeUndefined();
+    });
   });
 });

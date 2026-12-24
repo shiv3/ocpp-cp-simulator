@@ -16,6 +16,9 @@ export interface TimerDeadline {
   readonly dueAt: number;
   /** The count of deadlines set before this one. */
   readonly seq: number;
+  /** Set for a periodic timer: it falls due again `periodMs` after `dueAt`,
+   *  on the same phase. */
+  readonly periodMs?: number;
 }
 
 export interface TimersState {
@@ -33,11 +36,32 @@ export function setDeadline(
   state: TimersState,
   name: string,
   dueAt: number,
+  periodMs?: number,
 ): TimersState {
+  const deadline: TimerDeadline =
+    periodMs === undefined
+      ? { dueAt, seq: state.nextSeq }
+      : { dueAt, seq: state.nextSeq, periodMs };
   return {
     nextSeq: state.nextSeq + 1,
-    deadlines: { ...state.deadlines, [name]: { dueAt, seq: state.nextSeq } },
+    deadlines: { ...state.deadlines, [name]: deadline },
   };
+}
+
+/**
+ * The deadline after `dueAt` for a timer of `periodMs`, seen at `now`: one
+ * period on, on the same phase. A period or more that was missed (the host was
+ * suspended, the event loop blocked) is skipped, not replayed: the next
+ * deadline is the first one on the grid after `now`.
+ */
+export function nextPeriodicDue(
+  dueAt: number,
+  periodMs: number,
+  now: number,
+): number {
+  const next = dueAt + periodMs;
+  if (next > now) return next;
+  return dueAt + periodMs * (Math.floor((now - dueAt) / periodMs) + 1);
 }
 
 export function clearDeadline(state: TimersState, name: string): TimersState {

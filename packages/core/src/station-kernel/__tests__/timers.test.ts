@@ -3,6 +3,7 @@ import {
   clearDeadline,
   dueNames,
   initialTimers,
+  nextPeriodicDue,
   setDeadline,
   timerNames,
 } from "../timers";
@@ -30,5 +31,14 @@ describe("timers slice", () => {
     expect(clearDeadline(s, "zzz")).toBe(s);
     expect(timerNames(clearDeadline(s, "a"))).toEqual([]);
     expect(s.deadlines.a).toBeDefined();
+  });
+});
+
+describe("nextPeriodicDue", () => {
+  it("is one period on, or the first grid point after now when whole periods were missed", () => {
+    expect(nextPeriodicDue(1000, 1000, 1037)).toBe(2000);
+    expect(nextPeriodicDue(1000, 1000, 2000)).toBe(3000);
+    expect(nextPeriodicDue(1000, 1000, 4500)).toBe(5000);
+    expect(nextPeriodicDue(1000, 1000, 900)).toBe(2000);
   });
 });

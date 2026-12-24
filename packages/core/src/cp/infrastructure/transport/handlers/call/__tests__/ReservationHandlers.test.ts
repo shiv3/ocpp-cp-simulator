@@ -51,7 +51,7 @@ function buildContext(opts: {
     ...opts.reservationManager,
   };
   const chargePoint = withEngine({
-    getConnector: vi.fn(() => opts.connector),
+    getConnector: vi.fn(() => opts.connector && { id: 1, ...opts.connector }),
     connectors: new Map(
       opts.connector ? [[1, { id: 1, ...opts.connector }]] : [],
     ),

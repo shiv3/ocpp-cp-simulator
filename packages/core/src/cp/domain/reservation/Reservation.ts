@@ -96,6 +96,9 @@ export class ReservationManager {
     clock: SimClock = realClock,
     timers: StationTimers = new StationTimers(clock),
     private readonly state: StationState = new StationState(),
+    /** The connector a reservation of `connectorId` is kept under: a 2.x
+     *  reservation is for the whole EVSE (H01.FR.23). */
+    readonly holderOf: (connectorId: number) => number = (id) => id,
   ) {
     this.clock = clock;
     this.timers = timers;
@@ -131,12 +134,13 @@ export class ReservationManager {
     reservationId: number,
     options: { replaceExisting?: boolean; shareAnyConnector?: boolean } = {},
   ): ReservationStatus {
+    const holder = this.holderOf(connectorId);
     const replaced = options.replaceExisting
       ? this.getReservation(reservationId)
       : undefined;
     if (replaced) this.drop(reservationId);
     const status = this.tryCreate(
-      connectorId,
+      holder,
       expiryDate,
       idTag,
       parentIdTag,
@@ -270,14 +274,14 @@ export class ReservationManager {
   }
 
   /**
-   * The reservation made for exactly `connectorId` (connector 0 included), if
-   * any. A connector-0 reservation is never returned for another connector.
+   * The reservation made for exactly `connectorId` (connector 0 included; on
+   * 2.x its EVSE), if any. A connector-0 reservation is never returned for another connector.
    */
   reservationOn(connectorId: number): Reservation | undefined {
     this.cleanupExpiredReservations();
     const value = reservationOnConnector(
       this.state.get("reservations"),
-      connectorId,
+      this.holderOf(connectorId),
     );
     return value ? toReservation(value) : undefined;
   }
@@ -329,7 +333,9 @@ export class ReservationManager {
     selector: { connectorId: number } | "all",
   ): Reservation[] {
     const terminated = this.list().filter(
-      (r) => selector === "all" || r.connectorId === selector.connectorId,
+      (r) =>
+        selector === "all" ||
+        r.connectorId === this.holderOf(selector.connectorId),
     );
     for (const reservation of terminated) {
       this.drop(reservation.reservationId);
@@ -355,7 +361,7 @@ export class ReservationManager {
 
     // Check for exact connector match
     for (const reservation of this.list()) {
-      if (reservation.connectorId === connectorId) {
+      if (reservation.connectorId === this.holderOf(connectorId)) {
         return reservation;
       }
     }

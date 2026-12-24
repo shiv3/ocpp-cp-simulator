@@ -1,5 +1,8 @@
 import type { ChargePoint } from "../charge-point/ChargePoint";
 import { OCPPStatus, ReservationStatus } from "../types/OcppTypes";
+import type { Connector } from "../connector/Connector";
+import { takesEvse } from "../../../station-kernel/evse";
+import { connectorsHeldWith } from "../topology/evseConnectors";
 import { evseTakenBy } from "../topology/evseExclusion";
 import { isOcpp2Version } from "../types/OcppVersion";
 
@@ -19,6 +22,22 @@ import { isOcpp2Version } from "../types/OcppVersion";
 export function unspecifiedReservationsSupported(cp: ChargePoint): boolean {
   return cp.configuration.getBoolean("ReserveConnectorZeroSupported") === true;
 }
+
+/** The EVSE a connector counts as: a station has room for one session per EVSE. */
+const evseOf = (cp: ChargePoint, connectorId: number): number =>
+  cp.topology.evseOf(connectorId) ?? connectorId;
+
+/** The EVSEs with a reservation of their own (1.6: of one of their
+ *  connectors). */
+const reservedEvses = (
+  cp: ChargePoint,
+  held: readonly { readonly connectorId: number }[],
+): Set<number> =>
+  new Set(
+    held
+      .filter((r) => r.connectorId !== 0)
+      .map((r) => evseOf(cp, r.connectorId)),
+  );
 
 /** Connectors that can still take a reservation or a session right now. */
 function freeConnectors(cp: ChargePoint) {
@@ -41,8 +60,8 @@ function freeConnectors(cp: ChargePoint) {
 /**
  * The capacity rule of 1.6 §5.13 / 2.0.1 H01.FR.07, shared by ReserveNow and
  * the start of a session so both count the same way: the connectors that can
- * still take a session, other than `takenConnectorId` and those holding their
- * own reservation, less one per reservation that names no connector
+ * still take a session, one per EVSE, other than the EVSE of
+ * `takenConnectorId` and those holding their own reservation, less one per reservation that names no connector
  * (`ignoreReservationId`, the reservation a ReserveNow replaces, is left out).
  * A negative result means those reservations no longer have a connector each.
  */
@@ -54,14 +73,12 @@ export function connectorCapacityShortfall(
   const held = cp.reservationManager
     .getAllReservations()
     .filter((r) => r.reservationId !== ignoreReservationId);
-  const owned = new Set(
-    held.filter((r) => r.connectorId !== 0).map((r) => r.connectorId),
-  );
+  const owned = reservedEvses(cp, held);
   const zero = held.filter((r) => r.connectorId === 0).length;
-  const spare = freeConnectors(cp).filter(
-    (c) => !owned.has(c.id) && c.id !== takenConnectorId,
-  ).length;
-  return spare - zero;
+  const spare = new Set(freeConnectors(cp).map((c) => evseOf(cp, c.id)));
+  for (const evse of owned) spare.delete(evse);
+  if (takenConnectorId !== 0) spare.delete(evseOf(cp, takenConnectorId));
+  return spare.size - zero;
 }
 
 /**
@@ -90,6 +107,25 @@ export function startRefusalByReservation(
   return connectorCapacityShortfall(cp, connectorId) < 0
     ? "noConnectorLeft"
     : null;
+}
+
+/**
+ * The connector whose state answers a reservation of `connectorId`: itself, or
+ * on 2.x, where the EVSE is reserved, the one of the EVSE in use, else one that
+ * is on offer.
+ */
+function asked(cp: ChargePoint, connectorId: number): Connector | undefined {
+  const connectors = connectorsHeldWith(cp, connectorId);
+  if (connectors.length < 2) return connectors[0];
+  return (
+    connectors.find((c) => takesEvse(c.record.facts)) ??
+    connectors.find(
+      (c) =>
+        c.availability === "Operative" &&
+        (c.status === OCPPStatus.Available || c.status === OCPPStatus.Reserved),
+    ) ??
+    connectors[0]
+  );
 }
 
 /**
@@ -124,7 +160,7 @@ export function reserveNowRefusal(
     return ReservationStatus.Rejected;
   }
   if (connectorId !== 0) {
-    const connector = cp.getConnector(connectorId);
+    const connector = asked(cp, connectorId);
     if (!connector) return ReservationStatus.Rejected;
     if (connector.status === OCPPStatus.Faulted) {
       return ReservationStatus.Faulted;
@@ -193,6 +229,16 @@ export function reserveNowRefusal(
   return null;
 }
 
+/** The connectors that showed the ended reservation of `connectorId` go back to
+ *  what they show when free. */
+export function releaseReserved(cp: ChargePoint, connectorId: number): void {
+  for (const { id, status } of connectorsHeldWith(cp, connectorId)) {
+    if (status === OCPPStatus.Reserved) {
+      cp.updateConnectorStatus(id, cp.statusWhenFree(id));
+    }
+  }
+}
+
 /** Stations being synced, and the connectors each marked Reserved itself. */
 const syncing = new WeakSet<ChargePoint>();
 const markedReserved = new WeakMap<ChargePoint, Set<number>>();
@@ -204,7 +250,9 @@ const markedReserved = new WeakMap<ChargePoint, Set<number>>();
  * those EVSEs reports Reserved; as soon as an EVSE is free for anyone again,
  * the EVSEs this marked go back to Available. Run after every change of a
  * reservation or a connector status; it settles (the second run changes
- * nothing). OCPP 1.6 leaves the connectors' status alone for a connector-0
+ * nothing). "If an EVSE is reserved, all of its connectors are reported as
+ * reserved" (H01.FR.23): one that becomes Available on an EVSE with a reservation
+ * of its own is marked too. OCPP 1.6 leaves the connectors' status alone for a connector-0
  * reservation (#595), so this does nothing there.
  */
 export function syncUnspecifiedReservations(cp: ChargePoint): void {
@@ -212,15 +260,29 @@ export function syncUnspecifiedReservations(cp: ChargePoint): void {
   syncing.add(cp);
   try {
     const held = cp.reservationManager.getAllReservations();
-    const owned = new Set(
-      held.filter((r) => r.connectorId !== 0).map((r) => r.connectorId),
-    );
+    const owned = reservedEvses(cp, held);
     const zero = held.filter((r) => r.connectorId === 0).length;
-    const pool = freeConnectors(cp).filter((c) => !owned.has(c.id));
     const marked = markedReserved.get(cp) ?? new Set<number>();
     markedReserved.set(cp, marked);
+    for (const { connectorId } of held) {
+      const members =
+        connectorId === 0 ? [] : connectorsHeldWith(cp, connectorId);
+      if (members.length < 2) continue;
+      for (const { id, status } of members) {
+        if (status === OCPPStatus.Available) {
+          cp.updateConnectorStatus(id, OCPPStatus.Reserved);
+        }
+        marked.add(id);
+      }
+    }
+    // A session takes the EVSE: its other connectors are free for nobody, and
+    // on 2.x show Available (G01.FR.08).
+    for (const id of [...marked]) {
+      if (evseTakenBy(cp, id) !== undefined) release(cp, id, marked, owned);
+    }
+    const pool = freeConnectors(cp).filter((c) => !owned.has(evseOf(cp, c.id)));
 
-    if (zero > 0 && pool.length <= zero) {
+    if (zero > 0 && new Set(pool.map((c) => evseOf(cp, c.id))).size <= zero) {
       for (const connector of pool) {
         if (connector.status === OCPPStatus.Available) {
           cp.updateConnectorStatus(connector.id, OCPPStatus.Reserved);
@@ -229,18 +291,23 @@ export function syncUnspecifiedReservations(cp: ChargePoint): void {
       }
       return;
     }
-    for (const id of [...marked]) {
-      marked.delete(id);
-      const connector = cp.getConnector(id);
-      if (
-        connector &&
-        connector.status === OCPPStatus.Reserved &&
-        !owned.has(id)
-      ) {
-        cp.updateConnectorStatus(id, cp.statusWhenFree(id));
-      }
-    }
+    for (const id of [...marked]) release(cp, id, marked, owned);
   } finally {
     syncing.delete(cp);
+  }
+}
+
+/** Takes the mark and the status off a connector, unless its EVSE has a
+ *  reservation of its own. */
+function release(
+  cp: ChargePoint,
+  id: number,
+  marked: Set<number>,
+  owned: ReadonlySet<number>,
+): void {
+  if (owned.has(evseOf(cp, id))) return;
+  marked.delete(id);
+  if (cp.getConnector(id)?.status === OCPPStatus.Reserved) {
+    cp.updateConnectorStatus(id, cp.statusWhenFree(id));
   }
 }

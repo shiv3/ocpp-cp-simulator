@@ -12,7 +12,10 @@ import { OCPPStatus } from "../../../domain/types/OcppTypes";
 import { isOcpp2Version } from "../../../domain/types/OcppVersion";
 import type { TransactionPorts } from "../../../domain/engine/ChargePointEngine";
 import { LogType } from "../../../shared/Logger";
-import { startRefusalByReservation } from "../../../domain/reservation/reservationModel";
+import {
+  releaseReserved,
+  startRefusalByReservation,
+} from "../../../domain/reservation/reservationModel";
 import { reservationAdmits } from "../../../domain/reservation/Reservation";
 import {
   isFaulted,
@@ -35,11 +38,12 @@ export function mayMatchThroughParent(
   tagId: string,
 ): boolean {
   if (cp.knownParentIdOf(tagId) !== undefined) return false;
+  const holder = cp.reservationManager.holderOf(connectorId);
   return cp.reservationManager
     .getAllReservations()
     .some(
       (r) =>
-        (r.connectorId === connectorId || r.connectorId === 0) &&
+        (r.connectorId === holder || r.connectorId === 0) &&
         r.parentIdTag !== undefined &&
         !reservationAdmits(r, tagId),
     );
@@ -426,6 +430,8 @@ export async function startTransaction(
     } else {
       cp.updateConnectorStatus(connectorId, OCPPStatus.Preparing);
     }
+    // The other connectors of the reserved EVSE are free again (2.x).
+    if (reservation) releaseReserved(cp, connectorId);
     ports.sendTransactionEvent({
       phase: "started",
       transaction: live,

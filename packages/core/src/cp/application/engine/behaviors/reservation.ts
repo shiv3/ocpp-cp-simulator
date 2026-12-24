@@ -1,5 +1,6 @@
 import type { Behavior } from "@ocpp-cp-simulator/contracts/behavior";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
+import { connectorsHeldWith } from "../../../domain/topology/evseConnectors";
 import {
   CancelReservationStatus,
   OCPPStatus,
@@ -8,6 +9,7 @@ import {
 import { isOcpp2Version } from "../../../domain/types/OcppVersion";
 import {
   reserveNowRefusal,
+  releaseReserved,
   syncUnspecifiedReservations,
 } from "../../../domain/reservation/reservationModel";
 
@@ -80,8 +82,8 @@ export function reservationBehavior(cp: ChargePoint): Behavior {
           const reservationId = two ? req.id : req.reservationId;
           // 0 names no connector: 1.6 connector 0, 2.x ReserveNow without
           // `evseId` (a reservation on an unspecified EVSE, H01.FR.04). A
-          // 2.x EVSE maps to its connector through the station topology
-          // (#628); an EVSE it does not know keeps its id and is refused as
+          // 2.x EVSE is kept under its first connector (`evseHolderOf`, #628);
+          // an EVSE the topology does not know keeps its id and is refused as
           // an unknown connector.
           const connectorId = two
             ? req.evseId === undefined || req.evseId === 0
@@ -117,12 +119,23 @@ export function reservationBehavior(cp: ChargePoint): Behavior {
           // event and the CSMS never sees the transition, hence
           // `updateConnectorStatus`.
           const settle = (): void => {
-            if (replaced && replaced.connectorId !== connectorId) {
-              releaseIfUnreserved(cp, replaced.connectorId);
+            if (
+              replaced &&
+              replaced.connectorId !== connectorId &&
+              !manager.hasReservationOn(replaced.connectorId)
+            ) {
+              releaseReserved(cp, replaced.connectorId);
             }
-            const connector = cp.getConnector(connectorId);
-            if (connector && connector.status !== OCPPStatus.Reserved) {
-              cp.updateConnectorStatus(connectorId, OCPPStatus.Reserved);
+            // An EVSE shows it on every connector that is free (H01.FR.23).
+            const connectors =
+              connectorId === 0 ? [] : connectorsHeldWith(cp, connectorId);
+            for (const { id, status: shown } of connectors) {
+              if (
+                shown !== OCPPStatus.Reserved &&
+                (connectors.length === 1 || shown === OCPPStatus.Available)
+              ) {
+                cp.updateConnectorStatus(id, OCPPStatus.Reserved);
+              }
             }
             syncUnspecifiedReservations(cp);
           };
@@ -144,13 +157,7 @@ export function reservationBehavior(cp: ChargePoint): Behavior {
             return { response: { status: CancelReservationStatus.Rejected } };
           }
           const release = (): void => {
-            const connector = cp.getConnector(reservation.connectorId);
-            if (connector && connector.status === OCPPStatus.Reserved) {
-              cp.updateConnectorStatus(
-                reservation.connectorId,
-                cp.statusWhenFree(reservation.connectorId),
-              );
-            }
+            releaseReserved(cp, reservation.connectorId);
             syncUnspecifiedReservations(cp);
           };
           if (isOcpp2Version(cp.ocppVersion)) {
@@ -165,18 +172,6 @@ export function reservationBehavior(cp: ChargePoint): Behavior {
       },
     },
   };
-}
-
-/** A connector that shows `Reserved` but no longer holds a reservation goes back to `Available`. */
-function releaseIfUnreserved(cp: ChargePoint, connectorId: number): void {
-  const connector = cp.getConnector(connectorId);
-  if (
-    connector &&
-    connector.status === OCPPStatus.Reserved &&
-    !cp.reservationManager.hasReservationOn(connectorId)
-  ) {
-    cp.updateConnectorStatus(connectorId, cp.statusWhenFree(connectorId));
-  }
 }
 
 /**

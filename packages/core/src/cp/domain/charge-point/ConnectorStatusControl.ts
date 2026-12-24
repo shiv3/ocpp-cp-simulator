@@ -11,9 +11,15 @@ import type {
   Reservation,
   ReservationManager,
 } from "../reservation/Reservation";
-import { syncUnspecifiedReservations } from "../reservation/reservationModel";
+import {
+  releaseReserved,
+  syncUnspecifiedReservations,
+} from "../reservation/reservationModel";
 import type { ChargePointStateManager } from "../services/ChargePointStateManager";
-import { connectorsOfEvse } from "../topology/evseConnectors";
+import {
+  connectorsHeldWith,
+  connectorsOfEvse,
+} from "../topology/evseConnectors";
 import { evseTakenBy } from "../topology/evseExclusion";
 import type { Outbox } from "../transport/Outbox";
 import type { ConnectorStatusReported } from "../transport/StationEvent";
@@ -134,13 +140,7 @@ export class ConnectorStatusControl {
    * Figure 98 show it (one CALL in flight, so send order is wire order).
    */
   onReservationExpired(connectorId: number, reservation: Reservation): void {
-    const connector = this.host.chargePoint.getConnector(connectorId);
-    if (connector && connector.status === OCPPStatus.Reserved) {
-      this.host.chargePoint.updateConnectorStatus(
-        connectorId,
-        this.host.chargePoint.statusWhenFree(connectorId),
-      );
-    }
+    releaseReserved(this.host.chargePoint, connectorId);
     if (isOcpp2Version(this.host.ocppVersion())) {
       this.host.outbox().publish({
         kind: "reservationEnded",
@@ -157,9 +157,20 @@ export class ConnectorStatusControl {
    * H01.FR.16/17: a connector (or, for connector 0, the whole station) that
    * became Faulted or Unavailable ends the reservations it held. OCPP 2.x
    * reports each as ReservationStatusUpdate `Removed`. The connector keeps
-   * the status it just took.
+   * the status it just took. An EVSE is reserved as long as one of its connectors
+   * is neither.
    */
   private terminateReservationsOf(connectorId: number): void {
+    const usable = (c: Connector) =>
+      c.id !== connectorId &&
+      c.status !== OCPPStatus.Faulted &&
+      c.status !== OCPPStatus.Unavailable;
+    if (
+      connectorId !== 0 &&
+      connectorsHeldWith(this.host.chargePoint, connectorId).some(usable)
+    ) {
+      return;
+    }
     const terminated = this.host
       .reservationManager()
       .terminateReservations(connectorId === 0 ? "all" : { connectorId });

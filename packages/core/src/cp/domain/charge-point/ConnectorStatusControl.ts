@@ -83,11 +83,11 @@ export interface ConnectorStatusHost {
  * methods as thin delegates.
  */
 export class ConnectorStatusControl {
+  /** An EVSE reset is writing its connectors Unavailable and back. */
+  private resetting = false;
   // §7.7: connectorId=0 status MUST be Available / Unavailable / Faulted.
   // The narrower type stops the rest of the code from accidentally setting
   // Charging / Preparing / Reserved etc. on the CP main controller.
-  /** An EVSE reset is writing its connectors Unavailable and back. */
-  private resetting = false;
   private _stationStatus: ChargePointStatus = OCPPStatus.Unavailable;
   private _stationError = "";
   /** What the CSMS has confirmed. */

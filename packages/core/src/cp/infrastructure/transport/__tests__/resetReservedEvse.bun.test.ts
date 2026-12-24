@@ -79,6 +79,9 @@ for (const version of ["OCPP-2.0.1", "OCPP-2.1"]) {
         });
         await settle();
         expect(cp.getConnector(1)!.status).toBe(OCPPStatus.Reserved);
+        if (shape === "1:N") {
+          expect(cp.getConnector(2)!.status).toBe(OCPPStatus.Reserved);
+        }
         expect(cp.reservationManager.getAllReservations()).toHaveLength(1);
         expect(removed()).toBe(before);
       });

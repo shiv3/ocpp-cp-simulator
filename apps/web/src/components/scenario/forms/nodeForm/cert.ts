@@ -47,6 +47,12 @@ function parseStringArray(value: unknown): string[] | undefined {
   return value.filter((v) => typeof v === "string");
 }
 
+function parseRenewSeconds(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? value
+    : undefined;
+}
+
 export function certQuirksNodeDataToForm(
   nodeData: ScenarioNodeData,
 ): NodeFormData {
@@ -60,6 +66,7 @@ export function certQuirksNodeDataToForm(
     requiredCertificateSignatureAlgorithms:
       data.requiredCertificateSignatureAlgorithms,
     hiddenConfigurationKeys: data.hiddenConfigurationKeys,
+    renewBeforeExpirySeconds: data.renewBeforeExpirySeconds,
   });
 }
 
@@ -80,6 +87,9 @@ export function certQuirksFormToNodeData(
           ),
           hiddenConfigurationKeys: parseStringArray(
             formData.hiddenConfigurationKeys,
+          ),
+          renewBeforeExpirySeconds: parseRenewSeconds(
+            formData.renewBeforeExpirySeconds,
           ),
         }
       : {}),

@@ -1,4 +1,45 @@
+import type { IdTokenTypeName } from "@ocpp-cp-simulator/contracts/transactionVocabulary";
+
 import { cyrb128, draw, xoshiro128ss } from "../../shared/SeededRng";
+
+/**
+ * One pool entry: a bare idTag, or a token with the OCPP 2.x `IdToken.type`
+ * it is presented as (NEED-34). A bare string keeps meaning "the default type
+ * (`ISO14443`) on 2.x, the idTag on 1.6".
+ */
+export type IdTagEntry = string | { idToken: string; type?: IdTokenTypeName };
+
+/** `IdToken.type` by token, for the entries that declared one. */
+export type IdTagTypes = Readonly<Record<string, IdTokenTypeName>>;
+
+/** Entries to the tag list (draw order kept) and the declared types. */
+export function splitIdTagEntries(entries: readonly IdTagEntry[]): {
+  tags: string[];
+  types?: IdTagTypes;
+} {
+  const tags: string[] = [];
+  const types: Record<string, IdTokenTypeName> = {};
+  for (const entry of entries) {
+    if (typeof entry === "string") {
+      tags.push(entry);
+      continue;
+    }
+    tags.push(entry.idToken);
+    if (entry.type !== undefined) types[entry.idToken] = entry.type;
+  }
+  return Object.keys(types).length > 0 ? { tags, types } : { tags };
+}
+
+/** The inverse of {@link splitIdTagEntries}; all-strings when no types. */
+export function joinIdTagEntries(
+  tags: readonly string[],
+  types?: IdTagTypes,
+): IdTagEntry[] {
+  return tags.map((tag) => {
+    const type = types?.[tag];
+    return type === undefined ? tag : { idToken: tag, type };
+  });
+}
 
 /**
  * How a charge point picks an idTag when a call does not name one.
@@ -26,6 +67,7 @@ export const DEFAULT_ID_TAG_DISTRIBUTION: IdTagDistribution = "round-robin";
  */
 export class IdTagPool {
   private tags: readonly string[];
+  private types: IdTagTypes | undefined;
   private readonly rng: () => number;
   private cursor = 0;
 
@@ -33,9 +75,11 @@ export class IdTagPool {
     tags: readonly string[],
     private readonly distribution: IdTagDistribution = DEFAULT_ID_TAG_DISTRIBUTION,
     cpId = "",
+    types?: IdTagTypes,
   ) {
     if (tags.length === 0) throw new Error("IdTagPool needs at least one tag");
     this.tags = tags;
+    this.types = types;
     const state = cyrb128(`idtags:${cpId}`);
     this.rng = xoshiro128ss(
       state.every((word) => word === 0) ? [1, 2, 3, 4] : state,
@@ -69,6 +113,16 @@ export class IdTagPool {
     return this.distribution;
   }
 
+  /** The `IdToken.type` the pool declares for `tag`, if any (NEED-34). */
+  typeOf(tag: string): IdTokenTypeName | undefined {
+    return this.types?.[tag];
+  }
+
+  /** The declared types, for reporting and persistence. */
+  typeMap(): IdTagTypes | undefined {
+    return this.types;
+  }
+
   /** The tags, for reporting. */
   list(): readonly string[] {
     return this.tags;
@@ -84,9 +138,10 @@ export class IdTagPool {
    * The cursor is taken modulo the list length on every draw, so a shorter
    * list needs no adjustment either.
    */
-  replaceTags(tags: readonly string[]): void {
+  replaceTags(tags: readonly string[], types?: IdTagTypes): void {
     if (tags.length === 0) throw new Error("IdTagPool needs at least one tag");
     this.tags = tags;
+    this.types = types;
   }
 }
 

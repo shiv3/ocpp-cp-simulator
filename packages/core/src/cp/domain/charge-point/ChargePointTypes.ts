@@ -11,7 +11,7 @@ import type {
 } from "../connector/Transaction";
 import type { SimClock } from "../../shared/clock";
 import type { RngSource } from "../../shared/rng";
-import type { IdTagDistribution } from "../auth/IdTagPool";
+import type { IdTagDistribution, IdTagTypes } from "../auth/IdTagPool";
 import type { UrlDistribution } from "../transport/UrlDistribution";
 import type { WsClientOptions } from "../../shared/WsClientOptions";
 import type { ReconnectPolicy } from "../../shared/ReconnectPolicy";
@@ -230,6 +230,12 @@ export interface CertificateQuirks {
    *  unknownKey array instead of the configurationKey list. Unset/empty =
    *  no keys are hidden (default behavior). */
   hiddenConfigurationKeys?: string[];
+  /** 2.x only (A03.FR.02, #1157): when the Charging Station or V2G
+   *  certificate in use expires within this many seconds, the station starts
+   *  the A03 renewal itself with a SignCertificateRequest. One month is
+   *  2592000. Unset or 0 (default): the station never renews on its own and
+   *  only answers the CSMS (A02). */
+  renewBeforeExpirySeconds?: number;
 }
 
 /**
@@ -294,6 +300,8 @@ export interface ChargePointTransportOptions {
   readonly ws?: WsClientOptions;
   /** Resolved idTags this charge point draws from (#299). */
   readonly idTags?: readonly string[];
+  /** `IdToken.type` per pool tag, for the entries that declared one (NEED-34). */
+  readonly idTagTypes?: IdTagTypes;
   readonly idTagDistribution?: IdTagDistribution;
   /**
    * OCPP 1.6 ReserveNow: authorize the reservation's idTag (local rules, then

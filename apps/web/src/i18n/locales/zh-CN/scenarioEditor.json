@@ -9,6 +9,8 @@
   "scenarioEditor.certQuirks.mode": "模式",
   "scenarioEditor.certQuirks.octtPreset": "OCTT (旧版 SHA256withRSA)",
   "scenarioEditor.certQuirks.preset": "预设 (可选)",
+  "scenarioEditor.certQuirks.renewBeforeExpiry": "到期前自动更新的秒数 (可选，2.x；例如 2592000 = 一个月)",
+  "scenarioEditor.certQuirks.renewBeforeExpiryHelp": "任一证书在该时间内到期时自行发起更新 (A03)。留空：不更新。",
   "scenarioEditor.certQuirks.requiredAlgorithms": "必需的签名算法 (可选，逗号分隔)",
   "scenarioEditor.certQuirks.requiredAlgorithmsPlaceholder": "例如: RSASSA-PKCS1-v1_5, ECDSA",
   "scenarioEditor.certQuirks.setQuirks": "设置兼容项",

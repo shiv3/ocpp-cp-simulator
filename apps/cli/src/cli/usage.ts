@@ -19,6 +19,12 @@ Server modes (HTTP/WebSocket, multi-CP):
 
 Client modes (talk to a running server):
   --send <json> --cp-id <id> [target]        Send command to a CP
+  --send <json> --cp-id <id> --station-values <file.csv|file.json> [target]
+                                             cp.create_many with one row of
+                                             {v:key} values per station (CSV
+                                             header row = keys, or a JSON
+                                             array of string objects); read
+                                             here, sent inline
   --events --cp-id <id> [target]             Subscribe per-CP events
   --events --all [target]                    Subscribe all-CP events
   --stop [target]                            Shut down the server
@@ -35,6 +41,9 @@ Options:
   --cp-id-pattern <tpl>    Id template used with --cp-count (default:
                            <cp-id>{n:03}). {n} is the index, {n:03} zero-pads
                            it.
+  --station-values <file>  Client: with --send of cp.create_many, read one
+                           object of values per station from a CSV (header
+                           row = keys) or a JSON array; use them as {v:key}.
   --fleet-template <file>  Server mode: load fleet template(s) from a JSON file
                            (one template or an array; repeatable). Read-only;
                            list and instantiate with fleet.template.* /
@@ -281,6 +290,10 @@ Options:
                            messages to a SQLite file (or ":memory:").
                            Without this flag the daemon is fully in-memory
                            and forgets everything at exit.
+  --log-db-max-rows-per-cp <n>
+                           Keep at most <n> persisted log rows per charge point
+                           in --state-db (default 10000; 0 or less than 100 means
+                           100). Env: OCPP_CP_LOG_DB_MAX_ROWS_PER_CP.
   --log-format <fmt>       "plain" (default) or "json" — output one JSON
                            object per stderr line for structured-log
                            collectors (Loki, jq, etc.).

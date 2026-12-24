@@ -10,6 +10,7 @@ import {
   boundedObject,
 } from "../limits";
 import { labelsSchema } from "../labels";
+import { ID_TOKEN_TYPE_VALUES } from "../transactionVocabulary";
 import { modemConfigSchema } from "../modem";
 import { transportConfigSchema } from "../transportConfig";
 import {
@@ -45,12 +46,24 @@ export const cpParamsBaseSchema = z.object({
     ),
   idTagPool: z
     .object({
-      tags: ARRAY_1000(STR_256.min(1))
+      tags: ARRAY_1000(
+        z.union([
+          STR_256.min(1),
+          z
+            .object({
+              idToken: STR_256.min(1),
+              type: z.enum(ID_TOKEN_TYPE_VALUES).optional(),
+            })
+            .strict(),
+        ]),
+      )
         .min(1)
         .optional()
-        .describe("Inline idTags"),
+        .describe(
+          "Inline idTags: a string, or { idToken, type? } where type is the OCPP 2.x IdToken.type presented for that token (1.6 uses the string only)",
+        ),
       file: STR_1K.optional().describe(
-        "Path to a JSON file holding a string array of idTags, resolved at creation and re-read on change only when the daemon runs with --watch",
+        "Path to a JSON file holding an array of idTags (strings or { idToken, type? } objects), resolved at creation and re-read on change only when the daemon runs with --watch",
       ),
       distribution: z
         .enum(["round-robin", "random", "connector-affinity"])
@@ -332,6 +345,32 @@ export const cpProbeParamsSchema = createParamsSchema.extend({
 export const ID_PATTERN_PLACEHOLDER = /\{n(?::0(\d{1,2}))?\}/;
 
 /**
+ * Per-station values. Row i belongs to the i-th station of a batch;
+ * `{v:key}` in an expandable field takes `row[key]`. Rows travel inline: the
+ * daemon never reads a file named in params (the CLI reads the file and sends
+ * the rows).
+ */
+export const STATION_VALUE_KEY = /^[A-Za-z0-9_.-]{1,64}$/;
+export const stationValuesSchema = z
+  .array(z.record(z.string().regex(STATION_VALUE_KEY), STR_1K))
+  .max(CP_CREATE_MANY_MAX);
+
+/** Fields shared by `cp.create_many` and a fleet template range member. */
+export const stationFieldShape = {
+  stationValues: stationValuesSchema
+    .optional()
+    .describe(
+      "One object of string values per station (row i for the i-th station; count must not exceed the number of rows). Reference a value as {v:key} in wsUrl, basicAuth.username/password, authorizationKey, vendor, model, soapCallbackUrl or a string of bootNotification",
+    ),
+  expandStationFields: z
+    .boolean()
+    .optional()
+    .describe(
+      "Expand {n} / {n:0W} (and {v:key} when stationValues is given) in wsUrl, basicAuth.username/password, authorizationKey, vendor, model and the strings of bootNotification, per station. Implied by stationValues. Default false: those fields are sent as written",
+    ),
+};
+
+/**
  * Bulk creation. Derived from `createParamsSchema` rather than restating it —
  * the same rule #284 established for the MCP tool. `cpId` is dropped because
  * `idPattern` generates it; everything else, SOAP and security fields
@@ -358,6 +397,7 @@ export const createManyParamsSchema = createParamsSchema
       .min(0)
       .optional()
       .describe("First index substituted into idPattern (default 1)"),
+    ...stationFieldShape,
   });
 
 /**
@@ -390,6 +430,39 @@ export function expandIdPattern(pattern: string, index: number): string {
         ? String(index)
         : String(index).padStart(Number(width), "0"),
   );
+}
+
+/** `{v:key}`: one value of the station's `stationValues` row. */
+const STATION_VALUE_PLACEHOLDER = /\{v:([A-Za-z0-9_.-]{1,64})\}/;
+
+/** A `{v:key}` whose key the station's row does not have. Carries no value. */
+export class StationValueError extends Error {
+  constructor(readonly key: string) {
+    super(`stationValues has no key "${key}" for this station`);
+  }
+}
+
+/**
+ * Expand `{n}` / `{n:0W}` like {@link expandIdPattern} and, when `values` is
+ * given, `{v:key}` from that row. A `{v:..}` is left as written without a row,
+ * and a substituted value is never scanned again for placeholders.
+ */
+export function expandStationTemplate(
+  template: string,
+  index: number,
+  values?: Readonly<Record<string, string>>,
+): string {
+  if (values === undefined) return expandIdPattern(template, index);
+  // split with one capture group: even slots are literal text, odd are keys.
+  const parts = template.split(new RegExp(STATION_VALUE_PLACEHOLDER, "g"));
+  return parts
+    .map((part, i) => {
+      if (i % 2 === 0) return expandIdPattern(part, index);
+      const value = Object.hasOwn(values, part) ? values[part] : undefined;
+      if (value === undefined) throw new StationValueError(part);
+      return value;
+    })
+    .join("");
 }
 
 /**

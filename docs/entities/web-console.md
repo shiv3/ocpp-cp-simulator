@@ -343,6 +343,21 @@ The charge point page (`/cp/:id`) is one column, top to bottom:
   config like the OCPP version: it applies to all local charge points,
   including already running ones. The Add dialog opens with the Charge Point ID focused. The helpers are in
   [`chargePointConfig.ts`](../../apps/web/src/components/chargePointConfig.ts).
+- **Test connection** (#1132), in the Add and the Edit form between the
+  Security section and the optional settings
+  ([`ProbeConnection.tsx`](../../apps/web/src/components/ProbeConnection.tsx)).
+  In Remote mode it sends the form's current connection fields (id, URL, OCPP
+  version, Basic Auth or security profile and authorization key, TLS paths) to
+  the daemon as [`cp.probe`](../concepts/control-plane.md): one WebSocket
+  handshake as the charge point would make it, closed at once, no OCPP message,
+  nothing created. Under the button it shows the verdict (connected or not), the
+  stage it got to (DNS lookup, TCP, TLS, WebSocket upgrade, subprotocol, ...),
+  the stable `code`, the HTTP status of a refused upgrade, and the daemon's
+  message, hint and warnings. The daemon redacts the URL and the message; the
+  form's secrets are never displayed. Changing a connection field clears the
+  verdict. In Local mode the button is disabled with the reason: the browser
+  runs no probe of its own. It is disabled too for the SOAP versions (the check
+  covers OCPP-J) and while the id or URL is empty.
 - **Charge point (connector 0)**, a card above the connectors (below).
 - **The connectors.** The full page shows **every connector at once**, like the
   classic UI: one [connector card](#connector-card) per connector, each followed

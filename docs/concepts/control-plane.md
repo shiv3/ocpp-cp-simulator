@@ -253,7 +253,24 @@ cache, its local auth list, or its per-tag concurrency rules.
 ```jsonc
 "idTagPool": { "tags": ["RFID-001", "RFID-002"], "distribution": "connector-affinity" }
 "idTagPool": { "file": "./tags.json" }   // a JSON array of strings
+"idTagPool": { "tags": ["RFID-001", { "idToken": "DE*ABC*E1234", "type": "eMAID" }] }
 ```
+
+An entry is a string, or an object `{ "idToken": string, "type"?: string }`
+(NEED-34). `type` is one of the OCPP 2.x `IdToken.type` values the
+`idTokenType` parameter takes (`Central`, `eMAID`, `ISO14443`, `ISO15693`,
+`KeyCode`, `Local`, `MacAddress`, `NoAuthorization`, and on 2.1 `DirectPayment`,
+`EVCCID`, `VIN`). Strings and objects mix in one list, in an inline `tags` list
+and in a `file` alike. A token with a declared `type` presents it on 2.x in its
+Authorize and TransactionEvents, whoever drew it (a control-plane call without
+`tagId`, a scenario transaction node, background traffic); an explicit
+`idTokenType` on the call still wins. A bare string, and every token on OCPP
+1.6, behave as before: the default `ISO14443` on 2.x and the string only on
+1.6, byte for byte. One token may not be declared with two types, and an entry
+object takes no other key: a `groupIdToken` is not accepted, because the
+station never sends one (it learns the group from the CSMS's `idTokenInfo`).
+The types are persisted inside `charge_points.id_tags` as the same objects, so
+no schema version changed and a database written by an older build still reads.
 
 Exactly one of `tags` or `file` — naming both, or neither, is refused.
 
@@ -758,11 +775,32 @@ nothing would be worse than either.
 `cp.create_many` takes the table above **without `cpId`** (ids are generated),
 plus:
 
-| Field        | Type                 | Notes                                                                                                                                                                                                               |
-| ------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `count`      | number, **required** | How many to create. `1`–`200` (`CP_CREATE_MANY_MAX`), enforced by the schema.                                                                                                                                       |
-| `idPattern`  | string               | Id template. `{n}` is the index, `{n:03}` zero-pads it — `CP{n:03}` → `CP001`, … **Required, unless `blueprintId` is given** — a blueprint batch defaults it to `<blueprintId>-{n:03}` ([Blueprints](#blueprints)). |
-| `startIndex` | number               | First index substituted (default `1`).                                                                                                                                                                              |
+| Field                 | Type                        | Notes                                                                                                                                                                                                                |
+| --------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `count`               | number, **required**        | How many to create. `1`–`200` (`CP_CREATE_MANY_MAX`), enforced by the schema.                                                                                                                                        |
+| `idPattern`           | string                      | Id template. `{n}` is the index, `{n:03}` zero-pads it — `CP{n:03}` → `CP001`, … **Required, unless `blueprintId` is given** — a blueprint batch defaults it to `<blueprintId>-{n:03}` ([Blueprints](#blueprints)).  |
+| `startIndex`          | number                      | First index substituted (default `1`).                                                                                                                                                                               |
+| `stationValues`       | array of objects of strings | Optional. Row _i_ belongs to the _i_-th station; `count` must not exceed the number of rows. Keys match `[A-Za-z0-9_.-]{1,64}`, values are at most 1024 characters, at most 200 rows. Implies `expandStationFields`. |
+| `expandStationFields` | boolean                     | Optional, default `false`. Expand placeholders per station in the fields listed under "Per-station values" below; off, those fields are sent as written.                                                             |
+
+##### Per-station values (credentials and serial numbers)
+
+By default every station of a batch shares every field but the id. With
+`expandStationFields: true`, or with `stationValues`, the id pattern's own
+placeholders (`{n}`, `{n:03}`) are also expanded in `wsUrl`,
+`basicAuth.username`, `basicAuth.password`, `authorizationKey`, `vendor`,
+`model`, every string value of `bootNotification` (`chargePointSerialNumber`,
+`chargeBoxSerialNumber`, `meterSerialNumber`, `iccid`, …) and `soapCallbackUrl`.
+With `stationValues`, `{v:key}` in those fields is replaced by `key` of the
+station's row. A substituted value is never scanned again. A key the row lacks,
+too few rows, or a field that expands past 65,536 characters fails the whole
+call with `invalid_params` before any charge point is created; the message
+names the field and key, never the expanded text, so passwords and
+`authorizationKey` values do not appear in errors, results or logs. The rows
+are sent inline: the daemon never reads a file named in params. With the CLI,
+`--send '{"command":"cp.create_many","params":{...}}' --cp-id x --station-values
+rows.csv` reads a CSV (header row = keys) or a JSON array of string objects on
+the client and adds it as `stationValues`.
 
 Two guarantees worth relying on:
 
@@ -1003,6 +1041,35 @@ Guarantees a conformance driver can rely on:
 `server.info` also reports `vehicleCatalog: { provider: "open-ev-directory",
 configured, authenticated }` (#458): whether the daemon has a catalog URL and
 an API key — never the key. A daemon older than #458 omits it.
+
+`server.info` also reports `contractVersion` (#111), the version of the
+control-plane contract as `MAJOR.MINOR` (currently `1.0`), independent of the
+app `version`. A new method, a new optional parameter or a new result field
+raises MINOR; a removal, a rename past its alias period or a parameter that
+becomes required raises MAJOR. A client compares the MAJOR part. A daemon older
+than #111 omits it.
+
+### Machine-readable contract (JSON Schema)
+
+`packages/contracts/schema/control-plane.schema.json` describes the whole
+surface in JSON Schema (draft-07), generated from the zod contracts, so a
+harness in any language can validate what it sends and receives (#111, #1162):
+
+- `definitions["<method>.params"]` and `["<method>.result"]` for every method
+  (a method whose parameters or result is a shared shape points at
+  `input.*` / `output.*` instead; follow `x-methods`);
+- `x-methods`: every method in contract order with `explicit` (daemon-level,
+  no `cpId`), `socketOnly` (not reachable through MCP `call_method`) and the
+  `$ref` of its parameters and result;
+- `rpc.request`, `rpc.ack` and `event.envelope`, the Socket.IO envelopes;
+- `x-contractVersion`, the same value `server.info` reports.
+
+Parameters are described as a client sends them (defaults may be omitted),
+results as the daemon answers. Refinements zod cannot express (cross-field
+rules) are not in the file; the daemon still enforces them. The file is
+regenerated with `bun run scripts/control-plane-schema.ts --write`;
+`--check` exits 1 when it is stale, and a test fails on a stale file. A test
+also validates a live daemon session against it.
 
 `ev_settings.apply_default` merges its `settings` onto the built-in default EV
 settings (#333), as `set_ev_settings` merges its patch onto the connector's

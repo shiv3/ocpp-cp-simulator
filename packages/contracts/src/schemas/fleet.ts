@@ -9,7 +9,11 @@ import {
 import { vehicleCatalogInfoSchema } from "../vehicle";
 import { labelsSchema } from "../labels";
 import { NON_EMPTY_STR, OBJ } from "./common";
-import { ID_PATTERN_PLACEHOLDER, createManyParamsSchema } from "./cp";
+import {
+  ID_PATTERN_PLACEHOLDER,
+  createManyParamsSchema,
+  stationFieldShape,
+} from "./cp";
 
 /**
  * A named, reusable charge point description — the *hardware* half, where a
@@ -28,7 +32,13 @@ export const blueprintSchema = z.object({
   name: STR_256.min(1).describe("Human-readable name"),
   description: STR_1K.optional().describe("What this hardware profile is"),
   params: createManyParamsSchema
-    .omit({ count: true, idPattern: true, startIndex: true })
+    .omit({
+      count: true,
+      idPattern: true,
+      startIndex: true,
+      stationValues: true,
+      expandStationFields: true,
+    })
     // `wsUrl` is optional here and required at instantiation. A blueprint
     // describes hardware; the CSMS a fleet points at is a property of the run,
     // which is why the built-in profiles carry no URL at all. `cp.create_many`
@@ -81,6 +91,7 @@ export const fleetMemberSchema = z
       .min(0)
       .optional()
       .describe("First {n} of the range (default 1)"),
+    ...stationFieldShape,
     blueprintId: STR_256.min(1).describe(
       "Blueprint (built-in or stored) this charge point is made from",
     ),
@@ -210,6 +221,12 @@ export const serverInfoSchema = z.object({
   }),
   /** #458: the vehicle catalog an import can read. Absent from older daemons. */
   vehicleCatalog: vehicleCatalogInfoSchema.optional(),
+  /** #111: `CONTROL_PLANE_CONTRACT_VERSION` (MAJOR.MINOR). Absent from older
+   *  daemons. */
+  contractVersion: z
+    .string()
+    .regex(/^\d+\.\d+$/)
+    .optional(),
 });
 export type ServerInfo = z.infer<typeof serverInfoSchema>;
 

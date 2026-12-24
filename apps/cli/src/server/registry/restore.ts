@@ -1,5 +1,9 @@
 import type { CLIChargePointService } from "../../service";
 import type { ChargePointInitOptions } from "../../types";
+import {
+  splitIdTagEntries,
+  type IdTagEntry,
+} from "@ocpp-cp-simulator/core/cp/domain/auth/IdTagPool";
 import type { AutoTrafficConfig } from "@ocpp-cp-simulator/core/cp/domain/connector/AutoTraffic";
 import type { Database } from "@ocpp-cp-simulator/core/cp/domain/persistence/Database";
 import { isSoapVersion } from "@ocpp-cp-simulator/core/cp/domain/types/OcppVersion";
@@ -71,7 +75,11 @@ export function restoreFromDatabase(
     const supervisionUrls = safeJsonParse<string[]>(row.supervision_urls);
     // #299: without these a charge point created with an idTag pool came
     // back drawing nothing, silently falling back to the hard-coded literal.
-    const idTags = safeJsonParse<string[]>(row.id_tags);
+    // NEED-34: entries are strings or `{ idToken, type }` objects.
+    const idTagContent = splitIdTagEntries(
+      safeJsonParse<IdTagEntry[]>(row.id_tags) ?? [],
+    );
+    const idTags = idTagContent.tags;
     const restored_behaviors = restoreBehaviors(
       row,
       ctx.library,
@@ -90,7 +98,10 @@ export function restoreFromDatabase(
             >,
           }
         : {}),
-      ...(idTags && idTags.length > 0 ? { idTags } : {}),
+      ...(idTags.length > 0 ? { idTags } : {}),
+      ...(idTags.length > 0 && idTagContent.types
+        ? { idTagTypes: idTagContent.types }
+        : {}),
       // #314: the source path comes back too, so a daemon restarted with
       // --watch re-watches the file instead of holding a snapshot of it.
       ...(row.id_tag_file ? { idTagFile: row.id_tag_file } : {}),

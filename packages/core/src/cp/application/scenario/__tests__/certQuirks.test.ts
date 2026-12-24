@@ -280,4 +280,66 @@ describe("certQuirks node (issue #247)", () => {
     // After stop, the executor's finally block should have cleared the armed quirks
     expect(cp.certificateQuirks).toEqual({});
   });
+
+  it("renewBeforeExpirySeconds arms the A03 renewal and is cleared on stop() (#1157)", async () => {
+    const cp = newChargePoint("CP-CERT-QUIRKS-RENEW");
+    const connector = cp.getConnector(1)!;
+    const now = new Date().toISOString();
+    const scenario: ScenarioDefinition = {
+      id: "test-cert-quirks-renew",
+      name: "certQuirks renewal lead",
+      targetType: "connector",
+      targetId: 1,
+      trigger: { type: "manual" },
+      defaultExecutionMode: "oneshot",
+      enabled: true,
+      createdAt: now,
+      updatedAt: now,
+      nodes: [
+        {
+          id: "start-1",
+          type: ScenarioNodeType.START,
+          position: { x: 0, y: 0 },
+          data: { label: "Start", triggerOn: "connect" },
+        },
+        {
+          id: "arm-quirks",
+          type: ScenarioNodeType.CERT_QUIRKS,
+          position: { x: 0, y: 100 },
+          data: {
+            label: "Renew a month ahead",
+            mode: "set",
+            renewBeforeExpirySeconds: 2592000,
+          },
+        },
+        {
+          id: "park",
+          type: ScenarioNodeType.CSMS_CALL_TRIGGER,
+          position: { x: 0, y: 200 },
+          data: { label: "Park", action: "GetConfiguration", timeout: 30 },
+        },
+        {
+          id: "end-1",
+          type: ScenarioNodeType.END,
+          position: { x: 0, y: 300 },
+          data: { label: "End" },
+        },
+      ],
+      edges: [
+        { id: "e1", source: "start-1", target: "arm-quirks" },
+        { id: "e2", source: "arm-quirks", target: "park" },
+        { id: "e3", source: "park", target: "end-1" },
+      ],
+    };
+    const executor = new ScenarioExecutor(
+      scenario,
+      createScenarioExecutorCallbacks({ chargePoint: cp, connector }),
+    );
+    const startPromise = executor.start();
+    await waitUntil(() => cp.events.listenerCount("incomingCallReceived") > 0);
+    expect(cp.certificateQuirks.renewBeforeExpirySeconds).toBe(2592000);
+    executor.stop();
+    await timeout(startPromise, 1000);
+    expect(cp.certificateQuirks).toEqual({});
+  });
 });

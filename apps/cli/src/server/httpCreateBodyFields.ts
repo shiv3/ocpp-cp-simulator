@@ -16,7 +16,12 @@ import {
   behaviorIdsSchema,
   behaviorParamsSchema,
 } from "@ocpp-cp-simulator/contracts/methods";
-import { MAX_ID_TAGS, readIdTagsFile } from "./idTagFile";
+import type { IdTagTypes } from "@ocpp-cp-simulator/core/cp/domain/auth/IdTagPool";
+import {
+  MAX_ID_TAGS,
+  normalizeIdTagEntries,
+  readIdTagPoolFile,
+} from "./idTagFile";
 import { normalizeSoapPath } from "../soapPath";
 
 /**
@@ -218,6 +223,7 @@ export function checkSoapConsistency(
 
 export function readIdTagPool(body: CreateBodyRecord): {
   idTags: readonly string[] | undefined;
+  idTagTypes: IdTagTypes | undefined;
   idTagFile: string | undefined;
   idTagDistribution: ChargePointInitOptions["idTagDistribution"];
 } {
@@ -228,6 +234,7 @@ export function readIdTagPool(body: CreateBodyRecord): {
   // for a charge point restored from `--state-db` unless it knows where the
   // list came from.
   let idTags: readonly string[] | undefined;
+  let idTagTypes: IdTagTypes | undefined;
   let idTagFile: string | undefined;
   let idTagDistribution: ChargePointInitOptions["idTagDistribution"];
   if (isRecord(body.idTagPool)) {
@@ -244,12 +251,10 @@ export function readIdTagPool(body: CreateBodyRecord): {
       );
     }
     if (Array.isArray(pool.tags)) {
-      idTags = pool.tags.filter(
-        (t): t is string => typeof t === "string" && t.length > 0,
-      );
-      if (idTags.length !== pool.tags.length) {
-        throw new Error("idTagPool.tags entries must be non-empty strings");
-      }
+      // A string, or `{ idToken, type? }`, mixed freely.
+      const content = normalizeIdTagEntries(pool.tags, "idTagPool.tags");
+      idTags = content.tags;
+      idTagTypes = content.types;
     } else if (typeof pool.file === "string" && pool.file.length > 0) {
       // Resolved against the process CWD here, once, and persisted absolute:
       // the read below already resolves it that way, so storing the caller's
@@ -257,7 +262,9 @@ export function readIdTagPool(body: CreateBodyRecord): {
       // directory re-resolve it somewhere else and watch the wrong file — or
       // nothing at all — while reporting the pool as file-backed.
       const resolvedFile = path.resolve(pool.file);
-      idTags = readIdTagsFile(resolvedFile);
+      const content = readIdTagPoolFile(resolvedFile);
+      idTags = content.tags;
+      idTagTypes = content.types;
       idTagFile = resolvedFile;
     }
     if (!idTags || idTags.length === 0) {
@@ -268,7 +275,7 @@ export function readIdTagPool(body: CreateBodyRecord): {
     }
   }
 
-  return { idTags, idTagFile, idTagDistribution };
+  return { idTags, idTagTypes, idTagFile, idTagDistribution };
 }
 
 export function readSecurity(body: CreateBodyRecord): {

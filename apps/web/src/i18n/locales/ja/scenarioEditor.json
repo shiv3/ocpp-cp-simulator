@@ -9,6 +9,8 @@
   "scenarioEditor.certQuirks.mode": "モード",
   "scenarioEditor.certQuirks.octtPreset": "OCTT (従来の SHA256withRSA)",
   "scenarioEditor.certQuirks.preset": "プリセット (任意)",
+  "scenarioEditor.certQuirks.renewBeforeExpiry": "期限切れ前に更新する秒数 (任意、2.x。例: 2592000 = 1 か月)",
+  "scenarioEditor.certQuirks.renewBeforeExpiryHelp": "証明書の期限がこの時間以内になると自分で更新を開始します (A03)。空欄: 更新しません。",
   "scenarioEditor.certQuirks.requiredAlgorithms": "必須の署名アルゴリズム (任意、カンマ区切り)",
   "scenarioEditor.certQuirks.requiredAlgorithmsPlaceholder": "例: RSASSA-PKCS1-v1_5, ECDSA",
   "scenarioEditor.certQuirks.setQuirks": "クワークを設定",

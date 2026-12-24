@@ -1,7 +1,10 @@
+import type { IdTokenTypeName } from "@ocpp-cp-simulator/contracts/transactionVocabulary";
+
 import {
   DEFAULT_ID_TAG,
+  IdTagPool,
   type IdTagDistribution,
-  type IdTagPool,
+  type IdTagTypes,
 } from "../auth/IdTagPool";
 import type { ChargePoint } from "./ChargePoint";
 
@@ -23,6 +26,30 @@ export class IdTagSource {
     private readonly host: IdTagSourceHost,
   ) {}
 
+  /** The source of a new charge point: a pool only when tags are given. */
+  static fromOptions(
+    options: {
+      readonly idTags?: readonly string[];
+      readonly idTagDistribution?: IdTagDistribution;
+      readonly idTagTypes?: IdTagTypes;
+    },
+    cpId: string,
+    host: IdTagSourceHost,
+  ): IdTagSource {
+    const tags = options.idTags;
+    return new IdTagSource(
+      tags && tags.length > 0
+        ? new IdTagPool(
+            tags,
+            options.idTagDistribution,
+            cpId,
+            options.idTagTypes,
+          )
+        : null,
+      host,
+    );
+  }
+
   /**
    * The idTag to present when the caller named none.
    *
@@ -31,6 +58,39 @@ export class IdTagSource {
    */
   nextIdTag(connectorId = 0): string | null {
     return this.pool?.next(connectorId) ?? null;
+  }
+
+  /**
+   * The `IdToken.type` the pool declares for `tag` (NEED-34), `undefined`
+   * without a pool or for a bare-string entry.
+   */
+  idTokenTypeOf(tag: string): IdTokenTypeName | undefined {
+    return this.pool?.typeOf(tag);
+  }
+
+  /** `explicit` when the call names a type, else the pool's for `tag`. */
+  typeFor(
+    tag: string,
+    explicit: IdTokenTypeName | undefined,
+  ): IdTokenTypeName | undefined {
+    return explicit ?? this.idTokenTypeOf(tag);
+  }
+
+  /** `options` with the pool's type for `tag` when they name none; the same
+   *  object when the pool declares none, so untyped pools change nothing. */
+  withPoolType<T extends { readonly idTokenType?: IdTokenTypeName }>(
+    tag: string,
+    options: T,
+  ): T {
+    const type = options.idTokenType ?? this.idTokenTypeOf(tag);
+    return type === options.idTokenType
+      ? options
+      : { ...options, idTokenType: type };
+  }
+
+  /** The declared types, for persistence. */
+  idTagTypes(): IdTagTypes | undefined {
+    return this.pool?.typeMap();
   }
 
   /**
@@ -79,11 +139,11 @@ export class IdTagSource {
    * conjuring one here would make a `--watch` daemon behave differently from
    * the `cp.create` that produced the charge point.
    */
-  replaceIdTags(tags: readonly string[]): boolean {
+  replaceIdTags(tags: readonly string[], types?: IdTagTypes): boolean {
     if (!this.pool || !this.host.chargePoint.canReplaceIdTags(tags)) {
       return false;
     }
-    this.pool.replaceTags(tags);
+    this.pool.replaceTags(tags, types);
     return true;
   }
 }

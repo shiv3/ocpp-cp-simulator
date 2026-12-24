@@ -355,6 +355,7 @@ export interface ScenarioExecutorCallbacks {
       csrPemLineEndings?: "lf" | "crlf";
       requiredCertificateSignatureAlgorithms?: string[];
       hiddenConfigurationKeys?: string[];
+      renewBeforeExpirySeconds?: number;
     }>,
   ) => void;
   /** Issue #247 Phase 3: clear all certificate quirks. Called when a scenario

@@ -1,6 +1,7 @@
 import { DEFAULT_HTTP_PORT } from "../../server/startServer";
 import { parseTrustedProxy } from "../../server/accessGuard";
 import { parseLogLevel, parseSize } from "../../logSink";
+import { logDbMaxRowsProblem, parseLogDbMaxRows } from "../logDbMaxRows";
 import type { ParseState } from "./parseState";
 
 /**
@@ -204,6 +205,16 @@ export function parseServerFlag(
       s.stateDb = next;
       cur.i++;
       break;
+    case "--log-db-max-rows-per-cp": {
+      const rows = parseLogDbMaxRows(next);
+      if (rows === null) {
+        process.stderr.write(logDbMaxRowsProblem(arg));
+        process.exit(1);
+      }
+      s.logDbMaxRowsPerCp = rows;
+      cur.i++;
+      break;
+    }
     case "--trace-output":
       if (!next || next.startsWith("--")) {
         process.stderr.write("Error: --trace-output requires a file path\n");

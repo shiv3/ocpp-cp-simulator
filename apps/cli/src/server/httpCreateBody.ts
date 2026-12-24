@@ -50,7 +50,8 @@ export function parseCreateBody(
     supervisionUrls,
     transport,
   );
-  const { idTags, idTagFile, idTagDistribution } = readIdTagPool(body);
+  const { idTags, idTagTypes, idTagFile, idTagDistribution } =
+    readIdTagPool(body);
   const { basicAuth, securityProfile } = readSecurity(body);
   const {
     authorizationKey,
@@ -84,6 +85,7 @@ export function parseCreateBody(
     ...(urlDistribution ? { urlDistribution } : {}),
     ...(transport ? { transport } : {}),
     ...(idTags ? { idTags } : {}),
+    ...(idTagTypes ? { idTagTypes } : {}),
     ...(idTagFile ? { idTagFile } : {}),
     ...(idTagDistribution ? { idTagDistribution } : {}),
     securityProfile,

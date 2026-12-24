@@ -46,6 +46,9 @@ const Combobox: React.FC<ComboboxProps> = ({
   const [open, setOpen] = useState(false);
   // The chevron asks for every option, whatever the box holds.
   const [showAll, setShowAll] = useState(false);
+  // Index into the rows (the Clear row first when shown); -1 = none active.
+  // Focus stays in the input, the active row is named by aria-activedescendant.
+  const [active, setActive] = useState(-1);
 
   // pointerdown rather than blur: a click on an option must land before the
   // list goes away, and Safari does not focus a button on click.
@@ -66,10 +69,33 @@ const Combobox: React.FC<ComboboxProps> = ({
     return options.filter((o) => o.value.toLowerCase().includes(needle));
   }, [options, value, showAll]);
 
+  const hasClear = value !== "";
+  const rowCount = visible.length + (hasClear ? 1 : 0);
+  const optionId = (index: number) => `${listId}-opt-${index}`;
+  // Rows can shrink under the active index (typing, options changing).
+  const activeIndex = open && active < rowCount ? active : -1;
+
   const pick = (next: string) => {
     onChange(next);
     setOpen(false);
     setShowAll(false);
+    setActive(-1);
+  };
+
+  const pickRow = (index: number) =>
+    pick(
+      hasClear
+        ? index === 0
+          ? ""
+          : visible[index - 1].value
+        : visible[index].value,
+    );
+
+  const moveTo = (index: number) => {
+    setActive(index);
+    document
+      .getElementById(optionId(index))
+      ?.scrollIntoView?.({ block: "nearest" });
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -78,14 +104,33 @@ const Combobox: React.FC<ComboboxProps> = ({
       event.preventDefault();
       event.stopPropagation();
       setOpen(false);
+      setActive(-1);
     } else if (event.key === "Enter") {
       event.preventDefault();
-      if (open && visible.length > 0) pick(visible[0].value);
+      if (open && activeIndex >= 0) pickRow(activeIndex);
+      else if (open && visible.length > 0) pick(visible[0].value);
     } else if (event.key === "Tab") {
       setOpen(false);
-    } else if (event.key === "ArrowDown" && !open) {
+      setActive(-1);
+    } else if (event.key === "ArrowDown") {
       event.preventDefault();
-      setOpen(true);
+      if (!open) setOpen(true);
+      else if (rowCount > 0)
+        moveTo(activeIndex + 1 >= rowCount ? 0 : activeIndex + 1);
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!open) setOpen(true);
+      else if (rowCount > 0)
+        moveTo(activeIndex <= 0 ? rowCount - 1 : activeIndex - 1);
+    } else if (
+      (event.key === "Home" || event.key === "End") &&
+      open &&
+      activeIndex >= 0
+    ) {
+      // With an active row they move through the list; otherwise they keep
+      // moving the text cursor.
+      event.preventDefault();
+      moveTo(event.key === "Home" ? 0 : rowCount - 1);
     }
   };
 
@@ -97,6 +142,9 @@ const Combobox: React.FC<ComboboxProps> = ({
         role="combobox"
         aria-expanded={open}
         aria-controls={listId}
+        aria-activedescendant={
+          activeIndex >= 0 ? optionId(activeIndex) : undefined
+        }
         aria-autocomplete="list"
         autoComplete="off"
         aria-label={ariaLabel}
@@ -105,10 +153,12 @@ const Combobox: React.FC<ComboboxProps> = ({
         onChange={(event) => {
           onChange(event.target.value);
           setShowAll(false);
+          setActive(-1);
           setOpen(true);
         }}
         onFocus={() => {
           setShowAll(false);
+          setActive(-1);
           setOpen(true);
         }}
         onKeyDown={handleKeyDown}
@@ -123,6 +173,7 @@ const Combobox: React.FC<ComboboxProps> = ({
             setOpen(false);
           } else {
             setShowAll(true);
+            setActive(-1);
             setOpen(true);
           }
         }}
@@ -137,16 +188,22 @@ const Combobox: React.FC<ComboboxProps> = ({
           aria-label={ariaLabel}
           className="absolute left-0 top-full z-20 mt-1 max-h-72 min-w-full overflow-auto rounded-[9px] border border-cx-border-strong bg-cx-card p-1 text-[13px] shadow-[0_10px_28px_rgba(0,0,0,0.22)]"
         >
-          {value !== "" && (
-            <OptionButton onSelect={() => pick("")}>
+          {hasClear && (
+            <OptionButton
+              id={optionId(0)}
+              active={activeIndex === 0}
+              onSelect={() => pick("")}
+            >
               <span className="text-cx-muted">
                 {t("consoleShared.combobox.clear")}
               </span>
             </OptionButton>
           )}
-          {visible.map((option) => (
+          {visible.map((option, i) => (
             <OptionButton
               key={option.value}
+              id={optionId(i + (hasClear ? 1 : 0))}
+              active={activeIndex === i + (hasClear ? 1 : 0)}
               selected={option.value === value}
               onSelect={() => pick(option.value)}
             >
@@ -177,18 +234,24 @@ const Combobox: React.FC<ComboboxProps> = ({
 };
 
 const OptionButton: React.FC<{
+  id: string;
+  /** The row aria-activedescendant points at. */
+  active: boolean;
+  /** The row holds the current value. */
   selected?: boolean;
   onSelect: () => void;
   children: React.ReactNode;
-}> = ({ selected, onSelect, children }) => (
+}> = ({ id, active, selected, onSelect, children }) => (
   <button
+    id={id}
     type="button"
+    tabIndex={-1}
     role="option"
-    aria-selected={selected ?? false}
+    aria-selected={active}
     onClick={onSelect}
     className={cn(
       "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-cx-sub",
-      selected && "bg-cx-sub",
+      (selected || active) && "bg-cx-sub",
     )}
   >
     {children}

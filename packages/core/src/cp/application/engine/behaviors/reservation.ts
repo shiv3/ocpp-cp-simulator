@@ -8,6 +8,7 @@ import {
 } from "../../../domain/types/OcppTypes";
 import { isOcpp2Version } from "../../../domain/types/OcppVersion";
 import {
+  heededConnectorType,
   reserveNowRefusal,
   releaseReserved,
   syncUnspecifiedReservations,
@@ -24,6 +25,7 @@ export interface ReserveNow16Request {
 interface ReserveNow2Request {
   id: number;
   evseId?: number;
+  connectorType?: string;
   expiryDateTime: string;
   idToken: { idToken: string };
   groupIdToken?: { idToken: string };
@@ -90,7 +92,15 @@ export function reservationBehavior(cp: ChargePoint): Behavior {
               ? 0
               : (cp.topology.connectorsOf(req.evseId)[0] ?? req.evseId)
             : req.connectorId;
-          const refusal = reserveNowRefusal(cp, connectorId, reservationId);
+          const connectorType = two
+            ? heededConnectorType(cp, req.connectorType)
+            : undefined;
+          const refusal = reserveNowRefusal(
+            cp,
+            connectorId,
+            reservationId,
+            connectorType,
+          );
           if (refusal) return { response: { status: refusal } };
 
           const manager = cp.reservationManager;
@@ -102,7 +112,12 @@ export function reservationBehavior(cp: ChargePoint): Behavior {
                 req.idToken.idToken,
                 req.groupIdToken?.idToken,
                 reservationId,
-                { replaceExisting: true, shareAnyConnector: true },
+                {
+                  replaceExisting: true,
+                  shareAnyConnector: true,
+                  // With an EVSE the type was checked, and the EVSE is enough.
+                  connectorType: connectorId === 0 ? connectorType : undefined,
+                },
               )
             : manager.createReservation(
                 connectorId,

@@ -152,7 +152,7 @@ import type {
   ChargePointTimelineProjector,
 } from "../services/ChargePointTimeline";
 import type { Behavior } from "@ocpp-cp-simulator/contracts/behavior";
-import { evseHolderOf } from "../topology/evseConnectors";
+import { reservationPlacesOf } from "../topology/evseConnectors";
 import type { StationTopology } from "../topology/StationTopology";
 import { stationTopologyOf } from "../topology/stationTopologyConfig";
 import {
@@ -585,7 +585,7 @@ export class ChargePoint {
       this._clock,
       this.timers,
       this._stationState,
-      (connectorId) => evseHolderOf(this, connectorId),
+      reservationPlacesOf(this),
     );
     // #452: read on every decision; `_configuration` is assigned further down.
     this._authorization = createStationAuthorization({

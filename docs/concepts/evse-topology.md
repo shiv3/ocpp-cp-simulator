@@ -142,6 +142,20 @@ reported `Reserved` (2.0.1 H01.FR.20, H01.FR.23):
   ends (`ReservationStatusUpdate` `Removed`, H01.FR.16, H01.FR.17) when all of them
   are. One that recovers is `Reserved` again.
 
+A `ReserveNow` with a `connectorType` and no `evseId` is for one EVSE with a
+connector of that type, on a station whose topology gives types:
+
+- The EVSEs with the type are the ones asked for: `Occupied`, `Faulted` or
+  `Unavailable` when all of them are, `Rejected` when the station has none. It needs
+  `ReservationCtrlr.NonEvseSpecific`, like one without a type.
+- Another idToken cannot take the last EVSE the reservation could have, and is free
+  to use the others. The reserved one uses it up on an EVSE with the type.
+- When no EVSE with the type is left over, all connectors of those EVSEs report
+  `Reserved` (H01.FR.24).
+
+With an `evseId` the type is only checked: `Rejected` if the EVSE does not have it. A
+topology without types, or no topology, ignores `connectorType`.
+
 On OCPP 1.6 a reservation is of the connector it names, and the other connector of
 the EVSE stays free. In every version a reservation that names none (1.6 connector
 0, 2.x no `evseId`) needs an EVSE of its own, however many connectors that has.

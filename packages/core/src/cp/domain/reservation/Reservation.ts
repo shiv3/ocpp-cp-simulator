@@ -27,11 +27,27 @@ export { reservationAdmits };
 export interface Reservation {
   reservationId: number;
   connectorId: number;
+  /** With connector 0: the connector type the EVSE must have (2.x). */
+  connectorType?: string;
   expiryDate: Date;
   idTag: string;
   parentIdTag?: string;
   createdAt: Date;
 }
+
+/** What the manager asks the station's topology (#628). */
+export interface ReservationPlaces {
+  /** The connector a reservation of `connectorId` is kept under: a 2.x
+   *  reservation is for the whole EVSE (H01.FR.23). */
+  holderOf(connectorId: number): number;
+  /** Whether the EVSE of `connectorId` has a connector of the type. */
+  offersType(connectorId: number, connectorType: string): boolean;
+}
+
+const EACH_ITS_OWN: ReservationPlaces = {
+  holderOf: (connectorId) => connectorId,
+  offersType: () => false,
+};
 
 /** The kinds of this manager's deadlines in the station's timers. */
 const RESERVATION_EXPIRY = "reservationExpiry";
@@ -41,6 +57,9 @@ function toReservation(value: ReservationValue): Reservation {
   return {
     reservationId: value.reservationId,
     connectorId: value.connectorId,
+    ...(value.connectorType !== undefined
+      ? { connectorType: value.connectorType }
+      : {}),
     expiryDate: new Date(value.expiresAt),
     idTag: value.idTag,
     parentIdTag: value.parentIdTag,
@@ -52,6 +71,9 @@ function toValue(reservation: Reservation): ReservationValue {
   return {
     reservationId: reservation.reservationId,
     connectorId: reservation.connectorId,
+    ...(reservation.connectorType !== undefined
+      ? { connectorType: reservation.connectorType }
+      : {}),
     expiresAt: reservation.expiryDate.getTime(),
     idTag: reservation.idTag,
     ...(reservation.parentIdTag !== undefined
@@ -96,9 +118,7 @@ export class ReservationManager {
     clock: SimClock = realClock,
     timers: StationTimers = new StationTimers(clock),
     private readonly state: StationState = new StationState(),
-    /** The connector a reservation of `connectorId` is kept under: a 2.x
-     *  reservation is for the whole EVSE (H01.FR.23). */
-    readonly holderOf: (connectorId: number) => number = (id) => id,
+    private readonly places: ReservationPlaces = EACH_ITS_OWN,
   ) {
     this.clock = clock;
     this.timers = timers;
@@ -132,7 +152,12 @@ export class ReservationManager {
     idTag: string,
     parentIdTag: string | undefined,
     reservationId: number,
-    options: { replaceExisting?: boolean; shareAnyConnector?: boolean } = {},
+    options: {
+      replaceExisting?: boolean;
+      shareAnyConnector?: boolean;
+      /** With connector 0: the connector type it asks for. */
+      connectorType?: string;
+    } = {},
   ): ReservationStatus {
     const holder = this.holderOf(connectorId);
     const replaced = options.replaceExisting
@@ -146,6 +171,7 @@ export class ReservationManager {
       parentIdTag,
       reservationId,
       options.shareAnyConnector === true,
+      options.connectorType,
     );
     if (replaced && status !== ReservationStatus.Accepted) {
       this.store(replaced);
@@ -160,6 +186,7 @@ export class ReservationManager {
     parentIdTag: string | undefined,
     reservationId: number,
     shareAnyConnector: boolean,
+    connectorType: string | undefined,
   ): ReservationStatus {
     // The id is looked at before expired reservations are cleaned up, as
     // before; the connector after (`reservationOn` cleans up first).
@@ -191,6 +218,7 @@ export class ReservationManager {
     const reservation: Reservation = {
       reservationId,
       connectorId,
+      connectorType,
       expiryDate,
       idTag,
       parentIdTag,
@@ -294,7 +322,8 @@ export class ReservationManager {
   /**
    * The reservation that applies to a session of `idTag` on `connectorId`
    * (OCPP 1.6 §5.13, §3.11; 2.0.1 H03.FR.01-06): the one made for exactly that
-   * connector, else a connector-0 reservation, provided it admits the tag
+   * connector, else a connector-0 reservation (of a connector type the EVSE
+   * has, if it names one), provided it admits the tag
    * ({@link reservationAdmits}; `parentOfTag` is the tag's parent id or
    * groupIdToken when the station knows it). A reservation held by someone
    * else is never returned, so another tag's session neither consumes nor
@@ -311,15 +340,38 @@ export class ReservationManager {
       return reservationAdmits(exact, idTag, parentOfTag) ? exact : undefined;
     }
     if (connectorId === 0) return undefined;
-    for (const reservation of this.list()) {
-      if (
-        reservation.connectorId === 0 &&
-        reservationAdmits(reservation, idTag, parentOfTag)
-      ) {
-        return reservation;
-      }
-    }
-    return undefined;
+    const mine = this.list().filter(
+      (r) =>
+        this.isForAnyLike(r, connectorId) &&
+        reservationAdmits(r, idTag, parentOfTag),
+    );
+    // The one for its type first: the other can still be used elsewhere.
+    return mine.find((r) => r.connectorType !== undefined) ?? mine[0];
+  }
+
+  /** The connector a reservation of `connectorId` is kept under. */
+  holderOf(connectorId: number): number {
+    return this.places.holderOf(connectorId);
+  }
+
+  /** Whether a session on `connectorId` could use `reservation`: it is for its
+   *  connector or EVSE, or for any (of its connector type, H03.FR.02). */
+  concerns(reservation: Reservation, connectorId: number): boolean {
+    return (
+      reservation.connectorId === this.holderOf(connectorId) ||
+      this.isForAnyLike(reservation, connectorId)
+    );
+  }
+
+  private isForAnyLike(
+    { connectorId: reserved, connectorType }: Reservation,
+    connectorId: number,
+  ): boolean {
+    return (
+      reserved === 0 &&
+      (connectorType === undefined ||
+        this.places.offersType(connectorId, connectorType))
+    );
   }
 
   /**
@@ -369,7 +421,7 @@ export class ReservationManager {
     // If connectorId is not 0, also check for reservations on connector 0 (any connector)
     if (connectorId !== 0) {
       for (const reservation of this.list()) {
-        if (reservation.connectorId === 0) {
+        if (this.isForAnyLike(reservation, connectorId)) {
           return reservation;
         }
       }

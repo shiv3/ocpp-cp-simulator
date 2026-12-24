@@ -1,3 +1,4 @@
+import type { ReservationPlaces } from "../reservation/Reservation";
 import type { ChargePoint } from "../charge-point/ChargePoint";
 import type { Connector } from "../connector/Connector";
 import { takesEvse } from "../../../station-kernel/evse";
@@ -23,6 +24,15 @@ export function evseHolderOf(
     ? connectorId
     : (cp.topology.connectorsOf(evseId)[0] ?? connectorId);
 }
+
+/** How the station's reservations relate to its connectors. */
+export const reservationPlacesOf = (cp: ChargePoint): ReservationPlaces => ({
+  holderOf: (connectorId) => evseHolderOf(cp, connectorId),
+  offersType: (connectorId, type) =>
+    connectorsHeldWith(cp, connectorId).some(
+      ({ id }) => cp.topology.specOf(id).connectorType === type,
+    ),
+});
 
 /** The connectors that share {@link evseHolderOf} and that the station still
  *  has. */

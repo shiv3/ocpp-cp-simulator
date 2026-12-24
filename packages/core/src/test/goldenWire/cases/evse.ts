@@ -113,4 +113,31 @@ export const evseCases: GoldenCase[] = [
     },
     station,
   ),
+  // One reservation for each EVSE with the type: only those report Reserved
+  // (H01.FR.24), and a type the station does not have is Rejected.
+  c201(
+    "evse-reserve-connector-type",
+    async (rig) => {
+      rig.cp.configuration.setRuntimeValue(
+        "ReserveConnectorZeroSupported",
+        true,
+      );
+      await settle(rig);
+      const reserve = (id: number, connectorType: string) =>
+        rig.csms.call("ReserveNow", {
+          id,
+          connectorType,
+          expiryDateTime: "2030-01-01T00:00:00Z",
+          idToken: { idToken: "TAG-2", type: "ISO14443" },
+        });
+      await reserve(1, "cTesla");
+      await reserve(2, "cCCS2");
+      await settle(rig);
+      await reserve(3, "cCCS2");
+      rig.plugIn(1);
+      await rig.startLocal("TAG-2", 1);
+      await settle(rig);
+    },
+    station,
+  ),
 ];

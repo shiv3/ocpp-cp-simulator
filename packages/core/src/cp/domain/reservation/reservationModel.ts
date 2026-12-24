@@ -1,6 +1,7 @@
 import type { ChargePoint } from "../charge-point/ChargePoint";
 import { OCPPStatus, ReservationStatus } from "../types/OcppTypes";
 import type { Connector } from "../connector/Connector";
+import { reservationsServed } from "../../../station-kernel/reservations";
 import { takesEvse } from "../../../station-kernel/evse";
 import { connectorsHeldWith } from "../topology/evseConnectors";
 import { evseTakenBy } from "../topology/evseExclusion";
@@ -57,28 +58,97 @@ function freeConnectors(cp: ChargePoint) {
   );
 }
 
-/**
- * The capacity rule of 1.6 §5.13 / 2.0.1 H01.FR.07, shared by ReserveNow and
- * the start of a session so both count the same way: the connectors that can
- * still take a session, one per EVSE, other than the EVSE of
- * `takenConnectorId` and those holding their own reservation, less one per reservation that names no connector
- * (`ignoreReservationId`, the reservation a ReserveNow replaces, is left out).
- * A negative result means those reservations no longer have a connector each.
- */
-export function connectorCapacityShortfall(
+/** The connector type a 2.x ReserveNow asks for, if the topology says which
+ *  types the station has; else the request's type is not looked at. */
+export function heededConnectorType(
   cp: ChargePoint,
-  takenConnectorId: number,
-  ignoreReservationId?: number,
-): number {
+  asked: string | undefined,
+): string | undefined {
+  const { connectorCount } = cp.topology;
+  const typed = Array.from({ length: connectorCount }, (_, i) => i + 1).some(
+    (id) => cp.topology.specOf(id).connectorType !== undefined,
+  );
+  return typed ? asked : undefined;
+}
+
+const typesOf = (cp: ChargePoint, connectorIds: Iterable<number>) =>
+  new Set(
+    [...connectorIds].flatMap(
+      (id) => cp.topology.specOf(id).connectorType ?? [],
+    ),
+  );
+
+/**
+ * The reservations that name no connector, against the EVSEs left for them: the
+ * connector type each asks for, and by EVSE the types its free connectors have.
+ * An EVSE with a reservation of its own is not left. `ignoreReservationId`, the
+ * reservation a ReserveNow replaces, is left out.
+ */
+function unspecifiedDemand(cp: ChargePoint, ignoreReservationId?: number) {
   const held = cp.reservationManager
     .getAllReservations()
     .filter((r) => r.reservationId !== ignoreReservationId);
   const owned = reservedEvses(cp, held);
-  const zero = held.filter((r) => r.connectorId === 0).length;
-  const spare = new Set(freeConnectors(cp).map((c) => evseOf(cp, c.id)));
-  for (const evse of owned) spare.delete(evse);
-  if (takenConnectorId !== 0) spare.delete(evseOf(cp, takenConnectorId));
-  return spare.size - zero;
+  const wanted = held
+    .filter((r) => r.connectorId === 0)
+    .map((r) => r.connectorType);
+  const free = new Map<number, number[]>();
+  for (const { id } of freeConnectors(cp)) {
+    const evse = evseOf(cp, id);
+    if (!owned.has(evse)) free.set(evse, [...(free.get(evse) ?? []), id]);
+  }
+  const evses = new Map(
+    [...free].map(([evse, ids]) => [evse, typesOf(cp, ids)] as const),
+  );
+  return { wanted, evses };
+}
+
+const served = (
+  wanted: readonly (string | undefined)[],
+  evses: ReadonlyMap<number, ReadonlySet<string>>,
+) => reservationsServed(wanted, [...evses.values()]);
+
+/** How many reservations that name no connector have an EVSE with and without
+ *  the EVSE of `connectorId`. */
+function servedAround(
+  cp: ChargePoint,
+  connectorId: number,
+  { wanted, evses }: ReturnType<typeof unspecifiedDemand>,
+) {
+  const evse = evseOf(cp, connectorId);
+  const others = new Map(evses);
+  others.delete(evse);
+  const usable = [...cp.connectors.values()].filter(
+    (c) =>
+      evseOf(cp, c.id) === evse &&
+      c.status !== OCPPStatus.Faulted &&
+      c.availability === "Operative",
+  );
+  const types = typesOf(
+    cp,
+    usable.map((c) => c.id),
+  );
+  return {
+    others,
+    withIt: served(wanted, new Map(others).set(evse, types)),
+    without: served(wanted, others),
+  };
+}
+
+/**
+ * The capacity rule of 1.6 §5.13 / 2.0.1 H01.FR.07, H01.FR.09, shared by
+ * ReserveNow and the start of a session so both count the same way: whether a
+ * reservation that names no connector is left without an EVSE once that of
+ * `connectorId` is taken, and could have had this one.
+ */
+function neededByUnspecified(
+  cp: ChargePoint,
+  connectorId: number,
+  ignoreReservationId?: number,
+): boolean {
+  const demand = unspecifiedDemand(cp, ignoreReservationId);
+  const { withIt, without } = servedAround(cp, connectorId, demand);
+  return withIt > without;
 }
 
 /**
@@ -102,11 +172,20 @@ export function startRefusalByReservation(
   parentOfTag?: string,
 ): "reservedForOther" | "noConnectorLeft" | null {
   const manager = cp.reservationManager;
-  if (manager.reservationFor(connectorId, idTag, parentOfTag)) return null;
+  const own = manager.reservationFor(connectorId, idTag, parentOfTag);
+  if (own) {
+    // One for any EVSE may not take the only one with another's type.
+    if (own.connectorId !== 0) return null;
+    const { others, withIt } = servedAround(
+      cp,
+      connectorId,
+      unspecifiedDemand(cp),
+    );
+    const { wanted } = unspecifiedDemand(cp, own.reservationId);
+    return served(wanted, others) < withIt - 1 ? "noConnectorLeft" : null;
+  }
   if (manager.reservationOn(connectorId)) return "reservedForOther";
-  return connectorCapacityShortfall(cp, connectorId) < 0
-    ? "noConnectorLeft"
-    : null;
+  return neededByUnspecified(cp, connectorId) ? "noConnectorLeft" : null;
 }
 
 /**
@@ -150,13 +229,28 @@ function asked(cp: ChargePoint, connectorId: number): Connector | undefined {
  * Charging, SuspendedEV, SuspendedEVSE and Finishing (§5.13, §4.9) or a
  * transaction. Either is Occupied while another connector of the EVSE is in
  * use (#628).
+ *
+ * `connectorType` is the type a 2.x request asks for ({@link
+ * heededConnectorType}): the EVSEs with it are the targeted ones (H01.FR.06),
+ * and a station or an EVSE that has none of it answers `Rejected`.
  */
 export function reserveNowRefusal(
   cp: ChargePoint,
   connectorId: number,
   reservationId: number,
+  connectorType?: string,
 ): ReservationStatus | null {
   if (connectorId === 0 && !unspecifiedReservationsSupported(cp)) {
+    return ReservationStatus.Rejected;
+  }
+  const ofType = [...cp.connectors.values()].filter(
+    ({ id }) =>
+      id !== 0 &&
+      (connectorId === 0 || evseOf(cp, id) === evseOf(cp, connectorId)) &&
+      (connectorType === undefined ||
+        cp.topology.specOf(id).connectorType === connectorType),
+  );
+  if (connectorType !== undefined && ofType.length === 0) {
     return ReservationStatus.Rejected;
   }
   if (connectorId !== 0) {
@@ -201,14 +295,13 @@ export function reserveNowRefusal(
       }
     }
   } else {
-    const connectors = [...cp.connectors.values()].filter((c) => c.id !== 0);
     if (
-      connectors.length > 0 &&
-      connectors.every((c) => c.status === OCPPStatus.Faulted)
+      ofType.length > 0 &&
+      ofType.every((c) => c.status === OCPPStatus.Faulted)
     ) {
       return ReservationStatus.Faulted;
     }
-    const usable = connectors.filter((c) => c.status !== OCPPStatus.Faulted);
+    const usable = ofType.filter((c) => c.status !== OCPPStatus.Faulted);
     if (
       usable.length > 0 &&
       usable.every((c) => c.availability !== "Operative")
@@ -220,13 +313,15 @@ export function reserveNowRefusal(
   // A reservation without a connector needs one of the spare connectors; a
   // specific reservation takes its own connector and leaves the rest to
   // `zero`.
-  if (
-    connectorCapacityShortfall(cp, connectorId, reservationId) <
-    (connectorId === 0 ? 1 : 0)
-  ) {
-    return ReservationStatus.Occupied;
+  if (connectorId !== 0) {
+    return neededByUnspecified(cp, connectorId, reservationId)
+      ? ReservationStatus.Occupied
+      : null;
   }
-  return null;
+  const { wanted, evses } = unspecifiedDemand(cp, reservationId);
+  return served([...wanted, connectorType], evses) > served(wanted, evses)
+    ? null
+    : ReservationStatus.Occupied;
 }
 
 /** The connectors that showed the ended reservation of `connectorId` go back to
@@ -247,7 +342,8 @@ const markedReserved = new WeakMap<ChargePoint, Set<number>>();
  * OCPP 2.x H01.FR.20: the reservations without an EVSE show on the wire only
  * when they use up the free EVSEs. While there are as many such reservations
  * as EVSEs that are Available (and not reserved for themselves), every one of
- * those EVSEs reports Reserved; as soon as an EVSE is free for anyone again,
+ * those EVSEs reports Reserved, and with a connector type when they equal the
+ * EVSEs with that type (H01.FR.24); as soon as an EVSE is free for anyone again,
  * the EVSEs this marked go back to Available. Run after every change of a
  * reservation or a connector status; it settles (the second run changes
  * nothing). "If an EVSE is reserved, all of its connectors are reported as
@@ -261,7 +357,6 @@ export function syncUnspecifiedReservations(cp: ChargePoint): void {
   try {
     const held = cp.reservationManager.getAllReservations();
     const owned = reservedEvses(cp, held);
-    const zero = held.filter((r) => r.connectorId === 0).length;
     const marked = markedReserved.get(cp) ?? new Set<number>();
     markedReserved.set(cp, marked);
     for (const { connectorId } of held) {
@@ -280,18 +375,30 @@ export function syncUnspecifiedReservations(cp: ChargePoint): void {
     for (const id of [...marked]) {
       if (evseTakenBy(cp, id) !== undefined) release(cp, id, marked, owned);
     }
-    const pool = freeConnectors(cp).filter((c) => !owned.has(evseOf(cp, c.id)));
-
-    if (zero > 0 && new Set(pool.map((c) => evseOf(cp, c.id))).size <= zero) {
-      for (const connector of pool) {
-        if (connector.status === OCPPStatus.Available) {
-          cp.updateConnectorStatus(connector.id, OCPPStatus.Reserved);
-        }
-        if (connector.status === OCPPStatus.Reserved) marked.add(connector.id);
+    // The EVSEs the reservations without one cannot do without.
+    const { wanted, evses } = unspecifiedDemand(cp);
+    const all = served(wanted, evses);
+    const kept = new Set(
+      [...evses.keys()].filter((evse) => {
+        const others = new Map(evses);
+        others.delete(evse);
+        return served(wanted, others) < all;
+      }),
+    );
+    for (const connector of freeConnectors(cp)) {
+      if (!kept.has(evseOf(cp, connector.id))) continue;
+      if (connector.status === OCPPStatus.Available) {
+        cp.updateConnectorStatus(connector.id, OCPPStatus.Reserved);
       }
-      return;
+      if (connector.status === OCPPStatus.Reserved) marked.add(connector.id);
     }
-    for (const id of [...marked]) release(cp, id, marked, owned);
+    // While some are kept, one that is not free now keeps its mark.
+    for (const id of [...marked]) {
+      const evse = evseOf(cp, id);
+      if (kept.size === 0 || (evses.has(evse) && !kept.has(evse))) {
+        release(cp, id, marked, owned);
+      }
+    }
   } finally {
     syncing.delete(cp);
   }

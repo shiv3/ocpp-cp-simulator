@@ -6,8 +6,10 @@ import {
   describe,
   expect,
   it,
+  spyOn,
 } from "bun:test";
 import type { ConnectionProbeResult } from "@ocpp-cp-simulator/contracts/index";
+import * as client from "../../client";
 import { formatVerdict, runCpProbeCommand } from "../cpProbeCommand";
 
 class Exit extends Error {
@@ -134,27 +136,41 @@ describe("cp probe exit status", () => {
     });
   });
 
-  // The CSMS answers, so a probe from this process would be ok: the refusal
-  // shows that --http-url hands it to the daemon, which is not there.
-  it("1 and the error on stderr when the daemon of --http-url cannot run it", async () => {
-    const closed = Bun.serve({
-      port: 0,
-      hostname: "127.0.0.1",
-      fetch: () => new Response(""),
-    });
-    const port = closed.port;
-    closed.stop(true);
-    const code = await probe([
+  // The CSMS would accept a probe from this process: the results show that
+  // --http-url hands it to the daemon.
+  it("--http-url runs the probe on the daemon; its verdict or failure decides", async () => {
+    const argv = [
       "--cp-id",
       "CP1",
       "--ws-url",
       `${base}/ocpp`,
       "--http-url",
-      `http://127.0.0.1:${port}`,
-    ]);
-    expect(code).toBe(1);
-    expect(stderr).toMatch(/^Error: /);
-    expect(stdout).toBe("");
+      "http://127.0.0.1:9700",
+    ];
+    const daemon = spyOn(client, "probeViaDaemon");
+    try {
+      daemon.mockResolvedValueOnce({
+        ok: true,
+        code: "ok",
+        stage: "open",
+        url: "ws://from-daemon/CP1",
+        message: "opened",
+        offeredSubprotocols: ["ocpp1.6"],
+        durationMs: 1,
+        warnings: [],
+      });
+      expect(await probe(argv)).toBe(0);
+      expect(stdout).toBe("ok: ws://from-daemon/CP1, 1 ms\n");
+
+      stdout = "";
+      daemon.mockRejectedValueOnce(new Error("boom"));
+      expect(await probe(argv)).toBe(1);
+      expect(stderr).toBe("Error: boom\n");
+      expect(stdout).toBe("");
+      expect(daemon).toHaveBeenCalledTimes(2);
+    } finally {
+      daemon.mockRestore();
+    }
   });
 
   it("1 for a path the server does not know", async () => {

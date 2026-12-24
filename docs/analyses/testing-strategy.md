@@ -21,7 +21,7 @@ related:
   - ../concepts/charger-engine.md
   - charger-engine-migration.md
   - ../entities/docker-image.md
-updated: 2026-11-15
+updated: 2026-12-24
 ---
 
 # Testing strategy
@@ -72,6 +72,11 @@ files in three fixed shards (`scripts/bun-test-shard.sh`: tracked
 `*.bun.test.ts(x)` files, sorted and dealt round-robin). Static checks and the
 packaging smokes stay in `test`. Every job has a timeout, and a new push to a
 pull request cancels the run for the previous push.
+
+A pull request whose base is not `main` (a stacked one) runs only `test`,
+`vitest` and the `bun` shards, without coverage. `cli-runtimes`, `k6-export`,
+`docker-build`, `bench-slow` and coverage run for pull requests to `main` and
+for pushes to `main` and `integ/**`.
 
 `test`, `test:bun`, `test:coverage:bun` and the shard script run `bun test
 --isolate`, so each file gets a fresh global and module registry and cannot

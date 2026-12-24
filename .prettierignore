@@ -48,3 +48,6 @@ packages/ocpp/vendor/ocpp-schemas/
 
 # Generated k6 engine bundle (about 1 MB on one line)
 apps/cli/src/exportK6/engine.generated.ts
+
+# Generated control-plane JSON Schema (scripts/control-plane-schema.ts --check compares it byte for byte)
+packages/contracts/schema/control-plane.schema.json

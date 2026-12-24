@@ -10,7 +10,10 @@ import type { ChargePointCapabilityProfile } from "@ocpp-cp-simulator/core/cp/do
 import type { ModemConfig } from "@ocpp-cp-simulator/core/cp/domain/modem/CellularModem";
 import type { ChargerCapabilities } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargerCapabilities";
 import type { MeterValueDecimalSeparator } from "@ocpp-cp-simulator/core/cp/domain/connector/meterQuirks";
-import type { IdTagDistribution } from "@ocpp-cp-simulator/core/cp/domain/auth/IdTagPool";
+import type {
+  IdTagDistribution,
+  IdTagTypes,
+} from "@ocpp-cp-simulator/core/cp/domain/auth/IdTagPool";
 import type { Labels } from "@ocpp-cp-simulator/contracts/labels";
 import type { ModemWire } from "@ocpp-cp-simulator/contracts/events";
 import type { JsonObject } from "@ocpp-cp-simulator/contracts/behavior";
@@ -133,6 +136,8 @@ export interface CLIOptions {
   readonly jsonMode: boolean;
   readonly daemon: boolean;
   readonly send: string | null;
+  /** `--station-values <file>`: per-station rows for `--send` cp.create_many. */
+  readonly stationValuesFile: string | null;
   readonly events: boolean;
   readonly stop: boolean;
   readonly basicAuth: {
@@ -232,6 +237,10 @@ export interface CLIOptions {
    *  `null`, the daemon runs entirely in memory (lost on exit) — useful
    *  for tests and one-off CSMS probes. */
   readonly stateDb: string | null;
+  /** `--log-db-max-rows-per-cp` / `OCPP_CP_LOG_DB_MAX_ROWS_PER_CP`: per-charge-
+   *  point cap of persisted log rows. Unset keeps the 10,000 default; values
+   *  below 100 are raised to 100. */
+  readonly logDbMaxRowsPerCp?: number;
   /** Console log format. `"plain"` (default) writes the legacy
    *  `[timestamp] [LEVEL] [TYPE] message` lines; `"json"` writes one JSON
    *  object per line for structured-log collectors. */
@@ -316,6 +325,9 @@ export interface ChargePointInitOptions {
    * running charge point unless the daemon was started with `--watch` (#314).
    */
   readonly idTags?: readonly string[];
+  /** `IdToken.type` per pool tag, for the entries that declared one
+   *  (NEED-34); persisted inside `id_tags` as `{ idToken, type }` objects. */
+  readonly idTagTypes?: IdTagTypes;
   /**
    * The `idTagPool.file` this charge point's `idTags` were read from, when it
    * came from a file rather than an inline list (#314).

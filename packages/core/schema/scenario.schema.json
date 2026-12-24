@@ -1106,6 +1106,10 @@
                   "hiddenConfigurationKeys": {
                     "type": "array",
                     "items": { "type": "string" }
+                  },
+                  "renewBeforeExpirySeconds": {
+                    "type": "number",
+                    "minimum": 0
                   }
                 }
               }

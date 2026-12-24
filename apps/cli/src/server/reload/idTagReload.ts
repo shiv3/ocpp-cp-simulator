@@ -3,7 +3,8 @@ import * as path from "path";
 
 import type { CPRegistry } from "../CPRegistry";
 import type { FileReloadEvent, FileReloadTarget } from "../FileReloadManager";
-import { parseIdTagsFile } from "../idTagFile";
+import type { IdTagTypes } from "@ocpp-cp-simulator/core/cp/domain/auth/IdTagPool";
+import { parseIdTagPoolFile } from "../idTagFile";
 import { readTextOrEmpty } from "./shared";
 
 /** What the idTag reload paths need from the manager that owns the state. */
@@ -51,9 +52,9 @@ export class IdTagReload {
     // touches; identical bytes are not a reload and must not produce an event.
     if (this.host.idTagText.get(absolutePath) === text) return;
 
-    let tags: string[];
+    let content: ReturnType<typeof parseIdTagPoolFile>;
     try {
-      tags = parseIdTagsFile(absolutePath, text);
+      content = parseIdTagPoolFile(absolutePath, text);
     } catch (err) {
       // Note: `lastText` is deliberately NOT updated. A file saved broken and
       // then saved again identically-broken should complain twice, and the next
@@ -61,6 +62,7 @@ export class IdTagReload {
       this.host.rejectAll(affected, "id-tags", absolutePath, err);
       return;
     }
+    const { tags, types } = content;
     // Recorded only once the pool has actually been installed everywhere it
     // had to be. `applyIdTagReload` persists as well as mutates, so a transient
     // SQLITE_BUSY or a full disk throws *after* the live pool changed: caching
@@ -70,7 +72,7 @@ export class IdTagReload {
     this.recordIdTagOutcome(
       absolutePath,
       text,
-      this.applyIdTags(affected, absolutePath, tags),
+      this.applyIdTags(affected, absolutePath, tags, types),
     );
   }
 
@@ -113,9 +115,9 @@ export class IdTagReload {
     // (#314).
     const text = readTextOrEmpty(absolutePath);
 
-    let tags: string[];
+    let content: ReturnType<typeof parseIdTagPoolFile>;
     try {
-      tags = parseIdTagsFile(absolutePath, text);
+      content = parseIdTagPoolFile(absolutePath, text);
     } catch (err) {
       // Same rule as the watch path: the baseline is dropped rather than left
       // pointing at bytes that never parsed, so the next save — good or bad —
@@ -128,18 +130,19 @@ export class IdTagReload {
       this.host.rejectAll(affected, "id-tags", absolutePath, err);
       return;
     }
+    const { tags, types } = content;
     // Every charge point drawing from this path, not just the ones this call is
     // reconciling. The baseline is path-wide, so it may only move when *all* of
     // them hold these bytes — see `rememberIfEveryoneHolds`.
     const backedByPath = this.affectedByIdTagFile(absolutePath);
     const rememberIfEveryoneHolds = (): void => {
       const everyoneHolds = backedByPath.every((cpId) =>
-        sameTags(this.host.registry.get(cpId)?.getInit().idTags, tags),
+        sameTags(this.host.registry.get(cpId)?.getInit(), tags, types),
       );
       if (everyoneHolds) this.recordIdTagOutcome(absolutePath, text, true);
     };
     const stale = affected.filter(
-      (cpId) => !sameTags(this.host.registry.get(cpId)?.getInit().idTags, tags),
+      (cpId) => !sameTags(this.host.registry.get(cpId)?.getInit(), tags, types),
     );
     if (stale.length === 0) {
       // Nothing for *this* call to apply. Whether the baseline may move is a
@@ -150,7 +153,7 @@ export class IdTagReload {
     this.host.log(
       `[watch] ${absolutePath} no longer matches ${stale.length} charge point(s) it was loaded into; reconciling`,
     );
-    if (!this.applyIdTags(stale, absolutePath, tags)) {
+    if (!this.applyIdTags(stale, absolutePath, tags, types)) {
       // Two caches here, and they follow opposite rules on purpose. The
       // `reconciledCps` marker above is set *before* the attempt: it exists so
       // a file that has been broken on disk all along is reported once rather
@@ -208,12 +211,13 @@ export class IdTagReload {
     cpIds: readonly string[],
     absolutePath: string,
     tags: readonly string[],
+    types?: IdTagTypes,
   ): boolean {
     let allSettled = true;
     for (const cpId of cpIds) {
       let applied: boolean;
       try {
-        applied = this.host.registry.applyIdTagReload(cpId, tags);
+        applied = this.host.registry.applyIdTagReload(cpId, tags, types);
       } catch (err) {
         // Persisting is part of applying: a pool that is live but not written
         // back comes apart at the next restart, so this is reported like any
@@ -256,9 +260,16 @@ export function splitReconcileKey(key: string): [string, string] {
 /** Order-sensitive: an idTag pool's order is its draw order under
  *  `round-robin`, so a reordered file is a real change. */
 function sameTags(
-  current: readonly string[] | undefined,
+  init: { idTags?: readonly string[]; idTagTypes?: IdTagTypes } | undefined,
   next: readonly string[],
+  nextTypes?: IdTagTypes,
 ): boolean {
+  const current = init?.idTags;
   if (current === undefined || current.length !== next.length) return false;
-  return current.every((tag, i) => tag === next[i]);
+  // The declared types are part of the pool (NEED-34): a file that only
+  // changed a type is a change.
+  return (
+    current.every((tag, i) => tag === next[i]) &&
+    next.every((tag) => init?.idTagTypes?.[tag] === nextTypes?.[tag])
+  );
 }

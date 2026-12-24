@@ -153,6 +153,9 @@ export async function executeCertQuirks(
     if (data.hiddenConfigurationKeys !== undefined) {
       quirks.hiddenConfigurationKeys = data.hiddenConfigurationKeys;
     }
+    if (data.renewBeforeExpirySeconds !== undefined) {
+      quirks.renewBeforeExpirySeconds = data.renewBeforeExpirySeconds;
+    }
 
     if (!ctx.callbacks.onSetCertificateQuirks) {
       ctx.callbacks.log?.(

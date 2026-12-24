@@ -13,6 +13,7 @@ import {
   type OcppSecurityProfile,
   type OcppTlsOptions,
 } from "@ocpp-cp-simulator/core/cp/infrastructure/transport/wsUrlWithBasic";
+import type { ConnectionProbeResult } from "@ocpp-cp-simulator/contracts/connectionProbe";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import LabelsEditor from "./LabelsEditor";
@@ -42,6 +43,7 @@ import {
 import { ConnectionSection } from "./ChargePointConfigConnectionSection";
 import { SecuritySection } from "./ChargePointConfigSecuritySection";
 import { OptionalSection } from "./ChargePointConfigOptionalSection";
+import { ProbeConnection } from "./ProbeConnection";
 
 export interface ChargePointConfigFormProps {
   initialConfig?: ChargePointConfig;
@@ -58,6 +60,12 @@ export interface ChargePointConfigFormProps {
    * is previewed. null when unknown (local mode, older daemon).
    */
   soapPublicBase?: SoapPublicBase | null;
+  /**
+   * `cp.probe` (#1132): runs the daemon's connection check with the form's
+   * values. Remote mode only; without it the "Test connection" button is
+   * disabled with the reason.
+   */
+  onProbe?: (config: ChargePointConfig) => Promise<ConnectionProbeResult>;
   /** Called with the sanitized config once validation passes. */
   onSave: (config: ChargePointConfig) => void;
   onCancel: () => void;
@@ -76,6 +84,7 @@ const ChargePointConfigForm: React.FC<ChargePointConfigFormProps> = ({
   isNewChargePoint = false,
   mode = "local",
   soapPublicBase = null,
+  onProbe,
   onSave,
   onCancel,
   submitLabel,
@@ -342,6 +351,8 @@ const ChargePointConfigForm: React.FC<ChargePointConfigFormProps> = ({
       <ConnectionSection form={form} />
 
       <SecuritySection form={form} />
+
+      <ProbeConnection mode={mode} config={config} onProbe={onProbe} />
 
       {mode === "remote" && isNewChargePoint && (
         <Section title={t("settings.form.section.labels")}>

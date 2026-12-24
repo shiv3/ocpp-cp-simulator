@@ -201,6 +201,7 @@ const FULL: Record<ScenarioNodeType | ScenarioFlowNodeType, ScenarioNodeData> =
       csrPemLineEndings: "crlf",
       requiredCertificateSignatureAlgorithms: ["ECDSA"],
       hiddenConfigurationKeys: ["Key"],
+      renewBeforeExpirySeconds: 3600,
     } satisfies Required<CertQuirksNodeData>,
     [ScenarioNodeType.CONNECTION_TRIGGER]: {
       ...base,

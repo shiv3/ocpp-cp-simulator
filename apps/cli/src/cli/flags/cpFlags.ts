@@ -138,6 +138,10 @@ export function parseCpFlag(
       s.send = next ?? "";
       cur.i++;
       break;
+    case "--station-values":
+      s.stationValuesFile = next ?? "";
+      cur.i++;
+      break;
     case "--events":
       s.events = true;
       break;

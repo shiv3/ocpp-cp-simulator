@@ -29,6 +29,7 @@ import { t as translate } from "@/i18n";
 import { useConfig } from "@/data/hooks/useConfig";
 import { useDataContext } from "@/data/providers/DataProvider";
 import { useServerInfo } from "@/data/hooks/useServerInfo";
+import { useProbeConnection } from "@/data/hooks/useProbeConnection";
 import { useActiveScenarioRuns } from "../../lib/useActiveScenarioRuns";
 import { useGlobalLogs } from "../../lib/useGlobalLogs";
 import { usePanelParams } from "../../lib/usePanelParams";
@@ -95,6 +96,7 @@ const CpDetailContent: React.FC<CpDetailContentProps> = ({
   const { config: localConfig } = useConfig();
   const serverInfo = useServerInfo();
   const { updateCp, removeCp } = useCpConfigActions();
+  const probeConnection = useProbeConnection();
   const navigate = useNavigate();
   const configCardId = useId();
   const labelsCardId = useId();
@@ -504,6 +506,7 @@ const CpDetailContent: React.FC<CpDetailContentProps> = ({
               isNewChargePoint={false}
               mode={mode}
               soapPublicBase={serverInfo?.soap ?? null}
+              onProbe={probeConnection}
               onSave={(cpConfig) => void handleSaveConfig(cpConfig)}
               onCancel={() => setIsConfigOpen(false)}
             />

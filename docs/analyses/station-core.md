@@ -105,21 +105,21 @@ One step per pull request. A step that moves a piece of state removes its old
 owner; the wire does not change, and every golden wire fixture stays byte
 identical. M2 is the one stage with a declared second copy of a fact.
 
-| Stage | Content                                                                                                                        | Status  |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------ | ------- |
-| M0    | This page, the inventory, the decisions                                                                                        | done    |
-| M1    | Document types, connector machine, the two status projections                                                                  | done    |
-| M2    | The engine also writes the facts; the golden wire test compares their 1.6 projection with the stored status                    | done    |
-| M3    | Cable, EV readiness and the energy holds move from `Connector` fields to the engine record; the cable is stored (D3)           | done    |
-| M4    | The 2.x handler derives `chargingState` from facts                                                                             | done    |
-| M5    | Status is computed from the facts; the three write scopes go away                                                              | done    |
-| M6    | Session aggregate: neutral id, version ids in adapter state, the start as a state machine                                      | done    |
-| M7    | EVSE records with more than one connector (#628)                                                                               | started |
-| M8    | The remaining slices, one at a time: local list (persistent, D3), cache, profiles, reservations, registration, power and modem | done    |
-| M9    | Timers become state, one kind at a time (heartbeat, connection, reservation, sampling, boot retry, transaction resend done)    | done    |
-| M10   | Outbound port takes events, one message family at a time (all families through `publish`; queries stay on the port)            | done    |
-| M11   | One `StationStore` port; snapshot export and import (#1085)                                                                    | done    |
-| M12   | `StationRuntime` in the daemon, the browser and k6                                                                             | partly  |
+| Stage | Content                                                                                                                        | Status |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| M0    | This page, the inventory, the decisions                                                                                        | done   |
+| M1    | Document types, connector machine, the two status projections                                                                  | done   |
+| M2    | The engine also writes the facts; the golden wire test compares their 1.6 projection with the stored status                    | done   |
+| M3    | Cable, EV readiness and the energy holds move from `Connector` fields to the engine record; the cable is stored (D3)           | done   |
+| M4    | The 2.x handler derives `chargingState` from facts                                                                             | done   |
+| M5    | Status is computed from the facts; the three write scopes go away                                                              | done   |
+| M6    | Session aggregate: neutral id, version ids in adapter state, the start as a state machine                                      | done   |
+| M7    | EVSE records with more than one connector (#628)                                                                               | done   |
+| M8    | The remaining slices, one at a time: local list (persistent, D3), cache, profiles, reservations, registration, power and modem | done   |
+| M9    | Timers become state, one kind at a time (heartbeat, connection, reservation, sampling, boot retry, transaction resend done)    | done   |
+| M10   | Outbound port takes events, one message family at a time (all families through `publish`; queries stay on the port)            | done   |
+| M11   | One `StationStore` port; snapshot export and import (#1085)                                                                    | done   |
+| M12   | `StationRuntime` in the daemon, the browser and k6                                                                             | partly |
 
 M2 to M4 run in order, as do M5 to M7. M9 and M10 can start after M1, the
 slices of M8 after M3.
@@ -374,6 +374,23 @@ difference between the kinds of station: with it a request that names a connecto
 counts although the station is Inoperative. It is true on 1.6, which has no levels
 (§5.2), and on a 2.x station without a topology, where it waits for a decision. The
 slice replaces the hold that `ConnectorWiring` kept beside the connectors.
+
+**What an EVSE has once** (a reservation, its charging profiles) is stored under
+one connector of it, `evseHolderOf` (`domain/topology/evseConnectors.ts`), and
+read for all of them. The snapshot file names the grouping and imports only into
+the same one.
+
+**A TransactionEvent names the connector** of its transaction, also when it is
+sent again, replayed after an outage or sent after a restart: the address is part
+of the stored message and is not computed again.
+
+**Still open after M7:**
+
+- The meter register belongs to a connector, not to its EVSE.
+- GetCompositeSchedule counts a Relative profile from the request. Whether it
+  should count from the start of the transaction waits for a decision.
+- A 2.x station without a topology keeps `latestRequestWins`, see above.
+- The web console has no editor for the topology.
 
 ### M8: slices
 

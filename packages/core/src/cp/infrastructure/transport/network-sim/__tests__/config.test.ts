@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { MAX_TIMER_MS, NETWORK_SIM_LIMITS } from "../config";
+import {
+  MAX_TIMER_MS,
+  NETWORK_SIM_LIMITS,
+  validateLayerConfig,
+} from "../config";
 import { expectInvalid, expectValid } from "./configKit";
 
 describe("validateLayerConfig", () => {

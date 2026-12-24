@@ -49,6 +49,11 @@ export interface ConnectorStatusHost {
  * methods as thin delegates.
  */
 export class ConnectorStatusControl {
+  // §7.7: connectorId=0 status MUST be Available / Unavailable / Faulted.
+  // The narrower type stops the rest of the code from accidentally setting
+  // Charging / Preparing / Reserved etc. on the CP main controller.
+  private _stationStatus: ChargePointStatus = OCPPStatus.Unavailable;
+  private _stationError = "";
   /** 1.6 MinimumStatusDuration: the status change waiting to be stable, per
    *  connector (0 = the station). */
   private readonly _heldStatus = new Map<number, TimerHandle>();

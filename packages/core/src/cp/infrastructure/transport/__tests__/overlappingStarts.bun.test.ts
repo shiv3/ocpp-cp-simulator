@@ -114,7 +114,7 @@ describe("OCPP 1.6 starts that overlap in the Authorize wait", () => {
     [
       "made Inoperative",
       "inoperative" as const,
-      () => (cp.getConnector(1)!.availability = "Inoperative"),
+      (): unknown => (cp.getConnector(1)!.availability = "Inoperative"),
     ],
     [
       "that failed",

@@ -48,6 +48,7 @@ import {
   persistRemove,
   persistSecurityCredentials,
 } from "./registry/persistence";
+import { keepsOpenState, readBackOpenState } from "./registry/openState";
 import { restoreFromDatabase, type RestoreContext } from "./registry/restore";
 import { labelsColumn, preserveOmittedInit } from "./registry/rowMapping";
 
@@ -521,14 +522,12 @@ export class CPRegistry {
   }
 
   /**
-   * Replace an existing CP's in-memory service with one built from `init`.
-   * Used by the "edit CP" flow in the web console: the existing OCPP
-   * WebSocket is closed (via cleanup), the persisted row is updated
-   * in-place, and a fresh CLIChargePointService is constructed with the
-   * new wsUrl / vendor / etc. Scenarios persisted under the same `cp_id`
-   * survive because `persistRemove` is NOT called — we update the row,
-   * we don't delete it. The caller is expected to follow up with
-   * `svc.connect()` so the new config takes effect.
+   * Replace an existing CP's in-memory service with one built from `init`
+   * ("edit CP" in the web console): the WebSocket is closed, the row is
+   * updated in place (scenarios under the same `cp_id` survive), and a fresh
+   * service is built. With a state database and the same connector count and
+   * OCPP version it reads the open state back as a restart does (see
+   * {@link keepsOpenState}). The caller follows up with `svc.connect()`.
    */
   update(init: ChargePointInitOptions): CLIChargePointService {
     const existing = this.services.get(init.cpId);
@@ -537,24 +536,17 @@ export class CPRegistry {
     }
     const mergedInit = preserveOmittedInit(existing.getInit(), init);
     const preparedInit = this.prepareInit(mergedInit);
-    // Snapshot the existing in-memory scenarios BEFORE cleanup wipes
-    // them. Without --state-db there's no `scenarios` table to rehydrate
-    // from, so `restoreScenariosFromDatabase` returns 0 and the operator
-    // loses every seeded / hand-loaded scenario each time they touch
-    // the CP's Edit form. With --state-db, restoreScenariosFromDatabase
-    // covers it too; the snapshot is still safe to feed in because
-    // loadScenario is an upsert keyed on scenario.id.
+    // Snapshot the in-memory scenarios BEFORE cleanup wipes them (without
+    // --state-db nothing else holds them; loadScenario upserts on scenario.id).
     const scenarioSnapshot = existing.snapshotScenarios();
-    // Without a state database nothing else carries `ctx.state` across the
-    // rebuild; with one, the new service reads it back from the row.
+    // Without a state database nothing else carries `ctx.state` across.
     const engineState = this.database
       ? undefined
       : existing.engineStateSnapshot();
     const previousInit = existing.getInit();
     const previousColumn = this.storedSelection.get(init.cpId);
     const previousParamsColumn = this.storedParams.get(init.cpId);
-    // Find out before the old station is closed: a selection this engine
-    // refuses must leave the station connected and as it was.
+    // Before the old station closes: a refused selection leaves it as it was.
     existing.assertBehaviorsLoadable(
       this.library.select(preparedInit.behaviors),
     );
@@ -577,10 +569,12 @@ export class CPRegistry {
     ); // ON CONFLICT UPDATE — leaves scenarios intact
     let svc: CLIChargePointService;
     try {
-      svc = this.instantiate(preparedInit, { engineState });
+      svc = this.instantiate(preparedInit, {
+        engineState,
+        readBack: keepsOpenState(this.database, previousInit, preparedInit),
+      });
     } catch (error) {
-      // The new configuration cannot run: put the old station back, row and
-      // service, rather than leave the id gone.
+      // The new configuration cannot run: put the old station back, not gone.
       // The SOAP callback URL the daemon derived is not the operator's: it
       // goes back to the row as absent, like on any other write (#183).
       const stored = previousInit.soapCallbackUrlDerived
@@ -591,7 +585,10 @@ export class CPRegistry {
           }
         : previousInit;
       this.persistCreate(stored, previousColumn, previousParamsColumn);
-      const back = this.instantiate(previousInit, { engineState });
+      const back = this.instantiate(previousInit, {
+        engineState,
+        readBack: true,
+      });
       // Everything the success path restores: the old station comes back whole.
       this.networkSimManager?.onCpCreated(previousInit.cpId);
       back.restoreScenariosFromDatabase();
@@ -646,18 +643,20 @@ export class CPRegistry {
    *  restoreFromDatabase() (DB row already exists).
    *
    *  #447: the charging sessions a previous instance under this id left open
-   *  are reconciled here, before anyone hears of the service — a `cp.update`
-   *  rebuild drops the in-memory transactions, so they end up interrupted.
-   *  The restore path opts out and reconciles once the connector runtime is
-   *  back, so a restored transaction keeps its session. */
+   *  are reconciled here, before anyone hears of the service, so a rebuild
+   *  that starts clean reports them interrupted. `readBack` reads the connector
+   *  rows back as a restart does (see {@link readBackOpenState}), and the
+   *  restore path opts out to do the same itself. */
   private instantiate(
     init: ChargePointInitOptions,
     {
       reconcileSessions = true,
+      readBack = false,
       engineState,
       configurationOverrides,
     }: {
       reconcileSessions?: boolean;
+      readBack?: boolean;
       engineState?: ReturnType<CLIChargePointService["engineStateSnapshot"]>;
       configurationOverrides?: { key: string; value: string }[];
     } = {},
@@ -702,6 +701,7 @@ export class CPRegistry {
         this.library.select(init.behaviors),
         init.behaviorParams,
       );
+      if (readBack) readBackOpenState(svc);
     } catch (error) {
       // A station that cannot load its behaviors is not registered: no ghost
       // under the id, nothing for a later `list` or restart to trip over.
@@ -711,7 +711,7 @@ export class CPRegistry {
       svc.cleanup();
       throw error;
     }
-    if (reconcileSessions) svc.reconcileChargingSessions();
+    if (reconcileSessions && !readBack) svc.reconcileChargingSessions();
     // The single choke point for "a service now exists under this init" —
     // create(), update() and restoreFromDatabase() all land here.
     this.notifyInitChange();

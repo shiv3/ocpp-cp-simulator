@@ -23,7 +23,7 @@ import {
 import { CapabilityGate } from "./CapabilityGate";
 import { IdTagSource } from "./IdTagSource";
 import { EventEmitter } from "../../shared/EventEmitter";
-import { realClock, type SimClock, type TimerHandle } from "../../shared/clock";
+import { realClock, type SimClock } from "../../shared/clock";
 import {
   RngStreams,
   systemRngStreams,
@@ -553,6 +553,8 @@ export class ChargePoint {
     this._clockAligned = new ClockAlignedMeterScheduler(
       (boundary) => this.emitClockAlignedSamples(boundary),
       this._clock,
+      this._timers,
+      "meterAligned",
     );
     this._txEndedAligned = new ClockAlignedMeterScheduler(
       (boundary) =>
@@ -561,6 +563,8 @@ export class ChargePoint {
           boundary,
         ),
       this._clock,
+      this._timers,
+      "txEndedAligned",
     );
 
     // #299: a charge point that draws from a pool when a call names no tag.
@@ -1709,8 +1713,8 @@ export class ChargePoint {
   }
 
   // @ts-expect-error TS6133: read by tests through a cast, not by this class
-  private get _periodicSamplers(): Map<number, TimerHandle> {
-    return this._parts.sampling.samplers;
+  private get _periodicSamplers(): Set<string> {
+    return this._parts.sampling.armedSamplers();
   }
 
   /** Drive an OCPP 2.x TransactionEvent(Updated) on a running transaction

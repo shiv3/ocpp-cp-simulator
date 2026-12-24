@@ -1,5 +1,6 @@
 import { realClock } from "../../shared/clock";
-import type { SimClock, TimerHandle } from "../../shared/clock";
+import type { SimClock } from "../../shared/clock";
+import { StationTimers } from "../services/StationTimers";
 
 const DAY_MS = 86_400_000;
 
@@ -39,7 +40,8 @@ export function nextClockAlignedBoundary(
  * on a boundary that was already reported does not report it again.
  */
 export class ClockAlignedMeterScheduler {
-  private timer: TimerHandle | null = null;
+  /** The boundary the armed deadline is for. */
+  private armedBoundary = 0;
   private intervalSeconds = 0;
   private enabled = false;
   private lastEmittedBoundary = Number.NEGATIVE_INFINITY;
@@ -47,7 +49,12 @@ export class ClockAlignedMeterScheduler {
   constructor(
     private readonly onBoundary: (boundaryMs: number) => void,
     private readonly clock: SimClock = realClock,
-  ) {}
+    private readonly timers: StationTimers = new StationTimers(clock),
+    /** The name of its deadline in the station's timers. */
+    private readonly name: string = "meterAligned",
+  ) {
+    timers.register(name, () => this.fire(this.armedBoundary));
+  }
 
   /** Change the interval; `0` disables. Takes effect at once if enabled. */
   setIntervalSeconds(intervalSeconds: number): void {
@@ -75,27 +82,21 @@ export class ClockAlignedMeterScheduler {
   /** Arm on the first boundary strictly after `afterMs`. */
   private arm(afterMs: number): void {
     const boundary = nextClockAlignedBoundary(afterMs, this.intervalSeconds);
-    this.timer = this.clock.setTimeout(
-      () => this.fire(boundary),
-      Math.max(0, boundary - this.clock.now()),
-    );
+    this.armedBoundary = boundary;
+    this.timers.arm(this.name, Math.max(0, boundary - this.clock.now()));
   }
 
   private fire(boundary: number): void {
-    this.timer = null;
     this.lastEmittedBoundary = boundary;
     this.onBoundary(boundary);
     // `onBoundary` may have disabled or re-armed the scheduler. Otherwise an
     // early fire must not re-arm on the boundary it just reported, and a
     // late one must not replay the boundaries it slept through.
-    if (this.timer !== null || !this.enabled) return;
+    if (this.timers.isArmed(this.name) || !this.enabled) return;
     this.arm(Math.max(this.clock.now(), boundary));
   }
 
   private clearTimer(): void {
-    if (this.timer !== null) {
-      this.clock.clearTimeout(this.timer);
-      this.timer = null;
-    }
+    this.timers.cancel(this.name);
   }
 }

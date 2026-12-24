@@ -158,11 +158,6 @@ export const EXEMPTIONS: readonly Exemption[] = [
     reason: KIND("boot retry"),
   },
   {
-    file: "packages/core/src/cp/domain/charge-point/ClockAlignedMeterScheduler.ts",
-    count: 1,
-    reason: KIND("meter sampling"),
-  },
-  {
     file: "packages/core/src/cp/domain/charge-point/ConnectorStatusControl.ts",
     count: 1,
     reason: KIND("held status"),
@@ -173,11 +168,6 @@ export const EXEMPTIONS: readonly Exemption[] = [
     reason: RUN,
   },
   {
-    file: "packages/core/src/cp/domain/charge-point/MeterSampling.ts",
-    count: 2,
-    reason: KIND("meter sampling"),
-  },
-  {
     file: "packages/core/src/cp/domain/charge-point/PowerLossController.ts",
     count: 1,
     reason: KIND("power restore"),
@@ -186,16 +176,6 @@ export const EXEMPTIONS: readonly Exemption[] = [
     file: "packages/core/src/cp/domain/charge-point/VehicleBehaviorDriver.ts",
     count: 2,
     reason: RUN,
-  },
-  {
-    file: "packages/core/src/cp/domain/connector/ConnectorEnergy.ts",
-    count: 1,
-    reason: KIND("meter sampling"),
-  },
-  {
-    file: "packages/core/src/cp/domain/connector/MeterValueScheduler.ts",
-    count: 2,
-    reason: KIND("meter sampling"),
   },
   {
     file: "packages/core/src/cp/domain/security/get15118EVCertificate.ts",

@@ -31,10 +31,14 @@ export class StationTimers {
 
   constructor(private readonly clock: SimClock) {}
 
-  /** Run `handler` with the key (`""` for a bare kind) when a deadline of
-   *  `kind` falls due. A kind has one handler. */
-  register(kind: string, handler: (key: string) => void): void {
-    this.handlers.set(kind, handler);
+  /**
+   * Run `handler` with the key (`""` for a bare kind) when a deadline falls
+   * due. `kindOrName` is a kind, for every name of it, or a whole name: the
+   * handler of a whole name wins, so objects that each own one name (a
+   * connector's meter) register their own.
+   */
+  register(kindOrName: string, handler: (key: string) => void): void {
+    this.handlers.set(kindOrName, handler);
   }
 
   /** Arm `name` to fall due in `delayMs`. A name already armed moves. */
@@ -115,7 +119,7 @@ export class StationTimers {
     this.state = clearDeadline(this.state, name);
     const period = this.periods.get(name);
     if (period !== undefined) this.schedule(name, period);
-    const handler = this.handlers.get(kindOf(name));
+    const handler = this.handlers.get(name) ?? this.handlers.get(kindOf(name));
     handler?.(name.slice(kindOf(name).length + 1));
   }
 }

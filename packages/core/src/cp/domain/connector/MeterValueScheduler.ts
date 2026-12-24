@@ -4,7 +4,8 @@ import {
   getMeterValueAtTime,
 } from "./MeterValueCurve";
 import { realClock } from "../../shared/clock";
-import type { SimClock, TimerHandle } from "../../shared/clock";
+import type { SimClock } from "../../shared/clock";
+import { StationTimers } from "../services/StationTimers";
 
 export type MeterValueStrategy =
   | {
@@ -46,7 +47,8 @@ interface MeterValueSchedulerCallbacks {
 }
 
 export class MeterValueScheduler {
-  private timer: TimerHandle | null = null;
+  /** The tick the armed deadline runs. */
+  private tick: (() => void) | null = null;
   private startTimestamp: number | null = null;
 
   /**
@@ -124,7 +126,15 @@ export class MeterValueScheduler {
     private readonly callbacks: MeterValueSchedulerCallbacks,
     private readonly logger?: Logger,
     private readonly clock: SimClock = realClock,
-  ) {}
+    private readonly timers: StationTimers = new StationTimers(clock),
+  ) {
+    timers.register(this.timerName, () => this.tick?.());
+  }
+
+  /** Its deadline in the station's timers. */
+  private get timerName(): string {
+    return `meterTick:${this.connectorId}`;
+  }
 
   start(strategy: MeterValueStrategy): void {
     this.stop();
@@ -159,9 +169,8 @@ export class MeterValueScheduler {
         `[MeterValueScheduler] Starting curve strategy for connector ${this.connectorId} interval=${intervalMs}ms`,
       );
 
-      this.timer = this.clock.setInterval(() => {
-        this.tickCurve(config);
-      }, intervalMs);
+      this.tick = () => this.tickCurve(config);
+      this.timers.armEvery(this.timerName, intervalMs);
       return;
     }
 
@@ -171,9 +180,8 @@ export class MeterValueScheduler {
     );
 
     this.startTimestamp = this.clock.now();
-    this.timer = this.clock.setInterval(() => {
-      this.tickIncrement(strategy);
-    }, intervalMs);
+    this.tick = () => this.tickIncrement(strategy);
+    this.timers.armEvery(this.timerName, intervalMs);
   }
 
   private tickIncrement(
@@ -271,10 +279,8 @@ export class MeterValueScheduler {
   }
 
   stop(): void {
-    if (this.timer) {
-      this.clock.clearInterval(this.timer);
-      this.timer = null;
-    }
+    this.timers.cancel(this.timerName);
+    this.tick = null;
     this.startTimestamp = null;
     this.carryWh = 0;
     this.curveOffsetWh = 0;
@@ -283,7 +289,7 @@ export class MeterValueScheduler {
   }
 
   isActive(): boolean {
-    return this.timer !== null;
+    return this.timers.isArmed(this.timerName);
   }
 
   cleanup(): void {

@@ -1,7 +1,7 @@
 import { EventEmitter } from "../../shared/EventEmitter";
 import type { Logger } from "../../shared/Logger";
-import { realClock } from "../../shared/clock";
-import type { SimClock } from "../../shared/clock";
+import { realClock, type SimClock } from "../../shared/clock";
+import { StationTimers } from "../services/StationTimers";
 import {
   type AutoMeterValueConfig,
   defaultAutoMeterValueConfig,
@@ -11,11 +11,11 @@ import {
   MeterValueScheduler,
   type MeterValueStrategy,
 } from "./MeterValueScheduler";
-import type {
-  ChargePointErrorCode,
-  OCPPAvailability,
+import {
+  type ChargePointErrorCode,
+  type OCPPAvailability,
+  OCPPStatus,
 } from "../types/OcppTypes";
-import { OCPPStatus } from "../types/OcppTypes";
 import type { ScenarioMode } from "@ocpp-cp-simulator/contracts/scenario";
 import type { Transaction } from "./Transaction";
 import {
@@ -254,7 +254,8 @@ export class Connector {
     isMeterSchedulerActive: () => this.meterScheduler.isActive(),
     stopMeterScheduler: () => this.meterScheduler.stop(),
     emit: (...args) => this.eventsEmitter.emit(...args),
-    clock: () => this.clock,
+    timers: () => this.timers,
+    importTimerName: () => `importTick:${this.connectorId}`,
     invalidIdHoldAtWh: () => this.invalidIdHoldAtWh,
     energyHeldForInvalidId: () => this.energyHeldForInvalidId,
     invalidIdAllowanceUsedUp: () => this.invalidIdAllowanceUsedUp(),
@@ -340,13 +341,10 @@ export class Connector {
   }
 
   /**
-   * Lazy getter for the parent ChargePoint's `ChargingProfileStore`. We
-   * take a closure rather than a direct reference because the connector
-   * is constructed inside the ChargePoint's loop, and the store is a
-   * `this`-owned field that would force a temporal-dead-zone dance if
-   * we passed it eagerly. The closure is also nullable for the benefit
-   * of tests that construct a bare Connector without a ChargePoint —
-   * those just see an empty station store.
+   * Lazy getter for the parent ChargePoint's `ChargingProfileStore`: a closure,
+   * because the connector is built inside the ChargePoint's loop before the
+   * store exists, and nullable for tests that build a bare Connector (they see
+   * an empty station store).
    */
   private readonly stationProfilesProvider: () => ChargingProfileStore | null;
 
@@ -355,6 +353,7 @@ export class Connector {
     private readonly logger: Logger,
     stationProfilesProvider?: () => ChargingProfileStore | null,
     private readonly clock: SimClock = realClock,
+    private readonly timers: StationTimers = new StationTimers(clock),
   ) {
     this.stationProfilesProvider = stationProfilesProvider ?? (() => null);
     this.meterScheduler = new MeterValueScheduler(
@@ -392,6 +391,7 @@ export class Connector {
       },
       this.logger,
       this.clock,
+      this.timers,
     );
   }
 

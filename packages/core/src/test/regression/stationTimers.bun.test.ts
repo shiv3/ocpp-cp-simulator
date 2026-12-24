@@ -111,4 +111,34 @@ describe("station timers", () => {
     expect(timers.armed()).toEqual([]);
     expect(clock.pending).toBe(0);
   });
+
+  it("sampling timers of a running transaction are named deadlines, send MeterValues on the wire, and go with the station", async () => {
+    const { clock, rig } = await stationOnVirtualClock("1.6");
+    const { configuration } = rig.cp;
+    configuration.applyChange("AuthorizeBeforeLocalStart", "false");
+    configuration.applyChange("MeterValueSampleInterval", "10");
+    configuration.applyChange("ClockAlignedDataInterval", "60");
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as above
+    const timers = (rig.cp as any)._timers;
+    const mark = rig.csms.mark();
+    await rig.cp.startTransaction("TAG-S", 1);
+    await rig.csms.settle();
+    const armed: string[] = timers.armed();
+    expect(armed).toEqual(
+      expect.arrayContaining(["meterSampling:1", "meterAligned"]),
+    );
+    await clock.advanceBy(35_000);
+    await rig.csms.settle();
+    const meterValues = rig.frames
+      .slice(mark)
+      .filter((f) => f.dir === "CP>" && f.action === "MeterValues");
+    expect(meterValues.length).toBeGreaterThanOrEqual(3);
+
+    rig.cp.dispose();
+    expect(timers.armed()).toEqual([]);
+    expect(clock.pending).toBe(0);
+    const after = rig.frames.length;
+    await clock.advanceBy(120_000);
+    expect(rig.frames.length).toBe(after);
+  });
 });

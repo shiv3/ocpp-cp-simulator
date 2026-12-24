@@ -53,7 +53,7 @@ describe("local authorization list slice", () => {
     const state = next(
       applyFullUpdate(1, [{ idTag: "AbC", idTagInfo: accepted }], LIMITS),
     );
-    expect(Object.keys(state.entries)).toEqual(["abc"]);
+    expect(Object.keys(state.entries)).toEqual(["~abc"]);
     expect(localListEntry(state, "ABC")?.status).toBe("Accepted");
     expect(localListEntry(state, "abd")).toBeUndefined();
     expect(localListEntry(undefined, "abc")).toBeUndefined();
@@ -63,7 +63,7 @@ describe("local authorization list slice", () => {
     const state = next(
       applyFullUpdate(1, [{ idTag: "__proto__", idTagInfo: accepted }], LIMITS),
     );
-    expect(Object.keys(state.entries)).toEqual(["__proto__"]);
+    expect(Object.keys(state.entries)).toEqual(["~__proto__"]);
     expect(localListEntry(state, "__PROTO__")?.status).toBe("Accepted");
     expect(localListEntry(state, "constructor")).toBeUndefined();
     const parsed = JSON.parse(JSON.stringify(state)) as LocalAuthListState;

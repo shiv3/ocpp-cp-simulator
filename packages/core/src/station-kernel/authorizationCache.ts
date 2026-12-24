@@ -12,7 +12,7 @@
  * Nothing in this directory may import anything outside it.
  */
 
-import { foldIdToken, setByKey } from "./idToken";
+import { tokenKey } from "./idToken";
 
 /** What the CSMS said about an identifier, normalized across versions. */
 export interface AuthorizationCacheRecord {
@@ -33,7 +33,7 @@ export interface AuthorizationCacheEntry extends AuthorizationCacheRecord {
 }
 
 export interface AuthorizationCacheState {
-  /** By the folded identifier (`foldIdToken`); the entry keeps the spelling
+  /** By the folded identifier (`tokenKey`); the entry keeps the spelling
    *  last received. */
   readonly entries: Readonly<Record<string, AuthorizationCacheEntry>>;
 }
@@ -68,7 +68,7 @@ export function cacheEntry(
   state: AuthorizationCacheState | undefined,
   idToken: string,
 ): AuthorizationCacheEntry | undefined {
-  const key = foldIdToken(idToken);
+  const key = tokenKey(idToken);
   return state && Object.hasOwn(state.entries, key)
     ? state.entries[key]
     : undefined;
@@ -102,7 +102,7 @@ export function upsertCacheEntry(
   now: number,
   maxEntries: number,
 ): CacheUpsert {
-  const key = foldIdToken(record.idToken);
+  const key = tokenKey(record.idToken);
   const entries: Record<string, AuthorizationCacheEntry> = {
     ...state?.entries,
   };
@@ -127,7 +127,7 @@ export function upsertCacheEntry(
     insertedAt: previous?.insertedAt ?? now,
     updatedAt: now,
   };
-  setByKey(entries, key, entry);
+  entries[key] = entry;
   return { next: { entries }, entry, deleted };
 }
 
@@ -142,7 +142,7 @@ export function removeCacheEntry(
   const removed = cacheEntry(state, idToken);
   if (!state || !removed) return { next: state, removed: undefined };
   const entries = { ...state.entries };
-  delete entries[foldIdToken(idToken)];
+  delete entries[tokenKey(idToken)];
   return { next: normalizeCache({ entries }), removed };
 }
 
@@ -158,14 +158,14 @@ export function restoreCache(rows: readonly AuthorizationCacheEntry[]): {
   const entries: Record<string, AuthorizationCacheEntry> = {};
   const shadowed: string[] = [];
   for (const row of rows) {
-    const key = foldIdToken(row.idToken);
+    const key = tokenKey(row.idToken);
     const other = Object.hasOwn(entries, key) ? entries[key] : undefined;
     if (other && other.updatedAt >= row.updatedAt) {
       shadowed.push(row.idToken);
       continue;
     }
     if (other) shadowed.push(other.idToken);
-    setByKey(entries, key, row);
+    entries[key] = row;
   }
   return { next: normalizeCache({ entries }), shadowed };
 }

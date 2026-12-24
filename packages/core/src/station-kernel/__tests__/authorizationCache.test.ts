@@ -74,9 +74,9 @@ describe("authorization cache slice", () => {
     );
     expect(afterBad.deleted).toEqual(["bad"]);
     expect(Object.keys(afterBad.next.entries).sort()).toEqual([
-      "new-ok",
-      "old-ok",
-      "x",
+      "~new-ok",
+      "~old-ok",
+      "~x",
     ]);
     const afterOk = upsertCacheEntry(
       afterBad.next,

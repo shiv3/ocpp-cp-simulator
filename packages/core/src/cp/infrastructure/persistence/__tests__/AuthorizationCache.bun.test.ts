@@ -286,8 +286,8 @@ describe("the cache in the station document", () => {
       before.recordAuthorizationResult("Tag-A", { status: "Accepted" });
       const slice = before.stationDocument.authorizationCache;
       expect(Object.keys(slice?.entries ?? {}).sort()).toEqual([
-        "tag-a",
-        "tag-b",
+        "~tag-a",
+        "~tag-b",
       ]);
       expect(JSON.parse(JSON.stringify(slice)) as unknown).toEqual(slice);
       before.dispose();

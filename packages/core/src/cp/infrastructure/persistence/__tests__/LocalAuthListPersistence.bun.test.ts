@@ -145,6 +145,40 @@ describe("the local authorization list across a restart (D3)", () => {
     }
   });
 
+  it("keeps all-digit identifiers in the order they were sent, stored and restored", () => {
+    const db = BunSqliteDatabase.open(":memory:");
+    try {
+      const before = chargePointOn(db);
+      const items = ["TAG", "200", "100"].map((idTag) => ({
+        idTag,
+        idTagInfo: { status: "Accepted" as const },
+      }));
+      expect(before.localAuthListManager.applyFull(1, items, LIMITS)).toBe(
+        "Accepted",
+      );
+      const keys = Object.keys(
+        before.stationDocument.localAuthList?.entries ?? {},
+      );
+      expect(keys).toEqual(["~tag", "~200", "~100"]);
+      before.dispose();
+      expect(
+        Object.keys(
+          JSON.parse(rowOf(db)?.entries as string) as Record<string, unknown>,
+        ),
+      ).toEqual(keys);
+
+      const after = chargePointOn(db);
+      expect(
+        Object.keys(after.stationDocument.localAuthList?.entries ?? {}),
+      ).toEqual(keys);
+      expect(after.localAuthListManager.getEntry("100")?.status).toBe(
+        "Accepted",
+      );
+    } finally {
+      db.close();
+    }
+  });
+
   it("keeps the version of an empty list, and lets go of a list that is empty at version 0", () => {
     const db = BunSqliteDatabase.open(":memory:");
     try {

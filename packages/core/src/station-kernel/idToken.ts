@@ -9,17 +9,14 @@ export function foldIdToken(idToken: string): string {
   return idToken.replace(/[A-Z]/g, (c) => c.toLowerCase());
 }
 
-/** Set `key` of `record` as an own property even for a key such as
- *  `__proto__`, which a plain assignment would take for the prototype. */
-export function setByKey<T>(
-  record: Record<string, T>,
-  key: string,
-  value: T,
-): void {
-  Object.defineProperty(record, key, {
-    value,
-    enumerable: true,
-    writable: true,
-    configurable: true,
-  });
+/**
+ * The key of an identifier in a record. A record lists its keys with all-digit
+ * ones first and ascending, whatever the order they were added in, and takes
+ * `__proto__` for the prototype; the identifiers of the wire are often all
+ * digits. The prefix makes a key that is neither, so the keys come back in the
+ * order they were inserted, as the Map this replaced gave them. Part of what is
+ * stored (`local_auth_list`), so it does not change.
+ */
+export function tokenKey(idToken: string): string {
+  return `~${foldIdToken(idToken)}`;
 }

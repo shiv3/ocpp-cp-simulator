@@ -12,7 +12,7 @@
  * Nothing in this directory may import anything outside it.
  */
 
-import { foldIdToken, setByKey } from "./idToken";
+import { tokenKey } from "./idToken";
 
 /** 1.6 AuthorizationStatus, plus the 2.x AuthorizationStatusEnumType values. */
 export type LocalAuthorizationStatus =
@@ -42,7 +42,7 @@ export interface LocalAuthorizationEntry {
 
 export interface LocalAuthListState {
   readonly version: number;
-  /** By the folded identifier (`foldIdToken`). */
+  /** By the folded identifier (`tokenKey`). */
   readonly entries: Readonly<Record<string, LocalAuthorizationEntry>>;
 }
 
@@ -93,7 +93,7 @@ export function localListEntry(
   state: LocalAuthListState | undefined,
   idTag: string,
 ): LocalAuthorizationEntry | undefined {
-  const key = foldIdToken(idTag);
+  const key = tokenKey(idTag);
   return state && Object.hasOwn(state.entries, key)
     ? state.entries[key]
     : undefined;
@@ -125,7 +125,7 @@ export function applyFullUpdate(
   const entries: Record<string, LocalAuthorizationEntry> = {};
   for (const item of next) {
     if (item.idTagInfo) {
-      setByKey(entries, foldIdToken(item.idTag), toEntry(item.idTagInfo));
+      entries[tokenKey(item.idTag)] = toEntry(item.idTagInfo);
     }
   }
   return { status: "Accepted", next: { version: listVersion, entries } };
@@ -161,8 +161,8 @@ export function applyDifferentialUpdate(
     ...state?.entries,
   };
   for (const item of updates) {
-    const key = foldIdToken(item.idTag);
-    if (item.idTagInfo) setByKey(entries, key, toEntry(item.idTagInfo));
+    const key = tokenKey(item.idTag);
+    if (item.idTagInfo) entries[key] = toEntry(item.idTagInfo);
     else delete entries[key];
   }
   const size = Object.keys(entries).length;

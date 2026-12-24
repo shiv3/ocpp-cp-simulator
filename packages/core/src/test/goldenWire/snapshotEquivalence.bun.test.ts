@@ -313,6 +313,7 @@ for (const version of ["1.6", "2.0.1"] as const) {
             store,
             snapshot,
             OCPP_VERSION_STRING[version],
+            { keepOpenSession: true, keepWaitingMessages: true },
           );
           expect(report.missingSecrets).toEqual([]);
 

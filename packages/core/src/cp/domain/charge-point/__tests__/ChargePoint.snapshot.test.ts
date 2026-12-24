@@ -98,4 +98,10 @@ describe("the snapshot of a station", () => {
     stations.push(cp);
     expect(cp.snapshot().outbox).toEqual({ v: 1, data: [] });
   });
+
+  it("has no protocol state: the session ids are the connector's, the rest is in flight", () => {
+    const cp = makeChargePoint({ connectorCount: 1 });
+    stations.push(cp);
+    expect(cp.snapshot().protocol.state).toBeNull();
+  });
 });

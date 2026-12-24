@@ -40,6 +40,7 @@ import type {
   EngineObservation,
   LoadBehaviorOptions,
 } from "../../domain/engine/ChargePointEngine";
+import { isSessionOpen } from "../../../station-kernel/session";
 import { registerDefaultBehaviors } from "./behaviors";
 import { EMPTY_PARAMS } from "../behavior/paramsSchema";
 import {
@@ -419,7 +420,7 @@ export class ChargerEngine implements ChargePointEngine {
     }
     const before = previous.transaction;
     const after = now.transaction;
-    if ((!before || before.stopTime) && after && !after.stopTime) {
+    if (!isSessionOpen(before) && after && isSessionOpen(after)) {
       // Built when the hook is delivered: a 2.x transaction gets its id after
       // the write that attaches it.
       this.emitHook("transactionStarted", () =>
@@ -428,11 +429,7 @@ export class ChargerEngine implements ChargePointEngine {
           this._state.connectors[connectorId]?.transaction ?? after,
         ),
       );
-    } else if (
-      before &&
-      before.stopTime === null &&
-      (!after || after.stopTime)
-    ) {
+    } else if (before && isSessionOpen(before) && !isSessionOpen(after)) {
       this.emitHook(
         "transactionStopped",
         this.transactionEvent(connectorId, after ?? before),

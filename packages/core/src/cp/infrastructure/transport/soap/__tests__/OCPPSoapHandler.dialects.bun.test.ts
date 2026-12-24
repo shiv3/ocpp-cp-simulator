@@ -359,6 +359,7 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
         // a second one, same tag, now runs on the connector.
         const second = {
           ...first,
+          sessionId: "second",
           startTime: new Date("2026-10-30T10:05:00.000Z"),
         } as Transaction;
         cp.getConnector(1)!.transaction = second;

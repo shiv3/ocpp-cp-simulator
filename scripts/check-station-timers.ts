@@ -163,11 +163,6 @@ export const EXEMPTIONS: readonly Exemption[] = [
     reason: KIND("meter sampling"),
   },
   {
-    file: "packages/core/src/cp/domain/charge-point/ConnectionTimeouts.ts",
-    count: 1,
-    reason: KIND("connection timeouts"),
-  },
-  {
     file: "packages/core/src/cp/domain/charge-point/ConnectorStatusControl.ts",
     count: 1,
     reason: KIND("held status"),

@@ -1,15 +1,17 @@
 import { describe, expect, it } from "bun:test";
+import { OCPPStatus } from "../../cp/domain/types/OcppTypes";
 import { VirtualClock } from "../../cp/shared/clock";
 import { Rig } from "../goldenWire/rig";
 
 // docs/analyses/station-core.md, slice `timers`: a station's timers are state,
 // held in one place and armed on its own clock, and disposing the station
 // drops them all.
-async function stationOnVirtualClock(version: "1.6" | "2.0.1") {
+async function stationOnVirtualClock(version: "1.6" | "2.0.1", connectors = 1) {
   const clock = new VirtualClock();
   const rig = await Rig.create({
     version,
     memory: true,
+    connectors,
     simulation: { clock, seed: "timers" },
   });
   await clock.advanceBy(1);
@@ -36,4 +38,30 @@ describe("station timers", () => {
       expect(clock.pending).toBe(0);
     });
   }
+
+  it("connection timeouts of two connectors on one instant fire in the order they were armed", async () => {
+    const { clock, rig } = await stationOnVirtualClock("1.6", 2);
+    rig.cp.configuration.applyChange("ConnectionTimeOut", "5");
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as above
+    const timers = (rig.cp as any)._timers;
+    const mark = rig.csms.mark();
+    rig.cp.updateConnectorStatus(2, OCPPStatus.Preparing);
+    rig.cp.updateConnectorStatus(1, OCPPStatus.Preparing);
+    expect(
+      timers.armed().filter((n: string) => n.startsWith("connectionTimeout")),
+    ).toEqual(["connectionTimeout:2", "connectionTimeout:1"]);
+    await clock.advanceBy(5_000);
+    await rig.csms.settle();
+    const finishing = rig.frames
+      .slice(mark)
+      .filter(
+        (f) =>
+          f.dir === "CP>" &&
+          f.action === "StatusNotification" &&
+          (f.payload as { status?: string }).status === "Finishing",
+      )
+      .map((f) => (f.payload as { connectorId: number }).connectorId);
+    expect(finishing).toEqual([2, 1]);
+    expect(timers.armed()).not.toContain("connectionTimeout:1");
+  });
 });

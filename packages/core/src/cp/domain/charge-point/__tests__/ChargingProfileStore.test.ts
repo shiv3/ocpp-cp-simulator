@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { ChargingProfileStore } from "../ChargingProfileStore";
+import { StationState } from "../../services/StationState";
 import type { ActiveChargingProfile } from "../../connector/Connector";
 import {
   ChargingProfileKindType,
@@ -152,5 +153,44 @@ describe("ChargingProfileStore: schedule duration (1.6 errata 3.43)", () => {
     expect(
       store.getActive(ChargingProfilePurposeType.ChargePointMaxProfile, now),
     ).toBeNull();
+  });
+});
+
+describe("ChargingProfileStore as a window onto the station document", () => {
+  it("reads and writes the slice of the state it is given, station layer and connector layers", () => {
+    const state = new StationState();
+    const store = new ChargingProfileStore(state);
+    expect(state.document().chargingProfiles).toBeUndefined();
+    store.add(profile({ chargingProfileId: 1 }));
+    store.layer(2).add(profile({ chargingProfileId: 2, connectorId: 2 }));
+    const slice = state.document().chargingProfiles;
+    expect(slice?.station?.map((p) => p.chargingProfileId)).toEqual([1]);
+    expect(Object.keys(slice?.connectors ?? {})).toEqual(["2"]);
+    expect(JSON.parse(JSON.stringify(slice))).toEqual(slice);
+
+    // Another window on the same state sees the same lists; none keeps a copy.
+    const other = new ChargingProfileStore(state);
+    expect(other.all()).toEqual(store.all());
+    expect(other.layer(2).all()).toEqual(store.layer(2).all());
+    other.layer(2).take({ profileId: 2 });
+    expect(store.layer(2).all()).toEqual([]);
+    expect(Object.keys(state.document().chargingProfiles ?? {})).toEqual([
+      "station",
+    ]);
+    store.take({});
+    expect(state.document().chargingProfiles).toBeUndefined();
+  });
+
+  it("reads a document that was parsed from JSON", () => {
+    const state = new StationState();
+    new ChargingProfileStore(state).add(profile({ chargingProfileId: 4 }));
+    const copy = new StationState();
+    copy.put(
+      "chargingProfiles",
+      JSON.parse(JSON.stringify(state.document().chargingProfiles)),
+    );
+    expect(new ChargingProfileStore(copy).all()).toEqual(
+      new ChargingProfileStore(state).all(),
+    );
   });
 });

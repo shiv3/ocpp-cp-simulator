@@ -269,3 +269,39 @@ describe("ChargePoint restart with --state-db (issue test 8)", () => {
     }
   });
 });
+
+describe("the cache in the station document", () => {
+  it("is the slice the cache reads and writes, and comes back after a restart as it was", () => {
+    const db = BunSqliteDatabase.open(":memory:");
+    try {
+      const before = chargePointOn(db);
+      expect(before.stationDocument.authorizationCache).toBeUndefined();
+      before.configuration.applyChange("AuthorizationCacheEnabled", "true");
+      before.recordAuthorizationResult("Tag-A", { status: "Accepted" });
+      before.recordAuthorizationResult("tag-b", {
+        status: "Blocked",
+        parentId: "G",
+      });
+      before.authorization.cache.remove("TAG-A");
+      before.recordAuthorizationResult("Tag-A", { status: "Accepted" });
+      const slice = before.stationDocument.authorizationCache;
+      expect(Object.keys(slice?.entries ?? {}).sort()).toEqual([
+        "~tag-a",
+        "~tag-b",
+      ]);
+      expect(JSON.parse(JSON.stringify(slice)) as unknown).toEqual(slice);
+      before.dispose();
+
+      const after = chargePointOn(db);
+      expect(after.stationDocument.authorizationCache).toEqual(slice);
+      after.authorization.cache.clear();
+      expect(after.stationDocument.authorizationCache).toBeUndefined();
+      after.dispose();
+      expect(
+        chargePointOn(db).stationDocument.authorizationCache,
+      ).toBeUndefined();
+    } finally {
+      db.close();
+    }
+  });
+});

@@ -61,6 +61,10 @@ function populate(db: BunSqliteDatabase, cpIds: readonly string[]): void {
       [cp, t, t],
     );
     db.run(
+      "INSERT INTO local_auth_list (cp_id, version, entries) VALUES (?, 3, '{}')",
+      [cp],
+    );
+    db.run(
       "INSERT INTO logs(cp_id, timestamp, level, log_type, message) VALUES (?, ?, 'info', 'ocpp', 'hello')",
       [cp, t],
     );

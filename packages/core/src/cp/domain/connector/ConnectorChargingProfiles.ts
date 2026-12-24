@@ -1,9 +1,8 @@
 import { ChargingProfilePurposeType } from "../types/OcppTypes";
 import {
-  partitionProfiles,
-  upsertProfile,
+  ChargingProfileStore,
   type ApplyChargingProfileOptions,
-  type ChargingProfileStore,
+  type ChargingProfileLayer,
   type ProfileRemoveCriteria,
 } from "../charge-point/ChargingProfileStore";
 import { isScheduleInEffect } from "./ChargingScheduleResolver";
@@ -12,6 +11,7 @@ import type { ActiveChargingProfile } from "./Connector";
 
 /** What the profile list needs from the connector that owns it. */
 export interface ConnectorChargingProfilesHost {
+  connectorId(): number;
   nowDate(): Date;
   stationProfiles(): ChargingProfileStore | null;
   transaction(): Transaction | null;
@@ -25,20 +25,27 @@ export interface ConnectorChargingProfilesHost {
 
 /**
  * The connector's own charging profiles and the Tx-layer resolution of the
- * active one. Moved verbatim out of `Connector` (#877).
+ * active one. Moved verbatim out of `Connector` (#877). The list is the
+ * connector's layer of the station's `chargingProfiles` slice (see
+ * {@link ChargingProfileStore.layer}); this class keeps none. A bare connector
+ * (tests) has no station store and gets one of its own.
  */
 export class ConnectorChargingProfiles {
-  private _chargingProfiles: ActiveChargingProfile[] = [];
+  private bare: ChargingProfileStore | undefined;
 
   constructor(private readonly host: ConnectorChargingProfilesHost) {}
+
+  private get layer(): ChargingProfileLayer {
+    const store =
+      this.host.stationProfiles() ?? (this.bare ??= new ChargingProfileStore());
+    return store.layer(this.host.connectorId());
+  }
 
   /**
    * Get all charging profiles for this connector, sorted by stack level (highest first)
    */
   get chargingProfiles(): ActiveChargingProfile[] {
-    return [...this._chargingProfiles].sort(
-      (a, b) => b.stackLevel - a.stackLevel,
-    );
+    return this.layer.all().sort((a, b) => b.stackLevel - a.stackLevel);
   }
 
   /**
@@ -70,7 +77,8 @@ export class ConnectorChargingProfiles {
     };
 
     // Tier 1: TxProfile on this connector wins outright (§3.13.3).
-    const txProfiles = this._chargingProfiles.filter(
+    const own = this.layer.all();
+    const txProfiles = own.filter(
       (p) =>
         p.chargingProfilePurpose === ChargingProfilePurposeType.TxProfile &&
         isValid(p),
@@ -84,7 +92,7 @@ export class ConnectorChargingProfiles {
     // Tier 2: TxDefaultProfile — connector-own and station-wide compete
     // by stackLevel. (If a CSMS wants connector defaults to always win
     // over station defaults, it sets them at a higher stackLevel.)
-    const ownDefaults = this._chargingProfiles.filter(
+    const ownDefaults = own.filter(
       (p) =>
         p.chargingProfilePurpose ===
           ChargingProfilePurposeType.TxDefaultProfile && isValid(p),
@@ -121,7 +129,7 @@ export class ConnectorChargingProfiles {
     if (profile === null) {
       this.clearAllChargingProfiles();
     } else {
-      this._chargingProfiles = [profile];
+      this.layer.set([profile]);
       this.emitProfileChanges();
     }
   }
@@ -134,12 +142,7 @@ export class ConnectorChargingProfiles {
     profile: ActiveChargingProfile,
     options: ApplyChargingProfileOptions = {},
   ): boolean {
-    const { profiles, replaced } = upsertProfile(
-      this._chargingProfiles,
-      profile,
-      options,
-    );
-    this._chargingProfiles = profiles;
+    const replaced = this.layer.add(profile, options);
     this.emitProfileChanges();
     return replaced;
   }
@@ -151,11 +154,7 @@ export class ConnectorChargingProfiles {
   takeChargingProfiles(
     criteria: ProfileRemoveCriteria,
   ): ActiveChargingProfile[] {
-    const { kept, removed } = partitionProfiles(
-      this._chargingProfiles,
-      criteria,
-    );
-    this._chargingProfiles = kept;
+    const removed = this.layer.take(criteria);
     if (removed.length > 0) {
       this.emitProfileChanges();
     }
@@ -166,8 +165,8 @@ export class ConnectorChargingProfiles {
    * Clear all charging profiles
    */
   clearAllChargingProfiles(): void {
-    if (this._chargingProfiles.length > 0) {
-      this._chargingProfiles = [];
+    if (this.layer.all().length > 0) {
+      this.layer.set([]);
       this.emitProfileChanges();
     }
   }
@@ -176,7 +175,7 @@ export class ConnectorChargingProfiles {
    * Set all charging profiles (replaces existing profiles)
    */
   setChargingProfiles(profiles: ActiveChargingProfile[]): void {
-    this._chargingProfiles = [...profiles];
+    this.layer.set(profiles);
     this.emitProfileChanges();
   }
 

@@ -56,6 +56,10 @@ export class StationAuthorization {
     return this.deps.cache;
   }
 
+  get localList(): LocalAuthListManager {
+    return this.deps.localList;
+  }
+
   policy(): LocalAuthorizationPolicy {
     return this.deps.policy();
   }

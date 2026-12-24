@@ -1,3 +1,5 @@
+import type { StationDocument } from "../../../station-kernel/stationDocument";
+import { StationState } from "../services/StationState";
 import { StationTimers } from "../services/StationTimers";
 import type { VehicleBehaviorDriver } from "./VehicleBehaviorDriver";
 import type { ConnectorWiring } from "./ConnectorWiring";
@@ -16,6 +18,7 @@ import {
 } from "./ChargePointCollaborators";
 import {
   completeConstruction,
+  createModem,
   createStationAuthorization,
   routeLogEntries,
   wireSocket,
@@ -57,7 +60,7 @@ import {
   type WireFrameListener,
 } from "../transport/observeWireFrames";
 import type { RawFrameSink } from "../transport/RawFrameSink";
-import { CellularModem, type RedactedModemState } from "../modem/CellularModem";
+import type { CellularModem, RedactedModemState } from "../modem/CellularModem";
 import { CellularLinkController } from "./CellularLinkController";
 import {
   type CellularLinkState,
@@ -111,7 +114,7 @@ import {
   type ReadingContext,
 } from "../connector/MeterValueBuilder";
 import { ReservationManager } from "../reservation/Reservation";
-import { LocalAuthListManager } from "../auth/LocalAuthList";
+import type { LocalAuthListManager } from "../auth/LocalAuthList";
 import type { StationAuthorization } from "../auth/StationAuthorization";
 import type { AuthorizationFlow } from "./AuthorizationFlow";
 import {
@@ -211,6 +214,8 @@ export class ChargePoint {
   private readonly _events = new EventEmitter<ChargePointEvents>();
   private readonly _webSocket: ChargePointSocket | null;
   private readonly _clock: SimClock;
+  /** The station's state document (`StationState`). */
+  private readonly _stationState = new StationState();
   /** The deadlines of every timer of this station, and what arms them. */
   private readonly _timers: StationTimers;
   /** #609 */
@@ -247,6 +252,7 @@ export class ChargePoint {
     callCatalog: () => this._callCatalog,
     cellular: () => this._cellular,
     certificateStore: () => this._certificateStore,
+    stationState: () => this._stationState,
     clock: () => this._clock,
     clockAligned: () => this._clockAligned,
     configuration: () => this._configuration,
@@ -255,7 +261,7 @@ export class ChargePoint {
     engine: () => this._engine,
     events: () => this._events,
     heartbeat: () => this._heartbeat,
-    localAuthListManager: () => this._localAuthListManager,
+    localAuthListManager: () => this._authorization.localList,
     logSink: () => this._logSink,
     logger: () => this._logger,
     mainMeter: () => this._mainMeter,
@@ -325,18 +331,23 @@ export class ChargePoint {
   private readonly _repositories: ChargePointRepositories;
   readonly diagnostics: StationDiagnostics; // #925-#927: uploaders, sources
   private readonly _reservationManager: ReservationManager;
-  private readonly _localAuthListManager: LocalAuthListManager;
   private readonly _authorization: StationAuthorization;
   // §3.13.3: profiles installed with connectorId=0 (ChargePointMaxProfile,
   // station-wide TxDefaultProfile) belong at the CP level, not duplicated
   // onto every connector. Connectors consult this store at composite time.
-  private readonly _stationProfiles: ChargingProfileStore =
-    new ChargingProfileStore();
+  private readonly _stationProfiles = new ChargingProfileStore(
+    this._stationState,
+  );
   private readonly _certificateStore: CertificateStore;
   // OCPP 2.x variable monitors and monitoring level (N04-N06, #457).
-  private readonly _monitoring = new MonitoringStore(DEFAULT_MONITOR_CATALOG);
+  private readonly _monitoring = new MonitoringStore(
+    DEFAULT_MONITOR_CATALOG,
+    this._stationState,
+  );
   // #538: Target attributes of the 2.1 device model (EVSE.Power).
-  private readonly _deviceModelTargets = new DeviceModelTargets();
+  private readonly _deviceModelTargets = new DeviceModelTargets(
+    this._stationState,
+  );
   // OCPP 2.x NetworkConnectionProfiles stored by SetNetworkProfile (B09).
   private readonly _networkProfiles = new NetworkProfileStore();
   // Their evaluation into NotifyEvent (kept by the device model publisher).
@@ -431,7 +442,7 @@ export class ChargePoint {
   ) {
     this._parts.boot.bootNotification = _bootNotification;
     this._clock = simulation.clock ?? realClock;
-    this._timers = new StationTimers(this._clock);
+    this._timers = new StationTimers(this._clock, this._stationState);
     // #628: the 1:1 station until the topology is configurable. Before the
     // engine and the transport, which read it.
     this._topology = StationTopology.identity(connectorCount);
@@ -477,13 +488,12 @@ export class ChargePoint {
     // #456: installed certificates survive a restart when state persists.
     // #928: the initial config, or (without one) the state a restart finds.
     this._cellular.attachModem(
-      transportOptions.modem
-        ? new CellularModem(
-            this._id,
-            transportOptions.modem,
-            deps.repositories.modem,
-          )
-        : CellularModem.restore(this._id, deps.repositories.modem),
+      createModem(
+        this._id,
+        transportOptions.modem,
+        deps.repositories.modem,
+        this._stationState,
+      ),
     );
     this._certificateStore = new CertificateStore(
       this._repositories.certificates,
@@ -589,17 +599,18 @@ export class ChargePoint {
         ),
       this._clock,
       this._timers,
+      this._stationState,
     );
-    this._localAuthListManager = new LocalAuthListManager(this._logger);
     // #452: the policy is read on every decision, so ChangeConfiguration
     // applies at once. `_configuration` is assigned further down; nothing
     // reads the policy before the constructor returns.
     this._authorization = createStationAuthorization({
       clock: this._clock,
       configuration: () => this._configuration,
-      localList: this._localAuthListManager,
+      logger: this._logger,
       ocppVersion: this._ocppVersion,
       repositories: this._repositories,
+      state: this._stationState,
     });
 
     this._stateManager = deps.createStateManager({
@@ -628,6 +639,7 @@ export class ChargePoint {
     this._configuration = ConfigurationStore.forChargePoint(
       this,
       this._repositories.configuration,
+      this._stationState,
     );
     completeConstruction(this._parts, this._ctx, {
       securityProfile,
@@ -738,7 +750,6 @@ export class ChargePoint {
   /**
    * The connector's simulated OCMF signing meter while `SampledDataSignReadings`
    * is true, else `null` (#315).
-   * @see MeterSampling.signedMeterFor
    */
   signedMeterFor(connectorId: number): OcmfMeter | null {
     return this._parts.sampling.signedMeterFor(connectorId);
@@ -787,7 +798,6 @@ export class ChargePoint {
    * §4.9 S3: whether this charge point can receive a CSMS-initiated call
    * (always on WebSocket; on SOAP only server-hosted with a callback URL and
    * a dispatchable action).
-   * @see StationMessaging.canReceiveCsmsCall
    */
   canReceiveCsmsCall(action: string): boolean {
     return this._parts.messaging.canReceiveCsmsCall(action);
@@ -902,8 +912,13 @@ export class ChargePoint {
     return this._parts.authorizationFlow.knownParentIdOf(idTag);
   }
 
+  /** Every moved slice of the station's state as one JSON value (M11 stores it). */
+  get stationDocument(): StationDocument {
+    return this._stationState.document();
+  }
+
   get localAuthListManager(): LocalAuthListManager {
-    return this._localAuthListManager;
+    return this._authorization.localList;
   }
 
   /** OCPP 2.x variable monitors (SetVariableMonitoring, #457). */
@@ -980,7 +995,6 @@ export class ChargePoint {
    * Install a profile on the station store (`connectorId` 0) or on its
    * connector and emit `chargingProfileApplied`; `false` when the connector
    * does not exist (#469).
-   * @see ChargingProfileControl.applyChargingProfile
    */
   applyChargingProfile(
     profile: ActiveChargingProfile,
@@ -1274,7 +1288,6 @@ export class ChargePoint {
    * Send a StatusNotification.req with explicit errorCode/info/vendorErrorCode,
    * without mutating the connector's status; connector 0 takes only
    * Available / Unavailable / Faulted (§7.7).
-   * @see ConnectorStatusControl.sendStatusNotificationRaw
    */
   sendStatusNotificationRaw(
     connectorId: number,
@@ -1302,7 +1315,6 @@ export class ChargePoint {
   /**
    * Expert OCPP call (#389): any station-initiated CALL of this station's
    * OCPP-J version, with the payload as given.
-   * @see StationMessaging.sendOcppCall
    */
   async sendOcppCall(request: OcppCallRequest): Promise<OcppCallOutcome> {
     return this._parts.messaging.sendOcppCall(request);
@@ -1310,7 +1322,6 @@ export class ChargePoint {
 
   /**
    * Answer a CALLRESULT with a CALLRESULTERROR (OCPP 2.1, message type 5).
-   * @see StationMessaging.sendCallResultError
    */
   sendCallResultError(
     request: CallResultErrorRequest,
@@ -1329,7 +1340,6 @@ export class ChargePoint {
   /**
    * Expert raw frame (#393, level C of #389): one text frame written to the
    * WebSocket as given, outside the 1.6 serial CALL queue.
-   * @see StationMessaging.sendRawFrame
    */
   sendRawFrame(request: RawFrameRequest): Promise<RawFrameOutcome> {
     return this._parts.messaging.sendRawFrame(request);
@@ -1338,7 +1348,6 @@ export class ChargePoint {
   /**
    * 2.0.1 / 2.1 Get15118EVCertificate relay (M01 / M02, #537); each request
    * goes through {@link sendOcppCall}, so 1.6 and SOAP stations refuse it.
-   * @see StationMessaging.get15118EVCertificate
    */
   async get15118EVCertificate(
     request: Get15118EVCertificateRequest,
@@ -1488,7 +1497,6 @@ export class ChargePoint {
   /**
    * Send BootNotification.req. `reason` (2.x B01.FR.09) is remembered until
    * the boot is Accepted; an Accepted boot falls back to PowerUp.
-   * @see BootLifecycle.sendBootNotification
    */
   boot(reason?: BootReason): void {
     this._parts.boot.sendBootNotification(reason);
@@ -1619,7 +1627,6 @@ export class ChargePoint {
   /**
    * Reset one EVSE (2.x B11.FR.08, B12.FR.12/14): reported Unavailable, then
    * back to the state it had; no BootNotification (B11.FR.03/04).
-   * @see ConnectorStatusControl.resetEvse
    */
   resetEvse(evseId: number): void {
     this._parts.statusControl.resetEvse(evseId);
@@ -1753,7 +1760,6 @@ export class ChargePoint {
    * Change a connector's status and report it with a StatusNotification.
    * `allowInvalidTransition` sends an out-of-table 1.6 §4.9 transition under
    * `statusTransitions: "enforce"` (#618).
-   * @see ConnectorStatusControl.updateConnectorStatus
    */
   updateConnectorStatus(
     connectorId: number,
@@ -1782,7 +1788,6 @@ export class ChargePoint {
    * The rest of a `full` status write, run by the engine after the record
    * changed: the connection-timeout timer and the StatusNotification.
    * @internal
-   * @see ConnectorStatusControl.afterConnectorStatus
    */
   afterConnectorStatus(
     connectorId: number,
@@ -1801,7 +1806,6 @@ export class ChargePoint {
   /**
    * Sends a StatusNotification.req for the current state (no domain mutation)
    * for TriggerMessage; connector 0 is the main controller, omitted fans out.
-   * @see ConnectorStatusControl.sendCurrentStatusNotification
    */
   sendCurrentStatusNotification(connectorId?: number): void {
     this._parts.statusControl.sendCurrentStatusNotification(connectorId);
@@ -1818,7 +1822,6 @@ export class ChargePoint {
   /**
    * The BootNotification as it would be sent now (#929): the static boot data
    * with `iccid` / `imsi` of the installed SIM.
-   * @see BootLifecycle.bootPayload
    */
   bootPayload(): BootNotification {
     return this._parts.boot.bootPayload();
@@ -1827,7 +1830,6 @@ export class ChargePoint {
   /**
    * The firmware the station runs from now on, for every later
    * BootNotification; emits `firmwareVersionChanged` when it changed.
-   * @see BootLifecycle.setFirmwareVersion
    */
   setFirmwareVersion(firmwareVersion: string): void {
     this._parts.boot.setFirmwareVersion(firmwareVersion);

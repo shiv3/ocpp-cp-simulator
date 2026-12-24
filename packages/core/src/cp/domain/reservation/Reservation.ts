@@ -3,7 +3,22 @@ import type { Logger } from "../../shared/Logger";
 import { LogType } from "../../shared/Logger";
 import { realClock } from "../../shared/clock";
 import type { SimClock } from "../../shared/clock";
+import { StationState } from "../services/StationState";
 import { StationTimers } from "../services/StationTimers";
+import {
+  dropReservation,
+  lapsedReservations,
+  normalizeReservations,
+  refuseReservation,
+  reservationAdmits,
+  reservationById,
+  reservationList,
+  reservationOnConnector,
+  storeReservation,
+  type ReservationValue,
+} from "../../../station-kernel/reservations";
+
+export { reservationAdmits };
 
 /**
  * Reservation data structure
@@ -22,12 +37,39 @@ export interface Reservation {
 const RESERVATION_EXPIRY = "reservationExpiry";
 const RESERVATION_SWEEP = "reservationSweep";
 
+function toReservation(value: ReservationValue): Reservation {
+  return {
+    reservationId: value.reservationId,
+    connectorId: value.connectorId,
+    expiryDate: new Date(value.expiresAt),
+    idTag: value.idTag,
+    parentIdTag: value.parentIdTag,
+    createdAt: new Date(value.createdAt),
+  };
+}
+
+function toValue(reservation: Reservation): ReservationValue {
+  return {
+    reservationId: reservation.reservationId,
+    connectorId: reservation.connectorId,
+    expiresAt: reservation.expiryDate.getTime(),
+    idTag: reservation.idTag,
+    ...(reservation.parentIdTag !== undefined
+      ? { parentIdTag: reservation.parentIdTag }
+      : {}),
+    createdAt: reservation.createdAt.getTime(),
+  };
+}
+
 /**
  * ReservationManager
- * Manages reservations for all connectors in a charge point
+ * The window onto the reservations of a charge point: the list is the
+ * `reservations` slice of the station's state document
+ * (`station-kernel/reservations.ts`), which this class does not copy. It reads
+ * the slice, changes it through {@link StationState.apply} with the kernel's
+ * pure functions, and arms the expiry deadlines in the station's timers.
  */
 export class ReservationManager {
-  private reservations: Map<number, Reservation> = new Map();
   private logger: Logger;
   /** Invoked with the connector id each time a reservation is dropped by
    *  cleanupExpiredReservations() because its expiry passed — from the periodic
@@ -53,6 +95,7 @@ export class ReservationManager {
     onExpire?: (connectorId: number, reservation: Reservation) => void,
     clock: SimClock = realClock,
     timers: StationTimers = new StationTimers(clock),
+    private readonly state: StationState = new StationState(),
   ) {
     this.clock = clock;
     this.timers = timers;
@@ -89,7 +132,7 @@ export class ReservationManager {
     options: { replaceExisting?: boolean; shareAnyConnector?: boolean } = {},
   ): ReservationStatus {
     const replaced = options.replaceExisting
-      ? this.reservations.get(reservationId)
+      ? this.getReservation(reservationId)
       : undefined;
     if (replaced) this.drop(reservationId);
     const status = this.tryCreate(
@@ -114,38 +157,31 @@ export class ReservationManager {
     reservationId: number,
     shareAnyConnector: boolean,
   ): ReservationStatus {
-    // Check if reservation ID already exists
-    if (this.reservations.has(reservationId)) {
-      this.logger.warn(
-        `Reservation ID ${reservationId} already exists`,
-        LogType.GENERAL,
+    // The id is looked at before expired reservations are cleaned up, as
+    // before; the connector after (`reservationOn` cleans up first).
+    if (this.getReservation(reservationId)) {
+      return this.refuse(
+        { status: "Rejected", reason: "duplicate-id" },
+        connectorId,
+        reservationId,
+        expiryDate,
       );
-      return ReservationStatus.Rejected;
     }
-
-    // Check if connector already has a reservation: its own, exactly. A
-    // connector-0 reservation is not "on" any connector, so it neither blocks
-    // a specific reservation nor (with `shareAnyConnector`) another
-    // connector-0 one; the caller counts the connectors that remain.
-    const existingReservation =
-      shareAnyConnector && connectorId === 0
-        ? undefined
-        : this.reservationOn(connectorId);
-    if (existingReservation) {
-      this.logger.warn(
-        `Connector ${connectorId} already has an active reservation`,
-        LogType.GENERAL,
-      );
-      return ReservationStatus.Occupied;
+    if (!(shareAnyConnector && connectorId === 0)) {
+      this.cleanupExpiredReservations();
     }
-
-    // Check if expiry date is in the past
-    if (expiryDate.getTime() <= this.clock.now()) {
-      this.logger.warn(
-        `Reservation expiry date is in the past: ${expiryDate}`,
-        LogType.GENERAL,
-      );
-      return ReservationStatus.Rejected;
+    const refusal = refuseReservation(
+      this.state.get("reservations"),
+      {
+        reservationId,
+        connectorId,
+        expiresAt: expiryDate.getTime(),
+        shareAnyConnector,
+      },
+      this.clock.now(),
+    );
+    if (refusal) {
+      return this.refuse(refusal, connectorId, reservationId, expiryDate);
     }
 
     const reservation: Reservation = {
@@ -167,13 +203,32 @@ export class ReservationManager {
     return ReservationStatus.Accepted;
   }
 
+  /** Log why a reservation was not made and give the status for it. */
+  private refuse(
+    refusal: { status: "Rejected" | "Occupied"; reason: string },
+    connectorId: number,
+    reservationId: number,
+    expiryDate: Date,
+  ): ReservationStatus {
+    const message =
+      refusal.reason === "duplicate-id"
+        ? `Reservation ID ${reservationId} already exists`
+        : refusal.reason === "connector-reserved"
+          ? `Connector ${connectorId} already has an active reservation`
+          : `Reservation expiry date is in the past: ${expiryDate}`;
+    this.logger.warn(message, LogType.GENERAL);
+    return refusal.status === "Occupied"
+      ? ReservationStatus.Occupied
+      : ReservationStatus.Rejected;
+  }
+
   /**
    * Cancel an existing reservation
    * @param reservationId Reservation ID to cancel
    * @returns true if cancelled successfully, false if not found
    */
   cancelReservation(reservationId: number): boolean {
-    const reservation = this.reservations.get(reservationId);
+    const reservation = this.getReservation(reservationId);
     if (!reservation) {
       this.logger.warn(
         `Reservation ${reservationId} not found`,
@@ -199,7 +254,7 @@ export class ReservationManager {
    * @returns true if used successfully, false if not found
    */
   useReservation(reservationId: number): boolean {
-    const reservation = this.reservations.get(reservationId);
+    const reservation = this.getReservation(reservationId);
     if (!reservation) {
       return false;
     }
@@ -220,10 +275,11 @@ export class ReservationManager {
    */
   reservationOn(connectorId: number): Reservation | undefined {
     this.cleanupExpiredReservations();
-    for (const reservation of this.reservations.values()) {
-      if (reservation.connectorId === connectorId) return reservation;
-    }
-    return undefined;
+    const value = reservationOnConnector(
+      this.state.get("reservations"),
+      connectorId,
+    );
+    return value ? toReservation(value) : undefined;
   }
 
   /** Whether {@link reservationOn} finds a reservation for `connectorId`. */
@@ -251,7 +307,7 @@ export class ReservationManager {
       return reservationAdmits(exact, idTag, parentOfTag) ? exact : undefined;
     }
     if (connectorId === 0) return undefined;
-    for (const reservation of this.reservations.values()) {
+    for (const reservation of this.list()) {
       if (
         reservation.connectorId === 0 &&
         reservationAdmits(reservation, idTag, parentOfTag)
@@ -272,7 +328,7 @@ export class ReservationManager {
   terminateReservations(
     selector: { connectorId: number } | "all",
   ): Reservation[] {
-    const terminated = [...this.reservations.values()].filter(
+    const terminated = this.list().filter(
       (r) => selector === "all" || r.connectorId === selector.connectorId,
     );
     for (const reservation of terminated) {
@@ -298,7 +354,7 @@ export class ReservationManager {
     this.cleanupExpiredReservations();
 
     // Check for exact connector match
-    for (const reservation of this.reservations.values()) {
+    for (const reservation of this.list()) {
       if (reservation.connectorId === connectorId) {
         return reservation;
       }
@@ -306,7 +362,7 @@ export class ReservationManager {
 
     // If connectorId is not 0, also check for reservations on connector 0 (any connector)
     if (connectorId !== 0) {
-      for (const reservation of this.reservations.values()) {
+      for (const reservation of this.list()) {
         if (reservation.connectorId === 0) {
           return reservation;
         }
@@ -322,7 +378,11 @@ export class ReservationManager {
    * @returns Reservation if found, undefined otherwise
    */
   getReservation(reservationId: number): Reservation | undefined {
-    return this.reservations.get(reservationId);
+    const value = reservationById(
+      this.state.get("reservations"),
+      reservationId,
+    );
+    return value ? toReservation(value) : undefined;
   }
 
   /**
@@ -331,7 +391,7 @@ export class ReservationManager {
    */
   getAllReservations(): Reservation[] {
     this.cleanupExpiredReservations();
-    return Array.from(this.reservations.values());
+    return this.list();
   }
 
   /**
@@ -347,17 +407,13 @@ export class ReservationManager {
    * Clean up expired reservations
    */
   cleanupExpiredReservations(): void {
-    const now = new Date(this.clock.now());
-    const expiredReservationIds: number[] = [];
-
-    for (const [id, reservation] of this.reservations.entries()) {
-      if (reservation.expiryDate <= now) {
-        expiredReservationIds.push(id);
-      }
-    }
+    const expiredReservationIds = lapsedReservations(
+      this.state.get("reservations"),
+      this.clock.now(),
+    ).map((r) => r.reservationId);
 
     for (const id of expiredReservationIds) {
-      const reservation = this.reservations.get(id);
+      const reservation = this.getReservation(id);
       this.drop(id);
       this.logger.info(
         `Cleaned up expired reservation ${id} (connector: ${reservation?.connectorId})`,
@@ -385,13 +441,27 @@ export class ReservationManager {
     }
   }
 
+  /** The reservations in the order they were made. */
+  private list(): Reservation[] {
+    return reservationList(this.state.get("reservations")).map(toReservation);
+  }
+
+  private change(
+    step: (list: readonly ReservationValue[]) => readonly ReservationValue[],
+  ): void {
+    this.state.apply("reservations", (current) => ({
+      next: normalizeReservations(step(reservationList(current))),
+      result: undefined,
+    }));
+  }
+
   private store(reservation: Reservation): void {
-    this.reservations.set(reservation.reservationId, reservation);
+    this.change((list) => storeReservation(list, toValue(reservation)));
     this.armExpiry(reservation);
   }
 
   private drop(reservationId: number): void {
-    this.reservations.delete(reservationId);
+    this.change((list) => dropReservation(list, reservationId));
     this.timers.cancel(`${RESERVATION_EXPIRY}:${reservationId}`);
   }
 
@@ -415,7 +485,7 @@ export class ReservationManager {
    *  tick early re-arms for what is left. */
   private onExpiryDue(reservationId: number): void {
     this.cleanupExpiredReservations();
-    const reservation = this.reservations.get(reservationId);
+    const reservation = this.getReservation(reservationId);
     if (reservation) this.armExpiry(reservation);
   }
 
@@ -484,28 +554,6 @@ export class ReservationManager {
   dispose(): void {
     this.stopCleanupTimer();
     this.timers.cancelKind(RESERVATION_EXPIRY);
-    this.reservations.clear();
+    this.state.put("reservations", undefined);
   }
-}
-
-/**
- * Whether a session of `idTag` may use `reservation` (OCPP 1.6 §5.13: the
- * `idTag`, or a parent idTag equal to the reservation's `parentIdTag`; 2.0.1
- * H03.FR.01/04: the idToken, or the groupIdToken). `parentOfTag` is the
- * presented tag's parent id / groupIdToken as the station knows it (Local
- * Authorization List, Authorization Cache, Authorize.conf), if it does. The
- * presented tag being the reservation's parent tag itself counts too (#595).
- */
-export function reservationAdmits(
-  reservation: Reservation,
-  idTag: string,
-  parentOfTag?: string,
-): boolean {
-  if (reservation.idTag === idTag) return true;
-  const { parentIdTag } = reservation;
-  return (
-    parentIdTag !== undefined &&
-    (parentIdTag === idTag ||
-      (parentOfTag !== undefined && parentOfTag === parentIdTag))
-  );
 }

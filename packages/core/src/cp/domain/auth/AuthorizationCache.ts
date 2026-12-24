@@ -3,32 +3,23 @@ import {
   type AuthorizationCacheRepository,
 } from "../persistence/AuthorizationCacheRepository";
 import { AUTHORIZATION_CACHE_SEED_MAX } from "@ocpp-cp-simulator/contracts/authorization";
-import { idTokenKey } from "./idTokenKey";
-import { effectiveStatus } from "./LocalAuthorizationResolver";
+import {
+  cacheEntries,
+  cacheEntry,
+  cacheSize,
+  removeCacheEntry,
+  restoreCache,
+  upsertCacheEntry,
+  type AuthorizationCacheEntry,
+  type AuthorizationCacheRecord,
+} from "../../../station-kernel/authorizationCache";
+import { StationState } from "../services/StationState";
 import { realClock } from "../../shared/clock";
 import type { SimClock } from "../../shared/clock";
 
-/**
- * What the CSMS said about an identifier, normalized across versions:
- * 1.6 `idTagInfo` (`expiryDate`, `parentIdTag`) and 2.x `idTokenInfo`
- * (`cacheExpiryDateTime`, `groupIdToken.idToken`).
- */
-export interface AuthorizationCacheRecord {
-  idToken: string;
-  /** Authorization status as received ("Accepted", "Blocked", …). */
-  status: string;
-  /** Epoch ms after which the entry counts as Expired. */
-  expiresAt?: number;
-  /** 1.6 parentIdTag / 2.x groupIdToken. */
-  parentId?: string;
-}
-
-export interface AuthorizationCacheEntry extends AuthorizationCacheRecord {
-  /** Epoch ms of the first insertion. */
-  insertedAt: number;
-  /** Epoch ms of the last update. */
-  updatedAt: number;
-}
+// The shapes live in the station kernel (`authorizationCache.ts`); re-exported
+// for the existing import sites.
+export type { AuthorizationCacheEntry, AuthorizationCacheRecord };
 
 export interface AuthorizationCacheOptions {
   /** Capacity; reaching it evicts per {@link AuthorizationCache.upsert}. */
@@ -43,13 +34,17 @@ export const DEFAULT_AUTHORIZATION_CACHE_MAX_ENTRIES =
   AUTHORIZATION_CACHE_SEED_MAX;
 
 /**
- * The charge point's Authorization Cache (issue #452; OCPP 1.6 Part 2
- * §3.5.1, 2.0.1 Part 2 C10): the latest identifier information received
- * from the CSMS, valid and NOT-valid alike.
+ * The window onto the charge point's Authorization Cache (issue #452; OCPP 1.6
+ * Part 2 §3.5.1, 2.0.1 Part 2 C10): the latest identifier information received
+ * from the CSMS, valid and NOT-valid alike. The entries are a slice of the
+ * station's state document (`authorizationCache`,
+ * `station-kernel/authorizationCache.ts`) that this class does not copy: it
+ * reads the slice, changes it through {@link StationState.apply} with the
+ * kernel's pure functions, and writes the rows that changed.
  *
  * It only stores. Whether an entry is consulted or written (the
- * `AuthorizationCacheEnabled` switch, the local-list exclusion of §3.5.3)
- * is decided by {@link StationAuthorization}.
+ * `AuthorizationCacheEnabled` switch, the local-list exclusion of §3.5.3) is
+ * decided by {@link StationAuthorization}.
  *
  * Persisted through an {@link AuthorizationCacheRepository} when one is
  * given — "Cache values SHOULD be persisted across reboots, resets and
@@ -61,8 +56,6 @@ export const DEFAULT_AUTHORIZATION_CACHE_MAX_ENTRIES =
  * one row, per folded identifier, under the spelling last received.
  */
 export class AuthorizationCache {
-  /** Keyed by {@link idTokenKey}. */
-  private readonly entries = new Map<string, AuthorizationCacheEntry>();
   private readonly maxEntries: number;
   private readonly now: () => number;
   private readonly repository: AuthorizationCacheRepository;
@@ -74,6 +67,7 @@ export class AuthorizationCache {
   constructor(
     repository: AuthorizationCacheRepository | null = null,
     options: AuthorizationCacheOptions = {},
+    private readonly state: StationState = new StationState(),
   ) {
     this.repository = repository ?? new NoopAuthorizationCacheRepository();
     this.maxEntries = Math.max(
@@ -86,16 +80,18 @@ export class AuthorizationCache {
   }
 
   get(idToken: string): AuthorizationCacheEntry | undefined {
-    const entry = this.entries.get(idTokenKey(idToken));
+    const entry = cacheEntry(this.state.get("authorizationCache"), idToken);
     return entry ? { ...entry } : undefined;
   }
 
   all(): AuthorizationCacheEntry[] {
-    return Array.from(this.entries.values(), (e) => ({ ...e }));
+    return cacheEntries(this.state.get("authorizationCache")).map((e) => ({
+      ...e,
+    }));
   }
 
   size(): number {
-    return this.entries.size;
+    return cacheSize(this.state.get("authorizationCache"));
   }
 
   /**
@@ -106,42 +102,35 @@ export class AuthorizationCache {
    * (1.6 §3.5.1 SHALL, C10.FR.07).
    */
   upsert(record: AuthorizationCacheRecord): void {
-    const now = this.now();
-    const key = idTokenKey(record.idToken);
-    const previous = this.entries.get(key);
-    if (!previous) this.makeRoom(now);
+    const change = this.state.apply("authorizationCache", (current) => {
+      const upsert = upsertCacheEntry(
+        current,
+        record,
+        this.now(),
+        this.maxEntries,
+      );
+      return { next: upsert.next, result: upsert };
+    });
     // A new spelling of a known identifier replaces its row: the table
     // key compares exactly.
-    if (previous && previous.idToken !== record.idToken) {
-      this.deleteRow(previous.idToken);
-    }
-    const entry: AuthorizationCacheEntry = {
-      idToken: record.idToken,
-      status: record.status,
-      ...(record.expiresAt !== undefined
-        ? { expiresAt: record.expiresAt }
-        : {}),
-      ...(record.parentId !== undefined ? { parentId: record.parentId } : {}),
-      insertedAt: previous?.insertedAt ?? now,
-      updatedAt: now,
-    };
-    this.entries.set(key, entry);
-    this.writeRow(entry);
+    for (const idToken of change.deleted) this.deleteRow(idToken);
+    this.writeRow(change.entry);
   }
 
   remove(idToken: string): boolean {
-    const key = idTokenKey(idToken);
-    const entry = this.entries.get(key);
-    if (!entry) return false;
-    this.entries.delete(key);
-    this.deleteRow(entry.idToken);
+    const removed = this.state.apply("authorizationCache", (current) => {
+      const change = removeCacheEntry(current, idToken);
+      return { next: change.next, result: change.removed };
+    });
+    if (!removed) return false;
+    this.deleteRow(removed.idToken);
     return true;
   }
 
   /** Empty the cache. Returns false when the stored copy could not be
    *  cleared (the in-memory copy is cleared either way). */
   clear(): boolean {
-    this.entries.clear();
+    this.state.put("authorizationCache", undefined);
     try {
       this.repository.clear();
       return true;
@@ -151,46 +140,15 @@ export class AuthorizationCache {
     }
   }
 
-  private makeRoom(now: number): void {
-    while (this.entries.size >= this.maxEntries) {
-      const victim = this.evictionCandidate(now);
-      if (!victim) return;
-      this.remove(victim);
-    }
-  }
-
-  /** Oldest NOT-valid entry, else the oldest valid one. */
-  private evictionCandidate(now: number): string | undefined {
-    let invalid: AuthorizationCacheEntry | undefined;
-    let valid: AuthorizationCacheEntry | undefined;
-    for (const entry of this.entries.values()) {
-      if (effectiveStatus(entry, now) === "Accepted") {
-        if (!valid || entry.updatedAt < valid.updatedAt) valid = entry;
-      } else if (!invalid || entry.updatedAt < invalid.updatedAt) {
-        invalid = entry;
-      }
-    }
-    return (invalid ?? valid)?.idToken;
-  }
-
   // ── persistence helpers ────────────────────────────────────────────────
 
   private load(): void {
     try {
-      const shadowed: string[] = [];
-      for (const entry of this.repository.loadAll()) {
-        // Rows spelt differently are one identifier: the newest wins and
-        // the others are dropped, so the table holds one row per key.
-        const key = idTokenKey(entry.idToken);
-        const other = this.entries.get(key);
-        if (other && other.updatedAt >= entry.updatedAt) {
-          shadowed.push(entry.idToken);
-          continue;
-        }
-        if (other) shadowed.push(other.idToken);
-        this.entries.set(key, entry);
-      }
-      for (const idToken of shadowed) this.deleteRow(idToken);
+      // Rows spelt differently are one identifier: the newest wins and
+      // the others are dropped, so the table holds one row per key.
+      const restored = restoreCache(this.repository.loadAll());
+      this.state.put("authorizationCache", restored.next);
+      for (const idToken of restored.shadowed) this.deleteRow(idToken);
     } catch (err) {
       console.error("Failed to load the authorization cache:", err);
     }

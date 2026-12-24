@@ -1,7 +1,20 @@
+import {
+  allocateMonitorId,
+  dropMonitor,
+  monitorById,
+  monitoringBase,
+  monitoringLevel,
+  monitorsOf,
+  putMonitor,
+  restoreMonitors,
+  setMonitoringBase,
+  setMonitoringLevel,
+  type MonitorValue,
+} from "../../../station-kernel/monitoring";
+import { StationState } from "../services/StationState";
 import { isOneOf } from "../types/FirmwareLogStatus";
 import {
   isValidMonitorSeverity,
-  MAX_MONITOR_SEVERITY,
   isTargetDeltaMonitorType,
   MIN_PERIODIC_INTERVAL_SECONDS,
   monitorBehaviour,
@@ -107,15 +120,36 @@ export function parseMonitoringBase(raw: string): MonitoringBase | null {
  * (#538); they are only in the store once {@link initialize} has run.
  */
 export class MonitoringStore {
-  private readonly monitors = new Map<number, VariableMonitor>();
   private readonly listeners = new Set<MonitoringStoreListener>();
   private readonly catalogIds: ReadonlySet<number>;
-  private nextId = 1;
-  private level = MAX_MONITOR_SEVERITY;
-  private base: MonitoringBase = "All";
 
-  constructor(private readonly catalog: readonly VariableMonitor[] = []) {
+  constructor(
+    private readonly catalog: readonly VariableMonitor[] = [],
+    private readonly station: StationState = new StationState(),
+  ) {
     this.catalogIds = new Set(catalog.map((m) => m.id));
+  }
+
+  /** The installed monitors in the order they were put in; this class keeps
+   *  no copy (the `monitoring` slice of the station document). */
+  private installed(): readonly VariableMonitor[] {
+    return monitorsOf(
+      this.station.get("monitoring"),
+    ) as readonly VariableMonitor[];
+  }
+
+  private put(monitor: VariableMonitor): void {
+    this.station.apply("monitoring", (current) => ({
+      next: putMonitor(current, monitor as MonitorValue),
+      result: undefined,
+    }));
+  }
+
+  private drop(id: number): void {
+    this.station.apply("monitoring", (current) => ({
+      next: dropMonitor(current, id),
+      result: undefined,
+    }));
   }
 
   /**
@@ -138,7 +172,7 @@ export class MonitoringStore {
   ): MonitoringInitialization {
     if (activeBase === undefined) {
       for (const monitor of this.preconfigured()) {
-        this.monitors.set(monitor.id, monitor);
+        this.put(monitor);
       }
     }
     // A hardwired row the catalog no longer has would be undeletable.
@@ -148,10 +182,10 @@ export class MonitoringStore {
     this.restore(persisted.filter((m) => !dropped.includes(m)));
     for (const monitor of this.catalog) {
       if (monitor.origin === "HardWiredMonitor") {
-        this.monitors.set(monitor.id, monitor);
+        this.put(monitor);
       }
     }
-    this.base = activeBase ?? "All";
+    this.setBase(activeBase ?? "All");
     const added = this.list().filter(
       (m) =>
         m.origin === "HardWiredMonitor" ||
@@ -161,8 +195,7 @@ export class MonitoringStore {
   }
 
   install(draft: MonitorDraft): InstallOutcome {
-    const previous =
-      draft.id === undefined ? undefined : this.monitors.get(draft.id);
+    const previous = draft.id === undefined ? undefined : this.get(draft.id);
     if (draft.id !== undefined) {
       if (!previous) return rejected("UnknownMonitorId");
       if (!sameMonitorTarget(previous, draft))
@@ -180,7 +213,7 @@ export class MonitoringStore {
       return rejected("SeverityOutOfRange");
     }
 
-    const duplicate = [...this.monitors.values()].find(
+    const duplicate = this.installed().find(
       (m) =>
         m.id !== draft.id &&
         m.type === type &&
@@ -201,7 +234,7 @@ export class MonitoringStore {
       // N04.FR.15: replacing a preconfigured monitor makes it custom.
       origin: "CustomMonitor",
     };
-    this.monitors.set(monitor.id, monitor);
+    this.put(monitor);
     this.emit(
       previous
         ? { kind: "installed", monitor, replaced: previous }
@@ -214,7 +247,7 @@ export class MonitoringStore {
 
   /** N06.FR.01–FR.03. */
   clear(id: number): ClearOutcome {
-    const monitor = this.monitors.get(id);
+    const monitor = this.get(id);
     if (!monitor) return "NotFound";
     if (monitor.origin === "HardWiredMonitor") return "Rejected";
     this.remove(monitor);
@@ -222,16 +255,16 @@ export class MonitoringStore {
   }
 
   private remove(monitor: VariableMonitor): void {
-    this.monitors.delete(monitor.id);
+    this.drop(monitor.id);
     this.emit({ kind: "cleared", monitor });
   }
 
   /** The next free custom id: never a catalog id, even one not active. */
   private allocateId(): number {
-    while (this.catalogIds.has(this.nextId) || this.monitors.has(this.nextId)) {
-      this.nextId++;
-    }
-    return this.nextId++;
+    return this.station.apply("monitoring", (current) => {
+      const { id, next } = allocateMonitorId(current, this.catalogIds);
+      return { next, result: id };
+    });
   }
 
   private preconfigured(): VariableMonitor[] {
@@ -259,19 +292,26 @@ export class MonitoringStore {
     }
     if (base !== "HardWiredOnly") {
       for (const monitor of this.preconfigured()) {
-        if (this.monitors.has(monitor.id)) continue;
-        this.monitors.set(monitor.id, monitor);
+        if (this.get(monitor.id)) continue;
+        this.put(monitor);
         this.emit({ kind: "installed", monitor });
       }
     }
-    this.base = base;
+    this.setBase(base);
     this.emit({ kind: "baseChanged", base });
     return "Accepted"; // N03.FR.01
   }
 
   /** The base last set by SetMonitoringBase; `All` until then. */
   get activeMonitoringBase(): MonitoringBase {
-    return this.base;
+    return monitoringBase(this.station.get("monitoring")) as MonitoringBase;
+  }
+
+  private setBase(base: MonitoringBase): void {
+    this.station.apply("monitoring", (current) => ({
+      next: setMonitoringBase(current, base),
+      result: undefined,
+    }));
   }
 
   /**
@@ -280,26 +320,29 @@ export class MonitoringStore {
    * (N04.FR.19); the catalog's ids do not count.
    */
   restore(monitors: readonly VariableMonitor[]): void {
-    for (const monitor of monitors) {
-      this.monitors.set(monitor.id, monitor);
-      if (!this.catalogIds.has(monitor.id)) {
-        this.nextId = Math.max(this.nextId, monitor.id + 1);
-      }
-    }
+    this.station.apply("monitoring", (current) => ({
+      next: restoreMonitors(
+        current,
+        monitors as readonly MonitorValue[],
+        this.catalogIds,
+      ),
+      result: undefined,
+    }));
   }
 
   get(id: number): VariableMonitor | undefined {
-    return this.monitors.get(id);
+    return monitorById(this.station.get("monitoring"), id) as
+      VariableMonitor | undefined;
   }
 
   /** Every installed monitor, by increasing id. */
   list(): VariableMonitor[] {
-    return [...this.monitors.values()].sort((a, b) => a.id - b.id);
+    return [...this.installed()].sort((a, b) => a.id - b.id);
   }
 
   /** Monitors watching the given configuration key, by increasing id. */
   byValueKey(valueKey: string): VariableMonitor[] {
-    return [...this.monitors.values()]
+    return this.installed()
       .filter((m) => m.valueKey === valueKey)
       .sort((a, b) => a.id - b.id);
   }
@@ -309,13 +352,16 @@ export class MonitoringStore {
    * gives no default; 9 reports every monitor until the CSMS narrows it.
    */
   get monitoringLevel(): number {
-    return this.level;
+    return monitoringLevel(this.station.get("monitoring"));
   }
 
   /** N05.FR.01 / FR.02: `false` (level unchanged) outside 0-9. */
   setMonitoringLevel(level: number): boolean {
     if (!isValidMonitorSeverity(level)) return false;
-    this.level = level;
+    this.station.apply("monitoring", (current) => ({
+      next: setMonitoringLevel(current, level),
+      result: undefined,
+    }));
     this.emit({ kind: "levelChanged", level });
     return true;
   }

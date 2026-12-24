@@ -185,9 +185,12 @@ need the expiry. On 2.x these are the entry's `cacheExpiryDateTime` and
 `groupIdToken.idToken`, and the status is kept as sent (`NoCredit`,
 `NotAtThisTime` and the other 2.x values included, D01.FR.15/16): an
 expired entry is refused offline as `Expired` (C13.FR.05/06), and its group
-is the one reservations match (H03.FR.04/07). The list itself still lives in memory only: it survives a
-connection loss (it is what authorizes offline) but not a restart or a
-deletion of the charge point.
+is the one reservations match (H03.FR.04/07). The list is persisted with its version (D3 of the
+[station core plan](../analyses/station-core.md)): with `--state-db` (and in the
+browser) it lives in the [`local_auth_list`](state-persistence.md#tables) table
+and survives a restart, and `GetLocalListVersion` then answers the version the
+CSMS last sent. `state.reset` and `cp.delete` remove it like every
+per-charge-point table. Without a database it lives in memory only.
 
 ## OCPP 2.x
 

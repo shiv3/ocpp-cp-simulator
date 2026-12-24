@@ -289,6 +289,15 @@ export async function startTransaction(
   // again on what is true now, so a late start never replaces a transaction
   // already on the wire. Without a wait this repeats the entry checks.
   const late = lateRefusal(cp, connector, wasFaulted);
+  if (late === "inSession" && connector.transaction?.awaitingAuthorization) {
+    // The cable started the transaction while this token waited for its
+    // answer: the token is authorized now, and it joins that transaction
+    // (E03.FR.01, TxStartPoint EVConnected) instead of being dropped.
+    return authorizeAwaitingTransaction(cp, connector, tagId, {
+      ...options,
+      preAuthorized: true,
+    });
+  }
   if (late) return refused(late);
 
   // The group the request named is what decided to accept it (F01.FR.21/22);

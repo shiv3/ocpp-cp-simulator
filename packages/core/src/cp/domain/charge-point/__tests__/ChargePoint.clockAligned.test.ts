@@ -25,10 +25,35 @@ function makeCp(
 
 function spyOutbox(cp: ChargePoint) {
   const outbox = cp["_outbox"];
+  // MeterValues no longer has its own outbox method: keep the swallowed
+  // (nothing reaches the wire) meter reports visible as the same
+  // (transactionId, connectorId, context, overrides) call tuples.
+  const meterValue = vi.fn(
+    (
+      _transactionId: number | undefined,
+      _connectorId: number,
+      _context?: string,
+      _overrides?: { timestamp?: string; measurands?: unknown },
+    ): void => undefined,
+  );
+  const publish = outbox.publish.bind(outbox) as (event: unknown) => void;
+  vi.spyOn(outbox, "publish").mockImplementation(((event: {
+    kind: string;
+    transactionId?: number;
+    connectorId?: number;
+    context?: string;
+    overrides?: { timestamp?: string; measurands?: unknown };
+  }) => {
+    if (event.kind !== "meterValues") return publish(event);
+    meterValue(
+      event.transactionId,
+      event.connectorId as number,
+      event.context,
+      event.overrides,
+    );
+  }) as never);
   return {
-    meterValue: vi
-      .spyOn(outbox, "sendMeterValue")
-      .mockImplementation(() => undefined),
+    meterValue,
     transactionUpdate: vi
       .spyOn(outbox, "sendTransactionUpdate")
       .mockImplementation(() => undefined),

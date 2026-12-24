@@ -31,10 +31,6 @@ import {
 } from "../../domain/errors/OcppCallErrors";
 import type { ChargePoint } from "../../domain/charge-point/ChargePoint";
 import { type TransactionUpdateOptions } from "../../domain/connector/Transaction";
-import type {
-  MeterSampleOverrides,
-  ReadingContext,
-} from "../../domain/connector/MeterValueBuilder";
 import { PendingMessageQueue } from "../../domain/transport/PendingMessageQueue";
 import { clockOf } from "../../shared/clock";
 import type { SimClock } from "../../shared/clock";
@@ -478,6 +474,14 @@ export class OCPPMessageHandler {
       case "queuedSecurityEventsReleased":
         this._securityEvents.flushQueuedSecurityEvents();
         return;
+      case "meterValues":
+        this._transactionMessages.sendMeterValue(
+          event.transactionId,
+          event.connectorId,
+          event.context,
+          event.overrides,
+        );
+        return;
       case "notifyEvent":
       case "notifyEventQueued":
         // 2.x variable monitoring never runs on 1.6, so nothing reaches
@@ -532,21 +536,6 @@ export class OCPPMessageHandler {
 
   public highestQueuedNotifyEventId(): number {
     return 0;
-  }
-
-  /** §4.7 MeterValues.req (TransactionMessagesV16.sendMeterValue). */
-  public sendMeterValue(
-    transactionId: number | undefined,
-    connectorId: number,
-    context: ReadingContext = "Sample.Periodic",
-    overrides: MeterSampleOverrides = {},
-  ): void {
-    this._transactionMessages.sendMeterValue(
-      transactionId,
-      connectorId,
-      context,
-      overrides,
-    );
   }
 
   /**

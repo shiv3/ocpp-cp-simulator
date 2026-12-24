@@ -166,7 +166,13 @@ export class MeterSampling {
     overrides?: MeterSampleOverrides,
   ): void {
     if (connectorId === 0 && this.host.mainMeter()) {
-      this.host.outbox().sendMeterValue(undefined, 0, context, overrides);
+      this.host.outbox().publish({
+        kind: "meterValues",
+        transactionId: undefined,
+        connectorId: 0,
+        context,
+        overrides,
+      });
       return;
     }
     const connector = this.host.chargePoint.getConnector(connectorId);
@@ -176,14 +182,13 @@ export class MeterSampling {
         .error(`Connector ${connectorId} not found`, LogType.METER_VALUE);
       return;
     }
-    this.host
-      .outbox()
-      .sendMeterValue(
-        connector.transaction?.id ?? undefined,
-        connectorId,
-        context,
-        overrides,
-      );
+    this.host.outbox().publish({
+      kind: "meterValues",
+      transactionId: connector.transaction?.id ?? undefined,
+      connectorId,
+      context,
+      overrides,
+    });
   }
 
   /**
@@ -229,17 +234,21 @@ export class MeterSampling {
       const id = connector.transaction?.id;
       const transactionId =
         connector.hasRunningTransaction && id ? id : undefined;
-      this.host
-        .outbox()
-        .sendMeterValue(transactionId, connector.id, "Sample.Clock", {
-          measurands,
-          timestamp,
-        });
+      this.host.outbox().publish({
+        kind: "meterValues",
+        transactionId,
+        connectorId: connector.id,
+        context: "Sample.Clock",
+        overrides: { measurands, timestamp },
+      });
     });
     if (this.host.mainMeter()) {
-      this.host.outbox().sendMeterValue(undefined, 0, "Sample.Clock", {
-        measurands,
-        timestamp,
+      this.host.outbox().publish({
+        kind: "meterValues",
+        transactionId: undefined,
+        connectorId: 0,
+        context: "Sample.Clock",
+        overrides: { measurands, timestamp },
       });
     }
   }

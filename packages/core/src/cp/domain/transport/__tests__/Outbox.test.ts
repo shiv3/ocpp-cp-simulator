@@ -69,12 +69,6 @@ class FakeMessageHandler implements IChargePointMessageHandler {
     this.record("sendTransactionUpdate", args);
   }
 
-  sendMeterValue(
-    ...args: Parameters<IChargePointMessageHandler["sendMeterValue"]>
-  ): ReturnType<IChargePointMessageHandler["sendMeterValue"]> {
-    this.record("sendMeterValue", args);
-  }
-
   sendDataTransfer(
     ...args: Parameters<IChargePointMessageHandler["sendDataTransfer"]>
   ): ReturnType<IChargePointMessageHandler["sendDataTransfer"]> {
@@ -225,8 +219,15 @@ describe("Outbox", () => {
       measurands: ["Energy.Active.Import.Register"],
       timestamp: new Date("2026-10-28T12:15:00Z"),
     };
-    outbox.sendMeterValue(42, 1, "Sample.Clock", overrides);
-    expectCall(handler, "sendMeterValue", [42, 1, "Sample.Clock", overrides]);
+    const meterValues = {
+      kind: "meterValues",
+      transactionId: 42,
+      connectorId: 1,
+      context: "Sample.Clock",
+      overrides,
+    } as const;
+    outbox.publish(meterValues);
+    expectCall(handler, "publish", [meterValues]);
 
     void outbox.sendDataTransfer("Vendor", "Message", '{"ok":true}');
     expectCall(handler, "sendDataTransfer", [

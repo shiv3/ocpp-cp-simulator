@@ -111,7 +111,11 @@ describe("OCPPSoapHandler.sendMeterValue on OCPP 1.5 (#301)", () => {
       });
       handler.setBootStatus({ status: "Accepted" });
 
-      handler.sendMeterValue(1, 1);
+      handler.publish({
+        kind: "meterValues",
+        transactionId: 1,
+        connectorId: 1,
+      });
       // enqueueRequest chains onto a promise; let the microtask queue drain.
       await Promise.resolve();
       await Promise.resolve();
@@ -187,7 +191,11 @@ describe("OCPPSoapHandler.sendMeterValue on OCPP 1.5 measurands (#301)", () => {
       });
       handler.setBootStatus({ status: "Accepted" });
 
-      handler.sendMeterValue(1, 1);
+      handler.publish({
+        kind: "meterValues",
+        transactionId: 1,
+        connectorId: 1,
+      });
       await Promise.resolve();
       await Promise.resolve();
       await Promise.resolve();
@@ -236,7 +244,11 @@ describe("OCPPSoapHandler.sendMeterValue on OCPP 1.5 with only unsupported measu
       });
       handler.setBootStatus({ status: "Accepted" });
 
-      handler.sendMeterValue(1, 1);
+      handler.publish({
+        kind: "meterValues",
+        transactionId: 1,
+        connectorId: 1,
+      });
       await Promise.resolve();
       await Promise.resolve();
       await Promise.resolve();
@@ -260,7 +272,11 @@ describe("OCPPSoapHandler.sendMeterValue on OCPP 1.5 with only unsupported measu
       });
       handler.setBootStatus({ status: "Accepted" });
 
-      handler.sendMeterValue(1, 1);
+      handler.publish({
+        kind: "meterValues",
+        transactionId: 1,
+        connectorId: 1,
+      });
       await Promise.resolve();
       await Promise.resolve();
       await Promise.resolve();
@@ -291,9 +307,15 @@ describe("OCPPSoapHandler.sendMeterValue overrides (#454)", () => {
         });
         handler.setBootStatus({ status: "Accepted" });
 
-        handler.sendMeterValue(1, 1, "Sample.Clock", {
-          measurands: ["Energy.Active.Import.Register"],
-          timestamp: new Date("2026-10-28T12:15:00Z"),
+        handler.publish({
+          kind: "meterValues",
+          transactionId: 1,
+          connectorId: 1,
+          context: "Sample.Clock",
+          overrides: {
+            measurands: ["Energy.Active.Import.Register"],
+            timestamp: new Date("2026-10-28T12:15:00Z"),
+          },
         });
         await Promise.resolve();
         await Promise.resolve();

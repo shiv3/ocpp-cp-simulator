@@ -119,7 +119,7 @@ identical. M2 is the one stage with a declared second copy of a fact.
 | M9    | Timers become state, one kind at a time (heartbeat, connection, reservation, sampling, boot retry, transaction resend done)    | done   |
 | M10   | Outbound port takes events, one message family at a time (all families through `publish`; queries stay on the port)            | done   |
 | M11   | One `StationStore` port; snapshot export and import (#1085)                                                                    | done   |
-| M12   | `StationRuntime` in the daemon, the browser and k6                                                                             | done   |
+| M12   | `StationRuntime` in the daemon, the browser and k6                                                                             | partly |
 
 M2 to M4 run in order, as do M5 to M7. M9 and M10 can start after M1, the
 slices of M8 after M3.
@@ -685,16 +685,10 @@ wrote). `StationRuntime`
   the rows are cleared and written in one transaction (a station without a
   database gets in-memory repositories), and then the station is built over
   them and read back. `dispose(permanent)` is the daemon's teardown sequence.
-- `ChargePoint` stays the public face and nothing is deprecated yet.
-
-All three hosts build their station with `StationRuntime.build`: the daemon in
-`apps/cli/src/service.ts`, the browser in
-`apps/web/src/data/local/localBuildChargePoint.ts`, k6 in
-`packages/k6-host/src/charger.ts`. All three tear it down with `dispose()`. Only
-the daemon reads back what a restart keeps; k6 has no database, and whether a
-page reload should do so in the browser waits for a decision. Besides the hosts,
-`export-k6` (a throwaway station that checks a behavior) and the engine benchmark
-call `createChargePoint` themselves.
+- `ChargePoint` stays the public face and nothing is deprecated yet; the
+  candidates are listed in the M12 report. A host moves to the runtime in a
+  PR of its own (daemon, then browser, then k6), with its behaviour unchanged;
+  a difference found on the way that is a bug goes to the bug list.
 
 **Delivery order stays as it is (ARCH-03).** The 1.6 serial queue and the 2.x
 pipeline are two delivery systems, and the race between a status report and a

@@ -13,6 +13,7 @@ import type {
 } from "../reservation/Reservation";
 import { syncUnspecifiedReservations } from "../reservation/reservationModel";
 import type { ChargePointStateManager } from "../services/ChargePointStateManager";
+import { connectorsOfEvse } from "../topology/evseConnectors";
 import { evseTakenBy } from "../topology/evseExclusion";
 import type { Outbox } from "../transport/Outbox";
 import type { ConnectorStatusReported } from "../transport/StationEvent";
@@ -284,19 +285,21 @@ export class ConnectorStatusControl {
   }
 
   /**
-   * Reset one EVSE (2.x B11.FR.08, B12.FR.12/14): it is reported Unavailable
-   * and returns to the state it had, which stays Unavailable for an
+   * Reset one EVSE (2.x B11.FR.08, B12.FR.12/14): its connectors are reported
+   * Unavailable and each returns to the state it had, which stays Unavailable for an
    * Inoperative EVSE (B11.FR.02) and Reserved for a reserved one (B11.FR.05).
    * No BootNotification: that belongs to a reset of the whole station
    * (B11.FR.03/04). The caller has already ended the EVSE's transaction.
    */
   resetEvse(evseId: number): void {
-    const connector = this.host.chargePoint.getConnector(evseId);
-    if (!connector) return;
-    cancelPendingStarts([connector], this.host.writeConnector);
-    if (connector.status === OCPPStatus.Unavailable) return;
-    this.host.writeConnector(evseId, { kind: "withdraw", report: true });
-    this.host.writeConnector(evseId, { kind: "offer", report: true });
+    const connectors = connectorsOfEvse(this.host.chargePoint, evseId);
+    cancelPendingStarts(connectors, this.host.writeConnector);
+    const shown = connectors.filter((c) => c.status !== OCPPStatus.Unavailable);
+    for (const kind of ["withdraw", "offer"] as const) {
+      for (const { id } of shown) {
+        this.host.writeConnector(id, { kind, report: true });
+      }
+    }
   }
 
   updateAllConnectorsStatus(status: OCPPStatus): void {

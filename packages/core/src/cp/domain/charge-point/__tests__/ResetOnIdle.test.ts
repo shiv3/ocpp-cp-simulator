@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { Logger } from "../../../shared/Logger";
 import type { Connector } from "../../connector/Connector";
+import { StationTopology } from "../../topology/StationTopology";
 import type { Outbox } from "../../transport/Outbox";
 import type { ConfigurationStore } from "../ConfigurationStore";
 import type { IdentityRename } from "../IdentityRename";
@@ -32,6 +33,8 @@ function setup(
   const chargePoint = {
     id: "CP-1",
     connectors,
+    getConnector: (id: number) => connectors.get(id),
+    topology: StationTopology.identity(2),
     boot: vi.fn((reason?: string) => void calls.push(`boot:${reason}`)),
     reset: vi.fn((reason?: string) => void calls.push(`reset:${reason}`)),
     resetEvse: vi.fn((id: number) => void calls.push(`resetEvse:${id}`)),

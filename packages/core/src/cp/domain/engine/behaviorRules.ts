@@ -14,8 +14,9 @@ export interface BehaviorCall {
   /** The action as it arrived on the wire. */
   readonly action: string;
   readonly payload: unknown;
-  /** The connector the CALL names, when it names one. */
-  readonly connectorId?: number;
+  /** The connectors the CALL names, when it names any: one, or those of the
+   *  EVSE a 2.x CALL names. */
+  readonly connectorIds?: readonly number[];
 }
 
 /** Who registered a rule, and so who releases it. */

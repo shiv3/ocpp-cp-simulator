@@ -315,22 +315,28 @@ function logSetVariables(
   });
 }
 
-/** The EVSEs of the station's topology that still have a connector (#628);
- *  a connector removed at run time takes its EVSE out of the report. */
-function presentEvseIds(
+/** The EVSEs of the station's topology that still have a connector, with the
+ *  numbers of those (#628); a connector removed at run time leaves the report,
+ *  and its EVSE with the last one. */
+function presentEvses(
   chargePoint: Pick<ChargePoint, "connectors" | "topology">,
-): number[] {
+): Map<number, number[]> {
   const { connectors, topology } = chargePoint;
-  return topology.evseIds.filter((evseId) =>
-    topology.connectorsOf(evseId).some((id) => connectors.has(id)),
-  );
+  const evses = new Map<number, number[]>();
+  for (const evseId of topology.evseIds) {
+    const present = topology
+      .connectorsOf(evseId)
+      .flatMap((id, index) => (connectors.has(id) ? [index + 1] : []));
+    if (present.length > 0) evses.set(evseId, present);
+  }
+  return evses;
 }
 
 /** Every variable of the charge point's device model, as reported. */
 function fullReportData(ctx: V201InboundContext): ReportDataType[] {
   return buildBaseReportData(
     ctx.chargePoint.configuration,
-    presentEvseIds(ctx.chargePoint),
+    presentEvses(ctx.chargePoint),
     ctx.chargePoint.deviceModelTargets,
   );
 }

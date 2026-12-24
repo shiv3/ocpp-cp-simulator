@@ -87,19 +87,20 @@ Next to the configuration, a 2.x station publishes the live values of the
 standardized components of the Part 2 appendices that track its state
 (#538). They are read-only runtime keys of 2.x stations only, never
 persisted: `GetVariables` reads them, `SetVariables` answers `Rejected`
-(B05.FR.09), `GetBaseReport` / `GetReport` list them (an `EVSE` or
-`Connector` variable once per EVSE; a `GetReport` `componentVariable`
+(B05.FR.09), `GetBaseReport` / `GetReport` list them (an `EVSE` variable
+once per EVSE, a `Connector` variable once per connector; a `GetReport` `componentVariable`
 with an `evse` keeps that EVSE only, and its `connectorId` when given,
 B08.FR.11), and a monitor watches them like any other variable. Removing
-a connector removes its EVSE's keys and its `EVSE.Power` target; a
-monitor on them stays installed but reports nothing (a periodic tick finds
+a connector removes its keys, and the last one of an EVSE those of the EVSE
+and its `EVSE.Power` target; a monitor on them stays installed but reports nothing (a periodic tick finds
 no value).
 
 | Variable                            | Value                                                      | Appendix |
 | ----------------------------------- | ---------------------------------------------------------- | -------- |
 | `EVSE.Power` (per EVSE)             | Active power in W, as a `Power.Active.Import` sample       | Required |
-| `EVSE.AvailabilityState` (per EVSE) | The EVSE's connector status, as in StatusNotification      | Required |
-| `Connector.AvailabilityState`       | The same, on connector 1 of the EVSE                       | Optional |
+| `EVSE.AvailabilityState` (per EVSE) | `Occupied` when a connector is, else as its connectors     | Required |
+| `Connector.AvailabilityState`       | The connector's status                                     | Optional |
+| `Connector.ConnectorType`           | The type the `topology` gives; unknown variable without it | Required |
 | `ChargingStation.AvailabilityState` | The station-level status (`Available` once the boot is in) | Required |
 
 - The states are `ConnectorStatusEnumType` values (`Available`,

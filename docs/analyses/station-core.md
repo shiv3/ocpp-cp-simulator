@@ -369,10 +369,10 @@ ChangeAvailability set on the station, an EVSE or a connector. The one function
 that puts them together is `effectiveAvailability` (`station-kernel/
 availability.ts`). What is in force at a connector is its record's `availability`,
 which follows once no transaction holds it back; a scheduled change of the
-connector itself waits in the slice. `latestRequestWins`, true for a station
-without a topology, is the only difference between the two kinds of station: there
-a request that names a connector counts although the station is Inoperative. It
-waits for a decision; without that argument the three levels hold everywhere. The
+connector itself waits in the slice. `latestRequestWins` is the only
+difference between the kinds of station: with it a request that names a connector
+counts although the station is Inoperative. It is true on 1.6, which has no levels
+(§5.2), and on a 2.x station without a topology, where it waits for a decision. The
 slice replaces the hold that `ConnectorWiring` kept beside the connectors.
 
 ### M8: slices

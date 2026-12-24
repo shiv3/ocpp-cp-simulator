@@ -119,7 +119,9 @@ export function handleCustomerInformationV201(
               idTokenKey(c.transaction.tagId) === idTokenKey(id),
           );
           for (const c of running) {
-            lines.push(`Running transaction of ${id} on EVSE ${c.id}`);
+            lines.push(
+              `Running transaction of ${id} on EVSE ${cp.topology.evseOf(c.id) ?? c.id}`,
+            );
           }
         }
       }

@@ -195,12 +195,12 @@ export class InboundCallGate {
       }
     }
 
-    const connectorId = connectorIdOf(payload, this.options.topology);
+    const connectorIds = connectorIdsOf(payload, this.options.topology);
     const resolution = this.registry.resolve(
       {
         action,
         payload,
-        ...(connectorId === undefined ? {} : { connectorId }),
+        ...(connectorIds === undefined ? {} : { connectorIds }),
       },
       exchange,
     );
@@ -272,19 +272,18 @@ function isTriggerAction(action: string): boolean {
 }
 
 /**
- * The domain connector a CALL names, for the rules bound to one connector.
+ * The domain connectors a CALL names, for the rules bound to one connector.
  * 1.6 names it (`connectorId`). 2.x names an EVSE (`evseId` or `evse.id`) and
  * optionally the connector's index within it (`connectorId` beside `evseId`,
  * as in UnlockConnector, or `evse.connectorId`); the station topology
- * resolves the pair, and an EVSE alone stands for its first connector (its
- * only one on the 1:1 station). A pair the topology does not resolve names no
+ * resolves the pair, and an EVSE alone stands for all of its connectors. A pair the topology does not resolve names no
  * connector. Without a topology (1.6) and for a CALL that names no EVSE, the
  * plain `connectorId` / `evse.connectorId` is taken as is.
  */
-function connectorIdOf(
+function connectorIdsOf(
   payload: unknown,
   topology: InboundCallGateOptions["topology"],
-): number | undefined {
+): readonly number[] | undefined {
   if (typeof payload !== "object" || payload === null) return undefined;
   const body = payload as {
     connectorId?: unknown;
@@ -298,19 +297,23 @@ function connectorIdOf(
         ? body.evse.id
         : undefined;
   if (evseId !== undefined) {
-    if (topology === undefined) return evseId;
+    if (topology === undefined) return [evseId];
     const index =
       typeof body.evseId === "number"
         ? body.connectorId
         : body.evse?.connectorId;
-    if (typeof index === "number") return topology.connectorAt(evseId, index);
+    if (typeof index === "number") {
+      const at = topology.connectorAt(evseId, index);
+      return at === undefined ? undefined : [at];
+    }
     // An EVSE the topology does not know keeps its id: it matches no
     // connector's rules, as before.
-    return topology.connectorsOf(evseId)[0] ?? evseId;
+    const members = topology.connectorsOf(evseId);
+    return members.length > 0 ? members : [evseId];
   }
-  if (typeof body.connectorId === "number") return body.connectorId;
+  if (typeof body.connectorId === "number") return [body.connectorId];
   return typeof body.evse?.connectorId === "number"
-    ? body.evse.connectorId
+    ? [body.evse.connectorId]
     : undefined;
 }
 

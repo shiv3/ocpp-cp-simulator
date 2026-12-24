@@ -92,9 +92,9 @@ cable that then goes into another connector is refused.
 
 ## Availability
 
-The station, each EVSE and each connector have an availability of their own, and
-a connector is `Available` only when all three are `Operative` (OCPP 2.0.1 G03 /
-G04 Note 1):
+On OCPP 2.x the station, each EVSE and each connector have an availability of
+their own, and a connector is `Available` only when all three are `Operative`
+(2.0.1 G03 / G04 Note 1):
 
 - `ChangeAvailability` for an EVSE takes its operative connectors `Unavailable`
   and later gives each its own state back: a connector that was set `Inoperative`
@@ -105,17 +105,35 @@ G04 Note 1):
   level is `Operative` again.
 - While a transaction runs on the EVSE the answer is `Scheduled`; the connector
   with the transaction changes when it ends, the others at once.
-- OCPP 1.6 has no EVSE: connector 0 is "the Charge Point and all Connectors"
-  (§5.2), so it sets every level.
 - All of it survives a restart (G03.FR.08, G04.FR.09).
 
-A station without a `topology` differs in one point: a connector (2.x: EVSE) that
-is set `Operative` while the station is `Inoperative` comes back at once.
+OCPP 1.6 has no such levels: connector 0 is "the Charge Point and all Connectors"
+(§5.2), and the latest request for a connector counts. One that is set `Operative`
+while the station is `Inoperative` comes back at once. So does an EVSE of a 2.x
+station without a `topology`.
+
+## Requests that name an EVSE
+
+What a 2.x request for an EVSE with several connectors means:
+
+| Request                                 | On the EVSE                                                                                                    |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `Reset` with `evseId`                   | Stops (or, `OnIdle`, waits for) the transaction of any of its connectors, then resets them all                 |
+| `TriggerMessage`, `StatusNotification`  | One per connector                                                                                              |
+| `TriggerMessage`, `MeterValues`         | One for the EVSE, from the connector in use, else the first; clock-aligned samples without a transaction too   |
+| `GetVariables`, reports, monitors       | `EVSE.AvailabilityState` is `Occupied` while one connector is in use; `Connector.AvailabilityState` is its own |
+| `RequestStartTransaction` before a plug | With `TxStartPoint` `EVConnected`, the transaction starts at the connector the cable goes into                 |
+
+`Connector.ConnectorType` is there for a connector whose `connectorType` the
+topology gives.
+Each connector keeps a meter register of its own, so the register the EVSE reports
+changes with the connector in use.
 
 ## State of the work
 
 This is stage M7 of the [station core plan](../analyses/station-core.md). Done:
 the option, its storage, the addresses above in the messages the station sends,
-one connector of an EVSE in use at a time, and availability on three levels. Not
-yet: a reservation that holds every connector of its EVSE, the other CSMS
-requests that name an EVSE beyond its first connector, and the snapshot file.
+one connector of an EVSE in use at a time, availability on three levels, and the
+requests that name an EVSE. Not yet: a reservation that holds every connector of
+its EVSE, charging profiles of an EVSE beyond its first connector, and the
+snapshot file.

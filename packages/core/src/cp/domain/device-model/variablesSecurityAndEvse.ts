@@ -71,10 +71,9 @@ export const SECURITY_AND_EVSE_VARIABLES: readonly DeviceModelVariableDef[] = [
         "SetNetworkProfile accepts a security profile 2 profile while 3 is in force.",
     },
   ),
-  // #538: per-EVSE runtime values; `valueKey` is the prefix of the per-EVSE
-  // key. `ChargePoint.topology` maps a domain connector to its EVSE (#628);
-  // every EVSE has one connector, number 1, until multi-connector EVSEs
-  // bring per-connector keys.
+  // #538: per-EVSE and per-connector runtime values; `valueKey` is the prefix
+  // of the key. `ChargePoint.topology` maps a domain connector to its EVSE and
+  // its number there (#628).
   runtime("EVSE", "Power", RUNTIME_VALUE_KEYS.evsePower, {
     dataType: "decimal",
     unit: "W",
@@ -86,6 +85,10 @@ export const SECURITY_AND_EVSE_VARIABLES: readonly DeviceModelVariableDef[] = [
   runtime("Connector", "AvailabilityState", RUNTIME_VALUE_KEYS.connectorState, {
     dataType: "OptionList",
     valuesList: V2_CONNECTOR_STATUSES,
+  }),
+  runtime("Connector", "ConnectorType", RUNTIME_VALUE_KEYS.connectorType, {
+    dataType: "string",
+    optional: true,
   }),
   // #927: the scenario read model; `SimScenarioX` is `SimulatorCtrlr.ScenarioX`.
   // Station-level aggregate: idle | running | waiting | paused | stepping |

@@ -149,7 +149,7 @@ firmware update, a reconnect that boots).
 
 ICCID and IMSI identify a subscriber and some deployments regulate them.
 **Every read surface shows them masked to their last four characters** (all
-`*` when four or fewer): `cp.status` / the `modem` block of the status wire,
+`*` when four or fewer): `status` / the `modem` block of the status wire,
 `modem.get`, `modem.command` answers, the MCP tools and the log lines
 (`SIM inserted: … (iccid ***************0123, active)`). The full values leave
 the simulator in one place only, the BootNotification the reporting policy allows. They are never in `cp.list`, the operational timeline or

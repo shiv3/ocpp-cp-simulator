@@ -35,7 +35,7 @@ full UI talking to the Socket.IO control plane on the same origin.
 
 Hosted images live at **`ghcr.io/shiv3/ocpp-cp-simulator`** (built by
 [`.github/workflows/docker-publish.yml`](../../.github/workflows/docker-publish.yml)
-on push to `main` and on `v*` / `cli-v*` tags). Every pull request also
+on push to `main` and on `v*` tags). Every pull request also
 builds the image for one arch, starts it with a charge point and waits for the
 health path and the daemon's `Bootstrapped CP` log line (`docker-build` job in
 [`ci.yml`](../../.github/workflows/ci.yml)), so a build or boot problem in the
@@ -190,9 +190,12 @@ Variables read by the compose file (all optional):
 | `CP_ID`       | `cp1`                                | Bootstrap charge point id                                                                                                                                                                                                                                                                      |
 | `CONNECTORS`  | `1`                                  | Number of connectors                                                                                                                                                                                                                                                                           |
 | `WS_URL`      | `wss://example.invalid/chargepoint/` | CSMS WebSocket URL                                                                                                                                                                                                                                                                             |
-| `STATE_DB`    | `/data/state.db`                     | SQLite path inside container                                                                                                                                                                                                                                                                   |
 | `HEALTH_PATH` | `/v1/healthz`                        | Daemon health endpoint path. Compose passes it both as `--build-arg` (baked into the UI bundle as `VITE_HEALTH_PATH`) and as a runtime env (forwarded to `--health-path`). Set both sides when a fronting proxy reserves the default — e.g. Cloud Run / GFE returning 404 on the default path. |
 | `APP_COMMIT`  | _(empty)_                            | Build arg only: the commit being built, so the UI and daemon report `<sha7>-dev` instead of `local-dev` (see [Version reported by a build](#version-reported-by-a-build)).                                                                                                                     |
+
+`STATE_DB` is not one of them: the compose file sets it to `/data/state.db` in the container
+environment, so a `STATE_DB` on the host is ignored. To run ephemeral or move the file, edit the
+`STATE_DB` entry under `environment:` (and the `./.state:/data` volume).
 
 The compose file also includes a commented `--cors-origin ${CORS_ORIGIN}` block.
 Uncomment it when the console is reached from another origin or behind a
@@ -298,7 +301,7 @@ and out, exit 0 on stdin EOF, SIGTERM forwarding). The `docker-build` job in
 | Aspect            | Value                                                                                                                   |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | Base              | `oven/bun:${BUN_VERSION}-alpine`, `BUN_VERSION` pinned to the bun of `.tool-versions` (multi-stage build)               |
-| Default user      | `bun` (non-root)                                                                                                        |
+| Default user      | `root` at start; the daemon drops to `bun` (uid 1000) via `su-exec`, CLI mode keeps the caller's user                   |
 | Exposed port      | `9700`                                                                                                                  |
 | Volumes           | `/data` (state DB)                                                                                                      |
 | Healthcheck       | `GET $HEALTH_PATH` every 30s (default `/v1/healthz`; override via build-arg + env)                                      |

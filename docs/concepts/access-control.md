@@ -15,7 +15,7 @@ related:
   - control-plane.md
   - scenario-format.md
   - ../sources/reverse-proxy-sso-example.md
-updated: 2026-12-21
+updated: 2026-12-24
 ---
 
 # Access control
@@ -234,6 +234,22 @@ ocpp-cp-sim --daemon --http-host 0.0.0.0 --web-console \
   --allowed-host sim.example.com --trusted-proxy 10.0.0.0/8 \
   --require-tls --rate-limit-per-ip 20
 ```
+
+## Paths in parameters are read on the daemon host
+
+Some parameters name a file, and the daemon reads it from its own filesystem
+with its own permissions: `load_scenario` / `run_scenario_file` `{file}`, the
+`idTagPool.file` of `cp.create`, and the TLS `tlsCaPath` / `tlsCertPath` /
+`tlsKeyPath` of `cp.create` and `cp.probe`. Any client that got through the
+bind gate and Basic Auth can therefore make the daemon open any path the
+daemon's user can read. What comes back is limited: a file that cannot be
+read or is not of the expected kind answers a fixed `invalid_params` or
+`internal` message, never the file's contents, so what can be probed is
+whether a path is readable and, for a scenario or an idTag file, whether it
+has that shape. This is the trust model, not a gap to
+close per method: an authenticated control-plane client is treated as the
+daemon's operator. Run the daemon as a user that can read only what its
+charge points need, and keep the socket behind the bind gate.
 
 ## Hooks run only in the process that starts the run
 

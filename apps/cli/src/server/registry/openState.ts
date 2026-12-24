@@ -4,25 +4,50 @@ import type { Database } from "@ocpp-cp-simulator/core/cp/domain/persistence/Dat
 
 const DEFAULT_VERSION = "OCPP-1.6J";
 
+/** A URL as compared: parsed (case of the host, default port, empty path). */
+function normalizeUrl(url: string): string {
+  try {
+    return new URL(url).href;
+  } catch {
+    return url;
+  }
+}
+
+/** Every CSMS address of an init: the URL(s) it dials and the SOAP endpoint. */
+function csmsAddresses(init: ChargePointInitOptions): string[] {
+  return [
+    init.wsUrl,
+    ...(init.supervisionUrls ?? []),
+    init.centralSystemUrl ?? init.wsUrl,
+  ].map(normalizeUrl);
+}
+
 /**
  * Whether a `cp.update` rebuild carries the open state of the old station
- * (transactions, cables, connector status) over, as a restart would. It does
- * when there is a database to read it from and the new station has the shape
- * the rows were written for: the same number of connectors and the same OCPP
- * version. Otherwise the stored rows describe a station that is gone, and the
- * rebuilt one starts clean, its open sessions reported as interrupted.
+ * (transactions, cables, connector status) over, as a restart does. It does
+ * when there is a database to read it from and the new station is the one the
+ * rows were written for: same CSMS (`wsUrl`, `supervisionUrls`, SOAP
+ * `centralSystemUrl`, compared as parsed URLs), same number of connectors and
+ * same OCPP version. A transaction id is the old CSMS's: a station that dials
+ * another one would send it a StopTransaction for a transaction it never
+ * heard of. Credentials, TLS, vendor and the like do not matter. Otherwise the
+ * rebuilt station starts clean, its open sessions reported as interrupted.
  */
 export function keepsOpenState(
   database: Database | null,
   previous: ChargePointInitOptions,
   next: ChargePointInitOptions,
 ): boolean {
-  return (
-    database !== null &&
-    previous.connectors === next.connectors &&
-    (previous.ocppVersion ?? DEFAULT_VERSION) ===
-      (next.ocppVersion ?? DEFAULT_VERSION)
-  );
+  if (database === null) return false;
+  if (previous.connectors !== next.connectors) return false;
+  if (
+    (previous.ocppVersion ?? DEFAULT_VERSION) !==
+    (next.ocppVersion ?? DEFAULT_VERSION)
+  )
+    return false;
+  const was = csmsAddresses(previous);
+  const now = csmsAddresses(next);
+  return was.length === now.length && was.every((url, i) => url === now[i]);
 }
 
 /**

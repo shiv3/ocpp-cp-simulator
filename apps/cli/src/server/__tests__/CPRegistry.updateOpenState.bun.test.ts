@@ -11,7 +11,7 @@ const { EventBus } = await import("../eventBus");
 /**
  * A `cp.update` rebuild reads the open state of the old station back as a
  * restart does, when the new station has the shape the rows were written for
- * (same connector count and OCPP version) and there is a database: the
+ * (same CSMS, connector count and OCPP version) and there is a database: the
  * transaction keeps running with its session, the cable stays plugged in and
  * the connector keeps its status. Otherwise the rebuilt station starts clean
  * and its open sessions are reported interrupted.
@@ -107,6 +107,51 @@ describe("cp.update and the open state of the old station", () => {
       expect(
         registry.chargingSessions.list({ cpId: INIT.cpId }).sessions,
       ).toMatchObject([{ outcome: "interrupted" }]);
+    } finally {
+      registry.shutdownAll();
+      database?.close();
+    }
+  });
+
+  it.each([
+    ["wsUrl", { wsUrl: "ws://127.0.0.1:65533/other" }],
+    [
+      "supervisionUrls",
+      {
+        supervisionUrls: [
+          "ws://127.0.0.1:65534/never",
+          "ws://127.0.0.1:65533/other",
+        ],
+      },
+    ],
+    ["centralSystemUrl", { centralSystemUrl: "http://127.0.0.1:65533/soap" }],
+  ])("starts clean when the CSMS changes (%s)", (_name, change) => {
+    const { registry, database } = open(true);
+    try {
+      const svc = registry.update({ ...INIT, ...change });
+      expect(connectors(svc).get(1)!.transaction).toBeNull();
+      expect(
+        registry.chargingSessions.list({ cpId: INIT.cpId }).sessions,
+      ).toMatchObject([{ outcome: "interrupted" }]);
+    } finally {
+      registry.shutdownAll();
+      database?.close();
+    }
+  });
+
+  it("keeps the state when only the spelling of the URL, the credentials or the vendor change", () => {
+    const { registry, database } = open(true);
+    try {
+      const svc = registry.update({
+        ...INIT,
+        wsUrl: "WS://127.0.0.1:65534/never",
+        vendor: "other",
+        basicAuth: { username: "u", password: "p" },
+      });
+      expect(connectors(svc).get(1)!.transaction?.tagId).toBe("TAG-OPEN");
+      expect(
+        registry.chargingSessions.list({ cpId: INIT.cpId }).sessions,
+      ).toMatchObject([{ outcome: "active" }]);
     } finally {
       registry.shutdownAll();
       database?.close();

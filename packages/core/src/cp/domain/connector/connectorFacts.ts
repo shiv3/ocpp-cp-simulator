@@ -92,7 +92,16 @@ function inputsOfStatus(
   ];
 }
 
-const IN_USE: ReadonlySet<ConnectorPhase> = new Set(["inUse", "occupied"]);
+/** Does an open session change what a connector in this phase shows? One the
+ *  station withdrew, or a faulted one, shows that in any case. */
+const sessionWouldShow = (
+  phase: ConnectorPhase,
+  { withdrawn }: ConnectorFacts,
+): boolean =>
+  phase === "free" ||
+  phase === "finishing" ||
+  phase === "reserved" ||
+  (phase === "unavailable" && !withdrawn);
 
 /** Only a status write, or a cable that goes in or out, changes what the
  *  connector shows (`phase`: what it shows now). The other writes keep it. */
@@ -128,7 +137,7 @@ function inputsOf(
       return inSession
         ? [
             { type: "startSession" },
-            { type: "hideSession", on: !IN_USE.has(phase) },
+            { type: "hideSession", on: sessionWouldShow(phase, next.facts) },
             ...(phase === "finishing" ? ([{ type: "finish" }] as const) : []),
           ]
         : [];

@@ -258,6 +258,17 @@ document with the store in M11.
 | `power`              | `power.ts`              | `PowerLossController`                               | not stored (as before)                  |
 | `modem`              | `modem.ts`              | `CellularModem`                                     | `kv` row `modem:<cpId>` (as before)     |
 
+**Identifier keys.** The cache and the local list are records keyed by the
+folded identifier with a `~` in front (`tokenKey`). A bare key would be listed
+all-digit ones first and ascending, whatever order they were added in, which
+changes both the order of a listing and which entry a full cache evicts on a
+tie; the prefix keeps the insertion order the old maps had. The key is part of
+what `local_auth_list` stores. The other records of the kernel are safe: timer
+deadlines are ordered by their due time and sequence, never by key; the
+charging profile layers are looked up by connector id and never listed across
+connectors; reservations, power, registration and the modem are lists or plain
+fields.
+
 **Authorization cache.** The entries (by the folded identifier, each with the
 spelling last received and its insertion and update times) are the
 `authorizationCache` slice; insert or update with eviction (NOT-valid entries

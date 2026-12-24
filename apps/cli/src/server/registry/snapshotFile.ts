@@ -75,6 +75,7 @@ export function importSnapshotFile(
       cpId,
       ocppVersion: chargePoint.ocppVersion,
       connectorIds: [...chargePoint.connectors.keys()],
+      topology: chargePoint.topology,
     },
     file,
     options,

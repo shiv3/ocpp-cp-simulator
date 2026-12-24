@@ -1,3 +1,4 @@
+import { stationTopologyOf } from "../../domain/topology/stationTopologyConfig";
 import { RepositoryStationStore } from "../../domain/persistence/RepositoryStationStore";
 import { memoryRepositories } from "../../domain/persistence/memoryRepositories";
 import {
@@ -42,6 +43,7 @@ export function restoreStation(
     value,
     definition.ocppVersion ?? "OCPP-1.6J",
     options,
+    stationTopologyOf(definition.transport?.topology, definition.connectors),
   );
   const database = parts.database ?? null;
   const repositories =

@@ -170,10 +170,17 @@ connector of the EVSE. They are removed with the last connector of the EVSE.
 
 On OCPP 1.6 a profile is of the connector it names.
 
+## Snapshot files
+
+A [snapshot file](state-persistence.md) of a station whose EVSEs have several
+connectors names the connectors of each EVSE (`"topology": { "evses": [[1, 2], [3]] }`)
+and can only be imported into a station with the same grouping. The three levels of
+availability come back as they were. The file of a station with one connector per
+EVSE is as before.
+
 ## State of the work
 
-This is stage M7 of the [station core plan](../analyses/station-core.md). Done:
-the option, its storage, the addresses above in the messages the station sends,
-one connector of an EVSE in use at a time, availability on three levels, and the
-requests that name an EVSE, reservations and charging profiles included. Not yet:
-the snapshot file.
+This is stage M7 of the [station core plan](../analyses/station-core.md), and it is
+complete: the option, its storage, the addresses above in the messages the station
+sends, one connector of an EVSE in use at a time, availability on three levels, the
+requests that name an EVSE, and the snapshot file.

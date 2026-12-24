@@ -214,7 +214,8 @@ The same two operations are the control-plane methods `cp.snapshot.export` and
 `cp_snapshot_import`. The browser has no import or export screen.
 
 **What the file holds.** `kind`, `schema`, `simulatorVersion`, `ocppVersion`,
-the topology (the connector ids), `includesSecrets`, two lists that name what is
+the topology (the connector ids, by EVSE when an EVSE has several, #628),
+`includesSecrets`, two lists that name what is
 not portable and what identifies something, and the snapshot: the station's
 settings (configuration, variables, monitors, modem, local authorization list
 and authorization cache, charging profiles, reservations), its connectors (status,
@@ -238,6 +239,9 @@ A restore brings the station back as a restart would: what a restart loses
 (for example an `errorCode` after a fault, a reservation) is lost here too, and
 the import's report names it as `notRestored`.
 
+With several connectors in an EVSE, the availability comes back on its three levels
+(station, EVSE, connector), see [EVSEs with several connectors](evse-topology.md).
+
 **Redaction.** Secrets are declared on the definitions of configuration keys
 and device-model variables (`AuthorizationKey`, the SIM `iccid` and `imsi`, ...)
 and are left out of an export unless `--include-secrets` / `includeSecrets` is
@@ -254,7 +258,8 @@ installation; the export prints this on stderr and the file says it in
 older ones and refuses a newer one (`this build reads schema 1`). Each part
 (`connectors`, `engine`, `outbox`) has its own version in the snapshot and a
 newer part is refused the same way. A file of another OCPP version is refused
-(the stores differ), and so is one of another topology (other connector ids).
+(the stores differ), and so is one of another topology (other connector ids, or
+the same grouped into other EVSEs; the connector types do not count).
 Adding a field a reader can ignore keeps the schema; anything else raises it.
 
 **Import is checked, then all-or-nothing.** Nothing is written until the file,

@@ -84,6 +84,29 @@ describe("cp.snapshot.export and cp.snapshot.import", () => {
     expect(registry.get("dst")).not.toBe(before);
   });
 
+  it("moves the state between stations with the same EVSEs, and refuses other ones (#628)", () => {
+    const { registry, deps } = setup();
+    const evses = (...sizes: number[]) => ({
+      topology: {
+        evses: sizes.map((n) => ({
+          connectors: Array.from({ length: n }, () => ({})),
+        })),
+      },
+    });
+    registry.create({ ...init("src", 3), ...evses(2, 1) });
+    registry.create({ ...init("same", 3), ...evses(2, 1) });
+    registry.create({ ...init("other", 3), ...evses(1, 2) });
+    registry.create(init("plain", 3));
+    const { file } = exportCpSnapshot(deps, { cpId: "src" });
+    for (const cpId of ["other", "plain"]) {
+      expect(
+        refusal(() => importCpSnapshot(deps, { cpId, file })).message,
+      ).toContain("EVSEs with connectors (1, 2) (3)");
+    }
+    expect(importCpSnapshot(deps, { cpId: "same", file }).cpId).toBe("same");
+    expect(registry.get("same")!.chargePoint.topology.evseOf(2)).toBe(1);
+  });
+
   it("refuses another topology, another OCPP version and a station that does not exist", () => {
     const { registry, deps } = setup();
     registry.create(init("src"));

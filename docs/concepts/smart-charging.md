@@ -10,6 +10,7 @@ sources:
   - packages/core/src/cp/domain/charge-point/ChargingProfileStore.ts
   - packages/core/src/cp/infrastructure/transport/handlers/call/SmartChargingHandlers.ts
   - packages/core/src/cp/infrastructure/transport/v201/smartChargingV201.ts
+  - packages/core/src/cp/infrastructure/transport/v21/setChargingProfileV21.ts
   - "issue #705"
   - "issue #706"
   - "issue #735"
@@ -22,7 +23,7 @@ related:
   - charger-engine.md
   - ocpp-versions-and-transports.md
   - ../entities/default-behaviors.md
-updated: 2026-11-15
+updated: 2026-12-24
 ---
 
 # Smart charging
@@ -94,18 +95,48 @@ composite starts, now) and a `chargingSchedule` with `duration`,
 omitted" when a ChargingSchedule is part of a `GetCompositeSchedule.conf`
 (§6.22, §7.13). The 2.x answer is a different message and is not affected.
 
+On every version the periods' `startPeriod` values are whole seconds from
+`scheduleStart` (an `integer` in the schema, 1.6 §7.15, 2.0.1
+`ChargingSchedulePeriodType`). `scheduleStart` is the instant of the request,
+so a profile boundary rarely falls on a whole second of it: the boundary is
+rounded up to the first whole second at which the new limit holds.
+
 ## SetChargingProfile preconditions (2.0.1 and 2.1)
 
 One handler serves both versions. A request the station refuses installs
 nothing and answers `Rejected` with a `statusInfo.reasonCode`:
 
-| Request                                                                                                                              | Answer                         | Clause          |
-| ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------ | --------------- |
-| `TxProfile` on an EVSE with no running transaction                                                                                   | `Rejected`, `TxNotFound`       | K01.FR.09       |
-| `TxProfile` whose `transactionId` is not the EVSE's running transaction (the `transactionId` the station sent in `TransactionEvent`) | `Rejected`, `TxNotFound`       | K01.FR.33       |
-| `TxDefaultProfile` on EVSE 0 while a `TxDefaultProfile` with the same `stackLevel` and another `id` is installed on a specific EVSE  | `Rejected`, `DuplicateProfile` | K01.FR.52       |
-| `TxDefaultProfile` on an EVSE while one with the same `stackLevel` and another `id` is installed on EVSE 0                           | `Rejected`, `DuplicateProfile` | K01.FR.53       |
-| `TxProfile` on EVSE 0, `ChargingStationMaxProfile` on an EVSE, unknown purposes / kinds, unrepresentable schedules                   | `Rejected` (no reason code)    | existing checks |
+| Request                                                                                                                              | Answer                             | Clause                 |
+| ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------- | ---------------------- |
+| `TxProfile` on an EVSE with no running transaction                                                                                   | `Rejected`, `TxNotFound`           | K01.FR.09              |
+| `TxProfile` whose `transactionId` is not the EVSE's running transaction (the `transactionId` the station sent in `TransactionEvent`) | `Rejected`, `TxNotFound`           | K01.FR.33              |
+| `TxDefaultProfile` on EVSE 0 while a `TxDefaultProfile` with the same `stackLevel` and another `id` is installed on a specific EVSE  | `Rejected`, `DuplicateProfile`     | K01.FR.52              |
+| `TxDefaultProfile` on an EVSE while one with the same `stackLevel` and another `id` is installed on EVSE 0                           | `Rejected`, `DuplicateProfile`     | K01.FR.53              |
+| An `evseId` the station does not have                                                                                                | `Rejected`, `UnknownEVSE`          | K01.FR.28              |
+| More than one `chargingSchedule` (the station has no ISO 15118 session)                                                              | `Rejected`, `InvalidSchedule`      | K01.FR.34              |
+| First `chargingSchedulePeriod` with `startPeriod` other than 0                                                                       | `Rejected`, `InvalidSchedule`      | K01.FR.31              |
+| Periods not in strictly increasing `startPeriod` order                                                                               | `Rejected`, `InvalidSchedule`      | K01.FR.35              |
+| A period with `phaseToUse` (the station does not support AC phase switching)                                                         | `Rejected`, `InvalidSchedule`      | K01.FR.48              |
+| `ChargingStationMaxProfile` with `chargingProfileKind` `Relative`                                                                    | `Rejected`, `InvalidProfile`       | K01.FR.38              |
+| `TxProfile` on EVSE 0, `ChargingStationMaxProfile` on an EVSE, unknown purposes / kinds, unrepresentable schedules                   | `Rejected` (no reason code)        | existing checks        |
+| 2.1 only: `chargingProfilePurpose` `PriorityCharging` or `LocalGeneration` (no `SmartChargingCtrlr.SupportedAdditionalPurposes`)     | `Rejected`, `UnsupportedPurpose`   | K01.FR.120             |
+| 2.1 only: a period with an `operationMode` other than `ChargingOnly` (no `V2XChargingCtrlr.SupportedOperationModes`)                 | `Rejected`, `InvalidOperationMode` | K01.FR.114, K01.FR.115 |
+| 2.1 only: `dynUpdateInterval` or `dynUpdateTime` (the station has no `Dynamic` profiles)                                             | `Rejected`, `InvalidProfile`       | K01.FR.122             |
+| 2.1 only: `useLocalTime: true`, `randomizedDelay` > 0, `limitAtSoC`, or a period with `evseSleep: true`                              | `Rejected`, `InvalidSchedule`      | K01.FR.123-126         |
+
+The 2.1 rows hold because the station reports none of the 2.1
+`SmartChargingCtrlr.SupportsFeature` variables (`UseLocalTime`,
+`RandomizedDelay`, `LimitAtSoC`, `DynamicProfiles`, `EvseSleep`), so each option
+is "not supported" (2.1 Part 2 §2.10.17-§2.10.23). `operationMode: "ChargingOnly"`
+is the default (K01.FR.110) and is accepted; the station keeps no operation
+mode, as it keeps no `phaseToUse`. `maxOfflineDuration` is accepted and has no
+effect (`SupportsFeature[MaxOfflineDuration]` is absent). 2.0.1 is unchanged:
+its schema has none of these fields. Code: `transport/v21/setChargingProfileV21.ts`.
+
+`startSchedule` is not required: an Absolute or Recurring schedule without it
+counts from `validFrom` or the transaction start (see the anchor table), and a
+Relative schedule ignores it, although K01.FR.40 / K01.FR.41 ask the CSMS to
+send it, or leave it out, by kind.
 
 A `TxProfile` that matches the running transaction is accepted, applies to that
 transaction only and is removed when the transaction ends. A `TxProfile`
@@ -141,5 +172,7 @@ separate fields, as sent: K01.FR.36 / K01.FR.37 make the profile valid when
 leaves out a field that was not sent (a profile with only `startSchedule` has
 no `validFrom`). The anchor table above applies to 2.x too: an Absolute or
 Recurring schedule counts from `startSchedule`, else `validFrom`, else the
-transaction start. The 2.x `duration` and `minChargingRate` of a schedule are
-not stored yet.
+transaction start. The 2.x `duration` of a schedule is stored, reported and
+ends the schedule as in 1.6: a period whose `startPeriod` is at or past it is
+never executed and the next lower `stackLevel` applies once it has elapsed
+(K01.FR.11-13). `minChargingRate` is not stored yet.

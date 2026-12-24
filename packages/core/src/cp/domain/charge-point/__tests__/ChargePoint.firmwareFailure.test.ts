@@ -73,6 +73,46 @@ describe("default.firmware — pre-armed failure outcomes", () => {
     expect(sent).toEqual(["Downloading", "DownloadFailed"]);
   });
 
+  it("OCPP 1.6 §6.53: a failing download is tried again `retries` times, `retryInterval` apart", async () => {
+    const cp = buildChargePoint();
+    cp.configuration.applyChange(
+      "SimulatedFirmwareUpdateFailure",
+      "DownloadFailed",
+    );
+    const sent: string[] = [];
+    vi.spyOn(cp, "sendFirmwareStatusNotification").mockImplementation((s) => {
+      sent.push(s);
+    });
+
+    const { effect } = cp.engine.runDefault("UpdateFirmware", {
+      location: "http://fw.example/f.bin",
+      retrieveDate: new Date(Date.now() - 1000).toISOString(),
+      retries: 2,
+      retryInterval: 30,
+    });
+    effect?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent).toEqual(["Downloading"]);
+
+    // Not yet given up: the next attempt waits retryInterval.
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(sent).toEqual(["Downloading"]);
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(sent).toEqual(["Downloading", "Downloading"]);
+    // Each attempt is one step (2 s) plus the 30 s retryInterval.
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(sent).toEqual(["Downloading", "Downloading", "Downloading"]);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(sent).toEqual([
+      "Downloading",
+      "Downloading",
+      "Downloading",
+      "DownloadFailed",
+    ]);
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(sent).toHaveLength(4);
+  });
+
   it("TC_044_3: SimulatedFirmwareUpdateFailure=InstallationFailed diverts after Installing", async () => {
     const cp = buildChargePoint();
     const status = cp.configuration.applyChange(

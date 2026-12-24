@@ -18,11 +18,9 @@ import type {
   V201InboundContext,
 } from "./inboundRegistryV201";
 import type {
-  LocalAuthorizationEntry,
   SendLocalListItem,
   SendLocalListStatus,
 } from "../../../domain/auth/LocalAuthList";
-import type { AuthorizationStatusEnumType } from "@ocpp-cp-simulator/ocpp/v201/types/send-local-list-request";
 import type { SendLocalListStatusEnumType } from "@ocpp-cp-simulator/ocpp/v201/types/send-local-list-response";
 
 type V201AckHandler = (
@@ -30,23 +28,30 @@ type V201AckHandler = (
   ctx: V201InboundContext,
 ) => V201HandlerResult;
 
-type DomainAuthStatus = LocalAuthorizationEntry["status"];
-
-function toDomainAuthStatus(s: AuthorizationStatusEnumType): DomainAuthStatus {
-  switch (s) {
-    case "Accepted":
-    case "Blocked":
-    case "Expired":
-    case "Invalid":
-    case "ConcurrentTx":
-      return s;
-    case "NoCredit":
-    case "NotAllowedTypeEVSE":
-    case "NotAtThisLocation":
-    case "NotAtThisTime":
-    case "Unknown":
-      return "Invalid";
-  }
+/**
+ * One SendLocalList entry as the list keeps it (D01.FR.15/16): the status as
+ * sent, `cacheExpiryDateTime` as the expiry the offline rules check
+ * (C13.FR.05/06) and the groupIdToken as the group reservations match
+ * (H03.FR.04/07).
+ */
+function toLocalListItem(
+  ad: NonNullable<SendLocalListRequestV201["localAuthorizationList"]>[number],
+): SendLocalListItem {
+  const info = ad.idTokenInfo;
+  return {
+    idTag: ad.idToken.idToken,
+    idTagInfo: info
+      ? {
+          status: info.status,
+          ...(info.cacheExpiryDateTime !== undefined
+            ? { expiryDate: info.cacheExpiryDateTime }
+            : {}),
+          ...(info.groupIdToken !== undefined
+            ? { parentIdTag: info.groupIdToken.idToken }
+            : {}),
+        }
+      : undefined,
+  };
 }
 
 function toV201SendLocalListStatus(
@@ -110,12 +115,7 @@ export const handleSendLocalListAckV201 = ((
     sendLocalListMaxLength: cp.configuration.sendLocalListMaxLength(),
   };
   const items: SendLocalListItem[] | undefined =
-    req.localAuthorizationList?.map((ad) => ({
-      idTag: ad.idToken.idToken,
-      idTagInfo: ad.idTokenInfo
-        ? { status: toDomainAuthStatus(ad.idTokenInfo.status) }
-        : undefined,
-    }));
+    req.localAuthorizationList?.map(toLocalListItem);
   const status =
     req.updateType === "Full"
       ? cp.localAuthListManager.applyFull(req.versionNumber, items, limits)

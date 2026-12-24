@@ -100,6 +100,35 @@ describe("SendLocalListHandler", () => {
     expect(res).toEqual({ status: "VersionMismatch" });
   });
 
+  // 1.6 §3.5.4 and §5.13: the list keeps expiryDate (an expired entry is
+  // rejected) and parentIdTag (reservations match by it).
+  it("keeps expiryDate and parentIdTag of an entry", () => {
+    const manager = new LocalAuthListManager(new Logger());
+    const ctx = buildContext({ manager });
+    handler.handle(
+      {
+        listVersion: 1,
+        updateType: "Full",
+        localAuthorizationList: [
+          {
+            idTag: "A",
+            idTagInfo: {
+              status: "Accepted",
+              expiryDate: "2000-01-01T00:00:00.000Z",
+              parentIdTag: "FLEET",
+            },
+          },
+        ],
+      },
+      ctx,
+    );
+    expect(manager.getEntry("A")).toEqual({
+      status: "Accepted",
+      expiryDate: "2000-01-01T00:00:00.000Z",
+      parentIdTag: "FLEET",
+    });
+  });
+
   it("returns NotSupported when feature is disabled", () => {
     const ctx = buildContext({ enabled: false });
     const res = handler.handle(

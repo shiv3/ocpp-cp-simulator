@@ -81,7 +81,7 @@ describe("attributeType of every SetVariableResult (B05.FR.03, B05.FR.12)", () =
     });
   });
 
-  // Product defect TT-D2 (findings/t-top20-bugs.md): only Accepted results
+  // Known defect: only Accepted results
   // carry attributeType. B05.FR.12 has no status in its precondition.
   it.fails.each<[string, Data]>([
     [
@@ -109,7 +109,7 @@ describe("attributeType of every SetVariableResult (B05.FR.03, B05.FR.12)", () =
     },
   );
 
-  // Product defect TT-D2: the NotSupportedAttributeType answer drops the
+  // Known defect: the NotSupportedAttributeType answer drops the
   // attributeType the request named.
   it.fails(
     "a NotSupportedAttributeType result repeats the requested attributeType (B05.FR.03, B05.FR.06)",

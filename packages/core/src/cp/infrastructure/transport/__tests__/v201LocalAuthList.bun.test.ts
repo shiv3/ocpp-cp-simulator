@@ -142,4 +142,103 @@ describe("OCPP 2.0.1 local authorization list", () => {
       await csms.stop();
     }
   });
+
+  // D01.FR.15/16: the list keeps what each entry says. C13.FR.05/06 (with
+  // LocalAuthListCtrlr.SupportsExpiryDateTime true): an entry past its
+  // cacheExpiryDateTime does not authorize offline. H03.FR.04/07: the
+  // groupIdToken is the group a reservation is matched by.
+  it("keeps cacheExpiryDateTime, groupIdToken and the status of an entry", async () => {
+    const csms = startMockCsms();
+    const cp = createChargePoint(
+      "CP201-LOCAL-AUTH-LIST-DATA",
+      DefaultBootNotification,
+      1,
+      csms.url,
+      null,
+      null,
+      null,
+      {},
+      [],
+      "OCPP-2.0.1",
+      {},
+    );
+    cp.events.on("error", () => undefined);
+
+    try {
+      cp.connect();
+      await bootAccepted(csms);
+
+      await expect(
+        sendLocalList(csms, "send-local-list-data", {
+          versionNumber: 2,
+          updateType: "Full",
+          localAuthorizationList: [
+            {
+              idToken: { idToken: "OLD", type: "ISO14443" },
+              idTokenInfo: {
+                status: "Accepted",
+                cacheExpiryDateTime: "2000-01-01T00:00:00.000Z",
+                groupIdToken: { idToken: "FLEET", type: "Central" },
+              },
+            },
+            {
+              idToken: { idToken: "POOR", type: "ISO14443" },
+              idTokenInfo: { status: "NoCredit" },
+            },
+          ],
+        }),
+      ).resolves.toEqual([3, "send-local-list-data", { status: "Accepted" }]);
+
+      expect(cp.localAuthListManager.getEntry("OLD")).toEqual({
+        status: "Accepted",
+        expiryDate: "2000-01-01T00:00:00.000Z",
+        parentIdTag: "FLEET",
+      });
+      expect(cp.localAuthListManager.getEntry("POOR")).toEqual({
+        status: "NoCredit",
+      });
+      expect(cp.knownParentIdOf("OLD")).toBe("FLEET");
+      expect(cp.authorization.decideOffline("OLD")).toEqual({
+        kind: "reject",
+        source: "localList",
+        status: "Expired",
+      });
+      expect(cp.authorization.decideOffline("POOR")).toEqual({
+        kind: "reject",
+        source: "localList",
+        status: "NoCredit",
+      });
+
+      // The station checks the expiry, so it says so (Part 2 2.5.8).
+      csms.send([
+        2,
+        "get-supports-expiry",
+        "GetVariables",
+        {
+          getVariableData: [
+            {
+              component: { name: "LocalAuthListCtrlr" },
+              variable: { name: "SupportsExpiryDateTime" },
+            },
+          ],
+        },
+      ]);
+      const frame = await csms.waitForFrame(
+        callResultFrame("get-supports-expiry"),
+      );
+      expect(
+        (
+          frame[2] as {
+            getVariableResult: {
+              attributeStatus: string;
+              attributeValue?: string;
+            }[];
+          }
+        ).getVariableResult[0],
+      ).toMatchObject({ attributeStatus: "Accepted", attributeValue: "true" });
+    } finally {
+      cp.disconnect();
+      await csms.stop();
+    }
+  });
 });

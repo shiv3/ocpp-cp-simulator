@@ -13,8 +13,12 @@ export function parseValue(
 ): ConfigurationValueType | typeof PARSE_FAILED {
   switch (key.type) {
     case "integer": {
-      const n = Number(raw);
-      if (!Number.isFinite(n) || !Number.isInteger(n)) return PARSE_FAILED;
+      // Decimal digits only (OCPP 1.6 §9.1 type integer): `Number()` alone
+      // would take "" as 0 and accept "0x10", "1e3" and "1.0".
+      const trimmed = raw.trim();
+      if (!/^[+-]?\d+$/.test(trimmed)) return PARSE_FAILED;
+      const n = Number(trimmed);
+      if (!Number.isSafeInteger(n)) return PARSE_FAILED;
       return n;
     }
     case "boolean": {

@@ -1,7 +1,22 @@
 // Device Model variable table (#604), split out of DeviceModelRegistry.ts
 // (#877): AuthCtrlr, AuthCacheCtrlr, ReservationCtrlr and TxCtrlr event variables.
 import type { DeviceModelVariableDef } from "./DeviceModelRegistry";
-import { persistent } from "./deviceModelVariableHelpers";
+import { persistent, runtime } from "./deviceModelVariableHelpers";
+
+/** The standardized `IdTokenEnumStringType` values of OCPP 2.1. */
+const SUPPORTED_ID_TOKEN_TYPES_V21: readonly string[] = [
+  "Central",
+  "DirectPayment",
+  "eMAID",
+  "EVCCID",
+  "ISO14443",
+  "ISO15693",
+  "KeyCode",
+  "Local",
+  "MacAddress",
+  "NoAuthorization",
+  "VIN",
+];
 
 export const AUTH_AND_TRANSACTION_VARIABLES: readonly DeviceModelVariableDef[] =
   [
@@ -139,5 +154,15 @@ export const AUTH_AND_TRANSACTION_VARIABLES: readonly DeviceModelVariableDef[] =
       default: ["Authorized", "EVConnected"],
       effect:
         "Without Authorized, a remote stop, a deauthorization or a tag stop gives an Updated event and the transaction ends at the cable unplug.",
+    }),
+    // 2.1 Part 2 §2.3.9, Required: the IdTokenEnumStringType values (2.1
+    // Appendices ch. 7) the station takes. It accepts every one of them
+    // (`remoteStartValidation.ts` checks only the length on 2.1).
+    runtime("AuthCtrlr", "SupportedIdTokenTypes", "AuthSupportedIdTokenTypes", {
+      dataType: "MemberList",
+      valuesList: SUPPORTED_ID_TOKEN_TYPES_V21,
+      default: SUPPORTED_ID_TOKEN_TYPES_V21.join(","),
+      constant: true,
+      ocpp21Only: true,
     }),
   ];

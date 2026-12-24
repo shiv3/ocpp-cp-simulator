@@ -187,13 +187,13 @@ function connectorHold(cp: ChargePoint): ConnectorHold {
         const id = connector.id;
         // #1069: only the CSMS's availability is saved (Operative here, the
         // hold takes only those), never the hold's.
-        cp.persistAvailabilityAs(id, "Operative");
+        cp.connectorWiring.persistAvailabilityAs(id, "Operative");
         unwatch(id);
         watches.set(
           id,
           connector.events.on("availabilityChange", () => {
             unwatch(id);
-            cp.persistAvailabilityAs(id, null);
+            cp.connectorWiring.persistAvailabilityAs(id, null);
             ctx.state[HELD] = heldIds(ctx).filter((other) => other !== id);
           }),
         );
@@ -205,7 +205,7 @@ function connectorHold(cp: ChargePoint): ConnectorHold {
       // Before the writes below, or the release would hear itself.
       for (const id of [...watches.keys()]) unwatch(id);
       for (const id of held) {
-        cp.persistAvailabilityAs(id, null);
+        cp.connectorWiring.persistAvailabilityAs(id, null);
         const connector = cp.getConnector(id);
         if (!connector) continue;
         connector.availability = "Operative";
@@ -449,19 +449,21 @@ export function firmwareBehavior(cp: ChargePoint): Behavior {
               try {
                 const failureMode = resolveFailure(cp, ctx, false);
                 await ctx.sleep(Math.max(0, startsAt - ctx.now()));
-                for (const step of [
-                  "Downloading",
-                  "Downloaded",
-                  "Installing",
-                  "Installed",
-                ]) {
-                  if (
-                    step === "Downloaded" &&
-                    failureMode === "DownloadFailed"
-                  ) {
+                // §6.53: `retries` is how many times the download is tried
+                // again before giving up (as GetDiagnostics reads it, #743),
+                // `retryInterval` the seconds between the attempts.
+                const attempts = 1 + Math.max(0, Math.trunc(req.retries ?? 0));
+                for (let attempt = 1; ; attempt += 1) {
+                  ctx.notify.firmwareStatus("Downloading");
+                  await stepPause(ctx);
+                  if (failureMode !== "DownloadFailed") break;
+                  if (attempt >= attempts) {
                     ctx.notify.firmwareStatus("DownloadFailed");
                     return;
                   }
+                  await ctx.sleep(Math.max(0, req.retryInterval ?? 0) * 1000);
+                }
+                for (const step of ["Downloaded", "Installing", "Installed"]) {
                   if (
                     step === "Installing" &&
                     // Nothing asked: no extra turn, the former timing.

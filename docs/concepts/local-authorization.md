@@ -29,7 +29,7 @@ related:
   - control-plane.md
   - ../entities/mcp-endpoint.md
   - operational-timeline.md
-updated: 2026-11-15
+updated: 2026-12-24
 ---
 
 # Local authorization
@@ -154,6 +154,10 @@ update time.
 - **No CSMS answer for a listed identifier.** A CSMS answer for an
   identifier present in the Local Authorization List is not added to the
   cache (§3.5.3). The seed does not check the list.
+- **No 2.x `Central` token.** The `idTokenInfo` for an `IdToken` of type
+  `Central` (a payment terminal, a remote start) is never stored in the
+  cache, whatever message carries it (2.0.1 C03.FR.02, C05.FR.02). The
+  group it names is still remembered for reservations and the master pass.
 - **Case-insensitive identifiers.** An idTag / idToken is case insensitive
   (1.6 Part 2 §7.28 IdToken, CiString20Type; 2.0.1 and 2.1
   `IdTokenType.idToken`). The cache, its `authorization_cache` rows and
@@ -177,7 +181,11 @@ update time.
 
 The Local Authorization List keeps each entry's `expiryDate` and
 `parentIdTag` when SendLocalList carries them, because the offline rules
-need the expiry. The list itself still lives in memory only: it survives a
+need the expiry. On 2.x these are the entry's `cacheExpiryDateTime` and
+`groupIdToken.idToken`, and the status is kept as sent (`NoCredit`,
+`NotAtThisTime` and the other 2.x values included, D01.FR.15/16): an
+expired entry is refused offline as `Expired` (C13.FR.05/06), and its group
+is the one reservations match (H03.FR.04/07). The list itself still lives in memory only: it survives a
 connection loss (it is what authorizes offline) but not a restart or a
 deletion of the charge point.
 
@@ -187,15 +195,16 @@ OCPP 2.0.1 and 2.1 charge points run the same decision on the same store.
 Get/SetVariables and GetBaseReport reach the keys through the [device model registry](../entities/device-model.md)
 (2.0.1 Part 2, referenced components §2.3–§2.4):
 
-| Component.Variable                       | Store key                    |
-| ---------------------------------------- | ---------------------------- |
-| `AuthCacheCtrlr.Enabled`                 | `AuthorizationCacheEnabled`  |
-| `AuthCacheCtrlr.LifeTime`                | `AuthCacheLifeTime`          |
-| `AuthCtrlr.LocalPreAuthorize`            | `LocalPreAuthorize`          |
-| `AuthCtrlr.LocalAuthorizeOffline`        | `LocalAuthorizeOffline`      |
-| `AuthCtrlr.OfflineTxForUnknownIdEnabled` | `AllowOfflineTxForUnknownId` |
-| `AuthCtrlr.MasterPassGroupId`            | `MasterPassGroupId`          |
-| `LocalAuthListCtrlr.Enabled`             | `LocalAuthListEnabled`       |
+| Component.Variable                          | Store key                    |
+| ------------------------------------------- | ---------------------------- |
+| `AuthCacheCtrlr.Enabled`                    | `AuthorizationCacheEnabled`  |
+| `AuthCacheCtrlr.LifeTime`                   | `AuthCacheLifeTime`          |
+| `AuthCtrlr.LocalPreAuthorize`               | `LocalPreAuthorize`          |
+| `AuthCtrlr.LocalAuthorizeOffline`           | `LocalAuthorizeOffline`      |
+| `AuthCtrlr.OfflineTxForUnknownIdEnabled`    | `AllowOfflineTxForUnknownId` |
+| `AuthCtrlr.MasterPassGroupId`               | `MasterPassGroupId`          |
+| `LocalAuthListCtrlr.Enabled`                | `LocalAuthListEnabled`       |
+| `LocalAuthListCtrlr.SupportsExpiryDateTime` | constant `true` (read-only)  |
 
 - `GetLocalListVersion` answers `versionNumber: 0` ("no Local Authorization
   List") when `LocalAuthListCtrlr.Enabled` is not true (D02.FR.03) and when
@@ -259,9 +268,20 @@ with ISO `expiresAt`, `insertedAt` and `updatedAt`.
 
 - No `StatusNotification` with `LocalListConflict` (§3.5.2) is sent when a
   CSMS answer contradicts the Local Authorization List.
-- A Master Pass group (`AuthCtrlr.MasterPassGroupId`, C12.FR.09) only
-  refuses a `RequestStartTransaction` whose `groupIdToken` is that group (C16.FR.03, #598); the local stop
-  path does not use it. There is no `AuthCacheCtrlr.DisablePostAuthorize`.
+- A Master Pass group (`AuthCtrlr.MasterPassGroupId`) refuses a
+  `RequestStartTransaction` whose `groupIdToken` is that group (C16.FR.03,
+  #598), and a local start of a token whose group the station knows to be
+  it: from the Authorize answer, the Local Authorization List or the
+  Authorization Cache (C12.FR.09). No transaction starts. The station has
+  no Master Pass UI, so the token stops every ongoing transaction
+  (C16.FR.02): each ends with `stoppedReason` `MasterPass` (C16.FR.08) and
+  `triggerReason` `StopAuthorized`; with a `TxStopPoint` without
+  `Authorized` the authorization ends and the transaction ends at its stop
+  point (E06). The token is presented with a local `start_transaction` on
+  any connector; on a connector whose transaction runs the station sends
+  Authorize for it only while `MasterPassGroupId` is set, and any other
+  answer leaves the transaction alone. The selection UI of C16.FR.01 is not
+  modelled. There is no `AuthCacheCtrlr.DisablePostAuthorize`.
 - `AuthCacheCtrlr.LifeTime` runs from the entry's last update by the CSMS,
   as 2.1 C10.FR.10 has it ("since idTokenInfo was last updated"). 2.0.1
   has no such requirement: its §2.4.3 / C10.FR.08 count the lifetime
@@ -271,9 +291,9 @@ with ISO `expiresAt`, `insertedAt` and `updatedAt`.
   expiry and the parent id, and drops `IdTokenType.type`, `evseId` and
   the other `idTokenInfo` fields that 2.1 C10.FR.14 asks to store.
 - The local list always honours its entries' expiry dates
-  (`localListChecksExpiry` is fixed to `true` in `ChargePointSetup.ts`):
-  `LocalAuthListCtrlr.SupportsExpiryDateTime` (C13.FR.02/.05) is not
-  modelled.
+  (`localListChecksExpiry` is fixed to `true` in `ChargePointSetup.ts`), so
+  2.x publishes `LocalAuthListCtrlr.SupportsExpiryDateTime` as a read-only
+  `true` (Part 2 2.5.8, C13.FR.05/06); it cannot be switched off.
 - A local or offline refusal, a timeout fallback included, emits
   `authorizeDenied` only. The
   [operational timeline](operational-timeline.md) listens to

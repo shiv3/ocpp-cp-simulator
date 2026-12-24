@@ -57,6 +57,7 @@ type IncomingChargingProfile = {
 
 type IncomingChargingSchedule = {
   startSchedule?: string;
+  duration?: number;
   chargingRateUnit: string;
   chargingSchedulePeriod?: IncomingChargingSchedulePeriod[];
 };
@@ -186,6 +187,9 @@ function v201ProfileToDomain(
     validFrom: chargingProfile.validFrom,
     validTo: chargingProfile.validTo,
     startSchedule: schedule.startSchedule,
+    // K01.FR.11-13: the schedule ends after `duration` seconds; a period
+    // starting at or after it is never executed.
+    ...(schedule.duration !== undefined && { duration: schedule.duration }),
     chargingSchedulePeriods: periods.map((period) => ({
       startPeriod: period.startPeriod,
       limit: period.limit as number,
@@ -209,6 +213,7 @@ function domainProfileToV201(
       {
         id: profile.chargingProfileId,
         ...(profile.startSchedule && { startSchedule: profile.startSchedule }),
+        ...(profile.duration !== undefined && { duration: profile.duration }),
         chargingRateUnit: profile.chargingRateUnit,
         chargingSchedulePeriod:
           profile.chargingSchedulePeriods as ReportChargingProfileType["chargingSchedule"][number]["chargingSchedulePeriod"],
@@ -358,12 +363,64 @@ function duplicatesTxDefaultAcrossScopes(
   return ctx.chargePoint.stationProfiles.all().some(clashes);
 }
 
+/**
+ * The K01 rules a profile has to meet to be executable, as the reason code to
+ * reject with, or null. The station has no ISO 15118 session (it never sends
+ * NotifyEVChargingNeeds) and does not support AC phase switching
+ * (`ACPhaseSwitchingSupported` is not implemented).
+ *
+ * - K01.FR.34: only one `chargingSchedule`.
+ * - K01.FR.31: the first period starts at 0.
+ * - K01.FR.35: periods in increasing `startPeriod` order; an equal
+ *   `startPeriod` leaves the limit of that instant undefined.
+ * - K01.FR.48: `phaseToUse` on an EVSE that cannot switch phases is Rejected
+ *   (`InvalidSchedule` recommended).
+ * - K01.FR.38: a `ChargingStationMaxProfile` is never `Relative`.
+ *
+ * K01.FR.40 / K01.FR.41 (`startSchedule` present for Absolute / Recurring,
+ * absent for Relative) are not checked: an Absolute schedule without
+ * `startSchedule` counts from `validFrom` or the transaction start
+ * (docs/concepts/smart-charging.md).
+ */
+function profileRejection(incoming: IncomingChargingProfile): string | null {
+  if (
+    incoming.chargingProfilePurpose === "ChargingStationMaxProfile" &&
+    incoming.chargingProfileKind === "Relative"
+  ) {
+    return "InvalidProfile";
+  }
+  const schedules = incoming.chargingSchedule ?? [];
+  if (schedules.length > 1) return "InvalidSchedule";
+  const periods = schedules[0]?.chargingSchedulePeriod ?? [];
+  if (periods.length > 0 && periods[0].startPeriod !== 0) {
+    return "InvalidSchedule";
+  }
+  for (let i = 1; i < periods.length; i++) {
+    if (!(periods[i].startPeriod > periods[i - 1].startPeriod)) {
+      return "InvalidSchedule";
+    }
+  }
+  if (periods.some((period) => period.phaseToUse !== undefined)) {
+    return "InvalidSchedule";
+  }
+  return null;
+}
+
 export function handleSetChargingProfileV201(
   payload: unknown,
   ctx: V201InboundContext,
 ): V201HandlerResult {
   const req = payload as SetChargingProfileRequestV201;
   const incoming = req.chargingProfile as unknown as IncomingChargingProfile;
+  // K01.FR.28: an EVSE the station does not have, `UnknownEVSE` recommended.
+  if (
+    req.evseId > 0 &&
+    ctx.chargePoint.topology.connectorsOf(req.evseId).length === 0
+  ) {
+    return { response: rejected("UnknownEVSE") };
+  }
+  const rejection = profileRejection(incoming);
+  if (rejection) return { response: rejected(rejection) };
   const domain = v201ProfileToDomain(
     incoming,
     profileHolderId(ctx, req.evseId),

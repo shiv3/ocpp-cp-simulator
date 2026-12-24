@@ -205,6 +205,17 @@ export function stopTransaction(
     connectorId: connector.id,
     write: { kind: "scheduledAvailability", value: null },
   });
+  // 2.x G04.FR.06: a station-wide Inoperative answered Scheduled takes the
+  // station itself Unavailable once its last transaction has finished.
+  if (
+    isOcpp2Version(cp.ocppVersion) &&
+    cp.connectorWiring.stationAvailabilityHold() !== null &&
+    cp.status !== OCPPStatus.Unavailable &&
+    ![...cp.connectors.values()].some((c) => c.hasRunningTransaction)
+  ) {
+    cp.updateConnectorStatus(0, OCPPStatus.Unavailable);
+    cp.persistAvailability();
+  }
 
   // #597: a Reset OnIdle answered `Scheduled` boots once its last targeted
   // transaction ends.

@@ -18,6 +18,7 @@ import type {
 import { LogType } from "../../../shared/Logger";
 import { OCPP_2_1 } from "../../../domain/types/OcppVersion";
 import { v201EvseTargets } from "./topologyWireV201";
+import type { StationTopology } from "../../../domain/topology/StationTopology";
 
 /**
  * B11 / B12 Reset.req: translation only. The `default.reset` behavior of the
@@ -126,6 +127,31 @@ function reportTriggeredStatus(
   }
 }
 
+/** The reason a TriggerMessage `evse` names nothing on the station, or
+ *  undefined when it resolves (EVSE 0 and no EVSE mean the whole station). */
+function unknownTriggerTarget(
+  topology: StationTopology,
+  evse: { id: number; connectorId?: number } | undefined,
+): { reasonCode: string; additionalInfo: string } | undefined {
+  if (evse === undefined || evse.id === 0) return undefined;
+  if (topology.connectorsOf(evse.id).length === 0) {
+    return {
+      reasonCode: "UnknownEvse",
+      additionalInfo: `EVSE ${evse.id} does not exist`,
+    };
+  }
+  if (
+    evse.connectorId !== undefined &&
+    topology.connectorAt(evse.id, evse.connectorId) === undefined
+  ) {
+    return {
+      reasonCode: "UnknownConnectorId",
+      additionalInfo: `EVSE ${evse.id} has no connector ${evse.connectorId}`,
+    };
+  }
+  return undefined;
+}
+
 export const handleTriggerMessageV201 = (
   payload?: unknown,
   ctx?: V201InboundContext,
@@ -178,6 +204,23 @@ export const handleTriggerMessageV201 = (
         });
       },
     };
+  }
+
+  // F06.FR.10: what is Accepted SHALL be sent. A StatusNotification or
+  // MeterValues for an EVSE or connector the station does not have would
+  // send nothing (or another connector's status): Rejected, with the reason
+  // code of the part that is unknown. Elsewhere the EVSE is not relevant and
+  // is ignored (F06.FR.03).
+  if (requested === "StatusNotification" || requested === "MeterValues") {
+    const unknown = unknownTriggerTarget(ctx.chargePoint.topology, req.evse);
+    if (unknown) {
+      return {
+        response: {
+          status: "Rejected",
+          statusInfo: unknown,
+        } satisfies TriggerMessageResponseV201,
+      };
+    }
   }
 
   switch (req.requestedMessage) {

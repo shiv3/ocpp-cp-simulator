@@ -17,8 +17,10 @@ import {
   isValidUsePriorityChargingRequestV21,
   type AdjustPeriodicEventStreamResponseV21,
   type AFRRSignalResponseV21,
+  type ClearDERControlRequestV21,
   type ClearDERControlResponseV21,
   type ClearTariffsResponseV21,
+  type GetDERControlRequestV21,
   type GetDERControlResponseV21,
   type GetPeriodicEventStreamResponseV21,
   type GetTariffsResponseV21,
@@ -41,6 +43,7 @@ import {
   V21_CERTIFICATE_MAPPING,
 } from "../v201/certificatesV201";
 import { createGetMonitoringReportHandlerV201 } from "../v201/variableMonitoringV201";
+import { handleSetChargingProfileV21 } from "./setChargingProfileV21";
 
 // Shared actions whose 2.1 payload differs from 2.0.1's.
 const V21_SHARED_HANDLERS: Readonly<
@@ -48,7 +51,32 @@ const V21_SHARED_HANDLERS: Readonly<
 > = {
   // 2.1 N02.FR.22: NotifyMonitoringReport carries eventNotificationType.
   GetMonitoringReport: createGetMonitoringReportHandlerV201("v21"),
+  // 2.1 K01.FR.115, K01.FR.120, K01.FR.122-126: profile options the station
+  // does not support are Rejected with a reasonCode.
+  SetChargingProfile: handleSetChargingProfileV21,
 };
+
+// The station supports no DER control type and stores no DER control.
+
+/** R04.FR.36: a controlType is unsupported; R04.FR.30: without one, nothing
+ *  matches (a missing field matches any value), so NotFound. */
+function getDERControlStatus(
+  request: GetDERControlRequestV21,
+): GetDERControlResponseV21["status"] {
+  return request.controlType !== undefined ? "NotSupported" : "NotFound";
+}
+
+/** R04.FR.41 / R04.FR.42: a controlId that was never set is NotFound;
+ *  R04.FR.43: a controlType without controlId is unsupported; R04.FR.44: no
+ *  controlType and no controlId clears every control of that isDefault, which
+ *  is none, and is Accepted. */
+function clearDERControlStatus(
+  request: ClearDERControlRequestV21,
+): ClearDERControlResponseV21["status"] {
+  if (request.controlId !== undefined) return "NotFound";
+  if (request.controlType !== undefined) return "NotSupported";
+  return "Accepted";
+}
 
 function noLocalCostCalculation(): V201HandlerResult {
   return {
@@ -81,8 +109,13 @@ export function buildV21InboundRegistry(): V201InboundRegistry {
 
   registry.set("AFRRSignal", {
     validate: isValidAFRRSignalRequestV21,
+    // Q08.FR.11: no LocalFrequency period with a v2xSignalWattCurve is ever
+    // active (the station rejects every operationMode but ChargingOnly).
     handle: () => ({
-      response: { status: "Rejected" } satisfies AFRRSignalResponseV21,
+      response: {
+        status: "Rejected",
+        statusInfo: { reasonCode: "NoSignalWattCurve" },
+      } satisfies AFRRSignalResponseV21,
     }),
   });
 
@@ -103,9 +136,9 @@ export function buildV21InboundRegistry(): V201InboundRegistry {
 
   registry.set("ClearDERControl", {
     validate: isValidClearDERControlRequestV21,
-    handle: () => ({
+    handle: (payload) => ({
       response: {
-        status: "NotSupported",
+        status: clearDERControlStatus(payload as ClearDERControlRequestV21),
       } satisfies ClearDERControlResponseV21,
     }),
   });
@@ -123,8 +156,10 @@ export function buildV21InboundRegistry(): V201InboundRegistry {
 
   registry.set("GetDERControl", {
     validate: isValidGetDERControlRequestV21,
-    handle: () => ({
-      response: { status: "NotSupported" } satisfies GetDERControlResponseV21,
+    handle: (payload) => ({
+      response: {
+        status: getDERControlStatus(payload as GetDERControlRequestV21),
+      } satisfies GetDERControlResponseV21,
     }),
   });
 

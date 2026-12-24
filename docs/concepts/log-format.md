@@ -15,7 +15,7 @@ related:
   - trace-format.md
   - ../entities/analyze.md
   - ../entities/cli.md
-updated: 2026-11-15
+updated: 2026-12-24
 ---
 
 # Log format
@@ -91,7 +91,11 @@ drops the field. Both ignore case, `-` and `_` in a field name (`Password`,
 also hides a name that ends in a secret name (`api_password`, `OED_API_KEY`,
 `oedApiKey`, `tlsPrivateKey`), where the structured redactor drops only an
 exact secret name and keeps such a field (#515). The match is on JSON
-object shapes: a SOAP (XML) body does not get it. A duplicated key does not hide a secret — `JSON.parse`
+object shapes. An OCPP-S (SOAP XML) envelope logged as `SOAP request` /
+`SOAP reply` gets the same two rules in XML form: the text of the `<value>`
+following a `<key>` that names a sensitive key (up to three simple siblings,
+such as `<readonly>`, may sit between), and the text of an element whose
+local name ends in a secret name (`<cs:basicAuthPassword>`). A duplicated key does not hide a secret — `JSON.parse`
 keeps the last copy, so any copy of `key` / `variable` makes the entry
 sensitive and every copy of `value` / `attributeValue`, and of the `key` in
 every `vpn` member, is redacted. A redacted scalar inside a JSON member

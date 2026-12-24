@@ -28,7 +28,7 @@ related:
   - ../concepts/local-authorization.md
   - default-behaviors.md
   - ../sources/github-issues.md
-updated: 2026-12-21
+updated: 2026-12-24
 ---
 
 # Device Model registry
@@ -69,6 +69,7 @@ one value, one validation and one persistence path.
 | `persistence`                                  | `Persistent`: a configuration key, saved to the state database when one is configured. `Volatile`: made at runtime, never stored, always `ReadOnly`. |
 | `effect`                                       | Required for a writable variable: the simulated behavior that follows from changing it.                                                              |
 | `constant`                                     | A fixed value the station publishes because nothing else defines it.                                                                                 |
+| `ocpp21Only`                                   | New in, or newly required by, OCPP 2.1: a 2.0.1 station does not have it (`UnknownVariable`, not reported).                                          |
 
 ## The #569 rule
 
@@ -157,6 +158,7 @@ one of their variables answers `UnknownVariable`, not `UnknownComponent`.
 | `AlignedDataCtrlr.SendDuringIdle`                          | `AlignedDataSendDuringIdle`               | ReadWrite  | boolean    | –                                                      | false                                             | Persistent  |
 | `LocalAuthListCtrlr.Enabled`                               | `LocalAuthListEnabled` (1.6)              | ReadWrite  | boolean    | –                                                      | true                                              | Persistent  |
 | `LocalAuthListCtrlr.ItemsPerMessage`                       | `SendLocalListMaxLength` (1.6)            | ReadOnly   | integer    | –                                                      | 100                                               | Persistent  |
+| `LocalAuthListCtrlr.SupportsExpiryDateTime`                | `LocalAuthListSupportsExpiryDateTime`     | ReadOnly   | boolean    | expired list entries do not authorize                  | true                                              | Volatile    |
 | `AuthCtrlr.AuthorizeRemoteStart`                           | `AuthorizeRemoteTxRequests` (1.6)         | ReadWrite  | boolean    | –                                                      | false                                             | Persistent  |
 | `AuthCtrlr.LocalPreAuthorize`                              | `LocalPreAuthorize` (1.6)                 | ReadWrite  | boolean    | –                                                      | false                                             | Persistent  |
 | `AuthCtrlr.LocalAuthorizeOffline`                          | `LocalAuthorizeOffline` (1.6)             | ReadWrite  | boolean    | –                                                      | true                                              | Persistent  |
@@ -201,6 +203,7 @@ one of their variables answers `UnknownVariable`, not `UnknownComponent`.
 | `EVSE.Power`                                               | `EVSEPower`                               | ReadOnly   | decimal    | unit W                                                 | runtime                                           | Volatile    |
 | `EVSE.AvailabilityState`                                   | `EVSEAvailabilityState`                   | ReadOnly   | OptionList | one of Available/Occupied/Reserved/Unavailable/Faulted | runtime                                           | Volatile    |
 | `Connector.AvailabilityState`                              | `ConnectorAvailabilityState`              | ReadOnly   | OptionList | one of Available/Occupied/Reserved/Unavailable/Faulted | runtime                                           | Volatile    |
+| `AuthCtrlr.SupportedIdTokenTypes` (2.1 only)               | `AuthSupportedIdTokenTypes`               | ReadOnly   | MemberList | the 11 IdTokenEnumStringType values of 2.1             | all 11                                            | Volatile    |
 
 ### Required variables (#704)
 
@@ -224,6 +227,12 @@ characters or 32-40 hex digits). The characteristics report `maxLimit` 40 and
 `Rejected` (B06.FR.09), the reports omit its value (B07.FR.03), and the
 station log line of a `SetVariables` shows `[REDACTED]` instead of the value
 (A01.FR.12). The Security-log event of A01.FR.11 stays the gap tracked in #839.
+`AuthCtrlr.SupportedIdTokenTypes` is Required on 2.1 only (2.1 Part 2 §2.3.9;
+2.0.1 does not define it). It lists every standardized `IdTokenEnumStringType`
+value (`Central`, `DirectPayment`, `eMAID`, `EVCCID`, `ISO14443`, `ISO15693`,
+`KeyCode`, `Local`, `MacAddress`, `NoAuthorization`, `VIN`): the 2.1 station
+takes any of them (it checks only the length of `type`). A 2.0.1 station
+answers `UnknownVariable` and leaves it out of its reports.
 The network-profile variables (`NetworkConfigurationPriority`,
 `ActiveNetworkProfile`, `NetworkProfileConnectionAttempts`) are not registered:
 #569.

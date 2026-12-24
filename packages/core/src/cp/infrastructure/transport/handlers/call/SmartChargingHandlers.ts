@@ -30,7 +30,10 @@ import type {
   SetChargingProfileRequestV16,
   SetChargingProfileResponseV16,
 } from "@ocpp-cp-simulator/ocpp/index";
-import type { Connector } from "../../../../domain/connector/Connector";
+import type {
+  ActiveChargingProfile,
+  Connector,
+} from "../../../../domain/connector/Connector";
 import {
   OCPPStatus,
   ChargingProfilePurposeType,
@@ -39,25 +42,22 @@ import {
   RecurrencyKindType,
 } from "../../../../domain/types/OcppTypes";
 import { LogType } from "../../../../shared/Logger";
-import { defaultConfiguration } from "../../../../domain/charge-point/Configuration";
+import { isUnknownConnector } from "./OtherCallHandlers";
+import { upsertProfile } from "../../../../domain/charge-point/ChargingProfileStore";
 import { resumeAfterEvseSuspension } from "../../../../domain/charge-point/resumeAfterEvseSuspension";
 import {
   buildCompositeWattsSchedule,
   compositeLimitInUnit,
 } from "../../../../domain/connector/ChargingScheduleResolver";
 
+/** A Smart Charging key (§9.4) as the station has it now: a scenario or the
+ *  operator may have changed it, so the defaults are only the fallback. */
 function getIntegerConfigValue(
   chargePoint: HandlerContext["chargePoint"],
   keyName: string,
   fallback: number,
 ): number {
-  const entry = defaultConfiguration(chargePoint).find(
-    (config) => config.key.name === keyName,
-  );
-  if (!entry) return fallback;
-  if (typeof entry.value === "number") return entry.value;
-  const parsed = Number.parseInt(String(entry.value), 10);
-  return Number.isFinite(parsed) ? parsed : fallback;
+  return chargePoint.configuration.getInteger(keyName) ?? fallback;
 }
 
 // ts-ocpp@2.7.3 inlines the charging-profile object inside
@@ -162,17 +162,98 @@ function validateChargingProfile(
     };
   }
 
-  if (
-    !profile.chargingSchedule.chargingSchedulePeriod ||
-    profile.chargingSchedule.chargingSchedulePeriod.length === 0
-  ) {
+  const periods = profile.chargingSchedule.chargingSchedulePeriod;
+  if (!periods || periods.length === 0) {
     return {
       valid: false,
       reason: "At least one chargingSchedulePeriod required",
     };
   }
 
+  // §9.4.2: the units the station takes ('Current' = A, 'Power' = W).
+  const allowedUnits = context.chargePoint.configuration.getArray(
+    "ChargingScheduleAllowedChargingRateUnit",
+  );
+  const unitName =
+    profile.chargingSchedule.chargingRateUnit === ChargingRateUnitType.A
+      ? "Current"
+      : "Power";
+  if (allowedUnits !== undefined && !allowedUnits.includes(unitName)) {
+    return {
+      valid: false,
+      reason: `chargingRateUnit ${profile.chargingSchedule.chargingRateUnit} is not in ChargingScheduleAllowedChargingRateUnit`,
+    };
+  }
+
+  // §9.4.3: "Maximum number of periods that may be defined per
+  // ChargingSchedule".
+  const maxPeriods = getIntegerConfigValue(
+    context.chargePoint,
+    "ChargingScheduleMaxPeriods",
+    24,
+  );
+  if (periods.length > maxPeriods) {
+    return {
+      valid: false,
+      reason: `${periods.length} chargingSchedulePeriods exceed ChargingScheduleMaxPeriods ${maxPeriods}`,
+    };
+  }
+
+  // Errata 3.45 / 3.70: "The startPeriod of the first ChargingSchedulePeriod
+  // in a ChargingSchedule SHALL always be 0".
+  if (periods[0].startPeriod !== 0) {
+    return {
+      valid: false,
+      reason: `first chargingSchedulePeriod starts at ${periods[0].startPeriod}, not 0`,
+    };
+  }
+  // §7.14: a startPeriod "also defines the stop time of the previous
+  // period", so each one must come after the one before.
+  for (let i = 1; i < periods.length; i++) {
+    if (periods[i].startPeriod <= periods[i - 1].startPeriod) {
+      return {
+        valid: false,
+        reason: `chargingSchedulePeriod startPeriod ${periods[i].startPeriod} does not follow ${periods[i - 1].startPeriod}`,
+      };
+    }
+  }
+
   return { valid: true };
+}
+
+/**
+ * §9.4.5 MaxChargingProfilesInstalled: "Maximum number of Charging profiles
+ * installed at a time", over the station store and every connector. The
+ * profiles `profile` replaces (same id, or same stackLevel and purpose, in
+ * its scope) do not count. `null` when it fits.
+ */
+function exceedsMaxInstalled(
+  profile: ActiveChargingProfile,
+  context: HandlerContext,
+): string | null {
+  const max = getIntegerConfigValue(
+    context.chargePoint,
+    "MaxChargingProfilesInstalled",
+    16,
+  );
+  const cp = context.chargePoint;
+  const scope =
+    profile.connectorId === 0
+      ? cp.stationProfiles.all()
+      : (cp.getConnector(profile.connectorId)?.chargingProfiles ?? []);
+  const total =
+    cp.stationProfiles.all().length +
+    [...cp.connectors.values()].reduce(
+      (n, c) => n + c.chargingProfiles.length,
+      0,
+    );
+  const scopeAfter = upsertProfile(scope, profile, {
+    replaceSameSlot: true,
+  }).profiles.length;
+  const after = total - scope.length + scopeAfter;
+  return after > max
+    ? `${after} installed profiles would exceed MaxChargingProfilesInstalled ${max}`
+    : null;
 }
 
 function isCurrentlyPaused(connector: Connector): boolean {
@@ -247,6 +328,20 @@ export class SetChargingProfileHandler implements CallHandler<
 
     requireSmartCharging(context, "SetChargingProfile");
 
+    // Errata 3.39: "If an invalid value for connectorId is used in
+    // SetChargingProfile.req, then the Charge Point SHALL respond with RPC
+    // Framework CALLERROR: PropertyConstraintViolation".
+    if (connectorId < 0 || isUnknownConnector(context, connectorId)) {
+      context.logger.warn(
+        `SetChargingProfile: connector ${connectorId} does not exist → PropertyConstraintViolation`,
+        LogType.OCPP,
+      );
+      throw new HandlerCallError(
+        OCPPErrorCodeV16.PropertyConstraintViolation,
+        `connectorId ${connectorId} does not exist`,
+      );
+    }
+
     context.logger.info(
       `SetChargingProfile received for connector ${connectorId}: profileId=${csChargingProfiles.chargingProfileId}, purpose=${csChargingProfiles.chargingProfilePurpose}, stackLevel=${csChargingProfiles.stackLevel}`,
       LogType.OCPP,
@@ -316,6 +411,15 @@ export class SetChargingProfileHandler implements CallHandler<
       minChargingRate: csChargingProfiles.chargingSchedule.minChargingRate,
       chargingSchedulePeriods: periods,
     };
+
+    const overLimit = exceedsMaxInstalled(profile, context);
+    if (overLimit) {
+      context.logger.warn(
+        `SetChargingProfile rejected: ${overLimit}`,
+        LogType.OCPP,
+      );
+      return { status: "Rejected" };
+    }
 
     if (
       !context.chargePoint.applyChargingProfile(

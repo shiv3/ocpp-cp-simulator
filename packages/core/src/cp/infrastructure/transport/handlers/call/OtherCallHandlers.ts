@@ -16,6 +16,7 @@ import {
 import { REDACTED_VALUE } from "../../../../shared/redaction";
 import { LogType } from "../../../../shared/Logger";
 import { defaultBehavior16 } from "./defaultBehavior";
+import { isV16ChangeValueAcceptable } from "../../../../domain/charge-point/configurationValuesV16";
 import {
   diagnosticsTriggerStatus,
   firmwareTriggerStatus,
@@ -35,10 +36,17 @@ export class ChangeConfigurationHandler implements CallHandler<
   ): ChangeConfigurationResponseV16 | HandlerOutcome {
     const previousProfile =
       context.chargePoint.configuration.getInteger("SecurityProfile") ?? 0;
-    const status = context.chargePoint.configuration.applyChange(
+    // §5.3 / §3.16.4 / §9.1: a value the station cannot take changes nothing.
+    const status = isV16ChangeValueAcceptable(
+      context.chargePoint.configuration,
       payload.key,
       payload.value,
-    );
+    )
+      ? context.chargePoint.configuration.applyChange(
+          payload.key,
+          payload.value,
+        )
+      : "Rejected";
     const loggedValue = context.chargePoint.configuration.isWriteOnly(
       payload.key,
     )
@@ -177,17 +185,19 @@ export class TriggerMessageHandler implements CallHandler<
         const outcome: HandlerOutcome = {
           kind: "handler-outcome",
           payload: response,
+          // §7.30 ReadingContext `Trigger`: "Value taken in response to a
+          // TriggerMessage.req".
           afterResponseSettled: () => {
             if (targetConnectorId === undefined || targetConnectorId === 0) {
               for (const id of context.chargePoint.connectors.keys()) {
-                context.chargePoint.sendMeterValue(id);
+                context.chargePoint.sendMeterValue(id, "Trigger");
               }
               // The station main meter on connector 0 / EVSE 0 (#617), when it has one.
               if (context.chargePoint.mainMeter)
-                context.chargePoint.sendMeterValue(0);
+                context.chargePoint.sendMeterValue(0, "Trigger");
               return;
             }
-            context.chargePoint.sendMeterValue(targetConnectorId);
+            context.chargePoint.sendMeterValue(targetConnectorId, "Trigger");
           },
         };
         return outcome;

@@ -233,6 +233,18 @@
       "action": "StatusNotification",
       "occurrence": 0,
       "description": "The CSMS answers the first StatusNotification of the run with a CALLRESULT (G01)"
+    },
+    {
+      "id": "ended-after-request",
+      "type": "message_after",
+      "before": {
+        "action": "RequestStopTransaction",
+        "direction": "received"
+      },
+      "after": {
+        "action": "TransactionEvent"
+      },
+      "description": "A TransactionEvent follows the RequestStopTransaction (as cert16-tc012's stop-after-remote-stop)"
     }
   ]
 }

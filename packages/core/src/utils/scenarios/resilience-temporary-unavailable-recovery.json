@@ -133,6 +133,21 @@
       "type": "state_transition",
       "targetStatus": "Available",
       "description": "Connector reported Available again"
+    },
+    {
+      "id": "inoperative-accepted",
+      "type": "response_status",
+      "action": "ChangeAvailability",
+      "status": "Accepted",
+      "description": "ChangeAvailability Inoperative answered Accepted (as the -201 twin)"
+    },
+    {
+      "id": "operative-accepted",
+      "type": "response_status",
+      "action": "ChangeAvailability",
+      "status": "Accepted",
+      "occurrence": 1,
+      "description": "ChangeAvailability Operative answered Accepted (as the -201 twin)"
     }
   ],
   "ocppVersions": ["1.6"],

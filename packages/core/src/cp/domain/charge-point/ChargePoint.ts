@@ -252,6 +252,7 @@ export class ChargePoint {
     callCatalog: () => this._callCatalog,
     cellular: () => this._cellular,
     certificateStore: () => this._certificateStore,
+    stationState: () => this._stationState,
     clock: () => this._clock,
     clockAligned: () => this._clockAligned,
     configuration: () => this._configuration,

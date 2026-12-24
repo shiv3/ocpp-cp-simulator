@@ -254,6 +254,7 @@ document with the store in M11.
 | `authorizationCache` | `authorizationCache.ts` | `AuthorizationCache`                                | `authorization_cache` (rows, as before) |
 | `chargingProfiles`   | `chargingProfiles.ts`   | `ChargingProfileStore`, `ConnectorChargingProfiles` | not stored (as before)                  |
 | `reservations`       | `reservations.ts`       | `ReservationManager`                                | not stored (as before)                  |
+| `registration`       | `registration.ts`       | `BootStateStore`                                    | not stored (as before)                  |
 
 **Authorization cache.** The entries (by the folded identifier, each with the
 spelling last received and its insertion and update times) are the
@@ -286,6 +287,17 @@ past; with the log line the window writes for each) are pure functions in the
 kernel. The expiry deadlines stay in the `timers` slice, armed by the window in
 the order the manager always did. Not stored, as before: a reservation survives
 a connection loss (the outage path puts it back) and a restart loses it.
+
+**Registration.** What the station knows about its BootNotification: whether
+the last answer was `Accepted`, the reason of the next one, the payload last
+sent and the one the CSMS accepted, and whether one is still unanswered. Only
+the facts that differ from their initial value are in the slice, so a station
+that has not booted has no `registration` key. `BootStateStore` keeps the
+`BootState` interface the boot and outage lifecycles use and turns each field
+into a read or a write of the slice. The retry counter and the pending startup
+event stay in `BootLifecycle`: they are working variables of the running
+process, not facts to export. Not stored, as before: a restarted station boots
+again.
 
 **Local authorization list (D3).** The one intended behaviour change of the
 stage: the list and its version are restored by core, in every host that has a

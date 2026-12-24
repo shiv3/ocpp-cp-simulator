@@ -15,6 +15,7 @@
 
 import type { AuthorizationCacheState } from "./authorizationCache";
 import type { ChargingProfilesState } from "./chargingProfiles";
+import type { RegistrationState } from "./registration";
 import type { ReservationsState } from "./reservations";
 import type { LocalAuthListState } from "./localAuthList";
 import type { TimersState } from "./timers";
@@ -30,6 +31,8 @@ export interface StationSlices {
   readonly chargingProfiles?: ChargingProfilesState;
   /** The active reservations (`reservations.ts`). */
   readonly reservations?: ReservationsState;
+  /** What the station knows of its BootNotification (`registration.ts`). */
+  readonly registration?: RegistrationState;
   /** The local authorization list and its version (`localAuthList.ts`). */
   readonly localAuthList?: LocalAuthListState;
 }

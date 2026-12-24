@@ -628,8 +628,8 @@ wrote). `StationRuntime`
 - `readBackConnectors()` and `readBackEngine()` put back what a restart keeps,
   in the order the daemon used and the equivalence test copies. `keepEngineState()`
   reads the engine row and keeps it stored. `snapshot()` takes a snapshot.
-  `StationRuntime.restore(definition, parts, snapshot)` is a static: restoring
-  is building. A running station has loaded its local list, cache, modem,
+  `restoreStation(definition, parts, snapshot)` (a function of its own, so a lean
+  host does not bundle the snapshot reader): restoring is building. A running station has loaded its local list, cache, modem,
   configuration, monitors and outbox, and would write them back over restored
   rows, so there is no way to restore into one. The snapshot is checked whole,
   the rows are cleared and written in one transaction (a station without a

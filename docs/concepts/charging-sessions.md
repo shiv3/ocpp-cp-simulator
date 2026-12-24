@@ -337,6 +337,17 @@ whatever the stop point (it goes `SuspendedEV`, as before). `TxStartPoint` /
 signal the simulator does not model are not accepted. 1.6 has no start or stop
 points.
 
+### A start that waits for its authorization
+
+From the moment a start asks for an authorization until the answer is in, the
+connector is taken. Another `start_transaction` there is refused without an
+Authorize of its own, a RemoteStartTransaction or RequestStartTransaction for it
+is `Rejected` (2.x `reasonCode` `TxInProgress`), and a remote start that names no
+connector goes to another one. When the answer is in, the start goes ahead only
+if the connector has no transaction, is Operative and has not become `Faulted`
+meanwhile. A cable that starts its own transaction (`TxStartPoint`
+`EVConnected`) does not wait for the tag that is being authorized.
+
 ## EV-side disconnect and connection loss
 
 What a running transaction does when the cable leaves the EV, or when the

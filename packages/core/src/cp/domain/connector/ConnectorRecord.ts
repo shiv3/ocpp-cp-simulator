@@ -20,6 +20,7 @@ import {
   type SessionWire,
   type SessionWireChange,
 } from "./sessionWire";
+import type { PendingStart } from "../../../station-kernel/session";
 import { reduceFactsOfWrite } from "./connectorFacts";
 import type { StoredConnectorFacts } from "./storedConnectorFacts";
 
@@ -47,6 +48,9 @@ export interface ConnectorRecord {
   /** What the protocol adapter keeps about that transaction; `null` without
    *  one. */
   readonly sessionWire: SessionWire | null;
+  /** The start that waits for an answer here. Not stored: a restart forgets
+   *  the wait, and with it the start. */
+  readonly pendingStart: PendingStart | null;
   /** What is true at the connector, version-neutral
    *  (docs/analyses/station-core.md). */
   readonly facts: ConnectorFacts;
@@ -61,6 +65,7 @@ export function initialConnectorRecord(): ConnectorRecord {
     vendorErrorCode: null,
     transaction: null,
     sessionWire: null,
+    pendingStart: null,
     facts: initialConnectorFacts(),
   };
 }
@@ -105,6 +110,11 @@ export type ConnectorChange =
   /** The protocol adapter's side of the transaction changes; no-op without a
    *  transaction. */
   | { readonly kind: "session.wire"; readonly change: SessionWireChange }
+  /** A start begins to wait for an answer (`null`: the wait is over). */
+  | {
+      readonly kind: "start.pending";
+      readonly pendingStart: PendingStart | null;
+    }
   /** The cable goes in or out at the EV side. */
   | {
       readonly kind: "cable";
@@ -194,6 +204,8 @@ function reduceStored(
           }
         : record;
     }
+    case "start.pending":
+      return { ...record, pendingStart: write.pendingStart };
     case "session.wire":
       return record.sessionWire
         ? {

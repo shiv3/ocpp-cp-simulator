@@ -31,3 +31,26 @@ export const isSessionOpen = (
 export const derivedSessionId = (
   session: Pick<SessionState, "connectorId" | "startTime">,
 ): string => `${session.connectorId}@${session.startTime}`;
+
+/** A start that waits for an answer, such as an authorization. The connector is
+ *  taken by it: a second start does not begin. */
+export interface PendingStart {
+  readonly tagId: string;
+}
+
+/** What keeps a session from opening. */
+export type StartRefusal = "inSession" | "inoperative" | "faulted";
+
+/**
+ * Whether a session may open, asked when a start arrives and again, against
+ * what is true by then, when the answer it waited for does.
+ */
+export function startRefusalOf(now: {
+  readonly inSession: boolean;
+  readonly operative: boolean;
+  readonly faulted: boolean;
+}): StartRefusal | null {
+  if (now.inSession) return "inSession";
+  if (!now.operative) return "inoperative";
+  return now.faulted ? "faulted" : null;
+}

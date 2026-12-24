@@ -87,7 +87,9 @@ describe("cp.update retires the replaced station", () => {
       // The sampler runs offline before the update (§3.7): the test sees it.
       expect(meterRows()).toBeGreaterThan(0);
 
-      registry.update({ ...CP_INIT, vendor: "test-2" });
+      // A changed connector count: the replacement starts clean (an update of
+      // the same shape carries the transaction over, see updateOpenState).
+      registry.update({ ...CP_INIT, connectors: 2 });
       const afterUpdate = meterRows();
       await clock.advanceBy(10_000);
 

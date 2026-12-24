@@ -77,6 +77,7 @@
       "target": "end-1"
     }
   ],
+  "maxDurationSeconds": 120,
   "ocppVersions": ["2.0.1", "2.1"],
   "specRefs": ["P02.FR.06"],
   "csmsExpectations": {
@@ -92,7 +93,7 @@
         }
       }
     ],
-    "note": "No CSMS call; the CSMS answers the charge point's DataTransfer with a status. The vendor id is made up, so UnknownVendorId is the answer the declared expectation gives and the status the specification names; Rejected and UnknownMessageId pass, Accepted (a CSMS that takes any vendor) passes with a warning; a CALLERROR or no answer fails."
+    "note": "No CSMS call; the CSMS answers the charge point's DataTransfer with a status. The vendor id is made up, so UnknownVendorId is the answer the declared expectation gives and the status the specification names; Rejected and UnknownMessageId pass; Accepted fails, since the specification says a recipient without an implementation for the vendor id SHALL answer UnknownVendorId, as do a CALLERROR and no answer. Precondition: com.example.cert16 is not a vendor id the CSMS implements; a CSMS that does implement it answers by its own rules and this template does not apply."
   },
   "assertions": [
     {
@@ -116,7 +117,7 @@
         "UnknownVendorId",
         "UnknownMessageId"
       ],
-      "description": "DataTransfer answered with a status of DataTransferStatus (a CSMS that does not know the vendor id may answer UnknownVendorId or Rejected)",
+      "description": "DataTransfer answered with a CALLRESULT carrying a status of DataTransferStatus",
       "direction": "sent"
     },
     {
@@ -124,8 +125,7 @@
       "type": "response_status",
       "action": "DataTransfer",
       "statuses": ["Rejected", "UnknownVendorId", "UnknownMessageId"],
-      "severity": "warning",
-      "description": "A CSMS that does not know the vendor id should not accept the DataTransfer (UnknownVendorId, or Rejected)",
+      "description": "A CSMS that has no implementation for the vendor id does not accept the DataTransfer: it answers UnknownVendorId, UnknownMessageId or Rejected (P02.FR.06, TC_P_02_CSMS: the recipient SHALL return UnknownVendorId)",
       "direction": "sent"
     }
   ]

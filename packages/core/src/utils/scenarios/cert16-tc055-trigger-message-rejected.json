@@ -32,7 +32,7 @@
         "label": "Wait for TriggerMessage (will be Rejected)",
         "action": "TriggerMessage",
         "hook": "trigger_message",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -51,6 +51,7 @@
     },
     { "id": "e4", "source": "trigger-message", "target": "end-1" }
   ],
+  "maxDurationSeconds": 330,
   "ocppVersions": ["1.6"],
   "csmsExpectations": {
     "calls": [

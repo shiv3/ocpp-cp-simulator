@@ -33,7 +33,7 @@
         "label": "Wait for ClearChargingProfile",
         "action": "ClearChargingProfile",
         "hook": "clear_charging_profile",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -60,6 +60,7 @@
       "target": "end-1"
     }
   ],
+  "maxDurationSeconds": 330,
   "ocppVersions": ["2.0.1", "2.1"],
   "csmsExpectations": {
     "calls": [

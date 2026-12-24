@@ -9,6 +9,7 @@
   },
   "defaultExecutionMode": "oneshot",
   "enabled": true,
+  "maxDurationSeconds": 120,
   "ocppVersions": ["2.0.1"],
   "tags": ["rpc"],
   "specRefs": ["2.0.1J:4.1.7", "2.0.1J:4.2.3", "2.0.1J:4.3"],
@@ -144,7 +145,6 @@
       ],
       "description": "Invalid payload: the CSMS answers with CALLERROR OccurrenceConstraintViolation / FormatViolation / ProtocolError",
       "warnCodes": [
-        "OccurenceConstraintViolation",
         "TypeConstraintViolation",
         "PropertyConstraintViolation",
         "GenericError"

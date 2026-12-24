@@ -53,6 +53,27 @@ describe("template metadata", () => {
     }
   });
 
+  // A wait with timeout 0 waits forever: against a CSMS that never acts the
+  // run hangs outside `suite run`. Every wait expires (which fails the run)
+  // and every template ends within maxDurationSeconds (SCNT-11).
+  test("every wait has a finite timeout and every template a maxDurationSeconds", () => {
+    const unbounded: string[] = [];
+    for (const t of scenarioTemplates) {
+      const def = t.createScenario("CP", 1);
+      if (!(Number(def.maxDurationSeconds) > 0)) {
+        unbounded.push(`${t.id}: no maxDurationSeconds`);
+      }
+      for (const n of def.nodes) {
+        if (!String(n.type).endsWith("Trigger")) continue;
+        const timeout = (n.data as { timeout?: unknown }).timeout;
+        if (!(typeof timeout === "number" && timeout > 0)) {
+          unbounded.push(`${t.id}: ${n.id} waits forever`);
+        }
+      }
+    }
+    expect(unbounded).toEqual([]);
+  });
+
   for (const t of scenarioTemplates) {
     test(`${t.id}: expectations match the graph`, () => {
       const def = t.createScenario("CP", 1);

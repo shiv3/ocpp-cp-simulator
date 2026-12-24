@@ -43,7 +43,7 @@
         "label": "Wait for ReserveNow (will be Faulted)",
         "action": "ReserveNow",
         "hook": "reserve_now",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -78,6 +78,7 @@
     },
     { "id": "e5", "source": "status-available", "target": "end-1" }
   ],
+  "maxDurationSeconds": 330,
   "ocppVersions": ["1.6"],
   "csmsExpectations": {
     "tokens": {
@@ -111,6 +112,13 @@
       "action": "ReserveNow",
       "status": "Faulted",
       "description": "ReserveNow answered Faulted"
+    },
+    {
+      "id": "csms-status-notification-answered",
+      "type": "callresult_received",
+      "action": "StatusNotification",
+      "occurrence": 0,
+      "description": "The CSMS answers the first StatusNotification of the run with a CALLRESULT (OCPP 1.6 4.9)"
     }
   ]
 }

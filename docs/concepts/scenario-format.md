@@ -538,6 +538,7 @@ constant, so a 1.6 file means what it meant.
 | `startsWith` `endsWith` `includes` | is a string with that prefix, suffix or substring                                         |
 | `not`                              | does not match the operators in its body (the same operators, one level: no nested `not`) |
 | `minItems` `maxItems`              | is an array of at least / at most that many items (v1.14; a whole number ≥ 0)             |
+| `minLength` `maxLength`            | is a string of at least / at most that many UTF-16 code units (v1.14; a whole number ≥ 0) |
 
 - Several operators in one `$match` are **ANDed**. For OR put cases side by side, or use `in`. There is no
   `anyOf`, `allOf` or regular expression: a prefix test covers vendor keys and error codes.
@@ -887,7 +888,7 @@ type-dependent fields (`action`, `direction`, `status`, `statuses`, `occurrence`
 `payload`, `of`, `targetStatus`, `actions`, `before`, `after`, `maxMs`, `node`, `errorCodes`, `warnCodes`, `onClosed`, `onNoAnswer`). `occurrence` is a 0-based index; on
 `payload_match` it may also be `"any"` (v1.12): the assertion passes when any CALL of the action matches, or `"all"` (v1.14):
 every CALL of the action must match (no such CALL fails, and the failure names the first CALL that does not match and its field).
-`occurrence: "all"` is only valid on `response_time` and `payload_match` (the schema flags it elsewhere): on any other assertion type the assertion
+`occurrence: "all"` is only valid on `response_time`, `payload_match` and `callresult_received` (the schema flags it elsewhere): on any other assertion type the assertion
 fails with a reason saying so, instead of silently checking the first CALL.
 `response_time` (v1.14) says how fast the CSMS answered: it takes `action`, `maxMs` and optionally `direction`
 (default `sent`, the CALLs the station made) and `occurrence` (an index, `"any"` or `"all"`). It reads the capture times of
@@ -903,7 +904,7 @@ fastest answer for `"any"`, the slowest otherwise) and `frameRefs` of the CALL a
 the transcript's `ts`; on a run with a virtual clock they are the simulated time, so a scenario with a delayed fake CSMS
 measures that delay. Combine with `severity: "warning"` to record a slow answer without failing the run.
 `response_status` takes `status`, or `statuses` (v1.14, a non-empty list of strings, instead of `status`, not with it): it passes when the answer's status is any of them,
-for an answer the specification leaves open (the DataTransfer templates, for a vendor id the CSMS does not know). A CALLERROR, no answer or a status outside the list fails; `idtag_info_status` takes no list.
+for an answer where the specification allows more than one (the DataTransfer templates, for a vendor id the CSMS does not know). A CALLERROR, no answer or a status outside the list fails. `idtag_info_status` takes `status` or `statuses` the same way (v1.14), for a test case that allows more than one authorization status (`cert201-authorize-invalid`: TC_C_02_CSMS accepts Invalid or Unknown).
 `payload_match` reads the CALL by default. With `of: "response"` (v1.14) it matches `payload` against the CALLRESULT that
 answered the CALL instead (paired by `uniqueId`), for answer fields the status assertions do not read: the `groupIdToken` or
 `evseId` list of an `idTokenInfo`, a `totalCost`. `direction` (default `sent`: the station's CALL and the CSMS's answer;
@@ -944,7 +945,7 @@ station's `ItemsPerMessageGetVariables` (B06.FR.05; B05.FR.11 says the same for 
 
 A malformed matcher fails the assertion with the reason. The `csmsCallTrigger` payload condition keeps comparing by equality.
 `callresult_received` (v1.14) passes when the `occurrence`-th CALL of `action` (direction default `sent`) was answered with a CALLRESULT; a
-CALLERROR or no answer fails. It is for answers without a status to compare, a Heartbeat.
+CALLERROR or no answer fails. It is for answers without a status to compare, a Heartbeat. `occurrence: "all"` passes when every CALL of the action was answered with a CALLRESULT (at least one must exist); the detail names the first CALL that got a CALLERROR or no answer. `"any"` is not supported.
 `callerror_code` (v1.14, #1169) judges what the CSMS did with a bad message a `rawFrame` node (`node`) sent: `errorCodes` are the
 CALLERROR codes that pass and the optional `warnCodes` pass with a warning. The sets are data of the template, so a reviewer changes them in
 the JSON, and they are spelled as the version spells them (1.6 `FormationViolation` and `OccurenceConstraintViolation`; 2.x
@@ -2108,7 +2109,7 @@ event handlers between branches (the run's `setState` state was already shared).
 - **v1.14**: A `csmsCallTrigger` may carry `hook` (#1166; a hint without a hook runner), and `$from` gains the read-only root `profile`. A scenario may carry `tags` (an array of strings, for selecting scenarios; the runtime ignores them) and `specRefs` (specification requirement ids, #1170; the runtime ignores them), and the
   template catalogue reports them. An assertion may be of type `response_time` (`action`, `maxMs`, `occurrence` an index, `"any"` or `"all"`): the CSMS
   answered within `maxMs`. An `ocppCall` node may carry `withinMs`: a later answer fails the run. The assertion result
-  gains `measuredMs`. Two nodes, `rawFrame` and `stationReboot`, and two assertion types, `callresult_received` and `callerror_code` (`node`, `errorCodes`, `warnCodes`, `onClosed`, `onNoAnswer`), serve the `rpc-*` templates (#1169). A scenario may set `validateCsmsResponses: false` to opt out of the check of the CSMS's answers (#1167). A `payload_match` may carry `of: "response"` to match the answer to the CALL instead of the CALL. A `payload_match` `payload` may hold `$match` matchers, `$match` gains `minItems` and `maxItems`, and `payload_match` takes `occurrence: "all"`. Purely additive — absent means what it always meant, and `1.13` and older files remain valid.
+  gains `measuredMs`. Two nodes, `rawFrame` and `stationReboot`, and two assertion types, `callresult_received` and `callerror_code` (`node`, `errorCodes`, `warnCodes`, `onClosed`, `onNoAnswer`), serve the `rpc-*` templates (#1169). A scenario may set `validateCsmsResponses: false` to opt out of the check of the CSMS's answers (#1167). A `payload_match` may carry `of: "response"` to match the answer to the CALL instead of the CALL. A `payload_match` `payload` may hold `$match` matchers, `$match` gains `minItems` and `maxItems` (arrays) and `minLength` and `maxLength` (strings), and `payload_match` and `callresult_received` take `occurrence: "all"`. `response_status` and `idtag_info_status` may carry a `statuses` list instead of `status`. Purely additive — absent means what it always meant, and `1.13` and older files remain valid.
 
 - **v1.13**: A scenario may carry `maxDurationSeconds`: the run ends normally after that much station-clock time
   (`endedBy: "maxDuration"` on the status and the report). The open-ended built-in templates

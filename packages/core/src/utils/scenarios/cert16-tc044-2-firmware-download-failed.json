@@ -38,7 +38,7 @@
         "label": "Wait for UpdateFirmware",
         "action": "UpdateFirmware",
         "hook": "update_firmware",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -80,7 +80,9 @@
     },
     { "id": "e5", "source": "delay-firmware-sequence", "target": "end-1" }
   ],
+  "maxDurationSeconds": 340,
   "ocppVersions": ["1.6"],
+  "specRefs": ["1.6:4.5"],
   "csmsExpectations": {
     "calls": [
       {
@@ -111,6 +113,27 @@
       "payload": { "status": "DownloadFailed" },
       "description": "FirmwareStatusNotification #2 is DownloadFailed",
       "occurrence": 1
+    },
+    {
+      "id": "csms-firmware-status-0-answered",
+      "type": "callresult_received",
+      "action": "FirmwareStatusNotification",
+      "occurrence": 0,
+      "description": "The CSMS answers FirmwareStatusNotification #1 with a CALLRESULT (OCPP 1.6 4.5: the Central System SHALL respond)"
+    },
+    {
+      "id": "csms-firmware-status-1-answered",
+      "type": "callresult_received",
+      "action": "FirmwareStatusNotification",
+      "occurrence": 1,
+      "description": "The CSMS answers FirmwareStatusNotification #2 with a CALLRESULT (OCPP 1.6 4.5: the Central System SHALL respond)"
+    },
+    {
+      "id": "csms-status-notification-answered",
+      "type": "callresult_received",
+      "action": "StatusNotification",
+      "occurrence": 0,
+      "description": "The CSMS answers the first StatusNotification of the run with a CALLRESULT (OCPP 1.6 4.9)"
     }
   ]
 }

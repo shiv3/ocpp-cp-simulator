@@ -22,7 +22,7 @@
         "label": "Wait for GetDiagnostics",
         "action": "GetDiagnostics",
         "hook": "get_diagnostics",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -50,7 +50,9 @@
     },
     { "id": "e4", "source": "delay-diagnostics-upload", "target": "end-1" }
   ],
+  "maxDurationSeconds": 350,
   "ocppVersions": ["1.6"],
+  "specRefs": ["1.6:4.4"],
   "csmsExpectations": {
     "calls": [
       {
@@ -82,6 +84,20 @@
       "payload": { "status": "Uploaded" },
       "description": "DiagnosticsStatusNotification #2 is Uploaded",
       "occurrence": 1
+    },
+    {
+      "id": "csms-diagnostics-status-0-answered",
+      "type": "callresult_received",
+      "action": "DiagnosticsStatusNotification",
+      "occurrence": 0,
+      "description": "The CSMS answers DiagnosticsStatusNotification #1 with a CALLRESULT (OCPP 1.6 4.4: the Central System SHALL respond)"
+    },
+    {
+      "id": "csms-diagnostics-status-1-answered",
+      "type": "callresult_received",
+      "action": "DiagnosticsStatusNotification",
+      "occurrence": 1,
+      "description": "The CSMS answers DiagnosticsStatusNotification #2 with a CALLRESULT (OCPP 1.6 4.4: the Central System SHALL respond)"
     }
   ]
 }

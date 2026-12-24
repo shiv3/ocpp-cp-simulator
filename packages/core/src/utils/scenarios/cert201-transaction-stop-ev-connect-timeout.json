@@ -120,8 +120,9 @@
       "target": "end-1"
     }
   ],
+  "maxDurationSeconds": 120,
   "ocppVersions": ["2.0.1", "2.1"],
-  "specRefs": ["J02.FR.19"],
+  "specRefs": ["J02.FR.19", "E01.FR.12"],
   "csmsExpectations": {
     "tokens": {
       "TCCHEAP0001": "valid"
@@ -143,6 +144,14 @@
       "action": "TransactionEvent",
       "occurrence": 1,
       "description": "The Ended TransactionEvent (triggerReason EVConnectTimeout, stoppedReason Timeout) is answered with a CALLRESULT"
+    },
+    {
+      "id": "csms-transaction-event-authorized",
+      "type": "idtag_info_status",
+      "action": "TransactionEvent",
+      "status": "Accepted",
+      "occurrence": 0,
+      "description": "The CSMS answers the first TransactionEvent, which carries the idToken, with idTokenInfo.status Accepted for the valid token (E01.FR.12)"
     }
   ]
 }

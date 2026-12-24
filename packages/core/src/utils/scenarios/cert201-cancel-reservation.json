@@ -32,7 +32,7 @@
       "data": {
         "label": "Wait for ReserveNow",
         "hook": "reserve_now",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -46,7 +46,7 @@
         "label": "Wait for CancelReservation",
         "action": "CancelReservation",
         "hook": "cancel_reservation",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -96,6 +96,7 @@
       "target": "end-1"
     }
   ],
+  "maxDurationSeconds": 660,
   "ocppVersions": ["2.0.1", "2.1"],
   "csmsExpectations": {
     "tokens": {
@@ -166,6 +167,13 @@
       "type": "state_transition",
       "targetStatus": "Available",
       "description": "connector reaches Available"
+    },
+    {
+      "id": "csms-status-notification-answered",
+      "type": "callresult_received",
+      "action": "StatusNotification",
+      "occurrence": 0,
+      "description": "The CSMS answers the first StatusNotification of the run with a CALLRESULT (G01)"
     }
   ]
 }

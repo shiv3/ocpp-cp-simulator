@@ -36,6 +36,7 @@ import cert16Tc064DataTransferJson from "./scenarios/cert16-tc064-data-transfer.
 import cert16Tc024LockFailureJson from "./scenarios/cert16-tc024-lock-failure.json";
 import cert16Tc026RemoteStartRejectedJson from "./scenarios/cert16-tc026-remote-start-rejected.json";
 import cert16Tc028RemoteStopRejectedJson from "./scenarios/cert16-tc028-remote-stop-rejected.json";
+import cert16MeterValuesJson from "./scenarios/cert16-meter-values.json";
 import cert16ReservationBasicJson from "./scenarios/cert16-reservation-basic.json";
 
 // OCPP 1.6 LocalList certification scenarios (issue #110, PR 3).
@@ -304,6 +305,7 @@ export const scenarioTemplates: ScenarioTemplate[] = [
     cert16Tc064DataTransferJson as unknown as ScenarioDefinition,
   ),
   templateFromJson(cert16ReservationBasicJson as unknown as ScenarioDefinition),
+  templateFromJson(cert16MeterValuesJson as unknown as ScenarioDefinition),
 
   // OCPP 1.6 LocalList certification scenarios (issue #110, PR 3) —
   // grouped together so they surface as a block in the template picker.

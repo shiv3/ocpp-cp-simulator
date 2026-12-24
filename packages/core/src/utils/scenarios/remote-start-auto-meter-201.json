@@ -30,7 +30,7 @@
       },
       "data": {
         "label": "Wait RemoteStart",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {

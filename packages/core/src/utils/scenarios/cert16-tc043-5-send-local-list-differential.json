@@ -38,7 +38,7 @@
         "label": "Wait for SendLocalList (Full)",
         "action": "SendLocalList",
         "hook": "send_local_list_full",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -49,7 +49,7 @@
         "label": "Wait for SendLocalList (Differential)",
         "action": "SendLocalList",
         "hook": "send_local_list_differential",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -82,6 +82,7 @@
       "target": "end-1"
     }
   ],
+  "maxDurationSeconds": 630,
   "ocppVersions": ["1.6"],
   "csmsExpectations": {
     "tokens": {
@@ -169,6 +170,13 @@
       "status": "Accepted",
       "description": "SendLocalList answered Accepted",
       "occurrence": 1
+    },
+    {
+      "id": "csms-status-notification-answered",
+      "type": "callresult_received",
+      "action": "StatusNotification",
+      "occurrence": 0,
+      "description": "The CSMS answers the first StatusNotification of the run with a CALLRESULT (OCPP 1.6 4.9)"
     }
   ]
 }

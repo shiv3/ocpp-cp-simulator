@@ -156,6 +156,7 @@
       "description": "StatusNotification Available sent after the fault"
     }
   ],
+  "maxDurationSeconds": 120,
   "ocppVersions": ["1.6"],
   "csmsExpectations": {
     "calls": [],

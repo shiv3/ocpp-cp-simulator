@@ -52,9 +52,7 @@ export class ClockAlignedMeterScheduler {
     private readonly timers: StationTimers = new StationTimers(clock),
     /** The name of its deadline in the station's timers. */
     private readonly name: string = "meterAligned",
-  ) {
-    timers.register(name, () => this.fire(this.armedBoundary));
-  }
+  ) {}
 
   /** Change the interval; `0` disables. Takes effect at once if enabled. */
   setIntervalSeconds(intervalSeconds: number): void {
@@ -83,6 +81,9 @@ export class ClockAlignedMeterScheduler {
   private arm(afterMs: number): void {
     const boundary = nextClockAlignedBoundary(afterMs, this.intervalSeconds);
     this.armedBoundary = boundary;
+    // Registered with the first deadline: a station that never samples on the
+    // clock grid holds no handler.
+    this.timers.register(this.name, () => this.fire(this.armedBoundary));
     this.timers.arm(this.name, Math.max(0, boundary - this.clock.now()));
   }
 

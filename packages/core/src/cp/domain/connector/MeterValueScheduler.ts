@@ -127,8 +127,13 @@ export class MeterValueScheduler {
     private readonly logger?: Logger,
     private readonly clock: SimClock = realClock,
     private readonly timers: StationTimers = new StationTimers(clock),
-  ) {
-    timers.register(this.timerName, () => this.tick?.());
+  ) {}
+
+  /** Armed (and its handler registered) when a strategy starts; an idle
+   *  connector holds neither. */
+  private arm(periodMs: number): void {
+    this.timers.register(this.timerName, () => this.tick?.());
+    this.timers.armEvery(this.timerName, periodMs);
   }
 
   /** Its deadline in the station's timers. */
@@ -170,7 +175,7 @@ export class MeterValueScheduler {
       );
 
       this.tick = () => this.tickCurve(config);
-      this.timers.armEvery(this.timerName, intervalMs);
+      this.arm(intervalMs);
       return;
     }
 
@@ -181,7 +186,7 @@ export class MeterValueScheduler {
 
     this.startTimestamp = this.clock.now();
     this.tick = () => this.tickIncrement(strategy);
-    this.timers.armEvery(this.timerName, intervalMs);
+    this.arm(intervalMs);
   }
 
   private tickIncrement(

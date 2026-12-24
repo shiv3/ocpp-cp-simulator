@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { RpcFailure } from "@ocpp-cp-simulator/contracts/index";
 import { BunSqliteDatabase } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/BunSqliteDatabase";
 import { runMigrations } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/schema";
+import { importSnapshotFile } from "../../server/registry/snapshotFile";
 import { CPRegistry } from "../../server/CPRegistry";
 import { EventBus } from "../../server/eventBus";
 import {
@@ -121,6 +122,61 @@ describe("cp.snapshot.export and cp.snapshot.import", () => {
 
     const report = importCpSnapshot(deps, { cpId: "dst", file: plain.file });
     expect(report.missingSecrets).toContain("variables.AuthorizationKey");
+  });
+
+  it("never imports into a SOAP station, which always counts as online", () => {
+    const { registry, deps } = setup();
+    registry.create(init("src"));
+    registry.create({
+      ...init("soap", 2),
+      ocppVersion: "OCPP-1.6S",
+      wsUrl: "http://127.0.0.1:65534/soap",
+      soapCallbackUrl: "http://127.0.0.1:65533/cb",
+    });
+    const { file } = exportCpSnapshot(deps, { cpId: "src" });
+    const before = registry.get("soap");
+    const failure = refusal(() =>
+      importCpSnapshot(deps, { cpId: "soap", file, replace: true }),
+    );
+    expect(failure.message).toContain("online");
+    expect(registry.get("soap")).toBe(before);
+  });
+
+  it("rebuilds the station from its old rows when the write fails", () => {
+    const { registry, deps } = setup();
+    registry.create(init("src"));
+    const dst = registry.create(init("dst"));
+    dst.chargePoint.configuration.applyChange("HeartbeatInterval", "77");
+    const { file } = exportCpSnapshot(deps, { cpId: "src" });
+    const before = registry.get("dst");
+
+    // A database that refuses the writes of the connector rows, as a full
+    // disk would, after the importer has cleared the old ones.
+    const real = registry.restoreContext().database!;
+    const failing = new Proxy(real, {
+      get(target, prop, receiver) {
+        if (prop !== "run") return Reflect.get(target, prop, receiver);
+        return (sql: string, params?: Parameters<typeof target.run>[1]) => {
+          if (
+            /^\s*(INSERT|UPDATE)/i.test(sql) &&
+            sql.includes("connector_runtime")
+          )
+            throw new Error("disk full");
+          return target.run(sql, params);
+        };
+      },
+    });
+    const ctx = { ...registry.restoreContext(), database: failing };
+    expect(() =>
+      importSnapshotFile(ctx, "dst", file, { replace: true }),
+    ).toThrow("disk full");
+
+    const rebuilt = registry.get("dst");
+    expect(rebuilt).toBeDefined();
+    expect(rebuilt).not.toBe(before);
+    expect(
+      rebuilt!.chargePoint.configuration.get("HeartbeatInterval")?.value,
+    ).toBe(77);
   });
 
   it("answers unavailable without a state database", () => {

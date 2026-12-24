@@ -98,6 +98,7 @@ export async function runCpSnapshotCommand(argv: string[]): Promise<number> {
       missingSecrets: string[];
       notRestored: string[];
       droppedOpenSessions: number[];
+      appliedAvailability: number[];
       droppedMessages: number;
     };
     process.stdout.write(`imported into ${cpId}; it is disconnected\n`);
@@ -106,6 +107,8 @@ export async function runCpSnapshotCommand(argv: string[]): Promise<number> {
         `secrets not in the file (the station has none of them now): ${report.missingSecrets.join(", ")}`,
       report.droppedOpenSessions.length > 0 &&
         `open transactions dropped on connectors ${report.droppedOpenSessions.join(", ")} (--keep-open-session keeps them)`,
+      report.appliedAvailability.length > 0 &&
+        `an availability change scheduled for the end of a dropped transaction took effect at once on connectors ${report.appliedAvailability.join(", ")}`,
       report.droppedMessages > 0 &&
         `${report.droppedMessages} waiting messages dropped (--keep-waiting-messages keeps them)`,
       report.notRestored.length > 0 &&

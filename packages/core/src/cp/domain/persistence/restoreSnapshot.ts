@@ -3,6 +3,7 @@ import {
   SnapshotRefusal,
   type StationSnapshot,
 } from "../../../station-kernel/snapshot";
+import { project16Status } from "../../../station-kernel/projections";
 import type { MonitorValue } from "../../../station-kernel/monitoring";
 import type { OutboxEntry } from "../transport/outboxPart";
 import type { ConnectorSnapshot } from "../connector/connectorsPart";
@@ -28,6 +29,9 @@ export interface RestoreReport {
   /** Connectors whose open transaction was left out (see
    *  {@link RestoreOptions.keepOpenSession}). */
   readonly droppedOpenSessions: readonly number[];
+  /** Connectors whose availability change, scheduled for the end of the
+   *  dropped session, took effect at once. */
+  readonly appliedAvailability: readonly number[];
   /** Waiting messages left out (see {@link RestoreOptions.keepWaitingMessages}). */
   readonly droppedMessages: number;
 }
@@ -76,13 +80,18 @@ export function planRestore(
   const snapshot = readSnapshot(value, version);
   const read = connectorRows(snapshot);
   const droppedOpenSessions: number[] = [];
+  const appliedAvailability: number[] = [];
   const connectors = read.map(
     ([id, runtime]): [number, ConnectorRuntimeSnapshot] => {
       if (options.keepOpenSession || !isOpen(runtime.transaction)) {
         return [id, runtime];
       }
       droppedOpenSessions.push(id);
-      return [id, withoutSession(runtime)];
+      const idle = withoutSession(runtime);
+      if (idle.availability !== runtime.availability) {
+        appliedAvailability.push(id);
+      }
+      return [id, idle];
     },
   );
   const engine = engineState(snapshot);
@@ -101,6 +110,7 @@ export function planRestore(
         ...(connectors.length > 0 ? ["connectors.error"] : []),
       ],
       droppedOpenSessions,
+      appliedAvailability,
       droppedMessages: options.keepWaitingMessages ? 0 : (rows?.length ?? 0),
     },
   };
@@ -189,21 +199,61 @@ export function applyRestore(store: StationStore, plan: RestorePlan): void {
 const isOpen = (transaction: Transaction | null): boolean =>
   transaction !== null && !transaction.stopTime;
 
-/** The runtime without its open session: idle, the cable as it was. The
- *  stored facts described the session, so the status decides again. */
+/**
+ * The runtime without its open session, decided on the facts and not on a
+ * guessed status. The session, what the energy was doing and the "in use"
+ * hold of an Inoperative connector go; a fault, a withdrawal and a reservation
+ * stay, so the connector shows what it would show with no session. An
+ * availability change that was scheduled for the end of the session takes
+ * effect now (the session that would have applied it is gone) and is named in
+ * the report. A snapshot without facts (an older build's) is read by its
+ * status, which keeps Faulted, Unavailable and Reserved.
+ */
 function withoutSession(
   runtime: ConnectorRuntimeSnapshot,
 ): ConnectorRuntimeSnapshot {
-  const { facts: _facts, ...rest } = runtime;
+  const scheduled = runtime.scheduledAvailability;
+  const availability =
+    scheduled !== null && scheduled !== runtime.availability
+      ? scheduled
+      : runtime.availability;
   const plugged =
     runtime.cablePlugged ??
     (runtime.status !== "Available" && runtime.status !== "Unavailable");
-  return {
-    ...rest,
-    status: (plugged ? "Preparing" : "Available") as OCPPStatus,
+  const base = {
+    ...runtime,
+    availability,
+    scheduledAvailability: null,
     transaction: null,
     socAwaitsNextTransaction: false,
   };
+  if (!runtime.facts) {
+    const kept = ["Faulted", "Reserved"].includes(runtime.status)
+      ? runtime.status
+      : availability === "Inoperative"
+        ? "Unavailable"
+        : plugged
+          ? "Preparing"
+          : "Available";
+    return { ...base, status: kept as OCPPStatus };
+  }
+  const facts = {
+    ...runtime.facts,
+    inSession: false,
+    sessionHidden: false,
+    finishing: false,
+    inoperativeOverridden: false,
+    energyTransfer: "idle" as const,
+  };
+  const status = project16Status({
+    ...facts,
+    cable: plugged ? "plugged" : "unplugged",
+    evReady: true,
+    energyOfferSuspended: false,
+    energyHeld: false,
+    operative: availability === "Operative",
+  });
+  return { ...base, facts, status: status as OCPPStatus };
 }
 
 const bad = (what: string): never => {

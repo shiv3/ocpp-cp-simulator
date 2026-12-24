@@ -180,7 +180,7 @@
     }
   ],
   "ocppVersions": ["2.0.1", "2.1"],
-  "specRefs": ["J02.FR.19"],
+  "specRefs": ["J02.FR.19", "E01.FR.12"],
   "csmsExpectations": {
     "tokens": {
       "TCCHEAP0001": "valid"

@@ -37,6 +37,7 @@
     { "id": "e3", "source": "trigger-cancel-reservation", "target": "end-1" }
   ],
   "ocppVersions": ["1.6"],
+  "specRefs": ["1.6:5.1"],
   "csmsExpectations": {
     "calls": [
       {

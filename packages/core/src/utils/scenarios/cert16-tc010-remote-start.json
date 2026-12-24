@@ -78,6 +78,7 @@
     { "id": "e5", "source": "meter-auto", "target": "end-1" }
   ],
   "ocppVersions": ["1.6"],
+  "specRefs": ["1.6:5.11", "1.6:4.8"],
   "csmsExpectations": {
     "tokens": {
       "CERT010": "valid"

@@ -118,6 +118,7 @@
     }
   ],
   "ocppVersions": ["2.0.1", "2.1"],
+  "specRefs": ["E01.FR.12"],
   "csmsExpectations": {
     "tokens": {
       "CERT010": "valid"

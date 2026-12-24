@@ -60,10 +60,13 @@ export function importSnapshotFile(
   const svc = ctx.services.get(cpId);
   if (!svc) throw new SnapshotStationNotFoundError(cpId);
   const chargePoint = svc.chargePoint;
-  if (chargePoint.isWebSocketConnected) {
+  // The same "online" the rest of the station asks, and a handshake still
+  // under way. A SOAP station has no
+  // connection state and counts as online, so it is never imported into.
+  if (chargePoint.isOnline() || chargePoint.isWebSocketConnected) {
     throw new SnapshotRefusal(
       "connected",
-      `charge point ${cpId} is connected; disconnect it before importing a snapshot`,
+      `charge point ${cpId} is online (a SOAP charge point always counts as online); disconnect it before importing a snapshot`,
     );
   }
   const prepared = prepareImport(

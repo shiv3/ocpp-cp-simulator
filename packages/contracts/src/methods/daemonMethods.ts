@@ -133,6 +133,7 @@ export const DAEMON_METHODS = {
       missingSecrets: ARRAY_1000(STR_256),
       notRestored: ARRAY_1000(STR_256),
       droppedOpenSessions: ARRAY_1000(z.number().int()),
+      appliedAvailability: ARRAY_1000(z.number().int()),
       droppedMessages: z.number().int(),
     }),
   },

@@ -331,6 +331,91 @@ describe("importing a snapshot file", () => {
     expect(storeOf(db2, "CP-NEW").loadOutbox()).toHaveLength(1);
   });
 
+  describe("a dropped session leaves the rest of the connector as it was", () => {
+    /** A file whose connector 1 has an open session over `change`. */
+    function withSession(change: Record<string, unknown>) {
+      const file = JSON.parse(
+        JSON.stringify(snapshotFileOf(source(), "1.2.3")),
+      );
+      const runtime = file.snapshot.connectors.data["1"].runtime;
+      runtime.status = "Charging";
+      runtime.facts = {
+        ...runtime.facts,
+        withdrawn: false,
+        inSession: true,
+        energyTransfer: "charging",
+      };
+      runtime.cablePlugged = true;
+      runtime.transaction = {
+        id: 7,
+        startTime: "2030-01-01T00:00:00.000Z",
+        stopTime: null,
+      };
+      Object.assign(runtime, change);
+      return file;
+    }
+    const stored = (db: Database) => storeOf(db, "CP-NEW").loadConnector(1)!;
+
+    it("keeps an Inoperative connector Unavailable", () => {
+      const db = database();
+      const file = withSession({
+        availability: "Inoperative",
+        facts: {
+          ...withSession({}).snapshot.connectors.data["1"].runtime.facts,
+          inoperativeOverridden: true,
+        },
+      });
+      importSnapshotFile(db, target("CP-NEW"), file);
+      expect(stored(db)).toMatchObject({
+        status: "Unavailable",
+        availability: "Inoperative",
+        transaction: null,
+      });
+    });
+
+    it("applies a change scheduled for the end of the session, and says so", () => {
+      const db = database();
+      const report = importSnapshotFile(
+        db,
+        target("CP-NEW"),
+        withSession({ scheduledAvailability: "Inoperative" }),
+      );
+      expect(report.appliedAvailability).toEqual([1]);
+      expect(stored(db)).toMatchObject({
+        status: "Unavailable",
+        availability: "Inoperative",
+        scheduledAvailability: null,
+      });
+      expect(storeOf(db, "CP-NEW").loadAvailability(1)).toBe("Inoperative");
+    });
+
+    it("keeps a fault, with the session gone", () => {
+      const db = database();
+      const base = withSession({}).snapshot.connectors.data["1"].runtime.facts;
+      importSnapshotFile(
+        db,
+        target("CP-NEW"),
+        withSession({
+          status: "Faulted",
+          facts: { ...base, faulted: true },
+        }),
+      );
+      expect(stored(db)).toMatchObject({
+        status: "Faulted",
+        transaction: null,
+      });
+    });
+
+    it("leaves no stop samples of the dropped session behind", () => {
+      const db = database();
+      db.run(
+        "INSERT INTO tx_ended_samples (cp_id, connector_id, seq, sample_json) VALUES ('CP-NEW', 1, 0, '{}')",
+      );
+      importSnapshotFile(db, target("CP-NEW"), withSession({}));
+      expect(db.all("SELECT * FROM tx_ended_samples")).toEqual([]);
+    });
+  });
+
   it("treats a station that was only created as new", () => {
     const db = database();
     station("CP-FRESH", 2, "OCPP-1.6J", db);

@@ -347,7 +347,7 @@ export async function startServer(
     opts.autoConnect === true,
   );
   // #622 `--no-connect-restored`: the fleet comes back as it was stored and
-  // stays offline until `cp.connect` / `cp.bulk` says otherwise. A charge point
+  // stays offline until `connect` / `cp.bulk` says otherwise. A charge point
   // `--cp-id` names is still dialled by the bootstrap loop below.
   if (opts.connectRestored === false) {
     if (restored.length > 0) {

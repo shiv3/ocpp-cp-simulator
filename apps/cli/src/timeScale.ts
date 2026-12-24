@@ -16,6 +16,10 @@ import {
 export const MAX_TIME_SCALE = 10_000;
 
 let processTimeScale = 1;
+// One clock for the whole process, created when the scale is set: every charge
+// point reads the same origin, so stations created at different moments agree
+// on the time instead of differing by (creation gap x (scale - 1)).
+let sharedClock: SimClock = realClock;
 
 export function setProcessTimeScale(scale: number): void {
   if (!Number.isFinite(scale) || scale <= 0 || scale > MAX_TIME_SCALE) {
@@ -24,6 +28,7 @@ export function setProcessTimeScale(scale: number): void {
     );
   }
   processTimeScale = scale;
+  sharedClock = scale === 1 ? realClock : new ScaledClock(scale);
 }
 
 /** The `simulation` argument of a new charge point: the process clock when sped up, else none. */
@@ -31,7 +36,7 @@ export function processSimulationOptions(): { clock?: SimClock } {
   return processTimeScale === 1 ? {} : { clock: processClock() };
 }
 
-/** The clock a new charge point of this process reads (the platform clock at scale 1). */
+/** The clock every charge point of this process reads (the platform clock at scale 1). */
 export function processClock(): SimClock {
-  return processTimeScale === 1 ? realClock : new ScaledClock(processTimeScale);
+  return sharedClock;
 }

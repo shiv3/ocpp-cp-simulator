@@ -42,7 +42,7 @@ export const CALL_DURATION_BUCKETS_SECONDS = [
 export const RECONNECT_ATTEMPT_PREFIX = "Attempting reconnection";
 
 /**
- * The line `OCPPMessageHandler` writes when its per-CALL watchdog fires.
+ * The line the per-CALL watchdog (1.6J) or `MessageTimeout` timer (2.x) writes when it fires.
  *
  * Abandoned CALLs are invisible to the duration histogram by construction: a
  * duration is only observed when the answering CALLRESULT/CALLERROR arrives,
@@ -56,8 +56,9 @@ export const RECONNECT_ATTEMPT_PREFIX = "Attempting reconnection";
  * recorder. The coupling to the wording is real, so a test drives the real
  * handler's watchdog and asserts the emitted line still matches.
  *
- * Only the OCPP-1.6J handler has this watchdog; `OCPPMessageHandlerV201`
- * writes no such line, so an abandoned 2.x CALL is never counted here at all.
+ * The 2.x pipeline writes the same shape when a CALL's `MessageTimeout`
+ * expires (`callTimeoutLineV201`, NEED-27), so 2.0.1 and 2.1 CALLs are counted
+ * here too; a test pins that line to this pattern.
  * Nothing else feeds this counter: a {@link MAX_PENDING_CALLS} eviction is a
  * capacity event in this recorder, not a protocol event on the wire, and is
  * counted separately as {@link MetricsRecorder.pendingEvictions}.
@@ -264,14 +265,23 @@ export class MetricsRecorder {
     const atMs = Date.parse(record.timestamp);
     if (record.messageType === "CALL") {
       if (record.messageId && Number.isFinite(atMs)) {
-        this.rememberCall(`${cpId}\u0000${record.messageId}`, action, atMs);
+        this.rememberCall(
+          pendingKey(cpId, record.direction, record.messageId),
+          action,
+          atMs,
+        );
       }
       return;
     }
 
     if (record.messageType === "CALLERROR") bump(this.callErrors, action);
     if (!record.messageId) return;
-    const key = `${cpId}\u0000${record.messageId}`;
+    // The answer travels the other way from its CALL.
+    const key = pendingKey(
+      cpId,
+      record.direction === "csms-to-cp" ? "cp-to-csms" : "csms-to-cp",
+      record.messageId,
+    );
     const call = this.pending.get(key);
     if (!call) return;
     this.pending.delete(key);
@@ -309,7 +319,8 @@ export class MetricsRecorder {
   private countCallTimeoutLine(cpId: string, message: string): boolean {
     const m = CALL_TIMEOUT_LINE.exec(message);
     if (!m) return false;
-    const key = `${cpId}\u0000${m[1]}`;
+    // The watchdog only guards the station's own CALLs.
+    const key = pendingKey(cpId, "cp-to-csms", m[1]);
     const call = this.pending.get(key);
     if (call?.timedOut) return true;
     if (call) call.timedOut = true;
@@ -395,4 +406,17 @@ export function setGlobalMetricsRecorder(
 
 export function getGlobalMetricsRecorder(): MetricsRecorder | null {
   return globalMetricsRecorder;
+}
+
+/**
+ * The correlation key of a pending CALL: message ids are unique per sender
+ * only, so a CSMS CALL and a station CALL may share one (a CSMS counting from
+ * 1, say) and still be two calls.
+ */
+function pendingKey(
+  cpId: string,
+  callDirection: string,
+  messageId: string,
+): string {
+  return `${cpId}\u0000${callDirection}\u0000${messageId}`;
 }

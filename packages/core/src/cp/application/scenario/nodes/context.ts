@@ -91,9 +91,12 @@ export interface NodeRunContext {
   remoteStopReason: string | null;
   remoteStopOptions: StopTransactionOptions | null;
   /** Step / force-skip plumbing of the wait helpers (waits.ts). */
-  stepResolve: (() => void) | null;
+  /** Branches parked for a step, oldest first (parallel branches each
+   *  wait for their own step). */
+  readonly stepWaiters: Array<() => void>;
   pendingSteps: number;
-  forceSkipResolve: (() => void) | null;
+  /** Waits a forced step skips, one per parked branch. */
+  readonly forceSkipWaiters: Array<() => void>;
   /** The state name of the run's machine (`idle`, `running`, `paused`, `stepping`, …). */
   stateName(): string;
   /** Send the machine its `STEP` event. */

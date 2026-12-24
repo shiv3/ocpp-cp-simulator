@@ -484,4 +484,30 @@ describe("PendingMessageQueue with seq", () => {
       expect(all[1].action).toBe(OCPPAction.StopTransaction);
     });
   });
+
+  it("drops a stored row whose payload is not a JSON object instead of replaying it", () => {
+    const repo = new InMemoryPendingMessageRepository();
+    const row = (messageId: string, payload: string, seq: number) => ({
+      messageId,
+      action: OCPPAction.MeterValues,
+      connectorId: 1,
+      payload,
+      attempts: 0,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      seq,
+    });
+    repo.rows.push(row("bad-json", "{truncated", 1));
+    repo.rows.push(row("not-object", "123", 2));
+    repo.rows.push(row("null", "null", 3));
+    repo.rows.push(row("good", '{"connectorId":1}', 4));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const queue = new PendingMessageQueue(repo, QUEUED);
+      expect(queue.all().map((m) => m.payload)).toEqual([{ connectorId: 1 }]);
+      expect(repo.rows.map((r) => r.messageId)).toEqual(["good"]);
+      expect(warn).toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });

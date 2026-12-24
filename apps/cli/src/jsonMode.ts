@@ -5,7 +5,6 @@ import {
 } from "@ocpp-cp-simulator/core/cp/domain/types/FirmwareLogStatus";
 import type { DataTransferData } from "@ocpp-cp-simulator/core/cp/domain/types/DataTransfer";
 import type { AuthorizationCacheSeedEntry } from "@ocpp-cp-simulator/core/cp/domain/auth/AuthorizationCacheSeed";
-import * as readline from "readline";
 import * as fs from "fs";
 import {
   hasStatusNotificationOptions,
@@ -33,7 +32,9 @@ import {
   requireBoolean,
   requireObject,
 } from "./jsonModeParams";
-import { toJsonResponse, toJsonEvent } from "./output";
+import { disconnectOptions, scenarioStartOptions } from "./jsonModeCpOptions";
+import { toJsonEvent } from "./output";
+import { readJsonCommands } from "./jsonModeStdin";
 import { writeLine } from "./jsonLines";
 import type { JsonCommand } from "./types";
 import type {
@@ -73,43 +74,10 @@ export async function startJsonMode(
     writeLine(toJsonEvent(evt.event, evt.data));
   });
 
-  const rl = readline.createInterface({
-    input: process.stdin,
-    terminal: false,
-  });
-
-  rl.on("line", async (line: string) => {
-    const trimmed = line.trim();
-    if (!trimmed) return;
-
-    let parsed: JsonCommand;
-    try {
-      parsed = JSON.parse(trimmed) as JsonCommand;
-    } catch {
-      writeLine(toJsonResponse(null, false, "Invalid JSON"));
-      return;
-    }
-
-    const id = parsed.id ?? null;
-
-    try {
-      const result = await handleJsonCommand(service, parsed);
-      writeLine(toJsonResponse(id, true, result));
-    } catch (err) {
-      writeLine(
-        toJsonResponse(
-          id,
-          false,
-          err instanceof Error ? err.message : String(err),
-        ),
-      );
-    }
-  });
-
-  rl.on("close", () => {
-    cleanupSingleCpTarget(service);
-    process.exit(0);
-  });
+  readJsonCommands(
+    (cmd) => handleJsonCommand(service, cmd),
+    () => cleanupSingleCpTarget(service),
+  );
 }
 
 export async function handleJsonCommand(
@@ -126,7 +94,7 @@ export async function handleJsonCommand(
     }
 
     case "disconnect": {
-      await ops.disconnect();
+      await ops.disconnect(disconnectOptions(params));
       return undefined;
     }
 
@@ -427,7 +395,8 @@ export async function handleJsonCommand(
       const scenarioId = requireString(params, "scenarioId");
       // Legacy "mode" param is silently ignored — scenarios always run
       // one-shot now. Kept tolerant so old clients don't break.
-      await ops.runScenario(connectorId, scenarioId);
+      const options = scenarioStartOptions(params);
+      await ops.runScenario(connectorId, scenarioId, options);
       return undefined;
     }
 
@@ -506,7 +475,8 @@ export async function handleJsonCommand(
     case "run_scenario_file": {
       const connectorId = requirePositiveInt(params, "connector");
       const filePath = requireString(params, "file");
-      return ops.runScenarioFile(connectorId, filePath);
+      const options = scenarioStartOptions(params, ["strict"]);
+      return ops.runScenarioFile(connectorId, filePath, options);
     }
 
     case "run_scenario_template": {

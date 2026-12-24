@@ -7,6 +7,7 @@ import type {
   SqlParam,
   SqlRow,
 } from "../../domain/persistence/Database";
+import { createPrivateDatabaseFile } from "./createPrivateDatabaseFile";
 import { runMigrations } from "./schema";
 
 /**
@@ -36,6 +37,8 @@ export class BunSqliteDatabase implements Database {
       if (dir && dir !== "." && !existsSync(dir)) {
         mkdirSync(dir, { recursive: true });
       }
+      // NEED-39: a new DB file is created 0600 (it holds CSMS credentials).
+      createPrivateDatabaseFile(path);
     }
     const db = new (loadBunSqlite().Database)(path);
     db.exec("PRAGMA journal_mode = WAL;");

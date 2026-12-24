@@ -355,14 +355,16 @@ export const CP_COMMAND_METHODS = {
       frame: STR_64K.optional().describe(
         "Mode raw: the text frame written instead of an answer (use the CALL's message id yourself)",
       ),
+      // The bound of the core's RESPONSE_OVERRIDE_MAX_DELAY_MS: the call
+      // only arms the override, so the RPC wait bound (25 s) does not apply.
       delayMs: z
         .number()
         .int()
         .min(0)
-        .max(25_000)
+        .max(600_000)
         .optional()
         .describe(
-          "Mode delay: how late the normal answer is written; any other mode but noAnswer: how long the answer is held back",
+          "Mode delay: how late the normal answer is written; any other mode but noAnswer: how long the answer is held back (0 to 600000)",
         ),
       times: z
         .number()

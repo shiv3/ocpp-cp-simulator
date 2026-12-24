@@ -131,9 +131,14 @@ function useChargePointDefinitions(chargePoints: ChargePointSnapshot[]): {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const genRef = useRef(0);
+  // Bumped per scope by every pushed update. A full refresh reads all scopes
+  // at once; a scope pushed while that read was in flight keeps the pushed
+  // definitions, which are newer than what the refresh read.
+  const pushVersionRef = useRef(new Map<string, number>());
 
   const refresh = useCallback(async () => {
     const gen = ++genRef.current;
+    const versionsAtStart = new Map(pushVersionRef.current);
     setError(null);
     try {
       const answers = await Promise.all(
@@ -147,12 +152,19 @@ function useChargePointDefinitions(chargePoints: ChargePointSnapshot[]): {
       );
       if (gen !== genRef.current) return;
       setByScope(
-        new Map(
-          scopes.map((scope, i) => [
-            scopeKey(scope.cpId, scope.connectorId),
-            answers[i],
-          ]),
-        ),
+        (prev) =>
+          new Map(
+            scopes.map((scope, i) => {
+              const key = scopeKey(scope.cpId, scope.connectorId);
+              const pushedMeanwhile =
+                (pushVersionRef.current.get(key) ?? 0) !==
+                (versionsAtStart.get(key) ?? 0);
+              return [
+                key,
+                pushedMeanwhile && prev.has(key) ? prev.get(key)! : answers[i],
+              ];
+            }),
+          ),
       );
     } catch (err) {
       if (gen === genRef.current) setError(errorText(err));
@@ -168,9 +180,12 @@ function useChargePointDefinitions(chargePoints: ChargePointSnapshot[]): {
         scope.cpId,
         scope.connectorId,
         (defs) => {
+          const key = scopeKey(scope.cpId, scope.connectorId);
+          const versions = pushVersionRef.current;
+          versions.set(key, (versions.get(key) ?? 0) + 1);
           setByScope((prev) => {
             const next = new Map(prev);
-            next.set(scopeKey(scope.cpId, scope.connectorId), defs ?? []);
+            next.set(key, defs ?? []);
             return next;
           });
         },

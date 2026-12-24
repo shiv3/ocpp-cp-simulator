@@ -14,11 +14,68 @@ import { STR_64K_MAX } from "@ocpp-cp-simulator/contracts/index";
 import {
   FakeIo,
   FakeSocket,
+  type RpcAck,
   chargePointSnapshot,
   connectFacade,
 } from "./socketRpcKit";
 
 describe("socket.io rpc dispatch", () => {
+  it("answers a drained rpc bucket with rate_limited and a retry hint", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const bus = new EventBus();
+      const registry = new CPRegistry(bus, null);
+      const io = new FakeIo();
+      const socket = new FakeSocket();
+      registerSocketHandlers(io as never, { registry, bus, database: null });
+      io.connect(socket);
+
+      const acks: RpcAck[] = [];
+      for (let i = 0; i < 101; i++) {
+        acks.push(
+          await socket.emitRpc({ method: "scenario.templates", params: {} }),
+        );
+      }
+
+      expect(acks.slice(0, 100).every((a) => a.ok)).toBe(true);
+      expect(acks[100]).toEqual({
+        ok: false,
+        error: expect.objectContaining({
+          code: "rate_limited",
+          retryAfterSeconds: 1,
+        }),
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("answers a call past the in-flight cap with rate_limited", async () => {
+    const bus = new EventBus();
+    const registry = new CPRegistry(bus, null);
+    const never = new Promise<never>(() => undefined);
+    const facade = { loadConfig: vi.fn(() => never) };
+    const io = new FakeIo();
+    const socket = new FakeSocket();
+    registerSocketHandlers(io as never, {
+      registry,
+      bus,
+      database: null,
+      chargePointService: facade as never,
+    });
+    io.connect(socket);
+
+    for (let i = 0; i < 64; i++) {
+      void socket.emitRpc({ method: "config.get", params: {} });
+    }
+    const ack = await socket.emitRpc({ method: "config.get", params: {} });
+
+    expect(ack).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: "rate_limited" }),
+    });
+  });
+
   it("cp.create accepts a SOAP charge point without a callback URL when the daemon has a public base (#183)", async () => {
     const bus = new EventBus();
     const registry = new CPRegistry(bus, null, {
@@ -55,6 +112,43 @@ describe("socket.io rpc dispatch", () => {
       facade.createChargePoint.mock.calls[0][0].soapCallbackUrl,
     ).toBeUndefined();
   });
+
+  it.each([
+    "*",
+    "registry",
+    "config",
+    "scenario-definitions",
+    "file-reload",
+    "__library__",
+  ])(
+    "cp.create refuses the reserved subscription scope %s as a cpId",
+    async (cpId) => {
+      const bus = new EventBus();
+      const registry = new CPRegistry(bus, null);
+      const io = new FakeIo();
+      const socket = new FakeSocket();
+      registerSocketHandlers(io as never, { registry, bus, database: null });
+      io.connect(socket);
+
+      const ack = await socket.emitRpc({
+        method: "cp.create",
+        params: {
+          cpId,
+          wsUrl: "ws://127.0.0.1:1/ocpp",
+          ocppVersion: "OCPP-1.6J",
+        },
+      });
+
+      expect(ack).toEqual({
+        ok: false,
+        error: expect.objectContaining({
+          code: "invalid_params",
+          message: expect.stringContaining("reserved"),
+        }),
+      });
+      expect(registry.has(cpId)).toBe(false);
+    },
+  );
 
   it("cp.create still refuses a SOAP charge point without a callback URL when there is no public base", async () => {
     const bus = new EventBus();

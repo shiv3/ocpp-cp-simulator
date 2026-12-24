@@ -48,7 +48,7 @@ related:
   - ../concepts/log-format.md
   - ../concepts/local-authorization.md
   - ../concepts/charger-engine.md
-updated: 2026-12-21
+updated: 2026-12-24
 ---
 
 # CLI (`ocpp-cp-sim`)
@@ -597,7 +597,7 @@ tests named below fail on an incompatible change:
 | Parameter shapes        | The keys of each command above and whether each is optional. Required keys and existing keys never change; a new key must be optional (`idTokenType` of `authorize` / `start_transaction` is one, #599 / #672; so is `maxDurationSeconds` of `run_scenario_template`, #1101). A rename goes through an alias period (rules below)                                                                                                                                                                                                                                                                                                                   | `packages/contracts/src/__tests__/tckContract.methods.test.ts`            |
 | Response envelope       | `{id, ok: true, data?}` / `{id, ok: false, error}`; `data` is absent, not `null`, for commands without a result; `load_scenario_template` answers `{scenarioId}` (`<templateId>-c<connector>`), `remove_scenario` answers `{removed}`                                                                                                                                                                                                                                                                                                                                                                                                               | same                                                                      |
 | Events                  | `{event, data, timestamp}` on the same stream, e.g. `boot_notification`, `scenario_started`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | same                                                                      |
-| Exit                    | EOF on stdin ends the process with exit code 0                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | same                                                                      |
+| Exit                    | EOF on stdin ends the process with exit code 0 once every command already read has written its response line                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | same                                                                      |
 | Wire log lines          | In the default `--log-format plain`, every frame is one stdout line `[<ISO-8601 UTC ms>] [INFO] [WebSocket] Sent: <raw frame>` or `… Received: <raw frame>`; the frame text is what went over the socket, except that secrets are redacted (below)                                                                                                                                                                                                                                                                                                                                                                                                  | `apps/cli/src/__tests__/tck-contract/tck.wireLogLines.golden.bun.test.ts` |
 | `cert16-*` template ids | Every id that was shipped keeps resolving through `load_scenario_template` / `run_scenario_template`. The set only grows                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `packages/core/src/utils/tckContract.templateIds.test.ts`                 |
 
@@ -656,9 +656,9 @@ ocpp-cp-sim --daemon --web-console
 
 #### Server Files
 
-| File                   | Description                               |
-| ---------------------- | ----------------------------------------- |
-| `/tmp/ocpp-server.pid` | PID file for duplicate detection (daemon) |
+| File                   | Description                                                                                                                                                                                                                                                                                                                            |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/tmp/ocpp-server.pid` | PID file for duplicate detection (daemon). Start refuses while the recorded PID is alive (including a process of another user); a file holding the daemon's own PID (a restarted container) counts as stale. The file is written to a temporary name and renamed into place, so a symlink at the path is replaced, not written through |
 
 There is no Unix-domain socket listener. `--unix-socket <path|none>` is still
 accepted for launcher compatibility, prints a deprecation warning, and is
@@ -793,6 +793,11 @@ ocpp-cp-sim --cp-id CP001 \
 ocpp-cp-sim --stop
 ```
 
+`--send` exits 0 when the daemon answers `ok: true` and 1 otherwise: invalid
+JSON, a value that is not a command object (`{"command": "..."}`, printed as
+`{"id":null,"ok":false,"error":"Invalid JsonCommand"}`), a refused command, or
+an unreachable daemon.
+
 `--send` is for CP-scoped JSON commands and requires `--cp-id`. Daemon-level
 methods such as `cp.create`, `logs.get`, and `state.reset` are available over
 the Socket.IO RPC contract documented in
@@ -823,8 +828,12 @@ Limits, all consequences of only the charge point's clock being accelerated:
   meter node adds per interval is unchanged, so a transaction accrues N times the energy per real second. A CSMS that
   rate-limits or disconnects a chatty station will react.
 - **CSMS-side timeouts do not accelerate**, the charge point's do: its own wait for an answer (the call timeout of the
-  serial CALL queue, retry intervals, reconnect back-off) shrinks to `ms / N` real milliseconds, so a CSMS that answers
+  serial CALL queue, retry intervals) shrinks to `ms / N` real milliseconds, so a CSMS that answers
   slowly looks unresponsive at a high N. Keep N small (20 or less) against a real CSMS; a local mock tolerates more.
+- **The transport layer stays on the wall clock**: the WebSocket reconnect back-off (up to its 30 s cap), the handshake
+  timeout, network-simulation delays and periodic disconnects, and a fault rule's `reconnectDelayMs` do not shrink. A
+  scenario that drops the link and waits for the reconnect with a station-time timeout needs that timeout to cover the
+  real back-off: at N = 20 a 30 s back-off is 600 station seconds.
 - Scenario `forSeconds` loops, `delay` nodes, wait timeouts and `maxDurationSeconds` count station time, so they speed up
   with it. The run history's `startedAt` / `endedAt` and `durationMs` are wall-clock.
 - It is read once at startup; there is no command to change it while the process runs.
@@ -895,7 +904,8 @@ matches nothing, a bad `--ocpp` or any other flag exits 2; a listing exits 0.
 with a code for CI (#1164). It is a self-test of the simulator's own templates:
 no OCA conformance claim. It takes the connection flags of a local charge point
 (`--cp-id`, `--ws-url`, `--basic-auth-*`, `--security-profile`,
-`--authorization-key`, `--tls-*`, `--header`, ...) and these of its own:
+`--authorization-key`, `--tls-*`, `--header`, ...) and these of its own (every
+flag that takes a value also takes the `--flag=value` form):
 
 | Flag                        | Meaning                                                                                                                                                                                                                                                                                                                                               |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -937,7 +947,7 @@ that would do nothing here (`--trace-output`, `--log-file`,
 
 A template whose connection to the CSMS drops during the run FAILs ("connection
 lost"), unless the template causes or expects it (a Reset call, a
-`connectionTrigger` node). SIGINT/SIGTERM stops the running template, closes the
+`connectionTrigger` node). SIGINT/SIGTERM (and SIGHUP, a closed terminal) stops the running template, closes the
 station, prints the results gathered so far and exits 2; a second signal exits
 at once. Text that came from the CSMS is printed with control characters
 escaped (`\n`, `\x1b`), so it cannot forge lines or colours.
@@ -1162,7 +1172,7 @@ them.` and the reasons grouped with counts, `--json` has `coverage:
   arrive after the hook started count. The command is run as `sh -c`, in its own
   process group, with no stdin and stdout discarded. The whole group is killed
   after `hooks_timeout` (default 30 s), when the node stops waiting, when the
-  run is stopped or interrupted (SIGINT/SIGTERM), and when the shell exits, so a
+  run is stopped or interrupted (SIGINT/SIGTERM/SIGHUP), and when the shell exits, so a
   child left in the background does not outlive it (a child that calls `setsid`
   escapes, and nothing can follow it). A non-zero exit or a timeout fails the
   template with the exit code and the last 2000 characters of stderr, escaped
@@ -1644,7 +1654,7 @@ the OCPP answer are unchanged.
 | `--metrics`                                 | No       | off                                     | Server mode: serve `GET /metrics` (Prometheus text exposition). See [Daemon → Metrics](daemon.md#metrics)                                                                                                                                                                                                                                                                                                                                                                                     |
 | `--metrics-no-auth`                         | No       | off                                     | Implies `--metrics` and serves it outside the Basic Auth gate. Trusted networks only                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `--watch`                                   | No       | off                                     | Server mode: re-read the idTag and scenario files this daemon loaded when they change on disk, debounced. **Refused outside a server mode** rather than silently ignored, like `--cp-count`. See [Daemon → File hot-reload](daemon.md#file-hot-reload) (#314)                                                                                                                                                                                                                                 |
-| `--cors-origin <origin>`                    | No       | loopback: open; remote: same-origin     | Restrict browser Origins. Repeatable. Pass literal `"*"` to opt into open CORS. See [Access control](../concepts/access-control.md).                                                                                                                                                                                                                                                                                                                                                          |
+| `--cors-origin <origin>`                    | No       | loopback: local; remote: same-origin    | Restrict browser Origins. Repeatable. Pass literal `"*"` to opt into open CORS. See [Access control](../concepts/access-control.md).                                                                                                                                                                                                                                                                                                                                                          |
 | `--trust-forwarded-headers`                 | No       | -                                       | With same-origin CORS, also accept the public origin reported by `X-Forwarded-Proto` / `X-Forwarded-Host`. Use only behind a trusted reverse proxy.                                                                                                                                                                                                                                                                                                                                           |
 | `--trusted-proxy <ip\|cidr>`                | No       | none                                    | Repeatable. Believe `X-Forwarded-*` / `Forwarded` only from peers in these IPs / CIDRs, and treat the `X-Forwarded-For` chain behind them as the client address; a request whose `Forwarded` and `X-Forwarded-*` disagree gets `400`. Implies the header trust of `--trust-forwarded-headers` for those peers. See [Access control → Hardening](../concepts/access-control.md#hardening-for-shared-environments).                                                                             |
 | `--allowed-host <name>`                     | No       | none                                    | Repeatable. Answer only to these `Host` names (plus IP literals and `localhost`); other names get `403`. Against DNS rebinding. See [Access control → Hardening](../concepts/access-control.md#hardening-for-shared-environments).                                                                                                                                                                                                                                                            |

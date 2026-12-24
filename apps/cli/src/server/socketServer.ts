@@ -130,6 +130,11 @@ import {
   RegistryChargePointService,
   type RegistryConfigRepository,
 } from "./RegistryChargePointService";
+import {
+  CONFIG_EVENTS_SCOPE,
+  FILE_RELOAD_EVENTS_SCOPE,
+  SCENARIO_DEFINITIONS_EVENTS_SCOPE,
+} from "./eventScopes";
 export const SOCKET_IO_PATH = "/socket.io/";
 export const SOCKET_IO_PING_INTERVAL_MS = 25_000;
 export const SOCKET_IO_PING_TIMEOUT_MS = 20_000;
@@ -214,9 +219,6 @@ type DirectAckFn = (ack: unknown) => void;
 type RpcMethod = keyof typeof METHODS;
 
 const CONFIG_KEY = "global_config";
-const CONFIG_EVENTS_SCOPE = "config";
-const SCENARIO_DEFINITIONS_EVENTS_SCOPE = "scenario-definitions";
-const FILE_RELOAD_EVENTS_SCOPE = "file-reload";
 
 export interface SocketConfigRepository extends RegistryConfigRepository {}
 
@@ -382,12 +384,13 @@ async function handleRpc(
 ): Promise<void> {
   if (!consumeRpcToken(state)) {
     getGlobalMetricsRecorder()?.countRpc(rpcMethodLabel(request), "error");
-    ack(errorAck("invalid_params"));
+    const wait = Math.max(1, Math.ceil((1 - state.tokens) / RPC_RATE_PER_SEC));
+    ack(errorAck("rate_limited", "too many rpc calls per second", wait));
     return;
   }
   if (state.inFlight >= INFLIGHT_CAP) {
     getGlobalMetricsRecorder()?.countRpc(rpcMethodLabel(request), "error");
-    ack(errorAck("invalid_params"));
+    ack(errorAck("rate_limited", "too many rpc calls in flight"));
     return;
   }
 

@@ -58,8 +58,8 @@ export interface SuiteCommandDeps {
 }
 
 export interface SignalSource {
-  on(signal: "SIGINT" | "SIGTERM", handler: () => void): unknown;
-  off(signal: "SIGINT" | "SIGTERM", handler: () => void): unknown;
+  on(signal: "SIGINT" | "SIGTERM" | "SIGHUP", handler: () => void): unknown;
+  off(signal: "SIGINT" | "SIGTERM" | "SIGHUP", handler: () => void): unknown;
 }
 
 /** Resolves once what was written to the stream has left the process. */
@@ -179,26 +179,32 @@ export async function runSuiteCommand(
   const restoreLogs = routeStationLogs(args.options.logLevel ?? "warn", redact);
   // SIGINT / SIGTERM stop the template that is running, close its station,
   // keep the results so far and end the run with exit 2; a second signal ends
-  // the process at once.
+  // the process at once. SIGHUP (a closed terminal) does the same as SIGTERM:
+  // hooks run in their own session and would not be hung up with it.
   const abort = new AbortController();
   const signals = deps.signals ?? process;
   const exit = deps.exit ?? ((code: number) => process.exit(code));
-  const onSignal = (name: "SIGINT" | "SIGTERM") => (): void => {
-    if (abort.signal.aborted) exit(name === "SIGINT" ? 130 : 143);
-    else abort.abort();
+  const onSignal = (name: "SIGINT" | "SIGTERM" | "SIGHUP") => (): void => {
+    if (abort.signal.aborted) {
+      exit(name === "SIGINT" ? 130 : name === "SIGHUP" ? 129 : 143);
+    } else abort.abort();
   };
   const onInt = onSignal("SIGINT");
   const onTerm = onSignal("SIGTERM");
+  const onHup = onSignal("SIGHUP");
   // Hooks run in this process only, and end with it: whatever is still running
   // when the run is stopped or finished is killed with its process group.
   const hooks = profile ? hookRunnerFor(profile, redact) : undefined;
   if (hooks) abort.signal.addEventListener("abort", () => hooks.killAll());
   signals.on("SIGINT", onInt);
   signals.on("SIGTERM", onTerm);
+  signals.on("SIGHUP", onHup);
   try {
     const driver = (deps.driverFor ?? createInProcessDriver)(args.options, {
       signal: abort.signal,
-      note: (line) => err(`${line}\n`),
+      // Notes carry the cp id and CSMS-sent text: redacted and escaped like
+      // every other line this command prints.
+      note: (line) => err(`${escapeControl(redact(line))}\n`),
       ...(profile ? { profile } : {}),
       ...(hooks ? { hookRunner: hooks } : {}),
       ...(profile?.connector_id === undefined
@@ -262,6 +268,7 @@ export async function runSuiteCommand(
     hooks?.killAll();
     signals.off("SIGINT", onInt);
     signals.off("SIGTERM", onTerm);
+    signals.off("SIGHUP", onHup);
     restoreLogs();
   }
 }

@@ -11,7 +11,7 @@ import type {
   ScenarioWaitIntervention,
 } from "./ScenarioTypes";
 import type { RuleOwner } from "../behavior/BehaviorRegistry";
-import { clockOf } from "../../shared/clock";
+import { clockOf, type TimerHandle } from "../../shared/clock";
 import { rngOf } from "../../shared/rng";
 import { whenWireQuiet } from "../verification/wireQuiet";
 import { waitForRemoteStart, waitForRemoteStop } from "./remoteTriggerWaits";
@@ -283,13 +283,23 @@ export const createScenarioExecutorCallbacks = (
         chargePoint.evDisconnected(connector.id);
       }
     },
-    onDelay: async (seconds) => {
-      await new Promise((resolve) =>
-        clockOf(chargePoint).setTimeout(
-          () => resolve(undefined),
-          seconds * 1000,
-        ),
-      );
+    onDelay: (seconds) => {
+      // Cancellable, so a stopped or cancelled delay clears its timer.
+      const clock = clockOf(chargePoint);
+      let handle: TimerHandle | null = null;
+      const promise = new Promise<void>((resolve) => {
+        handle = clock.setTimeout(() => {
+          handle = null;
+          resolve();
+        }, seconds * 1000);
+      });
+      return cancellablePromise({
+        promise,
+        cancel: () => {
+          if (handle !== null) clock.clearTimeout(handle);
+          handle = null;
+        },
+      });
     },
     onWaitForRemoteStart: () => {
       return cancellablePromise(
@@ -423,8 +433,15 @@ export const createScenarioExecutorCallbacks = (
     },
     onWaitForStatus: (targetStatus) =>
       cancellablePromise(waitForStatus(connector, targetStatus)),
-    onWaitForMeterValue: async (targetValue, timeout) =>
-      waitForMeterValue(connector, targetValue, timeout, clockOf(chargePoint)),
+    onWaitForMeterValue: (targetValue, timeout) =>
+      cancellablePromise(
+        waitForMeterValue(
+          connector,
+          targetValue,
+          timeout,
+          clockOf(chargePoint),
+        ),
+      ),
     onReserveNow: async (expiryMinutes, idTag, parentIdTag, reservationId) => {
       const expiryDate = new Date(
         clockOf(chargePoint).now() + expiryMinutes * 60 * 1000,

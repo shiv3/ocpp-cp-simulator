@@ -90,3 +90,15 @@ describe("httpServer static Cache-Control (issue #79)", () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
   });
 });
+
+describe("httpServer static paths that do not decode", () => {
+  it("answers 404 for a malformed percent escape instead of throwing", async () => {
+    const res = await run(new Request("http://127.0.0.1:9700/%E0%A4%A"));
+    expect(res.status).toBe(404);
+  });
+
+  it("answers 404 for a path with a NUL byte", async () => {
+    const res = await run(new Request("http://127.0.0.1:9700/index%00.html"));
+    expect(res.status).toBe(404);
+  });
+});

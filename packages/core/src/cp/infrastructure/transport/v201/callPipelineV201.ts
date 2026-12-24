@@ -7,6 +7,7 @@ import type { SimClock, TimerHandle } from "../../../shared/clock";
 import type { OCPPWebSocket } from "../OCPPWebSocket";
 import type { ProtocolCodec } from "../profile/ProtocolProfile";
 import { behaviorTapOf } from "../behaviorTap";
+import { callTimeoutLineV201 } from "./callTimeoutLineV201";
 import type { V201Action, V201RequestPayload } from "./inboundRegistryV201";
 import type {
   TransactionEventDelivery,
@@ -308,8 +309,9 @@ export class CallPipelineV201 {
       () => {
         const slot = this._callSlot;
         if (!slot || slot.id !== messageId) return;
+        const action = this._pendingRequests.get(messageId)?.action;
         this._logger.warn(
-          `[v2.0.1] CALL ${messageId} got no answer within ${seconds}s; releasing the slot`,
+          callTimeoutLineV201(messageId, action ?? "unknown", seconds),
           LogType.OCPP,
         );
         this._callSlot = null;

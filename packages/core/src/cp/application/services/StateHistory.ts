@@ -183,21 +183,25 @@ export class StateHistory {
 
       // CSV body
       const rows = this.entries.map((e) => {
-        return [
-          e.id,
-          e.timestamp.toISOString(),
-          e.entity,
-          e.entityId || "",
-          e.transitionType,
-          e.fromState,
-          e.toState,
-          e.context.source,
-          e.success,
-          e.validationResult.level,
-          e.errorMessage || "",
-        ]
-          .map((v) => `"${v}"`)
-          .join(",");
+        return (
+          [
+            e.id,
+            e.timestamp.toISOString(),
+            e.entity,
+            e.entityId || "",
+            e.transitionType,
+            e.fromState,
+            e.toState,
+            e.context.source,
+            e.success,
+            e.validationResult.level,
+            e.errorMessage || "",
+          ]
+            // RFC 4180: every field quoted, embedded double quotes doubled
+            // (commas and newlines stay literal inside the quotes)
+            .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+            .join(",")
+        );
       });
 
       return [headers, ...rows].join("\n");

@@ -99,7 +99,12 @@ export function cleanup(
     // persist listener would keep overwriting the `engine_state` row the
     // replacement owns now. The row itself stays (an update keeps it).
     host.chargePoint.engine.onPersist(null);
-    host.chargePoint.engine.dispose();
+    // The rest of the terminal teardown (engine included): a disconnect
+    // keeps the transaction's periodic MeterValues sampler and other
+    // station timers going offline (§3.7), and on a discarded instance
+    // they would queue rows under the id the replacement owns. Persisted
+    // rows stay; only this instance's timers and listeners go.
+    host.chargePoint.dispose();
   }
   detachConnectorEventForwarders(host);
   for (const unsub of host.unsubscribes) {

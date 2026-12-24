@@ -728,7 +728,8 @@ function parseCreateInput(
     return parseCreateBody(params, {
       soapCallbackUrlDerivable: deps.registry.canDeriveSoapCallbackUrl(),
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof RpcFailure) throw err; // carries a public message
     throw new RpcFailure("invalid_params", "");
   }
 }

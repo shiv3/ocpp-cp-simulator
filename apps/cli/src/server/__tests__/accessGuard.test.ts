@@ -41,6 +41,23 @@ describe("parseTrustedProxy / loopback", () => {
     expect(parseTrustedProxy("::ffff:10.0.0.0/64")).toBeNull();
     expect(parseTrustedProxy("1.2.3.4/8/9")).toBeNull();
   });
+  it("reads an IPv6 address that ends in a dotted IPv4 part", () => {
+    // NAT64 (RFC 6052): 64:ff9b::10.0.0.1 is 64:ff9b::a00:1.
+    expect(rateLimitKey("64:ff9b::10.0.0.1")).toBe(
+      rateLimitKey("64:ff9b::a00:1"),
+    );
+    expect(parseTrustedProxy("64:ff9b::10.0.0.1")).toMatchObject({
+      family: 6,
+      bytes: [0, 0x64, 0xff, 0x9b, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 1],
+    });
+    // The uncompressed mapped form is the same IPv4 client.
+    expect(rateLimitKey("0:0:0:0:0:ffff:1.2.3.4")).toBe("1.2.3.4");
+    expect(isLoopbackIp("0:0:0:0:0:ffff:127.0.0.1")).toBe(true);
+    expect(parseTrustedProxy("0:0:0:0:0:ffff:10.0.0.0/104")).toMatchObject({
+      family: 4,
+      bits: 8,
+    });
+  });
   it("knows loopback, including mapped IPv4", () => {
     expect(isLoopbackIp("127.0.0.1")).toBe(true);
     expect(isLoopbackIp("::1")).toBe(true);

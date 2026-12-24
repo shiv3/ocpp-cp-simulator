@@ -619,6 +619,7 @@ export class RegistryChargePointService implements ChargePointService {
     connectorId: number,
     config: AutoMeterValueConfig,
   ): Promise<void> {
+    this.requireService(id);
     await this.deps.connectorSettingsRepository.saveAutoMeterValueConfig(
       id,
       connectorId,
@@ -642,15 +643,14 @@ export class RegistryChargePointService implements ChargePointService {
     connectorId: number,
     config: AutoTrafficConfig,
   ): Promise<void> {
+    const service = this.requireService(id);
     await this.deps.connectorSettingsRepository.saveAutoTrafficConfig(
       id,
       connectorId,
       config,
     );
     await this.deps.database?.flush?.();
-    // Applied to the running charge point as well as stored: a save that only
-    // wrote a row would report success and generate nothing until a restart.
-    this.requireService(id).setAutoTrafficConfig(connectorId, config);
+    service.setAutoTrafficConfig(connectorId, config);
   }
 
   /**

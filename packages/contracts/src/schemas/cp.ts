@@ -38,7 +38,10 @@ import {
  * tool from this schema is what stops the two from disagreeing again.
  */
 export const cpParamsBaseSchema = z.object({
-  cpId: NON_EMPTY_STR.describe("Charge point identifier"),
+  // ≤ 256, the cap of the rpc envelope and of the CP event envelope: a longer
+  // id was created but could not be addressed, and each of its events failed
+  // the envelope's parse (SPEC-10).
+  cpId: NON_EMPTY_STR.max(256).describe("Charge point identifier"),
   wsUrl: z
     .union([STR_64K, ARRAY_1000(STR_64K).min(1)])
     .describe(

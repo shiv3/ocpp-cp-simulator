@@ -30,7 +30,7 @@ export function createLifecycle(opts: LifecycleOptions): Lifecycle {
 
   if (opts.pidPath) {
     removeStalePid(opts.pidPath);
-    fs.writeFileSync(opts.pidPath, String(process.pid), "utf-8");
+    writePidFile(opts.pidPath);
   }
 
   let skipWait: (() => void) | null = null;
@@ -99,21 +99,40 @@ export function createLifecycle(opts: LifecycleOptions): Lifecycle {
 }
 
 function removeStalePid(pidPath: string): void {
+  let pidStr: string;
   try {
-    const pidStr = fs.readFileSync(pidPath, "utf-8").trim();
-    const pid = parseInt(pidStr, 10);
-    if (!isNaN(pid)) {
-      try {
-        process.kill(pid, 0);
-        process.stderr.write(
-          `Error: Another server is already running (PID ${pid})\n`,
-        );
-        process.exit(1);
-      } catch {
-        // process not running, safe to overwrite
-      }
-    }
+    pidStr = fs.readFileSync(pidPath, "utf-8").trim();
   } catch {
-    // no pid file, fine
+    return; // no pid file, fine
   }
+  const pid = parseInt(pidStr, 10);
+  // Our own PID is a leftover of an earlier run (a restarted container
+  // gets the same PID again), not another server.
+  if (isNaN(pid) || pid <= 0 || pid === process.pid) return;
+  if (!isAlive(pid)) return;
+  process.stderr.write(
+    `Error: Another server is already running (PID ${pid})\n`,
+  );
+  process.exit(1);
+}
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    // EPERM: the process exists but belongs to another user.
+    return (err as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/**
+ * Writes a fresh file next to the PID path and renames it into place, so a
+ * symlink planted at the path (shared /tmp) is replaced, never written through.
+ */
+function writePidFile(pidPath: string): void {
+  const tmp = `${pidPath}.${process.pid}.tmp`;
+  fs.rmSync(tmp, { force: true });
+  fs.writeFileSync(tmp, String(process.pid), { encoding: "utf-8", flag: "wx" });
+  fs.renameSync(tmp, pidPath);
 }

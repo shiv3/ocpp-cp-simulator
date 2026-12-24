@@ -371,7 +371,8 @@ export class CallExchange {
           this.deps.warn(
             `${this.deps.action} delayed answer not written: ${String(error)}`,
           );
-          effectSettled?.({ outcome: "write_failed" } as Settlement);
+          // `onSettled` runs the effect, once (it exists whenever an effect
+          // does).
           onSettled?.({ outcome: "write_failed" } as Settlement);
         }
       };

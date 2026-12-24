@@ -162,16 +162,41 @@ async function executeParallelBranches(
   ctx: FlowRunContext,
   startNodes: ScenarioNode[],
 ): Promise<void> {
+  // Each branch gets its own scope, so the first one that fails can cancel
+  // the others: they must not walk on after the run reported its error.
+  const scopes = startNodes.map(() => ctx.rootScope.fork());
+  let failed = false;
+  let firstError: unknown;
   const branches = startNodes.map((node, index) => {
     ctx.callbacks.log?.(
       `[${ctx.scenario.name}] Starting branch ${index + 1} from node: ${node.data?.label || node.id}`,
       "debug",
     );
-    return executeSequentialFlow(ctx, node, newFlow(ctx.rootScope));
+    const scope = scopes[index]!;
+    return executeSequentialFlow(ctx, node, newFlow(scope)).then(
+      () => scope.release(),
+      (error: unknown) => {
+        scope.release();
+        if (failed) {
+          ctx.callbacks.log?.(
+            `[${ctx.scenario.name}] A cancelled branch failed: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+            "warn",
+          );
+          return;
+        }
+        failed = true;
+        firstError = error;
+        for (const sibling of scopes) sibling.cancel();
+      },
+    );
   });
 
-  // Wait for all branches to complete
+  // Wait for all branches to complete (a cancelled one ends at its next
+  // wait or step).
   await Promise.all(branches);
+  if (failed) throw firstError;
   ctx.callbacks.log?.(
     `[${ctx.scenario.name}] All ${branches.length} parallel branches completed`,
     "info",
@@ -243,7 +268,11 @@ async function executeSequentialFlow(
     if (connectionRule(currentNode.type).out === "fork") {
       const join = await runParallel(ctx, currentNode, flow);
       if (!join) break;
+      // The call exchange and the chosen handle start afresh after the
+      // join; the state of the loops this branch is inside does not.
+      const loops = flow.loops;
       flow = newFlow(flow.scope);
+      flow.loops = loops;
       currentNode = join;
       continuingJoin = join;
       continue;

@@ -384,6 +384,17 @@ export class ConnectorStatusControl {
       return;
     }
 
+    // A fault that clears on a connector made Inoperative while it was Faulted:
+    // it shows what its availability gives, and reports that once.
+    if (
+      connector.status === OCPPStatus.Faulted &&
+      (status === OCPPStatus.Available || status === OCPPStatus.Preparing) &&
+      connector.availability === "Inoperative" &&
+      !connector.transaction
+    ) {
+      status = OCPPStatus.Unavailable;
+    }
+
     this.host.engine().dispatch({
       type: "connector.write",
       connectorId,

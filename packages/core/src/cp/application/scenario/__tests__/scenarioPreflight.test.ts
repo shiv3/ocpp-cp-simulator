@@ -21,7 +21,7 @@ const line = (...ids: string[]) =>
     target,
   }));
 
-describe("preflightScenario (SCN-07, SCN-09)", () => {
+describe("preflightScenario", () => {
   it("a well-formed scenario has no errors and no warnings", () => {
     const r = preflightScenario({
       nodes: [
@@ -84,6 +84,32 @@ describe("preflightScenario (SCN-07, SCN-09)", () => {
       'assertion "t2": unknown assertion type: bogus',
     ]);
     expect(preflightMessage("x", r)).toMatch(/^scenario "x" cannot run: /);
+  });
+
+  it("fields an assertion type does not read are errors, a CALL that is not there is not", () => {
+    const base = { action: "Heartbeat" };
+    const r = preflightScenario({
+      nodes: [node("s", "start"), node("e", "end")],
+      edges: line("s", "e"),
+      assertions: [
+        { id: "a", type: "ocpp_sent", ...base, payload: {} },
+        { id: "b", type: "ocpp_absent", ...base, occurrence: 1 },
+        { id: "c", type: "ocpp_sent", ...base, connectorId: "1" },
+        { id: "d", type: "payload_match", ...base, payload: {}, evseId: 1 },
+        { id: "e", type: "callresult_received", ...base, occurrence: "any" },
+        { id: "f", type: "payload_match", ...base, payload: {}, of: "x" },
+        { id: "g", type: "ocpp_sent", action: "X requires Y" },
+        { id: "h", type: "payload_match", ...base, payload: {} },
+      ],
+    });
+    expect(r.errors.map((e) => /^assertion "(\w)"/.exec(e)?.[1])).toEqual([
+      "a",
+      "b",
+      "c",
+      "d",
+      "e",
+      "f",
+    ]);
   });
 
   it("assertions that are not a list are an error", () => {

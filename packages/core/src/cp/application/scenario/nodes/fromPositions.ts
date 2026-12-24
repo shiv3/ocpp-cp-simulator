@@ -1,7 +1,7 @@
 import { isFromReference } from "../resolveFrom";
 
 /**
- * Where a node resolves `{ "$from": … }` (scenario engine audit SCN-08):
+ * Where a node resolves `{ "$from": … }`:
  * anywhere inside these fields of these node types. Loop `until` values are
  * on edges and resolved there; a `switch`'s `cases` refuse a `$from` with
  * their own message.

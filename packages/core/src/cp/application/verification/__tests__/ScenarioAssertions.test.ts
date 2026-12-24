@@ -489,6 +489,62 @@ describe("connector scope", () => {
     expect(r.status).toBe("failed");
     expect(r.detail).toMatch(/non-negative integer/);
   });
+
+  it("occurrence counts the CALLs within the scope", () => {
+    const sn = { type: "ocpp_sent", action: "StatusNotification" } as const;
+    expect(scoped({ ...sn, connectorId: 2, occurrence: 0 }).status).toBe(
+      "passed",
+    );
+    const second = scoped({ ...sn, connectorId: 2, occurrence: 1 });
+    expect(second.status).toBe("failed");
+    expect(second.detail).toContain("(occurrence 1) on connector 2");
+  });
+});
+
+describe("fields the presence types used to ignore", () => {
+  it("ocpp_sent and ocpp_received honour a numeric occurrence", () => {
+    // buildTranscript() sends two StatusNotifications and receives one
+    // RemoteStartTransaction.
+    const sn = { type: "ocpp_sent", action: "StatusNotification" } as const;
+    expect(evalOne({ id: "o1", ...sn, occurrence: 1 }).status).toBe("passed");
+    const third = evalOne({ id: "o2", ...sn, occurrence: 2 });
+    expect(third.status).toBe("failed");
+    expect(third.detail).toContain("(occurrence 2)");
+    expect(
+      evalOne({
+        id: "o3",
+        type: "ocpp_received",
+        action: "RemoteStartTransaction",
+        occurrence: 1,
+      }).status,
+    ).toBe("failed");
+  });
+
+  it("payload on a presence type fails instead of being ignored", () => {
+    for (const type of ["ocpp_sent", "ocpp_received", "ocpp_absent"] as const) {
+      const r = evalOne({
+        id: `p-${type}`,
+        type,
+        action: "StatusNotification",
+        payload: { status: "Faulted" },
+      });
+      expect(r.status).toBe("failed");
+      expect(r.detail).toBe(
+        `'payload' is only supported by payload_match, not ${type}`,
+      );
+    }
+  });
+
+  it("occurrence on ocpp_absent fails instead of being ignored", () => {
+    const r = evalOne({
+      id: "a-occ",
+      type: "ocpp_absent",
+      action: "Heartbeat",
+      occurrence: 1,
+    });
+    expect(r.status).toBe("failed");
+    expect(r.detail).toMatch(/not ocpp_absent/);
+  });
 });
 
 // #240: each result points at the transcript frames (capture-order `seq`) it

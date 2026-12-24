@@ -7,7 +7,7 @@ import { ScenarioNodeType } from "../ScenarioTypes";
 import { linearScenario, node } from "./scenarioFixtures";
 
 /**
- * SCN-16: the "waiting" state is published only after the wait's listener is
+ * The "waiting" state is published only after the wait's listener is
  * attached. A host that releases `awaitArmed` callers on "waiting" must never
  * release them before the scenario can see the call they send.
  */

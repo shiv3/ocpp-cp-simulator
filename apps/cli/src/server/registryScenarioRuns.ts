@@ -1,5 +1,9 @@
 import * as fs from "fs";
 import { isScenarioDefinitionShape } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioTypes";
+import {
+  preflightMessage,
+  preflightScenario,
+} from "@ocpp-cp-simulator/core/cp/application/scenario/scenarioPreflight";
 import { validateScenarioSchema } from "@ocpp-cp-simulator/core/scenario/scenarioSchemaValidator";
 import type { ScenarioRunOptions } from "@ocpp-cp-simulator/client/interfaces/ChargePointService";
 import type { CLIChargePointService } from "../service";
@@ -55,6 +59,12 @@ export class RegistryScenarioRuns {
     // sees no change beyond the side effect disappearing (#314).
     if (service.isScenarioRunning(parsed.id)) {
       throw new Error(`Scenario ${parsed.id} is already running`);
+    }
+    // Same rule for a definition that cannot run: refuse it before it replaces
+    // the installed one (`runScenario` would refuse it only after the load).
+    const preflight = preflightScenario(parsed);
+    if (preflight.errors.length > 0) {
+      throw new Error(preflightMessage(parsed.id, preflight));
     }
     const scenarioId = service.loadScenario(connectorId, parsed, {
       autoStart: false,

@@ -5,7 +5,7 @@ import { ScenarioNodeType } from "../ScenarioTypes";
 import { linearScenario, node } from "./scenarioFixtures";
 import { unresolvedFromPath } from "../nodes/fromPositions";
 
-/** SCN-08: a `$from` where the node does not resolve it fails the run. */
+/** A `$from` where the node does not resolve it fails the run. */
 
 const seed = () =>
   node("seed", ScenarioNodeType.SET_STATE, {

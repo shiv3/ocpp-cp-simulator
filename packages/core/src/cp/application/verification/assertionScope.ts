@@ -1,5 +1,5 @@
 /**
- * The connector / EVSE scope of an assertion (SCN-03), see
+ * The connector / EVSE scope of an assertion, see
  * packages/core/src/scenario/connectorScope.ts.
  */
 import {
@@ -61,13 +61,17 @@ export function inScope(
   return !scope || payloadInConnectorScope(scope, frame.payload);
 }
 
-/** The first CALL of `action` in `direction`, within `scope` when given. */
-export function firstCall(
+/** The `nth` (0 = first) CALL of `action` in `direction`, counted within
+ *  `scope` when given. */
+export function nthCall(
   frames: readonly Frame[],
   direction: Direction,
   action: string,
   scope: ConnectorScope | undefined,
+  nth = 0,
 ): CallFrame | undefined {
-  if (!scope) return findCall(frames, direction, action);
-  return findAllCalls(frames, direction, action).find((f) => inScope(scope, f));
+  if (!scope) return findCall(frames, direction, action, nth);
+  return findAllCalls(frames, direction, action).filter((f) =>
+    inScope(scope, f),
+  )[nth];
 }

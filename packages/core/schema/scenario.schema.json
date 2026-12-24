@@ -381,7 +381,7 @@
           "description": "v1.14. response_status only: every status that passes, for an answer the specification leaves open (a DataTransfer for a vendor id the CSMS does not know). Instead of status, not with it; a CALLERROR, no answer or a status not in the list fails."
         },
         "occurrence": {
-          "description": "Nth (0-indexed) occurrence of the action. payload_match also takes \"any\" (v1.12): any CALL of the action may match, and \"all\" (v1.14): every CALL of the action must match. response_time takes \"any\" and \"all\" (v1.14): any, or every, CALL of the action answered within maxMs.",
+          "description": "Nth (0-indexed) occurrence of the action (ocpp_sent and ocpp_received: that CALL must exist; ocpp_absent fails with it). payload_match also takes \"any\" (v1.12): any CALL of the action may match, and \"all\" (v1.14): every CALL of the action must match. response_time takes \"any\" and \"all\" (v1.14): any, or every, CALL of the action answered within maxMs.",
           "oneOf": [
             { "type": "number" },
             { "const": "any" },

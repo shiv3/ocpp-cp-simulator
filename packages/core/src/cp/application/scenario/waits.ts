@@ -28,7 +28,7 @@ export async function runTriggerWait<T>(
   timeoutMessage: (seconds: number) => string,
   startWait: () => Promise<T>,
 ): Promise<{ value: T } | null> {
-  // SCN-20: absent or 0 waits forever; a negative or non-numeric timeout is
+  // Absent or 0 waits forever; a negative or non-numeric timeout is
   // a mistake, not "forever", so it fails the node instead of parking it.
   const rawTimeout: unknown = timeoutSeconds;
   if (
@@ -68,7 +68,7 @@ export async function runTriggerWait<T>(
     let outcome: WaitSignal | "settled" | "timedOut";
     try {
       waitPromise = startWait();
-      // SCN-16: publish "waiting" only once the listener is attached, so a
+      // Publish "waiting" only once the listener is attached, so a
       // caller released by it (run_scenario's awaitArmed) cannot send its
       // call into the gap between the state and the listener.
       ctx.notifyStateChange();

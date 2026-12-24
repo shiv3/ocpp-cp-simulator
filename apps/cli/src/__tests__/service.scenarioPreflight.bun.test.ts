@@ -5,7 +5,7 @@ import { parkingScenario } from "./parkingScenario";
 import { testCpInit } from "./testCpInit";
 
 /**
- * SCN-07/09: the daemon checks a scenario before it runs it, as the editor
+ * The daemon checks a scenario before it runs it, as the editor
  * does while it is drawn, and refuses one that cannot run as written.
  */
 function newService(): CLIChargePointService {

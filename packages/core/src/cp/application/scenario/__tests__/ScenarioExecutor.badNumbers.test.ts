@@ -7,7 +7,7 @@ import { ScenarioNodeType } from "../ScenarioTypes";
 import { linearScenario, node } from "./scenarioFixtures";
 
 /**
- * SCN-20: an invalid number fails its node instead of silently changing
+ * An invalid number fails its node instead of silently changing
  * meaning (a delay that never ends or does not wait, a bounded wait that
  * waits forever).
  */

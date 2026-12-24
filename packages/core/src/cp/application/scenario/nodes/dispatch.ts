@@ -90,7 +90,7 @@ export async function executeNode(
   );
 
   // A `$from` where the node does not resolve it used to reach the station
-  // as the object itself; fail instead (SCN-08).
+  // as the object itself; fail instead.
   const unresolved = unresolvedFromPath(node.type, node.data);
   if (unresolved !== undefined) {
     throw new Error(unresolvedFromMessage(String(node.type), unresolved));

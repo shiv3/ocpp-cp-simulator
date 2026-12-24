@@ -160,7 +160,7 @@ export async function runCharger(
         hooks.cycle(false, 0);
         return;
       }
-      // SCN-07/09: a scenario that cannot run as written fails at once.
+      // A scenario that cannot run as written fails at once.
       const preflight = preflightScenario(scenario);
       if (preflight.errors.length > 0) {
         hooks.log(`${o.id}: ${preflightMessage(scenario.id, preflight)}`);

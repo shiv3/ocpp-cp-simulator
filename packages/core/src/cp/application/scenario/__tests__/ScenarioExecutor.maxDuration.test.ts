@@ -76,7 +76,7 @@ describe("maxDurationSeconds", () => {
   });
 });
 
-describe("maxDurationSeconds while paused (SCN-01)", () => {
+describe("maxDurationSeconds while paused", () => {
   it("ends a paused run at the bound instead of spinning in the pause loop", async () => {
     const clock = new VirtualClock();
     const executed: string[] = [];

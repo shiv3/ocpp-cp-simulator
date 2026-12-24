@@ -7,7 +7,7 @@ import type { Connector } from "../../../domain/connector/Connector";
 import type { ScenarioDefinition } from "../../scenario/ScenarioTypes";
 
 /**
- * SCN-10 (d): the report judges the definition the run executed, as it was
+ * The report judges the definition the run executed, as it was
  * at `begin`, not the one installed when the run ends. Editing a scenario
  * while it runs must not change what its run is judged by.
  */

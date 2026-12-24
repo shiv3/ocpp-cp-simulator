@@ -10,8 +10,7 @@ import { ScenarioNodeType } from "../ScenarioTypes";
 
 const NodeType = ScenarioNodeType;
 
-// Steps that would do nothing fail the run instead of reading as done
-// (scenario engine audit SCN-04).
+// Steps that would do nothing fail the run instead of reading as done.
 
 function timeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | null = null;

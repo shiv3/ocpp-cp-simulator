@@ -253,7 +253,7 @@ export function runScenario(
     throw new Error(`Scenario ${scenarioId} is already running`);
   }
 
-  // SCN-07/09: what the editor would flag, before anything is sent. A file
+  // What the editor would flag, before anything is sent. A file
   // that cannot run as written is refused here instead of failing (or
   // passing) half way.
   const preflight = preflightScenario(entry.definition);

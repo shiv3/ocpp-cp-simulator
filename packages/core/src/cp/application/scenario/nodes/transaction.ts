@@ -118,7 +118,7 @@ export async function executeDelay(
   data: DelayNodeData,
   scope: BranchScope,
 ): Promise<void> {
-  // SCN-20: a missing or invalid delay used to become NaN (no delay at all on
+  // A missing or invalid delay used to become NaN (no delay at all on
   // platform timers, a delay that never ends on a virtual clock).
   const raw: unknown = data.delaySeconds;
   if (typeof raw !== "number" || !Number.isFinite(raw) || raw < 0) {

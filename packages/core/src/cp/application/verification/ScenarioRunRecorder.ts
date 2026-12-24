@@ -214,7 +214,7 @@ export class ScenarioRunRecorder {
     if (!run) return null;
     run.transcript.stop();
     this.open.delete(key);
-    // SCN-10: judge what ran, not what is installed now.
+    // Judge what ran, not what is installed now.
     const definition = run.definition ?? finish.definition;
 
     const endedAt = new Date(this.now()).toISOString();

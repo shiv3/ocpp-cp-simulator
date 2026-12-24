@@ -39,7 +39,8 @@ import {
   redactSensitiveText,
   redactSensitiveValue,
 } from "../../shared/redaction";
-import { assertionScope, firstCall, inScope } from "./assertionScope";
+import { assertionScope, nthCall, inScope } from "./assertionScope";
+import { ignoredPresenceField, nthLabel } from "./presenceFields";
 
 /** A frame "matches" a message_order/message_after reference when it's a
  *  CALL for the given action in the given direction (default "sent"). */
@@ -76,6 +77,9 @@ function evaluateOne(
     );
   }
 
+  const ignored = ignoredPresenceField(spec, fallbackDescription);
+  if (ignored) return ignored;
+
   // `"all"` only means something to response_time and payload_match;
   // elsewhere it used to fall back to the first CALL without saying so.
   if (
@@ -104,8 +108,9 @@ function evaluateOne(
           "ocpp_sent requires 'action'",
         );
       }
-      const description = `${spec.action}.req sent${where}`;
-      const call = firstCall(frames, "sent", spec.action, scope);
+      const nth = numericOccurrence(spec);
+      const description = `${spec.action}.req sent${nthLabel(nth)}${where}`;
+      const call = nthCall(frames, "sent", spec.action, scope, nth);
       return call
         ? makeResult(
             spec,
@@ -118,7 +123,7 @@ function evaluateOne(
             spec,
             "failed",
             description,
-            `no Sent CALL found for action=${spec.action}${where}`,
+            `no Sent CALL found for action=${spec.action}${nthLabel(nth)}${where}`,
           );
     }
 
@@ -131,8 +136,9 @@ function evaluateOne(
           "ocpp_received requires 'action'",
         );
       }
-      const description = `${spec.action}.req received${where}`;
-      const call = firstCall(frames, "received", spec.action, scope);
+      const nth = numericOccurrence(spec);
+      const description = `${spec.action}.req received${nthLabel(nth)}${where}`;
+      const call = nthCall(frames, "received", spec.action, scope, nth);
       return call
         ? makeResult(
             spec,
@@ -145,7 +151,7 @@ function evaluateOne(
             spec,
             "failed",
             description,
-            `no Received CALL found for action=${spec.action}${where}`,
+            `no Received CALL found for action=${spec.action}${nthLabel(nth)}${where}`,
           );
     }
 
@@ -160,7 +166,7 @@ function evaluateOne(
       }
       const direction = spec.direction ?? "sent";
       const description = `no ${spec.action} ${direction}${where}`;
-      const call = firstCall(frames, direction, spec.action, scope);
+      const call = nthCall(frames, direction, spec.action, scope);
       return call
         ? makeResult(
             spec,

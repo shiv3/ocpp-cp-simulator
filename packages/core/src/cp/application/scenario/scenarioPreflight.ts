@@ -1,7 +1,6 @@
 /**
- * The checks a host runs before it starts a scenario run (scenario engine
- * audit SCN-07, SCN-09). The editor shows the same graph diagnostics while a
- * scenario is drawn; a file run from the daemon, the CLI, a suite or the k6
+ * The checks a host runs before it starts a scenario run. The editor shows
+ * the same graph diagnostics while a scenario is drawn; a file run from the daemon, the CLI, a suite or the k6
  * host used to start without them, so a defect surfaced only as a FAIL at
  * the end of the run (an assertion with a typo) or not at all.
  *
@@ -33,8 +32,15 @@ export interface ScenarioPreflight {
 
 /** A result detail that comes from the evaluator's own shape checks, which
  *  run before any frame is read. */
-const SHAPE_PROBLEM =
-  / requires |^unknown assertion type|is only supported by|only supported by /;
+const SHAPE_PROBLEM = new RegExp(
+  [
+    String.raw`^\w+ requires `,
+    "^unknown assertion type",
+    String.raw`^('\w+'|occurrence "\w+"|connectorId/evseId) (is|are) (only|not) supported by `,
+    "^(connectorId|evseId) must be ",
+    "^payload_match(:| 'of') ",
+  ].join("|"),
+);
 
 function describeIssue(issue: GraphIssue): string {
   const where = [

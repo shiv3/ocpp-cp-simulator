@@ -114,7 +114,7 @@ identical. M2 is the one stage with a declared second copy of a fact.
 | M4    | The 2.x handler derives `chargingState` from facts                                                                             | done    |
 | M5    | Status is computed from the facts; the three write scopes go away                                                              | done    |
 | M6    | Session aggregate: neutral id, version ids in adapter state, the start as a state machine                                      | done    |
-| M7    | EVSE records with more than one connector (#628)                                                                               | planned |
+| M7    | EVSE records with more than one connector (#628)                                                                               | started |
 | M8    | The remaining slices, one at a time: local list (persistent, D3), cache, profiles, reservations, registration, power and modem | done    |
 | M9    | Timers become state, one kind at a time (heartbeat, connection, reservation, sampling, boot retry done)                        | partly  |
 | M10   | Outbound port takes events, one message family at a time                                                                       | planned |
@@ -342,6 +342,16 @@ start gone and opens nothing. A lost link does not cancel it, the offline rules
 answer it. The caller gets the reason (`StartTransactionOutcome.refusal`). Two starts pass a pending one: the cable's own
 (`TxStartPoint` `EVConnected`), and the token that was held for that cable. "The
 same EVSE is free" is the same question as "this connector is free" until M7.
+
+### M7: EVSEs with several connectors
+
+**The grouping is an option** (`topology`, `stationTopologyConfig.ts`): the
+connectors of a charge point listed EVSE by EVSE, each with an optional type.
+The flat connector id stays what 1.6, the control plane, scenarios and the
+stored rows use; `StationTopology` is the one place that maps it to an EVSE and
+a connector of 2.x. Without the option every connector is an EVSE of its own,
+and nothing on the wire differs. See
+[EVSEs with several connectors](../concepts/evse-topology.md).
 
 ### M8: slices
 

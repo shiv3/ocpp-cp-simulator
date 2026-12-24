@@ -1,4 +1,5 @@
 import { chargerCapabilitiesSchema } from "../chargerCapabilities";
+import { stationTopologySchema } from "../stationTopology";
 import { z } from "zod";
 import {
   ARRAY_1000,
@@ -238,6 +239,11 @@ export const cpParamsBaseSchema = z.object({
     .optional()
     .describe(
       "Cellular modem and SIM (#928). Omit for no modem model: the BootNotification keeps its static iccid/imsi. State persisted for the id (--state-db) wins over this initial state, so cp.update does not reset a swapped card; use the modem.* methods to change it",
+    ),
+  topology: stationTopologySchema
+    .optional()
+    .describe(
+      "How the connectors group into EVSEs (#628): evses[].connectors[], each with an optional connectorType. The connectors listed must be exactly `connectors`; connector ids run across the list. Omit for one connector per EVSE; cp.update keeps the current value when omitted",
     ),
   chargerCapabilities: chargerCapabilitiesSchema
     .optional()

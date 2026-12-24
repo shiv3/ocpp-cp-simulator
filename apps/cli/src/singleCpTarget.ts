@@ -761,9 +761,8 @@ function snapshotToCliStatus(snapshot: ChargePointSnapshot): ChargePointStatus {
       chargingProfiles: connector.chargingProfiles as unknown as ReadonlyArray<
         Record<string, unknown>
       >,
-      transactionStartTime: connector.transactionStartTime
-        ? connector.transactionStartTime.toISOString()
-        : null,
+      transactionStartTime:
+        connector.transactionStartTime?.toISOString() ?? null,
       transactionTagId: connector.transactionTagId,
       transactionBatteryCapacityKwh: connector.transactionBatteryCapacityKwh,
       evConnection: connector.evConnection,
@@ -789,6 +788,7 @@ function snapshotToCliStatus(snapshot: ChargePointSnapshot): ChargePointStatus {
           emptyMeterValues: snapshot.config.emptyMeterValues,
           capabilityProfile: snapshot.config.capabilityProfile,
           chargerCapabilities: snapshot.config.chargerCapabilities,
+          topology: snapshot.config.topology,
           tlsCaPath: snapshot.config.tlsCaPath,
           tlsCertPath: snapshot.config.tlsCertPath,
           tlsKeyPath: snapshot.config.tlsKeyPath,

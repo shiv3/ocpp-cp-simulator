@@ -1,3 +1,4 @@
+import type { StationTopologyConfig } from "../topology/stationTopologyConfig";
 import type { StartRefusal } from "../../../station-kernel/session";
 import type { ActiveChargingProfile } from "../connector/ConnectorEvents";
 import type { ChargerCapabilities } from "./ChargerCapabilities";
@@ -286,6 +287,9 @@ export const DEFAULT_OCPP2_STATUS_CADENCE: Ocpp2StatusCadence = "everyChange";
 export interface ChargePointTransportOptions {
   /** OCPP 2.x only. Default `everyChange`. */
   readonly ocpp2StatusCadence?: Ocpp2StatusCadence;
+  /** How the connectors group into EVSEs (#628), and the type of each. Absent:
+   *  every connector is an EVSE of its own. */
+  readonly topology?: StationTopologyConfig;
   /** What the charger hardware delivers per connector (#327). Absent:
    *  no connector is capped. */
   readonly chargerCapabilities?: ChargerCapabilities;

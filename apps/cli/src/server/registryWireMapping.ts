@@ -63,6 +63,9 @@ export function toChargePointSnapshot(
             ? {}
             : { transport: redactTransport(status.config.transport) }),
           chargerCapabilities: status.config.chargerCapabilities,
+          ...(status.config.topology
+            ? { topology: status.config.topology }
+            : {}),
           tlsCaPath: status.config.tlsCaPath,
           tlsCertPath: status.config.tlsCertPath,
           tlsKeyPath: status.config.tlsKeyPath,

@@ -190,6 +190,7 @@
       "target": "end-1"
     }
   ],
+  "maxDurationSeconds": 120,
   "ocppVersions": ["2.0.1", "2.1"],
   "specRefs": ["J02.FR.19"],
   "csmsExpectations": {

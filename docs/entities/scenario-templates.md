@@ -643,10 +643,11 @@ requirement only if its run would fail or warn when the CSMS breaks it**, throug
 response validation. A message that merely appears in the flow is not coverage, and neither is a call the template's own hook makes the CSMS
 send: that proves the simulator can send it, not that the CSMS decided anything. An answer that must follow from the state the profile sets
 up in the CSMS (a blocked token is refused) is a CSMS duty and does count. A requirement every template would satisfy through general
-response validation is cited in one place only (the Heartbeat response content, `G02.FR.03`, in `rpc-reconnect-after-reboot-201`; the
-StartTransaction response schema, `1.6:4.8`, in `cert16-tc003-charging-plugin-first`). Most `cert16-*` and `cert201-*` templates test the
-_station_ with the CSMS as the driver (what it answers to a call a hook made the CSMS send), so their `specRefs` stay empty; the ones that
-check a CSMS duty (the authorize templates, the first charging sessions) carry theirs, and so do the `rpc-*` templates.
+response validation is cited in one place only (the Heartbeat response content, `G02.FR.03`, in `rpc-reconnect-after-reboot-201`). A requirement a template's own assertion judges (the authorization status of a StartTransaction,
+`1.6:4.8`; the answer to a StopTransaction, `1.6:4.10`) is cited by every template that judges it. A `cert16-*` or `cert201-*` template that
+only tests the _station_ with the CSMS as the driver (what it answers to a call a hook made the CSMS send) has no `specRefs`; the ones that
+check a CSMS duty (the authorize templates, the charging sessions, the answers to notifications) carry theirs, and so do the `rpc-*`
+templates.
 
 - The lists are `docs/spec-requirements/ocpp-16.json`, `ocpp-201.json`, `ocpp-j-16.json` and `ocpp-j-201.json`: ids, a block, which side the
   requirement binds (`csms`, `station`, `both`) and, for `csms` and `both`, whether it can be judged on the wire; nothing else. For 1.6 and 2.0.1, a first classification (a text heuristic, partly reviewed by hand) was compared with a second one made by reading every row, and each disagreement was decided by the text; the OCPP-J sections were classified once, by reading. The flags are still our own judgement, not the
@@ -673,8 +674,8 @@ table, an unknown id, a duplicate or a bad citation.
 | --------- | -----------------------: | ------: | ---------------------: | --------------------------: |
 | 1.6:3     |                        3 |       2 |                     20 |                           0 |
 | 1.6:4     |                        9 |       9 |                      2 |                           0 |
-| 1.6:5     |                       21 |      16 |                      0 |                           2 |
-| **Total** |                   **33** |  **27** |                 **22** |                       **2** |
+| 1.6:5     |                       21 |       0 |                      0 |                           2 |
+| **Total** |                   **33** |  **11** |                 **22** |                       **2** |
 
 **OCPP 2.0.1** (1300 requirement ids)
 
@@ -685,7 +686,7 @@ table, an unknown id, a duplicate or a bad citation.
 | C         |                       28 |       2 |                     93 |                           3 |
 | D         |                        5 |       0 |                     14 |                           0 |
 | E         |                        6 |       3 |                    155 |                           0 |
-| F         |                       12 |       1 |                     77 |                           5 |
+| F         |                       12 |       0 |                     77 |                           5 |
 | G         |                        2 |       2 |                     35 |                           1 |
 | H         |                        0 |       0 |                     37 |                           0 |
 | I         |                        5 |       0 |                     10 |                           4 |
@@ -696,7 +697,7 @@ table, an unknown id, a duplicate or a bad citation.
 | N         |                       13 |       2 |                    100 |                           3 |
 | O         |                        3 |       0 |                     50 |                           1 |
 | P         |                        4 |       1 |                      4 |                           7 |
-| **Total** |                  **189** |  **14** |               **1034** |                      **77** |
+| **Total** |                  **189** |  **13** |               **1034** |                      **77** |
 
 **OCPP 1.6J** (16 sections)
 

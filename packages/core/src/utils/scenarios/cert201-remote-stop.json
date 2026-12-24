@@ -153,7 +153,7 @@
   ],
   "maxDurationSeconds": 340,
   "ocppVersions": ["2.0.1", "2.1"],
-  "specRefs": ["F03.FR.01", "C01.FR.07", "E01.FR.12"],
+  "specRefs": ["C01.FR.07", "E01.FR.12"],
   "csmsExpectations": {
     "tokens": {
       "CERT012": "valid"

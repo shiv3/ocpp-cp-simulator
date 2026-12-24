@@ -327,7 +327,13 @@
           },
           "then": {
             "properties": {
-              "type": { "enum": ["response_time", "payload_match", "callresult_received"] }
+              "type": {
+                "enum": [
+                  "response_time",
+                  "payload_match",
+                  "callresult_received"
+                ]
+              }
             }
           }
         },

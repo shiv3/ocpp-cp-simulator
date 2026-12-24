@@ -96,7 +96,6 @@
   ],
   "maxDurationSeconds": 330,
   "ocppVersions": ["1.6"],
-  "specRefs": ["1.6:5.13"],
   "csmsExpectations": {
     "tokens": {
       "CERT-RES01": "valid"

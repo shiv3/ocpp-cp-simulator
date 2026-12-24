@@ -109,7 +109,6 @@
   ],
   "maxDurationSeconds": 940,
   "ocppVersions": ["1.6"],
-  "specRefs": ["1.6:5.11", "1.6:5.12"],
   "csmsExpectations": {
     "calls": [
       {

@@ -56,21 +56,9 @@ describe("template metadata", () => {
   // A wait with timeout 0 waits forever: against a CSMS that never acts the
   // run hangs outside `suite run`. Every wait expires (which fails the run)
   // and every template ends within maxDurationSeconds (SCNT-11).
-  // Changed by an open pull request (#1345) and bounded after it lands.
-  const UNBOUNDED_FOR_NOW = new Set([
-    "cert201-reset-no-transaction-onidle",
-    "cert201-trigger-firmware-status",
-    "cert201-trigger-heartbeat",
-    "cert201-trigger-log-status",
-    "cert201-trigger-meter-values-all",
-    "cert201-trigger-meter-values-evse",
-    "cert201-trigger-transaction-event-all",
-    "cert201-trigger-transaction-event-evse",
-  ]);
   test("every wait has a finite timeout and every template a maxDurationSeconds", () => {
     const unbounded: string[] = [];
     for (const t of scenarioTemplates) {
-      if (UNBOUNDED_FOR_NOW.has(t.id)) continue;
       const def = t.createScenario("CP", 1);
       if (!(Number(def.maxDurationSeconds) > 0)) {
         unbounded.push(`${t.id}: no maxDurationSeconds`);

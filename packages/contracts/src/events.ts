@@ -15,6 +15,10 @@ import {
   chargerCapabilitiesSchema,
   type ReadonlyChargerCapabilities,
 } from "./chargerCapabilities";
+import {
+  stationTopologySchema,
+  type ReadonlyStationTopology,
+} from "./stationTopology";
 import { labelsSchema, type Labels } from "./labels";
 import type { OcppSecurityProfile } from "./securityProfile";
 import {
@@ -115,6 +119,8 @@ interface FullCpConfig {
   behaviorParams?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   /** What the charger hardware delivers per connector (#327). */
   chargerCapabilities?: ReadonlyChargerCapabilities;
+  /** How the connectors group into EVSEs (#628). */
+  topology?: ReadonlyStationTopology;
 }
 
 /**
@@ -181,6 +187,15 @@ export function redactCp(config: FullCpConfig): WireCpConfig {
     labels: config.labels,
     behaviors: config.behaviors ? [...config.behaviors] : undefined,
     behaviorParams: config.behaviorParams,
+    ...(config.topology
+      ? {
+          topology: {
+            evses: config.topology.evses.map(({ connectors }) => ({
+              connectors: connectors.map((c) => ({ ...c })),
+            })),
+          },
+        }
+      : {}),
     chargerCapabilities: config.chargerCapabilities
       ? {
           connectors: config.chargerCapabilities.connectors.map((c) => ({
@@ -267,6 +282,7 @@ export const wireCpConfigSchema = z
     behaviors: z.array(STR_256).optional(),
     behaviorParams: z.record(STR_256, boundedObject(16_384)).optional(),
     chargerCapabilities: chargerCapabilitiesSchema.optional(),
+    topology: stationTopologySchema.optional(),
   })
   .strict();
 export type WireCpConfig = z.infer<typeof wireCpConfigSchema>;

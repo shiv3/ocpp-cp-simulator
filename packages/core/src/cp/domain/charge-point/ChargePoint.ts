@@ -152,7 +152,8 @@ import type {
   ChargePointTimelineProjector,
 } from "../services/ChargePointTimeline";
 import type { Behavior } from "@ocpp-cp-simulator/contracts/behavior";
-import { StationTopology } from "../topology/StationTopology";
+import type { StationTopology } from "../topology/StationTopology";
+import { stationTopologyOf } from "../topology/stationTopologyConfig";
 import {
   DEFAULT_INBOUND_VALIDATION,
   DEFAULT_OCPP2_STATUS_CADENCE,
@@ -443,8 +444,8 @@ export class ChargePoint {
     this._parts.boot.bootNotification = _bootNotification;
     this._clock = simulation.clock ?? realClock;
     this.timers = new StationTimers(this._clock, this._stationState);
-    // #628: the 1:1 station until the topology is configurable.
-    this._topology = StationTopology.identity(connectorCount);
+    const { topology } = transportOptions;
+    this._topology = stationTopologyOf(topology, connectorCount);
     // #575: before the connectors and the transport (handlers read it).
     this._behaviors = deps.createBehaviorRegistry({
       ocppVersion: () => this._ocppVersion,
@@ -796,7 +797,6 @@ export class ChargePoint {
     return new Map(this._connectors);
   }
 
-  /** How the domain connectors group into EVSEs (#628). @see StationTopology */
   get topology(): StationTopology {
     return this._topology;
   }

@@ -994,7 +994,8 @@ binding). On 2.0.1 / 2.1 the station maps each one to `(evseId, connectorId)`
 through its station topology (`StationTopology`, #628): StatusNotification,
 TransactionEvent `evse`, MeterValues `evseId`, the device model's `EVSE` /
 `Connector` components and every CSMS CALL that names an EVSE go through it.
-Every station is 1:1 today: connector N is EVSE N, connector 1. A CALL that
+A station is 1:1 unless it is given a [topology](evse-topology.md): connector N
+is EVSE N, connector 1. A CALL that
 names a connector the EVSE does not have is refused where the action has an
 answer for it: UnlockConnector `UnknownConnector` (F05.FR.03),
 ChangeAvailability `Rejected` with `UnknownConnectorId` (G03). Code:

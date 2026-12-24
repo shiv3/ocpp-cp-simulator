@@ -115,6 +115,7 @@ export function toSnapshotConfig(
     capabilityProfile: config.capabilityProfile,
     ...(config.transport === undefined ? {} : { transport: config.transport }),
     chargerCapabilities: config.chargerCapabilities,
+    ...(config.topology === undefined ? {} : { topology: config.topology }),
     tlsCaPath: config.tlsCaPath,
     tlsCertPath: config.tlsCertPath,
     tlsKeyPath: config.tlsKeyPath,

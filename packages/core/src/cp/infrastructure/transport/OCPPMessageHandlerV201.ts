@@ -45,11 +45,9 @@ import type { SimClock, TimerHandle } from "../../shared/clock";
 import { systemRngStreams } from "../../shared/rng";
 import type { Rng } from "../../shared/rng";
 import type { TransactionLifecycleEvent } from "../../domain/transport/TransactionLifecycleEvent";
+import type { IChargePointMessageHandler } from "../../domain/transport/IChargePointMessageHandler";
 import type {
-  AuthorizeSendHooks,
-  IChargePointMessageHandler,
-} from "../../domain/transport/IChargePointMessageHandler";
-import type {
+  AuthorizeSendOutcome,
   SecurityEventRaised,
   StationEvent,
 } from "../../domain/transport/StationEvent";
@@ -490,10 +488,10 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
     }
   }
 
-  public authorize(
+  private _authorize(
     tagId: string,
     idTokenType: IdTokenTypeName = DEFAULT_ID_TOKEN_TYPE,
-    hooks?: AuthorizeSendHooks,
+    outcome?: AuthorizeSendOutcome,
   ): void {
     if (idTokenType === "NoAuthorization") {
       // Nothing to authorize: the token is empty (IdTokenEnumType).
@@ -501,7 +499,7 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
         "[v2.0.1] IdToken type NoAuthorization: no Authorize sent",
         LogType.OCPP,
       );
-      hooks?.onDropped?.("no_authorization");
+      outcome?.onDropped?.("no_authorization");
       return;
     }
     const messageId = this.generateMessageId();
@@ -512,9 +510,9 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
       "Authorize",
       messageId,
       payload,
-      hooks?.onDropped,
+      outcome?.onDropped,
       undefined,
-      hooks?.onWritten,
+      outcome?.onWritten,
     );
   }
 
@@ -618,6 +616,9 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
         );
       case "bootNotification":
         this._sendBootNotification(event.payload, event.reason);
+        return;
+      case "authorize":
+        this._authorize(event.tagId, event.idTokenType, event.outcome);
         return;
       case "heartbeat":
         this._sendHeartbeat();

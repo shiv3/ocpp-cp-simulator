@@ -8,6 +8,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import type { ScenarioDefinition } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioTypes";
 import { validateScenarioSchema } from "@ocpp-cp-simulator/core/scenario/scenarioSchemaValidator";
+import { preflightScenario } from "@ocpp-cp-simulator/core/cp/application/scenario/scenarioPreflight";
 import { buildBehaviors } from "./buildBehaviors";
 import { renderIdsExample, renderReadme, renderScript } from "./emit/render";
 import { loadEngineBundle } from "./engineBundle";
@@ -61,6 +62,12 @@ export async function runExportK6(args: ExportK6Args): Promise<number> {
     scenario = scenarioRaw as ScenarioDefinition;
     if (!scenario.nodes.some((n) => n.type === "start")) {
       return fail("scenario cannot be exported:\n  scenario has no start node");
+    }
+    const preflight = preflightScenario(scenario);
+    if (preflight.errors.length > 0) {
+      return fail(
+        `scenario cannot be exported:\n  ${preflight.errors.join("\n  ")}`,
+      );
     }
   }
 

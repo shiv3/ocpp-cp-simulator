@@ -1134,6 +1134,30 @@ loaded as written by the browser, with a warning. The `load_scenario` method's i
 object is still checked by its wire schema, which requires `name` and
 `targetType`.
 
+### Checks before a run
+
+Loading stays permissive, so the editor can open a scenario that is not
+finished. A run is checked when it starts, by `preflightScenario`
+([`scenarioPreflight.ts`](../../packages/core/src/cp/application/scenario/scenarioPreflight.ts)),
+in the daemon (every `run_scenario*` method, `scenario run`, `suite run`,
+auto-start triggers), in the k6 host and in `export-k6`:
+
+- Refused, with `scenario "<id>" cannot run: …`: a graph diagnostic of
+  severity `error` from `validateScenarioGraph` (the same list the editor
+  shows: no START, a `callResponse` or a `$from` on a path that holds no
+  CALL or answer, …), two nodes with one id, two assertions with one id or one
+  without an id, `assertions` that is not a list, and an assertion the
+  evaluator would fail without reading a frame (an unknown `type`, a field its
+  type requires missing, such as `state_transition` without `targetStatus`).
+  Before, these surfaced as a FAIL at the end of the run that read like a CSMS
+  problem, or not at all.
+- Printed and run: graph diagnostics of severity `warning` (a second edge that
+  never runs, an unreachable node, …).
+
+The JSON schema check above stays advisory. Browser local mode does not run
+the check yet; the editor shows the graph diagnostics while the scenario is
+drawn.
+
 ## Re-reading a scenario file (`--watch`)
 
 A scenario file is read once, at load, and the in-memory definition is

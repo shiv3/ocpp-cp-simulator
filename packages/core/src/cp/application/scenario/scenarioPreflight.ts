@@ -113,3 +113,24 @@ export function preflightMessage(
 ): string {
   return `scenario "${scenarioId}" cannot run: ${preflight.errors.join("; ")}`;
 }
+
+/** A run refused before it started; the message says why. */
+export class ScenarioNotRunnableError extends Error {
+  constructor(scenarioId: string, preflight: ScenarioPreflight) {
+    super(preflightMessage(scenarioId, preflight));
+    this.name = "ScenarioNotRunnableError";
+  }
+}
+
+/** Throws {@link ScenarioNotRunnableError} when `def` cannot run as written;
+ *  returns the warnings otherwise. */
+export function requireRunnable(
+  scenarioId: string,
+  def: Parameters<typeof preflightScenario>[0],
+): string[] {
+  const preflight = preflightScenario(def);
+  if (preflight.errors.length > 0) {
+    throw new ScenarioNotRunnableError(scenarioId, preflight);
+  }
+  return preflight.warnings;
+}

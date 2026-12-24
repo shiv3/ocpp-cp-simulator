@@ -1,3 +1,4 @@
+import { ScenarioNotRunnableError } from "@ocpp-cp-simulator/core/cp/application/scenario/scenarioPreflight";
 import { InvalidEvSettingsPatchError } from "@ocpp-cp-simulator/core/cp/domain/connector/EVSettings";
 import {
   ConfigurationWriteRejectedError,
@@ -96,6 +97,11 @@ export function classifyFacadeError(err: unknown): RpcFailure | null {
   // not running, not parked on a wait, …) is a caller error, not a daemon
   // fault. The message names only the scenario id.
   if (err instanceof ScenarioRunStateError) {
+    return new RpcFailure("invalid_params", err.message);
+  }
+  // A scenario that cannot run as written, refused before it started: the
+  // message names what is wrong with the definition.
+  if (err instanceof ScenarioNotRunnableError) {
     return new RpcFailure("invalid_params", err.message);
   }
   // #389: an expert OCPP call refused before anything was written (SOAP

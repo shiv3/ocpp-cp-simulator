@@ -125,7 +125,11 @@ describe("the RPCs hand the watcher the text they loaded (#314)", () => {
     // `registerScenarioFile` is what made a write in that window permanent.
     const dir = tempDir();
     const loadFile = writeFile(dir, "load.json", scenario("plumb-load", 11));
-    const runFile = writeFile(dir, "run.json", scenario("plumb-run", 12));
+    const runFile = writeFile(
+      dir,
+      "run.json",
+      runnableScenario("plumb-run", 12),
+    );
     const loadText = fs.readFileSync(loadFile, "utf-8");
     const runText = fs.readFileSync(runFile, "utf-8");
     const backend = new TestWatchBackend();
@@ -171,6 +175,29 @@ describe("the RPCs hand the watcher the text they loaded (#314)", () => {
 });
 
 describe("a failed run_scenario_file leaves nothing behind (#314)", () => {
+  it("refuses a definition that cannot run with the reason, before it installs anything", async () => {
+    const dir = tempDir();
+    const server = await startWatchingServer(new TestWatchBackend());
+    const socket = await openClient(server);
+    await rpc(socket, "cp.create", {
+      cpId: "CP-NORUN",
+      wsUrl: csmsUrl(),
+      connectors: 1,
+    });
+    // No start node.
+    const file = writeFile(dir, "norun.json", scenario("norun", 1));
+    await expect(
+      rpc(socket, "run_scenario_file", { connector: 1, file }, "CP-NORUN"),
+    ).rejects.toThrow(/invalid_params.*cannot run: missingStart/);
+    const loaded = await rpc(
+      socket,
+      "list_scenarios",
+      { connector: 1 },
+      "CP-NORUN",
+    );
+    expect(JSON.stringify(loaded)).not.toContain("norun");
+  });
+
   it("refuses an already-running id before it installs anything", async () => {
     // `runScenario` has always thrown on an id already running, but
     // `loadScenario` had replaced and persisted the definition first — and the

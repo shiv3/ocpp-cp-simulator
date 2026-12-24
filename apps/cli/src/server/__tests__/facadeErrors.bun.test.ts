@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { RpcFailure } from "@ocpp-cp-simulator/contracts/index";
+import { ScenarioNotRunnableError } from "@ocpp-cp-simulator/core/cp/application/scenario/scenarioPreflight";
 import { InvalidAuthorizationCacheSeedError } from "@ocpp-cp-simulator/core/cp/domain/auth/AuthorizationCacheSeed";
 import {
   ConfigurationWriteRejectedError,
@@ -47,6 +48,13 @@ describe("classifyFacadeError: caller mistakes are invalid_params", () => {
     [
       "scenario run state",
       new ScenarioRunStateError("scenario s is not running"),
+    ],
+    [
+      "scenario that cannot run",
+      new ScenarioNotRunnableError("s", {
+        errors: ["missingStart"],
+        warnings: [],
+      }),
     ],
     [
       "ocpp call refused",

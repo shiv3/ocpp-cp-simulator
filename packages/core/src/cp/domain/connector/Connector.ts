@@ -643,14 +643,11 @@ export class Connector {
   applyWrite(previous: ConnectorRecord, write: ConnectorChange): void {
     switch (write.kind) {
       case "status":
-        this.eventsEmitter.emit("statusChange", {
-          status: write.status,
-          previousStatus: previous.status,
-        });
-        break;
       case "report":
+      case "withdraw":
+      case "offer":
         this.eventsEmitter.emit("statusChange", {
-          status: previous.status,
+          status: write.kind === "status" ? write.status : this.status,
           previousStatus: previous.status,
         });
         break;

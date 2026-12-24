@@ -10,6 +10,7 @@ import { bootNotificationFor } from "../modem/bootIdentifiers";
 import type { BootNotification } from "../types/OcppTypes";
 import type { CellularLinkController } from "./CellularLinkController";
 import type { ChargePoint } from "./ChargePoint";
+import type { ConnectorStatusControl } from "./ConnectorStatusControl";
 import type {
   BootNotificationResult,
   ChargePointEvents,
@@ -70,6 +71,7 @@ export interface BootLifecycleHost {
   >;
   readonly state: BootState;
   readonly outage: () => OutageLifecycle;
+  readonly statusControl: () => ConnectorStatusControl;
   /** A station without power starts, stops and boots nothing (#798). */
   readonly assertPowered: () => void;
   readonly clearOutage: () => void;
@@ -164,7 +166,7 @@ export class BootLifecycle {
     if (!this.host.chargePoint.isOnline())
       this.host.outage().bootOnNextOpen = true;
     this.host.state.bootUnanswered = true;
-    this.host.outage().ackedStatus = new Map();
+    this.host.statusControl().acknowledged.clear();
     this.host.state.bootSentFingerprint = JSON.stringify(this.bootPayload());
     // OCPP 1.6J §4.2: the CP MUST NOT send any other CALL message until
     // BootNotification has been Accepted. The connector-level

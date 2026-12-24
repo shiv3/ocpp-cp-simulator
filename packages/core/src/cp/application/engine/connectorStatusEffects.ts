@@ -5,16 +5,27 @@ import type { OCPPStatus } from "../../domain/types/OcppTypes";
 
 type StatusWrite = Extract<ConnectorChange, { kind: "status" }>;
 
-/** The status `write` announces: the one it writes, or, for a `report`, the
- *  one the connector has. */
+/** The status `write` announces: the one it writes, or the one the connector
+ *  has after it (`current`). */
 export function announcementOf(
   write: ConnectorChange,
   current: OCPPStatus,
 ): StatusWrite | null {
-  if (write.kind === "status") return write;
-  return write.kind === "report"
-    ? { kind: "status", status: current, scope: "full" }
-    : null;
+  switch (write.kind) {
+    case "status":
+      return write;
+    case "report":
+      return { kind: "status", status: current, scope: "full" };
+    case "withdraw":
+    case "offer":
+      return {
+        kind: "status",
+        status: current,
+        scope: write.report ? "full" : "event",
+      };
+    default:
+      return null;
+  }
 }
 
 /** What a status write does outside the connector, once the record has it:

@@ -382,9 +382,10 @@ export class ChargerEngine implements ChargePointEngine {
     previous: ConnectorRecord,
     write: ConnectorChange,
   ): void {
+    const { status } = connector;
     connector.applyWrite(previous, write);
     this.emitWriteHooks(connector.id, previous, write);
-    const announced = announcementOf(write, previous.status);
+    const announced = announcementOf(write, status);
     if (announced) {
       announceStatus(connector.id, previous.status, announced, {
         station: this.host,
@@ -402,7 +403,12 @@ export class ChargerEngine implements ChargePointEngine {
     if (!this.hooked || write.kind === "restore") return;
     const now = this._state.connectors[connectorId];
     if (!now) return;
-    if (write.kind === "status" && previous.status !== now.status) {
+    if (
+      (write.kind === "status" ||
+        write.kind === "withdraw" ||
+        write.kind === "offer") &&
+      previous.status !== now.status
+    ) {
       this.emitHook("connectorStatus", {
         connectorId,
         from: previous.status,

@@ -36,7 +36,6 @@ import type { ConnectorStatusControl } from "./ConnectorStatusControl";
 import type { MeterSampling } from "./MeterSampling";
 import type { PowerLossController } from "./PowerLossController";
 import type { ScenarioCallOwnership } from "./ScenarioCallOwnership";
-import { toV2ConnectorStatus } from "./runtimeValueKeys";
 import type { VehicleBehaviorDriver } from "./VehicleBehaviorDriver";
 
 /** RFC 6455 Normal Closure, and No Status Received (a close without a code). */
@@ -127,11 +126,6 @@ export class OutageLifecycle {
    *  The teardown empties the store; a resumed link (no BootNotification, so
    *  the CSMS has no cue to push its limits again) gets them back. */
   private _stationProfilesAtDrop: ActiveChargingProfile[] = [];
-  /** #702: the status the CSMS last *answered* for each connector (0 = the
-   *  charge point). A StatusNotification still in flight when the link closed
-   *  is not in it, so a resume sends that one again (B04.FR.02). */
-  ackedStatus: Map<number, OCPPStatus> = new Map();
-
   constructor(private readonly host: OutageHost) {}
 
   connect(): void {
@@ -329,22 +323,13 @@ export class OutageLifecycle {
 
     // What the CSMS last answered is what it knows; the station's own state
     // now decides what is true, and the difference is reported (B04.FR.02).
-    const acked = this.ackedStatus;
+    const known = host.statusControl().acknowledged;
     const cpAtDrop = (atDrop.get(0) ?? OCPPStatus.Available) as
       OCPPStatus.Available | OCPPStatus.Unavailable | OCPPStatus.Faulted;
     const cpNow = cp.status;
     const cpTarget = cpNow === OCPPStatus.Unavailable ? cpAtDrop : cpNow;
     if (cpTarget !== cpNow) cp.status = cpTarget;
-    // Compared as the 2.x wire carries them (Preparing and Charging are both
-    // `Occupied`): the CSMS knows nothing else.
-    const knows = (id: number, target: OCPPStatus): boolean => {
-      const known = acked.get(id);
-      return (
-        known !== undefined &&
-        toV2ConnectorStatus(known) === toV2ConnectorStatus(target)
-      );
-    };
-    if (reportAll || !knows(0, cpTarget)) {
+    if (reportAll || !known.includes(0, cpTarget)) {
       cp.updateConnectorStatus(0, cpTarget);
     }
     cp.connectors.forEach((connector) => {
@@ -366,10 +351,10 @@ export class OutageLifecycle {
           scope: "event",
         });
         // Named again: a listener of the write above may have moved on.
-        if (reportAll || !knows(connector.id, target)) {
+        if (reportAll || !known.includes(connector.id, target)) {
           cp.updateConnectorStatus(connector.id, target);
         }
-      } else if (reportAll || !knows(connector.id, connector.status)) {
+      } else if (reportAll || !known.includes(connector.id, connector.status)) {
         cp.reportConnectorStatus(connector.id);
       }
     });

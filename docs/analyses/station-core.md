@@ -135,8 +135,8 @@ A connector has the first phase that applies:
 
 | Phase         | When                                                                                          | 1.6 status                                                         | 2.x status    |
 | ------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------- |
-| `faulted`     | a fault is present                                                                            | `Faulted`                                                          | `Faulted`     |
 | `unavailable` | the station withdrew the connector                                                            | `Unavailable`                                                      | `Unavailable` |
+| `faulted`     | a fault is present                                                                            | `Faulted`                                                          | `Faulted`     |
 | `inUse`       | a session is open, or energy flows                                                            | by energy: `Preparing`, `Charging`, `SuspendedEV`, `SuspendedEVSE` | `Occupied`    |
 | `unavailable` | station, EVSE or connector is Inoperative and the connector was not put into use all the same | `Unavailable`                                                      | `Unavailable` |
 | `reserved`    | a reservation holds it                                                                        | `Reserved`                                                         | `Reserved`    |
@@ -254,6 +254,15 @@ found are closed in two ways:
 connector has once more, and its listeners hear it; nothing is written. A boot
 and a link that comes back use it. They used to write the status over itself,
 which computed facts would take for news.
+
+**Withdrawn is a write of its own.** The station takes a connector out of offer
+(`withdraw`) and gives it back (`offer`): the reset of one EVSE does both, a lost
+connection the first. What goes on at the connector stays behind it, so a
+withdrawal comes before a fault in the phases now. After a lost connection the
+status is still put back by name, the one from before the loss, not by an
+`offer`: something may have happened at the connector meanwhile, and today's
+station does not show it. What the CSMS answered last is
+`AcknowledgedStatuses`; it decides what a returning link has to report.
 
 **An open session can be hidden** (`sessionHidden`): `Available`, `Finishing`
 and `Reserved` written while a transaction runs show, and the session goes on

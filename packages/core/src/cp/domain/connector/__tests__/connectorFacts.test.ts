@@ -171,6 +171,38 @@ describe("the facts beside a connector's status", () => {
     }
   });
 
+  it("show Unavailable while withdrawn, and the same as before once offered", () => {
+    const open: ConnectorWrite = { kind: "transaction.set", transaction };
+    for (const availability of ["Operative", "Inoperative"] as const) {
+      for (const plugged of [true, false]) {
+        for (const session of [[], [open]]) {
+          for (const to of STATUSES) {
+            if (to === OCPPStatus.Unavailable) continue;
+            const before = run([
+              { kind: "availability", availability },
+              { kind: "cable", plugged },
+              ...session,
+              status(to),
+            ]);
+            const withdrawn = reduceConnectorRecord(before, {
+              kind: "withdraw",
+              report: true,
+            });
+            expect([withdrawn.status, projected(withdrawn)]).toEqual([
+              OCPPStatus.Unavailable,
+              "Unavailable",
+            ]);
+            const offered = reduceConnectorRecord(withdrawn, {
+              kind: "offer",
+              report: true,
+            });
+            expect([offered.status, projected(offered)]).toEqual([to, to]);
+          }
+        }
+      }
+    }
+  });
+
   it("change with the status in one step", () => {
     const step = (...changes: ConnectorChange[]): ConnectorWrite => ({
       kind: "step",

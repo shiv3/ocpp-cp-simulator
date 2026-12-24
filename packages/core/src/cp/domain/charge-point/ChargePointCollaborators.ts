@@ -160,6 +160,7 @@ export function createCollaborators(
         chargePoint: cp,
         state: bootState,
         outage: () => c.outage,
+        statusControl: () => c.statusControl,
         clearOutage: () => c.outage.clearOutage(),
         power: () => c.power,
       }),

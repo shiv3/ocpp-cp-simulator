@@ -208,7 +208,7 @@ export class OCPPSoapHandler implements IChargePointMessageHandler {
     });
   }
 
-  public authorize(tagId: string): void {
+  private _authorize(tagId: string): void {
     const payload: AuthorizeRequestV16 = { idTag: tagId };
     this._requests.enqueueRequest("Authorize", soapPayload(payload), (env) => {
       new AuthorizeResultHandler(payload).handle(
@@ -405,6 +405,9 @@ export class OCPPSoapHandler implements IChargePointMessageHandler {
         return;
       case "bootNotification":
         this._sendBootNotification(event.payload);
+        return;
+      case "authorize":
+        this._authorize(event.tagId);
         return;
       case "heartbeat":
         this._sendHeartbeat();

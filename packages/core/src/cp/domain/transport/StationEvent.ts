@@ -2,6 +2,7 @@ import type {
   MeterSampleOverrides,
   ReadingContext,
 } from "../connector/MeterValueBuilder";
+import type { IdTokenTypeName } from "../connector/Transaction";
 import type { BootNotification, BootReason } from "../types/OcppTypes";
 import type { MonitoringEvent } from "../monitoring/MonitorEvaluation";
 import type {
@@ -26,7 +27,8 @@ export type StationEvent =
   | NotifyEventQueued
   | MeterValuesSampled
   | BootNotificationDue
-  | HeartbeatDue;
+  | HeartbeatDue
+  | AuthorizeRequested;
 
 /** The status notifications of an update, a log upload or a diagnostics
  *  upload. */
@@ -127,4 +129,28 @@ export interface BootNotificationDue {
 /** Heartbeat.req, from the heartbeat timer or an asked-for trigger. */
 export interface HeartbeatDue {
   kind: "heartbeat";
+}
+
+/**
+ * How far one Authorize.req got on its way out, reported to the one waiting
+ * for the answer: `onWritten` once the CALL is on the wire (it may wait
+ * behind another CALL, Part 4 4.1.1), `onDropped` if it never gets there.
+ * OCPP 2.x only (#762); handlers that do not queue CALLs ignore it. The
+ * answer itself (Authorize.conf) comes back through the inbound result
+ * handler, not through this event.
+ */
+export interface AuthorizeSendOutcome {
+  onWritten?: () => void;
+  onDropped?: (reason: string) => void;
+}
+
+/**
+ * The station asks the CSMS whether an id token may charge: Authorize.req.
+ * `idTokenType` is the OCPP 2.x `IdToken.type` (#599); 1.x ignores it.
+ */
+export interface AuthorizeRequested {
+  kind: "authorize";
+  tagId: string;
+  idTokenType?: IdTokenTypeName;
+  outcome?: AuthorizeSendOutcome;
 }

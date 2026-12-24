@@ -10,21 +10,13 @@ import type {
 import type { ChargePointErrorCode, OCPPStatus } from "../types/OcppTypes";
 import type { TransactionLifecycleEvent } from "./TransactionLifecycleEvent";
 import type { SecurityEventRaised, StationEvent } from "./StationEvent";
-import type {
-  IdTokenTypeName,
-  TransactionUpdateOptions,
-} from "../connector/Transaction";
+import type { TransactionUpdateOptions } from "../connector/Transaction";
 
 /** Where scenarios register the responders that answer a CSMS-initiated
  *  DataTransfer.req, one per `vendorId` (#574). */
 export interface DataTransferVendorRegistry {
   registerVendor(vendorId: string, responder: DataTransferResponder): void;
   unregisterVendor(vendorId: string): void;
-}
-
-export interface AuthorizeSendHooks {
-  onWritten?: () => void;
-  onDropped?: (reason: string) => void;
 }
 
 export interface IChargePointMessageHandler {
@@ -39,15 +31,6 @@ export interface IChargePointMessageHandler {
       timestamp?: Date;
       suppressChargingStateTransactionEvent?: boolean;
     },
-  ): void;
-  /** `idTokenType` is the OCPP 2.x `IdToken.type` (#599); 1.x ignores it.
-   *  `hooks` (OCPP 2.x only, #762): `onWritten` fires when the CALL is on the
-   *  wire (it may wait behind another CALL, Part 4 §4.1.1), `onDropped` when it
-   *  never gets there. Handlers that do not queue CALLs ignore them. */
-  authorize(
-    tagId: string,
-    idTokenType?: IdTokenTypeName,
-    hooks?: AuthorizeSendHooks,
   ): void;
   sendTransactionEvent(event: TransactionLifecycleEvent): void;
   /** A driven OCPP 2.x TransactionEvent(Updated) (#335). 1.6 handlers have

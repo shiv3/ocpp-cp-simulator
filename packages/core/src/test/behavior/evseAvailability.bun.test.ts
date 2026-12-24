@@ -121,10 +121,10 @@ for (const version of ["2.0.1", "2.1"] as const) {
         await change("Operative", evse);
         expect(statuses().slice(0, 2)).toEqual([on, "Faulted"]);
       }
-      expect(connector.currentErrorCode).toBe("GroundFailure");
+      expect(String(connector.currentErrorCode)).toBe("GroundFailure");
       run.cp.updateConnectorStatus(2, OCPPStatus.Available);
-      expect(connector.status).toBe(OCPPStatus.Available);
-      expect(connector.currentErrorCode).toBe("NoError");
+      expect(String(connector.status)).toBe(on);
+      expect(String(connector.currentErrorCode)).toBe("NoError");
     });
 
     test("the three levels survive a restart (G03.FR.08, G04.FR.09)", async () => {

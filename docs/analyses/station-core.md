@@ -257,6 +257,7 @@ document with the store in M11.
 | `registration`       | `registration.ts`       | `BootStateStore`                                    | not stored (as before)                  |
 | `power`              | `power.ts`              | `PowerLossController`                               | not stored (as before)                  |
 | `modem`              | `modem.ts`              | `CellularModem`                                     | `kv` row `modem:<cpId>` (as before)     |
+| `monitoring`         | `monitoring.ts`         | `MonitoringStore`                                   | `variable_monitors` rows (as before)    |
 
 **Identifier keys.** The cache and the local list are records keyed by the
 folded identifier with a `~` in front (`tokenKey`). A bare key would be listed
@@ -330,6 +331,16 @@ checks of a configuration and of a card. The slice is present only for a
 station that has a modem model. The stored `kv` row is the same document as
 before (the slice with a version field), so no migration is needed; a persisted
 modem still wins over the configured one after a restart.
+
+**Monitoring.** The installed variable monitors in the order they were put
+in (an array: a record keyed by id would list the ids ascending), the id the
+next custom monitor gets, the level NotifyEvent reports up to and the
+monitoring base. Only what differs from a station that never touched
+monitoring is in the slice. What a monitor means (types, severities, the
+checks of a value) stays in the domain; the catalog of hardwired and
+preconfigured monitors is static data of the window. `MonitoringStore` keeps
+its listeners and its events, and the rows of the monitor table are written as
+before.
 
 **Local authorization list (D3).** The one intended behaviour change of the
 stage: the list and its version are restored by core, in every host that has a

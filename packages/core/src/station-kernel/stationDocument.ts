@@ -16,6 +16,7 @@
 import type { AuthorizationCacheState } from "./authorizationCache";
 import type { ChargingProfilesState } from "./chargingProfiles";
 import type { ModemState } from "./modem";
+import type { MonitoringState } from "./monitoring";
 import type { PowerState } from "./power";
 import type { RegistrationState } from "./registration";
 import type { ReservationsState } from "./reservations";
@@ -33,6 +34,8 @@ export interface StationSlices {
   readonly chargingProfiles?: ChargingProfilesState;
   /** The active reservations (`reservations.ts`). */
   readonly reservations?: ReservationsState;
+  /** The variable monitors, level and base (`monitoring.ts`). */
+  readonly monitoring?: MonitoringState;
   /** The cellular modem and its SIM card (`modem.ts`); present only for a
    *  station that has a modem model. */
   readonly modem?: ModemState;

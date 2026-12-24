@@ -339,7 +339,10 @@ export class ChargePoint {
   );
   private readonly _certificateStore: CertificateStore;
   // OCPP 2.x variable monitors and monitoring level (N04-N06, #457).
-  private readonly _monitoring = new MonitoringStore(DEFAULT_MONITOR_CATALOG);
+  private readonly _monitoring = new MonitoringStore(
+    DEFAULT_MONITOR_CATALOG,
+    this._stationState,
+  );
   // #538: Target attributes of the 2.1 device model (EVSE.Power).
   private readonly _deviceModelTargets = new DeviceModelTargets();
   // OCPP 2.x NetworkConnectionProfiles stored by SetNetworkProfile (B09).

@@ -1,8 +1,9 @@
 /**
  * The checks a host runs before it starts a scenario run. The editor shows
- * the same graph diagnostics while a scenario is drawn; a file run from the daemon, the CLI, a suite or the k6
- * host used to start without them, so a defect surfaced only as a FAIL at
- * the end of the run (an assertion with a typo) or not at all.
+ * the same graph diagnostics while a scenario is drawn; a file run from the
+ * daemon, the CLI, a suite or the k6 host used to start without them, so a
+ * defect surfaced only as a FAIL at the end of the run (an assertion with a
+ * typo) or not at all.
  *
  * - errors: the run cannot do what the file says. Graph diagnostics of
  *   severity `error` (`validateScenarioGraph`: no START, a `callResponse` or

@@ -5,7 +5,10 @@ import { createScenarioExecutorCallbacks } from "../ScenarioRuntime";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import { createChargePoint } from "../../../infrastructure/charge-point/createChargePoint";
 import { DefaultBootNotification } from "../../../domain/types/OcppTypes";
-import type { ScenarioDefinition } from "../ScenarioTypes";
+import type {
+  ScenarioDefinition,
+  ScenarioExecutorCallbacks,
+} from "../ScenarioTypes";
 import { ScenarioNodeType } from "../ScenarioTypes";
 
 const NodeType = ScenarioNodeType;
@@ -84,12 +87,14 @@ function oneStep(
 
 async function run(
   def: ScenarioDefinition,
+  over: Partial<ScenarioExecutorCallbacks> = {},
 ): Promise<{ state: string; errors: string[] }> {
   const cp = newChargePoint(`CP-${def.id}`);
   const connector = cp.getConnector(1)!;
   const errors: string[] = [];
   const executor = new ScenarioExecutor(def, {
     ...createScenarioExecutorCallbacks({ chargePoint: cp, connector }),
+    ...over,
     onError: (e: Error) => errors.push(e.message),
   });
   try {
@@ -169,5 +174,56 @@ describe("steps that would do nothing fail the run", () => {
     );
     expect(r.errors).toEqual([]);
     expect(r.state).toBe("completed");
+  });
+
+  // A start that ran and left no transaction (the CSMS denied it, or the
+  // station ended it) is for the assertions to judge: the flow goes on.
+  const afterDeniedStart = (
+    type: ScenarioNodeType,
+    data: Record<string, unknown>,
+  ) => {
+    const def = oneStep(type, data);
+    const tx = {
+      id: "tx-start",
+      type: NodeType.TRANSACTION,
+      position: { x: 0, y: 50 },
+      data: { label: "Tx", action: "start", tagId: "BAD" },
+    } as ScenarioDefinition["nodes"][number];
+    return run(
+      {
+        ...def,
+        nodes: [...def.nodes, tx],
+        edges: [
+          { id: "e0", source: "start-1", target: "tx-start" },
+          { id: "e1", source: "tx-start", target: "step" },
+          { id: "e2", source: "step", target: "end-1" },
+        ],
+      },
+      { onStartTransaction: async () => ({ started: false }) },
+    );
+  };
+  const boundedMeter = {
+    value: 0,
+    sendMessage: false,
+    autoIncrement: true,
+    maxValue: 1000,
+  };
+
+  it("stop and bounded meter after a denied start go on", async () => {
+    for (const r of [
+      await afterDeniedStart(NodeType.TRANSACTION, { action: "stop" }),
+      await afterDeniedStart(NodeType.METER_VALUE, boundedMeter),
+    ]) {
+      expect(r.errors).toEqual([]);
+      expect(r.state).toBe("completed");
+    }
+  });
+
+  it('ifNoTransaction "fail" fails even after a denied start', async () => {
+    const r = await afterDeniedStart(NodeType.TRANSACTION, {
+      action: "stop",
+      ifNoTransaction: "fail",
+    });
+    expect(r.state).toBe("error");
   });
 });

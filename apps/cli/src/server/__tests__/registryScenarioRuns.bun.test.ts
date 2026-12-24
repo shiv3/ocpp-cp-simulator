@@ -12,8 +12,13 @@ const scenario = {
   name: "S",
   targetType: "connector",
   nodes: [
-    { id: "start", type: "start", position: { x: 0, y: 0 }, data: {} },
-    { id: "end", type: "end", position: { x: 0, y: 1 }, data: {} },
+    {
+      id: "start",
+      type: "start",
+      position: { x: 0, y: 0 },
+      data: { label: "S" },
+    },
+    { id: "end", type: "end", position: { x: 0, y: 1 }, data: { label: "E" } },
   ],
   edges: [{ id: "e", source: "start", target: "end" }],
 };

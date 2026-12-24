@@ -5,6 +5,7 @@ import type {
 import { cancelIfCancellable } from "../cancellable";
 import type { BranchScope } from "../branchScope";
 import type { NodeRunContext } from "./context";
+import { passOverWithoutTransaction } from "./noTransaction";
 
 type AutoMeterStartConfig = Parameters<
   NonNullable<ScenarioExecutorCallbacks["onStartAutoMeterValue"]>
@@ -110,18 +111,14 @@ export async function executeMeterValue(
     // used to return at once, as if the energy had been delivered.
     if (
       resolvedMaxMeterValue !== undefined &&
-      ctx.callbacks.onHasTransaction?.() === false
+      passOverWithoutTransaction(
+        ctx,
+        "meterValue",
+        data.ifNoTransaction,
+        "the connector has no transaction, so the maxValue bound can never be reached",
+      )
     ) {
-      if (data.ifNoTransaction === "skip") {
-        ctx.callbacks.log?.(
-          `[${ctx.scenario.name}] meterValue: no transaction on the connector; skipped (ifNoTransaction: skip)`,
-          "info",
-        );
-        return;
-      }
-      throw new Error(
-        'meterValue: the connector has no transaction, so the maxValue bound can never be reached (set ifNoTransaction: "skip" if that is expected)',
-      );
+      return;
     }
     const autoMeterConfig: AutoMeterStartConfig = {
       intervalSeconds: data.incrementInterval || 10,

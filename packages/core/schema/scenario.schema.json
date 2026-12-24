@@ -431,12 +431,12 @@
         "connectorId": {
           "type": "integer",
           "minimum": 0,
-          "description": "Optional connector scope (ocpp_sent, ocpp_received, ocpp_absent, state_transition): only a CALL whose payload names this connector (connectorId, or evse.connectorId on 2.x) counts. Absent: every connector of the station counts. Other assertion types fail with it."
+          "description": "v1.14. Optional connector scope (ocpp_sent, ocpp_received, ocpp_absent, state_transition): only a CALL whose payload names this connector (connectorId, or evse.connectorId on 2.x) counts. Absent: every connector of the station counts. Other assertion types fail with it."
         },
         "evseId": {
           "type": "integer",
           "minimum": 0,
-          "description": "Optional EVSE scope (2.x; same types as connectorId): only a CALL whose payload names this EVSE (evseId or evse.id) counts."
+          "description": "v1.14. Optional EVSE scope (2.x; same types as connectorId): only a CALL whose payload names this EVSE (evseId or evse.id) counts."
         },
         "actions": { "type": "array", "items": { "type": "string" } },
         "before": { "$ref": "#/$defs/assertionFrameRef" },
@@ -688,7 +688,7 @@
                     ]
                   },
                   "ifNoTransaction": {
-                    "$comment": "Only for action stop. What the node does when the connector has no transaction: \"fail\" (default) fails the run; \"skip\" logs it and goes on (a stop the station may already have made).",
+                    "$comment": "Only for action stop. What the node does when the connector has no transaction: v1.14. \"fail\" fails the run; \"skip\" logs it and goes on. Absent: \"skip\" when a transaction start node ran earlier in the run (it was denied, or the station ended the transaction), else \"fail\".",
                     "enum": ["fail", "skip"]
                   }
                 }
@@ -723,7 +723,7 @@
                   },
                   "autoCalculateInterval": { "type": "boolean" },
                   "ifNoTransaction": {
-                    "$comment": "With autoIncrement and a value bound (maxValue, maxChargeKwh, stopMode evSettings): what the node does when the connector has no transaction. \"fail\" (default) fails the run; \"skip\" logs it and goes on without starting the meter.",
+                    "$comment": "With autoIncrement and a value bound (maxValue, maxChargeKwh, stopMode evSettings): what the node does when the connector has no transaction. v1.14. \"fail\" fails the run; \"skip\" logs it and goes on without starting the meter. Absent: \"skip\" when a transaction start node ran earlier in the run, else \"fail\".",
                     "enum": ["fail", "skip"]
                   }
                 }
@@ -833,12 +833,12 @@
                     "type": "string"
                   },
                   "connectorId": {
-                    "$comment": "Optional connector scope, behavior \"observe\" only: only a CALL whose payload names this connector (connectorId, or evse.connectorId on 2.x) releases the wait; others are not consumed. Absent: any connector of the station.",
+                    "$comment": "v1.14. Optional connector scope, behavior \"observe\" only: only a CALL whose payload names this connector (connectorId, or evse.connectorId on 2.x) releases the wait; others are not consumed. Absent: any connector of the station.",
                     "type": "integer",
                     "minimum": 0
                   },
                   "evseId": {
-                    "$comment": "Optional EVSE scope (2.x), behavior \"observe\" only: only a CALL whose payload names this EVSE (evseId or evse.id) releases the wait.",
+                    "$comment": "v1.14. Optional EVSE scope (2.x), behavior \"observe\" only: only a CALL whose payload names this EVSE (evseId or evse.id) releases the wait.",
                     "type": "integer",
                     "minimum": 0
                   }

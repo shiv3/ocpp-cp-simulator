@@ -163,10 +163,10 @@ export type TransactionNodeData = BaseNodeData & {
    *  (#599); `ISO14443` when absent. Ignored on 1.6. Only for start. */
   idTokenType?: IdTokenTypeName;
   /** Only for stop: what the node does when the connector has no
-   *  transaction. "fail" (default): the run fails, the stop did not happen.
-   *  "skip": the node logs that there was nothing to stop and the flow goes
-   *  on, for a stop the station may already have made (an EV-side
-   *  disconnect with StopTransactionOnEVSideDisconnect). */
+   *  transaction. "fail": the run fails, the stop did not happen. "skip": the
+   *  node logs that there was nothing to stop and the flow goes on. Absent:
+   *  as "skip" (with a warning) when a start node ran earlier in the run,
+   *  since the CSMS denied it or the station ended it; else as "fail". */
   ifNoTransaction?: "fail" | "skip";
 };
 
@@ -227,8 +227,9 @@ export type MeterValueNodeData = BaseNodeData & {
   autoCalculateInterval?: boolean; // If true, derive the curve interval from curve point spacing
   /** With `autoIncrement` and a `maxValue` / `maxChargeKwh` / evSettings
    *  bound: what the node does when the connector has no transaction (the
-   *  bound can never be reached). "fail" (default): the run fails. "skip":
-   *  the node logs it and goes on without starting the meter. */
+   *  bound can never be reached). "fail": the run fails. "skip": the node logs
+   *  it and goes on without starting the meter. Absent: as on a transaction
+   *  stop. */
   ifNoTransaction?: "fail" | "skip";
 };
 

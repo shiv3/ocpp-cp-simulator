@@ -9,6 +9,7 @@ import type {
 import { DEFAULT_ID_TAG } from "../../../domain/auth/IdTagPool";
 import type { BranchScope } from "../branchScope";
 import type { NodeRunContext } from "./context";
+import { passOverWithoutTransaction } from "./noTransaction";
 
 /**
  * Execute status change node
@@ -55,6 +56,7 @@ export async function executeTransaction(
         : ctx.remoteStartOptions;
       ctx.remoteStartTagId = null;
       ctx.remoteStartOptions = null;
+      ctx.transactionStartRan = true;
       const outcome = options
         ? await ctx.callbacks.onStartTransaction(
             tagId,
@@ -80,21 +82,19 @@ export async function executeTransaction(
       }
     }
   } else if (data.action === "stop") {
-    if (ctx.callbacks.onHasTransaction?.() === false) {
-      if (data.ifNoTransaction === "skip") {
-        // The remote stop this node was to carry out is dealt with: a later
-        // stop node must not reuse its reason.
-        ctx.remoteStopReason = null;
-        ctx.remoteStopOptions = null;
-        ctx.callbacks.log?.(
-          "Transaction stop: no transaction on the connector; skipped (ifNoTransaction: skip)",
-          "info",
-        );
-        return;
-      }
-      throw new Error(
-        'transaction stop: the connector has no transaction, nothing was stopped (set ifNoTransaction: "skip" if that is expected)',
-      );
+    if (
+      passOverWithoutTransaction(
+        ctx,
+        "transaction stop",
+        data.ifNoTransaction,
+        "the connector has no transaction, nothing was stopped",
+      )
+    ) {
+      // The remote stop this node was to carry out is dealt with: a later
+      // stop node must not reuse its reason.
+      ctx.remoteStopReason = null;
+      ctx.remoteStopOptions = null;
+      return;
     }
     if (ctx.callbacks.onStopTransaction) {
       const reason = ctx.remoteStopReason ?? data.stopReason ?? undefined;

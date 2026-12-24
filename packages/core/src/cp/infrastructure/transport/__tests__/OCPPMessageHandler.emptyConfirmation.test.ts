@@ -92,19 +92,25 @@ describe("empty CALLRESULTs on OCPP 1.6 (#407)", () => {
     ],
     [
       OCPPAction.FirmwareStatusNotification,
-      (h) => h.sendFirmwareStatusNotification("Downloading"),
+      (h) => h.publish({ kind: "firmwareStatus", status: "Downloading" }),
     ],
     [
       OCPPAction.DiagnosticsStatusNotification,
-      (h) => h.sendDiagnosticsStatusNotification("Uploading"),
+      (h) => h.publish({ kind: "diagnosticsStatus", status: "Uploading" }),
     ],
     [
       OCPPAction.LogStatusNotification,
-      (h) => h.sendLogStatusNotification("Uploading", 1),
+      (h) =>
+        h.publish({ kind: "logStatus", status: "Uploading", requestId: 1 }),
     ],
     [
       OCPPAction.SignedFirmwareStatusNotification,
-      (h) => h.sendSignedFirmwareStatusNotification("Downloading", 1),
+      (h) =>
+        h.publish({
+          kind: "signedFirmwareStatus",
+          status: "Downloading",
+          requestId: 1,
+        }),
     ],
   ])("treats %s's empty confirmation as handled", (action, send) => {
     const h = harness();

@@ -7,8 +7,8 @@ import type { ChargePointEngine } from "../engine/ChargePointEngine";
 import type { ConnectorWrite } from "../connector/ConnectorRecord";
 import { blockSiblings } from "../topology/evseExclusion";
 import { OCPPStatus } from "../types/OcppTypes";
-import type { ChargePointStatus, OCPPAvailability } from "../types/OcppTypes";
 import type { StationStore } from "../persistence/StationStore";
+import { AvailabilityLevels } from "./AvailabilityLevels";
 import type { AuthorizationFlow } from "./AuthorizationFlow";
 import type { ChargePoint } from "./ChargePoint";
 import type { ChargePointEvents } from "./ChargePointEvents";
@@ -22,6 +22,8 @@ import type {
   ChargePointTransportOptions,
 } from "./ChargePointTypes";
 import type { ChargingProfileStore } from "./ChargingProfileStore";
+import type { StationState } from "../services/StationState";
+import type { StationTopology } from "../topology/StationTopology";
 import type { MeterSampling } from "./MeterSampling";
 import { VehicleBehaviorDriver } from "./VehicleBehaviorDriver";
 import { resumeAfterEvseSuspension } from "./resumeAfterEvseSuspension";
@@ -46,13 +48,15 @@ export interface ConnectorWiringHost {
     | "updateConnectorStatus"
   >;
   readonly authorizationFlow: () => AuthorizationFlow;
+  readonly ocppVersion: () => string;
+  readonly stationState: () => StationState;
+  readonly topology: () => StationTopology;
   readonly clock: () => SimClock;
   readonly timers: () => StationTimers;
   readonly connectors: () => Map<number, Connector>;
   readonly engine: () => ChargePointEngine;
   readonly events: () => EventEmitter<ChargePointEvents>;
   readonly store: () => StationStore;
-  readonly status: () => ChargePointStatus;
   readonly logger: () => Logger;
   readonly sampling: () => MeterSampling;
   readonly stationProfiles: () => ChargingProfileStore;
@@ -67,22 +71,21 @@ export interface ConnectorWiringHost {
  * place the loop used to be.
  */
 export class ConnectorWiring {
-  private readonly persistedAs = new Map<number, OCPPAvailability>();
-  /**
-   * OCPP 2.x G03/G04 Note 1: while the station as a whole is Inoperative,
-   * each connector's own availability (what an EVSE- or connector-level
-   * ChangeAvailability set), which `availability` no longer shows. `null`
-   * while the station is Operative.
-   */
-  private stationHold: Map<number, OCPPAvailability> | null = null;
+  /** Station, EVSE and connector availability. */
+  readonly levels: AvailabilityLevels;
 
-  constructor(private readonly host: ConnectorWiringHost) {}
+  constructor(private readonly host: ConnectorWiringHost) {
+    this.levels = new AvailabilityLevels(host);
+  }
 
   createConnectors(
     connectorCount: number,
     chargerCapabilities: ChargePointTransportOptions["chargerCapabilities"],
     autoMeterValueSetting: AutoMeterValueSetting | null,
   ): void {
+    this.levels.load(
+      Array.from({ length: connectorCount }, (_, index) => index + 1),
+    );
     for (let connectorId = 1; connectorId <= connectorCount; connectorId++) {
       const connector = new Connector(
         connectorId,
@@ -104,11 +107,10 @@ export class ConnectorWiring {
       // reboots. Restore the persisted value before any event listeners
       // have a chance to react.
       this.host.engine().attachConnector(connector);
-      const persisted = this.loadAvailability(connectorId);
-      if (persisted) {
+      if (this.levels.effective(connectorId) === "Inoperative") {
         this.host.writeConnector(connectorId, {
           kind: "availability",
-          availability: persisted,
+          availability: "Inoperative",
         });
       }
       if (autoMeterValueSetting?.enabled) {
@@ -260,96 +262,10 @@ export class ConnectorWiring {
     return removed;
   }
 
-  /** Read a persisted Operative/Inoperative flag from the DB for the given
-   *  connector (`0` = CP-level). Returns `null` if no override is stored. */
-  loadAvailability(connectorId: number): OCPPAvailability | null {
-    return this.host.store().loadAvailability(connectorId);
-  }
-
-  private saveAvailability(
-    connectorId: number,
-    availability: OCPPAvailability,
-  ): void {
-    this.host
-      .store()
-      .changed({ slice: "connectorSettings", connectorId, availability });
-  }
-
-  /**
-   * Snapshot every connector's (and the CP's) `availability` flag to the
-   * configured DB so the §5.2 "Unavailable persists across reboots"
-   * requirement is met. Called by ChangeAvailability after applying.
-   */
+  /** Store the availability a ChangeAvailability set (1.6 §5.2: it persists
+   *  across reboots). */
   persistAvailability(): void {
-    this.saveAvailability(
-      0,
-      this.host.status() === OCPPStatus.Unavailable || this.stationHold
-        ? "Inoperative"
-        : "Operative",
-    );
-    this.host.connectors().forEach((connector) => {
-      this.saveAvailability(
-        connector.id,
-        this.persistedAs.get(connector.id) ??
-          this.stationHold?.get(connector.id) ??
-          connector.availability,
-      );
-    });
-  }
-
-  /**
-   * The connectors' own availability while the station is Inoperative
-   * (OCPP 2.x, G04 Note 1), or `null` while it is Operative. The map is
-   * live: the availability behavior records and releases entries in it.
-   */
-  stationAvailabilityHold(): Map<number, OCPPAvailability> | null {
-    return this.stationHold;
-  }
-
-  /** The station goes Inoperative: start holding the connectors' own
-   *  availability (an existing hold is kept). */
-  beginStationHold(): Map<number, OCPPAvailability> {
-    this.stationHold ??= new Map();
-    return this.stationHold;
-  }
-
-  /** The station is Operative again. */
-  endStationHold(): void {
-    this.stationHold = null;
-  }
-
-  /**
-   * OCPP 2.x restart with the station persisted Inoperative (G04.FR.09):
-   * each connector's row holds its own availability, the station's row the
-   * station's; the connectors come up Inoperative with their own value held
-   * for the station's Operative.
-   */
-  restoreStationHold(): void {
-    const hold = this.beginStationHold();
-    this.host.connectors().forEach((connector) => {
-      if (!hold.has(connector.id))
-        hold.set(connector.id, connector.availability);
-      this.host.writeConnector(connector.id, {
-        kind: "availability",
-        availability: "Inoperative",
-      });
-    });
-  }
-
-  /**
-   * What `persistAvailability` saves for a connector whose in-memory
-   * availability is not the CSMS's: the firmware hold (#1069) parks idle
-   * connectors Inoperative for the length of the wait, and a restart in the
-   * middle must not keep that. `null` ends the override; whoever set it ends
-   * it when the hold gives the connector back or the CSMS writes the
-   * availability itself.
-   */
-  persistAvailabilityAs(
-    connectorId: number,
-    availability: OCPPAvailability | null,
-  ): void {
-    if (availability === null) this.persistedAs.delete(connectorId);
-    else this.persistedAs.set(connectorId, availability);
+    this.levels.persist(this.host.connectors().keys());
   }
 
   /** The meter-value increment the connectors fall back on when no register

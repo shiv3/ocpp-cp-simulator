@@ -65,6 +65,7 @@ CREATE TABLE IF NOT EXISTS connector_settings (
   -- Seeded background traffic (#300), same shape and lifetime as auto_meter.
   auto_traffic   TEXT,
   availability   TEXT,
+  evse_availability TEXT,
   soc_meter_sync INTEGER,
   PRIMARY KEY (cp_id, connector_id)
 );

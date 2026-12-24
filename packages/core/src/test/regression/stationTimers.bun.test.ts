@@ -24,7 +24,7 @@ describe("station timers", () => {
     it(`${version}: the heartbeat is a named deadline, and disposing the station leaves no timer armed`, async () => {
       const { clock, rig } = await stationOnVirtualClock(version);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the owner is private; the test reads its state
-      const timers = (rig.cp as any)._timers;
+      const timers = (rig.cp as any).timers;
       expect(rig.cp.heartbeat.intervalSeconds).toBeGreaterThan(0);
       expect(timers.armed()).toContain("heartbeat");
       expect(JSON.parse(JSON.stringify(timers.snapshot()))).toEqual(
@@ -43,7 +43,7 @@ describe("station timers", () => {
     const { clock, rig } = await stationOnVirtualClock("1.6", 2);
     rig.cp.configuration.applyChange("ConnectionTimeOut", "5");
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as above
-    const timers = (rig.cp as any)._timers;
+    const timers = (rig.cp as any).timers;
     const mark = rig.csms.mark();
     rig.cp.updateConnectorStatus(2, OCPPStatus.Preparing);
     rig.cp.updateConnectorStatus(1, OCPPStatus.Preparing);
@@ -68,7 +68,7 @@ describe("station timers", () => {
   it("reservations expire as named deadlines, in the order they were made on one instant, and dispose drops them", async () => {
     const { clock, rig } = await stationOnVirtualClock("1.6", 2);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as above
-    const timers = (rig.cp as any)._timers;
+    const timers = (rig.cp as any).timers;
     const manager = rig.cp.reservationManager;
     const expiry = new Date(clock.now() + 30_000);
     expect(manager.createReservation(2, expiry, "TAG-B", undefined, 7)).toBe(
@@ -119,7 +119,7 @@ describe("station timers", () => {
     configuration.applyChange("MeterValueSampleInterval", "10");
     configuration.applyChange("ClockAlignedDataInterval", "60");
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as above
-    const timers = (rig.cp as any)._timers;
+    const timers = (rig.cp as any).timers;
     const mark = rig.csms.mark();
     await rig.cp.startTransaction("TAG-S", 1);
     await rig.csms.settle();
@@ -161,7 +161,7 @@ describe("station timers", () => {
       await clock.advanceBy(1);
       await rig.csms.settle();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as above
-      return { clock, rig, timers: (rig.cp as any)._timers };
+      return { clock, rig, timers: (rig.cp as any).timers };
     };
     const boots = (rig: Rig) =>
       rig.frames.filter(
@@ -187,7 +187,7 @@ describe("station timers", () => {
   it("a held status, an Authorize wait and a timed power restore are named deadlines, and go with the station", async () => {
     const { clock, rig } = await stationOnVirtualClock("1.6");
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as above
-    const timers = (rig.cp as any)._timers;
+    const timers = (rig.cp as any).timers;
     rig.cp.configuration.applyChange("MinimumStatusDuration", "5");
     const mark = rig.csms.mark();
     rig.cp.updateConnectorStatus(1, OCPPStatus.Preparing);

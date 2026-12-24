@@ -293,7 +293,9 @@ no caller left in production.
 has its own column, and without what a restart forgets: the EV's readiness and
 the energy holds. The `status` column is still written, for whoever reads the
 table. A row from an older database has no facts and restores from its status, as
-before; its next save stores them.
+before; its next save stores them. The same goes for a row whose facts and transaction
+disagree on whether a session is open (a stop that no status write had followed
+yet): the transaction decides that.
 
 ### M8: slices
 

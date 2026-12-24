@@ -1,6 +1,10 @@
 import { describe, expect, it } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { BunSqliteDatabase } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/BunSqliteDatabase";
 import { migration0036ConnectorFacts } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/migrations/0036-connector-facts";
+import { SCHEMA_VERSION } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/schema";
 import type { Connector } from "@ocpp-cp-simulator/core/cp/domain/connector/Connector";
 import { OCPPStatus } from "@ocpp-cp-simulator/core/cp/domain/types/OcppTypes";
 import { CLIChargePointService } from "../service";
@@ -86,6 +90,73 @@ describe("the connector's facts across a daemon restart", () => {
       }
     }
   }
+
+  it("a row whose transaction has stopped, or cannot be read, restores without a session", () => {
+    for (const stored of [
+      JSON.stringify({
+        ...JSON.parse(TRANSACTION),
+        stopTime: "2026-07-01T01:00:00.000Z",
+      }),
+      null,
+      "{",
+    ]) {
+      const db = olderDatabase({
+        status: "Charging",
+        availability: "Operative",
+        transaction: TRANSACTION,
+      });
+      connectorOf(restart(db)).meterValue = 1600;
+      expect(JSON.parse(storedRow(db).facts_json!).inSession).toBe(true);
+      db.run("UPDATE connector_runtime SET transaction_json = ?", [stored]);
+
+      const connector = connectorOf(restart(db));
+      expect(connector.hasRunningTransaction).toBe(false);
+      expect(connector.record.facts.inSession).toBe(false);
+      expect(String(connector.status)).toBe("Charging");
+    }
+  });
+
+  it("a v35 file opens with its connectors and its local list as they were", () => {
+    const dir = mkdtempSync(join(tmpdir(), "facts-v35-"));
+    try {
+      const path = join(dir, "state.sqlite");
+      const older = BunSqliteDatabase.open(path);
+      older.exec("ALTER TABLE connector_runtime DROP COLUMN facts_json");
+      older.run(
+        "UPDATE schema_meta SET value = '35' WHERE key = 'version'",
+        [],
+      );
+      older.run("INSERT INTO local_auth_list VALUES (?, 4, ?)", [
+        INIT.cpId,
+        '{"~tag":{"status":"Accepted"}}',
+      ]);
+      older.run(
+        "INSERT INTO connector_runtime (cp_id, connector_id, status, availability, " +
+          "transaction_json, cable_plugged, meter_value_wh, updated_at) " +
+          "VALUES (?, 1, 'SuspendedEV', 'Operative', ?, 1, 1500, '2026-07-01T00:10:00.000Z')",
+        [INIT.cpId, TRANSACTION],
+      );
+      const rowsOf = (db: BunSqliteDatabase) => [
+        db.all("SELECT * FROM local_auth_list"),
+        db.all(
+          "SELECT status, availability, transaction_json, cable_plugged, meter_value_wh FROM connector_runtime",
+        ),
+      ];
+      const before = rowsOf(older);
+      older.close();
+
+      const db = BunSqliteDatabase.open(path);
+      expect(rowsOf(db)).toEqual(before);
+      expect(storedRow(db).facts_json).toBeNull();
+      expect(
+        db.get("SELECT value FROM schema_meta WHERE key = 'version'"),
+      ).toEqual({ value: String(SCHEMA_VERSION) });
+      expect(String(connectorOf(restart(db)).status)).toBe("SuspendedEV");
+      db.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 
   it("a row whose facts cannot be read restores from its status", () => {
     for (const facts of ["{", "null", '{"energyTransfer":"sideways"}']) {

@@ -73,6 +73,51 @@ describe("a connector's runtime snapshot", () => {
     }
   });
 
+  it("has a session after the restore only when the transaction is open", () => {
+    const stopped = {
+      ...transaction(),
+      stopTime: new Date("2026-01-01T01:00:00Z"),
+    };
+    for (const availability of ["Operative", "Inoperative"] as const) {
+      for (const plugged of [true, false]) {
+        for (const status of STATUSES) {
+          for (const [open, stored] of [
+            [true, stopped],
+            [true, null],
+            [false, transaction()],
+          ] as const) {
+            const before = newConnector();
+            before.availability = availability;
+            if (plugged) before.markEvPluggedIn();
+            if (open) before.transaction = transaction();
+            before.status = status;
+            // No status write after it: the facts still have the session.
+            if (stored === stopped) before.transaction = stopped;
+            const snapshot = {
+              ...before.snapshotRuntime(),
+              transaction: stored,
+            };
+            expect(snapshot.facts.inSession).toBe(open);
+
+            const byFacts = newConnector();
+            byFacts.restoreRuntimeSnapshot(snapshot);
+            const byStatus = newConnector();
+            byStatus.restoreRuntimeSnapshot({ ...snapshot, facts: undefined });
+
+            const at = [availability, plugged, status, stored?.stopTime];
+            const { facts } = byFacts.record;
+            expect([...at, facts.inSession]).toEqual([
+              ...at,
+              byFacts.hasRunningTransaction,
+            ]);
+            expect([...at, byFacts.status]).toEqual([...at, status]);
+            expect([...at, facts]).toEqual([...at, byStatus.record.facts]);
+          }
+        }
+      }
+    }
+  });
+
   it("reads stored facts back only when they are whole", () => {
     const { facts } = newConnector().snapshotRuntime();
     expect(parseStoredFacts(JSON.parse(JSON.stringify(facts)))).toEqual(facts);

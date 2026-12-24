@@ -104,7 +104,7 @@ export class ConnectorRuntimeSnapshot {
   }): void {
     this.host.writeRecord({
       kind: "restore",
-      shown: snapshot.facts ?? snapshot.status,
+      shown: factsToRestore(snapshot) ?? snapshot.status,
       availability: snapshot.availability,
       scheduledAvailability: snapshot.scheduledAvailability,
       transaction: snapshot.transaction
@@ -168,7 +168,24 @@ function restoredCable(snapshot: {
     snapshot.status === OCPPStatus.Finishing ||
     (snapshot.cablePlugged ??
       (snapshot.status === OCPPStatus.Preparing ||
-        (snapshot.transaction !== null &&
-          snapshot.transaction.stopTime === null)))
+        isOpen(snapshot.transaction)))
   );
+}
+
+const isOpen = (transaction: Transaction | null): boolean =>
+  transaction !== null && transaction.stopTime === null;
+
+/**
+ * The stored facts, unless they and the stored transaction disagree on whether
+ * a session is open: a transaction that has stopped leaves the facts with the
+ * status write that follows, and after a restart none does. The status then
+ * says what the connector shows, and the transaction whether it has a session.
+ */
+function factsToRestore(snapshot: {
+  facts?: StoredConnectorFacts;
+  transaction: Transaction | null;
+}): StoredConnectorFacts | undefined {
+  return snapshot.facts?.inSession === isOpen(snapshot.transaction)
+    ? snapshot.facts
+    : undefined;
 }

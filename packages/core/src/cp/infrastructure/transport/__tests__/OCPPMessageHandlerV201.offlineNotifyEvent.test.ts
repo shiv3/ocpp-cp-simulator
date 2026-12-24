@@ -209,7 +209,10 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
     it("replays a queued report after Boot Accepted, schema-valid and without an offline marker", async () => {
       const { socket, handler, close, reconnect } = setup(version);
       close();
-      handler.queueNotifyEvent([event(1), event(2, 3, "600")]);
+      handler.publish({
+        kind: "notifyEventQueued",
+        events: [event(1), event(2, 3, "600")],
+      });
       expect(socket.calls).toEqual([]);
 
       await reconnect();
@@ -236,7 +239,7 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
         setup(version);
       close();
       start();
-      handler.queueNotifyEvent([event(1)]);
+      handler.publish({ kind: "notifyEventQueued", events: [event(1)] });
       update();
       await reconnect();
       expect(socket.actions()).toEqual([
@@ -249,9 +252,10 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
     it("cuts a large report into parts at send time (N07.FR.07)", async () => {
       const { socket, handler, close, reconnect } = setup(version);
       close();
-      handler.queueNotifyEvent(
-        Array.from({ length: 150 }, (_, i) => event(i + 1)),
-      );
+      handler.publish({
+        kind: "notifyEventQueued",
+        events: Array.from({ length: 150 }, (_, i) => event(i + 1)),
+      });
       await reconnect();
       const parts = socket.notifyEvents();
       expectValid(parts);
@@ -266,7 +270,7 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
     it("does not hold a live TransactionEvent behind a queued NotifyEvent", async () => {
       const { socket, handler, start, close, reconnect } = setup(version);
       close();
-      handler.queueNotifyEvent([event(1)]);
+      handler.publish({ kind: "notifyEventQueued", events: [event(1)] });
       // The replay is refused: the NotifyEvent stays at the head.
       socket.refuseNext = 1;
       await reconnect();
@@ -288,7 +292,7 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
         setup(version);
       close();
       start();
-      handler.queueNotifyEvent([event(1)]);
+      handler.publish({ kind: "notifyEventQueued", events: [event(1)] });
       socket.refuseAction = "NotifyEvent";
       await reconnect();
       expect(socket.actions()).toEqual(["TransactionEvent"]);
@@ -307,7 +311,7 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       const { socket, handler, start, update, close, reconnect } =
         setup(version);
       close();
-      handler.queueNotifyEvent([event(1)]);
+      handler.publish({ kind: "notifyEventQueued", events: [event(1)] });
       start();
       socket.refuseAction = "NotifyEvent";
       await reconnect();
@@ -337,7 +341,7 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       close();
       start();
       for (let i = 1; i <= MAX_QUEUED_NOTIFY_EVENTS + overflow; i += 1) {
-        handler.queueNotifyEvent([event(i)]);
+        handler.publish({ kind: "notifyEventQueued", events: [event(i)] });
       }
       update();
       expect(fullWarnings()).toHaveLength(1);
@@ -367,7 +371,7 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       // A new outage warns again.
       close();
       for (let i = 0; i <= MAX_QUEUED_NOTIFY_EVENTS; i += 1) {
-        handler.queueNotifyEvent([event(i)]);
+        handler.publish({ kind: "notifyEventQueued", events: [event(i)] });
       }
       expect(fullWarnings()).toHaveLength(2);
     });
@@ -379,10 +383,13 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
         trigger: "Periodic",
       });
       close();
-      handler.queueNotifyEvent([event(1)]);
-      handler.queueNotifyEvent([periodic(2), event(3)]);
+      handler.publish({ kind: "notifyEventQueued", events: [event(1)] });
+      handler.publish({
+        kind: "notifyEventQueued",
+        events: [periodic(2), event(3)],
+      });
       for (let i = 4; i <= MAX_QUEUED_NOTIFY_EVENTS + 3; i += 1) {
-        handler.queueNotifyEvent([periodic(i)]);
+        handler.publish({ kind: "notifyEventQueued", events: [periodic(i)] });
       }
       await reconnect();
       const replayed = socket
@@ -398,8 +405,8 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       const { handler, close } = setup(version);
       close();
       vi.mocked(logger.warn).mockClear();
-      handler.queueNotifyEvent([event(1)]);
-      handler.queueNotifyEvent([event(2)]);
+      handler.publish({ kind: "notifyEventQueued", events: [event(1)] });
+      handler.publish({ kind: "notifyEventQueued", events: [event(2)] });
       expect(logger.warn).not.toHaveBeenCalled();
       expect(
         vi
@@ -414,15 +421,21 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       const { handler, close } = setup(version);
       expect(handler.highestQueuedNotifyEventId()).toBe(0);
       close();
-      handler.queueNotifyEvent([event(4), event(9)]);
-      handler.queueNotifyEvent([event(2)]);
+      handler.publish({
+        kind: "notifyEventQueued",
+        events: [event(4), event(9)],
+      });
+      handler.publish({ kind: "notifyEventQueued", events: [event(2)] });
       expect(handler.highestQueuedNotifyEventId()).toBe(9);
     });
 
     it("queues a NotifyEvent the socket is down for, per OfflineQueuingSeverity", async () => {
       const { socket, handler, close, reconnect } = setup(version, 4);
       close();
-      handler.sendNotifyEvent([event(1, 4), event(2, 5)]);
+      handler.publish({
+        kind: "notifyEvent",
+        events: [event(1, 4), event(2, 5)],
+      });
       await reconnect();
       const replayed = socket.notifyEvents();
       expectValid(replayed);

@@ -108,18 +108,6 @@ class FakeMessageHandler implements IChargePointMessageHandler {
     return Promise.resolve();
   }
 
-  sendNotifyEvent(
-    ...args: Parameters<IChargePointMessageHandler["sendNotifyEvent"]>
-  ): ReturnType<IChargePointMessageHandler["sendNotifyEvent"]> {
-    this.record("sendNotifyEvent", args);
-  }
-
-  queueNotifyEvent(
-    ...args: Parameters<IChargePointMessageHandler["queueNotifyEvent"]>
-  ): ReturnType<IChargePointMessageHandler["queueNotifyEvent"]> {
-    this.record("queueNotifyEvent", args);
-  }
-
   highestQueuedNotifyEventId(
     ...args: Parameters<
       IChargePointMessageHandler["highestQueuedNotifyEventId"]
@@ -270,16 +258,12 @@ describe("Outbox", () => {
       { kind: "signedFirmwareStatus", status: "Downloading", requestId: 9 },
       { kind: "securityEventQueued", type: "ResetOrReboot" },
       { kind: "queuedSecurityEventsReleased" },
+      { kind: "notifyEvent", events: [] },
+      { kind: "notifyEventQueued", events: [] },
     ] as const) {
       outbox.publish(event);
       expectCall(handler, "publish", [event]);
     }
-
-    outbox.sendNotifyEvent([]);
-    expectCall(handler, "sendNotifyEvent", [[]]);
-
-    outbox.queueNotifyEvent([]);
-    expectCall(handler, "queueNotifyEvent", [[]]);
 
     expect(outbox.highestQueuedNotifyEventId()).toBe(12);
     expectCall(handler, "highestQueuedNotifyEventId", []);

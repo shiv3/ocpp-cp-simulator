@@ -49,7 +49,6 @@ import type { SimClock, TimerHandle } from "../../shared/clock";
 import { systemRngStreams } from "../../shared/rng";
 import type { Rng } from "../../shared/rng";
 import type { TransactionLifecycleEvent } from "../../domain/transport/TransactionLifecycleEvent";
-import type { MonitoringEvent } from "../../domain/monitoring/MonitorEvaluation";
 import type {
   AuthorizeSendHooks,
   IChargePointMessageHandler,
@@ -635,6 +634,12 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
           event.type,
           event.techInfo,
         );
+      case "notifyEvent":
+        this._eventQueues.sendNotifyEvent(event.events);
+        return;
+      case "notifyEventQueued":
+        this._eventQueues.queueNotifyEvent(event.events);
+        return;
       case "securityEventQueued":
       case "queuedSecurityEventsReleased":
         // 1.6 only: 2.x queues a critical event itself, while offline
@@ -647,14 +652,6 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
 
   public sendSignCertificate(csr?: string): Promise<void> {
     return this._certificates.sendSignCertificate(csr);
-  }
-
-  public sendNotifyEvent(events: readonly MonitoringEvent[]): void {
-    this._eventQueues.sendNotifyEvent(events);
-  }
-
-  public queueNotifyEvent(events: readonly MonitoringEvent[]): void {
-    this._eventQueues.queueNotifyEvent(events);
   }
 
   public highestQueuedNotifyEventId(): number {

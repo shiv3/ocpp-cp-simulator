@@ -50,14 +50,18 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
           "_monitorEvaluation"
         ] as unknown as EvaluationInternals;
         expect(evaluation.periodic.timers.size).toBe(1);
-        const queued = spyOn(old["_messageHandler"], "queueNotifyEvent");
+        const published = spyOn(old["_messageHandler"], "publish");
 
         registry.update(init);
 
         expect(evaluation.disposed).toBe(true);
         expect(evaluation.periodic.timers.size).toBe(0);
         await Bun.sleep(1_300);
-        expect(queued).not.toHaveBeenCalled();
+        expect(
+          (published.mock.calls as unknown as [{ kind: string }][]).filter(
+            ([e]) => e.kind.startsWith("notifyEvent"),
+          ),
+        ).toEqual([]);
       } finally {
         registry.remove(init.cpId);
         db.close();

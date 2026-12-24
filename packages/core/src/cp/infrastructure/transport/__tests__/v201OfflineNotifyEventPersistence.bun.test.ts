@@ -134,7 +134,10 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
     it("replays a NotifyEvent queued before a restart", () => {
       const db = BunSqliteDatabase.open(":memory:");
       try {
-        station(db, version).handler.queueNotifyEvent([EVENT]);
+        station(db, version).handler.publish({
+          kind: "notifyEventQueued",
+          events: [EVENT],
+        });
         expect(rows(db).map((r) => r.action)).toEqual(["NotifyEvent"]);
 
         const after = station(db, version);
@@ -162,7 +165,10 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       const db = BunSqliteDatabase.open(":memory:");
       let after: ReturnType<typeof station> | undefined;
       try {
-        station(db, version).handler.queueNotifyEvent([EVENT]);
+        station(db, version).handler.publish({
+          kind: "notifyEventQueued",
+          events: [EVENT],
+        });
 
         // Restart: connected, Boot not yet Accepted, a transaction starts.
         after = station(db, version);

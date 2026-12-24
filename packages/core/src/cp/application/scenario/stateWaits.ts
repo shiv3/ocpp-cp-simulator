@@ -144,12 +144,13 @@ export const waitForMeterValue = (
   targetValue: number,
   timeout: number | undefined,
   clock: SimClock,
-): Promise<void> => {
+): CancellableWait<void> => {
   if (connector.meterValue >= targetValue || connector.transaction === null) {
-    return Promise.resolve();
+    return { promise: Promise.resolve(), cancel: () => {} };
   }
 
-  return new Promise<void>((resolve, reject) => {
+  let cleanupFn: (() => void) | null = null;
+  const promise = new Promise<void>((resolve, reject) => {
     let timeoutId: TimerHandle | null = null;
     let settled = false;
 
@@ -160,6 +161,9 @@ export const waitForMeterValue = (
       connector.events.off("meterValueChange", meterHandler);
       connector.events.off("transactionChange", transactionHandler);
       return true;
+    };
+    cleanupFn = () => {
+      cleanup();
     };
 
     const meterHandler = (data: { meterValue: number }) => {
@@ -188,4 +192,6 @@ export const waitForMeterValue = (
       }, timeout * 1000);
     }
   });
+
+  return { promise, cancel: () => cleanupFn?.() };
 };

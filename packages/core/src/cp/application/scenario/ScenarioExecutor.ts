@@ -69,11 +69,11 @@ export class ScenarioExecutor {
   private scenario: ScenarioDefinition;
   private callbacks: ScenarioExecutorCallbacks;
   private service: ScenarioMachineService;
-  private stepResolve: (() => void) | null = null;
+  private stepWaiters: Array<() => void> = [];
   private pendingSteps = 0;
   private previousState: ScenarioExecutionState = "idle";
   private eventEmitter?: EventEmitter<ScenarioEvents>;
-  private forceSkipResolve: (() => void) | null = null;
+  private forceSkipWaiters: Array<() => void> = [];
   // Abort plumbing: stop() flips `aborted` and resolves `abortPromise` so any
   // in-flight wait (auto-meter maxTime, delay, status/meter waits) unblocks
   // immediately and the flow walker bails before running the next node.
@@ -246,11 +246,8 @@ export class ScenarioExecutor {
       set remoteStopOptions(value) {
         host.remoteStopOptions = value;
       },
-      get stepResolve() {
-        return host.stepResolve;
-      },
-      set stepResolve(value) {
-        host.stepResolve = value;
+      get stepWaiters() {
+        return host.stepWaiters;
       },
       get pendingSteps() {
         return host.pendingSteps;
@@ -258,11 +255,8 @@ export class ScenarioExecutor {
       set pendingSteps(value) {
         host.pendingSteps = value;
       },
-      get forceSkipResolve() {
-        return host.forceSkipResolve;
-      },
-      set forceSkipResolve(value) {
-        host.forceSkipResolve = value;
+      get forceSkipWaiters() {
+        return host.forceSkipWaiters;
       },
       get rootScope() {
         return host.rootScope;
@@ -321,7 +315,8 @@ export class ScenarioExecutor {
     this.parkedWaits = [];
     this.executedNodes = [];
     this.runState = Object.create(null) as Record<string, unknown>;
-    this.stepResolve = null;
+    this.stepWaiters = [];
+    this.forceSkipWaiters = [];
     this.pendingSteps = 0;
     this.armedOverrideActions = [];
     this.armedInboundPolicyActions = [];
@@ -595,9 +590,8 @@ export class ScenarioExecutor {
       return;
     }
 
-    if (this.stepResolve) {
-      const resolve = this.stepResolve;
-      this.stepResolve = null;
+    const resolve = this.stepWaiters.shift();
+    if (resolve) {
       this.service.send({ type: "STEP" });
       resolve();
       return;
@@ -613,15 +607,13 @@ export class ScenarioExecutor {
     const stateName = getScenarioStateName(this.service);
     if (stateName !== "stepping") return;
 
-    if (this.forceSkipResolve) {
-      this.forceSkipResolve();
-      this.forceSkipResolve = null;
-    }
+    // Every parked wait is skipped; one branch parked for a step goes on.
+    for (const skip of this.forceSkipWaiters.splice(0)) skip();
 
-    if (this.stepResolve) {
+    const resolve = this.stepWaiters.shift();
+    if (resolve) {
       this.service.send({ type: "STEP" });
-      this.stepResolve();
-      this.stepResolve = null;
+      resolve();
     }
   }
 

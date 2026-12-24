@@ -229,6 +229,10 @@ export class TransactionMessagesV201 {
     this.patchTx(connectorId, transaction, {
       cpLastTransactionEventChargingState: chargingState,
     });
+    // The id and seqNo are what a restart needs to go on with this
+    // transaction: announce them, as the Updated paths do, so they are
+    // persisted now and not only at the next connector event.
+    this._chargePoint.getConnector(connectorId)?.markTransactionChanged();
     // E06.FR.11 / SampledDataCtrlr.TxEndedInterval: the Ended event carries the
     // values taken at the start as well as at the end, so the start reading of
     // TxEndedMeasurands joins the history (the 1.6 Transaction.Begin entry).

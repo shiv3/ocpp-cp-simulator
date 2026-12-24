@@ -23,7 +23,7 @@ related:
   - open-ev-directory.md
   - ../concepts/vehicle-profiles.md
   - ../concepts/charger-engine.md
-updated: 2026-11-25
+updated: 2026-12-24
 ---
 
 # Daemon (server mode)
@@ -97,7 +97,7 @@ ocpp-cp-sim --daemon --http-host 0.0.0.0 \
 | `--web-console-dist <dir>`                  | -                            | Serve the console from this directory instead of searching for a bundled `dist/`. Must contain `index.html`; a path that does not is a startup error, not a fallback. The [desktop app](desktop-app.md#how-the-sidecar-finds-the-web-console) passes its Tauri resource dir here (#319).                                                                                                                                                                                                                                                                                                        |
 | `--web-console-basic-auth-user <u>`         | -                            | Enables inbound Basic Auth for static assets and the Socket.IO handshake. Must be paired with `--web-console-basic-auth-pass`. The configured health path is exempt.                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `--web-console-basic-auth-pass <p>`         | -                            | Password for the inbound web-console / Socket.IO auth gate.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `--cors-origin <origin>`                    | loopback: open; remote: same | Restrict browser Origins. Repeat for an allowlist, or pass literal `"*"` to opt into open CORS. See [Access control → CORS](../concepts/access-control.md#cors).                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `--cors-origin <origin>`                    | loopback: local; other: same | Restrict browser Origins. Repeat for an allowlist, or pass literal `"*"` to opt into open CORS. See [Access control → CORS](../concepts/access-control.md#cors).                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `--trust-forwarded-headers`                 | -                            | With same-origin CORS, also accept the public origin reported by `X-Forwarded-Proto` and `X-Forwarded-Host`. Use only behind a trusted reverse proxy.                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `--trusted-proxy <ip\|cidr>`                | none                         | Repeatable. Believe `X-Forwarded-*` / `Forwarded` only from peers in these IPs / CIDRs, and treat the `X-Forwarded-For` chain behind them as the client address; a request whose `Forwarded` and `X-Forwarded-*` disagree gets `400`. Implies the header trust of `--trust-forwarded-headers` for those peers. See [Access control → Hardening](../concepts/access-control.md#hardening-for-shared-environments).                                                                                                                                                                               |
 | `--allowed-host <name>`                     | none                         | Repeatable. Answer only to these `Host` names (plus IP literals and `localhost`); other names get `403`. Against DNS rebinding. See [Access control → Hardening](../concepts/access-control.md#hardening-for-shared-environments).                                                                                                                                                                                                                                                                                                                                                              |
@@ -261,16 +261,20 @@ correlate a response back to its request with.
 see an unanswered CALL: a duration is only observed when the CALLRESULT or
 CALLERROR arrives, so a CSMS that never answers contributes **no observation at
 all** — a saturated CSMS would otherwise report zero slow calls and zero
-errors, the opposite of the truth. Exactly one thing increments it: the
-**OCPP-1.6J per-CALL watchdog** (`SERIAL_CALL_TIMEOUT_MS`, 30s, in
-`packages/core/src/cp/infrastructure/transport/v16/serialCallQueueV16.ts`) firing, matched off
-the log line it writes. It is therefore a protocol fact — the transport
+errors, the opposite of the truth. It is incremented by a per-CALL timer
+firing, matched off the log line it writes: the **OCPP-1.6J per-CALL watchdog**
+(`SERIAL_CALL_TIMEOUT_MS`, 30s, in
+`packages/core/src/cp/infrastructure/transport/v16/serialCallQueueV16.ts`), and
+on 2.0.1 / 2.1 the **`MessageTimeout`** timer of the one-CALL-in-flight
+pipeline (Part 4 §4.1.1; `OCPPCommCtrlr.MessageTimeout`, 30s by default, in
+`packages/core/src/cp/infrastructure/transport/v201/`), including a
+TransactionEvent's own timer. It is therefore a protocol fact — the transport
 abandoned this CALL — and **never** a fact about the daemon's own bookkeeping.
 
-Coverage is not symmetric: `OCPPMessageHandlerV201` has no such watchdog, so an
-abandoned OCPP 2.x CALL is never counted here at all. "Zero" on 2.x means "not
-measured", not "none"; use `ocppcp_ocpp_call_errors_total`, the histogram's
-`+Inf` bucket and `ocppcp_ws_reconnects_total` there instead. A CALL the CSMS
+Coverage is the same on every OCPP-J version (SOAP has no per-CALL timer, so
+it is not counted). A 2.x CALL is counted when its `MessageTimeout` expires,
+which is configurable per station, so the timeout length differs from 1.6J's
+fixed 30s. A CALL the CSMS
 answers _after_ the watchdog fired is counted here **and** lands in the
 histogram's `+Inf` bucket — those are different facts (given up on / answered
 late), and neither is double-counted as the other.
@@ -644,8 +648,9 @@ signals than latency alone. See the script's README for the exact method
 between two cumulative scrapes, with linear bucket interpolation for the
 quantiles) and its limitations. `--ocpp-version` selects what the fleet
 speaks (`OCPP-1.6J` by default, or `OCPP-2.0.1` / `OCPP-2.1`); on 2.x the
-timeout column reads `n/a` rather than `0`, since only the 1.6J handler has the
-per-CALL watchdog that feeds it (see [Metrics](#metrics)). It refuses to run against a daemon that
+bench still prints `n/a` in its timeout column rather than reading the counter
+(the daemon now counts 2.x timeouts, see [Metrics](#metrics); the bench has not
+been updated to use that). It refuses to run against a daemon that
 already holds charge points, because `/metrics` has no `cpId` label and their
 traffic would land in the same histogram as the bench fleet's. `--allow-existing`
 waives that refusal — but only up to 1000 pre-existing charge points, above

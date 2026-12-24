@@ -56,7 +56,7 @@ export class SqliteConnectorRuntimeRepository implements ConnectorRuntimeReposit
       transaction: this.withHistory(
         cpId,
         connectorId,
-        deserializeTransaction(row.transaction_json),
+        deserializeTransaction(row.transaction_json, cpId, connectorId),
       ),
       meterValueWh: row.meter_value_wh,
       socPercent: row.soc_percent,
@@ -210,21 +210,43 @@ function serializeTransaction(tx: Transaction | null): string | null {
   return JSON.stringify(rest);
 }
 
-function deserializeTransaction(raw: string | null): Transaction | null {
+function deserializeTransaction(
+  raw: string | null,
+  cpId: string,
+  connectorId: number,
+): Transaction | null {
   if (raw == null) return null;
-  try {
-    const parsed = JSON.parse(raw) as Transaction;
-    // Restore Date instances stripped by JSON.stringify above.
-    if (parsed.startTime && !(parsed.startTime instanceof Date)) {
-      parsed.startTime = new Date(parsed.startTime as unknown as string);
-    }
-    if (parsed.stopTime && !(parsed.stopTime instanceof Date)) {
-      parsed.stopTime = new Date(parsed.stopTime as unknown as string);
-    }
-    return parsed;
-  } catch {
+  // A row that cannot be read restores no transaction; say so, because the
+  // CSMS may still hold that transaction open.
+  const reject = (why: string): null => {
+    console.warn(
+      `[state] ${cpId} connector ${connectorId}: the stored transaction is ${why}; restoring none`,
+    );
     return null;
+  };
+  let parsed: Transaction;
+  try {
+    parsed = JSON.parse(raw) as Transaction;
+  } catch {
+    return reject("not valid JSON");
   }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return reject("not a JSON object");
+  }
+  // Restore Date instances stripped by serializeTransaction above.
+  if (parsed.startTime && !(parsed.startTime instanceof Date)) {
+    parsed.startTime = new Date(parsed.startTime as unknown as string);
+  }
+  if (parsed.stopTime && !(parsed.stopTime instanceof Date)) {
+    parsed.stopTime = new Date(parsed.stopTime as unknown as string);
+  }
+  if (
+    !(parsed.startTime instanceof Date) ||
+    !Number.isFinite(parsed.startTime.getTime())
+  ) {
+    return reject("missing a valid startTime");
+  }
+  return parsed;
 }
 
 function serializeScenarioPosition(

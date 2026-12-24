@@ -306,7 +306,12 @@
             }
           }
         },
-        "note": { "type": "string" }
+        "note": { "type": "string" },
+        "tokens": {
+          "type": "object",
+          "description": "The role each id token of the scenario plays, e.g. {\"CERT023-INV\": \"invalid\"}: valid, invalid, expired, blocked, list_a, list_b or list_c. A run whose profile has id_tokens.<role> replaces the token by it.",
+          "additionalProperties": { "type": "string" }
+        }
       }
     },
     "assertion": {
@@ -531,13 +536,13 @@
       "additionalProperties": false
     },
     "fromReference": {
-      "$comment": "v1.5 (#566), roots v1.6 (#654), response v1.7. A whole value read from a root: call (the CALL of the branch), response (the answer to the latest ocppCall of the branch: kind \"result\" | \"error\", action, messageId, payload, errorCode, errorDescription, errorDetails), charger, connector or state (what setState stored). Read-only; a path that names nothing fails the run.",
+      "$comment": "v1.5 (#566), roots v1.6 (#654), response v1.7. A whole value read from a root: call (the CALL of the branch), response (the answer to the latest ocppCall of the branch: kind \"result\" | \"error\", action, messageId, payload, errorCode, errorDescription, errorDetails), charger, connector, state (what setState stored) or profile (the run's CSMS profile, schema 1.14). Read-only; a path that names nothing fails the run.",
       "type": "object",
       "required": ["$from"],
       "properties": {
         "$from": {
           "type": "string",
-          "pattern": "^(call|response|charger|connector|state)\\."
+          "pattern": "^(call|response|charger|connector|state|profile)\\."
         }
       },
       "additionalProperties": false

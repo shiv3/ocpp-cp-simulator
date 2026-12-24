@@ -240,3 +240,58 @@ describe("a killed run does not leave the earlier report (finding 4)", () => {
     expect(page).toContain("did not finish");
   }, 30_000);
 });
+
+describe("driver notes on stderr", () => {
+  it("are redacted and have their control characters escaped", async () => {
+    const { err } = await suite(
+      ["--ws-url", "ws://user:hunter22@127.0.0.1:1/", "--cp-id", "C"],
+      {
+        driverFor: (_options, context) => ({
+          listTemplates: () => {
+            context.note?.("\u001b[2K\rPASS  forged line, password hunter22");
+            return Promise.reject(new SetupError("stop here"));
+          },
+          open: () => Promise.reject(new Error("unused")),
+        }),
+      },
+    );
+    expect(err).not.toContain("hunter22");
+    expect(err).not.toContain("\u001b");
+    expect(err).not.toContain("\r");
+  }, 30_000);
+});
+
+describe("a closed terminal", () => {
+  it("SIGHUP stops the run like SIGTERM, so its hooks are killed too", async () => {
+    const handlers = new Map<string, () => void>();
+    let listed: () => void = () => undefined;
+    const listing = new Promise<void>((resolve) => (listed = resolve));
+    const done = runSuiteCommand(
+      ["run", "--ws-url", "ws://127.0.0.1:1/", "--cp-id", "C"],
+      {
+        stdout: () => undefined,
+        stderr: () => undefined,
+        signals: {
+          on: (sig, h) => void handlers.set(sig, h),
+          off: (sig) => void handlers.delete(sig),
+        },
+        exit: () => undefined,
+        driverFor: (_options, context) => ({
+          listTemplates: () =>
+            new Promise((_resolve, reject) => {
+              listed();
+              context.signal?.addEventListener("abort", () =>
+                reject(new SetupError("interrupted")),
+              );
+            }),
+          open: () => Promise.reject(new Error("unused")),
+        }),
+      },
+    );
+    await listing;
+    expect(handlers.has("SIGHUP")).toBe(true);
+    handlers.get("SIGHUP")?.();
+    expect(await done).toBe(2);
+    expect(handlers.size).toBe(0);
+  }, 30_000);
+});

@@ -121,6 +121,25 @@ async function presentedAtBusyConnector(
   return refuseMasterPass(cp, tagId, connectorId);
 }
 
+/** The entry checks of {@link startTransaction}, run again after a wait. */
+function connectorStillFree(cp: ChargePoint, connector: Connector): boolean {
+  if (connector.transaction && connector.transaction.stopTime === null) {
+    cp.logger.warn(
+      `Connector ${connector.id} started a transaction while this start waited for its authorization; ignoring duplicate start`,
+      LogType.TRANSACTION,
+    );
+    return false;
+  }
+  if (connector.availability !== "Operative") {
+    cp.logger.warn(
+      `Connector ${connector.id} became ${connector.availability} while this start waited for its authorization; refusing to start transaction`,
+      LogType.TRANSACTION,
+    );
+    return false;
+  }
+  return true;
+}
+
 export async function startTransaction(
   cp: ChargePoint,
   ports: TransactionPorts,
@@ -265,6 +284,13 @@ export async function startTransaction(
   ) {
     await cp.authorizeAndWait(tagId);
   }
+  // The waits above let other work run: another start on this connector, a
+  // remote start or a ChangeAvailability may have happened meanwhile. Check
+  // again what was checked on entry, so a late start behaves like a duplicate
+  // one instead of replacing a transaction already on the wire.
+  // Without a wait this repeats the entry checks and passes.
+  if (!connectorStillFree(cp, connector)) return { started: false };
+
   // The group the request named is what decided to accept it (F01.FR.21/22);
   // the station may not know the token's own.
   const parentOfTag = options.groupIdToken ?? cp.knownParentIdOf(tagId);

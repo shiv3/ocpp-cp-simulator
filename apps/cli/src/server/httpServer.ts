@@ -20,6 +20,7 @@ import { appVersion } from "../appVersion";
 import {
   applyCors,
   forbidden,
+  isHostAllowed,
   isOriginAllowed,
   type CorsPolicy,
 } from "./httpCors";
@@ -39,8 +40,13 @@ async function serveStatic(
 ): Promise<Response | null> {
   if (req.method !== "GET" && req.method !== "HEAD") return null;
 
-  const url = new URL(req.url);
-  let pathname = decodeURIComponent(url.pathname);
+  let pathname: string;
+  try {
+    pathname = decodeURIComponent(new URL(req.url).pathname);
+  } catch {
+    return null; // a malformed percent escape names no file
+  }
+  if (pathname.includes("\0")) return null;
   pathname = pathname.replace(/^\/+/, "");
   // Reject traversal attempts.
   if (pathname.split("/").some((seg) => seg === "..")) return null;
@@ -534,6 +540,9 @@ export function createHttpHandlers(deps: {
       // POSTs / socket upgrades / GETs don't trigger side effects under a tightened
       // --cors-origin allowlist. CORS response headers alone are not enough,
       // since simple requests bypass preflight and reach the handler regardless.
+      if (!isHostAllowed(req, cors)) {
+        return new Response("host not allowed", { status: 403 });
+      }
       if (!isOriginAllowed(req, cors)) {
         return applyCors(forbidden(), req, cors);
       }

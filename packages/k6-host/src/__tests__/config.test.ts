@@ -46,6 +46,18 @@ describe("readFleetConfig", () => {
     expect(() => readFleetConfig({ CSMS_URL: "http://x" })).toThrow(/ws:\/\//);
   });
 
+  it("does not echo the credentials of a refused CSMS_URL", () => {
+    let message = "";
+    try {
+      readFleetConfig({ CSMS_URL: "https://user:s3cr3t@csms.test/ocpp" });
+    } catch (err) {
+      message = (err as Error).message;
+    }
+    expect(message).toContain("CSMS_URL must start with ws://");
+    expect(message).toContain("csms.test/ocpp");
+    expect(message).not.toContain("s3cr3t");
+  });
+
   it("refuses other OCPP versions, profiles and bad numbers", () => {
     expect(() => readFleetConfig({ ...base, OCPP_VERSION: "2.0.1" })).toThrow(
       /1\.6J only/,

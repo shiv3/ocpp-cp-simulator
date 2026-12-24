@@ -1,0 +1,25 @@
+/**
+ * Socket.IO subscription scopes that are not a charge point id. A charge
+ * point's events go to the room named by its id, in the same namespace as
+ * these, so none of these names can be a charge point id.
+ */
+export const CONFIG_EVENTS_SCOPE = "config";
+export const SCENARIO_DEFINITIONS_EVENTS_SCOPE = "scenario-definitions";
+export const FILE_RELOAD_EVENTS_SCOPE = "file-reload";
+
+const RESERVED_CP_IDS: ReadonlySet<string> = new Set([
+  "*",
+  "registry",
+  CONFIG_EVENTS_SCOPE,
+  SCENARIO_DEFINITIONS_EVENTS_SCOPE,
+  FILE_RELOAD_EVENTS_SCOPE,
+  // The web console stores its scenario library under this pseudo cpId.
+  "__library__",
+]);
+
+/** Why `cpId` cannot name a new charge point, or undefined when it can. */
+export function reservedCpIdRejection(cpId: string): string | undefined {
+  return RESERVED_CP_IDS.has(cpId)
+    ? `cpId "${cpId}" is reserved (an event subscription scope)`
+    : undefined;
+}

@@ -6,7 +6,9 @@ import type {
 import { RemoteChargePointService } from "@ocpp-cp-simulator/client/remote/RemoteChargePointService";
 import { toJsonResponse } from "./output";
 import type { JsonCommand } from "./types";
+import { toTraceOcppVersion } from "@ocpp-cp-simulator/trace/traceOcppVersion";
 import type { SerializedLogLine } from "@ocpp-cp-simulator/trace/logEntryToTrace";
+import { scrubUrlCredentials } from "@ocpp-cp-simulator/suite/redact";
 
 export interface ClientLocation {
   readonly httpUrl: string;
@@ -35,6 +37,7 @@ export async function sendCommand(
     process.stdout.write(
       `${JSON.stringify(toJsonResponse(null, false, "Invalid JsonCommand"))}\n`,
     );
+    process.exitCode = 1;
     return;
   }
 
@@ -89,6 +92,36 @@ export async function fetchStoredLogs(
     return ack.result.filter(isSerializedLogLine);
   } catch (err) {
     throw new Error(formatSocketError(err, loc), { cause: err });
+  } finally {
+    service.dispose();
+  }
+}
+
+/**
+ * The OCPP version of one registered charge point (`cp.list`), as the plain
+ * trace-format number ("1.6", "2.0.1", "2.1"). Resolves to `undefined` when the
+ * daemon does not answer, does not list the station or reports no version, so
+ * the caller can keep its version-less behaviour instead of failing.
+ */
+export async function fetchCpTraceOcppVersion(
+  loc: ClientLocation,
+  cpId: string,
+): Promise<string | undefined> {
+  const service = createRemoteService(loc);
+  try {
+    const ack = await service.runRawRpc("cp.list", {});
+    if (!ack.ok || !Array.isArray(ack.result)) return undefined;
+    for (const item of ack.result) {
+      if (typeof item !== "object" || item === null) continue;
+      const entry = item as { cpId?: unknown; ocppVersion?: unknown };
+      if (entry.cpId !== cpId) continue;
+      return typeof entry.ocppVersion === "string" && entry.ocppVersion !== ""
+        ? toTraceOcppVersion(entry.ocppVersion)
+        : undefined;
+    }
+    return undefined;
+  } catch {
+    return undefined;
   } finally {
     service.dispose();
   }
@@ -193,7 +226,7 @@ export async function subscribeEvents(
           if (done) return;
           subscribed = true;
           process.stderr.write(
-            `[client] Subscribed to ${loc.httpUrl} (${scope})\n`,
+            `[client] Subscribed to ${displayUrl(loc.httpUrl)} (${scope})\n`,
           );
         },
         (err) => {
@@ -220,10 +253,15 @@ function createRemoteService(loc: ClientLocation): RemoteChargePointService {
   });
 }
 
+/** `--http-url` as printed: `http://user:pass@host` keeps its password out of logs. */
+export function displayUrl(httpUrl: string): string {
+  return scrubUrlCredentials(httpUrl);
+}
+
 function formatSocketError(err: unknown, loc: ClientLocation): string {
   const message = err instanceof Error ? err.message : String(err);
   if (message.includes("xhr poll error") || message.includes("ECONNREFUSED")) {
-    return `Cannot connect to ${loc.httpUrl}`;
+    return `Cannot connect to ${displayUrl(loc.httpUrl)}`;
   }
-  return message;
+  return scrubUrlCredentials(message);
 }

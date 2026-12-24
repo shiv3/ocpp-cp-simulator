@@ -1245,16 +1245,12 @@ export class RemoteChargePointService implements ChargePointService {
     });
   }
 
-  async subscribeRawEvents(
+  /** Resolves to a function that removes `handler` again. */
+  subscribeRawEvents(
     scope: string,
     handler: (event: EventEnvelope) => void,
-  ): Promise<void> {
-    this.socket.on("event", handler);
-    const ack = await this.runRawRpc("events.subscribe", { scope });
-    if (!ack.ok) {
-      this.socket.off("event", handler);
-      throw new RpcFailure(ack.error.code, ack.error.message);
-    }
+  ): Promise<() => void> {
+    return this.transport.subscribeRawEvents(scope, handler);
   }
 
   dispose(): void {

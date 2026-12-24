@@ -342,3 +342,51 @@ describe("OCPP 1.6 remote start of a child idTag on a parent's reservation (#839
     );
   }, 5000);
 });
+
+// The station-side start after an accepted RemoteStartTransaction
+// was a floating promise; a start that throws (a listener, the send, a power
+// loss during the Authorize wait) must be logged, not escape as an unhandled
+// rejection that ends the process.
+describe("OCPP 1.6 remote start whose start throws", () => {
+  for (const authorizeRemoteTxRequests of [false, true]) {
+    it(`logs the failure instead of rejecting unhandled (AuthorizeRemoteTxRequests ${authorizeRemoteTxRequests})`, async () => {
+      const unhandled: unknown[] = [];
+      const onUnhandled = (reason: unknown) => unhandled.push(reason);
+      process.on("unhandledRejection", onUnhandled);
+      try {
+        await withStation(
+          `CP016-E02-${authorizeRemoteTxRequests}`,
+          async (csms, cp) => {
+            const start = spyOn(cp, "startTransaction").mockImplementation(() =>
+              Promise.reject(new Error("start blew up")),
+            );
+            const warn = spyOn(cp.logger, "warn");
+            expect(await remoteStart(csms, "TAG-E02")).toEqual({
+              status: "Accepted",
+            });
+            if (authorizeRemoteTxRequests) {
+              const auth = await csms.waitForCall("Authorize");
+              csms.replyCallResult(auth.messageId, {
+                idTagInfo: { status: "Accepted" },
+              });
+            }
+            for (let i = 0; i < 50 && start.mock.calls.length === 0; i++) {
+              await new Promise((resolve) => setTimeout(resolve, 10));
+            }
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            expect(start).toHaveBeenCalledTimes(1);
+            expect(
+              warn.mock.calls.some((call) =>
+                String(call[0]).includes("start blew up"),
+              ),
+            ).toBe(true);
+          },
+          { authorizeRemoteTxRequests },
+        );
+      } finally {
+        process.off("unhandledRejection", onUnhandled);
+      }
+      expect(unhandled).toEqual([]);
+    });
+  }
+});

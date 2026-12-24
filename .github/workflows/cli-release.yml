@@ -91,7 +91,11 @@ jobs:
       # Stamp before the vite build: the bundle bakes package.json's version
       # into the web console label, which reads `local-dev` when unstamped.
       - name: Stamp package version
-        run: npm version --no-git-tag-version --allow-same-version "${{ steps.version.outputs.version }}"
+        env:
+          # Derived from the tag name: through the environment, never spliced
+          # into the script.
+          VERSION: ${{ steps.version.outputs.version }}
+        run: npm version --no-git-tag-version --allow-same-version "$VERSION"
 
       - name: Build web console (vite)
         run: bun run build
@@ -132,7 +136,9 @@ jobs:
       # web-console stage mandatory here (we ran `bun run build` above, so a
       # tarball without dist/ means `files` lost it).
       - name: Verify the tarball installs and runs
-        run: ./scripts/verify-cli-tarball.sh --expect-dist "${{ steps.pack.outputs.tarball }}"
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: ./scripts/verify-cli-tarball.sh --expect-dist "$TARBALL"
 
       # The release itself (name, notes, "Latest" badge) belongs to the
       # drafter / desktop workflow: publishing the draft creates the `v*` tag
@@ -144,6 +150,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.version.outputs.tag }}
+          TARBALL: ${{ steps.pack.outputs.tarball }}
         run: |
           set -euo pipefail
           for attempt in $(seq 1 30); do
@@ -155,7 +162,7 @@ jobs:
             sleep 10
           done
           gh release upload "$TAG" --repo "${{ github.repository }}" --clobber \
-            "${{ steps.pack.outputs.tarball }}" ocpp-cp-simulator.tgz
+            "$TARBALL" ocpp-cp-simulator.tgz
 
   # Points `cli-latest` at the highest published CLI release, then installs
   # from the URL the documentation advertises.
@@ -198,10 +205,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO_SLUG: ${{ github.repository }}
+          VERSION: ${{ needs.release.outputs.version }}
+          TAG: ${{ needs.release.outputs.tag }}
         run: |
-          ./scripts/roll-cli-latest.sh \
-            "${{ needs.release.outputs.version }}" \
-            "${{ needs.release.outputs.tag }}"
+          ./scripts/roll-cli-latest.sh "$VERSION" "$TAG"
 
       # The documented install command, executed. Everything in the publish job
       # verifies a LOCAL tarball; this is the only step that proves the URL

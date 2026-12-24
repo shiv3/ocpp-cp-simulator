@@ -9,6 +9,20 @@ const COMMON_CORS_HEADERS: Record<string, string> = {
 
 export type CorsPolicy =
   | { kind: "any" }
+  /**
+   * "loopback": the default of a daemon bound to a loopback address without
+   * `--cors-origin`. A loopback bind keeps other machines out, but not the
+   * pages open in the operator's own browser, which can reach 127.0.0.1 too.
+   * So a browser Origin is accepted only when it is itself on this machine
+   * (`localhost`, `*.localhost`, `127.0.0.0/8`, `[::1]`, any port: the
+   * daemon's own console, a Vite dev server, a second daemon; plus the
+   * desktop app's `tauri://localhost`), and every
+   * request's own `Host` must be an IP literal, `localhost` or one of
+   * `allowedHosts`, so a page whose DNS name was rebound to 127.0.0.1 is
+   * refused as well. Requests without an Origin (curl, the CLI, MCP clients)
+   * are unaffected.
+   */
+  | { kind: "loopback"; allowedHosts?: ReadonlyArray<string> }
   | { kind: "allowlist"; origins: ReadonlyArray<string> }
   /**
    * "same-origin": browsers with a cross-site Origin header are rejected.
@@ -46,6 +60,9 @@ function pickAllowedOrigin(req: Request, policy: CorsPolicy): string | null {
   if (!origin) return null;
   if (policy.kind === "allowlist") {
     return policy.origins.includes(origin) ? origin : null;
+  }
+  if (policy.kind === "loopback") {
+    return isLoopbackOrigin(origin, policy.allowedHosts ?? []) ? origin : null;
   }
   // same-origin: echo back Origin iff it matches the request's host.
   return isSameOriginRequest(req, origin, policy) ? origin : null;
@@ -95,6 +112,62 @@ function isKnownHost(
   return allowed.some((name) => name.toLowerCase() === host);
 }
 
+/** True for `localhost`, `*.localhost`, `127.0.0.0/8` and `::1`. */
+function isLoopbackName(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (host === "localhost" || host.endsWith(".localhost")) return true;
+  if (isIP(host) === 4) return host.startsWith("127.");
+  return host === "::1";
+}
+
+/** An `http(s)` Origin on this machine, or on a name the operator allowed. */
+function isLoopbackOrigin(
+  origin: string,
+  allowed: ReadonlyArray<string>,
+): boolean {
+  let url: URL;
+  try {
+    url = new URL(origin);
+  } catch {
+    return false;
+  }
+  // The desktop app's splash page (macOS, Linux) probes the sidecar daemon
+  // from this origin; Windows uses http://tauri.localhost, covered below.
+  if (url.protocol === "tauri:") return url.hostname === "localhost";
+  if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+  if (isLoopbackName(url.hostname)) return true;
+  const host = url.hostname.toLowerCase();
+  return allowed.some((name) => {
+    const n = name.trim().toLowerCase();
+    return n === host || n === url.host.toLowerCase();
+  });
+}
+
+/**
+ * The request's own Host is acceptable under the policy. Only the "loopback"
+ * policy checks it: there a Host that is a DNS name the operator did not list
+ * is a page whose name was rebound to 127.0.0.1, and its requests carry no
+ * cross-origin Origin to refuse them by.
+ */
+export function isHostAllowed(req: Request, policy: CorsPolicy): boolean {
+  if (policy.kind !== "loopback") return true;
+  const header = req.headers.get("host");
+  let hostname: string;
+  let hostWithPort: string;
+  try {
+    const url = new URL(header ? `http://${header}` : req.url);
+    hostname = url.hostname;
+    hostWithPort = url.host.toLowerCase();
+  } catch {
+    return false;
+  }
+  if (isKnownHost(hostname, [])) return true;
+  return (policy.allowedHosts ?? []).some((name) => {
+    const n = name.trim().toLowerCase();
+    return n === hostname.toLowerCase() || n === hostWithPort;
+  });
+}
+
 function originsEqual(a: URL, b: URL): boolean {
   return a.protocol === b.protocol && a.host === b.host;
 }
@@ -135,6 +208,9 @@ export function isOriginAllowed(req: Request, policy: CorsPolicy): boolean {
   const origin = req.headers.get("origin");
   if (!origin) return true; // non-browser caller (curl / CLI / server-to-server)
   if (policy.kind === "allowlist") return policy.origins.includes(origin);
+  if (policy.kind === "loopback") {
+    return isLoopbackOrigin(origin, policy.allowedHosts ?? []);
+  }
   // same-origin: only the simulator's own served origin can call the daemon
   // (optionally including the proxy-reported public origin).
   return isSameOriginRequest(req, origin, policy);

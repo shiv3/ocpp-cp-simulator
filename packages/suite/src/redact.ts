@@ -39,11 +39,11 @@ export type Redactor = (text: string) => string;
 export function scrubUrlCredentials(text: string): string {
   return scrubUserinfo(text)
     .replace(
-      /([?&;](?:token|access_token|auth|authorization|key|apikey|api_key|password|pass|secret)=)[^&\s"'<>]*/gi,
+      /([?&;](?:token|access_token|id_token|auth|authorization|key|apikey|api_key|password|pass|secret|client_secret|sig|signature|jwt)=)[^&\s"'<>]*/gi,
       `$1${REDACTED}`,
     )
     .replace(
-      /(authorization(?:\\?["'])?\s*[:=]\s*(?:\\?["'])?)(?:(?:Basic|Bearer)\s+)?[^\s"',;\\<]+/gi,
+      /(authorization(?:\\?["'])?\s*[:=]\s*(?:\\?["'])?)(?:[A-Za-z][A-Za-z0-9!#$%&*+.^_`|~-]*\s+(?=[^\s"',;\\<]))?[^\s"',;\\<]+/gi,
       `$1${REDACTED}`,
     );
 }

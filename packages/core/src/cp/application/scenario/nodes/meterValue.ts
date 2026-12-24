@@ -2,6 +2,7 @@ import type {
   MeterValueNodeData,
   ScenarioExecutorCallbacks,
 } from "../ScenarioTypes";
+import { cancelIfCancellable } from "../cancellable";
 import type { BranchScope } from "../branchScope";
 import type { NodeRunContext } from "./context";
 
@@ -116,21 +117,24 @@ export async function executeMeterValue(
     ctx.callbacks.onStartAutoMeterValue(autoMeterConfig);
 
     if (resolvedMaxMeterValue && resolvedMaxMeterValue > 0) {
+      const meterWait =
+        ctx.callbacks.onWaitForMeterValue?.(
+          resolvedMaxMeterValue,
+          resolvedMaxTime,
+        ) ??
+        (resolvedMaxTime && resolvedMaxTime > 0
+          ? ctx.sleep(resolvedMaxTime * 1000, scope)
+          : Promise.resolve());
       try {
-        await ctx.waitWithOptionalForceSkip(
-          ctx.callbacks.onWaitForMeterValue?.(
-            resolvedMaxMeterValue,
-            resolvedMaxTime,
-          ) ??
-            (resolvedMaxTime && resolvedMaxTime > 0
-              ? ctx.sleep(resolvedMaxTime * 1000, scope)
-              : Promise.resolve()),
-          scope,
-        );
+        await ctx.waitWithOptionalForceSkip(meterWait, scope);
       } catch (error) {
         if (!resolvedMaxTime || !isMeterValueTimeout(error)) {
           throw error;
         }
+      } finally {
+        // A stop, a cancelled branch or a forced step leaves the wait
+        // unsettled: withdraw its listeners and timeout.
+        cancelIfCancellable(meterWait);
       }
       ctx.callbacks.onStopAutoMeterValue?.();
     } else if (resolvedMaxTime && resolvedMaxTime > 0) {

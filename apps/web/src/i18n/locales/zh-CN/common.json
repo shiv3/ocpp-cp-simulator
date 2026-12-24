@@ -122,5 +122,9 @@
   "common.daemon.add": "添加守护进程",
   "common.daemon.forget": "移除",
   "common.toast.region": "通知",
-  "common.toast.close": "关闭"
+  "common.toast.close": "关闭",
+  "common.storage.readFailed": "无法读取已保存的本地数据。数据未被更改；请重新加载页面后重试。",
+  "common.storage.openFailed": "无法打开本地数据库。",
+  "common.storage.notSaved": "现在所做的更改不会被保存。",
+  "common.storage.saveFailed": "保存本地数据失败。关闭页面时，最近的更改可能会丢失。"
 }

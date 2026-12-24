@@ -186,4 +186,41 @@ describe("RemoteChargePointService socket.io rpc", () => {
       message: "missing cp",
     });
   });
+
+  it("a timeout fails only its own call, not the others in flight", async () => {
+    const service = new RemoteChargePointService("http://127.0.0.1:9700");
+    const first = service.connect("cp-1");
+    const second = service.disconnect("cp-2");
+    const firstAck = nextAck();
+    const secondAck = nextAck();
+
+    firstAck.reject(new Error("operation has timed out"));
+    await expect(first).rejects.toMatchObject({
+      name: "RpcFailure",
+      code: "timeout",
+    });
+
+    secondAck.resolve({ ok: true, result: { ok: true } });
+    await expect(second).resolves.toBeUndefined();
+  });
+
+  it("subscribeRawEvents removes its handler when the rpc fails and on unsubscribe", async () => {
+    const service = new RemoteChargePointService("http://127.0.0.1:9700");
+    const socket = latestSocket();
+    const eventHandlers = () => socket.handlers.get("event")?.size ?? 0;
+    const before = eventHandlers();
+
+    const failed = service.subscribeRawEvents("cp-1", () => undefined);
+    nextAck().reject(new Error("operation has timed out"));
+    await expect(failed).rejects.toMatchObject({ code: "timeout" });
+    expect(eventHandlers()).toBe(before);
+
+    const seen: unknown[] = [];
+    const subscribed = service.subscribeRawEvents("cp-1", (e) => seen.push(e));
+    nextAck().resolve({ ok: true, result: { ok: true } });
+    const unsubscribe = await subscribed;
+    expect(eventHandlers()).toBe(before + 1);
+    unsubscribe();
+    expect(eventHandlers()).toBe(before);
+  });
 });

@@ -38,13 +38,21 @@ function int(env: Env, name: string, fallback: number, min: number): number {
   return n;
 }
 
+/** `scheme://user:pass@host` as `scheme://[redacted]@host`, for error text. */
+function withoutUserinfo(url: string): string {
+  return url.replace(
+    /^([A-Za-z][A-Za-z0-9+.-]*:\/\/)[^/?#@]*@/,
+    "$1[redacted]@",
+  );
+}
+
 export function readFleetConfig(env: Env): FleetConfig {
   const csmsUrl = str(env, "CSMS_URL");
   if (csmsUrl === undefined)
     throw new Error("missing required env var CSMS_URL");
   if (!/^wss?:\/\//.test(csmsUrl)) {
     throw new Error(
-      `CSMS_URL must start with ws:// or wss:// (got "${csmsUrl}")`,
+      `CSMS_URL must start with ws:// or wss:// (got "${withoutUserinfo(csmsUrl)}")`,
     );
   }
   const profile = str(env, "PROFILE") ?? "steady";

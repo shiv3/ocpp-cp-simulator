@@ -47,6 +47,22 @@ export function requireFlagValue(
   return value;
 }
 
+/**
+ * The value of a password flag. A password may itself start with `--` (the
+ * suite passes one from the environment this way), so only a missing value is
+ * refused.
+ */
+export function requireSecretValue(
+  flag: string,
+  value: string | undefined,
+): string {
+  if (!value) {
+    process.stderr.write(`Error: ${flag} requires a value\n`);
+    process.exit(1);
+  }
+  return value;
+}
+
 export function readPemFile(flag: string, filePath: string): string {
   try {
     return fs.readFileSync(filePath, "utf8");
@@ -62,11 +78,15 @@ export function readPemFile(flag: string, filePath: string): string {
 
 export function isLoopbackHost(host: string): boolean {
   const normalized = host.trim().toLowerCase();
-  return (
+  if (
     normalized === "localhost" ||
     normalized === "::1" ||
-    normalized === "[::1]" ||
-    normalized === "127.0.0.1" ||
-    normalized.startsWith("127.")
-  );
+    normalized === "[::1]"
+  ) {
+    return true;
+  }
+  // 127.0.0.0/8 only as a valid dotted IPv4 literal; a DNS name such as
+  // "127.example.com" must not count as loopback.
+  const m = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(normalized);
+  return m !== null && m.slice(1).every((octet) => Number(octet) <= 255);
 }

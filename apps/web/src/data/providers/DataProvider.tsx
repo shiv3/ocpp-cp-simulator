@@ -32,6 +32,9 @@ import {
   storeActiveDaemon,
 } from "../savedDaemons";
 import { withNormalizedChargingCurve } from "@ocpp-cp-simulator/core/cp/domain/connector/ChargingCurve";
+import { isStorageReadError } from "../sqlite/persistenceErrors";
+import { notify } from "../../lib/toast";
+import { t } from "../../i18n";
 
 const DEFAULT_EV_STORAGE_KEY = "ocpp-cp.default-ev-settings";
 const DEFAULT_SERVER_URL = "http://127.0.0.1:9700";
@@ -166,6 +169,33 @@ interface DataProviderProps {
   children: ReactNode;
   modeOverride?: RuntimeMode;
   serverUrlOverride?: string;
+}
+
+/** The browser database could not be opened. Local mode then runs without
+ *  persistence; on a read failure the stored data was left untouched. */
+function reportOpenError(err: unknown): void {
+  notify.error(
+    t(
+      isStorageReadError(err)
+        ? "common.storage.readFailed"
+        : "common.storage.openFailed",
+    ),
+    {
+      id: "storage:open",
+      description: t("common.storage.notSaved"),
+      duration: Infinity,
+    },
+  );
+}
+
+/** A background write-back to IndexedDB failed (quota, private mode, …). One
+ *  toast, updated in place, however many writes fail. */
+function reportPersistError(err: unknown): void {
+  console.error("Failed to save the local database", err);
+  notify.error(t("common.storage.saveFailed"), {
+    id: "storage:save",
+    description: err instanceof Error ? err.message : String(err),
+  });
 }
 
 export const DataProvider: React.FC<DataProviderProps> = ({
@@ -313,7 +343,9 @@ export const DataProvider: React.FC<DataProviderProps> = ({
     // Dynamic import keeps sql.js (~650 KB WASM + JS glue) out of the
     // remote-mode bundle; vite splits this into its own chunk.
     void import("../sqlite/SqlJsDatabase")
-      .then(({ SqlJsDatabase }) => SqlJsDatabase.create())
+      .then(({ SqlJsDatabase }) =>
+        SqlJsDatabase.create({ onPersistError: reportPersistError }),
+      )
       .then((db) => {
         if (cancelled) {
           db.close();
@@ -325,6 +357,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       })
       .catch((err) => {
         console.error("Failed to initialise SQLite database", err);
+        if (!cancelled) reportOpenError(err);
         setDbReady(true); // unblock the UI even if persistence is broken
       });
     return () => {

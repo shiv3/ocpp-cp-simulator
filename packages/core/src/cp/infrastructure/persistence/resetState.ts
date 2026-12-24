@@ -1,5 +1,6 @@
 import type { Database } from "../../domain/persistence/Database";
 import { tablesResetOnStateReset } from "./schema";
+import { withTransaction } from "./transaction";
 
 /**
  * Truncate every simulator-owned table in the given database. The schema
@@ -16,12 +17,10 @@ export function resetSimulatorState(db: Database): void {
   // TABLES row fails tables.bun.test.ts, so this path cannot silently fall
   // behind again the way it did for `blueprints`.
   const tables = tablesResetOnStateReset();
-  for (const table of tables) {
-    try {
-      db.run(`DELETE FROM ${table}`);
-    } catch {
-      // Table may not exist on older DBs that pre-date a new entity —
-      // ignore so a reset on a partial schema still completes cleanly.
-    }
-  }
+  // One transaction, and a failure reaches the caller: every table exists
+  // after `runMigrations`, so a failing DELETE is a real error (busy, disk
+  // full), and a reset must not report success with part of the state left.
+  withTransaction(db, () => {
+    for (const table of tables) db.run(`DELETE FROM ${table}`);
+  });
 }

@@ -348,6 +348,27 @@ Options:
                            exits 1 unless ok. The budget is
                            --ws-handshake-timeout-ms (default 8000).
                            --http-url runs it on that daemon (cp.probe).
+  cp snapshot export --cp-id <id> [--out <file>] [--include-secrets]
+          [--http-url <url>]
+  cp snapshot import --cp-id <id> --file <file> [--replace]
+          [--keep-open-session] [--keep-waiting-messages] [--http-url <url>]
+                           Move a charge point's state as one versioned JSON
+                           file (#1085), through a daemon started with
+                           --state-db. export takes it from the live station
+                           (connected or not); secrets (AuthorizationKey, SIM
+                           iccid/imsi) are left out unless --include-secrets,
+                           and the file lists them. idTags (cache, local list,
+                           reservations, open transactions) are always in it.
+                           import writes it into an existing, disconnected
+                           charge point of the same OCPP version and
+                           connectors, checking everything first and writing
+                           in one transaction; it is refused when that station
+                           already holds a stored state unless --replace, which
+                           replaces everything the file covers. An open
+                           transaction and waiting messages in the file are
+                           dropped unless --keep-open-session /
+                           --keep-waiting-messages. Not in the file: private
+                           keys, network profile passwords, the SIM PIN.
   suite run --cp-id <id> --ws-url <url> [--ocpp 1.6|2.0.1|2.1] [suite options]
                            Run the bundled templates against one CSMS and
                            exit with a code for CI; "suite run --help" lists

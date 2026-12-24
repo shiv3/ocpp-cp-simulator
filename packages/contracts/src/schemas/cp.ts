@@ -6,6 +6,7 @@ import {
   STR_256,
   STR_1K,
   OBJ_MAX_BYTES,
+  SNAPSHOT_FILE_MAX_BYTES,
   STR_64K,
   boundedObject,
 } from "../limits";
@@ -492,6 +493,52 @@ export const cpLabelsSetParamsSchema = z.object({
   labels: labelsSchema.describe(
     "The complete new label map; {} removes every label",
   ),
+});
+
+/**
+ * `cp.snapshot.export` (#1085): the station's state as one snapshot file.
+ * Secrets are left out unless `includeSecrets`.
+ */
+export const cpSnapshotExportParamsSchema = z.object({
+  cpId: NON_EMPTY_STR.describe("Charge point identifier"),
+  includeSecrets: z
+    .boolean()
+    .optional()
+    .describe(
+      "Put the values of secret settings (AuthorizationKey, a SIM's iccid and imsi, ...) into the file. Off: they are left out and listed in the snapshot's `withheld`. idTags are never left out",
+    ),
+});
+
+/**
+ * `cp.snapshot.import` (#1085): write a snapshot file into an existing,
+ * disconnected station. The station must be new (hold no stored state) unless
+ * `replace`; everything is checked before anything changes.
+ */
+export const cpSnapshotImportParamsSchema = z.object({
+  cpId: NON_EMPTY_STR.describe(
+    "Charge point to import into; it must exist (cp.create) with the file's OCPP version and connectors",
+  ),
+  file: boundedObject(SNAPSHOT_FILE_MAX_BYTES).describe(
+    "The snapshot file, as cp.snapshot.export returned it",
+  ),
+  replace: z
+    .boolean()
+    .optional()
+    .describe(
+      "Replace everything the file covers, rows it has nothing for included. Off: refused when the station already holds a stored state",
+    ),
+  keepOpenSession: z
+    .boolean()
+    .optional()
+    .describe(
+      "Keep a transaction that is open in the file. Off (default): the connector comes back idle, so no other station's transaction is continued here",
+    ),
+  keepWaitingMessages: z
+    .boolean()
+    .optional()
+    .describe(
+      "Keep the messages waiting for the CSMS and send them on the next connection. Off (default): they are dropped",
+    ),
 });
 
 /**

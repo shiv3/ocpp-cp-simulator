@@ -301,6 +301,8 @@ describe("MCP curated tool schema parity (general, #299)", () => {
   const oneToOneCases: ReadonlyArray<{ tool: string; method: RpcMethod }> = [
     { tool: "cp_list", method: "cp.list" },
     { tool: "cp_probe", method: "cp.probe" },
+    { tool: "cp_snapshot_export", method: "cp.snapshot.export" },
+    { tool: "cp_snapshot_import", method: "cp.snapshot.import" },
     { tool: "blueprint_list", method: "blueprint.list" },
     { tool: "blueprint_save", method: "blueprint.save" },
     { tool: "fleet_template_list", method: "fleet.template.list" },

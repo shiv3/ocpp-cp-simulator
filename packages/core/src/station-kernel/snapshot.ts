@@ -134,7 +134,12 @@ export function buildSnapshot(
 /** Why a snapshot was not accepted; nothing has been changed when it is
  *  thrown. */
 export type SnapshotRefusalReason =
-  "malformed" | "newerSchema" | "otherVersion" | "newerPart";
+  | "malformed"
+  | "newerSchema"
+  | "otherVersion"
+  | "otherTopology"
+  | "existingState"
+  | "newerPart";
 
 export class SnapshotRefusal extends Error {
   constructor(

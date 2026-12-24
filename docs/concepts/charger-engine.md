@@ -102,7 +102,7 @@ see the mapping in [Scenario or behavior?](../analyses/scenario-or-behavior.md#n
 that JSON and code converge instead of drifting; until then they share the gate, the registry and the
 default behaviors, which is where they meet. The k6 export runs this engine too (#1126:
 `packages/k6-host` bundles `ChargePoint` and the engine for k6; the separate k6 behavior host is gone), so a
-behavior that loads on the simulator loads on k6. The single-writer rule, the three write scopes,
+behavior that loads on the simulator loads on k6. The single-writer rule,
 the connector setters and the transaction `Proxy` are compatibility measures with a removal target, listed
 under [Transitional](#transitional).
 
@@ -368,7 +368,7 @@ behavior. A reload of a held dormant behavior keeps the old rules until the run 
 ### The engine
 
 `ChargerEngine` is one per charge point (`application/engine/`). It owns `ChargerState`, a JSON-serializable
-record of the connectors (status, availability, scheduled availability, error info, the transaction, and the facts of [the station core](../analyses/station-core.md): cable, EV readiness and energy holds live only there), the last
+record of the connectors (availability, scheduled availability, error info, the transaction, and the facts of [the station core](../analyses/station-core.md): what the status is computed from), the last
 firmware, signed firmware, log and diagnostics status reported, and `behaviors`, the `ctx.state` of every
 loaded behavior. Reservations stay in `ReservationManager` (a map of dated records with an expiry timer each; it is
 used on its own by scenarios and tests), so `engine.snapshot()` is not the whole station. Every mutation goes
@@ -384,7 +384,7 @@ composition root binds to `ChargerEngine` (#575). The
 transition table `ALLOWED_CONNECTOR_STATUS_TRANSITIONS` (`domain/connector/ConnectorTransitions.ts`) is
 the 53 transitions of the OCPP 1.6 section 4.9 table (cell codes A2…I8 in the source, checked cell by cell in
 `ConnectorTransitions.test.ts`; B6 comes from errata v3.0, I1–I8 mean a resolved fault returns to the pre-fault
-status, Preparing → Unavailable is not in it). By default it is enforced only as a warning on `full` writes, so that scenarios can force transitions; a 1.6J charge point whose capability profile sets `statusTransitions: "enforce"` applies the write but keeps its StatusNotification off the wire unless the write carries `allowInvalidTransition` (`performConnectorWrite`, #618; see [Status transitions](call-precedence.md#status-transitions-statustransitions)). `StateManager` only
+status, Preparing → Unavailable is not in it). By default it is enforced only as a warning on writes the CSMS is told of, so that scenarios can force transitions; a 1.6J charge point whose capability profile sets `statusTransitions: "enforce"` applies the write but keeps its StatusNotification off the wire unless the write carries `allowInvalidTransition` (`performConnectorWrite`, #618; see [Status transitions](call-precedence.md#status-transitions-statustransitions)). `StateManager` only
 records `StateHistory`.
 
 **Delivery timings.** One table, because the four timings below are each justified by rule 4 and are easy to
@@ -402,10 +402,10 @@ get wrong in combination.
 **A step** is one write of several changes (`{ kind: "step", changes }`): what happened at the connector and the
 status it leads to. The record takes them together, then the listeners of each change run in order.
 
-**Three scopes of a status write** (the wire depends on them): `local` (a bare `connector.status = …`: only
-the connector's own `statusChange` listeners), `event` (also `ChargePointEvents.connectorStatusChange`; the
-offline teardown), `full` (also the connection-timeout timer and the StatusNotification;
-`ChargePoint.updateConnectorStatus`).
+**A status write sets facts**; the status itself is computed from them (`shownStatusOf`). Its listeners, the
+connector's `statusChange` and `ChargePointEvents.connectorStatusChange`, always hear it. `report` says whether
+the CSMS is told as well: `true` also runs the connection-timeout timer and the StatusNotification
+(`ChargePoint.updateConnectorStatus`), `false` is for a status put back while the link is down.
 
 **Default behaviors** are `Behavior` objects registered with `engine.registerDefault`, keyed by wire action,
 reached through `engine.runDefault(action, payload)`, which returns `{ response, effect }`; the effect starts the
@@ -576,8 +576,6 @@ Compatibility measures, kept so that callers and tests need not change, with an 
   `Proxy` (an assignment to a field dispatches a `transaction.patch`; assigning `connector.transaction = x`
   stores a copy, so the view is not `x`). New code uses `patchTransaction`, `assignTransactionId` and
   `detachTransaction`.
-- The three write scopes of a status write (`local`, `event`, `full`): one write chosen by which facade a caller
-  used. The target is one scope with explicit effects.
 - `_scenarioHandledConnectors`, `_scenarioStopHandledConnectors` and the `noteDefaultHandled…` marks (all in `domain/charge-point/ScenarioCallOwnership.ts`) (see
   [parking](call-precedence.md#scenario-parking-is-not-a-rule)): the second ownership mechanism for RemoteStart /
   RemoteStop. The target is scenario rules in the registry, which needs a golden case recorded on `main` for the

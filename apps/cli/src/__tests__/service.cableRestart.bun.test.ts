@@ -54,7 +54,10 @@ describe("the cable across a daemon restart", () => {
     expect(storedCable(db)).toBeNull();
     expect(connectorOf(restart(db)).evConnection).toBe("disconnected");
 
-    db.run("UPDATE connector_runtime SET status = 'Preparing'", []);
+    db.run(
+      "UPDATE connector_runtime SET status = 'Preparing', facts_json = NULL",
+      [],
+    );
     expect(connectorOf(restart(db)).evConnection).toBe("connected-ready");
   });
 });

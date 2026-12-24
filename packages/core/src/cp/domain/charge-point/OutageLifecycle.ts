@@ -348,7 +348,7 @@ export class OutageLifecycle {
         host.writeConnector(connector.id, {
           kind: "status",
           status: target,
-          scope: "event",
+          report: false,
         });
         // Named again: a listener of the write above may have moved on.
         if (reportAll || !known.includes(connector.id, target)) {

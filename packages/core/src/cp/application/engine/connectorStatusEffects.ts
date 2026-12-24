@@ -1,39 +1,18 @@
-import type { ConnectorChange } from "../../domain/connector/ConnectorRecord";
+import type {
+  ConnectorChange,
+  ConnectorRecord,
+} from "../../domain/connector/ConnectorRecord";
+import { statusChangeOf } from "../../domain/connector/connectorFacts";
 import { isAllowedConnectorStatusTransition } from "../../domain/connector/ConnectorTransitions";
 import type { ChargePoint } from "../../domain/charge-point/ChargePoint";
-import type { OCPPStatus } from "../../domain/types/OcppTypes";
 
-type StatusWrite = Extract<ConnectorChange, { kind: "status" }>;
-
-/** The status `write` announces: the one it writes, or the one the connector
- *  has after it (`current`). */
-export function announcementOf(
-  write: ConnectorChange,
-  current: OCPPStatus,
-): StatusWrite | null {
-  switch (write.kind) {
-    case "status":
-      return write;
-    case "report":
-      return { kind: "status", status: current, scope: "full" };
-    case "withdraw":
-    case "offer":
-      return {
-        kind: "status",
-        status: current,
-        scope: write.report ? "full" : "event",
-      };
-    default:
-      return null;
-  }
-}
-
-/** What a status write does outside the connector, once the record has it:
- *  the station's events, then the StatusNotification. */
+/** What a change of the status, or its report, does outside the connector once
+ *  the record has it: the station's events, then the StatusNotification. */
 export function announceStatus(
   connectorId: number,
-  from: OCPPStatus,
-  write: StatusWrite,
+  previous: ConnectorRecord,
+  change: ConnectorChange,
+  now: ConnectorRecord,
   host: {
     readonly station: Pick<
       ChargePoint,
@@ -43,7 +22,11 @@ export function announceStatus(
   },
 ): void {
   const { station, warn } = host;
-  if (write.scope === "local") return;
+  const announced = statusChangeOf(previous, change, now);
+  if (!announced) return;
+  const { previousStatus: from, status: to } = announced;
+  // A `report` is one by itself; the others say whether the CSMS is told.
+  const report = !("report" in change) || change.report;
   // OCPP 1.6 §4.9: a change the transition table does not list. By default
   // only a warning: scenarios and tests may force any transition. Under
   // `statusTransitions: "enforce"` (#618, 1.6J) the connector still changes
@@ -51,31 +34,29 @@ export function announceStatus(
   // wire, so the CSMS under test only ever sees a conformant peer, unless
   // the write asked for it explicitly (`allowInvalidTransition`).
   let suppress = false;
-  if (
-    write.scope === "full" &&
-    !isAllowedConnectorStatusTransition(from, write.status)
-  ) {
+  if (report && !isAllowedConnectorStatusTransition(from, to)) {
     suppress =
-      station.enforcesStatusTransitions && !write.allowInvalidTransition;
+      station.enforcesStatusTransitions &&
+      !(change.kind === "status" && change.allowInvalidTransition);
     warn(
       suppress
-        ? `Connector ${connectorId} status ${from} → ${write.status} is not an OCPP 1.6 §4.9 transition; StatusNotification not sent (statusTransitions: enforce)`
-        : `Connector ${connectorId} status ${from} → ${write.status} is not an expected transition`,
+        ? `Connector ${connectorId} status ${from} → ${to} is not an OCPP 1.6 §4.9 transition; StatusNotification not sent (statusTransitions: enforce)`
+        : `Connector ${connectorId} status ${from} → ${to} is not an expected transition`,
     );
   }
   station.events.emit("connectorStatusChange", {
     connectorId,
-    status: write.status,
+    status: to,
     previousStatus: from,
   });
   if (suppress) {
     station.events.emit("statusNotificationSuppressed", {
       connectorId,
       from,
-      to: write.status,
+      to,
       reason: "invalidTransition",
     });
   }
-  if (write.scope !== "full") return;
-  station.afterConnectorStatus(connectorId, write.status, from, !suppress);
+  if (!report) return;
+  station.afterConnectorStatus(connectorId, to, from, !suppress);
 }

@@ -4,6 +4,11 @@ import type { Transaction } from "./Transaction";
 import { recordOfTransaction, transactionOfRecord } from "./TransactionRecord";
 import type { ConnectorRecord, ConnectorWrite } from "./ConnectorRecord";
 import type { ConnectorEvents } from "./Connector";
+import { shownStatusOf } from "./connectorFacts";
+import {
+  storedFactsOf,
+  type StoredConnectorFacts,
+} from "./storedConnectorFacts";
 
 /** What the runtime snapshot needs from the connector that owns the state. */
 export interface ConnectorRuntimeSnapshotHost {
@@ -37,6 +42,7 @@ export class ConnectorRuntimeSnapshot {
    */
   snapshotRuntime(): {
     status: OCPPStatus;
+    facts: StoredConnectorFacts;
     availability: OCPPAvailability;
     scheduledAvailability: OCPPAvailability | null;
     transaction: Transaction | null;
@@ -50,7 +56,8 @@ export class ConnectorRuntimeSnapshot {
     // the charger engine's state, in one go.
     const record = this.host.record();
     return {
-      status: record.status,
+      status: shownStatusOf(record),
+      facts: storedFactsOf(record.facts),
       availability: record.availability,
       scheduledAvailability: record.scheduledAvailability,
       transaction: record.transaction
@@ -77,6 +84,9 @@ export class ConnectorRuntimeSnapshot {
    */
   restoreRuntimeSnapshot(snapshot: {
     status: OCPPStatus;
+    /** They decide what the connector shows. Absent in snapshots written
+     *  before they were stored: the status does. */
+    facts?: StoredConnectorFacts;
     availability: OCPPAvailability;
     scheduledAvailability: OCPPAvailability | null;
     transaction: Transaction | null;
@@ -94,7 +104,7 @@ export class ConnectorRuntimeSnapshot {
   }): void {
     this.host.writeRecord({
       kind: "restore",
-      status: snapshot.status,
+      shown: factsToRestore(snapshot) ?? snapshot.status,
       availability: snapshot.availability,
       scheduledAvailability: snapshot.scheduledAvailability,
       transaction: snapshot.transaction
@@ -158,7 +168,24 @@ function restoredCable(snapshot: {
     snapshot.status === OCPPStatus.Finishing ||
     (snapshot.cablePlugged ??
       (snapshot.status === OCPPStatus.Preparing ||
-        (snapshot.transaction !== null &&
-          snapshot.transaction.stopTime === null)))
+        isOpen(snapshot.transaction)))
   );
+}
+
+const isOpen = (transaction: Transaction | null): boolean =>
+  transaction !== null && transaction.stopTime === null;
+
+/**
+ * The stored facts, unless they and the stored transaction disagree on whether
+ * a session is open: a transaction that has stopped leaves the facts with the
+ * status write that follows, and after a restart none does. The status then
+ * says what the connector shows, and the transaction whether it has a session.
+ */
+function factsToRestore(snapshot: {
+  facts?: StoredConnectorFacts;
+  transaction: Transaction | null;
+}): StoredConnectorFacts | undefined {
+  return snapshot.facts?.inSession === isOpen(snapshot.transaction)
+    ? snapshot.facts
+    : undefined;
 }

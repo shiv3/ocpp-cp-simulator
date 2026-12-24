@@ -111,7 +111,7 @@ identical. M2 is the one stage with a declared second copy of a fact.
 | M2    | The engine also writes the facts; the golden wire test compares their 1.6 projection with the stored status                    | done    |
 | M3    | Cable, EV readiness and the energy holds move from `Connector` fields to the engine record; the cable is stored (D3)           | done    |
 | M4    | The 2.x handler derives `chargingState` from facts                                                                             | done    |
-| M5    | Status is computed from the facts; the three write scopes go away                                                              | partly  |
+| M5    | Status is computed from the facts; the three write scopes go away                                                              | done    |
 | M6    | Session aggregate: neutral id, version ids in adapter state, the start as a state machine                                      | planned |
 | M7    | EVSE records with more than one connector (#628)                                                                               | planned |
 | M8    | The remaining slices, one at a time: local list (persistent, D3), cache, profiles, reservations, registration, power and modem | done    |
@@ -153,9 +153,9 @@ Each `ConnectorRecord` in the engine carries `facts`, written by the same
 reducer step as the status
 ([`connectorFacts.ts`](../../packages/core/src/cp/domain/connector/connectorFacts.ts)):
 a status write sets the facts that make that status true, a transaction write
-opens or ends the session, and the availability is read from the record. Nothing
-reads the facts yet. The golden wire test compares, on every frame the CSMS sees,
-the stored status of each connector with the 1.6 projection of its facts.
+opens or ends the session, and the availability is read from the record. Until
+M5 the status was stored beside them, and the golden wire test compared, on every
+frame the CSMS sees, that status with the 1.6 projection of the facts.
 
 With the facts as M1 had them, all 615 cases disagreed somewhere: 1,408 of
 10,151 frames, 1,477 connector checks. Each class was a missing fact:
@@ -170,7 +170,7 @@ With the facts as M1 had them, all 615 cases disagreed somewhere: 1,408 of
 
 With these the 615 cases agree on every frame.
 
-Two things the comparison does not show, both for M5:
+Two things the comparison did not show, both solved in M5:
 
 - **The facts change first.** Ending a transaction and writing `Finishing`, or
   opening one on an `Available` connector and writing `Preparing`, are two
@@ -231,10 +231,13 @@ session is open.
 
 ### M5: status from the facts
 
-The groundwork comes first, one pull request each, with the status still
-stored. The golden wire test now makes its comparison after every write to a
-connector, not only on every frame: what the facts show and the stored status
-never differ, also not for the listeners that run between two writes.
+The record of a connector has no status any more. What it shows is computed from
+its facts (`shownStatusOf`, the 1.6 projection), so the comparison M2 added to
+the golden wire test is gone with the second copy. The groundwork came first,
+one pull request each: steps, hidden sessions, the report, withdraw and offer,
+the reported status. The nine values changed over in one pull request: with some
+statuses computed and others stored, a connector would have had two sources of
+truth.
 
 **Facts and status change together.** The gaps between two writes that M2
 found are closed in two ways:
@@ -272,6 +275,27 @@ for `MinimumStatusDuration`, or be omitted), and what it answered
 **An open session can be hidden** (`sessionHidden`): `Available`, `Finishing`
 and `Reserved` written while a transaction runs show, and the session goes on
 behind them, as before.
+
+**Writing a status sets facts.** `updateConnectorStatus(status)` stays as the
+facade for scenarios, the control plane and the console: the write sets the facts
+that make the connector show that status. The one exception is `Charging` while
+the energy is held for a refused id: the energy input itself turns it into a
+suspended offer, and the connector shows `SuspendedEVSE`.
+
+**The three scopes are one question**, `report`: is the CSMS told, or only the
+listeners? A status put back while the link is still down must reach the
+listeners without a StatusNotification, so the question stays. The third scope, a
+bare `connector.status = …` that only the connector's own listeners heard, had
+no caller left in production.
+
+**The facts are stored** (`ChargerState` schema 2), in
+`connector_runtime.facts_json` (database schema v36), without the cable, which
+has its own column, and without what a restart forgets: the EV's readiness and
+the energy holds. The `status` column is still written, for whoever reads the
+table. A row from an older database has no facts and restores from its status, as
+before; its next save stores them. The same goes for a row whose facts and transaction
+disagree on whether a session is open (a stop that no status write had followed
+yet): the transaction decides that.
 
 ### M8: slices
 

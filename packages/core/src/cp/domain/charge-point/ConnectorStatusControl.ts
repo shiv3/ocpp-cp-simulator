@@ -332,17 +332,6 @@ export class ConnectorStatusControl {
       return;
     }
 
-    // Energy held after a non-Accepted id (E05.FR.02): whichever path asks
-    // for Charging, the register is stopped, so report SuspendedEVSE.
-    if (
-      status === OCPPStatus.Charging &&
-      connector.energyHeld &&
-      connector.hasRunningTransaction
-    ) {
-      if (connector.status === OCPPStatus.SuspendedEVSE) return;
-      status = OCPPStatus.SuspendedEVSE;
-    }
-
     this.host.engine().dispatch({
       type: "connector.write",
       connectorId,
@@ -353,7 +342,7 @@ export class ConnectorStatusControl {
           {
             kind: "status",
             status,
-            scope: "full",
+            report: true,
             ...(options.allowInvalidTransition
               ? { allowInvalidTransition: true }
               : {}),

@@ -1,8 +1,8 @@
 import type {
   ChargePointErrorCode,
   OCPPAvailability,
+  OCPPStatus,
 } from "../types/OcppTypes";
-import { OCPPStatus } from "../types/OcppTypes";
 import {
   reduceTransactionPatch,
   type TransactionPatch,
@@ -12,16 +12,17 @@ import {
   initialConnectorFacts,
   type ConnectorFacts,
 } from "../../../station-kernel/document";
-import { reduceFactsOfWrite, shownStatusOf } from "./connectorFacts";
+import { reduceFactsOfWrite } from "./connectorFacts";
+import type { StoredConnectorFacts } from "./storedConnectorFacts";
 
 /**
  * What the charger engine owns about one connector
- * (docs/concepts/charger-engine.md, "Charger engine"): status, availability
- * (with the change that waits for the running transaction) and the error
- * fields a StatusNotification carries. Plain JSON, no behavior.
+ * (docs/concepts/charger-engine.md, "Charger engine"): availability (with the
+ * change that waits for the running transaction), the error fields a
+ * StatusNotification carries, the transaction and the facts. The status is not
+ * here: {@link shownStatusOf} computes it. Plain JSON, no behavior.
  */
 export interface ConnectorRecord {
-  readonly status: OCPPStatus;
   readonly availability: OCPPAvailability;
   /** §5.2: a ChangeAvailability answered `Scheduled`, applied when the transaction ends. */
   readonly scheduledAvailability: OCPPAvailability | null;
@@ -35,15 +36,12 @@ export interface ConnectorRecord {
    */
   readonly transaction: TransactionRecord | null;
   /** What is true at the connector, version-neutral
-   *  (docs/analyses/station-core.md). The one home of the cable, the EV's
-   *  readiness and the energy holds; the rest is a shadow of `status` until
-   *  the status is computed from it. */
+   *  (docs/analyses/station-core.md). */
   readonly facts: ConnectorFacts;
 }
 
 export function initialConnectorRecord(): ConnectorRecord {
   return {
-    status: OCPPStatus.Unavailable,
     availability: "Operative",
     scheduledAvailability: null,
     errorCode: "NoError",
@@ -54,36 +52,23 @@ export function initialConnectorRecord(): ConnectorRecord {
   };
 }
 
-/**
- * How far a status write reaches. Today's code has three kinds of write and
- * the wire depends on telling them apart:
- *
- * - `local`: the connector's own `statusChange` listeners only (a bare
- *   `connector.status = …`).
- * - `event`: also `ChargePointEvents.connectorStatusChange`, with no
- *   StatusNotification (the charge point went offline).
- * - `full`: also the connection-timeout timer and the StatusNotification
- *   (`ChargePoint.updateConnectorStatus`).
- */
-export type StatusScope = "local" | "event" | "full";
-
 /** One change to a {@link ConnectorRecord}. */
 export type ConnectorChange =
+  /** Whatever makes the connector show this status (`connectorFacts.ts`).
+   *  `report`: tell the CSMS, not only the listeners. */
   | {
       readonly kind: "status";
       readonly status: OCPPStatus;
-      readonly scope: StatusScope;
-      /** `full` scope: send the StatusNotification even when the station
-       *  enforces the OCPP 1.6 §4.9 transition table and this change is not
-       *  in it (#618). */
+      readonly report: boolean;
+      /** Send the StatusNotification even when the station enforces the OCPP
+       *  1.6 §4.9 transition table and this change is not in it (#618). */
       readonly allowInvalidTransition?: boolean;
     }
   /** Nothing changes: the status the connector has is reported once more, to
    *  the CSMS and to every listener. */
   | { readonly kind: "report" }
   /** The station takes the connector out of offer, or gives it back. What goes
-   *  on at the connector stays, and shows again with the `offer`. `report`:
-   *  tell the CSMS, not only the listeners. */
+   *  on at the connector stays, and shows again with the `offer`. */
   | { readonly kind: "withdraw"; readonly report: boolean }
   | { readonly kind: "offer"; readonly report: boolean }
   | { readonly kind: "availability"; readonly availability: OCPPAvailability }
@@ -120,7 +105,8 @@ export type ConnectorChange =
   /** A snapshot taken before a restart: no listener hears of it. */
   | {
       readonly kind: "restore";
-      readonly status: OCPPStatus;
+      /** The stored facts, or the status of a snapshot that has none. */
+      readonly shown: StoredConnectorFacts | OCPPStatus;
       readonly availability: OCPPAvailability;
       readonly scheduledAvailability: OCPPAvailability | null;
       /** Absent: the transaction is left as it is. */
@@ -154,11 +140,7 @@ function reduceChange(
 ): ConnectorRecord {
   const next = reduceStored(record, write);
   const facts = reduceFactsOfWrite(record, write, next);
-  if (facts === next.facts) return next;
-  const changed = { ...next, facts };
-  return write.kind === "withdraw" || write.kind === "offer"
-    ? { ...changed, status: shownStatusOf(changed) }
-    : changed;
+  return facts === next.facts ? next : { ...next, facts };
 }
 
 function reduceStored(
@@ -166,8 +148,6 @@ function reduceStored(
   write: ConnectorChange,
 ): ConnectorRecord {
   switch (write.kind) {
-    case "status":
-      return { ...record, status: write.status };
     case "availability":
       return { ...record, availability: write.availability };
     case "scheduledAvailability":
@@ -193,7 +173,6 @@ function reduceStored(
     case "restore":
       return {
         ...record,
-        status: write.status,
         availability: write.availability,
         scheduledAvailability: write.scheduledAvailability,
         transaction:
@@ -204,6 +183,7 @@ function reduceStored(
     case "report":
       return record;
     // The facts are the whole of these (`reduceFactsOfWrite`).
+    case "status":
     case "withdraw":
     case "offer":
     case "cable":

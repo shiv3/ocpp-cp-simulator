@@ -9,6 +9,7 @@ import { migration0032MeterValueQuirks } from "./0032-meter-value-quirks";
 import { migration0033TxEndedSamples } from "./0033-tx-ended-samples";
 import { migration0034ConnectorCable } from "./0034-connector-cable";
 import { migration0035LocalAuthList } from "./0035-local-auth-list";
+import { migration0036ConnectorFacts } from "./0036-connector-facts";
 
 /**
  * Forward migrations 26 and later, one file per version.
@@ -48,6 +49,7 @@ export const MIGRATIONS: readonly Migration[] = [
   migration0033TxEndedSamples,
   migration0034ConnectorCable,
   migration0035LocalAuthList,
+  migration0036ConnectorFacts,
 ];
 
 /** Problems with a migration list; empty when it is well formed. */

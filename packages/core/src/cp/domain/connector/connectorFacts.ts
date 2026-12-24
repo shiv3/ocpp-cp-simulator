@@ -160,6 +160,7 @@ function inputsOf(
     case "energyHold":
       return [{ type: "holdEnergy", on: write.held }];
     case "restore":
+      if (typeof write.shown !== "string") return [];
       return [
         { type: inSession ? "startSession" : "endSession" },
         // Before the status, which says whether a cable that is in counts.
@@ -169,23 +170,29 @@ function inputsOf(
               { type: "setEvReady", ready: write.ev.ready },
             ] as const)
           : []),
-        ...inputsOfStatus(write.status, operative, inSession),
+        ...inputsOfStatus(write.shown, operative, inSession),
       ];
     default:
       return [];
   }
 }
 
-/**
- * The facts after `write`, which made `next` out of `record` (docs/analyses/station-core.md,
- * M2 and M3). The status is still what everything reads as such; the facts
- * follow it, and their OCPP 1.6 projection must give it back.
- */
+/** The facts after `write`, which made `next` out of `record`. */
 export function reduceFactsOfWrite(
   record: ConnectorRecord,
   write: ConnectorChange,
   next: ConnectorRecord,
 ): ConnectorFacts {
+  if (write.kind === "restore" && typeof write.shown !== "string") {
+    return {
+      ...record.facts,
+      ...write.shown,
+      ...(write.ev && {
+        cable: write.ev.plugged ? "plugged" : "unplugged",
+        evReady: write.ev.ready,
+      }),
+    };
+  }
   const phase = connectorPhaseOf(connectorViewOf(record));
   return inputsOf(write, next, phase).reduce(
     reduceConnectorFacts,
@@ -197,6 +204,41 @@ export function reduceFactsOfWrite(
 export function shownStatusOf(record: ConnectorRecord): OCPPStatus {
   // Both name the nine statuses of OCPP 1.6 by their wire strings.
   return project16Status(connectorViewOf(record)) as OCPPStatus;
+}
+
+/** A status as its listeners hear of it. */
+export interface StatusChange {
+  readonly status: OCPPStatus;
+  readonly previousStatus: OCPPStatus;
+}
+
+/**
+ * The status `change` announces, after it made `now` out of `previous`; `null`
+ * when it announces none. The same status twice is a report. A write of
+ * `Charging` while the energy is held (2.0.1 E05.FR.02) shows `SuspendedEVSE`,
+ * and says nothing when it already did.
+ */
+export function statusChangeOf(
+  previous: ConnectorRecord,
+  change: ConnectorChange,
+  now: ConnectorRecord,
+): StatusChange | null {
+  switch (change.kind) {
+    case "status":
+    case "report":
+    case "withdraw":
+    case "offer": {
+      const status = shownStatusOf(now);
+      const previousStatus = shownStatusOf(previous);
+      return change.kind === "status" &&
+        status !== change.status &&
+        status === previousStatus
+        ? null
+        : { status, previousStatus };
+    }
+    default:
+      return null;
+  }
 }
 
 /** What the kernel's projections read. */

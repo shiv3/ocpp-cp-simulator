@@ -331,8 +331,8 @@ jobs:
           fail_ci_if_error: false
 
   # The `test:bun` suite (every *.bun.test.ts), run once with coverage and
-  # split into fixed shards by scripts/bun-test-shard.sh (files sorted and
-  # dealt round-robin). Codecov merges the shards' reports for the commit.
+  # split into fixed shards by scripts/bun-test-shard.sh (files dealt by their
+  # known run time, slowest first, so no shard gets the slow ones together). Codecov merges the shards' reports for the commit.
   bun:
     permissions:
       contents: read # actions/checkout

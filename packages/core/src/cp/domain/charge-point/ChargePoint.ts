@@ -743,7 +743,6 @@ export class ChargePoint {
   /**
    * The connector's simulated OCMF signing meter while `SampledDataSignReadings`
    * is true, else `null` (#315).
-   * @see MeterSampling.signedMeterFor
    */
   signedMeterFor(connectorId: number): OcmfMeter | null {
     return this._parts.sampling.signedMeterFor(connectorId);
@@ -792,7 +791,6 @@ export class ChargePoint {
    * §4.9 S3: whether this charge point can receive a CSMS-initiated call
    * (always on WebSocket; on SOAP only server-hosted with a callback URL and
    * a dispatchable action).
-   * @see StationMessaging.canReceiveCsmsCall
    */
   canReceiveCsmsCall(action: string): boolean {
     return this._parts.messaging.canReceiveCsmsCall(action);
@@ -990,7 +988,6 @@ export class ChargePoint {
    * Install a profile on the station store (`connectorId` 0) or on its
    * connector and emit `chargingProfileApplied`; `false` when the connector
    * does not exist (#469).
-   * @see ChargingProfileControl.applyChargingProfile
    */
   applyChargingProfile(
     profile: ActiveChargingProfile,
@@ -1284,7 +1281,6 @@ export class ChargePoint {
    * Send a StatusNotification.req with explicit errorCode/info/vendorErrorCode,
    * without mutating the connector's status; connector 0 takes only
    * Available / Unavailable / Faulted (§7.7).
-   * @see ConnectorStatusControl.sendStatusNotificationRaw
    */
   sendStatusNotificationRaw(
     connectorId: number,
@@ -1312,7 +1308,6 @@ export class ChargePoint {
   /**
    * Expert OCPP call (#389): any station-initiated CALL of this station's
    * OCPP-J version, with the payload as given.
-   * @see StationMessaging.sendOcppCall
    */
   async sendOcppCall(request: OcppCallRequest): Promise<OcppCallOutcome> {
     return this._parts.messaging.sendOcppCall(request);
@@ -1320,7 +1315,6 @@ export class ChargePoint {
 
   /**
    * Answer a CALLRESULT with a CALLRESULTERROR (OCPP 2.1, message type 5).
-   * @see StationMessaging.sendCallResultError
    */
   sendCallResultError(
     request: CallResultErrorRequest,
@@ -1339,7 +1333,6 @@ export class ChargePoint {
   /**
    * Expert raw frame (#393, level C of #389): one text frame written to the
    * WebSocket as given, outside the 1.6 serial CALL queue.
-   * @see StationMessaging.sendRawFrame
    */
   sendRawFrame(request: RawFrameRequest): Promise<RawFrameOutcome> {
     return this._parts.messaging.sendRawFrame(request);
@@ -1348,7 +1341,6 @@ export class ChargePoint {
   /**
    * 2.0.1 / 2.1 Get15118EVCertificate relay (M01 / M02, #537); each request
    * goes through {@link sendOcppCall}, so 1.6 and SOAP stations refuse it.
-   * @see StationMessaging.get15118EVCertificate
    */
   async get15118EVCertificate(
     request: Get15118EVCertificateRequest,
@@ -1498,7 +1490,6 @@ export class ChargePoint {
   /**
    * Send BootNotification.req. `reason` (2.x B01.FR.09) is remembered until
    * the boot is Accepted; an Accepted boot falls back to PowerUp.
-   * @see BootLifecycle.sendBootNotification
    */
   boot(reason?: BootReason): void {
     this._parts.boot.sendBootNotification(reason);
@@ -1629,7 +1620,6 @@ export class ChargePoint {
   /**
    * Reset one EVSE (2.x B11.FR.08, B12.FR.12/14): reported Unavailable, then
    * back to the state it had; no BootNotification (B11.FR.03/04).
-   * @see ConnectorStatusControl.resetEvse
    */
   resetEvse(evseId: number): void {
     this._parts.statusControl.resetEvse(evseId);
@@ -1763,7 +1753,6 @@ export class ChargePoint {
    * Change a connector's status and report it with a StatusNotification.
    * `allowInvalidTransition` sends an out-of-table 1.6 §4.9 transition under
    * `statusTransitions: "enforce"` (#618).
-   * @see ConnectorStatusControl.updateConnectorStatus
    */
   updateConnectorStatus(
     connectorId: number,
@@ -1786,7 +1775,6 @@ export class ChargePoint {
    * The rest of a `full` status write, run by the engine after the record
    * changed: the connection-timeout timer and the StatusNotification.
    * @internal
-   * @see ConnectorStatusControl.afterConnectorStatus
    */
   afterConnectorStatus(
     connectorId: number,
@@ -1805,7 +1793,6 @@ export class ChargePoint {
   /**
    * Sends a StatusNotification.req for the current state (no domain mutation)
    * for TriggerMessage; connector 0 is the main controller, omitted fans out.
-   * @see ConnectorStatusControl.sendCurrentStatusNotification
    */
   sendCurrentStatusNotification(connectorId?: number): void {
     this._parts.statusControl.sendCurrentStatusNotification(connectorId);
@@ -1822,7 +1809,6 @@ export class ChargePoint {
   /**
    * The BootNotification as it would be sent now (#929): the static boot data
    * with `iccid` / `imsi` of the installed SIM.
-   * @see BootLifecycle.bootPayload
    */
   bootPayload(): BootNotification {
     return this._parts.boot.bootPayload();
@@ -1831,7 +1817,6 @@ export class ChargePoint {
   /**
    * The firmware the station runs from now on, for every later
    * BootNotification; emits `firmwareVersionChanged` when it changed.
-   * @see BootLifecycle.setFirmwareVersion
    */
   setFirmwareVersion(firmwareVersion: string): void {
     this._parts.boot.setFirmwareVersion(firmwareVersion);

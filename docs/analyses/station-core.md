@@ -115,7 +115,7 @@ identical. M2 is the one stage with a declared second copy of a fact.
 | M6    | Session aggregate: neutral id, version ids in adapter state, the start as a state machine                            | planned |
 | M7    | EVSE records with more than one connector (#628)                                                                     | planned |
 | M8    | The remaining slices, one at a time                                                                                  | planned |
-| M9    | Timers become state, one kind at a time (heartbeat, connection, reservation, sampling done)                          | partly  |
+| M9    | Timers become state, one kind at a time (heartbeat, connection, reservation, sampling, boot retry done)              | partly  |
 | M10   | Outbound port takes events, one message family at a time                                                             | planned |
 | M11   | One `StationStore` port; snapshot export and import (#1085)                                                          | planned |
 | M12   | `StationRuntime` in the daemon, the browser and k6                                                                   | planned |

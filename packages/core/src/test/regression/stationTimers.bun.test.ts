@@ -141,4 +141,46 @@ describe("station timers", () => {
     await clock.advanceBy(120_000);
     expect(rig.frames.length).toBe(after);
   });
+
+  it("a rejected boot is retried by a named deadline, and a disposed station does not retry", async () => {
+    const boot = (nth: number) => ({
+      result: {
+        status: nth === 1 ? "Rejected" : "Accepted",
+        currentTime: "2030-01-01T00:00:00.000Z",
+        interval: 30,
+      },
+    });
+    const start = async () => {
+      const clock = new VirtualClock();
+      const rig = await Rig.create({
+        version: "1.6",
+        memory: true,
+        simulation: { clock, seed: "timers" },
+        responders: { BootNotification: (_p, { nth }) => boot(nth) },
+      });
+      await clock.advanceBy(1);
+      await rig.csms.settle();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as above
+      return { clock, rig, timers: (rig.cp as any)._timers };
+    };
+    const boots = (rig: Rig) =>
+      rig.frames.filter(
+        (f) => f.dir === "CP>" && f.action === "BootNotification",
+      ).length;
+
+    const a = await start();
+    expect(a.timers.armed()).toContain("bootRetry:0");
+    await a.clock.advanceBy(30_000);
+    await a.rig.csms.settle();
+    expect(boots(a.rig)).toBe(2);
+    expect(a.timers.armed()).not.toContain("bootRetry:0");
+
+    const b = await start();
+    expect(b.timers.armed()).toContain("bootRetry:0");
+    b.rig.cp.dispose();
+    expect(b.timers.armed()).toEqual([]);
+    expect(b.clock.pending).toBe(0);
+    await b.clock.advanceBy(60_000);
+    expect(boots(b.rig)).toBe(1);
+  });
 });

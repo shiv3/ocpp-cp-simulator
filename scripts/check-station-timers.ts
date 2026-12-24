@@ -153,11 +153,6 @@ export const EXEMPTIONS: readonly Exemption[] = [
     reason: KIND("authorization wait"),
   },
   {
-    file: "packages/core/src/cp/domain/charge-point/BootLifecycle.ts",
-    count: 1,
-    reason: KIND("boot retry"),
-  },
-  {
     file: "packages/core/src/cp/domain/charge-point/ConnectorStatusControl.ts",
     count: 1,
     reason: KIND("held status"),

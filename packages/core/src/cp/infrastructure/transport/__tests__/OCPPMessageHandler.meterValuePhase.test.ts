@@ -125,7 +125,11 @@ describe("OCPPMessageHandler.sendMeterValue phase passthrough (1.6-J, #301)", ()
       return true;
     };
 
-    handler.sendMeterValue(undefined, 1);
+    handler.publish({
+      kind: "meterValues",
+      transactionId: undefined,
+      connectorId: 1,
+    });
 
     expect(captured).toBeDefined();
     const samples = captured!.meterValue[0]!.sampledValue as Array<{
@@ -154,9 +158,15 @@ describe("OCPPMessageHandler.sendMeterValue phase passthrough (1.6-J, #301)", ()
       return true;
     };
 
-    handler.sendMeterValue(7, 1, "Sample.Clock", {
-      measurands: ["Energy.Active.Import.Register"],
-      timestamp: new Date("2026-10-28T12:15:00Z"),
+    handler.publish({
+      kind: "meterValues",
+      transactionId: 7,
+      connectorId: 1,
+      context: "Sample.Clock",
+      overrides: {
+        measurands: ["Energy.Active.Import.Register"],
+        timestamp: new Date("2026-10-28T12:15:00Z"),
+      },
     });
 
     expect(captured).toEqual({
@@ -192,7 +202,12 @@ describe("OCPPMessageHandler.sendMeterValue phase passthrough (1.6-J, #301)", ()
       return true;
     };
 
-    handler.sendMeterValue(undefined, 1, undefined, { measurands: [] });
+    handler.publish({
+      kind: "meterValues",
+      transactionId: undefined,
+      connectorId: 1,
+      overrides: { measurands: [] },
+    });
 
     expect(actions).not.toContain("MeterValues");
   });

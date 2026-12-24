@@ -1,3 +1,7 @@
+import type {
+  MeterSampleOverrides,
+  ReadingContext,
+} from "../connector/MeterValueBuilder";
 import type { MonitoringEvent } from "../monitoring/MonitorEvaluation";
 import type {
   DiagnosticsStatus,
@@ -18,7 +22,8 @@ export type StationEvent =
   | SecurityEventQueued
   | QueuedSecurityEventsReleased
   | NotifyEventReported
-  | NotifyEventQueued;
+  | NotifyEventQueued
+  | MeterValuesSampled;
 
 /** The status notifications of an update, a log upload or a diagnostics
  *  upload. */
@@ -91,4 +96,17 @@ export interface NotifyEventReported {
 export interface NotifyEventQueued {
   readonly kind: "notifyEventQueued";
   readonly events: readonly MonitoringEvent[];
+}
+
+/**
+ * A MeterValues report for one connector (0 = the station main meter).
+ * `transactionId` is the id the caller already holds; a 1.6 sample still in
+ * flight before StartTransaction.conf is resolved by the handler.
+ */
+export interface MeterValuesSampled {
+  kind: "meterValues";
+  transactionId: number | undefined;
+  connectorId: number;
+  context?: ReadingContext;
+  overrides?: MeterSampleOverrides;
 }

@@ -38,10 +38,6 @@ import {
   type IdTokenTypeName,
   type TransactionUpdateOptions,
 } from "../../domain/connector/Transaction";
-import type {
-  MeterSampleOverrides,
-  ReadingContext,
-} from "../../domain/connector/MeterValueBuilder";
 import type { ChargePoint } from "../../domain/charge-point/ChargePoint";
 import { toV2ConnectorStatus } from "../../domain/charge-point/runtimeValueKeys";
 import { clockOf } from "../../shared/clock";
@@ -530,20 +526,6 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
     this._transactionMessages.sendTransactionUpdate(connectorId, options);
   }
 
-  public sendMeterValue(
-    transactionId: number | undefined,
-    connectorId: number,
-    context: ReadingContext = "Sample.Periodic",
-    overrides: MeterSampleOverrides = {},
-  ): void {
-    this._transactionMessages.sendMeterValue(
-      transactionId,
-      connectorId,
-      context,
-      overrides,
-    );
-  }
-
   public sendDataTransfer(
     vendorId: string,
     messageId?: string,
@@ -631,6 +613,14 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
           event.type,
           event.techInfo,
         );
+      case "meterValues":
+        this._transactionMessages.sendMeterValue(
+          event.transactionId,
+          event.connectorId,
+          event.context,
+          event.overrides,
+        );
+        return;
       case "notifyEvent":
         this._eventQueues.sendNotifyEvent(event.events);
         return;

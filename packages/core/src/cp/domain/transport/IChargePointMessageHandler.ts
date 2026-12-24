@@ -13,10 +13,6 @@ import type {
   ChargePointErrorCode,
   OCPPStatus,
 } from "../types/OcppTypes";
-import type {
-  MeterSampleOverrides,
-  ReadingContext,
-} from "../connector/MeterValueBuilder";
 import type { TransactionLifecycleEvent } from "./TransactionLifecycleEvent";
 import type { SecurityEventRaised, StationEvent } from "./StationEvent";
 import type {
@@ -69,12 +65,6 @@ export interface IChargePointMessageHandler {
   sendTransactionUpdate(
     connectorId: number,
     options: TransactionUpdateOptions,
-  ): void;
-  sendMeterValue(
-    transactionId: number | undefined,
-    connectorId: number,
-    context?: ReadingContext,
-    overrides?: MeterSampleOverrides,
   ): void;
   /**
    * Station-initiated DataTransfer.req (#348). Resolves with the CSMS's

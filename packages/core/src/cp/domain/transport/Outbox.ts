@@ -52,20 +52,6 @@ export class Outbox implements IChargePointMessageHandler {
     return this.handler.sendTransactionUpdate(connectorId, options);
   }
 
-  sendMeterValue(
-    transactionId: Parameters<IChargePointMessageHandler["sendMeterValue"]>[0],
-    connectorId: Parameters<IChargePointMessageHandler["sendMeterValue"]>[1],
-    context?: Parameters<IChargePointMessageHandler["sendMeterValue"]>[2],
-    overrides?: Parameters<IChargePointMessageHandler["sendMeterValue"]>[3],
-  ): ReturnType<IChargePointMessageHandler["sendMeterValue"]> {
-    return this.handler.sendMeterValue(
-      transactionId,
-      connectorId,
-      context,
-      overrides,
-    );
-  }
-
   sendDataTransfer(
     vendorId: Parameters<IChargePointMessageHandler["sendDataTransfer"]>[0],
     messageId: Parameters<IChargePointMessageHandler["sendDataTransfer"]>[1],

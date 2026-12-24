@@ -238,7 +238,7 @@ export class OCPPSoapHandler implements IChargePointMessageHandler {
     );
   }
 
-  public sendMeterValue(
+  private _sendMeterValue(
     transactionId: number | undefined,
     connectorId: number,
     context: ReadingContext = "Sample.Periodic",
@@ -402,6 +402,14 @@ export class OCPPSoapHandler implements IChargePointMessageHandler {
         return Promise.resolve();
       case "securityEventQueued":
       case "queuedSecurityEventsReleased":
+        return;
+      case "meterValues":
+        this._sendMeterValue(
+          event.transactionId,
+          event.connectorId,
+          event.context,
+          event.overrides,
+        );
         return;
       case "notifyEvent":
       case "notifyEventQueued":

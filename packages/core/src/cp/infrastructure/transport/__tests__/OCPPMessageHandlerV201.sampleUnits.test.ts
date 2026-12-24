@@ -162,7 +162,13 @@ function sendAll(measurands: string[], ocppVersion?: string) {
     logger,
     new Map() as never,
   );
-  handler.sendMeterValue(undefined, 1, "Sample.Periodic", { measurands });
+  handler.publish({
+    kind: "meterValues",
+    transactionId: undefined,
+    connectorId: 1,
+    context: "Sample.Periodic",
+    overrides: { measurands },
+  });
   const call = sent.find((c) => c.action === "MeterValues");
   // A measurand the builder does not model yields no CALL at all.
   if (!call) return [];

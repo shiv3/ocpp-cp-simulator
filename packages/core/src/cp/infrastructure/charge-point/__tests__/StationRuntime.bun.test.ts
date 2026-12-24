@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { BunSqliteDatabase } from "../../persistence/BunSqliteDatabase";
+import { prepareImport, writeImport } from "../../persistence/importSnapshot";
+import { snapshotFileOf } from "../../../domain/persistence/snapshotFile";
 import { SnapshotRefusal } from "../../../../station-kernel/snapshot";
 import { DefaultBootNotification } from "../../../domain/types/OcppTypes";
-import { restoreStation } from "../restoreStation";
 import { StationRuntime, type StationDefinition } from "../StationRuntime";
 
 const definition = (id: string, extra: Partial<StationDefinition> = {}) =>
@@ -75,7 +76,29 @@ describe("StationRuntime", () => {
     expect(runtime.readBackEngine()).toBe(false);
   });
 
-  describe("restoring is building", () => {
+  describe("a station built over an imported snapshot file", () => {
+    /** As the daemon imports: check, write, build, read back. */
+    function imported(db: BunSqliteDatabase, file: unknown) {
+      const { id: cpId, connectors } = definition("CP-DST");
+      const report = writeImport(
+        db,
+        prepareImport(
+          db,
+          {
+            cpId,
+            ocppVersion: "OCPP-1.6J",
+            connectorIds: Array.from({ length: connectors }, (_, i) => i + 1),
+          },
+          file,
+          { replace: true },
+        ),
+      );
+      const runtime = build(cpId, db);
+      runtime.keepEngineState();
+      runtime.readBackConnectors();
+      return { runtime, report };
+    }
+
     /** A station with something of everything a snapshot carries. */
     function source() {
       const db = database();
@@ -106,7 +129,9 @@ describe("StationRuntime", () => {
       writer.dispose(true);
       const reader = build("CP-SRC", db);
       reader.readBackConnectors();
-      return JSON.parse(JSON.stringify(reader.snapshot(true)));
+      return JSON.parse(
+        JSON.stringify(snapshotFileOf(reader.chargePoint, "1.2.3", true)),
+      ) as ReturnType<typeof snapshotFileOf>;
     }
 
     /** Rows of the same id that the snapshot does not agree with. */
@@ -147,17 +172,12 @@ describe("StationRuntime", () => {
       old.dispose(true);
     }
 
-    it("builds the station the snapshot describes, whatever the rows held", () => {
-      const snapshot = source();
+    it("is the station the file describes, whatever the rows held", () => {
+      const file = source();
+      const { snapshot } = file;
       const db = database();
       target(db);
-      const { runtime, report } = restoreStation(
-        definition("CP-DST"),
-        { database: db },
-        snapshot,
-      );
-      runtimes.push(runtime);
-      runtime.chargePoint.events.on("error", () => undefined);
+      const { runtime, report } = imported(db, file);
       expect(report.missingSecrets).toEqual([]);
 
       // The live station has the snapshot's values, not the rows' old ones.
@@ -185,20 +205,9 @@ describe("StationRuntime", () => {
       expect(store.loadAvailability(2)).not.toBe("Inoperative");
     });
 
-    it("restores a station without a database into memory, the same way", () => {
-      const snapshot = source();
-      const { runtime } = restoreStation(definition("CP-MEM"), {}, snapshot);
-      runtimes.push(runtime);
-      runtime.chargePoint.events.on("error", () => undefined);
-      expect(runtime.chargePoint.getConnector(1)!.meterValue).toBe(900);
-      expect(untimed(runtime.snapshot(true).station)).toEqual(
-        untimed(snapshot.station),
-      );
-    });
-
-    it("refuses a snapshot of another version and leaves the rows alone", () => {
+    it("refuses a file of another version and leaves the rows alone", () => {
       const other = build("CP-2X", null, { ocppVersion: "OCPP-2.0.1" });
-      const snapshot = JSON.parse(JSON.stringify(other.snapshot()));
+      const file = snapshotFileOf(other.chargePoint, "1.2.3");
       const db = database();
       target(db);
       const rows = () =>
@@ -206,9 +215,7 @@ describe("StationRuntime", () => {
           db.all("SELECT * FROM configuration WHERE cp_id = 'CP-DST'"),
         );
       const before = rows();
-      expect(() =>
-        restoreStation(definition("CP-DST"), { database: db }, snapshot),
-      ).toThrow(SnapshotRefusal);
+      expect(() => imported(db, file)).toThrow(SnapshotRefusal);
       expect(rows()).toBe(before);
     });
   });

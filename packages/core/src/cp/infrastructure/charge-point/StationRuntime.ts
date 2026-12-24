@@ -10,7 +10,6 @@ import type {
 import type { ChargePointServiceFactories } from "../../domain/charge-point/ChargePointDeps";
 import type { Database } from "../../domain/persistence/Database";
 import type { ConnectorRuntimeSnapshot } from "../../domain/persistence/ConnectorRuntimeRepository";
-import type { ChargePointRepositories } from "../../domain/persistence/ChargePointRepositories";
 import type { StationSnapshot } from "../../../station-kernel/snapshot";
 import type { OcppTlsOptions } from "../../domain/transport/ConnectionSecurity";
 import type { BootNotification } from "../../domain/types/OcppTypes";
@@ -50,15 +49,12 @@ export interface StationParts {
   readonly simulation?: ChargePointSimulationOptions;
   /** Replacements for the default services (a load run drops the timeline). */
   readonly services?: Partial<ChargePointServiceFactories>;
-  /** Where the station keeps its state, when not the tables of `database`
-   *  (`restoreStation` uses memory ones for a station without a database). */
-  readonly repositories?: ChargePointRepositories;
 }
 
 /**
  * One station with the stored state behind it: builds it from a definition,
- * reads back what a restart keeps, keeps the engine's state stored, takes and
- * puts back snapshots and tears the station down. The host wires everything
+ * reads back what a restart keeps, keeps the engine's state stored, takes
+ * snapshots and tears the station down. The host wires everything
  * else (transport implementation, scenarios, forwarding of events).
  *
  * `ChargePoint` stays the public face; this is what the three hosts used to
@@ -91,7 +87,6 @@ export class StationRuntime {
         definition.tls,
         parts.simulation ?? {},
         parts.services ?? {},
-        parts.repositories,
       ),
     );
   }

@@ -538,6 +538,7 @@ constant, so a 1.6 file means what it meant.
 | `startsWith` `endsWith` `includes` | is a string with that prefix, suffix or substring                                         |
 | `not`                              | does not match the operators in its body (the same operators, one level: no nested `not`) |
 | `minItems` `maxItems`              | is an array of at least / at most that many items (v1.14; a whole number ≥ 0)             |
+| `minLength` `maxLength`            | is a string of at least / at most that many UTF-16 code units (v1.14; a whole number ≥ 0) |
 
 - Several operators in one `$match` are **ANDed**. For OR put cases side by side, or use `in`. There is no
   `anyOf`, `allOf` or regular expression: a prefix test covers vendor keys and error codes.
@@ -2108,7 +2109,7 @@ event handlers between branches (the run's `setState` state was already shared).
 - **v1.14**: A `csmsCallTrigger` may carry `hook` (#1166; a hint without a hook runner), and `$from` gains the read-only root `profile`. A scenario may carry `tags` (an array of strings, for selecting scenarios; the runtime ignores them) and `specRefs` (specification requirement ids, #1170; the runtime ignores them), and the
   template catalogue reports them. An assertion may be of type `response_time` (`action`, `maxMs`, `occurrence` an index, `"any"` or `"all"`): the CSMS
   answered within `maxMs`. An `ocppCall` node may carry `withinMs`: a later answer fails the run. The assertion result
-  gains `measuredMs`. Two nodes, `rawFrame` and `stationReboot`, and two assertion types, `callresult_received` and `callerror_code` (`node`, `errorCodes`, `warnCodes`, `onClosed`, `onNoAnswer`), serve the `rpc-*` templates (#1169). A scenario may set `validateCsmsResponses: false` to opt out of the check of the CSMS's answers (#1167). A `payload_match` may carry `of: "response"` to match the answer to the CALL instead of the CALL. A `payload_match` `payload` may hold `$match` matchers, `$match` gains `minItems` and `maxItems`, and `payload_match` and `callresult_received` take `occurrence: "all"`. `response_status` and `idtag_info_status` may carry a `statuses` list instead of `status`. Purely additive — absent means what it always meant, and `1.13` and older files remain valid.
+  gains `measuredMs`. Two nodes, `rawFrame` and `stationReboot`, and two assertion types, `callresult_received` and `callerror_code` (`node`, `errorCodes`, `warnCodes`, `onClosed`, `onNoAnswer`), serve the `rpc-*` templates (#1169). A scenario may set `validateCsmsResponses: false` to opt out of the check of the CSMS's answers (#1167). A `payload_match` may carry `of: "response"` to match the answer to the CALL instead of the CALL. A `payload_match` `payload` may hold `$match` matchers, `$match` gains `minItems` and `maxItems` (arrays) and `minLength` and `maxLength` (strings), and `payload_match` and `callresult_received` take `occurrence: "all"`. `response_status` and `idtag_info_status` may carry a `statuses` list instead of `status`. Purely additive — absent means what it always meant, and `1.13` and older files remain valid.
 
 - **v1.13**: A scenario may carry `maxDurationSeconds`: the run ends normally after that much station-clock time
   (`endedBy: "maxDuration"` on the status and the report). The open-ended built-in templates

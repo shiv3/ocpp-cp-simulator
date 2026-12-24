@@ -335,8 +335,11 @@ RequestStartTransaction for it is Rejected, and one that names no connector goes
 to another. When the answer is in, the guards (`startRefusalOf`) run on what is
 true by then: no session, Operative, no fault that was not there when the start
 arrived. Before, the guards ran against a start that might have been overtaken,
-and the last to wake lost. It is not stored: a restart forgets a start that
-waited, as it always did. Two starts pass a pending one: the cable's own
+and the last to wake lost. It is not stored: a restart of the process forgets a
+start that waited, as it always did. A restart of the station or the EVSE and a
+power loss end it as `cancelled` (`cancelPendingStarts`): a late answer finds its
+start gone and opens nothing. A lost link does not cancel it, the offline rules
+answer it. The caller gets the reason (`StartTransactionOutcome.refusal`). Two starts pass a pending one: the cable's own
 (`TxStartPoint` `EVConnected`), and the token that was held for that cable. "The
 same EVSE is free" is the same question as "this connector is free" until M7.
 

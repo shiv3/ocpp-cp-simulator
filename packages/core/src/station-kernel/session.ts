@@ -38,8 +38,13 @@ export interface PendingStart {
   readonly tagId: string;
 }
 
-/** What keeps a session from opening. */
-export type StartRefusal = "inSession" | "inoperative" | "faulted";
+/**
+ * Why a start did not open a session: the connector has one, another start
+ * waits there, it is Inoperative, it failed during the wait, or the start was
+ * cancelled, because the station or the EVSE restarted while it waited.
+ */
+export type StartRefusal =
+  "inSession" | "starting" | "inoperative" | "faulted" | "cancelled";
 
 /**
  * Whether a session may open, asked when a start arrives and again, against
@@ -49,7 +54,7 @@ export function startRefusalOf(now: {
   readonly inSession: boolean;
   readonly operative: boolean;
   readonly faulted: boolean;
-}): StartRefusal | null {
+}): Extract<StartRefusal, "inSession" | "inoperative" | "faulted"> | null {
   if (now.inSession) return "inSession";
   if (!now.operative) return "inoperative";
   return now.faulted ? "faulted" : null;

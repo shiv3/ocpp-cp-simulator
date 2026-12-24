@@ -368,6 +368,7 @@ async function remoteStart(
     }
     if (!cp.isScenarioHandled(connectorId)) {
       const status = await ask(true);
+      if (status === null) return dropRemoteStartProfile(connector);
       if (status !== "Accepted") {
         cp.logger.warn(
           `Authorize.conf ${status} for ${idTag}; not starting the remote transaction on connector ${connectorId} (${ocpp2 ? "F01.FR.01" : "§5.11"})`,
@@ -382,7 +383,9 @@ async function remoteStart(
         return;
       }
     } else if (learnParent) {
-      await ask(false);
+      if ((await ask(false)) === null) {
+        return dropRemoteStartProfile(connector);
+      }
     } else {
       cp.authorize(idTag, idTokenType);
     }
@@ -391,7 +394,7 @@ async function remoteStart(
       `Connector ${connectorId} is reserved for a parent idTag; authorizing ${idTag} to learn its parent (§5.13)`,
       LogType.OCPP,
     );
-    await ask(false);
+    if ((await ask(false)) === null) return dropRemoteStartProfile(connector);
   }
   if (cp.isScenarioHandled(connectorId)) {
     cp.notifyRemoteStartReceived(

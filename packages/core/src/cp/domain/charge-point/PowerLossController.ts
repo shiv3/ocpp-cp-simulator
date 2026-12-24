@@ -11,6 +11,7 @@ import type { StationTimers } from "../services/StationTimers";
 import { LogType, type Logger } from "../../shared/Logger";
 import type { EventEmitter } from "../../shared/EventEmitter";
 import type { Connector } from "../connector/Connector";
+import type { ConnectorWrite } from "../connector/ConnectorRecord";
 import type { TransactionStopTriggerReason } from "../connector/Transaction";
 import { reportedChargingState } from "../connector/connectorFacts";
 import type { Outbox } from "../transport/Outbox";
@@ -26,6 +27,7 @@ import {
   type PowerRestoreOptions,
   type PowerRestoreResult,
 } from "./ChargePointTypes";
+import { cancelPendingStarts } from "./pendingStarts";
 
 /** What the power loss controller needs from its charge point. */
 export interface PowerLossHost {
@@ -52,6 +54,8 @@ export interface PowerLossHost {
   /** The charge point's close teardown (`teardownAfterClose`). */
   readonly teardownAfterClose: () => void;
   readonly webSocket: () => ChargePointSocket | null;
+  /** A write to a connector's engine record. */
+  readonly writeConnector: (connectorId: number, write: ConnectorWrite) => void;
 }
 
 /**
@@ -98,6 +102,10 @@ export class PowerLossController {
       throw new PowerStateError("unsupported_transport");
     }
     if (this.poweredOff) throw new PowerStateError("already_powered_off");
+    cancelPendingStarts(
+      this.host.connectors().values(),
+      this.host.writeConnector,
+    );
     const record: PowerLossRecord = {
       at: this.host.nowDate(),
       transactions: [...this.host.connectors().values()]

@@ -607,8 +607,10 @@ refused ([#813](https://github.com/shiv3/ocpp-cp-simulator/issues/813)), on 1.6
 and 2.x: after the Authorize answer when the station asks one. A client can send
 the next command (`transaction_event`, `stop_transaction`) as soon as the reply
 arrives, without waiting for a `Started` event. The reply carries
-`data: {started, denialStatus?}`; `started: false` is still `ok: true`, and
-`denialStatus` is the non-Accepted Authorize status when that was the reason.
+`data: {started, denialStatus?, refusal?}`; `started: false` is still
+`ok: true`, `denialStatus` is the non-Accepted Authorize status when that was the
+reason, and `refusal` is what the connector had against it
+([values](../concepts/charging-sessions.md#a-start-that-waits-for-its-authorization)).
 `data` is an optional addition to the envelope.
 
 Rules when changing these:

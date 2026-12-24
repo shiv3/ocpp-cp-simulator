@@ -27,6 +27,7 @@ import { AcknowledgedStatuses } from "./AcknowledgedStatuses";
 import type { ChargePoint } from "./ChargePoint";
 import type { ChargePointEvents } from "./ChargePointEvents";
 import type { ConnectionTimeouts } from "./ConnectionTimeouts";
+import { cancelPendingStarts } from "./pendingStarts";
 import { ReportedStatuses } from "./ReportedStatuses";
 import { toV2ConnectorStatus } from "./runtimeValueKeys";
 
@@ -276,6 +277,7 @@ export class ConnectorStatusControl {
   resetEvse(evseId: number): void {
     const connector = this.host.chargePoint.getConnector(evseId);
     if (!connector) return;
+    cancelPendingStarts([connector], this.host.writeConnector);
     if (connector.status === OCPPStatus.Unavailable) return;
     this.host.writeConnector(evseId, { kind: "withdraw", report: true });
     this.host.writeConnector(evseId, { kind: "offer", report: true });

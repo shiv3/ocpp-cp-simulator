@@ -14,7 +14,12 @@ import type { TransactionPorts } from "../../../domain/engine/ChargePointEngine"
 import { LogType } from "../../../shared/Logger";
 import { startRefusalByReservation } from "../../../domain/reservation/reservationModel";
 import { reservationAdmits } from "../../../domain/reservation/Reservation";
-import { isFaulted, startStillPossible, whileStartPends } from "./pendingStart";
+import {
+  isFaulted,
+  lateRefusal,
+  refused,
+  whileStartPends,
+} from "./pendingStart";
 import { nowDate, startsInProgress } from "./transactionStop";
 import { installRemoteStartProfile } from "./remoteStartProfile";
 
@@ -168,7 +173,7 @@ export async function startTransaction(
         : `Connector ${connectorId} already has an active transaction; ignoring duplicate start`,
       LogType.TRANSACTION,
     );
-    return { started: false };
+    return refused(pending ? "starting" : "inSession");
   }
   const wasFaulted = isFaulted(connector);
 
@@ -191,6 +196,7 @@ export async function startTransaction(
       const status = await whileStartPends(cp, connector, tagId, () =>
         cp.authorizeAndWait(tagId, undefined, options.idTokenType),
       );
+      if (status === null) return refused("cancelled");
       if (status !== "Accepted") {
         logger.warn(
           `Authorize.conf ${status} for ${tagId}; refusing local transaction start on connector ${connectorId}`,
@@ -206,9 +212,8 @@ export async function startTransaction(
     ) {
       return refuseMasterPass(cp, tagId, connectorId);
     }
-    if (!startStillPossible(cp, connector, wasFaulted)) {
-      return { started: false };
-    }
+    const refusal = lateRefusal(cp, connector, wasFaulted);
+    if (refusal) return refused(refusal);
     logger.info(
       `TxStartPoint is EVConnected: ${tagId} is authorized; the transaction on connector ${connectorId} starts at the plug-in`,
       LogType.TRANSACTION,
@@ -222,7 +227,7 @@ export async function startTransaction(
       `Connector ${connectorId} is ${connector.availability}; refusing to start transaction`,
       LogType.TRANSACTION,
     );
-    return { started: false };
+    return refused("inoperative");
   }
 
   // Issue #181: gate LOCAL (non-remote-start) starts on Authorize.conf.
@@ -241,6 +246,7 @@ export async function startTransaction(
     const status = await whileStartPends(cp, connector, tagId, () =>
       cp.authorizeAndWait(tagId, undefined, options.idTokenType),
     );
+    if (status === null) return refused("cancelled");
     // Any non-"Accepted" status denies the local start. Deliberately NOT an
     // allowlist of denial strings: 2.x has more denial values than 1.6.
     if (status !== "Accepted") {
@@ -273,15 +279,17 @@ export async function startTransaction(
     options.awaitAuthorization !== true &&
     mayMatchThroughParent(cp, connectorId, tagId)
   ) {
-    await whileStartPends(cp, connector, tagId, () =>
+    const answer = await whileStartPends(cp, connector, tagId, () =>
       cp.authorizeAndWait(tagId),
     );
+    if (answer === null) return refused("cancelled");
   }
   // The waits above let other work run: the cable may have started a
   // transaction, the connector been made Inoperative or failed. The guards run
   // again on what is true now, so a late start never replaces a transaction
   // already on the wire. Without a wait this repeats the entry checks.
-  if (!startStillPossible(cp, connector, wasFaulted)) return { started: false };
+  const late = lateRefusal(cp, connector, wasFaulted);
+  if (late) return refused(late);
 
   // The group the request named is what decided to accept it (F01.FR.21/22);
   // the station may not know the token's own.
@@ -464,6 +472,7 @@ async function authorizeAwaitingTransaction(
     const status = await whileStartPends(cp, connector, tagId, () =>
       cp.authorizeAndWait(tagId, undefined, options.idTokenType),
     );
+    if (status === null) return refused("cancelled");
     if (status !== "Accepted") {
       cp.logger.warn(
         `Authorize.conf ${status} for ${tagId}; the transaction on connector ${connector.id} keeps waiting for an idToken`,
@@ -484,7 +493,7 @@ async function authorizeAwaitingTransaction(
   // The wait for the Authorize may have outlived the transaction.
   const live = connector.transaction;
   if (!live || live.stopTime !== null || !live.awaitingAuthorization) {
-    return { started: false };
+    return refused("cancelled");
   }
   installRequestStartProfile(cp, connector, options);
   connector.patchTransaction({

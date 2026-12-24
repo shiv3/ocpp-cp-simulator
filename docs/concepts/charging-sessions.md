@@ -348,6 +348,31 @@ if the connector has no transaction, is Operative and has not become `Faulted`
 meanwhile. A cable that starts its own transaction (`TxStartPoint`
 `EVConnected`) does not wait for the tag that is being authorized.
 
+A start that is still waiting ends like this when the station is overtaken:
+
+| Meanwhile                                                               | The start                                                                                                           |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Reset of the station or of its EVSE, a firmware reboot, or a power loss | Cancelled: whatever the answer is, nothing starts, and the connector is free for the next start                     |
+| The WebSocket closes                                                    | Answered at once by the [offline rules](local-authorization.md): it starts, and is reported later, or it is refused |
+| The simulator process stops                                             | Forgotten: it is not stored                                                                                         |
+
+The caller is told. The answer of `start_transaction` (control plane, MCP, JSON
+Lines) is `{ started, denialStatus?, refusal? }`, the REPL prints the reason, and
+a scenario's Transaction node logs it and goes on. `denialStatus` is the
+authorization status that was not `Accepted`; `refusal` is one of:
+
+| `refusal`     | The connector                                                 |
+| ------------- | ------------------------------------------------------------- |
+| `inSession`   | has a transaction                                             |
+| `starting`    | has another start that waits for its authorization            |
+| `inoperative` | is Inoperative                                                |
+| `faulted`     | became `Faulted` during the wait                              |
+| `cancelled`   | restarted, or lost the transaction the tag was for, meanwhile |
+
+Neither is there for a start that another rule stopped (a reservation, a master
+pass) or that waits for the cable; the log names those. A remote start that is
+refused after it was `Accepted` sends nothing more, as before.
+
 ## EV-side disconnect and connection loss
 
 What a running transaction does when the cable leaves the EV, or when the

@@ -97,7 +97,12 @@ export function prepareImport(
   storeOf: StoreOf = defaultStoreOf,
 ): PreparedImport {
   const file = readSnapshotFile(value, target);
-  const plan = planRestore(file.snapshot, target.ocppVersion, options);
+  const plan = planRestore(
+    file.snapshot,
+    target.ocppVersion,
+    options,
+    target.topology,
+  );
   const store = storeOf(database, target.cpId);
   if (!options.replace && stationHoldsState(store, target.connectorIds)) {
     throw new SnapshotRefusal(

@@ -15,6 +15,7 @@ import { createChargePoint } from "../../charge-point/createChargePoint";
 import { BunSqliteDatabase } from "../BunSqliteDatabase";
 import { createChargePointRepositories } from "../createChargePointRepositories";
 import { importSnapshotFile } from "../importSnapshot";
+import olderFile from "./fixtures/snapshot-file-schema1.json";
 
 const KEY = "correct-horse-battery-staple";
 const opened: BunSqliteDatabase[] = [];
@@ -285,6 +286,20 @@ describe("importing a snapshot file", () => {
     ]);
     expect(new Set(messages.map((m) => m.message)).size).toBe(4);
     expect(dump(db)).toEqual(before);
+  });
+
+  it("imports a file written before a file could name EVSEs (#628), as it did", () => {
+    const db = database();
+    importSnapshotFile(db, target("C"), olderFile);
+    const stored = storeOf(db, "C");
+    expect(stored.loadAvailability(1)).toBe("Operative");
+    expect(stored.loadAvailability(2)).toBe("Inoperative");
+    // One connector per EVSE: no level but the connector's own is stored.
+    expect(stored.loadAvailability(0)).toBeNull();
+    expect(stored.loadEvseAvailability(2)).toBeNull();
+    expect(
+      stored.overrides().find((row) => row.key === "HeartbeatInterval")?.value,
+    ).toBe("120");
   });
 
   it("brings no open session and no waiting message along unless asked to", () => {

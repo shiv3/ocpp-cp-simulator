@@ -1,0 +1,169 @@
+{
+  "kind": "ocpp-cp-simulator.snapshot",
+  "schema": 1,
+  "simulatorVersion": "0.11.0",
+  "ocppVersion": "OCPP-1.6J",
+  "topology": {
+    "connectors": [1, 2]
+  },
+  "cpId": "CP-GOLDEN",
+  "includesSecrets": false,
+  "notPortable": [
+    "sockets, in-flight calls, retry timers and wall-clock timers",
+    "a running scenario, the daemon's fleet and its other charge points",
+    "installed certificates and their private keys",
+    "network profile passwords, APN and VPN passwords and the SIM pin",
+    "the connection settings of the charge point (URL, TLS paths, basic auth, security profile)",
+    "the secrets named in `withheld`, unless the export asked for them"
+  ],
+  "identifying": [
+    "the idTags of the authorization cache, the local authorization list, reservations and open transactions",
+    "the charge point id"
+  ],
+  "snapshot": {
+    "schema": 1,
+    "station": {
+      "schema": 1,
+      "timers": {
+        "nextSeq": 15,
+        "deadlines": {
+          "reservationSweep": {
+            "dueAt": 1893456060000,
+            "seq": 0,
+            "periodMs": 60000
+          },
+          "meterSampling:1": {
+            "dueAt": 1893456060000,
+            "seq": 12,
+            "periodMs": 60000
+          },
+          "heartbeat": {
+            "dueAt": 1893456120000,
+            "seq": 14
+          }
+        }
+      },
+      "registration": {
+        "accepted": true,
+        "bootedWith": "{\"chargeBoxSerialNumber\":\"123456\",\"chargePointModel\":\"Model\",\"chargePointSerialNumber\":\"123456\",\"chargePointVendor\":\"Vendor\",\"firmwareVersion\":\"1.0\",\"iccid\":\"\",\"imsi\":\"\",\"meterSerialNumber\":\"123456\",\"meterType\":\"\"}",
+        "sentFingerprint": "{\"chargeBoxSerialNumber\":\"123456\",\"chargePointModel\":\"Model\",\"chargePointSerialNumber\":\"123456\",\"chargePointVendor\":\"Vendor\",\"firmwareVersion\":\"1.0\",\"iccid\":\"\",\"imsi\":\"\",\"meterSerialNumber\":\"123456\",\"meterType\":\"\"}"
+      },
+      "variables": {
+        "byKey": {
+          "~HeartbeatInterval": {
+            "actual": 120
+          }
+        }
+      },
+      "availability": {
+        "connectors": [2]
+      }
+    },
+    "protocol": {
+      "version": "OCPP-1.6J",
+      "state": null
+    },
+    "outbox": {
+      "v": 1,
+      "data": []
+    },
+    "connectors": {
+      "v": 1,
+      "data": {
+        "1": {
+          "runtime": {
+            "status": "Charging",
+            "facts": {
+              "freedWithCable": false,
+              "occupied": true,
+              "finishing": false,
+              "faulted": false,
+              "reserved": false,
+              "withdrawn": false,
+              "inoperativeOverridden": false,
+              "inSession": true,
+              "sessionHidden": false,
+              "energyTransfer": "charging"
+            },
+            "availability": "Operative",
+            "scheduledAvailability": null,
+            "transaction": {
+              "id": 1,
+              "sessionId": "6a638cda-2cb1-45f4-8f42-1c7dc50f3451",
+              "connectorId": 1,
+              "tagId": "TAG",
+              "meterStart": 0,
+              "meterStop": null,
+              "startTime": "2030-01-01T00:00:00.000Z",
+              "stopTime": null,
+              "meterSent": false
+            },
+            "cablePlugged": true,
+            "meterValueWh": 0,
+            "socPercent": null,
+            "socAwaitsNextTransaction": false,
+            "lastAutoStartedScenarioKey": null
+          },
+          "error": {
+            "errorCode": "NoError",
+            "errorInfo": null,
+            "vendorErrorCode": null
+          }
+        },
+        "2": {
+          "runtime": {
+            "status": "Unavailable",
+            "facts": {
+              "freedWithCable": false,
+              "occupied": false,
+              "finishing": false,
+              "faulted": false,
+              "reserved": false,
+              "withdrawn": false,
+              "inoperativeOverridden": false,
+              "inSession": false,
+              "sessionHidden": false,
+              "energyTransfer": "idle"
+            },
+            "availability": "Inoperative",
+            "scheduledAvailability": null,
+            "transaction": null,
+            "cablePlugged": false,
+            "meterValueWh": 0,
+            "socPercent": null,
+            "socAwaitsNextTransaction": true,
+            "lastAutoStartedScenarioKey": null
+          },
+          "error": {
+            "errorCode": "NoError",
+            "errorInfo": null,
+            "vendorErrorCode": null
+          }
+        }
+      }
+    },
+    "engine": {
+      "v": 1,
+      "data": {
+        "schema": 1,
+        "firmware": {
+          "status": "Idle",
+          "requestId": null
+        },
+        "signedFirmware": {
+          "status": "Idle",
+          "requestId": null
+        },
+        "log": {
+          "status": "Idle",
+          "requestId": null
+        },
+        "diagnostics": {
+          "status": "Idle"
+        },
+        "behaviors": {}
+      }
+    },
+    "withheld": []
+  }
+}

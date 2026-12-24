@@ -166,7 +166,7 @@ read selects no behavior. Only ids are stored, never code
 
 ## Migrations
 
-`runMigrations` (`schema.ts`) runs on every open. A database newer than the build's `SCHEMA_VERSION` is refused with `SchemaVersionMismatchError`; an older one is migrated forward and re-stamped. Versions 3..25 are the `if (stored < N)` branches inside `runMigrations` and stay there. From version 26 on, a migration is one file:
+`runMigrations` (`schema.ts`) runs on every open. A database newer than the build's `SCHEMA_VERSION` is refused with `SchemaVersionMismatchError` before anything is written into it, and a stored version that is not a whole number is refused with `SchemaVersionCorruptError` (it used to skip every migration and be re-stamped as current); an older one is migrated forward and re-stamped. Versions 3..25 are the `if (stored < N)` branches inside `runMigrations` and stay there. From version 26 on, a migration is one file:
 
 1. Add `migrations/NNNN-<slug>.ts` under `packages/core/src/cp/infrastructure/persistence/` exporting a `Migration` (`version`, `name`, an idempotent `up(db)` that probes `PRAGMA table_info` before `ALTER TABLE`). `version` is the current `SCHEMA_VERSION` plus one.
 2. Append it to `MIGRATIONS` in `migrations/index.ts`.

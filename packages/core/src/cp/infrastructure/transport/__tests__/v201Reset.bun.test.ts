@@ -6,7 +6,10 @@ import type {
 import type { ResetRequestV21 } from "@ocpp-cp-simulator/ocpp/v21/index";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import { createChargePoint } from "../../charge-point/createChargePoint";
-import { DefaultBootNotification } from "../../../domain/types/OcppTypes";
+import {
+  DefaultBootNotification,
+  OCPPStatus,
+} from "../../../domain/types/OcppTypes";
 import { startMockCsms, type MockCsms, type OcppFrame } from "./mockCsms";
 
 function callResultFrame(messageId: string): (frame: OcppFrame) => boolean {
@@ -447,6 +450,42 @@ describe("OCPP 2.0.1 Reset", () => {
           "BootNotification",
         ),
       );
+    } finally {
+      cp.disconnect();
+      await csms.stop();
+    }
+  });
+
+  it("reports an EVSE Unavailable and then as it was, whatever it was (B11.FR.08)", async () => {
+    const { csms, cp } = newChargePoint("CP201-RESET-EVSE-BACK");
+    try {
+      cp.connect();
+      await bootAccepted(csms);
+      for (const [status, wire] of [
+        [OCPPStatus.Available, "Available"],
+        [OCPPStatus.Preparing, "Occupied"],
+        [OCPPStatus.Finishing, "Occupied"],
+        [OCPPStatus.Reserved, "Reserved"],
+        [OCPPStatus.Faulted, "Faulted"],
+      ] as const) {
+        cp.updateConnectorStatus(1, status);
+        const answer = await sendReset(csms, `reset-evse-${status}`, {
+          type: "Immediate",
+          evseId: 1,
+        });
+        const after = csms.received.indexOf(answer);
+        const isStatus = callFrameAfter(csms, after, "StatusNotification");
+        const reported = (): string[] =>
+          csms.received
+            .filter(isStatus)
+            .map(
+              (frame) =>
+                (frame[3] as { connectorStatus: string }).connectorStatus,
+            );
+        await csms.waitForFrame(() => reported().length >= 2);
+        expect([status, reported()]).toEqual([status, ["Unavailable", wire]]);
+        expect(cp.getConnector(1)?.status).toBe(status);
+      }
     } finally {
       cp.disconnect();
       await csms.stop();

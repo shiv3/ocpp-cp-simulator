@@ -24,7 +24,6 @@ const cpOf = (ocppVersion: string) =>
  */
 const READ_ONLY_OVER_WRITABLE_KEY = new Set([
   "SecurityCtrlr/SecurityProfile",
-  "SecurityCtrlr/OrganizationName",
   "OCPPCommCtrlr/UnlockOnEVSideDisconnect",
 ]);
 

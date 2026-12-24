@@ -193,7 +193,7 @@ one of their variables answers `UnknownVariable`, not `UnknownComponent`.
 | `SecurityCtrlr.Identity`                                   | `ChargePointIdentity`                     | ReadWrite  | string     | 1-48 URL-safe characters                               | the active identity                               | Persistent  |
 | `SecurityCtrlr.AllowSecurityProfileDowngrade`              | `AllowSecurityProfileDowngrade`           | ReadWrite  | boolean    | –                                                      | false                                             | Persistent  |
 | `SecurityCtrlr.SecurityProfile`                            | `SecurityProfile`                         | ReadOnly   | integer    | min 0, max 3                                           | 0                                                 | Persistent  |
-| `SecurityCtrlr.OrganizationName`                           | `CpoName`                                 | ReadOnly   | string     | –                                                      | empty                                             | Persistent  |
+| `SecurityCtrlr.OrganizationName`                           | `CpoName`                                 | ReadWrite  | string     | –                                                      | empty                                             | Persistent  |
 | `SecurityCtrlr.BasicAuthPassword`                          | `AuthorizationKey`                        | WriteOnly  | string     | –                                                      | empty                                             | Persistent  |
 | `OCPPCommCtrlr.FileTransferProtocols`                      | `FileTransferProtocols`                   | ReadOnly   | MemberList | HTTP, HTTPS                                            | HTTP,HTTPS                                        | Volatile    |
 | `OCPPCommCtrlr.UnlockOnEVSideDisconnect`                   | `UnlockConnectorOnEVSideDisconnect`       | ReadOnly   | boolean    | –                                                      | true                                              | Persistent  |
@@ -210,9 +210,11 @@ one of their variables answers `UnknownVariable`, not `UnknownComponent`.
 Part 2 §2 marks these "Required yes"; all are registered. A variable with no
 simulated behavior is ReadOnly (#569 rule), even where the 1.6 key it shares is
 writable: `SecurityProfile` (a 2.x upgrade would need the A05 reconnect, which
-only the 1.6 `ChangeConfiguration` path drives), `OrganizationName` (no
-certificate request carries it) and `UnlockOnEVSideDisconnect` (the simulated
-connector has no lock). `OfflineThreshold` was registered by #702.
+only the 1.6 `ChangeConfiguration` path drives) and `UnlockOnEVSideDisconnect`
+(the simulated connector has no lock). `OrganizationName` is ReadWrite as
+§2.2.3 has it: the next `SignCertificateRequest` CSR names it as organization
+(`O=`). `TimeSource` stays ReadOnly although §2.1.30 makes it ReadWrite: the
+only source the simulator has is `Heartbeat`, so a write would change nothing. `OfflineThreshold` was registered by #702.
 `FileTransferProtocols` is `HTTP,HTTPS` (the transfer is simulated; no protocol
 is actually spoken); `TimeSource` is `Heartbeat` (the clock follows the CSMS).
 `BasicAuthPassword` is the 1.6 `AuthorizationKey` (A01.FR.01/02): a

@@ -693,7 +693,7 @@ All three hosts build their station with `StationRuntime.build`: the daemon in
 `packages/k6-host/src/charger.ts`. All three tear it down with `dispose()`. Only
 the daemon reads back what a restart keeps; k6 has no database, and whether a
 page reload should do so in the browser waits for a decision. Besides the hosts,
-`export-k6` (a throwaway station that checks a scenario) and the engine benchmark
+`export-k6` (a throwaway station that checks a behavior) and the engine benchmark
 call `createChargePoint` themselves.
 
 **Delivery order stays as it is (ARCH-03).** The 1.6 serial queue and the 2.x

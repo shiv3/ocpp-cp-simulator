@@ -7,6 +7,7 @@ sources:
   - .github/workflows/ci.yml
   - .tool-versions
   - scripts/bun-test-shard.sh
+  - scripts/bun-test-shards.ts
   - codecov.yml
   - e2e/README.md
   - scripts/steve-verify/README.md
@@ -69,7 +70,10 @@ is why that project's `rootDir` is the repository root.
 In CI each suite runs once, with coverage, in its own job: `vitest` runs
 `bun run test:coverage` and then `test:bun:cli`, and `bun` runs the `test:bun`
 files in four fixed shards (`scripts/bun-test-shard.sh`: tracked
-`*.bun.test.ts(x)` files, sorted and dealt round-robin). Static checks and the
+`*.bun.test.ts(x)` files, dealt by run time, slowest first, each to the
+lightest shard; `scripts/bun-test-weights.json` lists the files of 10 s or
+more as read from a CI run, every other file counts 1 s, and each file is in
+exactly one shard). Static checks and the
 packaging smokes stay in `test`. Every job has a timeout, and a new push to a
 pull request cancels the run for the previous push.
 

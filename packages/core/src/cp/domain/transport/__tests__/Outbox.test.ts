@@ -33,12 +33,6 @@ class FakeMessageHandler implements IChargePointMessageHandler {
     this.record("sendStatusNotification", args);
   }
 
-  authorize(
-    ...args: Parameters<IChargePointMessageHandler["authorize"]>
-  ): ReturnType<IChargePointMessageHandler["authorize"]> {
-    this.record("authorize", args);
-  }
-
   sendTransactionEvent(
     ...args: Parameters<IChargePointMessageHandler["sendTransactionEvent"]>
   ): ReturnType<IChargePointMessageHandler["sendTransactionEvent"]> {
@@ -191,8 +185,14 @@ describe("Outbox", () => {
       statusOpts,
     ]);
 
-    outbox.authorize("TAG-1");
-    expectCall(handler, "authorize", ["TAG-1"]);
+    const authorize = {
+      kind: "authorize",
+      tagId: "TAG-1",
+      idTokenType: "Central",
+      outcome: { onWritten: () => undefined },
+    } as const;
+    outbox.publish(authorize);
+    expectCall(handler, "publish", [authorize]);
 
     const event: TransactionLifecycleEvent = {
       phase: "ended",

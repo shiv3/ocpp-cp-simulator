@@ -3,6 +3,7 @@
 // G03 / G04 Note 1), and a connector is Available only when all three are
 // Operative. EVSE 1 has connectors 1 and 2, EVSE 2 has connector 3.
 import { afterEach, describe, expect, test } from "bun:test";
+import { OCPPStatus } from "../../cp/domain/types/OcppTypes";
 import { BunSqliteDatabase } from "../../cp/infrastructure/persistence/BunSqliteDatabase";
 import { runBehavior, type BehaviorRun } from "./runBehavior";
 
@@ -107,6 +108,23 @@ for (const version of ["2.0.1", "2.1"] as const) {
       expect(statuses()).toEqual([on, off, on]);
       await change("Operative", { id: 1 });
       expect(statuses()).toEqual([on, off, on]);
+    });
+
+    test("a fault and its error code outlast a change of the EVSE and the station", async () => {
+      run = await runBehavior({ version, connectors: 3, transportOptions });
+      const connector = run.cp.getConnector(2)!;
+      connector.currentErrorCode = "GroundFailure";
+      run.cp.updateConnectorStatus(2, OCPPStatus.Faulted);
+      for (const evse of [{ id: 1 }, undefined]) {
+        await change("Inoperative", evse);
+        expect(statuses().slice(0, 2)).toEqual([off, "Faulted"]);
+        await change("Operative", evse);
+        expect(statuses().slice(0, 2)).toEqual([on, "Faulted"]);
+      }
+      expect(connector.currentErrorCode).toBe("GroundFailure");
+      run.cp.updateConnectorStatus(2, OCPPStatus.Available);
+      expect(connector.status).toBe(OCPPStatus.Available);
+      expect(connector.currentErrorCode).toBe("NoError");
     });
 
     test("the three levels survive a restart (G03.FR.08, G04.FR.09)", async () => {

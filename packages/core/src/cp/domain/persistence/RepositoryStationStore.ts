@@ -1,4 +1,7 @@
 import type { ChargePointRepositories } from "./ChargePointRepositories";
+import type { ConnectorRuntimeSnapshot } from "./ConnectorRuntimeRepository";
+import type { StoredPendingMessage } from "./PendingMessageRepository";
+import type { OCPPAvailability } from "../types/OcppTypes";
 import type { StoredConfigurationOverride } from "./ConfigurationOverrideRepository";
 import type {
   StationChange,
@@ -14,7 +17,11 @@ import type {
  * call it.
  */
 export class RepositoryStationStore implements StationStore {
-  constructor(private readonly repositories: ChargePointRepositories) {}
+  /** `cpId` keys the rows of the tables that hold several stations. */
+  constructor(
+    private readonly repositories: ChargePointRepositories,
+    private readonly cpId: string,
+  ) {}
 
   load(): StoredStation {
     const { repositories: r } = this;
@@ -58,6 +65,22 @@ export class RepositoryStationStore implements StationStore {
     );
   }
 
+  loadConnector(connectorId: number): ConnectorRuntimeSnapshot | null {
+    return this.repositories.connectorRuntime.load(this.cpId, connectorId);
+  }
+
+  loadAvailability(connectorId: number): OCPPAvailability | null {
+    return this.repositories.connectorSettings.loadAvailability(connectorId);
+  }
+
+  loadOutbox(): StoredPendingMessage[] {
+    return this.repositories.pendingMessages.loadAll();
+  }
+
+  loadEngine(): unknown {
+    return this.repositories.engineState.load(this.cpId);
+  }
+
   changed(change: StationChange): void {
     const r = this.repositories;
     switch (change.slice) {
@@ -69,6 +92,28 @@ export class RepositoryStationStore implements StationStore {
         if ("upsert" in change) r.authorizationCache.upsert(change.upsert);
         else if ("delete" in change) r.authorizationCache.delete(change.delete);
         else r.authorizationCache.clear();
+        return;
+      case "connector":
+        r.connectorRuntime.save(this.cpId, change.connectorId, change.runtime);
+        return;
+      case "connectorSettings":
+        r.connectorSettings.saveAvailability(
+          change.connectorId,
+          change.availability,
+        );
+        return;
+      case "outbox":
+        if ("insert" in change) r.pendingMessages.insert(change.insert);
+        else if ("delete" in change) r.pendingMessages.delete(change.delete);
+        else if ("attempts" in change) {
+          r.pendingMessages.updateAttempts(
+            change.attempts.messageId,
+            change.attempts.count,
+          );
+        } else r.pendingMessages.clear();
+        return;
+      case "engine":
+        r.engineState.save(this.cpId, change.state);
         return;
       case "modem":
         r.modem.save(change.document);

@@ -31,6 +31,7 @@ import {
 } from "../../domain/errors/OcppCallErrors";
 import type { ChargePoint } from "../../domain/charge-point/ChargePoint";
 import { type TransactionUpdateOptions } from "../../domain/connector/Transaction";
+import type { StoredPendingMessage } from "../../domain/persistence/PendingMessageRepository";
 import { PendingMessageQueue } from "../../domain/transport/PendingMessageQueue";
 import { clockOf } from "../../shared/clock";
 import type { SimClock } from "../../shared/clock";
@@ -147,7 +148,7 @@ export class OCPPMessageHandler {
     this._codec = codec;
     this._bootGate = new BootGate(chargePoint.clock);
     this._pendingQueue = new PendingMessageQueue(
-      chargePoint.pendingMessages,
+      chargePoint.stationStore,
       new Set([...QUEUED_ON_OCPP16, OCPPAction.SecurityEventNotification]),
       chargePoint.clock,
     );
@@ -480,6 +481,16 @@ export class OCPPMessageHandler {
       case "authorize":
         this._authorize(event.tagId);
         return;
+      case "connectorStatus":
+        this._sendStatusNotification(
+          event.connectorId,
+          event.status,
+          event.details,
+        );
+        return;
+      case "reservationEnded":
+        // ReservationStatusUpdate is OCPP 2.x only; nothing to send here.
+        return;
       case "heartbeat":
         this._sendHeartbeat();
         return;
@@ -552,7 +563,7 @@ export class OCPPMessageHandler {
    * status is Operative; for Faulted (or warnings during Preparing/Suspended
    * /Finishing) pass the appropriate ChargePointErrorCode via `opts`.
    */
-  public sendStatusNotification(
+  private _sendStatusNotification(
     connectorId: number,
     status: OCPPStatus,
     opts?: {
@@ -619,6 +630,10 @@ export class OCPPMessageHandler {
    * `onTransactionMessageCallError` and `discardResendPastLimit` hold to
    * `TransactionMessageAttempts`.
    */
+  public pendingRows(): StoredPendingMessage[] {
+    return this._pendingQueue.rows();
+  }
+
   public flushPendingQueue(): void {
     if (this._pendingQueue.size() === 0) return;
     this._securityEvents.flushQueuedSecurityEvents();

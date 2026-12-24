@@ -1,0 +1,342 @@
+import {
+  readSnapshot,
+  SnapshotRefusal,
+  type StationSnapshot,
+} from "../../../station-kernel/snapshot";
+import { project16Status } from "../../../station-kernel/projections";
+import type { MonitorValue } from "../../../station-kernel/monitoring";
+import type { OutboxEntry } from "../transport/outboxPart";
+import type { ConnectorSnapshot } from "../connector/connectorsPart";
+import type { PersistedEngineState } from "../engine/ChargerState";
+import type { VariableMonitor } from "../monitoring/VariableMonitor";
+import { parseMonitoringBase } from "../monitoring/MonitoringStore";
+import { parseStoredFacts } from "../connector/storedConnectorFacts";
+import type { StationStore } from "./StationStore";
+import type { ConnectorRuntimeSnapshot } from "./ConnectorRuntimeRepository";
+import type { Transaction } from "../connector/Transaction";
+import type { OCPPStatus } from "../types/OcppTypes";
+
+/** What a restore did not put back, and what it could not because the snapshot
+ *  was taken without it. */
+export interface RestoreReport {
+  /** The secrets the snapshot left out (`variables.<key>`,
+   *  `modem.sim.<field>`): the station keeps what it has for them. */
+  readonly missingSecrets: readonly string[];
+  /** What the snapshot carries and a restart does not keep either (D3), so a
+   *  restored station does not have it: slices of the station document and
+   *  fields of a connector. */
+  readonly notRestored: readonly string[];
+  /** Connectors whose open transaction was left out (see
+   *  {@link RestoreOptions.keepOpenSession}). */
+  readonly droppedOpenSessions: readonly number[];
+  /** Connectors whose availability change, scheduled for the end of the
+   *  dropped session, took effect at once. */
+  readonly appliedAvailability: readonly number[];
+  /** Waiting messages left out (see {@link RestoreOptions.keepWaitingMessages}). */
+  readonly droppedMessages: number;
+}
+
+/** The slices of the station document no table holds: a station that restarts
+ *  starts them afresh, so a station restored from a snapshot does too. */
+const NOT_STORED_SLICES = [
+  "timers",
+  "registration",
+  "power",
+  "reservations",
+  "chargingProfiles",
+] as const;
+
+/** What a restore keeps of another station's live traffic. Both default to
+ *  leaving it out: a station restored from a file must not carry on a session
+ *  or replay messages that belong to a transaction its CSMS never saw. */
+export interface RestoreOptions {
+  /** Keep a connector's open transaction. Off: the connector comes back
+   *  without it, idle (Preparing with the cable in, else Available). */
+  readonly keepOpenSession?: boolean;
+  /** Keep the messages waiting for delivery. Off: the outbox comes back
+   *  empty. */
+  readonly keepWaitingMessages?: boolean;
+}
+
+/** A snapshot read and checked, ready to be written. */
+export interface RestorePlan {
+  readonly snapshot: StationSnapshot;
+  readonly connectors: [number, ConnectorRuntimeSnapshot][];
+  readonly engine: PersistedEngineState | null;
+  readonly outbox: OutboxEntry[] | null;
+  readonly report: RestoreReport;
+}
+
+/**
+ * Read `value`, a snapshot of a station of OCPP `version`, whole and check it:
+ * a refusal (not a snapshot, a newer schema or part, another OCPP version, a
+ * part that is not what it says) is thrown here, before anything is written.
+ */
+export function planRestore(
+  value: unknown,
+  version: string,
+  options: RestoreOptions = {},
+): RestorePlan {
+  const snapshot = readSnapshot(value, version);
+  const read = connectorRows(snapshot);
+  const droppedOpenSessions: number[] = [];
+  const appliedAvailability: number[] = [];
+  const connectors = read.map(
+    ([id, runtime]): [number, ConnectorRuntimeSnapshot] => {
+      if (options.keepOpenSession || !isOpen(runtime.transaction)) {
+        return [id, runtime];
+      }
+      droppedOpenSessions.push(id);
+      const idle = withoutSession(runtime);
+      if (idle.availability !== runtime.availability) {
+        appliedAvailability.push(id);
+      }
+      return [id, idle];
+    },
+  );
+  const engine = engineState(snapshot);
+  const rows = outboxRows(snapshot);
+  const outbox = options.keepWaitingMessages || !rows ? rows : [];
+  const { station } = snapshot;
+  return {
+    snapshot,
+    connectors,
+    engine,
+    outbox,
+    report: {
+      missingSecrets: snapshot.withheld,
+      notRestored: [
+        ...NOT_STORED_SLICES.filter((name) => station[name] !== undefined),
+        ...(connectors.length > 0 ? ["connectors.error"] : []),
+      ],
+      droppedOpenSessions,
+      appliedAvailability,
+      droppedMessages: options.keepWaitingMessages ? 0 : (rows?.length ?? 0),
+    },
+  };
+}
+
+/**
+ * Put the snapshot `value` of a station of OCPP `version` into `store`: the
+ * same rows a station writes while it runs. A station started over that store
+ * then comes back as it does after a restart, no more and no less (the
+ * connectors are read back as the daemon does once it has built them). The
+ * snapshot is read whole before anything is written ({@link planRestore}): a
+ * refusal changes nothing. A write that fails half way leaves a mixture; the
+ * importer runs this in one database transaction.
+ *
+ * What the snapshot was taken without (its secrets) is not touched in the
+ * store and is named in the report.
+ */
+export function restoreSnapshot(
+  store: StationStore,
+  value: unknown,
+  version: string,
+  options: RestoreOptions = {},
+): RestoreReport {
+  const plan = planRestore(value, version, options);
+  applyRestore(store, plan);
+  return plan.report;
+}
+
+/** Write a {@link RestorePlan} into `store`. */
+export function applyRestore(store: StationStore, plan: RestorePlan): void {
+  const { snapshot, connectors, engine, outbox } = plan;
+  const { station } = snapshot;
+
+  store.changed({ slice: "localAuthList", state: station.localAuthList });
+  store.changed({ slice: "authorizationCache", clear: true });
+  for (const entry of Object.values(
+    station.authorizationCache?.entries ?? {},
+  )) {
+    store.changed({ slice: "authorizationCache", upsert: entry });
+  }
+  if (station.modem) {
+    store.changed({
+      slice: "modem",
+      document: JSON.stringify({ v: 1, ...station.modem }),
+    });
+  }
+  for (const [slot, variable] of Object.entries(
+    station.variables?.byKey ?? {},
+  )) {
+    if (variable.actual === undefined) continue;
+    store.changed({
+      slice: "configuration",
+      key: slot.slice(1),
+      value: JSON.stringify(variable.actual),
+    });
+  }
+  const monitoring = station.monitoring;
+  for (const monitor of monitoring?.monitors ?? []) {
+    store.changed({
+      slice: "monitoring",
+      save: monitor as MonitorValue as unknown as VariableMonitor,
+    });
+  }
+  const base = parseMonitoringBase(monitoring?.base ?? "");
+  if (base) store.changed({ slice: "monitoring", base });
+  for (const [connectorId, runtime] of connectors) {
+    store.changed({ slice: "connector", connectorId, runtime });
+    store.changed({
+      slice: "connectorSettings",
+      connectorId,
+      availability: runtime.availability,
+    });
+  }
+  if (engine) store.changed({ slice: "engine", state: engine });
+  if (outbox) {
+    store.changed({ slice: "outbox", clear: true });
+    for (const row of outbox) {
+      store.changed({
+        slice: "outbox",
+        insert: { ...row, payload: JSON.stringify(row.payload) },
+      });
+    }
+  }
+}
+
+const isOpen = (transaction: Transaction | null): boolean =>
+  transaction !== null && !transaction.stopTime;
+
+/**
+ * The runtime without its open session, decided on the facts and not on a
+ * guessed status. The session, what the energy was doing and the "in use"
+ * hold of an Inoperative connector go; a fault, a withdrawal and a reservation
+ * stay, so the connector shows what it would show with no session. An
+ * availability change that was scheduled for the end of the session takes
+ * effect now (the session that would have applied it is gone) and is named in
+ * the report. A snapshot without facts (an older build's) is read by its
+ * status, which keeps Faulted, Unavailable and Reserved.
+ */
+function withoutSession(
+  runtime: ConnectorRuntimeSnapshot,
+): ConnectorRuntimeSnapshot {
+  const scheduled = runtime.scheduledAvailability;
+  const availability =
+    scheduled !== null && scheduled !== runtime.availability
+      ? scheduled
+      : runtime.availability;
+  const plugged =
+    runtime.cablePlugged ??
+    (runtime.status !== "Available" && runtime.status !== "Unavailable");
+  const base = {
+    ...runtime,
+    availability,
+    scheduledAvailability: null,
+    transaction: null,
+    socAwaitsNextTransaction: false,
+  };
+  if (!runtime.facts) {
+    const kept = ["Faulted", "Reserved"].includes(runtime.status)
+      ? runtime.status
+      : availability === "Inoperative"
+        ? "Unavailable"
+        : plugged
+          ? "Preparing"
+          : "Available";
+    return { ...base, status: kept as OCPPStatus };
+  }
+  const facts = {
+    ...runtime.facts,
+    inSession: false,
+    sessionHidden: false,
+    finishing: false,
+    inoperativeOverridden: false,
+    energyTransfer: "idle" as const,
+  };
+  const status = project16Status({
+    ...facts,
+    cable: plugged ? "plugged" : "unplugged",
+    evReady: true,
+    energyOfferSuspended: false,
+    energyHeld: false,
+    operative: availability === "Operative",
+  });
+  return { ...base, facts, status: status as OCPPStatus };
+}
+
+const bad = (what: string): never => {
+  throw new SnapshotRefusal("malformed", `the snapshot's ${what}`);
+};
+
+function connectorRows(
+  snapshot: StationSnapshot,
+): [number, ConnectorRuntimeSnapshot][] {
+  const part = snapshot.connectors;
+  if (!part) return [];
+  const data = part.data as Record<string, ConnectorSnapshot> | null;
+  if (typeof data !== "object" || data === null || Array.isArray(data)) {
+    return bad("connectors part is not a list of connectors");
+  }
+  return Object.entries(data).map(([id, entry]) => {
+    const connectorId = Number(id);
+    const runtime = entry?.runtime;
+    if (
+      !Number.isInteger(connectorId) ||
+      connectorId < 0 ||
+      typeof runtime !== "object" ||
+      runtime === null ||
+      typeof runtime.status !== "string" ||
+      (runtime.availability !== "Operative" &&
+        runtime.availability !== "Inoperative") ||
+      typeof runtime.meterValueWh !== "number"
+    ) {
+      return bad(`connector ${id} is not a connector runtime`);
+    }
+    const facts = parseStoredFacts(runtime.facts);
+    const { facts: _facts, ...rest } = runtime;
+    return [
+      connectorId,
+      {
+        ...rest,
+        ...(facts ? { facts } : {}),
+        transaction: transactionOf(runtime.transaction, id),
+        scenarioPosition: null,
+      },
+    ];
+  });
+}
+
+/** The transaction with its dates back as dates. */
+function transactionOf(raw: unknown, id: string): Transaction | null {
+  if (raw === null || raw === undefined) return null;
+  const tx = raw as Transaction;
+  const startTime = new Date(tx.startTime as unknown as string);
+  if (typeof raw !== "object" || Number.isNaN(startTime.getTime())) {
+    return bad(`transaction of connector ${id} has no valid start time`);
+  }
+  return {
+    ...tx,
+    startTime,
+    ...(tx.stopTime
+      ? { stopTime: new Date(tx.stopTime as unknown as string) }
+      : {}),
+  };
+}
+
+function engineState(snapshot: StationSnapshot): PersistedEngineState | null {
+  const part = snapshot.engine;
+  if (!part) return null;
+  const data = part.data as { schema?: unknown } | null;
+  if (typeof data !== "object" || data === null || data.schema !== 1) {
+    return bad("engine part is not an engine state");
+  }
+  return data as PersistedEngineState;
+}
+
+function outboxRows(snapshot: StationSnapshot): OutboxEntry[] | null {
+  const part = snapshot.outbox;
+  if (!part) return null;
+  if (!Array.isArray(part.data)) return bad("outbox part is not a list");
+  for (const row of part.data as OutboxEntry[]) {
+    if (
+      typeof row?.messageId !== "string" ||
+      typeof row.action !== "string" ||
+      typeof row.createdAt !== "string"
+    ) {
+      return bad("outbox part holds a row that is not a message");
+    }
+  }
+  return part.data as OutboxEntry[];
+}

@@ -196,6 +196,106 @@ A CSMS can rename a charge point (its OCPP identity, the `cpId` appended to the 
 
 **Rejected alternative.** A separate stable internal identity next to the changeable OCPP one was not chosen: every table, the control plane and the MCP tools address a charge point by `cpId`, so an indirection would touch all of them. Diagnostics and scenario read models that need continuity across a rename can rely on the rows moving with the identity; the identity before the rename is not kept anywhere (a log line records it).
 
+## Snapshots: moving a charge point's state (#1085)
+
+A snapshot file carries the state of one charge point as one JSON document, so
+it can be copied to another station or another daemon. It is the station's own
+view (`ChargePoint.snapshot()`), not a copy of table rows, so it is the same
+with and without `--state-db`. Importing needs `--state-db`: the file is written
+into the stored rows, and the station is then brought up from them.
+
+```shell
+ocpp-cp-sim cp snapshot export --cp-id CP001 --out cp001.json
+ocpp-cp-sim cp snapshot import --cp-id CP002 --file cp001.json
+```
+
+The same two operations are the control-plane methods `cp.snapshot.export` and
+`cp.snapshot.import` and the MCP tools `cp_snapshot_export` and
+`cp_snapshot_import`. The browser has no import or export screen.
+
+**What the file holds.** `kind`, `schema`, `simulatorVersion`, `ocppVersion`,
+the topology (the connector ids), `includesSecrets`, two lists that name what is
+not portable and what identifies something, and the snapshot: the station's
+settings (configuration, variables, monitors, modem, local authorization list
+and authorization cache, charging profiles, reservations), its connectors (status,
+meter, open transaction with its wire ids and sequence number), the messages
+waiting for the CSMS in order, and the behavior engine's `ctx.state`.
+`protocol.state` is empty on purpose: what else the protocol adapters hold is
+in flight (calls, retries) and is not portable, and the transaction ids and
+sequence numbers are already in the connectors.
+
+**What is not portable.**
+
+| Not in the file                                                               | Why                                         |
+| ----------------------------------------------------------------------------- | ------------------------------------------- |
+| Certificates and their **private keys**                                       | Keys never leave the station that made them |
+| Network profile (APN, VPN) **passwords** and the SIM **PIN**                  | Secrets that are not part of the state      |
+| The connection settings (URL, TLS paths, basic auth, security profile)        | They belong to the station, not its state   |
+| Sockets, calls in flight, retry timers, wall-clock timers, a running scenario | Process-local, gone after a restart too     |
+| The daemon's fleet and its other charge points                                | One file is one charge point                |
+
+A restore brings the station back as a restart would: what a restart loses
+(for example an `errorCode` after a fault, a reservation) is lost here too, and
+the import's report names it as `notRestored`.
+
+**Redaction.** Secrets are declared on the definitions of configuration keys
+and device-model variables (`AuthorizationKey`, the SIM `iccid` and `imsi`, ...)
+and are left out of an export unless `--include-secrets` / `includeSecrets` is
+given. The file then lists them in `withheld`, and an import into a station
+reports them as `missingSecrets`: the station keeps none of them, because an
+import replaces what the file covers. **idTags are not redacted**: the
+authorization cache, the local authorization list, reservations and open
+transactions carry them as they are, and so does the charge point id. Treat the
+file as holding identifiers of real users when it comes from a real
+installation; the export prints this on stderr and the file says it in
+`identifying`.
+
+**Versioning.** The file's `schema` is a whole number; a build reads its own and
+older ones and refuses a newer one (`this build reads schema 1`). Each part
+(`connectors`, `engine`, `outbox`) has its own version in the snapshot and a
+newer part is refused the same way. A file of another OCPP version is refused
+(the stores differ), and so is one of another topology (other connector ids).
+Adding a field a reader can ignore keeps the schema; anything else raises it.
+
+**Import is checked, then all-or-nothing.** Nothing is written until the file,
+its schema, version, topology, the snapshot inside it and the station have been
+checked. Each refusal has its own message and changes nothing:
+
+- not a snapshot file, or a snapshot of a newer schema or part;
+- another OCPP version, or another topology, than the station;
+- the station is online (disconnect it first); a SOAP station has no connection
+  state and always counts as online, so it is never imported into;
+- the station already holds a stored state, unless `--replace` / `replace` is
+  given. With it everything the file covers is cleared first, **including the
+  rows the file has nothing for** (a configuration override, the modem, a
+  connector's stored state, waiting messages), then written; the result is the
+  file and never a mixture. A freshly created station that never ran holds no
+  stored state.
+
+The clearing and the writes are one database transaction, tested with a store
+that fails in the middle. The station must exist (`cp.create`) with the file's
+OCPP version and connectors; its connection settings stay its own. After the
+write the station is rebuilt from the rows, not connected.
+
+**An open transaction and waiting messages are dropped by default.** A
+transaction that is open in the file belongs to the station it was taken
+from, and its StopTransaction or TransactionEvent messages would reach the
+CSMS as if the importing station had sent them. So by default the connector
+comes back without its session and shows what it would show with none:
+Preparing if the cable is plugged in, otherwise Available; Unavailable when it
+is Inoperative; Faulted or Reserved when it was (a fault is kept, though its
+1.6 `errorCode` is lost as at any restart). An availability change that was
+scheduled for the end of the session takes effect at once, since the session
+that would have applied it is gone, and is named in `appliedAvailability`. The
+dropped session's stop samples are not stored. The waiting messages are not
+written. The report lists `droppedOpenSessions`, `appliedAvailability` and
+`droppedMessages`. `--keep-open-session` and
+`--keep-waiting-messages` keep them, for moving the same station (the
+equivalence test does so and compares the frames).
+
+The control plane carries a file of up to 900,000 bytes; a larger station state
+cannot go through it.
+
 ## Reset
 
 The browser ships a **Reset all simulator data** button (Settings page) that

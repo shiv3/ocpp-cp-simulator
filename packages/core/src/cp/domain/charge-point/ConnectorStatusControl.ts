@@ -14,6 +14,7 @@ import type {
 import { syncUnspecifiedReservations } from "../reservation/reservationModel";
 import type { ChargePointStateManager } from "../services/ChargePointStateManager";
 import type { Outbox } from "../transport/Outbox";
+import type { ConnectorStatusReported } from "../transport/StationEvent";
 import {
   isChargePointStatus,
   OCPPStatus,
@@ -26,6 +27,7 @@ import { AcknowledgedStatuses } from "./AcknowledgedStatuses";
 import type { ChargePoint } from "./ChargePoint";
 import type { ChargePointEvents } from "./ChargePointEvents";
 import type { ConnectionTimeouts } from "./ConnectionTimeouts";
+import { cancelPendingStarts } from "./pendingStarts";
 import { ReportedStatuses } from "./ReportedStatuses";
 import { toV2ConnectorStatus } from "./runtimeValueKeys";
 
@@ -129,9 +131,11 @@ export class ConnectorStatusControl {
       );
     }
     if (isOcpp2Version(this.host.ocppVersion())) {
-      this.host
-        .outbox()
-        .sendReservationStatusUpdate(reservation.reservationId, "Expired");
+      this.host.outbox().publish({
+        kind: "reservationEnded",
+        reservationId: reservation.reservationId,
+        status: "Expired",
+      });
     }
     syncUnspecifiedReservations(this.host.chargePoint);
   }
@@ -150,9 +154,11 @@ export class ConnectorStatusControl {
       .terminateReservations(connectorId === 0 ? "all" : { connectorId });
     if (!isOcpp2Version(this.host.ocppVersion())) return;
     for (const reservation of terminated) {
-      this.host
-        .outbox()
-        .sendReservationStatusUpdate(reservation.reservationId, "Removed");
+      this.host.outbox().publish({
+        kind: "reservationEnded",
+        reservationId: reservation.reservationId,
+        status: "Removed",
+      });
     }
   }
 
@@ -178,13 +184,18 @@ export class ConnectorStatusControl {
         );
       return;
     }
-    this.host.outbox().sendStatusNotification(connectorId, status, {
-      errorCode:
-        (opts.errorCode as ChargePointErrorCode | undefined) ?? undefined,
-      info: opts.info,
-      vendorErrorCode: opts.vendorErrorCode,
-      vendorId: opts.vendorId,
-      timestamp: opts.timestamp,
+    this.host.outbox().publish({
+      kind: "connectorStatus",
+      connectorId,
+      status,
+      details: {
+        errorCode:
+          (opts.errorCode as ChargePointErrorCode | undefined) ?? undefined,
+        info: opts.info,
+        vendorErrorCode: opts.vendorErrorCode,
+        vendorId: opts.vendorId,
+        timestamp: opts.timestamp,
+      },
     });
     if (opts.suppressChargingStateTransactionEvent === false) {
       this.host.outbox().sendChargingState(connectorId, status);
@@ -207,9 +218,14 @@ export class ConnectorStatusControl {
   private sendStatus(
     connectorId: number,
     status: OCPPStatus,
-    opts?: Parameters<Outbox["sendStatusNotification"]>[2],
+    opts?: ConnectorStatusReported["details"],
   ): void {
-    this.host.outbox().sendStatusNotification(connectorId, status, opts);
+    this.host.outbox().publish({
+      kind: "connectorStatus",
+      connectorId,
+      status,
+      details: opts,
+    });
     this.host.outbox().sendChargingState(connectorId);
   }
 
@@ -261,6 +277,7 @@ export class ConnectorStatusControl {
   resetEvse(evseId: number): void {
     const connector = this.host.chargePoint.getConnector(evseId);
     if (!connector) return;
+    cancelPendingStarts([connector], this.host.writeConnector);
     if (connector.status === OCPPStatus.Unavailable) return;
     this.host.writeConnector(evseId, { kind: "withdraw", report: true });
     this.host.writeConnector(evseId, { kind: "offer", report: true });
@@ -316,7 +333,11 @@ export class ConnectorStatusControl {
       // errorCode available, so we'd pass NoError by default. Callers that
       // want to set a CP-level fault should use sendCpFaultedNotification.
       this.reported.report(0, status, () =>
-        this.host.outbox().sendStatusNotification(0, status),
+        this.host.outbox().publish({
+          kind: "connectorStatus",
+          connectorId: 0,
+          status,
+        }),
       );
       // The station is out of service: no reservation survives (after the
       // status, which the CSMS sees first: H01.FR.16/17).
@@ -427,14 +448,22 @@ export class ConnectorStatusControl {
    */
   sendCurrentStatusNotification(connectorId?: number): void {
     if (connectorId === undefined) {
-      this.host.outbox().sendStatusNotification(0, this._stationStatus);
+      this.host.outbox().publish({
+        kind: "connectorStatus",
+        connectorId: 0,
+        status: this._stationStatus,
+      });
       this.host.connectors().forEach((connector) => {
         this.sendStatus(connector.id, connector.status);
       });
       return;
     }
     if (connectorId === 0) {
-      this.host.outbox().sendStatusNotification(0, this._stationStatus);
+      this.host.outbox().publish({
+        kind: "connectorStatus",
+        connectorId: 0,
+        status: this._stationStatus,
+      });
       return;
     }
     const connector = this.host.chargePoint.getConnector(connectorId);

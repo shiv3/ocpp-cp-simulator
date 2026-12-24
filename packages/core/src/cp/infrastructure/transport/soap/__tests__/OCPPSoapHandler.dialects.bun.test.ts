@@ -49,8 +49,13 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
 
       try {
         cases.forEach(([status]) =>
-          handler.sendStatusNotification(1, status, {
-            errorCode: "OtherError",
+          handler.publish({
+            kind: "connectorStatus",
+            connectorId: 1,
+            status: status,
+            details: {
+              errorCode: "OtherError",
+            },
           }),
         );
 
@@ -203,8 +208,13 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
       try {
         // 1.6 enums: Preparing should stay Preparing (not collapse to Occupied)
         // and EVCommunicationError should stay EVCommunicationError (not collapse to Mode3Error)
-        handler.sendStatusNotification(1, OCPPStatus.Preparing, {
-          errorCode: "EVCommunicationError",
+        handler.publish({
+          kind: "connectorStatus",
+          connectorId: 1,
+          status: OCPPStatus.Preparing,
+          details: {
+            errorCode: "EVCommunicationError",
+          },
         });
 
         const request = await waitForOperationCount(
@@ -359,6 +369,7 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
         // a second one, same tag, now runs on the connector.
         const second = {
           ...first,
+          sessionId: "second",
           startTime: new Date("2026-10-30T10:05:00.000Z"),
         } as Transaction;
         cp.getConnector(1)!.transaction = second;

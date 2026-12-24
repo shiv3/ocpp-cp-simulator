@@ -6,6 +6,7 @@ sources:
   - packages/core/src/station-kernel/
   - packages/core/src/cp/domain/engine/ChargerState.ts
   - packages/core/src/cp/domain/connector/ConnectorRecord.ts
+  - packages/core/src/cp/domain/connector/TransactionRecord.ts
   - packages/core/src/cp/domain/connector/Connector.ts
   - packages/core/src/cp/domain/charge-point/ChargePoint.ts
   - packages/core/src/cp/infrastructure/transport/OCPPMessageHandlerV201.ts
@@ -112,7 +113,7 @@ identical. M2 is the one stage with a declared second copy of a fact.
 | M3    | Cable, EV readiness and the energy holds move from `Connector` fields to the engine record; the cable is stored (D3)           | done    |
 | M4    | The 2.x handler derives `chargingState` from facts                                                                             | done    |
 | M5    | Status is computed from the facts; the three write scopes go away                                                              | done    |
-| M6    | Session aggregate: neutral id, version ids in adapter state, the start as a state machine                                      | planned |
+| M6    | Session aggregate: neutral id, version ids in adapter state, the start as a state machine                                      | done    |
 | M7    | EVSE records with more than one connector (#628)                                                                               | planned |
 | M8    | The remaining slices, one at a time: local list (persistent, D3), cache, profiles, reservations, registration, power and modem | done    |
 | M9    | Timers become state, one kind at a time (heartbeat, connection, reservation, sampling, boot retry done)                        | partly  |
@@ -297,6 +298,51 @@ before; its next save stores them. The same goes for a row whose facts and trans
 disagree on whether a session is open (a stop that no status write had followed
 yet): the transaction decides that.
 
+### M6: the session
+
+**A session has a name of its own** (`station-kernel/session.ts`). `sessionId`
+is drawn from the station's `transaction-id` stream when the start has passed
+its checks, on every OCPP version, and goes in with the write that opens the
+session: the kernel draws nothing. On 2.x it is also the `transactionId` of the
+wire, so a seeded run sends the ids it always sent; `cpTransactionId` appears on
+the transaction, as before, with the `Started` event. A start that is refused
+draws nothing.
+
+A transaction stored before there was a `sessionId` gets one when it is
+restored: its 2.x transaction id, else the connector and the start time.
+
+**What only one version has is the adapter's** (`sessionWire.ts`). The numeric
+id of 1.x and what became of its `StartTransaction.req` (`unanswered`,
+`failed`), and the transaction id, the next `seqNo` and the last `chargingState`
+of 2.x, are kept beside the session in the connector's record
+(`ConnectorRecord.sessionWire`). They change by one kind of write,
+`session.wire`, with three meanings: the start was answered, the start failed, an
+event was sent. `Connector.patchTransaction` does not take them. `Transaction`
+shows both parts under the old names (`id`, `cpTransactionId`, `cpNextSeqNo`,
+`startUnanswered`, …), and that is also the stored form, so rows did not change.
+
+**They are stored before the message goes out.** Each `session.wire` write is
+announced (`sessionWireChange`) and stored at once. Before, the `Ended` event of
+2.x was the exception: until the connector was given back, the stored
+transaction was still open and its next `seqNo` was the one `Ended` had just
+used. A daemon that died there came back to a running transaction and ended it a
+second time.
+
+**A start that waits is state** (`ConnectorRecord.pendingStart`). From the
+moment a start asks for an authorization until the answer is in, its connector is
+taken: another start is refused, a RemoteStartTransaction or
+RequestStartTransaction for it is Rejected, and one that names no connector goes
+to another. When the answer is in, the guards (`startRefusalOf`) run on what is
+true by then: no session, Operative, no fault that was not there when the start
+arrived. Before, the guards ran against a start that might have been overtaken,
+and the last to wake lost. It is not stored: a restart of the process forgets a
+start that waited, as it always did. A restart of the station or the EVSE and a
+power loss end it as `cancelled` (`cancelPendingStarts`): a late answer finds its
+start gone and opens nothing. A lost link does not cancel it, the offline rules
+answer it. The caller gets the reason (`StartTransactionOutcome.refusal`). Two starts pass a pending one: the cable's own
+(`TxStartPoint` `EVConnected`), and the token that was held for that cable. "The
+same EVSE is free" is the same question as "this connector is free" until M7.
+
 ### M8: slices
 
 The station's state is one JSON value, the `StationDocument`
@@ -344,15 +390,33 @@ which logs it and carries on in memory as before). The windows
 takes the store, and the station restores them from what `load` read, in the
 order it builds them (the configuration comes last because it needs its
 definitions). A station without a database gets a store over no-op
-repositories. Not behind the port yet: the certificates, the connector
-settings (core lane) and the pending messages (the outbox, part B).
+repositories. The connectors' runtime rows and availability, the engine state
+and the pending messages (the outbox) are behind it too (M11 B1). Not behind the
+port yet: the certificates.
 
 **Snapshot (M11).** `ChargePoint.snapshot()` returns the station as one JSON
 value, `{ schema, station, protocol: { version, state }, outbox, connectors,
 engine, withheld }` (`station-kernel/snapshot.ts`). `station` is the station
 document; `protocol.state`, `outbox`, `connectors` and `engine` are named,
-versioned parts (`{ v, data }`) that stay empty until their owners have settled
-(part B). Two things never go in. A value the station derived at run time
+versioned parts (`{ v, data }`). `connectors` holds, per connector id, the
+runtime exactly as its `connector_runtime` row stores it (status, stored facts,
+availability, scheduled availability, the transaction with its history, cable,
+meter, SoC, the auto-start key) and the error fields, which no row stores;
+`engine` is `PersistedEngineState` as it is; `outbox` is the pending
+messages in replay order, the payloads as JSON, read from the message queue
+itself (the one being delivered included, as a stored row would show it), so a
+station without a database exports what waits in its memory too; what a restart
+of such a station keeps does not change. Every part comes from the live station,
+not from its tables.
+`protocol.state` stays null, on purpose, and a snapshot of this build says
+so: the transaction ids and `seqNo` of a session are the connector's own
+(`ConnectorRecord.sessionWire`, in the `connectors` part, since M6); what the
+CSMS acknowledged of the statuses is forgotten at every boot (`acknowledged` is
+cleared by the boot step) and so is not part of a state that a restart keeps;
+the rest of the adapters' state is in flight (the CALL on the wire, the retry
+timers, the outcome of a start request of this process) and is not portable.
+Nothing a restart has is left for it, so nothing is invented. A restore refuses
+a snapshot that carries one: it is from a build that knows more. Two things never go in. A value the station derived at run time
 (`setRuntimeValue`, the base of a key that was changed since) is a `derived`
 attribute of its variable, apart from the `actual` value that a change set: the
 snapshot drops it and a restore never brings it back, so a derived value cannot
@@ -368,13 +432,41 @@ round), and the kernel declares the secret fields of a slice beside its type
 surface already shows masked). The snapshot asks the configuration which keys are
 secret. A test ties the flag to the names the text redactors know, both ways, so
 a log line, an error text and a payload that go through the redactors agree with
-what a snapshot withholds. Not in the station document yet, and so not
+what a snapshot withholds. Not in the snapshot yet, and so not
 exported: the network profiles (their `basicAuthPassword` and the APN and VPN
 passwords and the SIM pin of the connection data) and the certificates with
 their keys; when they join, their secret fields are declared the same way.
 Identifiers (the idTags of the cache and of the local list) are not credentials
-and are kept. What a restart keeps or loses is as before: nothing reads a
-snapshot yet.
+and are kept.
+
+**Restore (M11 B1).** `restoreSnapshot(store, snapshot, ocppVersion)`
+(`domain/persistence/restoreSnapshot.ts`) reads the snapshot whole, then writes
+it into the store as the rows a running station writes (local list, cache,
+modem, the `actual` values as configuration overrides, monitors, connector
+runtime and availability, engine state, outbox). It refuses, before writing
+anything, a snapshot that is not one, one of a newer schema or with a part of a
+newer version, and one of another OCPP version (D7: a station is not converted).
+A station started over that store then comes back as it does after a restart,
+no more and no less, so what a restart loses on purpose (D3) is lost here too,
+and the report names it (`notRestored`): the slices no table holds (`timers`,
+`registration`, `power`, `reservations`, `chargingProfiles`) and the error fields of
+the connectors. A restore leaves out, unless asked to keep them, a connector's open transaction
+(the connector comes back idle: Preparing with the cable in, else Available)
+and the messages waiting for delivery: both belong to a transaction that the
+CSMS of the restored station never saw, and replaying them would put another
+station's traffic on its wire (`keepOpenSession`, `keepWaitingMessages`; the
+report counts what was left out). The secrets a snapshot was taken without are not written and are
+named in `missingSecrets`; the station keeps what it has for them.
+The equivalence test (`snapshotEquivalence.bun.test.ts`) runs a station to a
+point, snapshots it, restores it into a new station over a new database and goes
+on, against the same run uninterrupted, for an idle, a plugged-in, a charging, a
+reserved and a faulted connector and with messages waiting, on 1.6 and 2.0.1.
+The frames are equal but for what a restart does not keep: a connector that is
+idle after the restart boots as Available (so a plugged-in station reports
+Preparing again at the session start), the error code of a faulted connector is
+gone, and a reservation is gone (the session start names none). The restored
+station's own handshake is not in the compared frames; for the messages waiting,
+the delivered messages are.
 
 **Identifier keys.** The cache and the local list are records keyed by the
 folded identifier with a `~` in front (`tokenKey`). A bare key would be listed

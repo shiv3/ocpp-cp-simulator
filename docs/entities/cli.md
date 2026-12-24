@@ -607,8 +607,10 @@ refused ([#813](https://github.com/shiv3/ocpp-cp-simulator/issues/813)), on 1.6
 and 2.x: after the Authorize answer when the station asks one. A client can send
 the next command (`transaction_event`, `stop_transaction`) as soon as the reply
 arrives, without waiting for a `Started` event. The reply carries
-`data: {started, denialStatus?}`; `started: false` is still `ok: true`, and
-`denialStatus` is the non-Accepted Authorize status when that was the reason.
+`data: {started, denialStatus?, refusal?}`; `started: false` is still
+`ok: true`, `denialStatus` is the non-Accepted Authorize status when that was the
+reason, and `refusal` is what the connector had against it
+([values](../concepts/charging-sessions.md#a-start-that-waits-for-its-authorization)).
 `data` is an optional addition to the envelope.
 
 Rules when changing these:
@@ -890,6 +892,32 @@ ocpp-cp-sim cp probe --cp-id CP001 --ws-url wss://csms.example.com/ocpp \
 
 The verdict fields and every `code` / `stage` are listed under
 [cp.probe](../concepts/control-plane.md#cpprobe--connection-check-before-creating-1132).
+
+### cp snapshot
+
+`ocpp-cp-sim cp snapshot export|import` moves one charge point's state as one
+versioned JSON file (#1085) through a daemon started with `--state-db`. What is
+and is not in the file, the redaction and versioning rules and the import
+checks are in [State persistence → Snapshots](../concepts/state-persistence.md#snapshots-moving-a-charge-points-state-1085).
+
+```shell
+ocpp-cp-sim cp snapshot export --cp-id CP001 [--out cp001.json] [--include-secrets]
+ocpp-cp-sim cp snapshot import --cp-id CP002 --file cp001.json \
+  [--replace] [--keep-open-session] [--keep-waiting-messages]
+```
+
+- `export` writes the file to `--out`, or to stdout, from the live station
+  (connected or not). Secrets are left out unless `--include-secrets`; idTags
+  are always in. It says so on stderr.
+- `import` writes the file into an existing, disconnected station of the same
+  OCPP version and connectors. It checks everything first and writes in one
+  transaction. A station that already holds a stored state is refused unless
+  `--replace`, which replaces everything the file covers. An open transaction
+  and waiting messages in the file are dropped unless `--keep-open-session` /
+  `--keep-waiting-messages`. It prints what was left out on stderr.
+- `--http-url` and `--http-basic-auth-user` / `--http-basic-auth-pass` choose
+  the daemon (default `http://127.0.0.1:<default port>`).
+- Exit status 0, or 1 with the reason on stderr and nothing changed.
 
 ### suite list
 

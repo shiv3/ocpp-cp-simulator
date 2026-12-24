@@ -336,13 +336,25 @@ describe("ChargePoint.useRenewedClientCertificate", () => {
   });
 });
 
+/** Station-level events go to `send`; connector status notifications are
+ *  swallowed so they do not count as the event under test. */
+function swallowStatusNotifications(
+  cp: ChargePoint,
+  send: ReturnType<typeof vi.fn>,
+): void {
+  vi.spyOn(outboxOf(cp), "publish").mockImplementation(((event: {
+    kind: string;
+  }) =>
+    event.kind === "connectorStatus"
+      ? undefined
+      : (send as (e: unknown) => unknown)(event)) as never);
+}
+
 describe("DiscardedRenewedClientCertificate (2.1 A02.FR.29)", () => {
   function discardThenBoot(version: string): ReturnType<typeof vi.fn> {
     const cp = profile3Station(version);
-    const send = vi.spyOn(outboxOf(cp), "publish").mockResolvedValue(undefined);
-    vi.spyOn(outboxOf(cp), "sendStatusNotification").mockImplementation(
-      () => undefined,
-    );
+    const send = vi.fn().mockResolvedValue(undefined);
+    swallowStatusNotifications(cp, send);
     transportOf(cp).observers.emit("renewedClientCertificateDiscarded", {});
     expect(send).not.toHaveBeenCalled();
     cp.onBootNotificationResult({
@@ -372,12 +384,10 @@ describe("DiscardedRenewedClientCertificate (2.1 A02.FR.29)", () => {
   // rejection, which would take a CLI process down.
   it("logs a dropped event", async () => {
     const cp = profile3Station("OCPP-2.1");
-    vi.spyOn(outboxOf(cp), "sendStatusNotification").mockImplementation(
-      () => undefined,
-    );
     const send = vi
-      .spyOn(outboxOf(cp), "publish")
+      .fn()
       .mockRejectedValue(new OcppCallNoAnswerError("dropped", "not sent"));
+    swallowStatusNotifications(cp, send);
     const warn = vi.spyOn(
       (cp as unknown as { _logger: { warn: () => void } })._logger,
       "warn",

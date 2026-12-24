@@ -92,9 +92,9 @@ import {
   type Get15118EVCertificateRequest,
   type Get15118EVCertificateResult,
 } from "../security/get15118EVCertificate";
+import type { StoredPendingMessage } from "../persistence/PendingMessageRepository";
 import type { ChargePointRepositories } from "../persistence/ChargePointRepositories";
 import type { LogSink } from "../persistence/LogSink";
-import type { PendingMessageRepository } from "../persistence/PendingMessageRepository";
 import {
   type OCPPStatus,
   type StatusNotificationOptions,
@@ -273,7 +273,6 @@ export class ChargePoint {
     outbox: () => this._outbox,
     rawFrames: () => this._rawFrames,
     reconnectPolicy: () => this._reconnectPolicy,
-    repositories: () => this._repositories,
     store: () => this._store,
     reservationManager: () => this._reservationManager,
     stateManager: () => this._stateManager,
@@ -334,9 +333,8 @@ export class ChargePoint {
   readonly diagnostics: StationDiagnostics; // #925-#927: uploaders, sources
   private readonly _reservationManager: ReservationManager;
   private readonly _authorization: StationAuthorization;
-  // §3.13.3: profiles installed with connectorId=0 (ChargePointMaxProfile,
-  // station-wide TxDefaultProfile) belong at the CP level, not duplicated
-  // onto every connector. Connectors consult this store at composite time.
+  // §3.13.3: connectorId=0 profiles (ChargePointMaxProfile, station-wide
+  // TxDefaultProfile) live at the CP level; connectors consult this store.
   private readonly _stationProfiles = new ChargingProfileStore(
     this._stationState,
   );
@@ -478,7 +476,7 @@ export class ChargePoint {
     this._logger.setCpId(this._id);
     this._logSink = deps.logSink;
     this._repositories = deps.repositories;
-    this._store = new RepositoryStationStore(deps.repositories);
+    this._store = new RepositoryStationStore(deps.repositories, this._id);
     const stored = this._store.load();
     this.diagnostics = new StationDiagnostics(deps, () => this._configuration);
     // #928: the initial config, or (without one) the state a restart finds.
@@ -671,15 +669,7 @@ export class ChargePoint {
     return this._rngSource.stream(this._id, name);
   }
 
-  /** Where the message handler's PendingMessageQueue stores its rows
-   *  (#878): a no-op repository when the CP runs in memory. */
-  get pendingMessages(): PendingMessageRepository {
-    return this._repositories.pendingMessages;
-  }
-
-  /** Force any buffered log lines to be flushed to the DB. Used before
-   *  the Download Logs export so the file includes the last seconds of
-   *  activity the log sink hasn't pushed out yet. */
+  /** Flush buffered log lines to the DB (before the Download Logs export). */
   flushLogs(): void {
     this._logSink.flush();
   }
@@ -904,6 +894,16 @@ export class ChargePoint {
   /** Every moved slice of the station's state as one JSON value. */
   get stationDocument(): StationDocument {
     return this._stationState.document();
+  }
+
+  /** The messages waiting for delivery, from the queue itself. */
+  get outboxRows(): StoredPendingMessage[] {
+    return this._outbox.pendingRows();
+  }
+
+  /** The port the stored state goes through. */
+  get stationStore(): RepositoryStationStore {
+    return this._store;
   }
 
   /** The station as a snapshot (M11); secrets stay out unless asked for. */

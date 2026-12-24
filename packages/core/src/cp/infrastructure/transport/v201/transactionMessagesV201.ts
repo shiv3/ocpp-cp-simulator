@@ -16,6 +16,11 @@ import {
   type TransactionChargingState,
   type TransactionUpdateOptions,
 } from "../../../domain/connector/Transaction";
+import type {
+  SessionField,
+  TransactionEventSent,
+} from "../../../domain/connector/sessionWire";
+import { sessionIdOf } from "../../../domain/connector/TransactionRecord";
 import {
   buildSampledValues,
   unitOfMeasurandV2x,
@@ -36,7 +41,7 @@ import type { Rng } from "../../../shared/rng";
 import type { OperatingPoint } from "../../../domain/connector/OperatingPoint";
 import type { TransactionLifecycleEvent } from "../../../domain/transport/TransactionLifecycleEvent";
 import { OCPP_2_1 } from "../../../domain/types/OcppVersion";
-import { patchTransaction } from "../handlers/patchTransaction";
+import { patchTransaction, takeSeqNo } from "../handlers/patchTransaction";
 import { v201MeterEvseId, v201TransactionEvse } from "./topologyWireV201";
 import { recordIdTokenInfo } from "./authorizationCacheV201";
 import { measurandEnumFor } from "./measurandEnum";
@@ -79,6 +84,10 @@ export interface TransactionMessagesContext {
   ): void;
 }
 
+/** The `transactionId` of the wire: the session's own id. */
+const wireTransactionId = (transaction: Transaction): string =>
+  transaction.cpTransactionId ?? sessionIdOf(transaction);
+
 /**
  * The 2.x transaction messages (TransactionEvent Started / Updated / Ended),
  * their sampled values and signed energy, MeterValues, and what a
@@ -96,10 +105,6 @@ export class TransactionMessagesV201 {
   /** The charge point's clock (the platform clock for a stand-in without one). */
   private get clock(): SimClock {
     return clockOf(this._chargePoint);
-  }
-
-  private rng(name: string): Rng {
-    return this.ctx.rng(name);
   }
 
   private generateMessageId(): string {
@@ -204,34 +209,33 @@ export class TransactionMessagesV201 {
   private patchTx(
     connectorId: number,
     transaction: Transaction,
-    fields: Partial<Record<keyof Transaction, unknown>>,
+    fields: Partial<Record<SessionField, unknown>>,
   ): void {
     patchTransaction(this._chargePoint, connectorId, transaction, fields);
+  }
+
+  private takeSeqNo(
+    connectorId: number,
+    transaction: Transaction,
+    event: Omit<TransactionEventSent, "type">,
+  ): number {
+    return takeSeqNo(this._chargePoint, connectorId, transaction, event);
   }
 
   private sendStartTransaction(
     transaction: Transaction,
     connectorId: number,
   ): void {
-    if (!transaction.cpTransactionId) {
-      this.patchTx(connectorId, transaction, {
-        cpTransactionId: this.rng("transaction-id").uuid(),
-      });
-    }
-    const transactionId = transaction.cpTransactionId as string;
-    const seqNo = transaction.cpNextSeqNo ?? 0;
-    this.patchTx(connectorId, transaction, { cpNextSeqNo: seqNo + 1 });
+    const transactionId = wireTransactionId(transaction);
     // #335: a driven start may name the state the transaction opens in
     // (e.g. `EVConnected` for a cable-first session); otherwise the start
     // derives it from the cable (#846). `Charging` covers a transaction
     // that carries no start state.
     const chargingState = transaction.startChargingState ?? "Charging";
-    this.patchTx(connectorId, transaction, {
-      cpLastTransactionEventChargingState: chargingState,
+    const seqNo = this.takeSeqNo(connectorId, transaction, {
+      transactionId,
+      chargingState,
     });
-    // The id and seqNo are what a restart needs to go on with this
-    // transaction: announce them, as the Updated paths do, so they are
-    // persisted now and not only at the next connector event.
     this._chargePoint.getConnector(connectorId)?.markTransactionChanged();
     // E06.FR.11 / SampledDataCtrlr.TxEndedInterval: the Ended event carries the
     // values taken at the start as well as at the end, so the start reading of
@@ -318,22 +322,12 @@ export class TransactionMessagesV201 {
 
     const lastChargingState =
       transaction.cpLastTransactionEventChargingState ?? "Charging";
-    if (lastChargingState === chargingState) {
-      this.patchTx(connectorId, transaction, {
-        cpLastTransactionEventChargingState: lastChargingState,
-      });
-      return;
-    }
+    if (lastChargingState === chargingState) return;
 
-    if (!transaction.cpTransactionId) {
-      this.patchTx(connectorId, transaction, {
-        cpTransactionId: this.rng("transaction-id").uuid(),
-      });
-    }
-    const seqNo = transaction.cpNextSeqNo ?? 0;
-    this.patchTx(connectorId, transaction, {
-      cpNextSeqNo: seqNo + 1,
-      cpLastTransactionEventChargingState: chargingState,
+    const transactionId = wireTransactionId(transaction);
+    const seqNo = this.takeSeqNo(connectorId, transaction, {
+      transactionId,
+      chargingState,
     });
     connector.markTransactionChanged();
     const payload: TransactionEventRequestV201 = {
@@ -342,7 +336,7 @@ export class TransactionMessagesV201 {
       triggerReason: "ChargingStateChanged",
       seqNo,
       transactionInfo: {
-        transactionId: transaction.cpTransactionId as string,
+        transactionId,
         chargingState,
       },
       evse: v201TransactionEvse(this._chargePoint.topology, connectorId),
@@ -389,13 +383,14 @@ export class TransactionMessagesV201 {
     connectorId: number,
     endPoint?: OperatingPoint,
   ): void {
+    // A stop from a listener of the start's own status goes out before the
+    // Started event, under an id of its own.
     const transactionId =
-      transaction.cpTransactionId ?? this.rng("transaction-id").uuid();
+      transaction.cpTransactionId ?? this.ctx.rng("transaction-id").uuid();
     const timestamp = (
       transaction.stopTime ?? new Date(this.clock.now())
     ).toISOString();
-    const seqNo = transaction.cpNextSeqNo ?? 0;
-    this.patchTx(connectorId, transaction, { cpNextSeqNo: seqNo + 1 });
+    const seqNo = this.takeSeqNo(connectorId, transaction, {});
     const payload: TransactionEventRequestV201 = {
       eventType: "Ended",
       timestamp,
@@ -493,11 +488,6 @@ export class TransactionMessagesV201 {
       );
       return;
     }
-    if (!transaction.cpTransactionId) {
-      this.patchTx(connectorId, transaction, {
-        cpTransactionId: this.rng("transaction-id").uuid(),
-      });
-    }
     const timestamp = (
       options.timestamp ?? new Date(this.clock.now())
     ).toISOString();
@@ -550,12 +540,10 @@ export class TransactionMessagesV201 {
       }
     }
 
-    const seqNo = transaction.cpNextSeqNo ?? 0;
-    this.patchTx(connectorId, transaction, {
-      cpNextSeqNo: seqNo + 1,
-      ...(options.chargingState
-        ? { cpLastTransactionEventChargingState: options.chargingState }
-        : {}),
+    const transactionId = wireTransactionId(transaction);
+    const seqNo = this.takeSeqNo(connectorId, transaction, {
+      transactionId,
+      chargingState: options.chargingState,
     });
     connector.markTransactionChanged();
 
@@ -565,7 +553,7 @@ export class TransactionMessagesV201 {
       triggerReason: options.triggerReason,
       seqNo,
       transactionInfo: {
-        transactionId: transaction.cpTransactionId as string,
+        transactionId,
         ...(options.chargingState
           ? { chargingState: options.chargingState }
           : {}),

@@ -45,6 +45,8 @@ describe("connector state in the charger engine", () => {
       errorInfo: "trip",
       vendorErrorCode: "V-7",
       transaction: null,
+      sessionWire: null,
+      pendingStart: null,
       facts: expect.objectContaining({ occupied: true, inSession: false }),
     });
     expect(shownStatusOf(cp.engine.state.connectors["1"])).toBe(

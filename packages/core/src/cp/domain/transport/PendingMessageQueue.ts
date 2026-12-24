@@ -1,8 +1,7 @@
 import type { OCPPAction } from "../types/OcppTypes";
-import {
-  NoopPendingMessageRepository,
-  type PendingMessageRepository,
-} from "../persistence/PendingMessageRepository";
+import { noDatabaseStationStore } from "../persistence/noDatabaseRepositories";
+import type { StoredPendingMessage } from "../persistence/PendingMessageRepository";
+import type { StationStore } from "../persistence/StationStore";
 import { realClock } from "../../shared/clock";
 import type { SimClock } from "../../shared/clock";
 
@@ -68,7 +67,7 @@ interface PendingRow<A extends string> extends PendingMessage<A> {
  * here. Heartbeats, StatusNotifications, etc. are informational and are
  * fine to drop while offline.
  *
- * Stored through a {@link PendingMessageRepository} (#878): the SQLite
+ * Stored through the {@link StationStore} (#878, M11): the SQLite
  * `pending_messages` table when the charge point has a database, nothing
  * otherwise (an in-memory queue: tests, `:memory:` daemon mode).
  */
@@ -88,7 +87,7 @@ export class PendingMessageQueue<A extends string = OCPPAction> {
   private readonly queuedActions: ReadonlySet<string>;
 
   constructor(
-    private readonly repository: PendingMessageRepository = new NoopPendingMessageRepository(),
+    private readonly store: StationStore = noDatabaseStationStore(),
     queuedActions: ReadonlySet<A>,
     private readonly clock: SimClock = realClock,
   ) {
@@ -99,6 +98,12 @@ export class PendingMessageQueue<A extends string = OCPPAction> {
   /** Snapshot of the current queue (FIFO order). */
   all(): PendingMessage<A>[] {
     return this.items.map(toPendingMessage);
+  }
+
+  /** Every queued message, the one being delivered included, as the row a
+   *  database would hold for it (replay order). */
+  rows(): StoredPendingMessage[] {
+    return this.items.map(storedRow);
   }
 
   size(): number {
@@ -262,7 +267,7 @@ export class PendingMessageQueue<A extends string = OCPPAction> {
   clear(): void {
     this.items = [];
     this.delivering.clear();
-    this.repository.clear();
+    this.store.changed({ slice: "outbox", clear: true });
   }
 
   // ── persistence helpers ────────────────────────────────────────────────
@@ -270,7 +275,7 @@ export class PendingMessageQueue<A extends string = OCPPAction> {
   private load(): void {
     try {
       // Nothing stored (no database): both counters start at their floor.
-      const rows = this.repository.loadAll();
+      const rows = this.store.loadOutbox();
       this.items = [];
       for (const r of rows) {
         const action = r.action;
@@ -325,15 +330,7 @@ export class PendingMessageQueue<A extends string = OCPPAction> {
 
   private insertRow(row: PendingRow<A>): void {
     try {
-      this.repository.insert({
-        messageId: row.messageId,
-        action: row.action,
-        connectorId: row.connectorId ?? null,
-        payload: JSON.stringify(row.payload),
-        attempts: row.attempts,
-        createdAt: new Date(row.queuedAt).toISOString(),
-        seq: row.seq,
-      });
+      this.store.changed({ slice: "outbox", insert: storedRow(row) });
     } catch (err) {
       console.error("Failed to enqueue pending message:", err);
     }
@@ -341,7 +338,7 @@ export class PendingMessageQueue<A extends string = OCPPAction> {
 
   private deleteRow(messageId: string): void {
     try {
-      this.repository.delete(messageId);
+      this.store.changed({ slice: "outbox", delete: messageId });
     } catch (err) {
       console.error("Failed to delete pending message:", err);
     }
@@ -349,7 +346,10 @@ export class PendingMessageQueue<A extends string = OCPPAction> {
 
   private updateAttempts(messageId: string, attempts: number): void {
     try {
-      this.repository.updateAttempts(messageId, attempts);
+      this.store.changed({
+        slice: "outbox",
+        attempts: { messageId, count: attempts },
+      });
     } catch (err) {
       console.error("Failed to update pending message attempts:", err);
     }
@@ -362,6 +362,18 @@ export class PendingMessageQueue<A extends string = OCPPAction> {
     const suffix = (this.nextIdSuffix += 1);
     return `${this.clock.now().toString(36)}-${suffix.toString(36)}`;
   }
+}
+
+function storedRow<A extends string>(row: PendingRow<A>): StoredPendingMessage {
+  return {
+    messageId: row.messageId,
+    action: row.action,
+    connectorId: row.connectorId ?? null,
+    payload: JSON.stringify(row.payload),
+    attempts: row.attempts,
+    createdAt: new Date(row.queuedAt).toISOString(),
+    seq: row.seq,
+  };
 }
 
 /** Strip the persistence-only columns so callers see exactly the declared

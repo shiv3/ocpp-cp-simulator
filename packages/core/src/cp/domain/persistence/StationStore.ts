@@ -3,6 +3,10 @@ import type { MonitoringBase } from "../monitoring/MonitoringStore";
 import type { VariableMonitor } from "../monitoring/VariableMonitor";
 import type { AuthorizationCacheEntry } from "../auth/AuthorizationCache";
 import type { StoredConfigurationOverride } from "./ConfigurationOverrideRepository";
+import type { PersistedEngineState } from "../engine/ChargerState";
+import type { OCPPAvailability } from "../types/OcppTypes";
+import type { ConnectorRuntimeSnapshot } from "./ConnectorRuntimeRepository";
+import type { StoredPendingMessage } from "./PendingMessageRepository";
 import type { PersistedMonitor } from "./VariableMonitorRepository";
 
 /**
@@ -55,6 +59,29 @@ export type StationChange =
       readonly key: string;
       readonly value: string;
     }
+  /** The runtime row of one connector, whole (status, facts, availability,
+   *  transaction, meter, SoC, scenario position). */
+  | {
+      readonly slice: "connector";
+      readonly connectorId: number;
+      readonly runtime: ConnectorRuntimeSnapshot;
+    }
+  /** The charger engine's state, whole. */
+  | { readonly slice: "engine"; readonly state: PersistedEngineState }
+  /** The waiting transaction-related messages (the outbox). */
+  | { readonly slice: "outbox"; readonly insert: StoredPendingMessage }
+  | { readonly slice: "outbox"; readonly delete: string }
+  | {
+      readonly slice: "outbox";
+      readonly attempts: { readonly messageId: string; readonly count: number };
+    }
+  | { readonly slice: "outbox"; readonly clear: true }
+  /** The Operative / Inoperative flag of a connector (`0`: the station). */
+  | {
+      readonly slice: "connectorSettings";
+      readonly connectorId: number;
+      readonly availability: OCPPAvailability;
+    }
   | { readonly slice: "monitoring"; readonly save: VariableMonitor }
   | { readonly slice: "monitoring"; readonly delete: number }
   | { readonly slice: "monitoring"; readonly base: MonitoringBase }
@@ -79,5 +106,13 @@ export interface StationStore {
   override(key: string): string | null;
   /** The stored configuration rows (a failure is reported, rows empty). */
   overrides(): StoredConfigurationOverride[];
+  /** The stored runtime of one connector, or null; a failure throws. */
+  loadConnector(connectorId: number): ConnectorRuntimeSnapshot | null;
+  /** The stored availability flag of a connector, or null; a failure throws. */
+  loadAvailability(connectorId: number): OCPPAvailability | null;
+  /** The stored outbox, by ascending `seq`; a failure throws. */
+  loadOutbox(): StoredPendingMessage[];
+  /** The stored engine state as written (a window parses it), or null. */
+  loadEngine(): unknown;
   changed(change: StationChange): void;
 }

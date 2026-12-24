@@ -254,7 +254,7 @@ describe("ChargePoint deps.repositories (#878)", () => {
     cp.disconnect();
   });
 
-  it("hands the injected pending-message repository to its message handler", () => {
+  it("reads the outbox of its message handler from the injected pending-message repository", () => {
     const pendingMessages = new NoopPendingMessageRepository();
     const loadAll = vi.spyOn(pendingMessages, "loadAll");
     const { cp } = build(
@@ -268,8 +268,8 @@ describe("ChargePoint deps.repositories (#878)", () => {
         },
       },
     );
-    expect(cp.pendingMessages).toBe(pendingMessages);
     expect(loadAll).toHaveBeenCalledOnce();
+    expect(cp.stationStore.loadOutbox()).toEqual([]);
     cp.disconnect();
   });
 });

@@ -3,10 +3,12 @@
  * value that a restore reads back as it is. The envelope is
  * `{ schema, station, protocol: { version, state }, outbox, connectors,
  * engine, withheld }`. `station` is the station document of the moved slices;
- * the other parts are named and versioned (`{ v, data }`) and stay empty here:
- * the connectors, the engine, the protocol state (`seqNo`, transaction ids,
- * the last status sent) and the outbox are filled in once their owners have
- * settled. A restore refuses a snapshot of another OCPP version and one of a
+ * the other parts are named and versioned (`{ v, data }`): the connectors, the
+ * engine and the outbox are filled in by the station. `protocol.state` stays
+ * null: the transaction ids and `seqNo` are in the connector's session (the
+ * `connectors` part), what the CSMS acknowledged is forgotten at every boot,
+ * and the rest of the adapters' state is in flight (calls, retries, start
+ * outcomes) and not portable. A restore refuses a snapshot of another OCPP version and one of a
  * newer schema.
  *
  * What is not a fact never goes in: a value the station derived at run time
@@ -20,7 +22,10 @@
  */
 
 import { SECRET_SIM_FIELDS, type SimCard } from "./modem";
-import type { StationDocument } from "./stationDocument";
+import {
+  STATION_DOCUMENT_SCHEMA,
+  type StationDocument,
+} from "./stationDocument";
 import type { VariablesState, VariableValue } from "./variables";
 
 export const SNAPSHOT_SCHEMA = 1;
@@ -51,6 +56,12 @@ export interface SnapshotOptions {
   readonly isSecretVariable: (valueKey: string) => boolean;
   /** Take the secrets along. */
   readonly includeSecrets?: boolean;
+  /** The parts the station document does not hold; one left out stays null. */
+  readonly parts?: {
+    readonly connectors?: SnapshotPart;
+    readonly engine?: SnapshotPart;
+    readonly outbox?: SnapshotPart;
+  };
 }
 
 /** The document as a snapshot carries it: no derived value, and (unless asked
@@ -113,9 +124,122 @@ export function buildSnapshot(
     schema: SNAPSHOT_SCHEMA,
     station,
     protocol: { version, state: null },
-    outbox: null,
-    connectors: null,
-    engine: null,
+    outbox: options.parts?.outbox ?? null,
+    connectors: options.parts?.connectors ?? null,
+    engine: options.parts?.engine ?? null,
     withheld,
+  };
+}
+
+/** Why a snapshot was not accepted; nothing has been changed when it is
+ *  thrown. */
+export type SnapshotRefusalReason =
+  | "malformed"
+  | "newerSchema"
+  | "otherVersion"
+  | "otherTopology"
+  | "existingState"
+  | "connected"
+  | "newerPart";
+
+export class SnapshotRefusal extends Error {
+  constructor(
+    readonly reason: SnapshotRefusalReason,
+    message: string,
+  ) {
+    super(message);
+    this.name = "SnapshotRefusal";
+  }
+}
+
+/** The versions of the parts this build reads. */
+const PART_VERSIONS = { connectors: 1, engine: 1, outbox: 1 } as const;
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * `value` as a snapshot of a station of OCPP `version`, or a
+ * {@link SnapshotRefusal}: it is not a snapshot, it was written by a newer
+ * build (its schema or one of its parts), or it is of another OCPP version (a
+ * station is not converted between versions: D7). Only the envelope is read
+ * here; what a part holds is the business of whoever restores it.
+ */
+export function readSnapshot(value: unknown, version: string): StationSnapshot {
+  if (!isObject(value)) {
+    throw new SnapshotRefusal("malformed", "the snapshot is not an object");
+  }
+  const { schema } = value;
+  if (typeof schema !== "number" || !Number.isInteger(schema) || schema < 1) {
+    throw new SnapshotRefusal("malformed", "the snapshot has no schema number");
+  }
+  if (schema > SNAPSHOT_SCHEMA) {
+    throw new SnapshotRefusal(
+      "newerSchema",
+      `the snapshot has schema ${schema}, newer than the ${SNAPSHOT_SCHEMA} this build reads; update the simulator to restore it`,
+    );
+  }
+  const { station, protocol } = value;
+  if (!isObject(station) || typeof station.schema !== "number") {
+    throw new SnapshotRefusal(
+      "malformed",
+      "the snapshot has no station document",
+    );
+  }
+  if (station.schema > STATION_DOCUMENT_SCHEMA) {
+    throw new SnapshotRefusal(
+      "newerSchema",
+      `the station document has schema ${station.schema}, newer than the ${STATION_DOCUMENT_SCHEMA} this build reads`,
+    );
+  }
+  if (!isObject(protocol) || typeof protocol.version !== "string") {
+    throw new SnapshotRefusal("malformed", "the snapshot has no OCPP version");
+  }
+  if (protocol.version !== version) {
+    throw new SnapshotRefusal(
+      "otherVersion",
+      `the snapshot is of a ${protocol.version} station and cannot be restored into a ${version} one; a station is not converted between OCPP versions`,
+    );
+  }
+  if (protocol.state !== null && protocol.state !== undefined) {
+    throw new SnapshotRefusal(
+      "newerPart",
+      "the snapshot carries a protocol state this build does not read",
+    );
+  }
+  for (const name of ["connectors", "engine", "outbox"] as const) {
+    const part = value[name];
+    if (part === null || part === undefined) continue;
+    if (!isObject(part) || typeof part.v !== "number") {
+      throw new SnapshotRefusal(
+        "malformed",
+        `the ${name} part is not versioned`,
+      );
+    }
+    if (part.v !== PART_VERSIONS[name]) {
+      throw new SnapshotRefusal(
+        part.v > PART_VERSIONS[name] ? "newerPart" : "malformed",
+        `the ${name} part is version ${part.v}; this build reads version ${PART_VERSIONS[name]}`,
+      );
+    }
+  }
+  const { withheld } = value;
+  if (
+    withheld !== undefined &&
+    !(Array.isArray(withheld) && withheld.every((w) => typeof w === "string"))
+  ) {
+    throw new SnapshotRefusal(
+      "malformed",
+      "the list of withheld secrets is not a list of names",
+    );
+  }
+  return {
+    schema: SNAPSHOT_SCHEMA,
+    station: station as unknown as StationDocument,
+    protocol: { version, state: null },
+    outbox: (value.outbox as SnapshotPart | null | undefined) ?? null,
+    connectors: (value.connectors as SnapshotPart | null | undefined) ?? null,
+    engine: (value.engine as SnapshotPart | null | undefined) ?? null,
+    withheld: (withheld as string[] | undefined) ?? [],
   };
 }

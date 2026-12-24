@@ -2,6 +2,7 @@
 // handler; ordering, boot-gate, and version-encoding will migrate here in
 // later 0b increments.
 import type { IChargePointMessageHandler } from "./IChargePointMessageHandler";
+import type { StoredPendingMessage } from "../persistence/PendingMessageRepository";
 import type { OCPPStatus } from "../types/OcppTypes";
 import type { SecurityEventRaised, StationEvent } from "./StationEvent";
 import type { TransactionLifecycleEvent } from "./TransactionLifecycleEvent";
@@ -9,14 +10,8 @@ import type { TransactionLifecycleEvent } from "./TransactionLifecycleEvent";
 export class Outbox implements IChargePointMessageHandler {
   constructor(private readonly handler: IChargePointMessageHandler) {}
 
-  sendStatusNotification(
-    connectorId: Parameters<
-      IChargePointMessageHandler["sendStatusNotification"]
-    >[0],
-    status: Parameters<IChargePointMessageHandler["sendStatusNotification"]>[1],
-    opts?: Parameters<IChargePointMessageHandler["sendStatusNotification"]>[2],
-  ): ReturnType<IChargePointMessageHandler["sendStatusNotification"]> {
-    return this.handler.sendStatusNotification(connectorId, status, opts);
+  pendingRows(): StoredPendingMessage[] {
+    return this.handler.pendingRows?.() ?? [];
   }
 
   sendChargingState(connectorId: number, stated?: OCPPStatus): void {
@@ -62,13 +57,6 @@ export class Outbox implements IChargePointMessageHandler {
     csr?: Parameters<IChargePointMessageHandler["sendSignCertificate"]>[0],
   ): ReturnType<IChargePointMessageHandler["sendSignCertificate"]> {
     return this.handler.sendSignCertificate(csr);
-  }
-
-  sendReservationStatusUpdate(
-    reservationId: number,
-    status: "Expired" | "Removed",
-  ): void {
-    this.handler.sendReservationStatusUpdate?.(reservationId, status);
   }
 
   highestQueuedNotifyEventId(): ReturnType<

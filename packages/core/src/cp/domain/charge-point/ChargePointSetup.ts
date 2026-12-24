@@ -24,6 +24,8 @@ import {
   buildSnapshot,
   type StationSnapshot,
 } from "../../../station-kernel/snapshot";
+import { connectorsPart } from "../connector/connectorsPart";
+import { outboxPart } from "../transport/outboxPart";
 import type { ChargePoint } from "./ChargePoint";
 import type { StationState } from "../services/StationState";
 import { OCPPStatus } from "../types/OcppTypes";
@@ -271,12 +273,20 @@ export function routeLogEntries(
 /** The snapshot of `cp`: its station document with what is not a fact or is a
  *  secret left out (see `station-kernel/snapshot.ts`). */
 export function snapshotOf(
-  cp: Pick<ChargePoint, "stationDocument" | "ocppVersion">,
+  cp: Pick<
+    ChargePoint,
+    "stationDocument" | "ocppVersion" | "connectors" | "engine" | "outboxRows"
+  >,
   configuration: ConfigurationStore,
   includeSecrets: boolean,
 ): StationSnapshot {
   return buildSnapshot(cp.stationDocument, cp.ocppVersion, {
     isSecretVariable: (key) => configuration.isSecret(key),
     includeSecrets,
+    parts: {
+      connectors: connectorsPart(cp.connectors.values()),
+      engine: { v: 1, data: cp.engine.persistable() },
+      outbox: outboxPart(cp.outboxRows),
+    },
   });
 }

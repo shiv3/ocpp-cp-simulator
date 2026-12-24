@@ -38,6 +38,8 @@ import {
   createParamsSchema,
   cpListParamsSchema,
   cpProbeParamsSchema,
+  cpSnapshotExportParamsSchema,
+  cpSnapshotImportParamsSchema,
   cpLabelsSetParamsSchema,
   cpBehaviorsSetParamsSchema,
   behaviorListResultSchema,
@@ -117,6 +119,24 @@ export const DAEMON_METHODS = {
     result: fleetCreateResultSchema,
   },
   "cp.update": { params: updateParamsSchema, result: ANY },
+  // #1085: the state of a station as one versioned file, and back. The file is
+  // checked on import (version, topology, schema), not by this schema, so a
+  // refusal answers with its own message.
+  "cp.snapshot.export": {
+    params: cpSnapshotExportParamsSchema,
+    result: z.object({ file: z.record(z.string(), z.unknown()) }),
+  },
+  "cp.snapshot.import": {
+    params: cpSnapshotImportParamsSchema,
+    result: z.object({
+      cpId: STR_64K,
+      missingSecrets: ARRAY_1000(STR_256),
+      notRestored: ARRAY_1000(STR_256),
+      droppedOpenSessions: ARRAY_1000(z.number().int()),
+      appliedAvailability: ARRAY_1000(z.number().int()),
+      droppedMessages: z.number().int(),
+    }),
+  },
   "cp.delete": {
     params: z.object({ cpId: NON_EMPTY_STR, ...STOP_ON_CLOSE }),
     result: ANY,

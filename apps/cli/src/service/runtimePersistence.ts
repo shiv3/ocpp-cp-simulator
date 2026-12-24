@@ -1,12 +1,8 @@
 import type { ChargePoint } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
 import type { AutoTrafficConfig } from "@ocpp-cp-simulator/core/cp/domain/connector/AutoTraffic";
 import type { Database } from "@ocpp-cp-simulator/core/cp/domain/persistence/Database";
-import type {
-  ConnectorRuntimeRepository,
-  ScenarioPositionSnapshot,
-} from "@ocpp-cp-simulator/core/cp/domain/persistence/ConnectorRuntimeRepository";
+import type { ScenarioPositionSnapshot } from "@ocpp-cp-simulator/core/cp/domain/persistence/ConnectorRuntimeRepository";
 import { parsePersistedEngineState } from "@ocpp-cp-simulator/core/cp/application/engine/ChargerState";
-import { SqliteEngineStateRepository } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/SqliteEngineStateRepository";
 import type { ChargePointInitOptions } from "../types";
 
 /** What the runtime restore / persistence functions need from the service. */
@@ -14,7 +10,6 @@ export interface RuntimePersistenceHost {
   readonly chargePoint: ChargePoint;
   readonly init: ChargePointInitOptions;
   readonly database: Database | null;
-  readonly runtimeRepo: ConnectorRuntimeRepository;
   readonly pendingScenarioResumes: Map<number, ScenarioPositionSnapshot>;
   readonly scenarioPositionByConnector: Map<number, ScenarioPositionSnapshot>;
   setAutoTrafficConfig(connectorId: number, config: AutoTrafficConfig): void;
@@ -76,7 +71,7 @@ export function restoreConnectorRuntimeFromDatabase(
   if (!host.database) return 0;
   let restored = 0;
   host.chargePoint.connectors.forEach((connector, connectorId) => {
-    const snapshot = host.runtimeRepo.load(host.init.cpId, connectorId);
+    const snapshot = host.chargePoint.stationStore.loadConnector(connectorId);
     if (!snapshot) return;
     connector.restoreRuntimeSnapshot(snapshot);
     // Capture the scenario position so the auto-start path can resume
@@ -107,14 +102,10 @@ export function restoreConnectorRuntimeFromDatabase(
  * absent and reads as the initial state. A stored value this build cannot
  * read is ignored.
  */
-export function persistEngineState(
-  host: RuntimePersistenceHost,
-  database: Database,
-  cpId: string,
-): void {
-  const repo = new SqliteEngineStateRepository(database);
+export function persistEngineState(host: RuntimePersistenceHost): void {
+  const store = host.chargePoint.stationStore;
   const engine = host.chargePoint.engine;
-  const saved = parsePersistedEngineState(repo.load(cpId));
+  const saved = parsePersistedEngineState(store.loadEngine());
   if (saved) engine.restoreState(saved);
   // Normalized after the restore, so an untouched engine writes nothing.
   let lastSaved = JSON.stringify(engine.persistable());
@@ -122,7 +113,7 @@ export function persistEngineState(
     const next = engine.persistable();
     const text = JSON.stringify(next);
     if (text === lastSaved) return;
-    repo.save(cpId, next);
+    store.changed({ slice: "engine", state: next });
     lastSaved = text;
   });
 }

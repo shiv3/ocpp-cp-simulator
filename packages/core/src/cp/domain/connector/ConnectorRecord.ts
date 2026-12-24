@@ -12,6 +12,15 @@ import {
   initialConnectorFacts,
   type ConnectorFacts,
 } from "../../../station-kernel/document";
+import {
+  joinedTransactionOf,
+  reduceSessionWire,
+  splitTransaction,
+  type SessionRecord,
+  type SessionWire,
+  type SessionWireChange,
+} from "./sessionWire";
+import type { PendingStart } from "../../../station-kernel/session";
 import { reduceFactsOfWrite } from "./connectorFacts";
 import type { StoredConnectorFacts } from "./storedConnectorFacts";
 
@@ -33,8 +42,15 @@ export interface ConnectorRecord {
   /**
    * The transaction on this connector, running or closed-but-not-detached
    * (`cleanTransaction` stamps `stopTime` without detaching). Plain JSON.
+   * Its ids on the wire are in {@link sessionWire}.
    */
-  readonly transaction: TransactionRecord | null;
+  readonly transaction: SessionRecord | null;
+  /** What the protocol adapter keeps about that transaction; `null` without
+   *  one. */
+  readonly sessionWire: SessionWire | null;
+  /** The start that waits for an answer here. Not stored: a restart forgets
+   *  the wait, and with it the start. */
+  readonly pendingStart: PendingStart | null;
   /** What is true at the connector, version-neutral
    *  (docs/analyses/station-core.md). */
   readonly facts: ConnectorFacts;
@@ -48,6 +64,8 @@ export function initialConnectorRecord(): ConnectorRecord {
     errorInfo: null,
     vendorErrorCode: null,
     transaction: null,
+    sessionWire: null,
+    pendingStart: null,
     facts: initialConnectorFacts(),
   };
 }
@@ -89,6 +107,14 @@ export type ConnectorChange =
     }
   /** Fields of the connector's transaction change; no-op without one. */
   | { readonly kind: "transaction.patch"; readonly patch: TransactionPatch }
+  /** The protocol adapter's side of the transaction changes; no-op without a
+   *  transaction. */
+  | { readonly kind: "session.wire"; readonly change: SessionWireChange }
+  /** A start begins to wait for an answer (`null`: the wait is over). */
+  | {
+      readonly kind: "start.pending";
+      readonly pendingStart: PendingStart | null;
+    }
   /** The cable goes in or out at the EV side. */
   | {
       readonly kind: "cable";
@@ -143,6 +169,13 @@ function reduceChange(
   return facts === next.facts ? next : { ...next, facts };
 }
 
+const splitOrNone = (
+  transaction: TransactionRecord | null,
+): Pick<ConnectorRecord, "transaction" | "sessionWire"> =>
+  transaction
+    ? splitTransaction(transaction)
+    : { transaction: null, sessionWire: null };
+
 function reduceStored(
   record: ConnectorRecord,
   write: ConnectorChange,
@@ -159,15 +192,25 @@ function reduceStored(
     case "vendorErrorCode":
       return { ...record, vendorErrorCode: write.vendorErrorCode };
     case "transaction.set":
-      return { ...record, transaction: write.transaction };
-    case "transaction.patch":
-      return record.transaction
+      return { ...record, ...splitOrNone(write.transaction) };
+    case "transaction.patch": {
+      const transaction = joinedTransactionOf(record);
+      return transaction
         ? {
             ...record,
-            transaction: reduceTransactionPatch(
-              record.transaction,
-              write.patch,
+            ...splitTransaction(
+              reduceTransactionPatch(transaction, write.patch),
             ),
+          }
+        : record;
+    }
+    case "start.pending":
+      return { ...record, pendingStart: write.pendingStart };
+    case "session.wire":
+      return record.sessionWire
+        ? {
+            ...record,
+            sessionWire: reduceSessionWire(record.sessionWire, write.change),
           }
         : record;
     case "restore":
@@ -175,10 +218,7 @@ function reduceStored(
         ...record,
         availability: write.availability,
         scheduledAvailability: write.scheduledAvailability,
-        transaction:
-          write.transaction === undefined
-            ? record.transaction
-            : write.transaction,
+        ...(write.transaction !== undefined && splitOrNone(write.transaction)),
       };
     case "report":
       return record;

@@ -2,6 +2,7 @@ import type { EventEmitter } from "../../shared/EventEmitter";
 import { OCPPStatus, type OCPPAvailability } from "../types/OcppTypes";
 import type { Transaction } from "./Transaction";
 import { recordOfTransaction, transactionOfRecord } from "./TransactionRecord";
+import { joinedTransactionOf } from "./sessionWire";
 import type { ConnectorRecord, ConnectorWrite } from "./ConnectorRecord";
 import type { ConnectorEvents } from "./Connector";
 import { shownStatusOf } from "./connectorFacts";
@@ -55,14 +56,13 @@ export class ConnectorRuntimeSnapshot {
     // The engine-owned part is read from the connector's record, which is
     // the charger engine's state, in one go.
     const record = this.host.record();
+    const transaction = joinedTransactionOf(record);
     return {
       status: shownStatusOf(record),
       facts: storedFactsOf(record.facts),
       availability: record.availability,
       scheduledAvailability: record.scheduledAvailability,
-      transaction: record.transaction
-        ? transactionOfRecord(record.transaction)
-        : null,
+      transaction: transaction ? transactionOfRecord(transaction) : null,
       cablePlugged: record.facts.cable === "plugged",
       meterValueWh: this.host.meterValueWh(),
       socPercent: this.host.socPercent(),

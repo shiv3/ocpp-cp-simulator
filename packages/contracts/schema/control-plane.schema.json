@@ -3,7 +3,7 @@
   "$id": "https://github.com/shiv3/ocpp-cp-simulator/packages/contracts/schema/control-plane.schema.json",
   "title": "OCPP CP Simulator control plane",
   "description": "Generated from packages/contracts by scripts/control-plane-schema.ts; do not edit. Socket.IO: emit \"rpc\" with rpc.request and receive rpc.ack, whose result matches the method's result; pushes arrive as \"event\" with event.envelope.",
-  "x-contractVersion": "1.0",
+  "x-contractVersion": "1.1",
   "x-methods": [
     {
       "method": "connect",
@@ -1004,6 +1004,28 @@
       },
       "result": {
         "$ref": "#/definitions/cp.update.result"
+      }
+    },
+    {
+      "method": "cp.snapshot.export",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/cp.snapshot.export.params"
+      },
+      "result": {
+        "$ref": "#/definitions/cp.snapshot.export.result"
+      }
+    },
+    {
+      "method": "cp.snapshot.import",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/cp.snapshot.import.params"
+      },
+      "result": {
+        "$ref": "#/definitions/cp.snapshot.import.result"
       }
     },
     {
@@ -9650,6 +9672,59 @@
         "wsUrl"
       ]
     },
+    "cp.snapshot.export.params": {
+      "type": "object",
+      "properties": {
+        "cpId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65536,
+          "description": "Charge point identifier"
+        },
+        "includeSecrets": {
+          "description": "Put the values of secret settings (AuthorizationKey, a SIM's iccid and imsi, ...) into the file. Off: they are left out and listed in the snapshot's `withheld`. idTags are never left out",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "cpId"
+      ]
+    },
+    "cp.snapshot.import.params": {
+      "type": "object",
+      "properties": {
+        "cpId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65536,
+          "description": "Charge point to import into; it must exist (cp.create) with the file's OCPP version and connectors"
+        },
+        "file": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {},
+          "description": "The snapshot file, as cp.snapshot.export returned it"
+        },
+        "replace": {
+          "description": "Replace everything the file covers, rows it has nothing for included. Off: refused when the station already holds a stored state",
+          "type": "boolean"
+        },
+        "keepOpenSession": {
+          "description": "Keep a transaction that is open in the file. Off (default): the connector comes back idle, so no other station's transaction is continued here",
+          "type": "boolean"
+        },
+        "keepWaitingMessages": {
+          "description": "Keep the messages waiting for the CSMS and send them on the next connection. Off (default): they are dropped",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "cpId",
+        "file"
+      ]
+    },
     "cp.delete.params": {
       "type": "object",
       "properties": {
@@ -16585,6 +16660,79 @@
           "$ref": "#/definitions/connect.result"
         }
       ]
+    },
+    "cp.snapshot.export.result": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "additionalProperties": false
+    },
+    "cp.snapshot.import.result": {
+      "type": "object",
+      "properties": {
+        "cpId": {
+          "type": "string",
+          "maxLength": 65536
+        },
+        "missingSecrets": {
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 256
+          }
+        },
+        "notRestored": {
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 256
+          }
+        },
+        "droppedOpenSessions": {
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "appliedAvailability": {
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "droppedMessages": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "cpId",
+        "missingSecrets",
+        "notRestored",
+        "droppedOpenSessions",
+        "appliedAvailability",
+        "droppedMessages"
+      ],
+      "additionalProperties": false
     },
     "cp.delete.result": {
       "allOf": [

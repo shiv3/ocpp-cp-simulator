@@ -8,6 +8,7 @@ import type { ChargePointEvents } from "../../../domain/charge-point/ChargePoint
 import type { Transaction } from "../../../domain/connector/Transaction";
 import { BunSqliteDatabase } from "../../persistence/BunSqliteDatabase";
 import { SqlitePendingMessageRepository } from "../../persistence/SqlitePendingMessageRepository";
+import { stationStoreWith } from "../../../domain/persistence/noDatabaseRepositories";
 import { SqliteConnectorRuntimeRepository } from "../../persistence/SqliteConnectorRuntimeRepository";
 import { Connector } from "../../../domain/connector/Connector";
 import { Logger, LogLevel } from "../../../shared/Logger";
@@ -93,7 +94,9 @@ function station(
   const discarded: Array<ChargePointEvents["transactionMessageDiscarded"]> = [];
   const cp = {
     id: "CP-527",
-    pendingMessages: new SqlitePendingMessageRepository("CP-527", db),
+    stationStore: stationStoreWith({
+      pendingMessages: new SqlitePendingMessageRepository("CP-527", db),
+    }),
     connectors: new Map([[connectorId, connector]]),
     getConnector: (id: number) => (id === connectorId ? connector : undefined),
     notifyOutgoingCall() {},
@@ -345,7 +348,7 @@ describe("OCPP 1.6 startCallError across a restart (#527)", () => {
       const before = new Connector(1, logger);
       before.beginTransaction(runningTransaction());
       if (startCallError) before.markStartCallError();
-      if (startUnanswered) before.patchTransaction({ startUnanswered: true });
+      if (startUnanswered) before.transaction!.startUnanswered = true;
       repo.save("CP-527", 1, {
         ...before.snapshotRuntime(),
         scenarioPosition: null,

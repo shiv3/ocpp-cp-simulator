@@ -100,8 +100,8 @@ describe("engine state across a restart", () => {
 
     const record = cp.engine.state.connectors["1"];
     expect(String(shownStatusOf(record))).toBe("Charging");
+    expect(record.sessionWire?.v1).toEqual({ transactionId: 41 });
     expect(record.transaction).toMatchObject({
-      id: 41,
       tagId: "LEGACY",
       startTime: "2026-07-01T00:00:00.000Z",
       stopTime: null,

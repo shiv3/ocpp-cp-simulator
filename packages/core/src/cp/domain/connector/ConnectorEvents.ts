@@ -82,6 +82,10 @@ export interface ConnectorEvents {
    */
   transactionChange: { transaction: Transaction | null };
   transactionIdChange: { transactionId: number };
+  /** The ids or counters of the transaction on the wire changed
+   *  (`sessionWire.ts`). They have to be stored before the message that uses
+   *  them goes out; persistence listens to it. */
+  sessionWireChange: Record<string, never>;
   /**
    * `restoreRuntimeSnapshot` put a running transaction back after a restart.
    * `transactionChange` stays silent on a restore (it would persist and

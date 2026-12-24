@@ -1,6 +1,7 @@
 import type {
   ConnectionProbeResult,
   EventEnvelope,
+  METHODS,
   Params,
 } from "@ocpp-cp-simulator/contracts/index";
 import { RemoteChargePointService } from "@ocpp-cp-simulator/client/remote/RemoteChargePointService";
@@ -145,6 +146,27 @@ export async function probeViaDaemon(
       );
     }
     return ack.result as ConnectionProbeResult;
+  } catch (err) {
+    throw new Error(formatSocketError(err, loc), { cause: err });
+  } finally {
+    service.dispose();
+  }
+}
+
+/**
+ * One daemon-level method with its daemon-side checks: the result, or an error
+ * carrying the daemon's own message (a refused snapshot says why).
+ */
+export async function callViaDaemon<M extends keyof typeof METHODS>(
+  loc: ClientLocation,
+  method: M,
+  params: Params<M>,
+): Promise<unknown> {
+  const service = createRemoteService(loc);
+  try {
+    const ack = await service.runRawRpc(method, params);
+    if (!ack.ok) throw new Error(ack.error.message || ack.error.code);
+    return ack.result;
   } catch (err) {
     throw new Error(formatSocketError(err, loc), { cause: err });
   } finally {

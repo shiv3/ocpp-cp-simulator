@@ -74,6 +74,7 @@ import {
   type V201RequestPayload,
 } from "./v201/inboundRegistryV201";
 import { ResponseEffectQueue } from "./network-sim";
+import type { StoredPendingMessage } from "../../domain/persistence/PendingMessageRepository";
 import { PendingMessageQueue } from "../../domain/transport/PendingMessageQueue";
 import { InboundCallGate, portsAliased } from "./inbound/InboundCallGate";
 import { energyChargingState } from "./v201/chargingStateV201";
@@ -189,7 +190,7 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
         this._transactionEvents.sendTransactionEventCall(connectorId, payload),
     });
     this._pendingQueue = new PendingMessageQueue(
-      chargePoint.pendingMessages,
+      chargePoint.stationStore,
       QUEUED_ON_OCPP2,
       chargePoint.clock,
     );
@@ -441,7 +442,7 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
     this.send("Heartbeat", messageId, payload);
   }
 
-  public sendStatusNotification(
+  private _sendStatusNotification(
     connectorId: number,
     status: OCPPStatus,
     opts?: {
@@ -620,6 +621,16 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
       case "authorize":
         this._authorize(event.tagId, event.idTokenType, event.outcome);
         return;
+      case "connectorStatus":
+        this._sendStatusNotification(
+          event.connectorId,
+          event.status,
+          event.details,
+        );
+        return;
+      case "reservationEnded":
+        this._sendReservationStatusUpdate(event.reservationId, event.status);
+        return;
       case "heartbeat":
         this._sendHeartbeat();
         return;
@@ -662,7 +673,7 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
    * notifications, and an Expired or Removed reservation has nothing to
    * replay), see {@link send}.
    */
-  public sendReservationStatusUpdate(
+  private _sendReservationStatusUpdate(
     reservationId: number,
     reservationUpdateStatus: "Expired" | "Removed",
   ): void {
@@ -735,6 +746,10 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
     this._statusAcks.clear();
     this._expertCalls.onClosed();
     this._certificates.onConnectionClosed();
+  }
+
+  public pendingRows(): StoredPendingMessage[] {
+    return this._pendingQueue.rows();
   }
 
   public flushPendingQueue(): void {

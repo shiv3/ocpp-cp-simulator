@@ -108,7 +108,7 @@ identical. M2 is the one stage with a declared second copy of a fact.
 | ----- | -------------------------------------------------------------------------------------------------------------------- | ------- |
 | M0    | This page, the inventory, the decisions                                                                              | done    |
 | M1    | Document types, connector machine, the two status projections                                                        | done    |
-| M2    | The engine also writes the facts; the golden wire test compares their 1.6 projection with the stored status          | planned |
+| M2    | The engine also writes the facts; the golden wire test compares their 1.6 projection with the stored status          | done    |
 | M3    | Cable, EV readiness and the energy holds move from `Connector` fields to the engine record; the cable is stored (D3) | planned |
 | M4    | The 2.x handler derives `chargingState` from facts                                                                   | planned |
 | M5    | Status is computed from the facts, one status value per step; the three write scopes go away                         | planned |
@@ -129,19 +129,61 @@ slices of M8 after M3.
 (`document.ts`), the functions that change them and read the version-neutral
 phase out of them (`connectorMachine.ts`), and the two status projections
 (`projections.ts`). It imports nothing outside itself; the boundary check
-enforces that. No production code uses it before M2.
+enforces that.
 
 A connector has the first phase that applies:
 
-| Phase         | When                                      | 1.6 status                                                         | 2.x status    |
-| ------------- | ----------------------------------------- | ------------------------------------------------------------------ | ------------- |
-| `faulted`     | a fault is present                        | `Faulted`                                                          | `Faulted`     |
-| `inSession`   | a session is open                         | by energy: `Preparing`, `Charging`, `SuspendedEV`, `SuspendedEVSE` | `Occupied`    |
-| `unavailable` | station, EVSE or connector is inoperative | `Unavailable`                                                      | `Unavailable` |
-| `reserved`    | a reservation holds it                    | `Reserved`                                                         | `Reserved`    |
-| `finishing`   | a session ended and it has not been left  | `Finishing`                                                        | `Occupied`    |
-| `occupied`    | a cable or a presence                     | `Preparing`                                                        | `Occupied`    |
-| `free`        | none of these                             | `Available`                                                        | `Available`   |
+| Phase         | When                                                                                          | 1.6 status                                                         | 2.x status    |
+| ------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------- |
+| `faulted`     | a fault is present                                                                            | `Faulted`                                                          | `Faulted`     |
+| `unavailable` | the station withdrew the connector                                                            | `Unavailable`                                                      | `Unavailable` |
+| `inUse`       | a session is open, or energy flows                                                            | by energy: `Preparing`, `Charging`, `SuspendedEV`, `SuspendedEVSE` | `Occupied`    |
+| `unavailable` | station, EVSE or connector is Inoperative and the connector was not put into use all the same | `Unavailable`                                                      | `Unavailable` |
+| `reserved`    | a reservation holds it                                                                        | `Reserved`                                                         | `Reserved`    |
+| `finishing`   | a session or a presence ended and it has not been left                                        | `Finishing`                                                        | `Occupied`    |
+| `occupied`    | a cable or a presence                                                                         | `Preparing`                                                        | `Occupied`    |
+| `free`        | none of these                                                                                 | `Available`                                                        | `Available`   |
 
 The phase of a connector whose sibling is in use (D4) comes with the EVSE
 records in M7: before that nothing can put a connector in it.
+
+### M2: shadow facts
+
+Each `ConnectorRecord` in the engine carries `facts`, written by the same
+reducer step as the status
+([`connectorFacts.ts`](../../packages/core/src/cp/domain/connector/connectorFacts.ts)):
+a status write sets the facts that make that status true, a transaction write
+opens or ends the session, and the availability is read from the record. Nothing
+reads the facts yet. The golden wire test compares, on every frame the CSMS sees,
+the stored status of each connector with the 1.6 projection of its facts.
+
+With the facts as M1 had them, all 615 cases disagreed somewhere: 1,408 of
+10,151 frames, 1,477 connector checks. Each class was a missing fact:
+
+| Checks | Stored → projected                                   | What was missing                                                                                                                                    |
+| ------ | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1,440  | `Unavailable` → `Available`, `Preparing`, `Reserved` | `withdrawn`: before the first boot is accepted, and while the CSMS is lost, an Operative connector is `Unavailable`; what was there stays behind it |
+| 20     | `Available`, `Preparing` → `Unavailable`             | `inoperativeOverridden`: a status written on an Inoperative connector puts it into use                                                              |
+| 8      | `Finishing` → `Preparing`                            | the input `finish`: a presence that times out (1.6 §4.9 B6) finishes without a session                                                              |
+| 7      | `Preparing` → `Finishing`                            | a new presence ends the finishing one                                                                                                               |
+| 2      | `Charging` → `Available`                             | energy apart from the session: a status write can start it without a transaction                                                                    |
+
+With these the 615 cases agree on every frame.
+
+Two things the comparison does not show, both for M5:
+
+- **The facts change first.** Ending a transaction and writing `Finishing`, or
+  opening one on an `Available` connector and writing `Preparing`, are two
+  writes. Between them the facts are ahead of the status; no frame falls in the
+  gap, but listeners run there.
+- **Three statuses can deny an open session.** `Available`, `Finishing` and
+  `Reserved` written while a transaction runs replace the status today, while the
+  facts keep the session. No fixture does it. A station that comes back with a
+  restored transaction on an `Available` connector, and a scenario's status or
+  reserve node, can.
+
+An open session comes before an Inoperative availability and a reservation in
+the phase order. No fixture has either together with a session: a change of
+availability is `Scheduled` until the session ends, and `ReserveNow` is refused.
+`Unavailable` written during a session is the station withdrawing the
+connector, which comes before the session.

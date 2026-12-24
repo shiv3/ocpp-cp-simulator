@@ -13,6 +13,8 @@ export type ConnectorInput =
   | { readonly type: "unplug" }
   /** Somebody comes to the connector without a cable. */
   | { readonly type: "occupy" }
+  /** What went on here is over, but the connector has not been left. */
+  | { readonly type: "finish" }
   /** The connector is given back: nobody is at it and no cable is in it. */
   | { readonly type: "vacate" }
   | { readonly type: "startSession" }
@@ -21,11 +23,15 @@ export type ConnectorInput =
   | { readonly type: "raiseFault" }
   | { readonly type: "clearFault" }
   | { readonly type: "reserve" }
-  | { readonly type: "endReservation" };
+  | { readonly type: "endReservation" }
+  /** The station stops, or starts again, to offer the connector. */
+  | { readonly type: "withdraw" }
+  | { readonly type: "offer" }
+  | { readonly type: "overrideInoperative"; readonly on: boolean };
 
 /**
- * The next facts. An input that means nothing now (a vacate or an energy
- * change against the session state) returns the same object.
+ * The next facts. An input that means nothing now (a vacate during a session)
+ * returns the same object.
  */
 export function reduceConnectorFacts(
   facts: ConnectorFacts,
@@ -36,25 +42,34 @@ export function reduceConnectorFacts(
       return { ...facts, cable: "plugged" };
     case "unplug":
       // Without a session the connector is left with the cable.
-      return facts.session
+      return facts.inSession
         ? { ...facts, cable: "unplugged" }
         : left({ ...facts, cable: "unplugged" });
     case "occupy":
-      return { ...facts, occupied: true };
+      return { ...facts, occupied: true, finishing: false };
+    case "finish":
+      return facts.inSession ? facts : { ...left(facts), finishing: true };
     case "vacate":
-      return facts.session ? facts : left({ ...facts, cable: "unplugged" });
+      return facts.inSession ? facts : left({ ...facts, cable: "unplugged" });
     case "startSession":
-      return facts.session
+      return facts.inSession
         ? facts
-        : { ...facts, finishing: false, session: { energyTransfer: "idle" } };
+        : {
+            ...facts,
+            finishing: false,
+            inSession: true,
+          };
     case "endSession":
-      return facts.session
-        ? { ...facts, finishing: true, session: null }
+      return facts.inSession
+        ? {
+            ...facts,
+            finishing: true,
+            inSession: false,
+            energyTransfer: "idle",
+          }
         : facts;
     case "setEnergyTransfer":
-      return facts.session
-        ? { ...facts, session: { energyTransfer: input.to } }
-        : facts;
+      return { ...facts, energyTransfer: input.to };
     case "raiseFault":
       return { ...facts, faulted: true };
     case "clearFault":
@@ -63,6 +78,12 @@ export function reduceConnectorFacts(
       return { ...facts, reserved: true };
     case "endReservation":
       return { ...facts, reserved: false };
+    case "withdraw":
+      return { ...facts, withdrawn: true };
+    case "offer":
+      return { ...facts, withdrawn: false };
+    case "overrideInoperative":
+      return { ...facts, inoperativeOverridden: input.on };
   }
 }
 
@@ -70,6 +91,7 @@ const left = (facts: ConnectorFacts): ConnectorFacts => ({
   ...facts,
   occupied: false,
   finishing: false,
+  energyTransfer: "idle",
 });
 
 /** The facts of a connector plus what its surroundings impose on it. */
@@ -80,18 +102,23 @@ export interface ConnectorView extends ConnectorFacts {
 
 export type ConnectorPhase =
   | "faulted"
-  | "inSession"
+  | "inUse"
   | "unavailable"
   | "reserved"
   | "finishing"
   | "occupied"
   | "free";
 
-/** The first that applies, in the order of the type above. */
+/**
+ * The first that applies. An open session outranks an Inoperative
+ * availability (the change waits for the session to end, OCPP 1.6 §5.2), but
+ * not a connector the station withdrew.
+ */
 export function connectorPhaseOf(view: ConnectorView): ConnectorPhase {
   if (view.faulted) return "faulted";
-  if (view.session) return "inSession";
-  if (!view.operative) return "unavailable";
+  if (view.withdrawn) return "unavailable";
+  if (view.inSession || view.energyTransfer !== "idle") return "inUse";
+  if (!view.operative && !view.inoperativeOverridden) return "unavailable";
   if (view.reserved) return "reserved";
   if (view.finishing) return "finishing";
   if (view.occupied || view.cable === "plugged") return "occupied";

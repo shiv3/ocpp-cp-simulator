@@ -6,6 +6,7 @@ import {
   DefaultBootNotification,
   OCPPStatus,
 } from "../../cp/domain/types/OcppTypes";
+import { watchFacts, type FactMismatch } from "./factsCheck";
 import { LOOPBACK, tcpPort } from "../bunServe";
 import {
   FakeCsms,
@@ -60,6 +61,8 @@ export class Rig {
   private sink: ReturnType<typeof Bun.serve> | null = null;
   /** Connection events of the station, timed from creation (diagnostics). */
   private readonly socketEvents: string[] = [];
+  /** Where the facts of a connector disagreed with its status (M2). */
+  readonly factMismatches: FactMismatch[] = [];
 
   private constructor(
     readonly cp: ChargePoint,
@@ -96,6 +99,7 @@ export class Rig {
     );
     cp.logger.setEnabledTypes();
     const rig = new Rig(cp, csms, options.version);
+    watchFacts(cp, csms, rig.factMismatches);
     const started = Date.now();
     const note = (what: string) =>
       rig.socketEvents.push(`+${Date.now() - started}ms ${what}`);

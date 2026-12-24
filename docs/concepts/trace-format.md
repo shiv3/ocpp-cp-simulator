@@ -15,7 +15,8 @@ related:
   - log-format.md
   - scenario-format.md
   - ../entities/cli.md
-updated: 2026-11-21
+  - ../entities/trace-check.md
+updated: 2026-12-24
 ---
 
 # OCPP Trace Format (v1.1)
@@ -31,7 +32,9 @@ This is a **proof of concept**: it defines and versions the record shape and
 ships an adapter from the simulator's own logs. The simulator now writes trace
 files at runtime via `--trace-output <path>` (see [CLI](../entities/cli.md)); the
 [`analyze` subcommand](../entities/analyze.md) consumes it (the DebugKit
-integration that was originally deferred).
+integration that was originally deferred), and
+[`trace check`](../entities/trace-check.md) checks it for physical and
+protocol invariants (#1227).
 
 ## Status & scope
 

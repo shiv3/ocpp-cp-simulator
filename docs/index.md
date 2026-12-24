@@ -2,7 +2,7 @@
 title: Index
 type: index
 summary: Catalog of every page in the wiki with a one-line summary, by category. Read this first when answering a question.
-updated: 2026-11-25
+updated: 2026-12-24
 ---
 
 # Index
@@ -31,6 +31,7 @@ Start at [Overview](overview.md). Conventions for pages are in
 | [Device Model registry](entities/device-model.md)                   | The typed registry of OCPP 2.x components and variables (mutability, type, limits, default, persistence) behind GetVariables, SetVariables, monitoring and GetBaseReport; the read-only-unless-implemented rule (#604, #569)                                                                                                                                       |
 | [OCPP DebugKit](entities/ocpp-debugkit.md)                          | The pinned third-party analysis engine behind `analyze`; version policy; limits                                                                                                                                                                                                                                                                                    |
 | [Open EV Directory](entities/open-ev-directory.md)                  | External vehicle catalog behind vehicle-profile import: endpoints, daemon and Local-mode configuration, key handling, error mapping, CORS, smoke test                                                                                                                                                                                                              |
+| [trace check subcommand](entities/trace-check.md)                   | Physical and protocol invariants of a recorded session (#1227): energy register, energy vs power, SoC, limits and charging profiles, phases, meter timing, transaction order, status transitions; exit 1 on violations; run over golden fixtures and bundled scenarios                                                                                             |
 
 ## Concepts (`concepts/`)
 

@@ -10,6 +10,35 @@ export const connectorsOfEvse = (cp: Station, evseId: number): Connector[] =>
   cp.topology.connectorsOf(evseId).flatMap((id) => cp.getConnector(id) ?? []);
 
 /**
+ * The connector under which something of the whole EVSE is kept: on OCPP 2.x,
+ * where the CSMS names EVSEs, the first of the connector's EVSE; on 1.6 the
+ * connector itself.
+ */
+export function evseHolderOf(
+  cp: Pick<ChargePoint, "topology" | "ocppVersion">,
+  connectorId: number,
+): number {
+  const evseId = cp.topology.evseOf(connectorId);
+  return evseId === undefined || !isOcpp2Version(cp.ocppVersion)
+    ? connectorId
+    : (cp.topology.connectorsOf(evseId)[0] ?? connectorId);
+}
+
+/** The connectors that share {@link evseHolderOf} and that the station still
+ *  has. */
+export function connectorsHeldWith(
+  cp: Station & Pick<ChargePoint, "ocppVersion">,
+  connectorId: number,
+): Connector[] {
+  const evseId = cp.topology.evseOf(connectorId);
+  if (evseId !== undefined && isOcpp2Version(cp.ocppVersion)) {
+    return connectorsOfEvse(cp, evseId);
+  }
+  const connector = cp.getConnector(connectorId);
+  return connector ? [connector] : [];
+}
+
+/**
  * Whether a sample taken without a transaction is sent for this connector. The
  * MeterValues of OCPP 2.x name the EVSE only (2.0.1 J01.FR.02, J01.FR.14): of an
  * EVSE with several connectors, the one in use speaks for it, else the first.

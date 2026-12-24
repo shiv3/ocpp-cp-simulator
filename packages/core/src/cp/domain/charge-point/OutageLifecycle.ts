@@ -343,7 +343,8 @@ export class OutageLifecycle {
         connector.availability !== "Inoperative"
       ) {
         const target =
-          made === OCPPStatus.Reserved && !reserved.has(connector.id)
+          made === OCPPStatus.Reserved &&
+          !reserved.has(host.reservationManager().holderOf(connector.id))
             ? OCPPStatus.Available
             : made;
         host.writeConnector(connector.id, {

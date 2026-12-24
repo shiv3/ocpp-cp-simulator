@@ -129,11 +129,27 @@ topology gives.
 Each connector keeps a meter register of its own, so the register the EVSE reports
 changes with the connector in use.
 
+## Reservations
+
+On OCPP 2.x a reservation is of the EVSE (`evseId`), and all of its connectors are
+reported `Reserved` (2.0.1 H01.FR.20, H01.FR.23):
+
+- `ReserveNow` is `Occupied` while one connector is in use or the EVSE is reserved,
+  and `Faulted` or `Unavailable` only when no connector is left that could serve.
+- Another idToken starts on none of the connectors. The reserved one uses the
+  reservation up on any of them, and the others are `Available` again.
+- A connector that becomes `Faulted` or `Unavailable` shows that; the reservation
+  ends (`ReservationStatusUpdate` `Removed`, H01.FR.16, H01.FR.17) when all of them
+  are. One that recovers is `Reserved` again.
+
+On OCPP 1.6 a reservation is of the connector it names, and the other connector of
+the EVSE stays free. In every version a reservation that names none (1.6 connector
+0, 2.x no `evseId`) needs an EVSE of its own, however many connectors that has.
+
 ## State of the work
 
 This is stage M7 of the [station core plan](../analyses/station-core.md). Done:
 the option, its storage, the addresses above in the messages the station sends,
 one connector of an EVSE in use at a time, availability on three levels, and the
-requests that name an EVSE. Not yet: a reservation that holds every connector of
-its EVSE, charging profiles of an EVSE beyond its first connector, and the
+requests that name an EVSE, reservations included. Not yet: charging profiles of an EVSE beyond its first connector, and the
 snapshot file.

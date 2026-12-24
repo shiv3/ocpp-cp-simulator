@@ -88,4 +88,29 @@ export const evseCases: GoldenCase[] = [
     },
     station,
   ),
+  // "If an EVSE is reserved, all of its connectors are reported as reserved"
+  // (H01.FR.23), until a session on its second connector uses it up.
+  c201(
+    "evse-reservation",
+    async (rig) => {
+      await settle(rig);
+      const reserve = (id: number, evseId: number) =>
+        rig.csms.call("ReserveNow", {
+          id,
+          evseId,
+          expiryDateTime: "2030-01-01T00:00:00Z",
+          idToken: { idToken: "TAG-2", type: "ISO14443" },
+        });
+      await reserve(1, 1);
+      await settle(rig);
+      await rig.csms.call("CancelReservation", { reservationId: 1 });
+      await settle(rig);
+      await reserve(2, 1);
+      await settle(rig);
+      rig.plugIn(2);
+      await rig.startLocal("TAG-2", 2);
+      await settle(rig);
+    },
+    station,
+  ),
 ];

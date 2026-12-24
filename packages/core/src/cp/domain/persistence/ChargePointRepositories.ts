@@ -1,6 +1,7 @@
 import type { AuthorizationCacheRepository } from "./AuthorizationCacheRepository";
 import type { CertificateRepository } from "./CertificateRepository";
 import type { ConfigurationOverrideRepository } from "./ConfigurationOverrideRepository";
+import type { ConnectorRuntimeRepository } from "./ConnectorRuntimeRepository";
 import type { ConnectorSettingsRepository } from "./ConnectorSettingsRepository";
 import type { LocalAuthListRepository } from "./LocalAuthListRepository";
 import type { ModemRepository } from "./ModemRepository";
@@ -21,6 +22,9 @@ export interface ChargePointRepositories {
   readonly certificates: CertificateRepository;
   /** The configuration overrides (`configuration`). */
   readonly configuration: ConfigurationOverrideRepository;
+  /** The connectors' runtime rows (`connector_runtime`); keyed by charge
+   *  point id, which the store passes. */
+  readonly connectorRuntime: ConnectorRuntimeRepository;
   /** Per-connector availability (`connector_settings`). */
   readonly connectorSettings: ConnectorSettingsRepository;
   /** The local authorization list and its version (`local_auth_list`, D3). */

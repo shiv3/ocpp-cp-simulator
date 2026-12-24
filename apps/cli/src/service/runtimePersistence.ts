@@ -1,10 +1,7 @@
 import type { ChargePoint } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
 import type { AutoTrafficConfig } from "@ocpp-cp-simulator/core/cp/domain/connector/AutoTraffic";
 import type { Database } from "@ocpp-cp-simulator/core/cp/domain/persistence/Database";
-import type {
-  ConnectorRuntimeRepository,
-  ScenarioPositionSnapshot,
-} from "@ocpp-cp-simulator/core/cp/domain/persistence/ConnectorRuntimeRepository";
+import type { ScenarioPositionSnapshot } from "@ocpp-cp-simulator/core/cp/domain/persistence/ConnectorRuntimeRepository";
 import { parsePersistedEngineState } from "@ocpp-cp-simulator/core/cp/application/engine/ChargerState";
 import { SqliteEngineStateRepository } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/SqliteEngineStateRepository";
 import type { ChargePointInitOptions } from "../types";
@@ -14,7 +11,6 @@ export interface RuntimePersistenceHost {
   readonly chargePoint: ChargePoint;
   readonly init: ChargePointInitOptions;
   readonly database: Database | null;
-  readonly runtimeRepo: ConnectorRuntimeRepository;
   readonly pendingScenarioResumes: Map<number, ScenarioPositionSnapshot>;
   readonly scenarioPositionByConnector: Map<number, ScenarioPositionSnapshot>;
   setAutoTrafficConfig(connectorId: number, config: AutoTrafficConfig): void;
@@ -76,7 +72,7 @@ export function restoreConnectorRuntimeFromDatabase(
   if (!host.database) return 0;
   let restored = 0;
   host.chargePoint.connectors.forEach((connector, connectorId) => {
-    const snapshot = host.runtimeRepo.load(host.init.cpId, connectorId);
+    const snapshot = host.chargePoint.stationStore.loadConnector(connectorId);
     if (!snapshot) return;
     connector.restoreRuntimeSnapshot(snapshot);
     // Capture the scenario position so the auto-start path can resume

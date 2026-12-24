@@ -115,7 +115,6 @@ import type {
 import { SqliteScenarioRepository } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/SqliteScenarioRepository";
 import type { ScenarioRepository } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioRepository";
 import type { PersistedEngineState } from "@ocpp-cp-simulator/core/cp/application/engine/ChargerState";
-import { SqliteConnectorRuntimeRepository } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/SqliteConnectorRuntimeRepository";
 import type { ScenarioRunRepository } from "@ocpp-cp-simulator/core/cp/application/verification/ScenarioRunRepository";
 import { createScenarioRunRepository } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/createScenarioRunRepository";
 import type {
@@ -125,11 +124,7 @@ import type {
 } from "@ocpp-cp-simulator/core/cp/domain/persistence/ChargingSessionRepository";
 import { createChargingSessionRepository } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/createChargingSessionRepository";
 import { ChargingSessionRecorder } from "@ocpp-cp-simulator/core/cp/application/services/ChargingSessionRecorder";
-import {
-  NoopConnectorRuntimeRepository,
-  type ConnectorRuntimeRepository,
-  type ScenarioPositionSnapshot,
-} from "@ocpp-cp-simulator/core/cp/domain/persistence/ConnectorRuntimeRepository";
+import type { ScenarioPositionSnapshot } from "@ocpp-cp-simulator/core/cp/domain/persistence/ConnectorRuntimeRepository";
 import type {
   EVSettings,
   EVSettingsPatch,
@@ -346,7 +341,6 @@ export class CLIChargePointService {
   /** Terminal context of the last finished run, per scenarioId. */
   private readonly _lastRunStatusByScenario = new LastRunStatuses();
   private readonly _scenarioRepo: ScenarioRepository;
-  private readonly _runtimeRepo: ConnectorRuntimeRepository;
   /**
    * Per-connector scenario execution position that was loaded from the
    * persistence layer during {@link restoreConnectorRuntimeFromDatabase}
@@ -410,9 +404,6 @@ export class CLIChargePointService {
     this._runs = runs ?? createScenarioRunRepository(database);
     this._sessions = sessions ?? createChargingSessionRepository(database);
     this._scenarioRepo = scenarios ?? new SqliteScenarioRepository(database);
-    this._runtimeRepo = database
-      ? new SqliteConnectorRuntimeRepository(database)
-      : new NoopConnectorRuntimeRepository();
     const overrides = init.bootNotification ?? {};
     const bootNotification: BootNotification = {
       chargePointVendor: init.vendor,
@@ -1606,9 +1597,6 @@ export class CLIChargePointService {
       get sessionSettledHandlers() {
         return self()._sessionSettledHandlers;
       },
-      get runtimeRepo() {
-        return self()._runtimeRepo;
-      },
       get init() {
         return self()._init;
       },
@@ -1666,9 +1654,6 @@ export class CLIChargePointService {
       },
       get database() {
         return self().database;
-      },
-      get runtimeRepo() {
-        return self()._runtimeRepo;
       },
       get pendingScenarioResumes() {
         return self()._pendingScenarioResumes;

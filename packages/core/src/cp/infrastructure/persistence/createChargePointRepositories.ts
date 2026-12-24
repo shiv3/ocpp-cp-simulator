@@ -4,6 +4,7 @@ import type { Database } from "../../domain/persistence/Database";
 import { SqliteAuthorizationCacheRepository } from "./SqliteAuthorizationCacheRepository";
 import { SqliteCertificateRepository } from "./SqliteCertificateRepository";
 import { SqliteConfigurationOverrideRepository } from "./SqliteConfigurationOverrideRepository";
+import { SqliteConnectorRuntimeRepository } from "./SqliteConnectorRuntimeRepository";
 import { SqliteConnectorSettingsRepository } from "./SqliteConnectorSettingsRepository";
 import { SqliteLocalAuthListRepository } from "./SqliteLocalAuthListRepository";
 import { SqliteModemRepository } from "./SqliteModemRepository";
@@ -21,6 +22,7 @@ export function createChargePointRepositories(
     authorizationCache: new SqliteAuthorizationCacheRepository(cpId, database),
     certificates: new SqliteCertificateRepository(cpId, database),
     configuration: new SqliteConfigurationOverrideRepository(cpId, database),
+    connectorRuntime: new SqliteConnectorRuntimeRepository(database),
     connectorSettings: new SqliteConnectorSettingsRepository(cpId, database),
     localAuthList: new SqliteLocalAuthListRepository(cpId, database),
     modem: new SqliteModemRepository(cpId, database),

@@ -99,21 +99,12 @@ function newHarness(db = BunSqliteDatabase.open(":memory:")): Harness {
     testCpInit({ cpId: "cp-checkpoint" }),
     db,
   );
-  const repo = (
-    svc as unknown as {
-      _runtimeRepo: {
-        load: (
-          cpId: string,
-          connectorId: number,
-        ) => { scenarioPosition?: unknown } | null;
-      };
-    }
-  )._runtimeRepo;
+  const store = svc.chargePoint.stationStore;
   return {
     svc,
     db,
     position: () =>
-      (repo.load("cp-checkpoint", 1)?.scenarioPosition as
+      (store.loadConnector(1)?.scenarioPosition as
         PersistedPosition | undefined) ?? null,
   };
 }

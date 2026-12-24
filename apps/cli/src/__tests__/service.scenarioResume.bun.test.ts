@@ -83,24 +83,21 @@ describe("runScenario resume across daemon restart", () => {
 
     // Pretend boot 1 ran through node-a and then the daemon was killed:
     // write the connector_runtime row directly to set up the resume state.
-    const repo = (
-      svc as unknown as {
-        _runtimeRepo: {
-          save: (cpId: string, connectorId: number, snap: unknown) => void;
-        };
-      }
-    )._runtimeRepo;
-    repo.save("test-cp", 1, {
-      status: "Charging",
-      availability: "Operative",
-      meterValueWh: 100,
-      scenarioPosition: {
-        // The bug: this id encodes Date.now(), so on the next boot the
-        // freshly-instantiated scenario gets a different one.
-        scenarioKey: boot1Id,
-        lastCompletedNodeId: "node-a",
-        executedNodes: ["start-1", "node-a"],
-      },
+    svc.chargePoint.stationStore.changed({
+      slice: "connector",
+      connectorId: 1,
+      runtime: {
+        status: "Charging",
+        availability: "Operative",
+        meterValueWh: 100,
+        scenarioPosition: {
+          // The bug: this id encodes Date.now(), so on the next boot the
+          // freshly-instantiated scenario gets a different one.
+          scenarioKey: boot1Id,
+          lastCompletedNodeId: "node-a",
+          executedNodes: ["start-1", "node-a"],
+        },
+      } as never,
     });
 
     svc.restoreConnectorRuntimeFromDatabase();
@@ -137,24 +134,21 @@ describe("runScenario resume across daemon restart", () => {
     const def = buildScenarioInstance("t", "test-cp", 1, "current");
     const id = svc.loadScenario(1, def);
 
-    const repo = (
-      svc as unknown as {
-        _runtimeRepo: {
-          save: (cpId: string, connectorId: number, snap: unknown) => void;
-        };
-      }
-    )._runtimeRepo;
-    repo.save("test-cp", 1, {
-      status: "Charging",
-      availability: "Operative",
-      meterValueWh: 0,
-      scenarioPosition: {
-        scenarioKey: "any",
-        // ← node id that was removed from the scenario graph between
-        // persistence and the next boot.
-        lastCompletedNodeId: "node-removed",
-        executedNodes: ["start-1", "node-removed"],
-      },
+    svc.chargePoint.stationStore.changed({
+      slice: "connector",
+      connectorId: 1,
+      runtime: {
+        status: "Charging",
+        availability: "Operative",
+        meterValueWh: 0,
+        scenarioPosition: {
+          scenarioKey: "any",
+          // ← node id that was removed from the scenario graph between
+          // persistence and the next boot.
+          lastCompletedNodeId: "node-removed",
+          executedNodes: ["start-1", "node-removed"],
+        },
+      } as never,
     });
     svc.restoreConnectorRuntimeFromDatabase();
 

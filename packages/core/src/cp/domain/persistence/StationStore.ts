@@ -3,6 +3,8 @@ import type { MonitoringBase } from "../monitoring/MonitoringStore";
 import type { VariableMonitor } from "../monitoring/VariableMonitor";
 import type { AuthorizationCacheEntry } from "../auth/AuthorizationCache";
 import type { StoredConfigurationOverride } from "./ConfigurationOverrideRepository";
+import type { OCPPAvailability } from "../types/OcppTypes";
+import type { ConnectorRuntimeSnapshot } from "./ConnectorRuntimeRepository";
 import type { PersistedMonitor } from "./VariableMonitorRepository";
 
 /**
@@ -55,6 +57,19 @@ export type StationChange =
       readonly key: string;
       readonly value: string;
     }
+  /** The runtime row of one connector, whole (status, facts, availability,
+   *  transaction, meter, SoC, scenario position). */
+  | {
+      readonly slice: "connector";
+      readonly connectorId: number;
+      readonly runtime: ConnectorRuntimeSnapshot;
+    }
+  /** The Operative / Inoperative flag of a connector (`0`: the station). */
+  | {
+      readonly slice: "connectorSettings";
+      readonly connectorId: number;
+      readonly availability: OCPPAvailability;
+    }
   | { readonly slice: "monitoring"; readonly save: VariableMonitor }
   | { readonly slice: "monitoring"; readonly delete: number }
   | { readonly slice: "monitoring"; readonly base: MonitoringBase }
@@ -79,5 +94,9 @@ export interface StationStore {
   override(key: string): string | null;
   /** The stored configuration rows (a failure is reported, rows empty). */
   overrides(): StoredConfigurationOverride[];
+  /** The stored runtime of one connector, or null; a failure throws. */
+  loadConnector(connectorId: number): ConnectorRuntimeSnapshot | null;
+  /** The stored availability flag of a connector, or null; a failure throws. */
+  loadAvailability(connectorId: number): OCPPAvailability | null;
   changed(change: StationChange): void;
 }

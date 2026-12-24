@@ -1,16 +1,19 @@
+import {
+  derivedSessionId,
+  type SessionState,
+} from "../../../station-kernel/session";
 import type { Transaction } from "./Transaction";
 
 /**
  * A {@link Transaction} as the charger engine keeps it
- * (docs/concepts/charger-engine.md, "Charger engine"): plain JSON. The two
+ * (docs/concepts/charger-engine.md, "Charger engine"): the kernel's session
+ * and what the station adds to it, as plain JSON. The two
  * instants are ISO strings, and a field that is not set is absent (never
  * `undefined`). `Connector.transaction` is a live view over it that hands
  * code the `Transaction` shape, with `Date`s, it always had.
  */
-export type TransactionRecord = Omit<Transaction, "startTime" | "stopTime"> & {
-  startTime: string;
-  stopTime: string | null;
-};
+export type TransactionRecord = SessionState &
+  Omit<Transaction, keyof SessionState>;
 
 /** A field change of a transaction; an `undefined` value deletes the field. */
 export type TransactionPatch = {
@@ -42,7 +45,24 @@ export function recordOfTransaction(
     if (value === undefined) continue;
     out[key] = encodeField(key, value);
   }
+  out.sessionId = sessionIdOf(transaction);
   return out as unknown as TransactionRecord;
+}
+
+/**
+ * The session id of `transaction`. One without a `sessionId` (stored before
+ * there was one) is named by the id the CSMS knows it by on 2.x, else by an id
+ * that follows from the transaction itself.
+ */
+export function sessionIdOf(transaction: Transaction): string {
+  return (
+    transaction.sessionId ??
+    transaction.cpTransactionId ??
+    derivedSessionId({
+      connectorId: transaction.connectorId,
+      startTime: String(encodeField("startTime", transaction.startTime)),
+    })
+  );
 }
 
 /** The `Transaction` a record describes (a fresh object). */

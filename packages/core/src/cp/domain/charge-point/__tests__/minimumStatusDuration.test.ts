@@ -14,9 +14,24 @@ import { makeChargePoint } from "./chargePointFixtures";
 
 function observe(cp: ChargePoint) {
   const outbox = (cp as unknown as { _outbox: Outbox })._outbox;
-  const sent = vi
-    .spyOn(outbox, "sendStatusNotification")
-    .mockImplementation(() => undefined);
+  const sent = vi.fn(
+    (_connectorId: number, _status: OCPPStatus, _details?: unknown): void =>
+      undefined,
+  );
+  const publish = outbox.publish.bind(outbox) as (event: unknown) => void;
+  vi.spyOn(outbox, "publish").mockImplementation(((event: {
+    kind: string;
+    connectorId?: number;
+    status?: OCPPStatus;
+    details?: unknown;
+  }) => {
+    if (event.kind !== "connectorStatus") return publish(event);
+    sent(
+      event.connectorId as number,
+      event.status as OCPPStatus,
+      event.details,
+    );
+  }) as never);
   return (connectorId: number) =>
     sent.mock.calls
       .filter(([id]) => id === connectorId)

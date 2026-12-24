@@ -40,8 +40,16 @@ describe("TransactionRecord (charger engine state is plain JSON)", () => {
   it("round-trips a transaction through a record", () => {
     const stopped = tx({ stopTime: new Date("2026-01-01T01:00:00.000Z") });
     const back = transactionOfRecord(recordOfTransaction(stopped));
-    expect(back).toEqual(stopped);
+    expect(back).toEqual({ ...stopped, sessionId: expect.any(String) });
     expect(back.startTime).toBeInstanceOf(Date);
+  });
+
+  it("names a transaction that has no session id", () => {
+    const named = (over: Record<string, unknown>) =>
+      recordOfTransaction(tx(over)).sessionId;
+    expect(named({ sessionId: "s-1", cpTransactionId: "tx-1" })).toBe("s-1");
+    expect(named({ cpTransactionId: "tx-1" })).toBe("tx-1");
+    expect(named({})).toBe("1@2026-01-01T00:00:00.000Z");
   });
 
   it("does not hand back the same object", () => {

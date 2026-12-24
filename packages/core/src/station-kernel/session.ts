@@ -1,0 +1,33 @@
+/**
+ * A charging session as the kernel knows it: who charges, where, from when to
+ * when, over which part of the energy register. Plain JSON, and nothing in it
+ * belongs to one OCPP version: the numeric transaction id of 1.6 and the
+ * transaction id and `seqNo` of 2.x are the protocol adapter's.
+ */
+export interface SessionState {
+  /** Names the session for as long as it exists, restarts included. Drawn by
+   *  the runtime and passed in: the kernel draws nothing. */
+  readonly sessionId: string;
+  readonly connectorId: number;
+  readonly tagId: string;
+  /** Energy register (Wh) at the start and at the end. */
+  readonly meterStart: number;
+  readonly meterStop: number | null;
+  /** ISO 8601; no `stopTime` while the session is open. */
+  readonly startTime: string;
+  readonly stopTime: string | null;
+}
+
+/** Whether a session is there and has not ended. */
+export const isSessionOpen = (
+  session: Pick<SessionState, "stopTime"> | null | undefined,
+): boolean => session != null && session.stopTime === null;
+
+/**
+ * The id of a session that was opened or stored without one. The same session
+ * always gets the same id, and no other session of the station has it: two
+ * sessions of one connector do not start in the same instant.
+ */
+export const derivedSessionId = (
+  session: Pick<SessionState, "connectorId" | "startTime">,
+): string => `${session.connectorId}@${session.startTime}`;

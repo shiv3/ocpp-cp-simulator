@@ -442,7 +442,7 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
     this.send("Heartbeat", messageId, payload);
   }
 
-  public sendStatusNotification(
+  private _sendStatusNotification(
     connectorId: number,
     status: OCPPStatus,
     opts?: {
@@ -621,6 +621,16 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
       case "authorize":
         this._authorize(event.tagId, event.idTokenType, event.outcome);
         return;
+      case "connectorStatus":
+        this._sendStatusNotification(
+          event.connectorId,
+          event.status,
+          event.details,
+        );
+        return;
+      case "reservationEnded":
+        this._sendReservationStatusUpdate(event.reservationId, event.status);
+        return;
       case "heartbeat":
         this._sendHeartbeat();
         return;
@@ -663,7 +673,7 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
    * notifications, and an Expired or Removed reservation has nothing to
    * replay), see {@link send}.
    */
-  public sendReservationStatusUpdate(
+  private _sendReservationStatusUpdate(
     reservationId: number,
     reservationUpdateStatus: "Expired" | "Removed",
   ): void {

@@ -20,6 +20,7 @@ const status = (to: OCPPStatus): ConnectorWrite => ({
 });
 const transaction: TransactionRecord = {
   id: 1,
+  sessionId: "session-1",
   connectorId: 1,
   tagId: "TAG",
   meterStart: 0,

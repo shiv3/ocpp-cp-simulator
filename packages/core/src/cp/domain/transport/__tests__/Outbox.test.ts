@@ -7,6 +7,7 @@ import type {
 import type { BootNotification } from "../../types/OcppTypes";
 import { OCPPStatus } from "../../types/OcppTypes";
 import type { Transaction } from "../../connector/Transaction";
+import type { ConnectorStatusReported } from "../StationEvent";
 import type { TransactionLifecycleEvent } from "../TransactionLifecycleEvent";
 
 type HandlerMethod = keyof IChargePointMessageHandler;
@@ -25,12 +26,6 @@ class FakeMessageHandler implements IChargePointMessageHandler {
 
   private record(method: HandlerMethod, args: readonly unknown[]): void {
     this.calls.push({ method, args: [...args] });
-  }
-
-  sendStatusNotification(
-    ...args: Parameters<IChargePointMessageHandler["sendStatusNotification"]>
-  ): ReturnType<IChargePointMessageHandler["sendStatusNotification"]> {
-    this.record("sendStatusNotification", args);
   }
 
   sendTransactionEvent(
@@ -138,9 +133,7 @@ describe("Outbox", () => {
       chargePointVendor: "Vendor",
       chargePointModel: "Model",
     };
-    const statusOpts: Parameters<
-      IChargePointMessageHandler["sendStatusNotification"]
-    >[2] = {
+    const statusOpts: NonNullable<ConnectorStatusReported["details"]> = {
       errorCode: "NoError",
       info: "available",
       vendorErrorCode: "VENDOR-1",
@@ -178,12 +171,22 @@ describe("Outbox", () => {
     outbox.publish({ kind: "heartbeat" });
     expectCall(handler, "publish", [{ kind: "heartbeat" }]);
 
-    outbox.sendStatusNotification(1, OCPPStatus.Available, statusOpts);
-    expectCall(handler, "sendStatusNotification", [
-      1,
-      OCPPStatus.Available,
-      statusOpts,
-    ]);
+    const status = {
+      kind: "connectorStatus",
+      connectorId: 1,
+      status: OCPPStatus.Available,
+      details: statusOpts,
+    } as const;
+    outbox.publish(status);
+    expectCall(handler, "publish", [status]);
+
+    const reservation = {
+      kind: "reservationEnded",
+      reservationId: 7,
+      status: "Expired",
+    } as const;
+    outbox.publish(reservation);
+    expectCall(handler, "publish", [reservation]);
 
     const authorize = {
       kind: "authorize",

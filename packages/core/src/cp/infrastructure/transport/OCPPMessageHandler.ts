@@ -481,6 +481,16 @@ export class OCPPMessageHandler {
       case "authorize":
         this._authorize(event.tagId);
         return;
+      case "connectorStatus":
+        this._sendStatusNotification(
+          event.connectorId,
+          event.status,
+          event.details,
+        );
+        return;
+      case "reservationEnded":
+        // ReservationStatusUpdate is OCPP 2.x only; nothing to send here.
+        return;
       case "heartbeat":
         this._sendHeartbeat();
         return;
@@ -553,7 +563,7 @@ export class OCPPMessageHandler {
    * status is Operative; for Faulted (or warnings during Preparing/Suspended
    * /Finishing) pass the appropriate ChargePointErrorCode via `opts`.
    */
-  public sendStatusNotification(
+  private _sendStatusNotification(
     connectorId: number,
     status: OCPPStatus,
     opts?: {

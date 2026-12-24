@@ -13,6 +13,7 @@ import {
   project16Status,
   project201ChargingState,
 } from "../../../station-kernel/projections";
+import { isSessionOpen } from "../../../station-kernel/session";
 import { OCPPStatus } from "../types/OcppTypes";
 import type { TransactionChargingState } from "./Transaction";
 import type { ConnectorChange, ConnectorRecord } from "./ConnectorRecord";
@@ -114,8 +115,7 @@ function inputsOf(
   phase: ConnectorPhase,
 ): readonly ConnectorInput[] {
   const operative = next.availability === "Operative";
-  const inSession =
-    next.transaction !== null && next.transaction.stopTime === null;
+  const inSession = isSessionOpen(next.transaction);
   switch (write.kind) {
     case "status":
       return [

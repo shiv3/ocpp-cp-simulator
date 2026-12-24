@@ -178,7 +178,7 @@ export class OCPPSoapHandler implements IChargePointMessageHandler {
     });
   }
 
-  public sendStatusNotification(
+  private _sendStatusNotification(
     connectorId: number,
     status: OCPPStatus,
     opts?: {
@@ -407,6 +407,16 @@ export class OCPPSoapHandler implements IChargePointMessageHandler {
         return;
       case "authorize":
         this._authorize(event.tagId);
+        return;
+      case "connectorStatus":
+        this._sendStatusNotification(
+          event.connectorId,
+          event.status,
+          event.details,
+        );
+        return;
+      case "reservationEnded":
+        // ReservationStatusUpdate is OCPP 2.x only; nothing to send here.
         return;
       case "heartbeat":
         this._sendHeartbeat();

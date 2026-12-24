@@ -605,6 +605,10 @@ export class OCPPMessageHandler {
     this._delivery.salvageOnClose();
   }
 
+  public callsAwaitingAnswer(): readonly string[] {
+    return this._delivery.callsAwaitingAnswer();
+  }
+
   /** #924: a CALL is queued, in flight, awaiting a resend or queued offline. */
   public hasUnsettledMessages(): boolean {
     return this._delivery.hasUnsettledCalls() || this._pendingQueue.size() > 0;

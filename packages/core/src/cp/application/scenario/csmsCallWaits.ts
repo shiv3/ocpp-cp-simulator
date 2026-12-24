@@ -6,6 +6,10 @@ import type { ChargePoint } from "../../domain/charge-point/ChargePoint";
 import type { Connector } from "../../domain/connector/Connector";
 import { LogType } from "../../shared/Logger";
 import { deepPartialMatch } from "../../../scenario/deepPartialMatch";
+import {
+  payloadInConnectorScope,
+  type ConnectorScope,
+} from "../../../scenario/connectorScope";
 import type {
   CallResponseSpec,
   ScenarioCallExchange,
@@ -22,6 +26,7 @@ export const waitForCsmsCall = (
   chargePoint: ChargePoint,
   action: string,
   payload?: Record<string, unknown>,
+  scope?: ConnectorScope,
 ): CancellableWait<{ action: string; payload: unknown }> => {
   // Fail-fast if this transport can never receive CSMS-initiated calls.
   if (!chargePoint.canReceiveCsmsCall(action)) {
@@ -58,6 +63,8 @@ export const waitForCsmsCall = (
         // #240: a right-action frame whose payload doesn't match the
         // condition is NOT consumed — keep listening.
         if (payload && !deepPartialMatch(payload, data.payload)) return;
+        // A call for another connector (or none) leaves a scoped wait parked.
+        if (scope && !payloadInConnectorScope(scope, data.payload)) return;
         cleanup();
         resolve(data);
       };

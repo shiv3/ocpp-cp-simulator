@@ -60,7 +60,7 @@
       "position": { "x": 400, "y": 360 },
       "data": {
         "label": "Heartbeat.req",
-        "description": "notification node. Only messageType Heartbeat and StatusNotification are handled; any other type is a no-op. Heartbeat works on all versions.",
+        "description": "notification node. Only messageType Heartbeat and StatusNotification are handled; any other type fails the run. Heartbeat works on all versions.",
         "messageType": "Heartbeat",
         "payload": {}
       }

@@ -58,7 +58,8 @@
       "data": {
         "label": "Stop Transaction",
         "action": "stop",
-        "stopReason": "EVDisconnected"
+        "stopReason": "EVDisconnected",
+        "ifNoTransaction": "skip"
       }
     },
     {

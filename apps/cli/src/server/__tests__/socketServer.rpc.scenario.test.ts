@@ -209,13 +209,19 @@ describe("socket.io rpc dispatch", () => {
         targetId: 1,
         nodes: [
           {
+            id: "start",
+            type: "start",
+            position: { x: 0, y: 0 },
+            data: { label: "Start" },
+          },
+          {
             id: "wait",
             type: "delay",
             position: { x: 0, y: 0 },
             data: { label: "Wait", delaySeconds: "not-a-number" },
           },
         ],
-        edges: [],
+        edges: [{ id: "e", source: "start", target: "wait" }],
       }),
     );
 

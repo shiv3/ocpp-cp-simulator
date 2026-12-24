@@ -28,6 +28,20 @@ export async function runTriggerWait<T>(
   timeoutMessage: (seconds: number) => string,
   startWait: () => Promise<T>,
 ): Promise<{ value: T } | null> {
+  // Absent or 0 waits forever; a negative or non-numeric timeout is
+  // a mistake, not "forever", so it fails the node instead of parking it.
+  const rawTimeout: unknown = timeoutSeconds;
+  if (
+    rawTimeout !== undefined &&
+    rawTimeout !== null &&
+    (typeof rawTimeout !== "number" ||
+      !Number.isFinite(rawTimeout) ||
+      rawTimeout < 0)
+  ) {
+    throw new Error(
+      `${nodeId}: timeout must be a number of at least 0 seconds, got ${JSON.stringify(rawTimeout)}`,
+    );
+  }
   const timeoutMs = Math.max(0, timeoutSeconds || 0) * 1000;
   const node = ctx.scenario.nodes.find((n) => n.id === nodeId);
   const expectation = node
@@ -45,7 +59,6 @@ export async function runTriggerWait<T>(
       ctx.clock,
     );
     ctx.parkedWaits.push({ nodeId, control, expectation, startedAt });
-    ctx.notifyStateChange();
     const stopProgress = reportWaitProgress(ctx, nodeId, control);
     let waitPromise: Promise<T> | undefined;
     // Only this attempt's own answer is returned: a withdrawn attempt that
@@ -55,6 +68,10 @@ export async function runTriggerWait<T>(
     let outcome: WaitSignal | "settled" | "timedOut";
     try {
       waitPromise = startWait();
+      // Publish "waiting" only once the listener is attached, so a
+      // caller released by it (run_scenario's awaitArmed) cannot send its
+      // call into the gap between the state and the listener.
+      ctx.notifyStateChange();
       outcome = await Promise.race([
         ctx
           .waitWithOptionalForceSkip(
@@ -215,7 +232,9 @@ export async function waitIfPaused(
   ctx: NodeRunContext,
   scope: BranchScope,
 ): Promise<void> {
-  while (ctx.stateName() === "paused" && !scope.cancelled) {
+  // `sleep` resolves at once after an abort: without the `aborted` check a
+  // run cut while paused would spin here on resolved promises forever.
+  while (ctx.stateName() === "paused" && !scope.cancelled && !ctx.aborted) {
     await sleep(ctx, 100, scope);
   }
 }

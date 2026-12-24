@@ -10,6 +10,11 @@ import type {
 } from "../ScenarioTypes";
 import type { IdTokenTypeName } from "../../../domain/connector/Transaction";
 import { runTriggerWait } from "../waits";
+import {
+  connectorScopeOf,
+  connectorScopeProblem,
+  describeConnectorScope,
+} from "../../../../scenario/connectorScope";
 import { redactSensitiveText } from "../../../shared/redaction";
 import type { CancellablePromise } from "../cancellable";
 import {
@@ -216,15 +221,25 @@ export async function executeCsmsCallTrigger(
     );
   }
   const replace = data.behavior === "replace";
+  const scope = connectorScopeOf(data);
+  if (scope) {
+    const problem = connectorScopeProblem(scope);
+    if (problem) throw new Error(`csmsCallTrigger(${data.action}): ${problem}`);
+    if (replace) {
+      throw new Error(
+        `csmsCallTrigger(${data.action}): connectorId/evseId need behavior "observe"; with "replace" put the connector in the payload condition`,
+      );
+    }
+  }
   const result = await runTriggerWait(
     ctx,
     nodeId,
     flow,
     data.timeout,
     (seconds) =>
-      `Timeout waiting for CSMS call ${data.action}${
-        data.payload ? " matching payload" : ""
-      } (${seconds}s)`,
+      `Timeout waiting for CSMS call ${data.action}${describeConnectorScope(
+        scope,
+      )}${data.payload ? " matching payload" : ""} (${seconds}s)`,
     () => {
       // Armed first: a call counts only if it arrives after this point.
       const arm = () =>
@@ -238,6 +253,7 @@ export async function executeCsmsCallTrigger(
                 ...(data.onBusy ? { onBusy: data.onBusy } : {}),
               }
             : undefined,
+          scope,
         );
       // Without a runner the hook is a hint: the node waits as it always did.
       const runHook = ctx.callbacks.onRunHook;

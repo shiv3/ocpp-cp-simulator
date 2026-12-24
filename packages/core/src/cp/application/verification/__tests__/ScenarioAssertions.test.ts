@@ -435,6 +435,147 @@ describe("evaluateAssertions", () => {
   });
 });
 
+describe("connector scope", () => {
+  // Connector 2 reports Charging, connector 1 only Available; connector 0 is
+  // the station.
+  const frames: Frame[] = [
+    call("sent", "z0", "StatusNotification", {
+      connectorId: 0,
+      status: "Available",
+    }),
+    call("sent", "z1", "StatusNotification", {
+      connectorId: 1,
+      status: "Available",
+    }),
+    call("sent", "z2", "StatusNotification", {
+      connectorId: 2,
+      status: "Charging",
+    }),
+    call("received", "u2", "UnlockConnector", { connectorId: 2 }),
+    call("sent", "e1", "StatusNotification", {
+      evseId: 1,
+      connectorId: 1,
+      connectorStatus: "Occupied",
+    }),
+  ];
+  const scoped = (spec: Partial<AssertionSpec>): AssertionResult =>
+    evalOne({ id: "c", type: "state_transition", ...spec }, frames);
+
+  it("state_transition without a connector stays station-wide", () => {
+    expect(scoped({ targetStatus: "Charging" }).status).toBe("passed");
+  });
+
+  it("state_transition with connectorId ignores other connectors", () => {
+    const r = scoped({ targetStatus: "Charging", connectorId: 1 });
+    expect(r.status).toBe("failed");
+    expect(r.detail).toContain("on connector 1");
+    expect(scoped({ targetStatus: "Charging", connectorId: 2 }).status).toBe(
+      "passed",
+    );
+  });
+
+  it("state_transition with evseId reads the 2.x evseId", () => {
+    expect(scoped({ targetStatus: "Occupied", evseId: 1 }).status).toBe(
+      "passed",
+    );
+    expect(scoped({ targetStatus: "Occupied", evseId: 2 }).status).toBe(
+      "failed",
+    );
+  });
+
+  it("ocpp_received and ocpp_absent honour the scope", () => {
+    const unlock = {
+      action: "UnlockConnector",
+      direction: "received",
+    } as const;
+    expect(
+      scoped({ type: "ocpp_received", ...unlock, connectorId: 1 }).status,
+    ).toBe("failed");
+    expect(
+      scoped({ type: "ocpp_absent", ...unlock, connectorId: 1 }).status,
+    ).toBe("passed");
+    expect(
+      scoped({ type: "ocpp_absent", ...unlock, connectorId: 2 }).status,
+    ).toBe("failed");
+  });
+
+  it("a type that cannot be scoped fails instead of ignoring the scope", () => {
+    const r = scoped({
+      type: "payload_match",
+      action: "StatusNotification",
+      payload: {},
+      connectorId: 1,
+    });
+    expect(r.status).toBe("failed");
+    expect(r.detail).toMatch(/only supported by/);
+  });
+
+  it("a malformed connectorId fails", () => {
+    const r = scoped({
+      targetStatus: "Charging",
+      connectorId: "1" as unknown as number,
+    });
+    expect(r.status).toBe("failed");
+    expect(r.detail).toMatch(/non-negative integer/);
+  });
+
+  it("occurrence counts the CALLs within the scope", () => {
+    const sn = { type: "ocpp_sent", action: "StatusNotification" } as const;
+    expect(scoped({ ...sn, connectorId: 2, occurrence: 0 }).status).toBe(
+      "passed",
+    );
+    const second = scoped({ ...sn, connectorId: 2, occurrence: 1 });
+    expect(second.status).toBe("failed");
+    expect(second.detail).toContain("(occurrence 1) on connector 2");
+  });
+});
+
+describe("fields the presence types used to ignore", () => {
+  it("ocpp_sent and ocpp_received honour a numeric occurrence", () => {
+    // buildTranscript() sends two StatusNotifications and receives one
+    // RemoteStartTransaction.
+    const sn = { type: "ocpp_sent", action: "StatusNotification" } as const;
+    expect(evalOne({ id: "o1", ...sn, occurrence: 1 }).status).toBe("passed");
+    const third = evalOne({ id: "o2", ...sn, occurrence: 2 });
+    expect(third.status).toBe("failed");
+    expect(third.detail).toContain("(occurrence 2)");
+    expect(
+      evalOne({
+        id: "o3",
+        type: "ocpp_received",
+        action: "RemoteStartTransaction",
+        occurrence: 1,
+      }).status,
+    ).toBe("failed");
+  });
+
+  it("payload on a presence type fails instead of being ignored", () => {
+    for (const type of ["ocpp_sent", "ocpp_received", "ocpp_absent"] as const) {
+      const r = evalOne({
+        id: `p-${type}`,
+        type,
+        action: "StatusNotification",
+        payload: { status: "Faulted" },
+      });
+      expect(r.status).toBe("failed");
+      expect(r.detail).toBe(
+        `'payload' is only supported by payload_match, not ${type}`,
+      );
+    }
+  });
+
+  it("occurrence on ocpp_absent fails instead of being ignored", () => {
+    const r = evalOne({
+      id: "a-occ",
+      type: "ocpp_absent",
+      action: "Heartbeat",
+      occurrence: 1,
+    });
+    expect(r.status).toBe("failed");
+    expect(r.detail).toMatch(/not ocpp_absent/);
+  });
+});
+
 // #240: each result points at the transcript frames (capture-order `seq`) it
 // matched, so a failed assertion links to the relevant messages. Indices below
 // follow buildTranscript()'s documented order (0=BootNotification sent, ...,

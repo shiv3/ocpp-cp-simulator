@@ -75,3 +75,38 @@ describe("maxDurationSeconds", () => {
     }
   });
 });
+
+describe("maxDurationSeconds while paused", () => {
+  it("ends a paused run at the bound instead of spinning in the pause loop", async () => {
+    const clock = new VirtualClock();
+    const executed: string[] = [];
+    const executor = new ScenarioExecutor(
+      longDelay(30),
+      { onNodeExecute: (id) => executed.push(id) },
+      undefined,
+      { clock },
+    );
+    const running = executor.start();
+    executor.pause();
+    expect(executor.getContext().state).toBe("paused");
+    await clock.advanceBy(31_000);
+    await running;
+    const ctx = executor.getContext();
+    expect(ctx.state).toBe("completed");
+    expect(ctx.endedBy).toBe("maxDuration");
+    expect(executed).not.toContain("after");
+  });
+
+  it("refuses a pause once the run has been cut", async () => {
+    const clock = new VirtualClock();
+    const executor = new ScenarioExecutor(longDelay(30), {}, undefined, {
+      clock,
+    });
+    const running = executor.start();
+    await clock.advanceBy(30_000);
+    executor.pause();
+    await clock.advanceBy(1_000);
+    await running;
+    expect(executor.getContext().state).toBe("completed");
+  });
+});

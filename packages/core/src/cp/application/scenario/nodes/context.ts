@@ -85,6 +85,8 @@ export interface NodeRunContext {
   readonly armedInboundPolicyActions: string[];
   readonly parkedWaits: ParkedWait[];
   readonly aborted: boolean;
+  /** Ids of the nodes run so far, a resumed run's earlier ones included. */
+  readonly executedNodes: readonly string[];
   /** Captured by a remote start / stop trigger for the next Transaction node. */
   remoteStartTagId: string | null;
   remoteStartOptions: StartTransactionOptions | null;

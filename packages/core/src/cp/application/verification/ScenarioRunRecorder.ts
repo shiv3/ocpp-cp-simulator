@@ -55,7 +55,8 @@ export interface ScenarioRunFinish {
   readonly scenarioId: string;
   readonly connectorId: number;
   readonly runId: string;
-  /** The definition as it is installed now (for name, assertions, strict). */
+  /** The definition as it is installed now (for name, assertions, strict).
+   *  Used only when `begin` was not given the definition the run executes. */
   readonly definition: ScenarioDefinition | undefined;
   readonly executionState: "completed" | "error";
   readonly blocked: boolean;
@@ -99,6 +100,8 @@ interface OpenRun {
   readonly strict: boolean | undefined;
   readonly interventions: ScenarioWaitIntervention[];
   readonly responseValidation: ResponseValidationMode;
+  /** The definition the run executes, as it was at `begin`. */
+  readonly definition: ScenarioDefinition | undefined;
 }
 
 export class ScenarioRunRecorder {
@@ -132,6 +135,10 @@ export class ScenarioRunRecorder {
       /** #1167: what a CSMS answer that breaks the protocol does to the
        *  verdict. Default `report`: listed, verdict untouched. */
       validateResponses?: ResponseValidationMode;
+      /** The definition this run executes. Its assertions, name and
+       *  strictness are judged at `finalize` even when the installed
+       *  definition was edited or replaced while the run was live. */
+      definition?: ScenarioDefinition;
     },
   ): void {
     this.discard(scenarioId, connector.id);
@@ -147,6 +154,7 @@ export class ScenarioRunRecorder {
       strict: options?.strict,
       interventions: [],
       responseValidation: options?.validateResponses ?? "report",
+      definition: options?.definition,
     });
   }
 
@@ -199,13 +207,15 @@ export class ScenarioRunRecorder {
    */
   finalize(finish: ScenarioRunFinish): ScenarioRunResult | null {
     const { chargePoint } = this.deps;
-    const { scenarioId, connectorId, runId, definition } = finish;
+    const { scenarioId, connectorId, runId } = finish;
     chargePoint.timeline.endRun(connectorId, runId);
     const key = openKey(connectorId, scenarioId);
     const run = this.open.get(key);
     if (!run) return null;
     run.transcript.stop();
     this.open.delete(key);
+    // Judge what ran, not what is installed now.
+    const definition = run.definition ?? finish.definition;
 
     const endedAt = new Date(this.now()).toISOString();
     const { startedAt, initialState } = run;

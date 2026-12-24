@@ -5,6 +5,7 @@ import type {
 import { cancelIfCancellable } from "../cancellable";
 import type { BranchScope } from "../branchScope";
 import type { NodeRunContext } from "./context";
+import { passOverWithoutTransaction } from "./noTransaction";
 
 type AutoMeterStartConfig = Parameters<
   NonNullable<ScenarioExecutorCallbacks["onStartAutoMeterValue"]>
@@ -106,6 +107,19 @@ export async function executeMeterValue(
       resolvedMaxValue && resolvedMaxValue > 0
         ? meterStart + resolvedMaxValue
         : undefined;
+    // The value bound is watched on the transaction: without one the wait
+    // used to return at once, as if the energy had been delivered.
+    if (
+      resolvedMaxMeterValue !== undefined &&
+      passOverWithoutTransaction(
+        ctx,
+        "meterValue",
+        data.ifNoTransaction,
+        "the connector has no transaction, so the maxValue bound can never be reached",
+      )
+    ) {
+      return;
+    }
     const autoMeterConfig: AutoMeterStartConfig = {
       intervalSeconds: data.incrementInterval || 10,
       incrementValue: data.incrementAmount || 1000,

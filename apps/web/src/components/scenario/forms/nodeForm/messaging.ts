@@ -360,6 +360,13 @@ export function csmsCallTriggerNodeDataToForm(
     ),
     payload: (nodeData as Partial<CsmsCallTriggerNodeData>).payload,
     hook: keepHook((nodeData as Partial<CsmsCallTriggerNodeData>).hook),
+    // No control for these yet: they travel through the form untouched.
+    connectorId: optionalNumber(
+      (nodeData as Partial<CsmsCallTriggerNodeData>).connectorId,
+    ),
+    evseId: optionalNumber(
+      (nodeData as Partial<CsmsCallTriggerNodeData>).evseId,
+    ),
     behavior:
       (nodeData as Partial<CsmsCallTriggerNodeData>).behavior === "replace"
         ? "replace"
@@ -382,6 +389,8 @@ export function csmsCallTriggerFormToNodeData(
     timeout: optionalNumber(formData.timeout),
     payload: asPayloadCondition(formData.payload),
     hook: keepHook(formData.hook),
+    connectorId: optionalNumber(formData.connectorId),
+    evseId: optionalNumber(formData.evseId),
     // `observe` is the default and stays absent from saved scenarios.
     behavior: formData.behavior === "replace" ? "replace" : undefined,
     onBusy:

@@ -14,7 +14,6 @@
 
 import {
   findAllCalls,
-  findCall,
   type CallFrame,
   type Direction,
   type Frame,
@@ -40,6 +39,8 @@ import {
   redactSensitiveText,
   redactSensitiveValue,
 } from "../../shared/redaction";
+import { assertionScope, nthCall, inScope } from "./assertionScope";
+import { ignoredPresenceField, nthLabel } from "./presenceFields";
 
 /** A frame "matches" a message_order/message_after reference when it's a
  *  CALL for the given action in the given direction (default "sent"). */
@@ -92,6 +93,12 @@ function evaluateOne(
     );
   }
 
+  const ignored = ignoredPresenceField(spec, fallbackDescription);
+  if (ignored) return ignored;
+
+  const { scope, where, refused } = assertionScope(spec, fallbackDescription);
+  if (refused) return refused;
+
   switch (spec.type) {
     case "ocpp_sent": {
       if (!spec.action) {
@@ -102,8 +109,9 @@ function evaluateOne(
           "ocpp_sent requires 'action'",
         );
       }
-      const description = `${spec.action}.req sent`;
-      const call = findCall(frames, "sent", spec.action);
+      const nth = numericOccurrence(spec);
+      const description = `${spec.action}.req sent${nthLabel(nth)}${where}`;
+      const call = nthCall(frames, "sent", spec.action, scope, nth);
       return call
         ? makeResult(
             spec,
@@ -116,7 +124,7 @@ function evaluateOne(
             spec,
             "failed",
             description,
-            `no Sent CALL found for action=${spec.action}`,
+            `no Sent CALL found for action=${spec.action}${nthLabel(nth)}${where}`,
           );
     }
 
@@ -129,8 +137,9 @@ function evaluateOne(
           "ocpp_received requires 'action'",
         );
       }
-      const description = `${spec.action}.req received`;
-      const call = findCall(frames, "received", spec.action);
+      const nth = numericOccurrence(spec);
+      const description = `${spec.action}.req received${nthLabel(nth)}${where}`;
+      const call = nthCall(frames, "received", spec.action, scope, nth);
       return call
         ? makeResult(
             spec,
@@ -143,7 +152,7 @@ function evaluateOne(
             spec,
             "failed",
             description,
-            `no Received CALL found for action=${spec.action}`,
+            `no Received CALL found for action=${spec.action}${nthLabel(nth)}${where}`,
           );
     }
 
@@ -157,8 +166,8 @@ function evaluateOne(
         );
       }
       const direction = spec.direction ?? "sent";
-      const description = `no ${spec.action} ${direction}`;
-      const call = findCall(frames, direction, spec.action);
+      const description = `no ${spec.action} ${direction}${where}`;
+      const call = nthCall(frames, direction, spec.action, scope);
       return call
         ? makeResult(
             spec,
@@ -351,9 +360,10 @@ function evaluateOne(
           "state_transition requires 'targetStatus'",
         );
       }
-      const description = `StatusNotification -> ${spec.targetStatus}`;
+      const description = `StatusNotification -> ${spec.targetStatus}${where}`;
       const matched = findAllCalls(frames, "sent", "StatusNotification").find(
         (f) => {
+          if (!inScope(scope, f)) return false;
           // 1.6 carries the connector state in `status`, 2.x in `connectorStatus`.
           const p = f.payload as {
             status?: unknown;
@@ -374,7 +384,7 @@ function evaluateOne(
             spec,
             "failed",
             description,
-            `no sent StatusNotification found with status=${spec.targetStatus}`,
+            `no sent StatusNotification found with status=${spec.targetStatus}${where}`,
           );
     }
 

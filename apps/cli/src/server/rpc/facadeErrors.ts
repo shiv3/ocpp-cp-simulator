@@ -1,3 +1,4 @@
+import { ScenarioNotRunnableError } from "@ocpp-cp-simulator/core/cp/application/scenario/scenarioPreflight";
 import { InvalidEvSettingsPatchError } from "@ocpp-cp-simulator/core/cp/domain/connector/EVSettings";
 import {
   ConfigurationWriteRejectedError,
@@ -69,6 +70,12 @@ export function classifyFacadeError(err: unknown): RpcFailure | null {
   }
   // #452: a cache seed refused before anything was written.
   if (err instanceof InvalidAuthorizationCacheSeedError) {
+    return new RpcFailure("invalid_params", err.message);
+  }
+  // A scenario that cannot run as written, refused before it started: the
+  // message names what is wrong with the definition. Before
+  // the text matches below, since it holds the scenario's own id.
+  if (err instanceof ScenarioNotRunnableError) {
     return new RpcFailure("invalid_params", err.message);
   }
   if (!(err instanceof Error)) return null;

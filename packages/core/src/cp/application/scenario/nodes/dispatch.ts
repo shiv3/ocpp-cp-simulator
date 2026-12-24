@@ -32,6 +32,7 @@ import type {
 } from "../ScenarioTypes";
 import { ScenarioFlowNodeType, ScenarioNodeType } from "../ScenarioTypes";
 import type { Flow, NodeRunContext } from "./context";
+import { unresolvedFromMessage, unresolvedFromPath } from "./fromPositions";
 import {
   executeCertQuirks,
   executeInboundPolicy,
@@ -87,6 +88,13 @@ export async function executeNode(
     `[${ctx.scenario.name}] Executing node: ${nodeLabel} (${node.type})`,
     "debug",
   );
+
+  // A `$from` where the node does not resolve it used to reach the station
+  // as the object itself; fail instead.
+  const unresolved = unresolvedFromPath(node.type, node.data);
+  if (unresolved !== undefined) {
+    throw new Error(unresolvedFromMessage(String(node.type), unresolved));
+  }
 
   switch (node.type) {
     case ScenarioNodeType.STATUS_CHANGE:

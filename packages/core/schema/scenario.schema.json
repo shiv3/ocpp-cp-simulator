@@ -389,7 +389,7 @@
           "description": "v1.14. response_status and idtag_info_status: every status that passes, for an answer where the specification allows more than one (an Authorize of an invalid token answered Invalid or Unknown). Instead of status, not with it; a CALLERROR, no answer or a status not in the list fails."
         },
         "occurrence": {
-          "description": "Nth (0-indexed) occurrence of the action. payload_match also takes \"any\" (v1.12): any CALL of the action may match, and \"all\" (v1.14): every CALL of the action must match. response_time takes \"any\" and \"all\" (v1.14): any, or every, CALL of the action answered within maxMs. callresult_received takes \"all\" (v1.14): every CALL of the action answered with a CALLRESULT.",
+          "description": "Nth (0-indexed) occurrence of the action (ocpp_sent and ocpp_received: that CALL must exist; ocpp_absent fails with it). payload_match also takes \"any\" (v1.12): any CALL of the action may match, and \"all\" (v1.14): every CALL of the action must match. response_time takes \"any\" and \"all\" (v1.14): any, or every, CALL of the action answered within maxMs. callresult_received takes \"all\" (v1.14): every CALL of the action answered with a CALLRESULT.",
           "oneOf": [
             { "type": "number" },
             { "const": "any" },
@@ -436,6 +436,16 @@
           "description": "v1.14. payload_match only: the frame payload is matched against. \"call\" (default) the CALL itself; \"response\" the CALLRESULT that answered it, paired by uniqueId. direction and occurrence still pick the CALL. With \"response\" a CALLERROR or no answer fails, and the failure names the first field that differs."
         },
         "targetStatus": { "type": "string" },
+        "connectorId": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "v1.14. Optional connector scope (ocpp_sent, ocpp_received, ocpp_absent, state_transition): only a CALL whose payload names this connector (connectorId, or evse.connectorId on 2.x) counts. Absent: every connector of the station counts. Other assertion types fail with it."
+        },
+        "evseId": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "v1.14. Optional EVSE scope (2.x; same types as connectorId): only a CALL whose payload names this EVSE (evseId or evse.id) counts."
+        },
         "actions": { "type": "array", "items": { "type": "string" } },
         "before": { "$ref": "#/$defs/assertionFrameRef" },
         "after": { "$ref": "#/$defs/assertionFrameRef" }
@@ -688,6 +698,10 @@
                       "EVCCID",
                       "VIN"
                     ]
+                  },
+                  "ifNoTransaction": {
+                    "$comment": "Only for action stop. What the node does when the connector has no transaction: v1.14. \"fail\" fails the run; \"skip\" logs it and goes on. Absent: \"skip\" when a transaction start node ran earlier in the run (it was denied, or the station ended the transaction), else \"fail\".",
+                    "enum": ["fail", "skip"]
                   }
                 }
               }
@@ -719,7 +733,11 @@
                     "type": "array",
                     "items": { "$ref": "#/$defs/curvePoint" }
                   },
-                  "autoCalculateInterval": { "type": "boolean" }
+                  "autoCalculateInterval": { "type": "boolean" },
+                  "ifNoTransaction": {
+                    "$comment": "With autoIncrement and a value bound (maxValue, maxChargeKwh, stopMode evSettings): what the node does when the connector has no transaction. v1.14. \"fail\" fails the run; \"skip\" logs it and goes on without starting the meter. Absent: \"skip\" when a transaction start node ran earlier in the run, else \"fail\".",
+                    "enum": ["fail", "skip"]
+                  }
                 }
               }
             }
@@ -755,7 +773,10 @@
               "data": {
                 "required": ["messageType", "payload"],
                 "properties": {
-                  "messageType": { "type": "string" },
+                  "messageType": {
+                    "$comment": "Heartbeat or StatusNotification (with payload.status). Any other type fails the run: nothing would be sent; use an ocppCall node.",
+                    "type": "string"
+                  },
                   "payload": { "type": "object" }
                 }
               }
@@ -822,6 +843,16 @@
                   "hook": {
                     "$comment": "v1.14 (#1166). The name of the hook that makes the CSMS send this call. A run with a hook runner arms the wait, starts the hook and counts only calls that arrive after it started; a hook that exits non-zero or times out fails the node (unless the call has already arrived). A run without a runner ignores the field: the node only waits.",
                     "type": "string"
+                  },
+                  "connectorId": {
+                    "$comment": "v1.14. Optional connector scope, behavior \"observe\" only: only a CALL whose payload names this connector (connectorId, or evse.connectorId on 2.x) releases the wait; others are not consumed. Absent: any connector of the station.",
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "evseId": {
+                    "$comment": "v1.14. Optional EVSE scope (2.x), behavior \"observe\" only: only a CALL whose payload names this EVSE (evseId or evse.id) releases the wait.",
+                    "type": "integer",
+                    "minimum": 0
                   }
                 }
               }

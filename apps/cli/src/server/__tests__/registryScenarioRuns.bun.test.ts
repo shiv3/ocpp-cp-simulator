@@ -11,8 +11,16 @@ const scenario = {
   id: "s1",
   name: "S",
   targetType: "connector",
-  nodes: [],
-  edges: [],
+  nodes: [
+    {
+      id: "start",
+      type: "start",
+      position: { x: 0, y: 0 },
+      data: { label: "S" },
+    },
+    { id: "end", type: "end", position: { x: 0, y: 1 }, data: { label: "E" } },
+  ],
+  edges: [{ id: "e", source: "start", target: "end" }],
 };
 
 function file(name: string, content: unknown): string {
@@ -55,6 +63,15 @@ describe("runScenarioFile", () => {
       ["load", 1, scenario, { autoStart: false }],
       ["run", 1, "s1"],
     ]);
+  });
+
+  test("refuses a definition that cannot run before it replaces the installed one", async () => {
+    const { runs, calls } = setup();
+    const broken = { ...scenario, nodes: [], edges: [] };
+    await expect(
+      runs.runScenarioFile("CP1", file("broken.json", broken)),
+    ).rejects.toThrow(/"s1" cannot run: missingStart/);
+    expect(calls).toEqual([["isRunning", "s1"]]);
   });
 
   test("uses the connector asked for", async () => {

@@ -85,6 +85,8 @@ export function transactionNodeDataToForm(
     initialSoc: optionalNumber(data.initialSoc),
     stopReason: optionalString(data.stopReason),
     idTokenType: optionalString(data.idTokenType),
+    // No control for it yet: it travels through the form untouched.
+    ifNoTransaction: optionalString(data.ifNoTransaction),
   });
 }
 
@@ -99,6 +101,7 @@ export function transactionFormToNodeData(
     initialSoc: optionalNumber(formData.initialSoc),
     stopReason: optionalString(formData.stopReason),
     idTokenType: optionalString(formData.idTokenType),
+    ifNoTransaction: optionalString(formData.ifNoTransaction),
   }) as TransactionNodeData;
 }
 
@@ -121,6 +124,8 @@ export function meterValueNodeDataToForm(
     useCurve: optionalBoolean(data.useCurve),
     curvePoints: curvePoints(data.curvePoints),
     autoCalculateInterval: optionalBoolean(data.autoCalculateInterval),
+    // No control for it yet: it travels through the form untouched.
+    ifNoTransaction: optionalString(data.ifNoTransaction),
   });
 }
 
@@ -142,6 +147,7 @@ export function meterValueFormToNodeData(
     useCurve: optionalBoolean(formData.useCurve),
     curvePoints: curvePoints(formData.curvePoints),
     autoCalculateInterval: optionalBoolean(formData.autoCalculateInterval),
+    ifNoTransaction: optionalString(formData.ifNoTransaction),
   }) as MeterValueNodeData;
 }
 

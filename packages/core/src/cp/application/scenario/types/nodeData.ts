@@ -162,6 +162,12 @@ export type TransactionNodeData = BaseNodeData & {
   /** OCPP 2.x `IdToken.type` of the start's Authorize and TransactionEvents
    *  (#599); `ISO14443` when absent. Ignored on 1.6. Only for start. */
   idTokenType?: IdTokenTypeName;
+  /** Only for stop: what the node does when the connector has no
+   *  transaction. "fail": the run fails, the stop did not happen. "skip": the
+   *  node logs that there was nothing to stop and the flow goes on. Absent:
+   *  as "skip" (with a warning) when a start node ran earlier in the run,
+   *  since the CSMS denied it or the station ended it; else as "fail". */
+  ifNoTransaction?: "fail" | "skip";
 };
 
 export interface RemoteStartDetails {
@@ -219,6 +225,12 @@ export type MeterValueNodeData = BaseNodeData & {
   useCurve?: boolean; // If true, use curve-based auto increment
   curvePoints?: CurvePoint[]; // Control points for the curve
   autoCalculateInterval?: boolean; // If true, derive the curve interval from curve point spacing
+  /** With `autoIncrement` and a `maxValue` / `maxChargeKwh` / evSettings
+   *  bound: what the node does when the connector has no transaction (the
+   *  bound can never be reached). "fail": the run fails. "skip": the node logs
+   *  it and goes on without starting the meter. Absent: as on a transaction
+   *  stop. */
+  ifNoTransaction?: "fail" | "skip";
 };
 
 /**
@@ -316,6 +328,14 @@ export type CsmsCallTriggerNodeData = BaseNodeData & {
    *  A run without a runner (console, daemon, RPC, JSON-Lines) ignores it: the
    *  node only waits, as without the field. */
   hook?: string;
+  /** Optional connector scope: only a CALL whose payload names this
+   *  connector (`connectorId`, or `evse.connectorId` on 2.x) releases the
+   *  wait; others are not consumed. Absent: a call for any connector of the
+   *  station releases it, as before. Only with `behavior: "observe"`. */
+  connectorId?: number;
+  /** Optional EVSE scope (2.x): only a CALL whose payload names this EVSE
+   *  (`evseId` or `evse.id`) releases the wait. Only with `behavior: "observe"`. */
+  evseId?: number;
 };
 
 /**

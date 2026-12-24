@@ -435,7 +435,14 @@ describe("socket.io rpc dispatch", () => {
         name: "From file",
         targetType: "connector",
         targetId: 1,
-        nodes: [],
+        nodes: [
+          {
+            id: "start",
+            type: "start",
+            position: { x: 0, y: 0 },
+            data: { label: "Start" },
+          },
+        ],
         edges: [],
         createdAt: "2026-06-30T00:00:00.000Z",
         updatedAt: "2026-06-30T00:00:00.000Z",

@@ -177,7 +177,7 @@ export class BootLifecycle {
     if (this.host.ocppVersion() === "OCPP-1.6J") {
       // #734 A04.FR.02: events raised while the station could not send them
       // (ResetOrReboot among them) go out first, with their own timestamps.
-      this.host.outbox().flushQueuedSecurityEvents();
+      this.host.outbox().publish({ kind: "queuedSecurityEventsReleased" });
       // StartupOfTheDevice reports a start of the device: once per process
       // start, per reset and per power restore, not per reconnect or
       // triggered boot. It is
@@ -190,7 +190,7 @@ export class BootLifecycle {
         ) {
           void this.host
             .outbox()
-            .sendSecurityEventNotification("StartupOfTheDevice");
+            .publish({ kind: "securityEvent", type: "StartupOfTheDevice" });
         }
       }
     }

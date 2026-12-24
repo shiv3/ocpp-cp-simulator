@@ -54,7 +54,10 @@ import type {
   AuthorizeSendHooks,
   IChargePointMessageHandler,
 } from "../../domain/transport/IChargePointMessageHandler";
-import type { StationEvent } from "../../domain/transport/StationEvent";
+import type {
+  SecurityEventRaised,
+  StationEvent,
+} from "../../domain/transport/StationEvent";
 import { DataTransferHandler } from "./handlers";
 import { v201StatusEvse } from "./v201/topologyWireV201";
 import { TransactionMessagesV201 } from "./v201/transactionMessagesV201";
@@ -619,16 +622,24 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
     delivery.onAnswer();
   }
 
-  public sendSecurityEventNotification(
-    type: string,
-    techInfo?: string,
-  ): Promise<void> {
-    return this._eventQueues.sendSecurityEventNotification(type, techInfo);
-  }
-
   /** Report a station-level event as its OCPP 2.x message. */
-  public publish(event: StationEvent): void {
-    this._statusReports.publish(event);
+  public publish(event: SecurityEventRaised): Promise<void>;
+  public publish(event: StationEvent): void;
+  public publish(event: StationEvent): Promise<void> | void {
+    switch (event.kind) {
+      case "securityEvent":
+        return this._eventQueues.sendSecurityEventNotification(
+          event.type,
+          event.techInfo,
+        );
+      case "securityEventQueued":
+      case "queuedSecurityEventsReleased":
+        // 1.6 only: 2.x queues a critical event itself, while offline
+        // (A04.FR.02), and sends it after the next Accepted boot.
+        return;
+      default:
+        this._statusReports.publish(event);
+    }
   }
 
   public sendSignCertificate(csr?: string): Promise<void> {

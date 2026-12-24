@@ -117,8 +117,14 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
     it("a replay written but unanswered when the link closes is sent again", async () => {
       const { socket, handler, close, reconnectAnswering } = setup(version);
       close();
-      await handler.sendSecurityEventNotification("TamperDetectionActivated");
-      await handler.sendSecurityEventNotification("MemoryExhaustion");
+      await handler.publish({
+        kind: "securityEvent",
+        type: "TamperDetectionActivated",
+      });
+      await handler.publish({
+        kind: "securityEvent",
+        type: "MemoryExhaustion",
+      });
 
       socket.connected = true;
       handler.flushPendingQueue();
@@ -137,8 +143,14 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
     it("a replay still waiting for the slot when the link closes is not lost", async () => {
       const { socket, handler, close, reconnectAnswering } = setup(version);
       close();
-      await handler.sendSecurityEventNotification("TamperDetectionActivated");
-      await handler.sendSecurityEventNotification("MemoryExhaustion");
+      await handler.publish({
+        kind: "securityEvent",
+        type: "TamperDetectionActivated",
+      });
+      await handler.publish({
+        kind: "securityEvent",
+        type: "MemoryExhaustion",
+      });
 
       socket.connected = true;
       handler.flushPendingQueue();
@@ -158,7 +170,10 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
     it("an answered replay leaves the queue: nothing is sent twice", async () => {
       const { socket, handler, close, reconnectAnswering } = setup(version);
       close();
-      await handler.sendSecurityEventNotification("TamperDetectionActivated");
+      await handler.publish({
+        kind: "securityEvent",
+        type: "TamperDetectionActivated",
+      });
       await reconnectAnswering();
       close();
       await reconnectAnswering();
@@ -167,7 +182,7 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
 
     it("a critical event written online but unanswered at a close is queued and replayed", async () => {
       const { socket, handler, close, reconnectAnswering } = setup(version);
-      await handler.sendSecurityEventNotification("ResetOrReboot");
+      await handler.publish({ kind: "securityEvent", type: "ResetOrReboot" });
       expect(socket.types()).toEqual(["ResetOrReboot"]);
 
       close();
@@ -177,7 +192,7 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
 
     it("a critical event answered online is not queued by a later close", async () => {
       const { socket, handler, close, reconnectAnswering } = setup(version);
-      await handler.sendSecurityEventNotification("ResetOrReboot");
+      await handler.publish({ kind: "securityEvent", type: "ResetOrReboot" });
       socket.answer(socket.calls[0]!.id);
       close();
       await reconnectAnswering();

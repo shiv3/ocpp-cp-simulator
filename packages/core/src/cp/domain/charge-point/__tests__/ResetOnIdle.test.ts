@@ -41,7 +41,7 @@ function setup(
     ),
     isSoapChargePoint: () => opts.soap ?? false,
   };
-  const queueSecurityEventNotification = vi.fn();
+  const publish = vi.fn();
   const applyPendingAtReboot = vi.fn(() => {
     if (opts.renamePending) {
       calls.push("rename");
@@ -60,7 +60,7 @@ function setup(
       }) as unknown as ConfigurationStore,
     logger: () => new Logger(),
     ocppVersion: () => opts.version ?? "OCPP-2.0.1",
-    outbox: () => ({ queueSecurityEventNotification }) as unknown as Outbox,
+    outbox: () => ({ publish }) as unknown as Outbox,
     assertPowered,
     identityRename: () =>
       ({ applyPendingAtReboot }) as unknown as IdentityRename,
@@ -72,7 +72,7 @@ function setup(
   return {
     reset,
     calls,
-    queueSecurityEventNotification,
+    publish,
     markStartupEventPending,
     assertPowered,
     endTransaction,
@@ -215,16 +215,17 @@ describe("ResetOnIdle.applyRemoteReset", () => {
   it("queues a ResetOrReboot security event on 1.6J at security profile 1 or higher only", () => {
     const withProfile = setup({ version: "OCPP-1.6J", securityProfile: 1 });
     withProfile.reset.applyRemoteReset("Soft");
-    expect(withProfile.queueSecurityEventNotification).toHaveBeenCalledWith(
-      "ResetOrReboot",
-      "SoftReset",
-    );
+    expect(withProfile.publish).toHaveBeenCalledWith({
+      kind: "securityEventQueued",
+      type: "ResetOrReboot",
+      techInfo: "SoftReset",
+    });
     const noProfile = setup({ version: "OCPP-1.6J", securityProfile: 0 });
     noProfile.reset.applyRemoteReset("Soft");
-    expect(noProfile.queueSecurityEventNotification).not.toHaveBeenCalled();
+    expect(noProfile.publish).not.toHaveBeenCalled();
     const twoOne = setup({ version: "OCPP-2.0.1", securityProfile: 3 });
     twoOne.reset.applyRemoteReset("Soft");
-    expect(twoOne.queueSecurityEventNotification).not.toHaveBeenCalled();
+    expect(twoOne.publish).not.toHaveBeenCalled();
   });
 
   it("applies a pending identity instead of rebooting this instance", () => {

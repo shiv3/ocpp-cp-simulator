@@ -41,7 +41,10 @@ import type { SimClock } from "../../shared/clock";
 import { systemRngStreams } from "../../shared/rng";
 import type { Rng } from "../../shared/rng";
 import type { TransactionLifecycleEvent } from "../../domain/transport/TransactionLifecycleEvent";
-import type { StationEvent } from "../../domain/transport/StationEvent";
+import type {
+  SecurityEventRaised,
+  StationEvent,
+} from "../../domain/transport/StationEvent";
 import type { MonitoringEvent } from "../../domain/monitoring/MonitorEvaluation";
 import type { Logger } from "../../shared/Logger";
 import { LogType } from "../../shared/Logger";
@@ -456,28 +459,29 @@ export class OCPPMessageHandler {
     return undefined;
   }
 
-  /** OCPP 1.6 Security Whitepaper: CP-initiated security event
-   *  (SecurityEventQueueV16). */
-  public sendSecurityEventNotification(
-    type: string,
-    techInfo?: string,
-  ): Promise<void> {
-    return this._securityEvents.sendSecurityEventNotification(type, techInfo);
-  }
-
-  /** #734: see SecurityEventQueueV16.queueSecurityEventNotification. */
-  public queueSecurityEventNotification(type: string, techInfo?: string): void {
-    this._securityEvents.queueSecurityEventNotification(type, techInfo);
-  }
-
-  /** #734: see SecurityEventQueueV16.flushQueuedSecurityEvents. */
-  public flushQueuedSecurityEvents(): void {
-    this._securityEvents.flushQueuedSecurityEvents();
-  }
-
-  /** Report a station-level event as its OCPP 1.6 message. */
-  public publish(event: StationEvent): void {
-    this._statusReports.publish(event);
+  /** Report a station-level event as its OCPP 1.6 message. Security events:
+   *  OCPP 1.6 Security Whitepaper, see SecurityEventQueueV16 (#734). */
+  public publish(event: SecurityEventRaised): Promise<void>;
+  public publish(event: StationEvent): void;
+  public publish(event: StationEvent): Promise<void> | void {
+    switch (event.kind) {
+      case "securityEvent":
+        return this._securityEvents.sendSecurityEventNotification(
+          event.type,
+          event.techInfo,
+        );
+      case "securityEventQueued":
+        this._securityEvents.queueSecurityEventNotification(
+          event.type,
+          event.techInfo,
+        );
+        return;
+      case "queuedSecurityEventsReleased":
+        this._securityEvents.flushQueuedSecurityEvents();
+        return;
+      default:
+        this._statusReports.publish(event);
+    }
   }
 
   /** Generate or forward a CSR for the charge point certificate signing flow. */
@@ -626,7 +630,7 @@ export class OCPPMessageHandler {
    */
   public flushPendingQueue(): void {
     if (this._pendingQueue.size() === 0) return;
-    this.flushQueuedSecurityEvents();
+    this._securityEvents.flushQueuedSecurityEvents();
     if (this._pendingQueue.size() === 0) return;
     this._delivery.replayPendingQueue();
   }

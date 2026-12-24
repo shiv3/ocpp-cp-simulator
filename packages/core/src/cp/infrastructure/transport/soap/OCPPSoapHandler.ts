@@ -47,7 +47,10 @@ import {
 import type { Logger } from "../../../shared/Logger";
 import { LogType } from "../../../shared/Logger";
 import type { IChargePointMessageHandler } from "../../../domain/transport/IChargePointMessageHandler";
-import type { StationEvent } from "../../../domain/transport/StationEvent";
+import type {
+  SecurityEventRaised,
+  StationEvent,
+} from "../../../domain/transport/StationEvent";
 import { DataTransferHandler } from "../handlers";
 import {
   AuthorizeResultHandler,
@@ -388,19 +391,22 @@ export class OCPPSoapHandler implements IChargePointMessageHandler {
 
   /** Report a station-level event: the 1.6S diagnostics and firmware
    *  statuses are sent, everything else is only logged. */
-  public publish(event: StationEvent): void {
-    this._statusReports.publish(event);
-  }
-
-  public sendSecurityEventNotification(
-    type: string,
-    techInfo?: string,
-  ): Promise<void> {
-    this._logger.warn(
-      `${this._dialect.version} SOAP has no security extension; ignoring SecurityEventNotification ${JSON.stringify({ type, techInfo })}`,
-      LogType.OCPP,
-    );
-    return Promise.resolve();
+  public publish(event: SecurityEventRaised): Promise<void>;
+  public publish(event: StationEvent): void;
+  public publish(event: StationEvent): Promise<void> | void {
+    switch (event.kind) {
+      case "securityEvent":
+        this._logger.warn(
+          `${this._dialect.version} SOAP has no security extension; ignoring SecurityEventNotification ${JSON.stringify({ type: event.type, techInfo: event.techInfo })}`,
+          LogType.OCPP,
+        );
+        return Promise.resolve();
+      case "securityEventQueued":
+      case "queuedSecurityEventsReleased":
+        return;
+      default:
+        this._statusReports.publish(event);
+    }
   }
 
   /** NotifyEvent is OCPP 2.x only (#457); SOAP stations never send it. */

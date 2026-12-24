@@ -2,7 +2,7 @@
 // handler; ordering, boot-gate, and version-encoding will migrate here in
 // later 0b increments.
 import type { IChargePointMessageHandler } from "./IChargePointMessageHandler";
-import type { StationEvent } from "./StationEvent";
+import type { SecurityEventRaised, StationEvent } from "./StationEvent";
 import type { TransactionLifecycleEvent } from "./TransactionLifecycleEvent";
 
 export class Outbox implements IChargePointMessageHandler {
@@ -80,27 +80,10 @@ export class Outbox implements IChargePointMessageHandler {
     return this.handler.sendOcppCall(request);
   }
 
-  publish(event: StationEvent): void {
-    this.handler.publish(event);
-  }
-
-  sendSecurityEventNotification(
-    type: Parameters<
-      IChargePointMessageHandler["sendSecurityEventNotification"]
-    >[0],
-    techInfo?: Parameters<
-      IChargePointMessageHandler["sendSecurityEventNotification"]
-    >[1],
-  ): ReturnType<IChargePointMessageHandler["sendSecurityEventNotification"]> {
-    return this.handler.sendSecurityEventNotification(type, techInfo);
-  }
-
-  queueSecurityEventNotification(type: string, techInfo?: string): void {
-    this.handler.queueSecurityEventNotification?.(type, techInfo);
-  }
-
-  flushQueuedSecurityEvents(): void {
-    this.handler.flushQueuedSecurityEvents?.();
+  publish(event: SecurityEventRaised): Promise<void>;
+  publish(event: StationEvent): void;
+  publish(event: StationEvent): Promise<void> | void {
+    return this.handler.publish(event);
   }
 
   sendSignCertificate(

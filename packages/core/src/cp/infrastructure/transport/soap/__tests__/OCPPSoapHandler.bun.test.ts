@@ -38,7 +38,7 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
     });
 
     await expect(
-      handler.sendSecurityEventNotification("SettingSystemTime"),
+      handler.publish({ kind: "securityEvent", type: "SettingSystemTime" }),
     ).resolves.toBeUndefined();
 
     expect(warn).toHaveBeenCalledTimes(1);

@@ -396,6 +396,16 @@ and the report names it (`notRestored`): the slices no table holds (`timers`,
 `registration`, `power`, `reservations`, `chargingProfiles`) and the error fields of
 the connectors. The secrets a snapshot was taken without are not written and are
 named in `missingSecrets`; the station keeps what it has for them.
+The equivalence test (`snapshotEquivalence.bun.test.ts`) runs a station to a
+point, snapshots it, restores it into a new station over a new database and goes
+on, against the same run uninterrupted, for an idle, a plugged-in, a charging, a
+reserved and a faulted connector and with messages waiting, on 1.6 and 2.0.1.
+The frames are equal but for what a restart does not keep: a connector that is
+idle after the restart boots as Available (so a plugged-in station reports
+Preparing again at the session start), the error code of a faulted connector is
+gone, and a reservation is gone (the session start names none). The restored
+station's own handshake is not in the compared frames; for the messages waiting,
+the delivered messages are.
 
 **Identifier keys.** The cache and the local list are records keyed by the
 folded identifier with a `~` in front (`tokenKey`). A bare key would be listed

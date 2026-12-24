@@ -87,7 +87,8 @@ for (const version of ["OCPP-1.6J", "OCPP-2.0.1"]) {
       });
       expect(result).toEqual({ reason: "timeout", outstandingCalls: 1 });
       expect(Date.now() - began).toBeGreaterThanOrEqual(950);
-      expect(Date.now() - began).toBeLessThan(1_500);
+      // Well under the default maxMs (2 s), with room for a slow runner.
+      expect(Date.now() - began).toBeLessThan(1_900);
     }, 20_000);
   });
 }

@@ -19,12 +19,14 @@ function host(over: {
     ]),
   );
   const h = {
-    chargePoint: { connectors },
+    chargePoint: {
+      connectors,
+      stationStore: {
+        loadConnector: (id: number) => over.snapshots?.[id] ?? null,
+      },
+    },
     init: { cpId: "CP1" },
     database: over.database === undefined ? {} : over.database,
-    runtimeRepo: {
-      load: (_cp: string, id: number) => over.snapshots?.[id] ?? null,
-    },
     pendingScenarioResumes: new Map(),
     scenarioPositionByConnector: new Map(),
     setAutoTrafficConfig: over.setAutoTraffic ?? (() => {}),

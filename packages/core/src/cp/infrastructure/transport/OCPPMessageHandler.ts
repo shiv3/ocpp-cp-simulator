@@ -298,7 +298,7 @@ export class OCPPMessageHandler {
     return this._bootGate.isCallAllowed(action);
   }
 
-  public authorize(tagId: string): void {
+  private _authorize(tagId: string): void {
     const messageId = this.generateMessageId();
     const payload: AuthorizeRequestV16 = { idTag: tagId };
     this._delivery.sendRequest(OCPPAction.Authorize, messageId, payload);
@@ -476,6 +476,9 @@ export class OCPPMessageHandler {
         return;
       case "bootNotification":
         this._sendBootNotification(event.payload);
+        return;
+      case "authorize":
+        this._authorize(event.tagId);
         return;
       case "heartbeat":
         this._sendHeartbeat();

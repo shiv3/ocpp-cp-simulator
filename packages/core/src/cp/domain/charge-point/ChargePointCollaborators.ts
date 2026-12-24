@@ -1,3 +1,4 @@
+import type { StationTimers } from "../services/StationTimers";
 import type { Logger } from "../../shared/Logger";
 import type { EventEmitter } from "../../shared/EventEmitter";
 import type { SimClock } from "../../shared/clock";
@@ -85,6 +86,7 @@ export interface StationContext {
   readonly reconnectPolicy: () => ReconnectPolicy;
   readonly repositories: () => ChargePointRepositories;
   readonly reservationManager: () => ReservationManager;
+  readonly timers: () => StationTimers;
   readonly stateManager: () => ChargePointStateManager;
   readonly stationProfiles: () => ChargingProfileStore;
   readonly status: () => ChargePointStatus;

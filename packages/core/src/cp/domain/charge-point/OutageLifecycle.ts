@@ -1,3 +1,4 @@
+import type { StationTimers } from "../services/StationTimers";
 import { LogType, type Logger } from "../../shared/Logger";
 import type { EventEmitter } from "../../shared/EventEmitter";
 import type { SimClock } from "../../shared/clock";
@@ -74,6 +75,7 @@ export interface OutageHost {
   readonly engine: () => ChargePointEngine;
   readonly events: () => EventEmitter<ChargePointEvents>;
   readonly heartbeat: () => ChargePointHeartbeat;
+  readonly timers: () => StationTimers;
   readonly localAuthListManager: () => LocalAuthListManager;
   readonly logSink: () => LogSink;
   readonly logger: () => Logger;
@@ -526,6 +528,8 @@ export class OutageLifecycle {
     host.webSocket()?.dispose(); // terminal: shuts controller down, clears reservation, closes socket
     this.teardownAfterClose(); // final CP-side teardown
     host.engine().dispose();
+    // Last: whatever the steps above left armed goes with the station.
+    host.timers().dispose();
     // Offline monitoring keeps the periodic timers running: stop them.
     host.chargePoint.stopMonitoring();
     host.localAuthListManager().dispose();

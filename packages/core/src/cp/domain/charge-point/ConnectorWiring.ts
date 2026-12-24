@@ -1,3 +1,4 @@
+import type { StationTimers } from "../services/StationTimers";
 import { LogType, type Logger } from "../../shared/Logger";
 import type { EventEmitter } from "../../shared/EventEmitter";
 import type { SimClock } from "../../shared/clock";
@@ -42,6 +43,7 @@ export interface ConnectorWiringHost {
   >;
   readonly authorizationFlow: () => AuthorizationFlow;
   readonly clock: () => SimClock;
+  readonly timers: () => StationTimers;
   readonly connectors: () => Map<number, Connector>;
   readonly engine: () => ChargePointEngine;
   readonly events: () => EventEmitter<ChargePointEvents>;
@@ -83,6 +85,7 @@ export class ConnectorWiring {
         this.host.logger(),
         () => this.host.stationProfiles(),
         this.host.clock(),
+        this.host.timers(),
       );
       connector.setMaxDeliveryPowerW(
         maxDeliveryPowerWFor(chargerCapabilities, connectorId),

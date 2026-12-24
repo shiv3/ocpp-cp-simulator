@@ -278,7 +278,7 @@ describe("set_response_override", () => {
         action: "A",
         mode: "delay",
         times: 1,
-        delayMs: 25_000,
+        delayMs: 600_000,
       }),
     ).toBe(true);
     expect(
@@ -292,7 +292,7 @@ describe("set_response_override", () => {
       accepts("set_response_override", {
         action: "A",
         mode: "delay",
-        delayMs: 25_001,
+        delayMs: 600_001,
       }),
     ).toBe(false);
     expect(

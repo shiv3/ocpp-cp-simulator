@@ -3,7 +3,6 @@ import type { ScenarioDefinition } from "../cp/application/scenario/ScenarioType
 import cert201AuthorizeBlockedJson from "./scenarios/cert201-authorize-blocked.json";
 import cert201AuthorizeExpiredJson from "./scenarios/cert201-authorize-expired.json";
 import cert201AuthorizeInvalidJson from "./scenarios/cert201-authorize-invalid.json";
-import cert201AuthorizeKeycodeInvalidJson from "./scenarios/cert201-authorize-keycode-invalid.json";
 import cert201CancelReservationJson from "./scenarios/cert201-cancel-reservation.json";
 import cert201CancelReservationRejectedJson from "./scenarios/cert201-cancel-reservation-rejected.json";
 import cert201SendLocalListFullEntriesJson from "./scenarios/cert201-send-local-list-full-entries.json";
@@ -122,7 +121,6 @@ export const cert201BlockDefinitions: ScenarioDefinition[] = [
   cert201AuthorizeBlockedJson as unknown as ScenarioDefinition,
   cert201AuthorizeExpiredJson as unknown as ScenarioDefinition,
   cert201AuthorizeInvalidJson as unknown as ScenarioDefinition,
-  cert201AuthorizeKeycodeInvalidJson as unknown as ScenarioDefinition,
   cert201CancelReservationJson as unknown as ScenarioDefinition,
   cert201CancelReservationRejectedJson as unknown as ScenarioDefinition,
   cert201SendLocalListFullEntriesJson as unknown as ScenarioDefinition,

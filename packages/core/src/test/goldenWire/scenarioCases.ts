@@ -481,7 +481,6 @@ export const PINNED_TEMPLATE_IDS: readonly string[] = [
   "cert201-authorize-blocked",
   "cert201-authorize-expired",
   "cert201-authorize-invalid",
-  "cert201-authorize-keycode-invalid",
   "cert201-cancel-reservation",
   "cert201-cancel-reservation-rejected",
   "cert201-send-local-list-full-entries",

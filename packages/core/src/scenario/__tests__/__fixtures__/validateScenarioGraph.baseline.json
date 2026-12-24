@@ -143,8 +143,6 @@
   "template:cert201-authorize-expired:c1": [],
   "template:cert201-authorize-invalid": [],
   "template:cert201-authorize-invalid:c1": [],
-  "template:cert201-authorize-keycode-invalid": [],
-  "template:cert201-authorize-keycode-invalid:c1": [],
   "template:cert201-cancel-reservation": [],
   "template:cert201-cancel-reservation:c1": [],
   "template:cert201-cancel-reservation-rejected": [],

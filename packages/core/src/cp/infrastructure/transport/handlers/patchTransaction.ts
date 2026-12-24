@@ -1,4 +1,5 @@
 import type { Connector } from "../../../domain/connector/Connector";
+import type { SessionField } from "../../../domain/connector/sessionWire";
 import type { Transaction } from "../../../domain/connector/Transaction";
 
 /**
@@ -11,7 +12,7 @@ export function patchTransaction(
   chargePoint: { getConnector(id: number): Connector | undefined },
   connectorId: number,
   transaction: Transaction,
-  fields: Partial<Record<keyof Transaction, unknown>>,
+  fields: Partial<Record<SessionField, unknown>>,
 ): void {
   const connector = chargePoint.getConnector(connectorId);
   if (

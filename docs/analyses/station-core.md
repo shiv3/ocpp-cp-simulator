@@ -311,6 +311,23 @@ draws nothing.
 A transaction stored before there was a `sessionId` gets one when it is
 restored: its 2.x transaction id, else the connector and the start time.
 
+**What only one version has is the adapter's** (`sessionWire.ts`). The numeric
+id of 1.x and what became of its `StartTransaction.req` (`unanswered`,
+`failed`), and the transaction id, the next `seqNo` and the last `chargingState`
+of 2.x, are kept beside the session in the connector's record
+(`ConnectorRecord.sessionWire`). They change by one kind of write,
+`session.wire`, with three meanings: the start was answered, the start failed, an
+event was sent. `Connector.patchTransaction` does not take them. `Transaction`
+shows both parts under the old names (`id`, `cpTransactionId`, `cpNextSeqNo`,
+`startUnanswered`, …), and that is also the stored form, so rows did not change.
+
+**They are stored before the message goes out.** Each `session.wire` write is
+announced (`sessionWireChange`) and stored at once. Before, the `Ended` event of
+2.x was the exception: until the connector was given back, the stored
+transaction was still open and its next `seqNo` was the one `Ended` had just
+used. A daemon that died there came back to a running transaction and ended it a
+second time.
+
 ### M8: slices
 
 The station's state is one JSON value, the `StationDocument`

@@ -24,9 +24,9 @@ afterEach(() => {
 function parsedFlags(): string[] {
   const files = [
     path.join(cliDir, "parseArgs.ts"),
-    ...readdirSync(path.join(cliDir, "flags")).map((f) =>
-      path.join(cliDir, "flags", f),
-    ),
+    ...readdirSync(path.join(cliDir, "flags"))
+      .filter((f) => f.endsWith(".ts"))
+      .map((f) => path.join(cliDir, "flags", f)),
   ];
   const found = new Set<string>();
   for (const file of files) {

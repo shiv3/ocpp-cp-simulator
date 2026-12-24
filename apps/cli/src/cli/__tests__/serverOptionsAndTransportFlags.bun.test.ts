@@ -31,6 +31,7 @@ afterEach(() => {
 const opts = (o: Record<string, unknown>): CLIOptions =>
   ({
     corsOrigins: [],
+    allowedHosts: [],
     httpHost: "127.0.0.1",
     trustForwardedHeaders: false,
     trustedProxies: [],
@@ -66,10 +67,16 @@ describe("resolveCorsPolicy", () => {
     "[::1]",
     "127.0.0.2",
     "LOCALHOST",
-  ])("loopback bind %s with no flag is open and silent", (httpHost) => {
-    expect(resolveCorsPolicy(opts({ httpHost }))).toEqual({ kind: "any" });
-    expect(stderr).toBe("");
-  });
+  ])(
+    "loopback bind %s with no flag takes local origins only, silently",
+    (httpHost) => {
+      expect(resolveCorsPolicy(opts({ httpHost }))).toEqual({
+        kind: "loopback",
+        allowedHosts: [],
+      });
+      expect(stderr).toBe("");
+    },
+  );
 
   test.each(["0.0.0.0", "192.168.1.5", "daemon.example"])(
     "non-loopback bind %s is same-origin and warns",

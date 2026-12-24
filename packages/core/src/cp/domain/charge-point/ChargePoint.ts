@@ -48,11 +48,9 @@ import type {
   ClearedChargingProfiles,
   IncomingCallCompletion,
 } from "./ChargePointEvents";
+import type { AuthorizeSendOutcome } from "../transport/StationEvent";
 import { ConfigurationStore } from "./ConfigurationStore";
-import type {
-  AuthorizeSendHooks,
-  IChargePointMessageHandler,
-} from "../transport/IChargePointMessageHandler";
+import type { IChargePointMessageHandler } from "../transport/IChargePointMessageHandler";
 import type { ChargePointSocket } from "../transport/ChargePointSocket";
 import {
   observeWireFrames,
@@ -1546,12 +1544,15 @@ export class ChargePoint {
   authorize(
     tagId: string,
     idTokenType?: IdTokenTypeName,
-    hooks?: AuthorizeSendHooks,
+    hooks?: AuthorizeSendOutcome,
   ): void {
     const type = this._idTags.typeFor(tagId, idTokenType); // NEED-34
-    if (hooks !== undefined) this._outbox.authorize(tagId, type, hooks);
-    else if (type === undefined) this._outbox.authorize(tagId);
-    else this._outbox.authorize(tagId, type);
+    this._outbox.publish({
+      kind: "authorize",
+      tagId,
+      idTokenType: type,
+      outcome: hooks,
+    });
   }
 
   set status(newStatus: ChargePointStatus) {

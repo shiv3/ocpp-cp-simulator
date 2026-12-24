@@ -492,7 +492,7 @@ export class CLIChargePointService {
     });
     this._chargePoint.txUpdatedMeterValues =
       init.txUpdatedMeterValues !== false;
-    if (database) this.persistEngineState(database, init.cpId);
+    if (database) this.persistEngineState();
     this._soapServer = isSoapVersion(ocppVersion)
       ? new OCPPSoapServer(
           {
@@ -1787,8 +1787,8 @@ export class CLIChargePointService {
    * absent and reads as the initial state. A stored value this build cannot
    * read is ignored.
    */
-  private persistEngineState(database: Database, cpId: string): void {
-    persistEngineState(this.runtimePersistenceHost(), database, cpId);
+  private persistEngineState(): void {
+    persistEngineState(this.runtimePersistenceHost());
   }
 
   /**

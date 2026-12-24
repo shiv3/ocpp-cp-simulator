@@ -4,6 +4,7 @@ import type {
   PendingMessageRepository,
   StoredPendingMessage,
 } from "../../persistence/PendingMessageRepository";
+import { stationStoreWith } from "../../persistence/noDatabaseRepositories";
 import { OCPPAction } from "../../types/OcppTypes";
 import { PendingMessageQueue } from "../PendingMessageQueue";
 
@@ -37,7 +38,11 @@ const QUEUED = new Set<OCPPAction>([
 ]);
 
 function queue(repo: PendingMessageRepository = new Rows()) {
-  return new PendingMessageQueue(repo, QUEUED, { now: () => 1_000 } as never);
+  return new PendingMessageQueue(
+    stationStoreWith({ pendingMessages: repo }),
+    QUEUED,
+    { now: () => 1_000 } as never,
+  );
 }
 
 // 1.6 §4.10 and errata 3.18: transaction-related messages are kept until the

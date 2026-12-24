@@ -94,7 +94,6 @@ import {
 } from "../security/get15118EVCertificate";
 import type { ChargePointRepositories } from "../persistence/ChargePointRepositories";
 import type { LogSink } from "../persistence/LogSink";
-import type { PendingMessageRepository } from "../persistence/PendingMessageRepository";
 import {
   type OCPPStatus,
   type StatusNotificationOptions,
@@ -667,11 +666,6 @@ export class ChargePoint {
   /** The random stream `name` of this charge point (see `RngStreams`). */
   rng(name: string): Rng {
     return this._rngSource.stream(this._id, name);
-  }
-
-  /** Where the message handler's PendingMessageQueue stores its rows. */
-  get pendingMessages(): PendingMessageRepository {
-    return this._repositories.pendingMessages;
   }
 
   /** Flush buffered log lines to the DB (before the Download Logs export). */

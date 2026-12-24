@@ -3,7 +3,6 @@ import type { AutoTrafficConfig } from "@ocpp-cp-simulator/core/cp/domain/connec
 import type { Database } from "@ocpp-cp-simulator/core/cp/domain/persistence/Database";
 import type { ScenarioPositionSnapshot } from "@ocpp-cp-simulator/core/cp/domain/persistence/ConnectorRuntimeRepository";
 import { parsePersistedEngineState } from "@ocpp-cp-simulator/core/cp/application/engine/ChargerState";
-import { SqliteEngineStateRepository } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/SqliteEngineStateRepository";
 import type { ChargePointInitOptions } from "../types";
 
 /** What the runtime restore / persistence functions need from the service. */
@@ -103,14 +102,10 @@ export function restoreConnectorRuntimeFromDatabase(
  * absent and reads as the initial state. A stored value this build cannot
  * read is ignored.
  */
-export function persistEngineState(
-  host: RuntimePersistenceHost,
-  database: Database,
-  cpId: string,
-): void {
-  const repo = new SqliteEngineStateRepository(database);
+export function persistEngineState(host: RuntimePersistenceHost): void {
+  const store = host.chargePoint.stationStore;
   const engine = host.chargePoint.engine;
-  const saved = parsePersistedEngineState(repo.load(cpId));
+  const saved = parsePersistedEngineState(store.loadEngine());
   if (saved) engine.restoreState(saved);
   // Normalized after the restore, so an untouched engine writes nothing.
   let lastSaved = JSON.stringify(engine.persistable());
@@ -118,7 +113,7 @@ export function persistEngineState(
     const next = engine.persistable();
     const text = JSON.stringify(next);
     if (text === lastSaved) return;
-    repo.save(cpId, next);
+    store.changed({ slice: "engine", state: next });
     lastSaved = text;
   });
 }

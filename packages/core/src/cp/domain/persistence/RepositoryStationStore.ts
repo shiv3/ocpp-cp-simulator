@@ -1,5 +1,6 @@
 import type { ChargePointRepositories } from "./ChargePointRepositories";
 import type { ConnectorRuntimeSnapshot } from "./ConnectorRuntimeRepository";
+import type { StoredPendingMessage } from "./PendingMessageRepository";
 import type { OCPPAvailability } from "../types/OcppTypes";
 import type { StoredConfigurationOverride } from "./ConfigurationOverrideRepository";
 import type {
@@ -72,6 +73,14 @@ export class RepositoryStationStore implements StationStore {
     return this.repositories.connectorSettings.loadAvailability(connectorId);
   }
 
+  loadOutbox(): StoredPendingMessage[] {
+    return this.repositories.pendingMessages.loadAll();
+  }
+
+  loadEngine(): unknown {
+    return this.repositories.engineState.load(this.cpId);
+  }
+
   changed(change: StationChange): void {
     const r = this.repositories;
     switch (change.slice) {
@@ -92,6 +101,19 @@ export class RepositoryStationStore implements StationStore {
           change.connectorId,
           change.availability,
         );
+        return;
+      case "outbox":
+        if ("insert" in change) r.pendingMessages.insert(change.insert);
+        else if ("delete" in change) r.pendingMessages.delete(change.delete);
+        else if ("attempts" in change) {
+          r.pendingMessages.updateAttempts(
+            change.attempts.messageId,
+            change.attempts.count,
+          );
+        } else r.pendingMessages.clear();
+        return;
+      case "engine":
+        r.engineState.save(this.cpId, change.state);
         return;
       case "modem":
         r.modem.save(change.document);

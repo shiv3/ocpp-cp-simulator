@@ -189,7 +189,7 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
         this._transactionEvents.sendTransactionEventCall(connectorId, payload),
     });
     this._pendingQueue = new PendingMessageQueue(
-      chargePoint.pendingMessages,
+      chargePoint.stationStore,
       QUEUED_ON_OCPP2,
       chargePoint.clock,
     );

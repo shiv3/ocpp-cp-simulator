@@ -4,6 +4,7 @@ import type { Database } from "../../domain/persistence/Database";
 import {
   applyRestore,
   planRestore,
+  type RestorePlan,
   type RestoreOptions,
   type RestoreReport,
 } from "../../domain/persistence/restoreSnapshot";
@@ -71,22 +72,30 @@ export function stationHoldsState(
   );
 }
 
+/** A snapshot file that passed every check and is ready to be written. */
+export interface PreparedImport {
+  readonly cpId: string;
+  readonly plan: RestorePlan;
+  readonly store: StationStore;
+}
+
+type StoreOf = (database: Database, cpId: string) => StationStore;
+
+const defaultStoreOf: StoreOf = (db, cpId) =>
+  new RepositoryStationStore(createChargePointRepositories(cpId, db), cpId);
+
 /**
- * Import the snapshot file `value` into the stored state of `target`. Everything
- * is checked before anything changes (the file, its schema, version and
- * topology, the snapshot inside it, and, without `replace`, that the station
- * holds nothing); the clearing and the writes are one database transaction, so
- * a failure in the middle leaves the rows as they were. Returns what the
- * restore left out. `storeOf` is for tests.
+ * Everything an import checks, without changing anything: the file, its
+ * schema, version and topology, the snapshot inside it, and, without
+ * `replace`, that the station holds no stored state yet.
  */
-export function importSnapshotFile(
+export function prepareImport(
   database: Database,
   target: ImportTarget,
   value: unknown,
   options: ImportOptions = {},
-  storeOf: (database: Database, cpId: string) => StationStore = (db, cpId) =>
-    new RepositoryStationStore(createChargePointRepositories(cpId, db), cpId),
-): RestoreReport {
+  storeOf: StoreOf = defaultStoreOf,
+): PreparedImport {
   const file = readSnapshotFile(value, target);
   const plan = planRestore(file.snapshot, target.ocppVersion, options);
   const store = storeOf(database, target.cpId);
@@ -96,9 +105,35 @@ export function importSnapshotFile(
       `charge point ${target.cpId} already holds a stored state; import into a new station, or ask to replace it`,
     );
   }
+  return { cpId: target.cpId, plan, store };
+}
+
+/**
+ * Replace everything the snapshot covers with the prepared snapshot, rows it
+ * has nothing for included. One database transaction: a failure in the middle
+ * leaves the rows as they were. Returns what the restore left out.
+ */
+export function writeImport(
+  database: Database,
+  prepared: PreparedImport,
+): RestoreReport {
   withTransaction(database, () => {
-    if (options.replace) clearStationRows(database, target.cpId);
-    applyRestore(store, plan);
+    clearStationRows(database, prepared.cpId);
+    applyRestore(prepared.store, prepared.plan);
   });
-  return plan.report;
+  return prepared.plan.report;
+}
+
+/** {@link prepareImport} then {@link writeImport}; `storeOf` is for tests. */
+export function importSnapshotFile(
+  database: Database,
+  target: ImportTarget,
+  value: unknown,
+  options: ImportOptions = {},
+  storeOf: StoreOf = defaultStoreOf,
+): RestoreReport {
+  return writeImport(
+    database,
+    prepareImport(database, target, value, options, storeOf),
+  );
 }

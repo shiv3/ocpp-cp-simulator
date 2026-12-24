@@ -115,6 +115,7 @@ export interface BootLifecycleHost {
     | "status"
     | "stopHeartbeat"
     | "reportConnectorStatus"
+    | "connectorWiring"
     | "updateConnectorStatus"
   >;
   readonly state: BootState;
@@ -385,7 +386,13 @@ export class BootLifecycle {
 
   private applyBootAccepted(interval: number): void {
     // Send connector 0 (charge point level) status first
-    this.host.chargePoint.updateConnectorStatus(0, OCPPStatus.Available);
+    // A station set Inoperative as a whole stays so across the reboot (1.6
+    // §5.2, 2.0.1 G03.FR.08): it is Available only when its availability says so.
+    const stationStatus =
+      this.host.chargePoint.connectorWiring.levels.station === "Inoperative"
+        ? OCPPStatus.Unavailable
+        : OCPPStatus.Available;
+    this.host.chargePoint.updateConnectorStatus(0, stationStatus);
     // #455: a transaction the power-loss recovery is about to end was already
     // decided at the loss. Reporting its pre-loss status (Charging) after the
     // reboot would suggest energy flowed after the restart, so the recovery's
@@ -416,7 +423,12 @@ export class BootLifecycle {
       }
       this.host.chargePoint.reportConnectorStatus(connector.id);
     });
-    this.host.chargePoint.status = OCPPStatus.Available;
+    // The connector 0 write above already holds an Unavailable station; the
+    // setter would also cascade it onto the connectors, which a connector named
+    // Operative since must keep out of (1.6 §5.2).
+    if (stationStatus === OCPPStatus.Available) {
+      this.host.chargePoint.status = OCPPStatus.Available;
+    }
 
     if (interval > 0) {
       // OCPP 1.6 §4.2: the station adjusts "the heartbeat interval", which is

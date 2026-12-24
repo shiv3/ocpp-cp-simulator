@@ -2,6 +2,7 @@ import type { ScenarioRunOptions } from "./service/scenarioRun";
 import type { ResponseOverrideRequest } from "@ocpp-cp-simulator/core/cp/domain/charge-point/responseOverrideRequest";
 import type { StartTransactionOutcome } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
 import * as fs from "fs";
+import { requireRunnable } from "@ocpp-cp-simulator/core/cp/application/scenario/scenarioPreflight";
 import type {
   DataTransferData,
   DataTransferResult,
@@ -462,6 +463,12 @@ function legacyCommandOps(service: CLIChargePointService): SingleCpCommandOps {
       const definition = JSON.parse(
         fs.readFileSync(filePath, "utf-8"),
       ) as ScenarioDefinition;
+      // Refuse before loading: `runScenario` would refuse too, but only after
+      // `loadScenario` had replaced the installed definition.
+      if (service.isScenarioRunning(definition.id)) {
+        throw new Error(`Scenario ${definition.id} is already running`);
+      }
+      requireRunnable(definition.id, definition);
       const scenarioId = service.loadScenario(connectorId, definition);
       service.runScenario(
         connectorId,

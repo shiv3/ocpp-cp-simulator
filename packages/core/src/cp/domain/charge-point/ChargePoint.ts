@@ -152,7 +152,7 @@ import type {
   ChargePointTimelineProjector,
 } from "../services/ChargePointTimeline";
 import type { Behavior } from "@ocpp-cp-simulator/contracts/behavior";
-import { reservationPlacesOf } from "../topology/evseConnectors";
+import { evseHolderOf, reservationPlacesOf } from "../topology/evseConnectors";
 import type { StationTopology } from "../topology/StationTopology";
 import { stationTopologyOf } from "../topology/stationTopologyConfig";
 import {
@@ -329,10 +329,10 @@ export class ChargePoint {
   readonly diagnostics: StationDiagnostics; // #925-#927: uploaders, sources
   private readonly _reservationManager: ReservationManager;
   private readonly _authorization: StationAuthorization;
-  // §3.13.3: connectorId=0 profiles (ChargePointMaxProfile, station-wide
-  // TxDefaultProfile) live at the CP level; connectors consult this store.
+  // The station-wide profiles (§3.13.3) and those of each connector or EVSE.
   private readonly _stationProfiles = new ChargingProfileStore(
     this._stationState,
+    (connectorId) => evseHolderOf(this, connectorId),
   );
   private readonly _certificateStore: CertificateStore;
   // OCPP 2.x variable monitors and monitoring level (N04-N06, #457).

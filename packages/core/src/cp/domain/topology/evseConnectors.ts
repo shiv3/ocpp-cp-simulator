@@ -48,6 +48,18 @@ export function connectorsHeldWith(
   return connector ? [connector] : [];
 }
 
+/** One connector for each {@link evseHolderOf}: on 2.x one per EVSE. */
+export const oneOfEachEvse = (
+  cp: Station & Pick<ChargePoint, "connectors" | "ocppVersion">,
+): Connector[] =>
+  [...cp.connectors.values()].filter(
+    (c) => (connectorsHeldWith(cp, c.id)[0] ?? c) === c,
+  );
+
+/** The connector that speaks for its EVSE: the one in use, else the first. */
+export const speakerOf = (connectors: Connector[]): Connector | undefined =>
+  connectors.find((c) => takesEvse(c.record.facts)) ?? connectors[0];
+
 /**
  * Whether a sample taken without a transaction is sent for this connector. The
  * MeterValues of OCPP 2.x name the EVSE only (2.0.1 J01.FR.02, J01.FR.14): of an
@@ -60,8 +72,6 @@ export function metersItsEvse(
   if (!isOcpp2Version(cp.ocppVersion)) return true;
   const evseId = cp.topology.evseOf(connectorId);
   if (evseId === undefined) return true;
-  const connectors = connectorsOfEvse(cp, evseId);
-  const metered =
-    connectors.find((c) => takesEvse(c.record.facts)) ?? connectors[0];
+  const metered = speakerOf(connectorsOfEvse(cp, evseId));
   return metered === undefined || metered.id === connectorId;
 }

@@ -25,6 +25,7 @@ import type { ChargingProfileStore } from "./ChargingProfileStore";
 import type { StationState } from "../services/StationState";
 import type { StationTopology } from "../topology/StationTopology";
 import type { MeterSampling } from "./MeterSampling";
+import { connectorsHeldWith } from "../topology/evseConnectors";
 import { VehicleBehaviorDriver } from "./VehicleBehaviorDriver";
 import { resumeAfterEvseSuspension } from "./resumeAfterEvseSuspension";
 
@@ -231,11 +232,14 @@ export class ConnectorWiring {
     const connector = this.host.connectors().get(connectorId);
     if (!connector) return false;
 
-    this.host.chargePoint.clearChargingProfiles(
-      connectorId,
-      {},
-      "ConnectorRemoved",
-    );
+    // The profiles of a 2.x EVSE go with its last connector.
+    if (connectorsHeldWith(this.host.chargePoint, connectorId).length < 2) {
+      this.host.chargePoint.clearChargingProfiles(
+        connectorId,
+        {},
+        "ConnectorRemoved",
+      );
+    }
     this.host.sampling().stopPeriodicSampling(connectorId);
     this.host.sampling().stopTxEndedSampling(connectorId);
     // The driver's own 1 s timer outlives Connector.dispose() and would keep

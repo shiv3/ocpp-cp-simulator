@@ -2,6 +2,7 @@ import type { ActiveChargingProfile } from "../connector/Connector";
 import { isScheduleInEffect } from "../connector/ChargingScheduleResolver";
 import type { ChargingProfilePurposeType } from "../types/OcppTypes";
 import {
+  countProfiles,
   partitionProfiles,
   profilesOf,
   upsertProfile,
@@ -47,11 +48,22 @@ export interface ApplyChargingProfileOptions {
  * `getActive` and the resolver, not in the slice.
  */
 export class ChargingProfileStore {
-  constructor(private readonly state: StationState = new StationState()) {}
+  constructor(
+    private readonly state: StationState = new StationState(),
+    /** The connector under which the profiles of `connectorId` are kept: a 2.x
+     *  profile is of the EVSE, whichever connector is in use (#628). */
+    private readonly holderOf: (connectorId: number) => number = (id) => id,
+  ) {}
 
-  /** The window onto the profiles of connector `connectorId` (0: the station). */
+  /** The window onto the profiles of connector `connectorId`, on 2.x of its
+   *  EVSE (0: the station). */
   layer(connectorId: number): ChargingProfileLayer {
-    return new ChargingProfileLayer(this.state, connectorId);
+    return new ChargingProfileLayer(this.state, this.holderOf(connectorId));
+  }
+
+  /** How many profiles the station has, in all layers. */
+  installed(): number {
+    return countProfiles(this.state.get("chargingProfiles"));
   }
 
   /** @returns whether a profile with the same id was replaced. */

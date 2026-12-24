@@ -160,10 +160,20 @@ On OCPP 1.6 a reservation is of the connector it names, and the other connector 
 the EVSE stays free. In every version a reservation that names none (1.6 connector
 0, 2.x no `evseId`) needs an EVSE of its own, however many connectors that has.
 
+## Charging profiles
+
+On OCPP 2.x a profile with an `evseId` is of the EVSE and limits the connector that
+is in use, whichever it is. `GetChargingProfiles` reports it once,
+`GetCompositeSchedule` answers for the connector in use, and a `TxProfile` ends with
+the transaction. The status of the charge point lists the profiles at every
+connector of the EVSE. They are removed with the last connector of the EVSE.
+
+On OCPP 1.6 a profile is of the connector it names.
+
 ## State of the work
 
 This is stage M7 of the [station core plan](../analyses/station-core.md). Done:
 the option, its storage, the addresses above in the messages the station sends,
 one connector of an EVSE in use at a time, availability on three levels, and the
-requests that name an EVSE, reservations included. Not yet: charging profiles of
-an EVSE beyond its first connector, and the snapshot file.
+requests that name an EVSE, reservations and charging profiles included. Not yet:
+the snapshot file.

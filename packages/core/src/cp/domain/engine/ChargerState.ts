@@ -13,7 +13,8 @@ import type {
  *
  * It holds what the default behaviors that moved report (firmware, log and
  * diagnostics status) and, per connector, the facts, availability and error
- * info; since schema 2 no status, which is computed from the facts. Transactions and reservations join it when their behaviors move.
+ * info; since schema 2 no status, which is computed from the facts.
+ * Transactions and reservations join it when their behaviors move.
  */
 export interface ChargerState {
   readonly schema: 2;

@@ -22,6 +22,7 @@ import { isOcpp2Version } from "../types/OcppVersion";
 import type { ChargePoint } from "./ChargePoint";
 import type { ChargePointEvents } from "./ChargePointEvents";
 import type { ConnectionTimeouts } from "./ConnectionTimeouts";
+import { toV2ConnectorStatus } from "./runtimeValueKeys";
 
 /** What the connector status control needs from its charge point. */
 export interface ConnectorStatusHost {
@@ -230,9 +231,32 @@ export class ConnectorStatusControl {
       vendorErrorCode: opts.vendorErrorCode,
       vendorId: opts.vendorId,
       timestamp: opts.timestamp,
-      suppressChargingStateTransactionEvent:
-        opts.suppressChargingStateTransactionEvent ?? true,
     });
+    if (opts.suppressChargingStateTransactionEvent === false) {
+      this.host.outbox().sendChargingState(connectorId, status);
+    }
+  }
+
+  /** A change that keeps the 2.x status, on a station that does not report
+   *  those (`ocpp2StatusCadence`). */
+  private repeatsOcpp2Status(from: OCPPStatus, to: OCPPStatus): boolean {
+    return (
+      this.host.chargePoint.ocpp2StatusCadence === "newValueOnly" &&
+      isOcpp2Version(this.host.ocppVersion()) &&
+      from !== to &&
+      toV2ConnectorStatus(from) === toV2ConnectorStatus(to)
+    );
+  }
+
+  /** The StatusNotification of a connector and, on 2.x, what its energy does:
+   *  1.6 folds both into the status. */
+  private sendStatus(
+    connectorId: number,
+    status: OCPPStatus,
+    opts?: Parameters<Outbox["sendStatusNotification"]>[2],
+  ): void {
+    this.host.outbox().sendStatusNotification(connectorId, status, opts);
+    this.host.outbox().sendChargingState(connectorId);
   }
 
   setStationStatus(newStatus: ChargePointStatus): void {
@@ -392,6 +416,7 @@ export class ConnectorStatusControl {
   afterConnectorStatus(
     connectorId: number,
     status: OCPPStatus,
+    previous: OCPPStatus,
     sendNotification = true,
   ): void {
     const connector = this.host.chargePoint.getConnector(connectorId);
@@ -422,7 +447,9 @@ export class ConnectorStatusControl {
         vendorErrorCode: connector.vendorErrorCode ?? undefined,
       };
       this.reportStatusChange(connectorId, status, () =>
-        this.host.outbox().sendStatusNotification(connectorId, status, opts),
+        this.repeatsOcpp2Status(previous, status)
+          ? this.host.outbox().sendChargingState(connectorId)
+          : this.sendStatus(connectorId, status, opts),
       );
     }
 
@@ -446,9 +473,7 @@ export class ConnectorStatusControl {
     if (connectorId === undefined) {
       this.host.outbox().sendStatusNotification(0, this._stationStatus);
       this.host.connectors().forEach((connector) => {
-        this.host
-          .outbox()
-          .sendStatusNotification(connector.id, connector.status);
+        this.sendStatus(connector.id, connector.status);
       });
       return;
     }
@@ -466,6 +491,6 @@ export class ConnectorStatusControl {
         );
       return;
     }
-    this.host.outbox().sendStatusNotification(connectorId, connector.status);
+    this.sendStatus(connectorId, connector.status);
   }
 }

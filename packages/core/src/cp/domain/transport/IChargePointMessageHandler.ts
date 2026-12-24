@@ -52,9 +52,15 @@ export interface IChargePointMessageHandler {
       vendorErrorCode?: string;
       vendorId?: string;
       timestamp?: Date;
-      suppressChargingStateTransactionEvent?: boolean;
     },
   ): void;
+  /**
+   * OCPP 2.x: announce what the energy of the connector's transaction does, as
+   * a TransactionEvent(Updated), unless the CSMS was told already. Read from
+   * the connector's facts, or from `stated` for a status that was only sent,
+   * not taken. Absent on 1.x, which says it with the status.
+   */
+  sendChargingState?(connectorId: number, stated?: OCPPStatus): void;
   /** `idTokenType` is the OCPP 2.x `IdToken.type` (#599); 1.x ignores it.
    *  `hooks` (OCPP 2.x only, #762): `onWritten` fires when the CALL is on the
    *  wire (it may wait behind another CALL, Part 4 §4.1.1), `onDropped` when it

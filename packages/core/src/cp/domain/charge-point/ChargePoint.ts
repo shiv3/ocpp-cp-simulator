@@ -153,6 +153,7 @@ import type { Behavior } from "@ocpp-cp-simulator/contracts/behavior";
 import { StationTopology } from "../topology/StationTopology";
 import {
   DEFAULT_INBOUND_VALIDATION,
+  DEFAULT_OCPP2_STATUS_CADENCE,
   PowerStateError,
   type BasicAuthSettings,
   type AutoMeterValueSetting,
@@ -170,6 +171,7 @@ import {
   type ChargePointSimulationOptions,
   type ChargePointResetType,
   type InboundValidationMode,
+  type Ocpp2StatusCadence,
   type ChargePointTransportOptions,
 } from "./ChargePointTypes";
 export {
@@ -356,6 +358,8 @@ export class ChargePoint {
     connect: () => this.connect(),
   });
 
+  /** See {@link Ocpp2StatusCadence}. */
+  readonly ocpp2StatusCadence: Ocpp2StatusCadence;
   private _inboundValidation: InboundValidationMode;
   private readonly _capabilityGate: CapabilityGate;
 
@@ -453,6 +457,8 @@ export class ChargePoint {
           : new RngStreams(simulation.seed);
     this._autoMeterValueSetting = autoMeterValueSetting;
     this._transportUrl = transportOptions.centralSystemUrl ?? wsUrl;
+    this.ocpp2StatusCadence =
+      transportOptions.ocpp2StatusCadence ?? DEFAULT_OCPP2_STATUS_CADENCE;
     this._inboundValidation =
       transportOptions.inboundValidation ?? DEFAULT_INBOUND_VALIDATION;
     this._reservationAuthorizeIdTag =
@@ -1771,11 +1777,13 @@ export class ChargePoint {
   afterConnectorStatus(
     connectorId: number,
     status: OCPPStatus,
+    previous: OCPPStatus,
     sendNotification = true,
   ): void {
     this._parts.statusControl.afterConnectorStatus(
       connectorId,
       status,
+      previous,
       sendNotification,
     );
   }

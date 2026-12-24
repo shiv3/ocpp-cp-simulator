@@ -78,6 +78,12 @@ export interface StatusNotificationOptions {
   vendorErrorCode?: string;
   vendorId?: string;
   timestamp?: Date;
+  /**
+   * Not a StatusNotification field. OCPP 2.x: `false` also sends the
+   * TransactionEvent(Updated) for the charging state `status` names, as a
+   * change of the connector would; by default a raw message changes nothing
+   * and announces nothing.
+   */
   suppressChargingStateTransactionEvent?: boolean;
   /**
    * Not a StatusNotification field: the status change is sent even when the

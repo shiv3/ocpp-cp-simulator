@@ -7,8 +7,14 @@ import type {
   ConnectorFacts,
   EnergyTransfer,
 } from "../../../station-kernel/document";
+import { project201ChargingState } from "../../../station-kernel/projections";
 import { OCPPStatus } from "../types/OcppTypes";
+import type { TransactionChargingState } from "./Transaction";
 import type { ConnectorRecord, ConnectorWrite } from "./ConnectorRecord";
+
+/** No energy flows, whatever goes on besides: every status but the three
+ *  that name an energy transfer says so. */
+const NO_ENERGY: ConnectorInput = { type: "setEnergyTransfer", to: "idle" };
 
 /** Nothing holds the connector back: every status but Unavailable, Faulted
  *  and Reserved says so. */
@@ -32,7 +38,7 @@ function inputsOfStatus(
   const inputs = ((): readonly ConnectorInput[] => {
     switch (status) {
       case OCPPStatus.Available:
-        return [...RELEASED, { type: "vacate" }];
+        return [...RELEASED, NO_ENERGY, { type: "vacate" }];
       case OCPPStatus.Preparing:
         return [...energy("idle"), { type: "occupy" }];
       case OCPPStatus.Charging:
@@ -42,27 +48,24 @@ function inputsOfStatus(
       case OCPPStatus.SuspendedEVSE:
         return energy("suspendedEVSE");
       case OCPPStatus.Finishing:
-        return [...RELEASED, { type: "finish" }];
+        return [...RELEASED, NO_ENERGY, { type: "finish" }];
       case OCPPStatus.Reserved:
         return [
           { type: "offer" },
           { type: "clearFault" },
+          NO_ENERGY,
           { type: "vacate" },
           { type: "reserve" },
         ];
       case OCPPStatus.Faulted:
-        return [{ type: "offer" }, { type: "raiseFault" }];
+        return [{ type: "offer" }, NO_ENERGY, { type: "raiseFault" }];
       case OCPPStatus.Unavailable:
         return [
           { type: "clearFault" },
           { type: "endReservation" },
+          NO_ENERGY,
           // Inoperative explains it; anything else is the station's doing.
-          {
-            type:
-              operative || facts.inSession || facts.energyTransfer !== "idle"
-                ? "withdraw"
-                : "offer",
-          },
+          { type: operative || facts.inSession ? "withdraw" : "offer" },
         ];
     }
   })();
@@ -142,4 +145,16 @@ export function reduceFactsOfWrite(
 /** What the kernel's projections read. */
 export function connectorViewOf(record: ConnectorRecord): ConnectorView {
   return { ...record.facts, operative: record.availability === "Operative" };
+}
+
+/**
+ * The 2.x `chargingState` of a transaction that is reported because somebody
+ * asked (F06.FR.07) or because it goes on (E17.FR.14). With no cable in it is
+ * `EVConnected`, not `Idle`: what the station has always sent.
+ */
+export function reportedChargingState(
+  record: ConnectorRecord,
+): TransactionChargingState {
+  const state = project201ChargingState(record.facts);
+  return state === "Idle" ? "EVConnected" : state;
 }

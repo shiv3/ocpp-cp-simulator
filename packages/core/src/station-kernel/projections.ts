@@ -1,5 +1,5 @@
 import { connectorPhaseOf, type ConnectorView } from "./connectorMachine";
-import type { EnergyTransfer } from "./document";
+import type { ConnectorFacts, EnergyTransfer } from "./document";
 
 /** OCPP 1.6 `ChargePointStatus` of a connector. */
 export type Status16 =
@@ -59,4 +59,26 @@ export function project201Status(view: ConnectorView): Status201 {
     case "free":
       return "Available";
   }
+}
+
+/** OCPP 2.x `ChargingStateEnumType`. */
+export type ChargingState201 =
+  "Charging" | "EVConnected" | "SuspendedEV" | "SuspendedEVSE" | "Idle";
+
+const CHARGING_STATE_201: Readonly<
+  Record<Exclude<EnergyTransfer, "idle">, ChargingState201>
+> = {
+  charging: "Charging",
+  suspendedEV: "SuspendedEV",
+  suspendedEVSE: "SuspendedEVSE",
+};
+
+/** The `chargingState` of the session at a connector. */
+export function project201ChargingState(
+  facts: ConnectorFacts,
+): ChargingState201 {
+  if (facts.energyTransfer !== "idle") {
+    return CHARGING_STATE_201[facts.energyTransfer];
+  }
+  return facts.cable === "plugged" ? "EVConnected" : "Idle";
 }

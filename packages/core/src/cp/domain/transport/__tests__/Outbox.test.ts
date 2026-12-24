@@ -55,6 +55,14 @@ class FakeMessageHandler implements IChargePointMessageHandler {
     this.record("sendTransactionEvent", args);
   }
 
+  sendChargingState(
+    ...args: Parameters<
+      NonNullable<IChargePointMessageHandler["sendChargingState"]>
+    >
+  ): void {
+    this.record("sendChargingState", args);
+  }
+
   sendTransactionUpdate(
     ...args: Parameters<IChargePointMessageHandler["sendTransactionUpdate"]>
   ): ReturnType<IChargePointMessageHandler["sendTransactionUpdate"]> {
@@ -215,6 +223,9 @@ describe("Outbox", () => {
     };
     outbox.sendTransactionEvent(event);
     expectCall(handler, "sendTransactionEvent", [event]);
+
+    outbox.sendChargingState(1, OCPPStatus.Charging);
+    expectCall(handler, "sendChargingState", [1, OCPPStatus.Charging]);
 
     const updateOptions: Parameters<
       IChargePointMessageHandler["sendTransactionUpdate"]

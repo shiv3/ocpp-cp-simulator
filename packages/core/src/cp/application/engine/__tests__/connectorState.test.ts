@@ -77,6 +77,29 @@ describe("connector state in the charger engine", () => {
     ]);
   });
 
+  it("reports the status once more and changes nothing", () => {
+    const cp = station(1);
+    cp.updateConnectorStatus(1, OCPPStatus.Preparing);
+    const before = cp.engine.state.connectors["1"];
+    const seen: string[] = [];
+    cp.getConnector(1)!.events.on(
+      "statusChange",
+      ({ status, previousStatus }) =>
+        seen.push(`connector ${previousStatus}->${status}`),
+    );
+    cp.events.on("connectorStatusChange", ({ status, previousStatus }) =>
+      seen.push(`cp ${previousStatus}->${status}`),
+    );
+
+    cp.reportConnectorStatus(1);
+
+    expect(cp.engine.state.connectors["1"]).toBe(before);
+    expect(seen).toEqual([
+      "connector Preparing->Preparing",
+      "cp Preparing->Preparing",
+    ]);
+  });
+
   it("applies a write made by a listener before the outer write returns", () => {
     const cp = station(1);
     const connector = cp.getConnector(1)!;

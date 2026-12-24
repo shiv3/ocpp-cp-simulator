@@ -423,6 +423,15 @@ export class ConnectorStatusControl {
   }
 
   /**
+   * Report the status a connector has although it did not change: after a boot,
+   * and when a link comes back the CSMS may know another one. Listeners hear
+   * it like a status that was written.
+   */
+  reportConnectorStatus(connectorId: number): void {
+    this.host.writeConnector(connectorId, { kind: "report" });
+  }
+
+  /**
    * The rest of a `full` status write, run by the engine right after the
    * record changed and the listeners were told: the connection-timeout timer
    * and the StatusNotification. `sendNotification` false (an out-of-table

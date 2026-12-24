@@ -65,6 +65,7 @@ export interface BootLifecycleHost {
     | "startHeartbeat"
     | "status"
     | "stopHeartbeat"
+    | "reportConnectorStatus"
     | "updateConnectorStatus"
   >;
   readonly state: BootState;
@@ -352,10 +353,7 @@ export class BootLifecycle {
         );
         return;
       }
-      this.host.chargePoint.updateConnectorStatus(
-        connector.id,
-        connector.status,
-      );
+      this.host.chargePoint.reportConnectorStatus(connector.id);
     });
     this.host.chargePoint.status = OCPPStatus.Available;
 

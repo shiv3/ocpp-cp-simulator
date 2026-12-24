@@ -7,3 +7,12 @@ export interface EngineStateRepository {
   load(cpId: string): unknown;
   save(cpId: string, state: unknown): void;
 }
+
+/** A charge point without a database: nothing is stored. */
+export class NoopEngineStateRepository implements EngineStateRepository {
+  load(_cpId: string): unknown {
+    return null;
+  }
+
+  save(_cpId: string, _state: unknown): void {}
+}

@@ -3,6 +3,7 @@ import type { CertificateRepository } from "./CertificateRepository";
 import type { ConfigurationOverrideRepository } from "./ConfigurationOverrideRepository";
 import type { ConnectorRuntimeRepository } from "./ConnectorRuntimeRepository";
 import type { ConnectorSettingsRepository } from "./ConnectorSettingsRepository";
+import type { EngineStateRepository } from "./EngineStateRepository";
 import type { LocalAuthListRepository } from "./LocalAuthListRepository";
 import type { ModemRepository } from "./ModemRepository";
 import type { PendingMessageRepository } from "./PendingMessageRepository";
@@ -27,6 +28,9 @@ export interface ChargePointRepositories {
   readonly connectorRuntime: ConnectorRuntimeRepository;
   /** Per-connector availability (`connector_settings`). */
   readonly connectorSettings: ConnectorSettingsRepository;
+  /** The charger engine's state (`engine_state`); keyed by charge point id,
+   *  which the store passes. */
+  readonly engineState: EngineStateRepository;
   /** The local authorization list and its version (`local_auth_list`, D3). */
   readonly localAuthList: LocalAuthListRepository;
   /** The cellular modem and SIM state (`kv` row `modem:<cpId>`, #928). */

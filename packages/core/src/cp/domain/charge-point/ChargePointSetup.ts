@@ -272,13 +272,19 @@ export function routeLogEntries(
 /** The snapshot of `cp`: its station document with what is not a fact or is a
  *  secret left out (see `station-kernel/snapshot.ts`). */
 export function snapshotOf(
-  cp: Pick<ChargePoint, "stationDocument" | "ocppVersion" | "connectors">,
+  cp: Pick<
+    ChargePoint,
+    "stationDocument" | "ocppVersion" | "connectors" | "engine"
+  >,
   configuration: ConfigurationStore,
   includeSecrets: boolean,
 ): StationSnapshot {
   return buildSnapshot(cp.stationDocument, cp.ocppVersion, {
     isSecretVariable: (key) => configuration.isSecret(key),
     includeSecrets,
-    parts: { connectors: connectorsPart(cp.connectors.values()) },
+    parts: {
+      connectors: connectorsPart(cp.connectors.values()),
+      engine: { v: 1, data: cp.engine.persistable() },
+    },
   });
 }

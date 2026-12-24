@@ -83,4 +83,13 @@ describe("the snapshot of a station", () => {
     expect(data["2"].error.errorInfo).toBeNull();
     expect(JSON.parse(JSON.stringify(part))).toEqual(part);
   });
+
+  it("carries the engine state as it is persisted, and nothing of the live engine", () => {
+    const cp = makeChargePoint({ connectorCount: 1 });
+    stations.push(cp);
+    const part = cp.snapshot().engine;
+    expect(part).toEqual({ v: 1, data: cp.engine.persistable() });
+    expect((part?.data as { schema: number }).schema).toBe(1);
+    expect(JSON.parse(JSON.stringify(part))).toEqual(part);
+  });
 });

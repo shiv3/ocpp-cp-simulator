@@ -36,7 +36,6 @@ import type { OCPPStatus } from "../../domain/types/OcppTypes";
 import {
   DEFAULT_ID_TOKEN_TYPE,
   type IdTokenTypeName,
-  type TransactionUpdateOptions,
 } from "../../domain/connector/Transaction";
 import type { ChargePoint } from "../../domain/charge-point/ChargePoint";
 import { toV2ConnectorStatus } from "../../domain/charge-point/runtimeValueKeys";
@@ -44,7 +43,6 @@ import { clockOf } from "../../shared/clock";
 import type { SimClock, TimerHandle } from "../../shared/clock";
 import { systemRngStreams } from "../../shared/rng";
 import type { Rng } from "../../shared/rng";
-import type { TransactionLifecycleEvent } from "../../domain/transport/TransactionLifecycleEvent";
 import type { IChargePointMessageHandler } from "../../domain/transport/IChargePointMessageHandler";
 import type {
   AuthorizeSendOutcome,
@@ -478,7 +476,7 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
     this.send("StatusNotification", messageId, payload);
   }
 
-  public sendChargingState(connectorId: number, stated?: OCPPStatus): void {
+  private _sendChargingState(connectorId: number, stated?: OCPPStatus): void {
     const facts = this._chargePoint.getConnector(connectorId)?.record.facts;
     const chargingState = facts && energyChargingState(facts, stated);
     if (chargingState) {
@@ -515,17 +513,6 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
       undefined,
       outcome?.onWritten,
     );
-  }
-
-  public sendTransactionEvent(event: TransactionLifecycleEvent): void {
-    this._transactionMessages.sendTransactionEvent(event);
-  }
-
-  public sendTransactionUpdate(
-    connectorId: number,
-    options: TransactionUpdateOptions,
-  ): void {
-    this._transactionMessages.sendTransactionUpdate(connectorId, options);
   }
 
   public sendDataTransfer(
@@ -630,6 +617,18 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
         return;
       case "reservationEnded":
         this._sendReservationStatusUpdate(event.reservationId, event.status);
+        return;
+      case "transaction":
+        this._transactionMessages.sendTransactionEvent(event.lifecycle);
+        return;
+      case "transactionUpdate":
+        this._transactionMessages.sendTransactionUpdate(
+          event.connectorId,
+          event.options,
+        );
+        return;
+      case "chargingState":
+        this._sendChargingState(event.connectorId, event.stated);
         return;
       case "heartbeat":
         this._sendHeartbeat();

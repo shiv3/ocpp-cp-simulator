@@ -145,13 +145,20 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       let after: ReturnType<typeof station> | undefined;
       try {
         const before = station(db, version);
-        before.handler.sendTransactionEvent({
-          phase: "started",
-          transaction: before.tx,
-          connectorId: 1,
+        before.handler.publish({
+          kind: "transaction",
+          lifecycle: {
+            phase: "started",
+            transaction: before.tx,
+            connectorId: 1,
+          },
         });
-        before.handler.sendTransactionUpdate(1, {
-          triggerReason: "MeterValuePeriodic",
+        before.handler.publish({
+          kind: "transactionUpdate",
+          connectorId: 1,
+          options: {
+            triggerReason: "MeterValuePeriodic",
+          },
         });
         await Promise.resolve();
         expect(before.socket.calls).toEqual([]);
@@ -198,10 +205,13 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       let after: ReturnType<typeof station> | undefined;
       try {
         const before = station(db, version);
-        before.handler.sendTransactionEvent({
-          phase: "started",
-          transaction: before.tx,
-          connectorId: 1,
+        before.handler.publish({
+          kind: "transaction",
+          lifecycle: {
+            phase: "started",
+            transaction: before.tx,
+            connectorId: 1,
+          },
         });
         await Promise.resolve();
 
@@ -209,8 +219,12 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
         after = station(db, version);
         after.socket.connected = true;
         after.tx.cpNextSeqNo = 1;
-        after.handler.sendTransactionUpdate(1, {
-          triggerReason: "MeterValuePeriodic",
+        after.handler.publish({
+          kind: "transactionUpdate",
+          connectorId: 1,
+          options: {
+            triggerReason: "MeterValuePeriodic",
+          },
         });
         expect(after.socket.calls).toEqual([]);
         expect(rows(db)).toHaveLength(2);
@@ -235,13 +249,20 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       let after: ReturnType<typeof station> | undefined;
       try {
         const before = station(db, version);
-        before.handler.sendTransactionEvent({
-          phase: "started",
-          transaction: before.tx,
-          connectorId: 1,
+        before.handler.publish({
+          kind: "transaction",
+          lifecycle: {
+            phase: "started",
+            transaction: before.tx,
+            connectorId: 1,
+          },
         });
-        before.handler.sendTransactionUpdate(1, {
-          triggerReason: "MeterValuePeriodic",
+        before.handler.publish({
+          kind: "transactionUpdate",
+          connectorId: 1,
+          options: {
+            triggerReason: "MeterValuePeriodic",
+          },
         });
         await Promise.resolve();
 
@@ -270,13 +291,20 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       const db = BunSqliteDatabase.open(":memory:");
       try {
         const before = station(db, version);
-        before.handler.sendTransactionEvent({
-          phase: "started",
-          transaction: before.tx,
-          connectorId: 1,
+        before.handler.publish({
+          kind: "transaction",
+          lifecycle: {
+            phase: "started",
+            transaction: before.tx,
+            connectorId: 1,
+          },
         });
-        before.handler.sendTransactionUpdate(1, {
-          triggerReason: "MeterValuePeriodic",
+        before.handler.publish({
+          kind: "transactionUpdate",
+          connectorId: 1,
+          options: {
+            triggerReason: "MeterValuePeriodic",
+          },
         });
         await Promise.resolve();
         const stored = rows(db);
@@ -298,10 +326,13 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       const stations: Array<ReturnType<typeof station>> = [];
       try {
         const before = station(db, version);
-        before.handler.sendTransactionEvent({
-          phase: "started",
-          transaction: before.tx,
-          connectorId: 1,
+        before.handler.publish({
+          kind: "transaction",
+          lifecycle: {
+            phase: "started",
+            transaction: before.tx,
+            connectorId: 1,
+          },
         });
         await Promise.resolve();
 
@@ -337,10 +368,13 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       let run: ReturnType<typeof station> | undefined;
       try {
         const before = station(db, version);
-        before.handler.sendTransactionEvent({
-          phase: "started",
-          transaction: before.tx,
-          connectorId: 1,
+        before.handler.publish({
+          kind: "transaction",
+          lifecycle: {
+            phase: "started",
+            transaction: before.tx,
+            connectorId: 1,
+          },
         });
         await Promise.resolve();
 
@@ -368,10 +402,13 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       try {
         const { socket, tx, handler } = station(db, version);
         expect(handler.hasTransactionEventsToDeliver()).toBe(false);
-        handler.sendTransactionEvent({
-          phase: "started",
-          transaction: tx,
-          connectorId: 1,
+        handler.publish({
+          kind: "transaction",
+          lifecycle: {
+            phase: "started",
+            transaction: tx,
+            connectorId: 1,
+          },
         });
         await Promise.resolve();
         expect(handler.hasTransactionEventsToDeliver()).toBe(true);
@@ -396,17 +433,32 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
         const logger = silentLogger();
         run = station(db, version, logger, 3);
         const { tx, handler, socket } = run;
-        handler.sendTransactionEvent({
-          phase: "started",
-          transaction: tx,
-          connectorId: 1,
+        handler.publish({
+          kind: "transaction",
+          lifecycle: {
+            phase: "started",
+            transaction: tx,
+            connectorId: 1,
+          },
         });
-        handler.sendTransactionUpdate(1, { triggerReason: "Authorized" });
-        handler.sendTransactionUpdate(1, {
-          triggerReason: "MeterValuePeriodic",
+        handler.publish({
+          kind: "transactionUpdate",
+          connectorId: 1,
+          options: { triggerReason: "Authorized" },
+        });
+        handler.publish({
+          kind: "transactionUpdate",
+          connectorId: 1,
+          options: {
+            triggerReason: "MeterValuePeriodic",
+          },
         });
         // Full (3). The next Updated pushes out the 2nd Updated (E11.FR.05).
-        handler.sendTransactionUpdate(1, { triggerReason: "MeterValueClock" });
+        handler.publish({
+          kind: "transactionUpdate",
+          connectorId: 1,
+          options: { triggerReason: "MeterValueClock" },
+        });
         await Promise.resolve();
         const queued = rows(db).map((r) => JSON.parse(r.payload));
         expect(
@@ -417,10 +469,13 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
           ["Updated", "MeterValueClock", 3],
         ]);
         // An Ended replaces the next Updated; Started and Ended stay.
-        handler.sendTransactionEvent({
-          phase: "ended",
-          transaction: tx,
-          connectorId: 1,
+        handler.publish({
+          kind: "transaction",
+          lifecycle: {
+            phase: "ended",
+            transaction: tx,
+            connectorId: 1,
+          },
         });
         await Promise.resolve();
         const kinds = rows(db).map((r) => JSON.parse(r.payload).eventType);
@@ -444,14 +499,21 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       const db = BunSqliteDatabase.open(":memory:");
       try {
         const { tx, handler } = station(db, version, silentLogger(), 4);
-        handler.sendTransactionEvent({
-          phase: "started",
-          transaction: tx,
-          connectorId: 1,
+        handler.publish({
+          kind: "transaction",
+          lifecycle: {
+            phase: "started",
+            transaction: tx,
+            connectorId: 1,
+          },
         });
         for (let i = 0; i < 6; i++) {
-          handler.sendTransactionUpdate(1, {
-            triggerReason: "MeterValuePeriodic",
+          handler.publish({
+            kind: "transactionUpdate",
+            connectorId: 1,
+            options: {
+              triggerReason: "MeterValuePeriodic",
+            },
           });
         }
         await Promise.resolve();
@@ -469,14 +531,25 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       const db = BunSqliteDatabase.open(":memory:");
       try {
         const { tx, handler } = station(db, version, silentLogger(), 2);
-        handler.sendTransactionEvent({
-          phase: "started",
-          transaction: tx,
-          connectorId: 1,
+        handler.publish({
+          kind: "transaction",
+          lifecycle: {
+            phase: "started",
+            transaction: tx,
+            connectorId: 1,
+          },
         });
-        handler.sendTransactionUpdate(1, { triggerReason: "Authorized" });
-        handler.sendTransactionUpdate(1, {
-          triggerReason: "MeterValuePeriodic",
+        handler.publish({
+          kind: "transactionUpdate",
+          connectorId: 1,
+          options: { triggerReason: "Authorized" },
+        });
+        handler.publish({
+          kind: "transactionUpdate",
+          connectorId: 1,
+          options: {
+            triggerReason: "MeterValuePeriodic",
+          },
         });
         await Promise.resolve();
         expect(
@@ -495,15 +568,21 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       const db = BunSqliteDatabase.open(":memory:");
       try {
         const { tx, handler } = station(db, version, silentLogger(), 1);
-        handler.sendTransactionEvent({
-          phase: "started",
-          transaction: tx,
-          connectorId: 1,
+        handler.publish({
+          kind: "transaction",
+          lifecycle: {
+            phase: "started",
+            transaction: tx,
+            connectorId: 1,
+          },
         });
-        handler.sendTransactionEvent({
-          phase: "ended",
-          transaction: tx,
-          connectorId: 1,
+        handler.publish({
+          kind: "transaction",
+          lifecycle: {
+            phase: "ended",
+            transaction: tx,
+            connectorId: 1,
+          },
         });
         await Promise.resolve();
         expect(rows(db).map((r) => JSON.parse(r.payload).eventType)).toEqual([
@@ -519,13 +598,20 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       const db = BunSqliteDatabase.open(":memory:");
       try {
         const { tx, handler } = station(db, version, silentLogger(), 1);
-        handler.sendTransactionEvent({
-          phase: "started",
-          transaction: tx,
-          connectorId: 1,
+        handler.publish({
+          kind: "transaction",
+          lifecycle: {
+            phase: "started",
+            transaction: tx,
+            connectorId: 1,
+          },
         });
-        handler.sendTransactionUpdate(1, {
-          triggerReason: "MeterValuePeriodic",
+        handler.publish({
+          kind: "transactionUpdate",
+          connectorId: 1,
+          options: {
+            triggerReason: "MeterValuePeriodic",
+          },
         });
         await Promise.resolve();
         expect(rows(db).map((r) => JSON.parse(r.payload).eventType)).toEqual([
@@ -540,14 +626,21 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       const db = BunSqliteDatabase.open(":memory:");
       try {
         const { tx, handler } = station(db, version, silentLogger(), 0);
-        handler.sendTransactionEvent({
-          phase: "started",
-          transaction: tx,
-          connectorId: 1,
+        handler.publish({
+          kind: "transaction",
+          lifecycle: {
+            phase: "started",
+            transaction: tx,
+            connectorId: 1,
+          },
         });
         for (let i = 0; i < 5; i++) {
-          handler.sendTransactionUpdate(1, {
-            triggerReason: "MeterValuePeriodic",
+          handler.publish({
+            kind: "transactionUpdate",
+            connectorId: 1,
+            options: {
+              triggerReason: "MeterValuePeriodic",
+            },
           });
         }
         await Promise.resolve();

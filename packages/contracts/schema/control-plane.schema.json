@@ -16709,6 +16709,15 @@
             "maximum": 9007199254740991
           }
         },
+        "appliedAvailability": {
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
         "droppedMessages": {
           "type": "integer",
           "minimum": -9007199254740991,
@@ -16720,6 +16729,7 @@
         "missingSecrets",
         "notRestored",
         "droppedOpenSessions",
+        "appliedAvailability",
         "droppedMessages"
       ],
       "additionalProperties": false

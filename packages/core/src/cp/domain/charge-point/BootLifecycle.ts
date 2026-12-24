@@ -27,6 +27,9 @@ import type { ConfigurationStore } from "./ConfigurationStore";
 import type { OutageLifecycle } from "./OutageLifecycle";
 import type { PowerLossController } from "./PowerLossController";
 import type { ReconnectPolicy } from "../../shared/ReconnectPolicy";
+import type { Connector } from "../connector/Connector";
+import type { ConnectorWrite } from "../connector/ConnectorRecord";
+import { cancelPendingStarts } from "./pendingStarts";
 
 /** The boot facts the charge point shares with the boot lifecycle: they are
  *  also read and written by `boot()`, the socket open and the teardown, so
@@ -125,6 +128,7 @@ export interface BootLifecycleHost {
   readonly timers: () => StationTimers;
   readonly clockAligned: () => ClockAlignedMeterScheduler;
   readonly configuration: () => ConfigurationStore;
+  readonly connectors: () => Map<number, Connector>;
   readonly events: () => EventEmitter<ChargePointEvents>;
   readonly logger: () => Logger;
   readonly monitorEvaluation: () => MonitorEvaluation | undefined;
@@ -132,6 +136,8 @@ export interface BootLifecycleHost {
   readonly outbox: () => Outbox;
   readonly power: () => PowerLossController;
   readonly reconnectPolicy: () => ReconnectPolicy;
+  /** A write to a connector's engine record. */
+  readonly writeConnector: (connectorId: number, write: ConnectorWrite) => void;
 }
 
 /**
@@ -206,6 +212,14 @@ export class BootLifecycle {
   sendBootNotification(reason?: BootReason): void {
     this.host.assertPowered();
     if (reason) this.host.state.bootReason = reason;
+    // A boot with a reason of its own is a restart; one the CSMS triggered
+    // only repeats the message.
+    if (reason && reason !== "Triggered") {
+      cancelPendingStarts(
+        this.host.connectors().values(),
+        this.host.writeConnector,
+      );
+    }
     // A boot asked for while the socket is down (a Reset, a retry timer) is
     // lost on the wire: the next open must send it (#702).
     if (!this.host.chargePoint.isOnline())

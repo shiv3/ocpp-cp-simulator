@@ -263,7 +263,8 @@ checked. Each refusal has its own message and changes nothing:
 
 - not a snapshot file, or a snapshot of a newer schema or part;
 - another OCPP version, or another topology, than the station;
-- the station is connected (disconnect it first);
+- the station is online (disconnect it first); a SOAP station has no connection
+  state and always counts as online, so it is never imported into;
 - the station already holds a stored state, unless `--replace` / `replace` is
   given. With it everything the file covers is cleared first, **including the
   rows the file has nothing for** (a configuration override, the modem, a
@@ -280,9 +281,15 @@ write the station is rebuilt from the rows, not connected.
 transaction that is open in the file belongs to the station it was taken
 from, and its StopTransaction or TransactionEvent messages would reach the
 CSMS as if the importing station had sent them. So by default the connector
-comes back idle (Preparing if the cable is plugged in, otherwise Available),
-and the waiting messages are not written; the report lists
-`droppedOpenSessions` and `droppedMessages`. `--keep-open-session` and
+comes back without its session and shows what it would show with none:
+Preparing if the cable is plugged in, otherwise Available; Unavailable when it
+is Inoperative; Faulted or Reserved when it was (a fault is kept, though its
+1.6 `errorCode` is lost as at any restart). An availability change that was
+scheduled for the end of the session takes effect at once, since the session
+that would have applied it is gone, and is named in `appliedAvailability`. The
+dropped session's stop samples are not stored. The waiting messages are not
+written. The report lists `droppedOpenSessions`, `appliedAvailability` and
+`droppedMessages`. `--keep-open-session` and
 `--keep-waiting-messages` keep them, for moving the same station (the
 equivalence test does so and compares the frames).
 

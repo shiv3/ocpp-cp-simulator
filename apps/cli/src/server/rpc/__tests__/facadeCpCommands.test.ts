@@ -80,6 +80,15 @@ describe("dispatchFacadeCpCommand", () => {
     ]);
   });
 
+  it("start_transaction answers whether the transaction started, and why not", async () => {
+    const outcome = { started: false, refusal: "starting" };
+    const { svc } = service({ startTransaction: () => outcome });
+    expect(await run(svc, "start_transaction", { connector: 1 })).toEqual({
+      handled: true,
+      value: outcome,
+    });
+  });
+
   it("authorize without tagId draws from the pool too (#299)", async () => {
     const { svc, calls } = service();
     await run(svc, "authorize", {});

@@ -23,7 +23,7 @@ export async function dispatchTransactionCommand(
   switch (call.method) {
     case "start_transaction": {
       const { params } = call;
-      await runFacadeOperation(() => {
+      const outcome = await runFacadeOperation(() => {
         const connectorId = params.connector;
         return chargePointService.startTransaction(
           id,
@@ -38,7 +38,7 @@ export async function dispatchTransactionCommand(
           },
         );
       });
-      return handled(undefined);
+      return handled(outcome);
     }
     case "stop_transaction": {
       const { params } = call;

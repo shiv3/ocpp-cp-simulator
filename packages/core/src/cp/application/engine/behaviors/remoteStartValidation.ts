@@ -208,6 +208,8 @@ export function decideRemoteStart(
     // #697: a transaction the cable started still waits for its idToken.
     return !!tx && tx.stopTime === null && !tx.awaitingAuthorization;
   };
+  const starting = (id: number): boolean =>
+    cp.getConnector(id)?.record.pendingStart != null;
   // A reservation belongs to this request when it was made for this idToken
   // or for its group (F01.FR.21 / F01.FR.22): the request's groupIdToken, else
   // the group the station knows for the token (H03.FR.04/07). The reservation
@@ -252,6 +254,12 @@ export function decideRemoteStart(
         `EVSE ${request.evseId} already has a transaction`,
       );
     }
+    if (starting(connector.id)) {
+      return reject(
+        "TxInProgress",
+        `EVSE ${request.evseId} is already starting a transaction`,
+      );
+    }
     if (reservedForOther(connector.id)) {
       return reject(
         "Unspecified",
@@ -262,7 +270,13 @@ export function decideRemoteStart(
   }
 
   const candidates = Array.from(cp.connectors.values())
-    .filter((c) => c.id >= 1 && c.availability === "Operative" && !busy(c.id))
+    .filter(
+      (c) =>
+        c.id >= 1 &&
+        c.availability === "Operative" &&
+        !busy(c.id) &&
+        !starting(c.id),
+    )
     .sort((a, b) => a.id - b.id);
   const free =
     candidates.find(

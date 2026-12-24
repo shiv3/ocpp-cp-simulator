@@ -7,11 +7,8 @@ import type {
   OcppCallOutcome,
   ResolvedOcppCallRequest,
 } from "../types/OcppCall";
-import type { OCPPStatus } from "../types/OcppTypes";
-import type { TransactionLifecycleEvent } from "./TransactionLifecycleEvent";
 import type { SecurityEventRaised, StationEvent } from "./StationEvent";
 import type { StoredPendingMessage } from "../persistence/PendingMessageRepository";
-import type { TransactionUpdateOptions } from "../connector/Transaction";
 
 /** Where scenarios register the responders that answer a CSMS-initiated
  *  DataTransfer.req, one per `vendorId` (#574). */
@@ -24,20 +21,6 @@ export interface IChargePointMessageHandler {
   /** The messages waiting for delivery, as stored rows in replay order; absent
    *  on a handler without a queue (SOAP). */
   pendingRows?(): StoredPendingMessage[];
-  /**
-   * OCPP 2.x: announce what the energy of the connector's transaction does, as
-   * a TransactionEvent(Updated), unless the CSMS was told already. Read from
-   * the connector's facts, or from `stated` for a status that was only sent,
-   * not taken. Absent on 1.x, which says it with the status.
-   */
-  sendChargingState?(connectorId: number, stated?: OCPPStatus): void;
-  sendTransactionEvent(event: TransactionLifecycleEvent): void;
-  /** A driven OCPP 2.x TransactionEvent(Updated) (#335). 1.6 handlers have
-   *  no such message and log a warning instead of sending anything. */
-  sendTransactionUpdate(
-    connectorId: number,
-    options: TransactionUpdateOptions,
-  ): void;
   /**
    * Station-initiated DataTransfer.req (#348). Resolves with the CSMS's
    * answer, rejects on CALLERROR, on a drop (boot gate, socket closed) or

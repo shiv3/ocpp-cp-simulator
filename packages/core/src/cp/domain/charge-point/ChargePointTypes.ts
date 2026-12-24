@@ -1,3 +1,4 @@
+import type { StartRefusal } from "../../../station-kernel/session";
 import type { ActiveChargingProfile } from "../connector/ConnectorEvents";
 import type { ChargerCapabilities } from "./ChargerCapabilities";
 import type { ChargePointCapabilityProfile } from "./CapabilityProfile";
@@ -76,12 +77,14 @@ export interface StartTransactionOptions {
  * denied local-authorize gate is reported here rather than as a thrown
  * error, so scenario-layer callers can log-and-continue instead of
  * aborting. `denialStatus` is only set when `started` is `false` because
- * Authorize.conf came back non-Accepted; the other early-return guards
- * (connector missing/busy/inoperative) leave it `undefined`.
+ * Authorize.conf came back non-Accepted. `refusal` names what the connector
+ * had against the start: a transaction, another start that waits, its
+ * availability, a fault, or a restart during the wait.
  */
 export interface StartTransactionOutcome {
   started: boolean;
   denialStatus?: string;
+  refusal?: StartRefusal;
 }
 
 export interface StopTransactionOptions {

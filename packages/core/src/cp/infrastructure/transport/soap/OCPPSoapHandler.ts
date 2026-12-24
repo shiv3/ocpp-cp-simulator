@@ -26,12 +26,8 @@ import type {
   ReadingContext,
 } from "../../../domain/connector/MeterValueBuilder";
 import { buildSampledValues } from "../../../domain/connector/MeterValueBuilder";
-import type {
-  Transaction,
-  TransactionUpdateOptions,
-} from "../../../domain/connector/Transaction";
+import type { Transaction } from "../../../domain/connector/Transaction";
 import { isRunningTransactionStartedBy } from "../../../domain/connector/Transaction";
-import type { TransactionLifecycleEvent } from "../../../domain/transport/TransactionLifecycleEvent";
 import type {
   BootNotification,
   ChargePointErrorCode,
@@ -217,26 +213,6 @@ export class OCPPSoapHandler implements IChargePointMessageHandler {
     });
   }
 
-  public sendTransactionEvent(event: TransactionLifecycleEvent): void {
-    if (event.phase === "started") {
-      this.sendStartTransaction(event.transaction, event.connectorId);
-    } else {
-      this.sendStopTransaction(event.transaction, event.connectorId);
-    }
-  }
-
-  public sendTransactionUpdate(
-    connectorId: number,
-    options: TransactionUpdateOptions,
-  ): void {
-    // Every SOAP dialect is OCPP 1.x: there is no TransactionEvent, so refuse
-    // it the way the 1.6 WebSocket handler does rather than throw (#374).
-    this._logger.warn(
-      `[${this._dialect.version}] transaction_event (${options.triggerReason}) on connector ${connectorId} ignored: TransactionEvent is an OCPP 2.x message`,
-      LogType.TRANSACTION,
-    );
-  }
-
   private _sendMeterValue(
     transactionId: number | undefined,
     connectorId: number,
@@ -417,6 +393,30 @@ export class OCPPSoapHandler implements IChargePointMessageHandler {
         return;
       case "reservationEnded":
         // ReservationStatusUpdate is OCPP 2.x only; nothing to send here.
+        return;
+      case "transaction":
+        if (event.lifecycle.phase === "started") {
+          this.sendStartTransaction(
+            event.lifecycle.transaction,
+            event.lifecycle.connectorId,
+          );
+        } else {
+          this.sendStopTransaction(
+            event.lifecycle.transaction,
+            event.lifecycle.connectorId,
+          );
+        }
+        return;
+      case "transactionUpdate":
+        // Every SOAP dialect is OCPP 1.x: there is no TransactionEvent, so
+        // refuse it the way the 1.6 WebSocket handler does rather than throw
+        // (#374).
+        this._logger.warn(
+          `[${this._dialect.version}] transaction_event (${event.options.triggerReason}) on connector ${event.connectorId} ignored: TransactionEvent is an OCPP 2.x message`,
+          LogType.TRANSACTION,
+        );
+        return;
+      case "chargingState":
         return;
       case "heartbeat":
         this._sendHeartbeat();

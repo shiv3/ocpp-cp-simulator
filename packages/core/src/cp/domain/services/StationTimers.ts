@@ -1,4 +1,9 @@
-import type { SimClock, TimerHandle } from "../../shared/clock";
+import {
+  clockOf,
+  unrefTimerHandle,
+  type SimClock,
+  type TimerHandle,
+} from "../../shared/clock";
 import {
   clearDeadline,
   initialTimers,
@@ -53,9 +58,12 @@ export class StationTimers {
     this.handlers.set(kindOrName, handler);
   }
 
-  /** Arm `name` to fall due in `delayMs`. A name already armed moves. */
-  arm(name: string, delayMs: number): void {
-    this.schedule(name, this.clock.now() + delayMs);
+  /**
+   * Arm `name` to fall due in `delayMs`. A name already armed moves. With
+   * `unref`, a pending deadline does not keep the process alive.
+   */
+  arm(name: string, delayMs: number, options: { unref?: boolean } = {}): void {
+    this.schedule(name, this.clock.now() + delayMs, undefined, options.unref);
   }
 
   /**
@@ -71,17 +79,21 @@ export class StationTimers {
     this.schedule(name, this.clock.now() + periodMs, periodMs);
   }
 
-  private schedule(name: string, dueAt: number, periodMs?: number): void {
+  private schedule(
+    name: string,
+    dueAt: number,
+    periodMs?: number,
+    unref = false,
+  ): void {
     if (this.disposed) return;
     this.cancel(name);
     this.state = setDeadline(this.state, name, dueAt, periodMs);
-    this.handles.set(
-      name,
-      this.clock.setTimeout(
-        () => this.fire(name),
-        Math.max(0, dueAt - this.clock.now()),
-      ),
+    const handle = this.clock.setTimeout(
+      () => this.fire(name),
+      Math.max(0, dueAt - this.clock.now()),
     );
+    if (unref) unrefTimerHandle(handle);
+    this.handles.set(name, handle);
   }
 
   /** Disarm `name`. Returns whether it was armed. */
@@ -146,4 +158,23 @@ function isInitial(state: TimersState): boolean {
 function kindOf(name: string): string {
   const i = name.indexOf(":");
   return i < 0 ? name : name.slice(0, i);
+}
+
+const standIns = new WeakMap<object, StationTimers>();
+
+/**
+ * The timers of a charge point, or one of their own for a stand-in that
+ * carries none (a partial test double), on the clock the stand-in has.
+ */
+export function timersOf(owner: {
+  readonly clock?: SimClock;
+  readonly timers?: StationTimers;
+}): StationTimers {
+  if (owner.timers) return owner.timers;
+  let timers = standIns.get(owner);
+  if (!timers) {
+    timers = new StationTimers(clockOf(owner));
+    standIns.set(owner, timers);
+  }
+  return timers;
 }

@@ -200,6 +200,7 @@ export function createCollaborators(
         power: () => c.power,
         sampling: () => c.sampling,
         scenarioCalls: () => c.scenarioCalls,
+        statusControl: () => c.statusControl,
       }),
     ),
     plugIn: new PlugInFlow(

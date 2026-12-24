@@ -141,8 +141,8 @@ entirely uncovered (4 of 33).
 specification and the security whitepaper (73 items: sections 3 to 5, the errata and the security profiles), not per
 test case. Station: 60 `impl`, 10 `partial`, 3 `missing`. Script: 59 `now`, 8 `now-cp`, 4 `behavior`, 1 `new` and 1
 not applicable. 51 items are covered outright and 6 more need only a control-plane step. The partial items are
-small: no `MinimumStatusDuration` debounce, a local stop does not take the presenting tag (the same gap as
-`presentToken` below), `RemoteStartTransaction` ignores `chargingProfile`, `GetDiagnostics` cannot upload to FTP,
+small: a local stop does not take the presenting tag (the same gap as
+`presentToken` below), `GetDiagnostics` cannot upload to FTP,
 a few SetChargingProfile and reboot-persistence rules. 1.6 is the only version with scenario templates
 (`cert16-*`, 48 files). The two-version view is the same as for 2.0.1: the station is further along than the
 scenario language, and the missing nodes (`evReady`, `powerCycle`, network offline and online) cost 1.6 as well.

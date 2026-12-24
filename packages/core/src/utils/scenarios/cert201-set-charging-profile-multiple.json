@@ -33,7 +33,7 @@
         "label": "Wait for SetChargingProfile",
         "action": "SetChargingProfile",
         "hook": "set_charging_profile",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -47,7 +47,7 @@
         "label": "Wait for the second SetChargingProfile",
         "action": "SetChargingProfile",
         "hook": "set_charging_profile",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -79,6 +79,7 @@
       "target": "end-1"
     }
   ],
+  "maxDurationSeconds": 630,
   "ocppVersions": ["2.0.1", "2.1"],
   "csmsExpectations": {
     "calls": [

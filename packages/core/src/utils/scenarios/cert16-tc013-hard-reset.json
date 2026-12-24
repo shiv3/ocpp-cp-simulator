@@ -53,13 +53,19 @@
         "label": "Wait for Reset (Hard)",
         "action": "Reset",
         "hook": "reset_hard",
-        "timeout": 0
+        "timeout": 300
       }
+    },
+    {
+      "id": "delay-reboot",
+      "type": "delay",
+      "position": { "x": 400, "y": 750 },
+      "data": { "label": "CP reboots and boots again", "delaySeconds": 5 }
     },
     {
       "id": "end-1",
       "type": "end",
-      "position": { "x": 400, "y": 750 },
+      "position": { "x": 400, "y": 850 },
       "data": { "label": "End" }
     }
   ],
@@ -68,9 +74,12 @@
     { "id": "e2", "source": "plug-in", "target": "tx-start" },
     { "id": "e3", "source": "tx-start", "target": "meter-auto" },
     { "id": "e4", "source": "meter-auto", "target": "trigger-reset" },
-    { "id": "e5", "source": "trigger-reset", "target": "end-1" }
+    { "id": "e5", "source": "trigger-reset", "target": "delay-reboot" },
+    { "id": "e6", "source": "delay-reboot", "target": "end-1" }
   ],
+  "maxDurationSeconds": 340,
   "ocppVersions": ["1.6"],
+  "specRefs": ["1.6:4.1", "1.6:4.8", "1.6:4.2"],
   "csmsExpectations": {
     "tokens": {
       "CERT013": "valid"
@@ -84,7 +93,7 @@
         "expectedStatus": "Accepted"
       }
     ],
-    "note": "Sent while a transaction runs."
+    "note": "Sent while a transaction runs. The charge point closes the connection right after StopTransaction, so its answer may never be read and is not judged (OCPP 1.6 5.14: a hard reset need not stop the transaction gracefully, and queued information might get lost); the BootNotification after the reboot is."
   },
   "assertions": [
     {
@@ -108,6 +117,36 @@
       "action": "StopTransaction",
       "payload": { "reason": "HardReset" },
       "description": "StopTransaction carries the expected payload"
+    },
+    {
+      "id": "csms-authorize-accepted",
+      "type": "idtag_info_status",
+      "action": "Authorize",
+      "status": "Accepted",
+      "occurrence": 0,
+      "description": "The CSMS answers the Authorize of the valid token with idTagInfo.status Accepted (OCPP 1.6 4.1)"
+    },
+    {
+      "id": "csms-start-transaction-accepted",
+      "type": "idtag_info_status",
+      "action": "StartTransaction",
+      "status": "Accepted",
+      "occurrence": 0,
+      "description": "The CSMS answers StartTransaction with idTagInfo.status Accepted for the valid token (OCPP 1.6 4.8: the answer includes a transaction id and an authorization status)"
+    },
+    {
+      "id": "csms-boot-after-reset-answered",
+      "type": "callresult_received",
+      "action": "BootNotification",
+      "occurrence": 0,
+      "description": "The CSMS answers the BootNotification the station sends after the reset with a CALLRESULT (OCPP 1.6 4.2 allows Accepted, Pending or Rejected)"
+    },
+    {
+      "id": "csms-status-notification-answered",
+      "type": "callresult_received",
+      "action": "StatusNotification",
+      "occurrence": 0,
+      "description": "The CSMS answers the first StatusNotification of the run with a CALLRESULT (OCPP 1.6 4.9)"
     }
   ]
 }

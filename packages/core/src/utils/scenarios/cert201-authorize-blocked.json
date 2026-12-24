@@ -110,6 +110,7 @@
       "target": "end-1"
     }
   ],
+  "maxDurationSeconds": 120,
   "ocppVersions": ["2.0.1", "2.1"],
   "specRefs": ["C01.FR.07"],
   "csmsExpectations": {
@@ -159,6 +160,13 @@
       "type": "ocpp_absent",
       "action": "TransactionEvent",
       "description": "No transaction after a denied Authorize"
+    },
+    {
+      "id": "csms-status-notification-answered",
+      "type": "callresult_received",
+      "action": "StatusNotification",
+      "occurrence": 0,
+      "description": "The CSMS answers the first StatusNotification of the run with a CALLRESULT (G01)"
     }
   ]
 }

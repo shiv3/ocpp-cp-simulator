@@ -50,7 +50,7 @@
         "label": "Wait for UpdateFirmware",
         "action": "UpdateFirmware",
         "hook": "update_firmware",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -99,6 +99,7 @@
       "target": "end-1"
     }
   ],
+  "maxDurationSeconds": 340,
   "ocppVersions": ["2.0.1", "2.1"],
   "csmsExpectations": {
     "calls": [

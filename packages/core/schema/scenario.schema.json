@@ -320,22 +320,30 @@
       "required": ["id", "type"],
       "allOf": [
         {
-          "description": "occurrence \"all\" is only meaningful for response_time and payload_match (v1.14); any other type fails the assertion.",
+          "description": "occurrence \"all\" is only meaningful for response_time, payload_match and callresult_received (v1.14); any other type fails the assertion.",
           "if": {
             "required": ["occurrence"],
             "properties": { "occurrence": { "const": "all" } }
           },
           "then": {
             "properties": {
-              "type": { "enum": ["response_time", "payload_match"] }
+              "type": {
+                "enum": [
+                  "response_time",
+                  "payload_match",
+                  "callresult_received"
+                ]
+              }
             }
           }
         },
         {
-          "description": "statuses is only meaningful for response_status (v1.14), and is given instead of status, not with it.",
+          "description": "statuses is only meaningful for response_status and idtag_info_status (v1.14), and is given instead of status, not with it.",
           "if": { "required": ["statuses"] },
           "then": {
-            "properties": { "type": { "const": "response_status" } },
+            "properties": {
+              "type": { "enum": ["response_status", "idtag_info_status"] }
+            },
             "not": { "required": ["status"] }
           }
         },
@@ -378,10 +386,10 @@
           "type": "array",
           "items": { "type": "string", "minLength": 1 },
           "minItems": 1,
-          "description": "v1.14. response_status only: every status that passes, for an answer the specification leaves open (a DataTransfer for a vendor id the CSMS does not know). Instead of status, not with it; a CALLERROR, no answer or a status not in the list fails."
+          "description": "v1.14. response_status and idtag_info_status: every status that passes, for an answer where the specification allows more than one (an Authorize of an invalid token answered Invalid or Unknown). Instead of status, not with it; a CALLERROR, no answer or a status not in the list fails."
         },
         "occurrence": {
-          "description": "Nth (0-indexed) occurrence of the action (ocpp_sent and ocpp_received: that CALL must exist; ocpp_absent fails with it). payload_match also takes \"any\" (v1.12): any CALL of the action may match, and \"all\" (v1.14): every CALL of the action must match. response_time takes \"any\" and \"all\" (v1.14): any, or every, CALL of the action answered within maxMs.",
+          "description": "Nth (0-indexed) occurrence of the action (ocpp_sent and ocpp_received: that CALL must exist; ocpp_absent fails with it). payload_match also takes \"any\" (v1.12): any CALL of the action may match, and \"all\" (v1.14): every CALL of the action must match. response_time takes \"any\" and \"all\" (v1.14): any, or every, CALL of the action answered within maxMs. callresult_received takes \"all\" (v1.14): every CALL of the action answered with a CALLRESULT.",
           "oneOf": [
             { "type": "number" },
             { "const": "any" },
@@ -500,7 +508,7 @@
       "then": { "$ref": "#/$defs/matcher" }
     },
     "matcher": {
-      "$comment": "v1.7. A switch case that matches by operators instead of JSON equality: { \"$match\": { \"in\": [\"Blocked\", \"Invalid\"] } }. The operators are ANDed. gt/gte/lt/lte compare numbers numerically, strings lexicographically, and a canonical decimal string as a number; other pairings do not match. equals/in are strict JSON equality. not takes a body of the same operators without another not. minItems/maxItems (v1.14) hold for an array of at least / at most that many items. An unknown operator or a wrongly typed argument fails the run when the switch runs.",
+      "$comment": "v1.7. A switch case that matches by operators instead of JSON equality: { \"$match\": { \"in\": [\"Blocked\", \"Invalid\"] } }. The operators are ANDed. gt/gte/lt/lte compare numbers numerically, strings lexicographically, and a canonical decimal string as a number; other pairings do not match. equals/in are strict JSON equality. not takes a body of the same operators without another not. minItems/maxItems (v1.14) hold for an array of at least / at most that many items. minLength/maxLength (v1.14) hold for a string of at least / at most that many UTF-16 code units. An unknown operator or a wrongly typed argument fails the run when the switch runs.",
       "type": "object",
       "required": ["$match"],
       "properties": {
@@ -520,6 +528,8 @@
             "includes": { "type": "string" },
             "minItems": { "type": "integer", "minimum": 0 },
             "maxItems": { "type": "integer", "minimum": 0 },
+            "minLength": { "type": "integer", "minimum": 0 },
+            "maxLength": { "type": "integer", "minimum": 0 },
             "not": {
               "type": "object",
               "minProperties": 1,
@@ -535,7 +545,9 @@
                 "endsWith": { "type": "string" },
                 "includes": { "type": "string" },
                 "minItems": { "type": "integer", "minimum": 0 },
-                "maxItems": { "type": "integer", "minimum": 0 }
+                "maxItems": { "type": "integer", "minimum": 0 },
+                "minLength": { "type": "integer", "minimum": 0 },
+                "maxLength": { "type": "integer", "minimum": 0 }
               },
               "additionalProperties": false
             }

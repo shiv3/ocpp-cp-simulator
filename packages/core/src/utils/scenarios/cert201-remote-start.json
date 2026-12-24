@@ -44,7 +44,7 @@
       "data": {
         "label": "Wait for RemoteStartTransaction",
         "hook": "remote_start",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -117,7 +117,9 @@
       "target": "end-1"
     }
   ],
+  "maxDurationSeconds": 360,
   "ocppVersions": ["2.0.1", "2.1"],
+  "specRefs": ["E01.FR.12"],
   "csmsExpectations": {
     "tokens": {
       "CERT010": "valid"
@@ -171,6 +173,27 @@
         "action": "TransactionEvent"
       },
       "description": "TransactionEvent after RequestStartTransaction"
+    },
+    {
+      "id": "csms-transaction-event-authorized",
+      "type": "idtag_info_status",
+      "action": "TransactionEvent",
+      "status": "Accepted",
+      "occurrence": 0,
+      "description": "The CSMS answers the first TransactionEvent, which carries the idToken, with idTokenInfo.status Accepted for the valid token (E01.FR.12)"
+    },
+    {
+      "id": "csms-status-notification-answered",
+      "type": "callresult_received",
+      "action": "StatusNotification",
+      "occurrence": 0,
+      "description": "The CSMS answers the first StatusNotification of the run with a CALLRESULT (G01)"
+    },
+    {
+      "id": "remote-start-received",
+      "type": "ocpp_received",
+      "action": "RequestStartTransaction",
+      "description": "RequestStartTransaction received from the CSMS (as cert16-tc010)"
     }
   ]
 }

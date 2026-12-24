@@ -107,6 +107,16 @@ Five general-purpose templates have no end of their own that an unattended run c
 
 `run_scenario_template { "maxDurationSeconds": N }` overrides the bound per run (`0` removes it).
 
+Every other bundled template is bounded the same way, so that a CSMS that never acts can neither hang a run (in the
+web console, the daemon or the TCK image; `suite run` caps each template at 120 s anyway) nor let it pass. Each wait
+node (`csmsCallTrigger`, `remoteStartTrigger`, `remoteStopTrigger`, `reservationTrigger`, `statusTrigger`,
+`connectionTrigger`) has a finite `timeout`: a wait that had `0` (wait forever) has 300 s, and its expiry fails the run
+with the node's timeout error. Each template has a `maxDurationSeconds` derived from its graph: the sum of its wait
+timeouts, delays, meter windows (`maxTime`; an `evSettings` meter counts 300 s) and loop `forSeconds`, plus 30 s,
+rounded up to 10 s and at least 120 s. It is an upper bound of a run in which every wait takes its whole timeout, so a
+wait's own timeout fires first and names the node. A template that declared a bound keeps it. The catalogue test in
+`templateExpectations.bun.test.ts` fails for a template that waits forever or has no bound.
+
 ## Running a set: `suite run`
 
 `ocpp-cp-sim suite run` runs the `cert16-*` (1.6) or `cert201-*` (2.0.1)
@@ -186,6 +196,10 @@ legal in OCPP 1.6 but known to break OCTT certification runs — see
 
 The [steve-verify](../sources/steve-verify-readme.md) harness drives all 47
 `cert16-*` templates against a real SteVe CSMS.
+
+`cert16-meter-values` is not an OCTT test case. It sends one `MeterValues` without a transaction and checks that the Central
+System answers it with `MeterValues.conf` (section 4.7, `specRefs` `1.6:4.7`); see
+[Checks on answers that carry no status](#checks-on-answers-that-carry-no-status).
 
 ## Hook-driven CSMS test cases: SetChargingProfile variants
 
@@ -345,6 +359,21 @@ The golden wire fixtures pin the 2.0.1 run.
 The `cert201-*` ids carry no OCA test-case number: they are CP-side cases in the style of the 1.6 set, not a claim of
 coverage of a numbered Part 6 case, and they are not part of the TCK id contract above. Cases whose 1.6 graph needs a 1.6-only
 mechanism (the local list, firmware and diagnostics, smart-charging profiles, `unlockOutcome`) have no variant yet.
+
+### Checks on answers that carry no status
+
+Three `cert201-*` / `cert16-*` templates and two assertions on the charging-session templates judge a CSMS answer that has no status to
+compare, so each `specRefs` entry fails the run when the CSMS breaks it (#1209). No profile state is needed beyond the `valid` token the
+charging templates already use.
+
+| Template                                                     | Requirement                            | Judged on                                                                                                                                                          |
+| ------------------------------------------------------------ | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `cert201-charging-plugin-first`, `cert201-charging-id-first` | `E01.FR.12`, `E02.FR.02` / `E03.FR.02` | the `TransactionEvent` that carries the `idToken` is answered with `idTokenInfo` whose `status` is `Accepted` (`idtag_info_status`; the schema leaves it optional) |
+| `cert201-charging-plugin-first`                              | `J02.FR.19`                            | every `TransactionEvent` of the run is answered with a CALLRESULT (`callresult_received`, `occurrence: "all"`)                                                     |
+| `cert201-meter-values`, `cert16-meter-values`                | `J01.FR.18`, `1.6:4.7`                 | the `MeterValues` the station sends outside a transaction is answered with a CALLRESULT                                                                            |
+| `cert201-notify-event`                                       | `N07.FR.03`, `N08.FR.02`               | an alert and a periodic `NotifyEvent` are each answered with a CALLRESULT; the always-on response check fails an answer with any field but `customData`            |
+
+`callresult_received` with `occurrence: "all"` needs at least one such CALL, so a run that never sent one cannot pass.
 
 ## Data-flow templates (`dataflow-*`)
 
@@ -535,7 +564,7 @@ JSON. `reconnect-after-reboot` needs a CSMS that accepts the station at once: a 
 The codes are spelled as each version spells them: 1.6 `FormationViolation` and `OccurenceConstraintViolation` (OCPP-J 1.6 Table 7,
 kept by errata 5.1 and 5.2), 2.0.1 `FormatViolation` and `OccurrenceConstraintViolation` (Part 4 Table 8); they match
 `packages/ocpp-rpc/src/dialects.ts`. (Part 2 writes `OccurenceConstraintViolation` in B06.FR.16, B08.FR.17 and N06.FR.06; Table 8 has the
-double r.) Each version therefore also lists the other spelling of the occurrence code as a warning.
+double r.) The other version's spelling of the occurrence code fails: it is not a code of the dialect, and the check of the CSMS's answers (#1167) names it so.
 
 The templates provoke a lost connection on purpose (the CSMS may close the socket, the reboot template closes it itself). `suite run`
 allows that for a template that declares it with a `connectionTrigger` node (`expectsDisconnect`) and keeps failing every other template on
@@ -562,7 +591,8 @@ station's own state alone (`applyResponse` is off). A transaction that starts by
 - The comparable Part 6 case is named here only; the ids carry no test-case number (as for the other `cert201-*` ids) and `specRefs`
   cite requirements, not test cases. Where the requirements of a use case bind only the station (K12, K13), the template cites none.
 - `stationCsmsChecks.bun.test.ts` runs each template against a scripted CSMS: it passes when every message is answered and fails when one
-  judged message is answered with a CALLERROR.
+  judged message is answered with a CALLERROR; for a sample of templates it also fails a CALLRESULT that breaks the response schema (a
+  NotifyEventResponse that is not empty, a `currentTime` that is not a date-time), through the always-on check alone.
 
 | Template                                                | Comparable Part 6 case (2.0.1) or section (1.6) | Sends (in order)                                                                                                                                                                                                                                                                                                                           | `specRefs`                            |
 | ------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------- |
@@ -611,10 +641,11 @@ requirement only if its run would fail or warn when the CSMS breaks it**, throug
 response validation. A message that merely appears in the flow is not coverage, and neither is a call the template's own hook makes the CSMS
 send: that proves the simulator can send it, not that the CSMS decided anything. An answer that must follow from the state the profile sets
 up in the CSMS (a blocked token is refused) is a CSMS duty and does count. A requirement every template would satisfy through general
-response validation is cited in one place only (the Heartbeat response content, `G02.FR.03`, in `rpc-reconnect-after-reboot-201`; the
-StartTransaction response schema, `1.6:4.8`, in `cert16-tc003-charging-plugin-first`). Most `cert16-*` and `cert201-*` templates test the
-_station_ with the CSMS as the driver (what it answers to a call a hook made the CSMS send), so their `specRefs` stay empty; the ones that
-check a CSMS duty (the authorize templates, the first charging sessions) carry theirs, and so do the `rpc-*` templates.
+response validation is cited in one place only (the Heartbeat response content, `G02.FR.03`, in `rpc-reconnect-after-reboot-201`). A requirement a template's own assertion judges (the authorization status of a StartTransaction,
+`1.6:4.8`; the answer to a StopTransaction, `1.6:4.10`) is cited by every template that judges it. A `cert16-*` or `cert201-*` template that
+only tests the _station_ with the CSMS as the driver (what it answers to a call a hook made the CSMS send) has no `specRefs`; the ones that
+check a CSMS duty (the authorize templates, the charging sessions, the answers to notifications) carry theirs, and so do the `rpc-*`
+templates.
 
 - The lists are `docs/spec-requirements/ocpp-16.json`, `ocpp-201.json`, `ocpp-j-16.json` and `ocpp-j-201.json`: ids, a block, which side the
   requirement binds (`csms`, `station`, `both`) and, for `csms` and `both`, whether it can be judged on the wire; nothing else. For 1.6 and 2.0.1, a first classification (a text heuristic, partly reviewed by hand) was compared with a second one made by reading every row, and each disagreement was decided by the text; the OCPP-J sections were classified once, by reading. The flags are still our own judgement, not the
@@ -640,9 +671,9 @@ table, an unknown id, a duplicate or a bad citation.
 | Block     | CSMS-side, wire-testable | Covered | Left out: station only | Left out: not wire-testable |
 | --------- | -----------------------: | ------: | ---------------------: | --------------------------: |
 | 1.6:3     |                        3 |       2 |                     20 |                           0 |
-| 1.6:4     |                        9 |       8 |                      2 |                           0 |
+| 1.6:4     |                        9 |       9 |                      2 |                           0 |
 | 1.6:5     |                       21 |       0 |                      0 |                           2 |
-| **Total** |                   **33** |  **10** |                 **22** |                       **2** |
+| **Total** |                   **33** |  **11** |                 **22** |                       **2** |
 
 **OCPP 2.0.1** (1300 requirement ids)
 
@@ -652,7 +683,7 @@ table, an unknown id, a duplicate or a bad citation.
 | B         |                       13 |       1 |                    125 |                           1 |
 | C         |                       28 |       1 |                     93 |                           3 |
 | D         |                        5 |       0 |                     14 |                           0 |
-| E         |                        6 |       0 |                    155 |                           0 |
+| E         |                        6 |       3 |                    155 |                           0 |
 | F         |                       12 |       0 |                     77 |                           5 |
 | G         |                        2 |       2 |                     35 |                           1 |
 | H         |                        0 |       0 |                     37 |                           0 |
@@ -664,7 +695,7 @@ table, an unknown id, a duplicate or a bad citation.
 | N         |                       13 |       2 |                    100 |                           3 |
 | O         |                        3 |       0 |                     50 |                           1 |
 | P         |                        4 |       1 |                      4 |                           7 |
-| **Total** |                  **189** |   **9** |               **1034** |                      **77** |
+| **Total** |                  **189** |  **12** |               **1034** |                      **77** |
 
 **OCPP 1.6J** (16 sections)
 

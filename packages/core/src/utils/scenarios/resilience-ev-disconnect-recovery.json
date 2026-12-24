@@ -179,8 +179,18 @@
         "action": "StopTransaction"
       },
       "description": "StopTransaction follows StartTransaction"
+    },
+    {
+      "id": "started",
+      "type": "payload_match",
+      "action": "StartTransaction",
+      "payload": {
+        "idTag": "RESIL-EV"
+      },
+      "description": "StartTransaction sent for RESIL-EV (as resilience-ev-disconnect-recovery-201)"
     }
   ],
+  "maxDurationSeconds": 120,
   "ocppVersions": ["1.6"],
   "csmsExpectations": { "calls": [], "note": "No CSMS action." }
 }

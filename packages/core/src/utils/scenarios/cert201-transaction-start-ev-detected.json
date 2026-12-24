@@ -117,6 +117,7 @@
       "target": "end-1"
     }
   ],
+  "maxDurationSeconds": 120,
   "ocppVersions": ["2.0.1", "2.1"],
   "specRefs": ["J02.FR.19"],
   "csmsExpectations": {
@@ -130,6 +131,13 @@
       "action": "TransactionEvent",
       "occurrence": 0,
       "description": "The Started TransactionEvent (triggerReason EVDetected) is answered with a CALLRESULT"
+    },
+    {
+      "id": "csms-transaction-ended-answered",
+      "type": "callresult_received",
+      "action": "TransactionEvent",
+      "occurrence": 1,
+      "description": "The CSMS answers the TransactionEvent that ends the transaction with a CALLRESULT"
     }
   ]
 }

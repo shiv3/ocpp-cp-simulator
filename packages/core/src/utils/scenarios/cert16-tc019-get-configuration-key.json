@@ -22,7 +22,7 @@
         "label": "Wait for GetConfiguration (specific key)",
         "action": "GetConfiguration",
         "hook": "get_configuration",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -36,6 +36,7 @@
     { "id": "e1", "source": "start-1", "target": "trigger-get-config" },
     { "id": "e3", "source": "trigger-get-config", "target": "end-1" }
   ],
+  "maxDurationSeconds": 330,
   "ocppVersions": ["1.6"],
   "csmsExpectations": {
     "calls": [

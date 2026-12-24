@@ -59,10 +59,11 @@ describe.each(VARIANTS)("$id", (v) => {
     40_000,
   );
 
-  it("warns for Accepted: a CSMS that does not know the vendor should not accept", async () => {
+  // OCPP 1.6 4.3 and 2.0.1 P02.FR.06: a recipient without an implementation
+  // for the vendor id SHALL answer UnknownVendorId, so Accepted fails.
+  it("fails for Accepted: a CSMS that does not know the vendor must not accept", async () => {
     const got = await outcome(v, { status: "Accepted" });
-    expect(got.outcome).toBe("WARN");
-    expect(got.verdict).toBe("PASS");
+    expect(got.outcome).toBe("FAIL");
   }, 40_000);
 
   it("fails for a status that is not a DataTransferStatus", async () => {

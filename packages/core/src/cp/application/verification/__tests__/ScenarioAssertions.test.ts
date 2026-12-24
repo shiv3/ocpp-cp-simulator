@@ -208,7 +208,7 @@ describe("evaluateAssertions", () => {
     }
   });
 
-  it("idtag_info_status does not take a statuses list", () => {
+  it("idtag_info_status does not take a statuses list together with status", () => {
     const r = evalOne({
       id: "l4",
       type: "idtag_info_status",
@@ -217,6 +217,35 @@ describe("evaluateAssertions", () => {
       statuses: ["Accepted"],
     });
     expect(r.status).toBe("failed");
+  });
+
+  it("idtag_info_status with statuses passes when the status is any of them", () => {
+    expect(
+      evalOne({
+        id: "l5",
+        type: "idtag_info_status",
+        action: "StartTransaction",
+        statuses: ["Invalid", "Accepted"],
+      }).status,
+    ).toBe("passed");
+    const r = evalOne({
+      id: "l6",
+      type: "idtag_info_status",
+      action: "StartTransaction",
+      statuses: ["Invalid", "Unknown"],
+    });
+    expect(r.status).toBe("failed");
+    expect(r.detail).toMatch(/one of Invalid \| Unknown/);
+    for (const bad of [{ statuses: [] }, { statuses: [""] }]) {
+      const m = evalOne({
+        id: "l7",
+        type: "idtag_info_status",
+        action: "StartTransaction",
+        ...bad,
+      } as AssertionSpec);
+      expect(m.status).toBe("failed");
+      expect(m.detail).toMatch(/non-empty 'statuses' list/);
+    }
   });
 
   it("idtag_info_status: default direction 'sent', checks payload.idTagInfo.status", () => {

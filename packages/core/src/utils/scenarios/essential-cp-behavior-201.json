@@ -67,7 +67,7 @@
       },
       "data": {
         "label": "Wait for RemoteStartTransaction",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -110,7 +110,7 @@
       },
       "data": {
         "label": "Wait for RemoteStopTransaction",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -208,6 +208,7 @@
     "initialSoc": 70,
     "targetSoc": 80
   },
+  "maxDurationSeconds": 940,
   "ocppVersions": ["2.0.1", "2.1"],
   "csmsExpectations": {
     "calls": [
@@ -272,6 +273,18 @@
       },
       "description": "TransactionEvent Ended sent",
       "occurrence": "any"
+    },
+    {
+      "id": "ended-after-request",
+      "type": "message_after",
+      "before": {
+        "action": "RequestStopTransaction",
+        "direction": "received"
+      },
+      "after": {
+        "action": "TransactionEvent"
+      },
+      "description": "A TransactionEvent follows the RequestStopTransaction (as essential-cp-behavior's stop-after-remote-stop)"
     }
   ]
 }

@@ -67,3 +67,12 @@ describe.each(cases)(
     }, 60_000);
   },
 );
+
+// TC_C_02_CSMS: the tool accepts idTokenInfo.status Invalid or Unknown.
+it("cert201-authorize-invalid: PASS when the CSMS answers Unknown", async () => {
+  expect(
+    await outcomeOf("2.0.1", "cert201-authorize-invalid", {
+      "CERT023-INV": "Unknown",
+    }),
+  ).toBe("PASS");
+}, 60_000);

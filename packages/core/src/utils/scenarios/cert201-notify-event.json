@@ -1,0 +1,189 @@
+{
+  "id": "cert201-notify-event",
+  "name": "OCPP 2.x CP: NotifyEvent Answered",
+  "description": "CP-side flow for OCPP 2.0.1 / 2.1: the charge point sends an alert NotifyEvent and a periodic NotifyEvent, and the CSMS must answer each with an empty NotifyEventResponse.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "notify-alert",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "NotifyEvent (alert)",
+        "action": "NotifyEvent",
+        "payload": {
+          "generatedAt": "2026-01-01T00:00:00.000Z",
+          "seqNo": 0,
+          "eventData": [
+            {
+              "eventId": 1,
+              "timestamp": "2026-01-01T00:00:00.000Z",
+              "trigger": "Alerting",
+              "actualValue": "0",
+              "eventNotificationType": "CustomMonitor",
+              "component": {
+                "name": "EVSE",
+                "evse": {
+                  "id": 1
+                }
+              },
+              "variable": {
+                "name": "Power"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "notify-periodic",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "NotifyEvent (periodic)",
+        "action": "NotifyEvent",
+        "payload": {
+          "generatedAt": "2026-01-01T00:00:00.000Z",
+          "seqNo": 0,
+          "eventData": [
+            {
+              "eventId": 2,
+              "timestamp": "2026-01-01T00:00:00.000Z",
+              "trigger": "Periodic",
+              "actualValue": "0",
+              "eventNotificationType": "PreconfiguredMonitor",
+              "component": {
+                "name": "EVSE",
+                "evse": {
+                  "id": 1
+                }
+              },
+              "variable": {
+                "name": "Power"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "delay-1",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "Wait 1s",
+        "delaySeconds": 1
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 450
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "notify-alert"
+    },
+    {
+      "id": "e2",
+      "source": "notify-alert",
+      "target": "notify-periodic"
+    },
+    {
+      "id": "e3",
+      "source": "notify-periodic",
+      "target": "delay-1"
+    },
+    {
+      "id": "e4",
+      "source": "delay-1",
+      "target": "end-1"
+    }
+  ],
+  "maxDurationSeconds": 120,
+  "ocppVersions": ["2.0.1", "2.1"],
+  "specRefs": ["N07.FR.03", "N08.FR.02"],
+  "csmsExpectations": {
+    "calls": [],
+    "note": "No CSMS call; the CSMS must answer each NotifyEvent with a NotifyEventResponse, which the suite's response check requires to be empty (N07.FR.03, N08.FR.02)."
+  },
+  "assertions": [
+    {
+      "id": "alert-sent",
+      "type": "payload_match",
+      "action": "NotifyEvent",
+      "payload": {
+        "eventData": [
+          {
+            "trigger": "Alerting"
+          }
+        ]
+      },
+      "description": "The alert NotifyEvent is sent"
+    },
+    {
+      "id": "alert-answered",
+      "type": "callresult_received",
+      "action": "NotifyEvent",
+      "occurrence": 0,
+      "description": "The alert NotifyEvent is answered with a CALLRESULT"
+    },
+    {
+      "id": "periodic-sent",
+      "type": "payload_match",
+      "action": "NotifyEvent",
+      "payload": {
+        "eventData": [
+          {
+            "trigger": "Periodic"
+          }
+        ]
+      },
+      "occurrence": 1,
+      "description": "The periodic NotifyEvent is sent"
+    },
+    {
+      "id": "periodic-answered",
+      "type": "callresult_received",
+      "action": "NotifyEvent",
+      "occurrence": 1,
+      "description": "The periodic NotifyEvent is answered with a CALLRESULT"
+    }
+  ]
+}

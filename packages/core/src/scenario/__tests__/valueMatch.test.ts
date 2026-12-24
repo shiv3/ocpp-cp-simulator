@@ -257,3 +257,37 @@ describe("matchCase: minItems and maxItems (schema 1.14)", () => {
     );
   });
 });
+
+describe("matchCase: minLength and maxLength (schema 1.14)", () => {
+  it("bound the length of a string, ends included", () => {
+    expect(matchCase("ABCD", m({ maxLength: 4 }))).toBe(true);
+    expect(matchCase("ABCDE", m({ maxLength: 4 }))).toBe(false);
+    expect(matchCase("", m({ minLength: 1 }))).toBe(false);
+    expect(matchCase("A", m({ minLength: 1, maxLength: 1 }))).toBe(true);
+    expect(matchCase("", m({ maxLength: 0 }))).toBe(true);
+  });
+  it("count UTF-16 code units, as JSON Schema does", () => {
+    // "é" is one code unit, "😀" two.
+    expect(matchCase("é", m({ maxLength: 1 }))).toBe(true);
+    expect(matchCase("😀", m({ maxLength: 1 }))).toBe(false);
+  });
+  it("do not match what is not a string", () => {
+    expect(matchCase(["a"], m({ maxLength: 5 }))).toBe(false);
+    expect(matchCase(12345, m({ maxLength: 5 }))).toBe(false);
+    expect(matchCase(MISSING, m({ maxLength: 5 }))).toBe(false);
+    expect(matchCase("ABCDE", m({ not: { maxLength: 4 } }))).toBe(true);
+  });
+  it("take a whole number of at least 0", () => {
+    for (const bad of [-1, 1.5, "2", null]) {
+      expect(matcherProblem(m({ maxLength: bad }))?.kind).toBe(
+        "badMatcherArgument",
+      );
+      expect(matcherProblem(m({ minLength: bad }))?.operator).toBe("minLength");
+    }
+  });
+  it("describe themselves", () => {
+    expect(describeMatcher(m({ minLength: 1, maxLength: 20 }))).toBe(
+      "≥ 1 chars, ≤ 20 chars",
+    );
+  });
+});

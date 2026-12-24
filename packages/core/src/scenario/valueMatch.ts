@@ -13,7 +13,10 @@
  * Operators inside one `$match` are ANDed: `equals`, `in`, `gt`, `gte`, `lt`,
  * `lte`, `exists`, `startsWith`, `endsWith`, `includes`, `minItems` and
  * `maxItems` (schema 1.14: an array of at least / at most that many items;
- * anything else does not match), and `not` (one level: a body of the same
+ * anything else does not match), `minLength` and `maxLength` (schema 1.14: a
+ * string of at least / at most that many UTF-16 code units, as JSON Schema's
+ * keywords of the same name count them; anything else does not match), and
+ * `not` (one level: a body of the same
  * operators without another `not`). A matcher never builds
  * a value, it answers yes or no.
  *
@@ -109,11 +112,18 @@ const OPERATORS = [
   "not",
   "minItems",
   "maxItems",
+  "minLength",
+  "maxLength",
 ] as const;
 type Operator = (typeof OPERATORS)[number];
 const ORDERING = new Set<string>(["gt", "gte", "lt", "lte"]);
 const STRING_OPS = new Set<string>(["startsWith", "endsWith", "includes"]);
-const COUNT_OPS = new Set<string>(["minItems", "maxItems"]);
+const COUNT_OPS = new Set<string>([
+  "minItems",
+  "maxItems",
+  "minLength",
+  "maxLength",
+]);
 
 const DECIMAL = /^-?(0|[1-9]\d*)(\.\d+)?$/;
 
@@ -238,6 +248,12 @@ function applyOperators(value: unknown, ops: Record<string, unknown>): boolean {
       case "maxItems":
         ok = Array.isArray(value) && value.length <= (arg as number);
         break;
+      case "minLength":
+        ok = typeof value === "string" && value.length >= (arg as number);
+        break;
+      case "maxLength":
+        ok = typeof value === "string" && value.length <= (arg as number);
+        break;
     }
     if (!ok) return false;
   }
@@ -295,6 +311,10 @@ function describeOperators(ops: Record<string, unknown>): string {
           return `≥ ${short(arg)} items`;
         case "maxItems":
           return `≤ ${short(arg)} items`;
+        case "minLength":
+          return `≥ ${short(arg)} chars`;
+        case "maxLength":
+          return `≤ ${short(arg)} chars`;
         case "not":
           return isPlainObject(arg)
             ? `not (${describeOperators(arg)})`

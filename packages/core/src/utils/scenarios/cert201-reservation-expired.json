@@ -32,7 +32,7 @@
       "data": {
         "label": "Wait for ReserveNow",
         "hook": "reserve_now",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -94,6 +94,7 @@
       "target": "end-1"
     }
   ],
+  "maxDurationSeconds": 370,
   "ocppVersions": ["2.0.1", "2.1"],
   "csmsExpectations": {
     "tokens": {

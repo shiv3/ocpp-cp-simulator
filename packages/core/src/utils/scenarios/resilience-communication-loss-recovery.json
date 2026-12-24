@@ -128,6 +128,7 @@
       "description": "The probe went out after the connection was lost and came back (no BootNotification is required: OCPP-J 1.6 \u00a75.4, 2.x Part 4 \u00a75.4)"
     }
   ],
+  "maxDurationSeconds": 1350,
   "ocppVersions": ["1.6", "2.0.1", "2.1"],
   "csmsExpectations": {
     "calls": [],

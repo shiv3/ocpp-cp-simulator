@@ -1,6 +1,8 @@
 import {
+  connectorPhaseOf,
   reduceConnectorFacts,
   type ConnectorInput,
+  type ConnectorPhase,
   type ConnectorView,
 } from "../../../station-kernel/connectorMachine";
 import type {
@@ -10,11 +12,19 @@ import type {
 import { project201ChargingState } from "../../../station-kernel/projections";
 import { OCPPStatus } from "../types/OcppTypes";
 import type { TransactionChargingState } from "./Transaction";
-import type { ConnectorRecord, ConnectorWrite } from "./ConnectorRecord";
+import type { ConnectorChange, ConnectorRecord } from "./ConnectorRecord";
 
 /** No energy flows, whatever goes on besides: every status but the three
  *  that name an energy transfer says so. */
 const NO_ENERGY: ConnectorInput = { type: "setEnergyTransfer", to: "idle" };
+
+/** The statuses a connector has only without a session. Written while one is
+ *  open they show all the same, and the session goes on. */
+const WITHOUT_SESSION: ReadonlySet<OCPPStatus> = new Set([
+  OCPPStatus.Available,
+  OCPPStatus.Finishing,
+  OCPPStatus.Reserved,
+]);
 
 /** Nothing holds the connector back: every status but Unavailable, Faulted
  *  and Reserved says so. */
@@ -33,7 +43,7 @@ const energy = (to: EnergyTransfer): readonly ConnectorInput[] => [
 function inputsOfStatus(
   status: OCPPStatus,
   operative: boolean,
-  facts: ConnectorFacts,
+  inSession: boolean,
 ): readonly ConnectorInput[] {
   const inputs = ((): readonly ConnectorInput[] => {
     switch (status) {
@@ -65,11 +75,15 @@ function inputsOfStatus(
           { type: "endReservation" },
           NO_ENERGY,
           // Inoperative explains it; anything else is the station's doing.
-          { type: operative || facts.inSession ? "withdraw" : "offer" },
+          { type: operative || inSession ? "withdraw" : "offer" },
         ];
     }
   })();
   return [
+    // A transaction that is over leaves the connector with the status that
+    // says so: until then, the messages that report its end go out.
+    ...(inSession ? [] : ([{ type: "endSession" }] as const)),
+    { type: "hideSession", on: WITHOUT_SESSION.has(status) },
     ...inputs,
     {
       type: "overrideInoperative",
@@ -78,34 +92,60 @@ function inputsOfStatus(
   ];
 }
 
-function sessionInput(record: ConnectorRecord): ConnectorInput {
-  return record.transaction && record.transaction.stopTime === null
-    ? { type: "startSession" }
-    : { type: "endSession" };
-}
+/** Does an open session change what a connector in this phase shows? One the
+ *  station withdrew, or a faulted one, shows that in any case. */
+const sessionWouldShow = (
+  phase: ConnectorPhase,
+  { withdrawn }: ConnectorFacts,
+): boolean =>
+  phase === "free" ||
+  phase === "finishing" ||
+  phase === "reserved" ||
+  (phase === "unavailable" && !withdrawn);
 
+/** Only a status write, or a cable that goes in or out, changes what the
+ *  connector shows (`phase`: what it shows now). The other writes keep it. */
 function inputsOf(
-  write: ConnectorWrite,
+  write: ConnectorChange,
   next: ConnectorRecord,
-  facts: ConnectorFacts,
+  phase: ConnectorPhase,
 ): readonly ConnectorInput[] {
   const operative = next.availability === "Operative";
+  const inSession =
+    next.transaction !== null && next.transaction.stopTime === null;
   switch (write.kind) {
     case "status":
       return [
-        ...inputsOfStatus(write.status, operative, facts),
+        ...inputsOfStatus(write.status, operative, inSession),
         // The offer is suspended for as long as the EV side is (#488).
         ...(write.status === OCPPStatus.SuspendedEV
           ? []
           : ([{ type: "suspendEnergyOffer", on: false }] as const)),
       ];
     case "availability":
-      return [{ type: "overrideInoperative", on: false }];
+      return operative
+        ? [
+            { type: "overrideInoperative", on: false },
+            ...(phase === "unavailable"
+              ? ([{ type: "withdraw" }] as const)
+              : []),
+          ]
+        : [{ type: "overrideInoperative", on: phase !== "unavailable" }];
     case "transaction.set":
-    case "transaction.patch":
-      return [sessionInput(next)];
+      // Opened on a connector nobody was at, it shows with the status that
+      // follows. The end is the status write's.
+      return inSession
+        ? [
+            { type: "startSession" },
+            { type: "hideSession", on: sessionWouldShow(phase, next.facts) },
+            ...(phase === "finishing" ? ([{ type: "finish" }] as const) : []),
+          ]
+        : [];
     case "cable":
-      return [{ type: write.plugged ? "plugIn" : "unplug" }];
+      if (!write.plugged) return [{ type: "unplug" }];
+      return write.unshown && phase === "free"
+        ? [{ type: "plugIn" }, { type: "vacate" }]
+        : [{ type: "plugIn" }];
     case "evReady":
       return [{ type: "setEvReady", ready: write.ready }];
     case "energyOffer":
@@ -114,7 +154,7 @@ function inputsOf(
       return [{ type: "holdEnergy", on: write.held }];
     case "restore":
       return [
-        sessionInput(next),
+        { type: inSession ? "startSession" : "endSession" },
         // Before the status, which says whether a cable that is in counts.
         ...(write.ev
           ? ([
@@ -122,7 +162,7 @@ function inputsOf(
               { type: "setEvReady", ready: write.ev.ready },
             ] as const)
           : []),
-        ...inputsOfStatus(write.status, operative, facts),
+        ...inputsOfStatus(write.status, operative, inSession),
       ];
     default:
       return [];
@@ -130,16 +170,20 @@ function inputsOf(
 }
 
 /**
- * The facts of `next`, the record `write` produced (docs/analyses/station-core.md,
+ * The facts after `write`, which made `next` out of `record` (docs/analyses/station-core.md,
  * M2 and M3). The status is still what everything reads as such; the facts
  * follow it, and their OCPP 1.6 projection must give it back.
  */
 export function reduceFactsOfWrite(
-  facts: ConnectorFacts,
-  write: ConnectorWrite,
+  record: ConnectorRecord,
+  write: ConnectorChange,
   next: ConnectorRecord,
 ): ConnectorFacts {
-  return inputsOf(write, next, facts).reduce(reduceConnectorFacts, facts);
+  const phase = connectorPhaseOf(connectorViewOf(record));
+  return inputsOf(write, next, phase).reduce(
+    reduceConnectorFacts,
+    record.facts,
+  );
 }
 
 /** What the kernel's projections read. */

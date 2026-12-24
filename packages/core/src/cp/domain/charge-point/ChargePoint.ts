@@ -39,6 +39,7 @@ import { MainMeter } from "./MainMeter";
 import { ClockAlignedMeterScheduler } from "./ClockAlignedMeterScheduler";
 import type { ActiveChargingProfile, Connector } from "../connector/Connector";
 import type { ConnectorWrite } from "../connector/ConnectorRecord";
+import type { ConnectorStatusOptions } from "./ConnectorStatusControl";
 import type {
   BootNotificationResult,
   ChargePointEvents,
@@ -1757,7 +1758,7 @@ export class ChargePoint {
   updateConnectorStatus(
     connectorId: number,
     status: OCPPStatus,
-    options: { readonly allowInvalidTransition?: boolean } = {},
+    options: ConnectorStatusOptions = {},
   ): void {
     this._parts.statusControl.updateConnectorStatus(
       connectorId,

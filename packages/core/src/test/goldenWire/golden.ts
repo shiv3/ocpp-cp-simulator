@@ -29,7 +29,7 @@ export async function recordCase(c: GoldenCase): Promise<string[]> {
     // Station core, M2: the facts project to the stored status on every frame.
     if (rig.factMismatches.length > 0) {
       throw new Error(
-        `${rig.factMismatches.length} frame(s) where the connector facts disagree with the status, first: ${JSON.stringify(rig.factMismatches[0])}`,
+        `${rig.factMismatches.length} place(s) where the connector facts disagree with the status, first: ${JSON.stringify(rig.factMismatches[0])}`,
       );
     }
     return normalizeFrames(rig.csms.frames, { strict: c.strict === true });

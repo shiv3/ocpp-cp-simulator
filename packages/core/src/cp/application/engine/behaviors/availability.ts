@@ -80,10 +80,10 @@ function change16(cp: ChargePoint, req: ChangeAvailability16Request) {
 
     cp.updateConnectorStatus(0, statusOf(cp, target, 0));
     for (const connector of cp.connectors.values()) {
-      connector.availability = target;
       cp.updateConnectorStatus(
         connector.id,
         statusOf(cp, target, connector.id),
+        { with: [{ kind: "availability", availability: target }] },
       );
     }
     cp.persistAvailability();
@@ -100,10 +100,10 @@ function change16(cp: ChargePoint, req: ChangeAvailability16Request) {
     connector.scheduledAvailability = target;
     return { response: { status: "Scheduled" } };
   }
-  connector.availability = target;
   cp.updateConnectorStatus(
     req.connectorId,
     statusOf(cp, target, req.connectorId),
+    { with: [{ kind: "availability", availability: target }] },
   );
   cp.persistAvailability();
   return { response: { status: "Accepted" } };
@@ -148,13 +148,15 @@ function change2(cp: ChargePoint, req: ChangeAvailability2Request) {
             connector.availability === next ? null : next;
           continue;
         }
-        connector.availability = next;
         // Every idle connector reports its state, as before; a Faulted one
         // keeps its status and has nothing to report (G04.FR.07/08).
-        if (connector.status !== OCPPStatus.Faulted) {
+        if (connector.status === OCPPStatus.Faulted) {
+          connector.availability = next;
+        } else {
           cp.updateConnectorStatus(
             connector.id,
             statusOf(cp, next, connector.id),
+            { with: [{ kind: "availability", availability: next }] },
           );
         }
       }
@@ -237,10 +239,10 @@ function change2(cp: ChargePoint, req: ChangeAvailability2Request) {
     response: { status: "Accepted" },
     after: async () => {
       releaseHold();
-      connector.availability = target;
       cp.updateConnectorStatus(
         connector.id,
         statusOf(cp, target, connector.id),
+        { with: [{ kind: "availability", availability: target }] },
       );
       cp.persistAvailability();
     },

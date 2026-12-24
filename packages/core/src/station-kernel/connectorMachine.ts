@@ -30,6 +30,8 @@ export type ConnectorInput =
   /** The station stops, or starts again, to offer the connector. */
   | { readonly type: "withdraw" }
   | { readonly type: "offer" }
+  /** Show the connector as if its open session were not there, or stop to. */
+  | { readonly type: "hideSession"; readonly on: boolean }
   | { readonly type: "overrideInoperative"; readonly on: boolean };
 
 /**
@@ -70,9 +72,9 @@ export function reduceConnectorFacts(
         freedWithCable: false,
       };
     case "finish":
-      return facts.inSession ? facts : { ...left(facts), finishing: true };
+      return showsSession(facts) ? facts : { ...left(facts), finishing: true };
     case "vacate":
-      return facts.inSession
+      return showsSession(facts)
         ? facts
         : { ...left(facts), freedWithCable: facts.cable === "plugged" };
     case "startSession":
@@ -82,6 +84,7 @@ export function reduceConnectorFacts(
             ...facts,
             finishing: false,
             inSession: true,
+            sessionHidden: false,
           };
     case "endSession":
       return facts.inSession
@@ -89,6 +92,7 @@ export function reduceConnectorFacts(
             ...facts,
             finishing: true,
             inSession: false,
+            sessionHidden: false,
             energyTransfer: "idle",
           }
         : facts;
@@ -106,6 +110,8 @@ export function reduceConnectorFacts(
       return { ...facts, reserved: true };
     case "endReservation":
       return { ...facts, reserved: false };
+    case "hideSession":
+      return { ...facts, sessionHidden: input.on && facts.inSession };
     case "withdraw":
       return { ...facts, withdrawn: true };
     case "offer":
@@ -114,6 +120,9 @@ export function reduceConnectorFacts(
       return { ...facts, inoperativeOverridden: input.on };
   }
 }
+
+const showsSession = (facts: ConnectorFacts): boolean =>
+  facts.inSession && !facts.sessionHidden;
 
 const left = (facts: ConnectorFacts): ConnectorFacts => ({
   ...facts,
@@ -145,7 +154,7 @@ export type ConnectorPhase =
 export function connectorPhaseOf(view: ConnectorView): ConnectorPhase {
   if (view.faulted) return "faulted";
   if (view.withdrawn) return "unavailable";
-  if (view.inSession || view.energyTransfer !== "idle") return "inUse";
+  if (showsSession(view) || view.energyTransfer !== "idle") return "inUse";
   if (!view.operative && !view.inoperativeOverridden) return "unavailable";
   if (view.reserved) return "reserved";
   if (view.finishing) return "finishing";

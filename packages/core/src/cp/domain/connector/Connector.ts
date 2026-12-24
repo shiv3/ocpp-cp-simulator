@@ -26,11 +26,12 @@ import {
   type TransactionRecord,
 } from "./TransactionRecord";
 import {
+  changesOf,
   initialConnectorRecord,
   reduceConnectorRecord,
+  type ConnectorChange,
   type ConnectorRecord,
   type ConnectorStateStore,
-  type ConnectorWrite,
 } from "./ConnectorRecord";
 import {
   type EVSettings,
@@ -626,17 +627,20 @@ export class Connector {
       write: (write) => {
         const previous = this.localRecord;
         this.localRecord = reduceConnectorRecord(previous, write);
-        this.applyWrite(previous, write);
+        for (const change of changesOf(write)) {
+          this.applyWrite(previous, change);
+        }
       },
     };
   }
 
   /**
-   * Called by the store after `write` changed the record from `previous`:
+   * Called by the store after `write` changed the record from `previous`
+   * (the record before the whole step it belongs to):
    * the connector-local side of a write (its `statusChange` and
    * `availabilityChange` listeners).
    */
-  applyWrite(previous: ConnectorRecord, write: ConnectorWrite): void {
+  applyWrite(previous: ConnectorRecord, write: ConnectorChange): void {
     switch (write.kind) {
       case "status":
         this.eventsEmitter.emit("statusChange", {
@@ -656,6 +660,7 @@ export class Connector {
         if (this.txTarget) applyPatchToTransaction(this.txTarget, write.patch);
         break;
       case "cable":
+        this.vehicleConnectedAt = write.plugged ? this.clock.now() : null;
         if (previous.facts.cable !== this.record.facts.cable) {
           this.eventsEmitter.emit("cableChange", { plugged: write.plugged });
         }
@@ -856,15 +861,14 @@ export class Connector {
   }
 
   /** Record the cable as plugged in; the EV is ready until it says otherwise.
-   *  The status change that follows is the charge point's (#453). */
+   *  The connector goes on showing what it showed: a plug-in that changes the
+   *  status is a step of its own (`PlugInFlow`, #453). */
   markEvPluggedIn(): void {
-    this.vehicleConnectedAt = this.clock.now();
-    this.store.write({ kind: "cable", plugged: true });
+    this.store.write({ kind: "cable", plugged: true, unshown: true });
   }
 
   /** Record the cable as unplugged. */
   markEvUnplugged(): void {
-    this.vehicleConnectedAt = null;
     this.store.write({ kind: "cable", plugged: false });
   }
 
@@ -1128,7 +1132,9 @@ export class Connector {
     // plug-in, and a restored transaction, imply one.
     // `ev_ready(false)` recorded before the start stays (1.6 §4.9 B4: the EV
     // is not ready, so the session goes to SuspendedEV, #846).
-    if (!this.cablePlugged) this.store.write({ kind: "cable", plugged: true });
+    if (!this.cablePlugged) {
+      this.store.write({ kind: "cable", plugged: true, unshown: true });
+    }
     this.ensureVehicleSession();
     this.store.write({ kind: "energyHold", held: false });
     this.invalidIdHoldAtWh = null;

@@ -70,7 +70,6 @@ export class PlugInFlow {
       return;
     }
 
-    connector.markEvUnplugged();
     this._tokenAwaitingPlugIn.delete(connectorId);
     if (!connector.hasRunningTransaction) {
       // Only the states that exist because a cable is plugged in fall back
@@ -85,10 +84,14 @@ export class PlugInFlow {
         this.host.chargePoint.updateConnectorStatus(
           connectorId,
           OCPPStatus.Available,
+          { with: [{ kind: "cable", plugged: false }] },
         );
+      } else {
+        connector.markEvUnplugged();
       }
       return;
     }
+    connector.markEvUnplugged();
 
     if (
       connector.energyOfferSuspended &&
@@ -190,8 +193,8 @@ export class PlugInFlow {
       }
       return;
     }
-    connector.markEvPluggedIn();
     if (connector.hasRunningTransaction && !this.host.chargePoint.poweredOff) {
+      connector.markEvPluggedIn();
       // The cable comes back to a transaction an EV-side disconnect
       // suspended (StopTransactionOnEVSideDisconnect=false): 1.6 §4.10, "If
       // the EV is reconnected, energy transfer is allowed again"; 2.0.1 E10,
@@ -235,6 +238,7 @@ export class PlugInFlow {
         connector.availability === "Operative" &&
         this.host.configuration().txStartPoint().includes("EVConnected")
       ) {
+        connector.markEvPluggedIn();
         const waiting = this._tokenAwaitingPlugIn.get(connectorId);
         this._tokenAwaitingPlugIn.delete(connectorId);
         void (async () => {
@@ -266,8 +270,11 @@ export class PlugInFlow {
       this.host.chargePoint.updateConnectorStatus(
         connectorId,
         OCPPStatus.Preparing,
+        { with: [{ kind: "cable", plugged: true }] },
       );
+      return;
     }
+    connector.markEvPluggedIn();
   }
 
   deferStartUntilPlugIn(

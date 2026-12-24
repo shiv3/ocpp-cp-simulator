@@ -178,8 +178,9 @@ export function stopTransaction(
   if (connector.autoResetToAvailable) {
     // The reset models the EV driving away: the cable goes with it, so the
     // next plug-in reports Preparing again (#830 review).
-    connector.markEvUnplugged();
-    cp.updateConnectorStatus(connector.id, OCPPStatus.Available);
+    cp.updateConnectorStatus(connector.id, OCPPStatus.Available, {
+      with: [{ kind: "cable", plugged: false }],
+    });
   }
 
   // §5.2: if ChangeAvailability arrived while this transaction was running we
@@ -187,16 +188,12 @@ export function stopTransaction(
   // availability flip and fire the follow-up StatusNotification.
   const scheduled = connector.scheduledAvailability;
   if (scheduled && scheduled !== connector.availability) {
-    cp.engine.dispatch({
-      type: "connector.write",
-      connectorId: connector.id,
-      write: { kind: "availability", availability: scheduled },
-    });
     cp.updateConnectorStatus(
       connector.id,
       scheduled === "Operative"
         ? cp.statusWhenFree(connector.id)
         : OCPPStatus.Unavailable,
+      { with: [{ kind: "availability", availability: scheduled }] },
     );
     cp.persistAvailability();
   }

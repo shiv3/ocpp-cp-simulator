@@ -31,8 +31,34 @@ export interface PeriodicDisconnectRule {
   reconnectDelayMs: number;
 }
 
+/**
+ * Loses a frame on the wire (#239). The sender believes the frame was written;
+ * the receiver never sees it. `probability` is in [0, 1].
+ */
+export interface DropRule {
+  type: "drop";
+  direction?: "upstream" | "downstream" | "both";
+  match?: { actions: string[] };
+  probability: number;
+}
+
+/**
+ * Delivers a frame twice, back to back (#239). `probability` is in [0, 1].
+ * A frame a drop rule loses is not duplicated.
+ */
+export interface DuplicateRule {
+  type: "duplicate";
+  direction?: "upstream" | "downstream" | "both";
+  match?: { actions: string[] };
+  probability: number;
+}
+
 export type NetworkSimRule =
-  LatencyRule | ManualDisconnectRule | PeriodicDisconnectRule;
+  | LatencyRule
+  | ManualDisconnectRule
+  | PeriodicDisconnectRule
+  | DropRule
+  | DuplicateRule;
 
 export interface ResolvedNetworkSimConfig {
   enabled: boolean;

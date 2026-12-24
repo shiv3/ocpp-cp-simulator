@@ -674,6 +674,8 @@ arming.
 
 **Layout.**
 
+- `run/*.ts` — the orchestration phases (`context`, `pool`, `preflight`,
+  `growth`, `load`, `teardown`) that `fleet-bench.ts` calls.
 - `fleet-bench.ts` — CLI entry point / orchestrator (preflight, fleet growth,
   load, metrics diffing, reporting, cleanup).
 - `lib.ts` — pure logic: flag validation, the Prometheus text exposition

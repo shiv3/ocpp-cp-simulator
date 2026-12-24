@@ -30,6 +30,8 @@ import { parseArgs } from "./cli/parseArgs";
 import { runCpProbeCommand } from "./cli/cpProbeCommand";
 import { runSuiteCommand } from "./suite/suiteCommand";
 import { setDefaultLogMaxRowsPerCp } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/LogRepository";
+import { parseTraceCheckArgs } from "./traceCheck/parseTraceCheckArgs";
+import { runTraceCheck } from "./traceCheck/runTraceCheck";
 import {
   vehicleCatalogConfigOrExit,
   resolveCorsPolicy,
@@ -102,6 +104,18 @@ async function main(): Promise<void> {
   // charge point, no server.
   if (process.argv[2] === "cp" && process.argv[3] === "probe") {
     process.exit(await runCpProbeCommand(process.argv.slice(4)));
+  }
+
+  // `trace check` (#1227), a subcommand like `cp probe`: reads a trace file
+  // and checks its physical and protocol invariants; no charge point.
+  if (process.argv[2] === "trace" && process.argv[3] === "check") {
+    const parsed = parseTraceCheckArgs(process.argv.slice(4));
+    if (!parsed.ok) {
+      const help = parsed.message.startsWith("Usage:");
+      (help ? process.stdout : process.stderr).write(`${parsed.message}\n`);
+      process.exit(help ? 0 : 2);
+    }
+    process.exit(runTraceCheck(parsed.args));
   }
 
   // `suite run` (#1164): the bundled templates against one CSMS, one outcome

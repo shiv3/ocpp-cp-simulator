@@ -87,6 +87,15 @@ export interface MeterRealism {
   phases?: PhaseDetailConfig;
   export?: ExportConfig;
   sampledValues?: SampledValueOverride[];
+  /**
+   * The import register integrates the `Power.Active.Import` the samples
+   * report (the operating point's `acceptedW`) over time, whatever else
+   * moves: a configured increment or auto-meter curve then only paces the
+   * samples, and a transaction with no meter strategy still accumulates.
+   * Absent or false: the register follows the configured increment or curve,
+   * as before.
+   */
+  energyFromPower?: boolean;
 }
 
 /** The station's main meter on connector 0 / EVSE 0 (#617). */
@@ -354,6 +363,12 @@ export function meterRealismProblem(value: unknown): string | null {
     ) {
       return "meter.export.powerW must be a positive number of watts";
     }
+  }
+  if (
+    m.energyFromPower !== undefined &&
+    typeof m.energyFromPower !== "boolean"
+  ) {
+    return "meter.energyFromPower must be a boolean";
   }
   return overridesProblem(m.sampledValues, "meter.sampledValues");
 }

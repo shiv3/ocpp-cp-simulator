@@ -375,6 +375,7 @@ export async function startTransaction(
   // 1.6 §5.11: the profile of the RemoteStartTransaction.req that led here
   // applies to this transaction, from its first sample on.
   if (!ocpp2) installRemoteStartProfile(cp, connector, tagId);
+  installRequestStartProfile(cp, connector, options);
   // 2.x idToken-first (E03): a transaction started before the cable is in does
   // not put one there. The plug-in that follows is a cable event of its own
   // (Updated CablePluggedIn / EVConnected) and stops EVConnectionTimeOut.
@@ -494,6 +495,7 @@ async function authorizeAwaitingTransaction(
   if (!live || live.stopTime !== null || !live.awaitingAuthorization) {
     return { started: false };
   }
+  installRequestStartProfile(cp, connector, options);
   connector.patchTransaction({
     tagId,
     awaitingAuthorization: false,
@@ -528,6 +530,25 @@ async function authorizeAwaitingTransaction(
     tagId,
   });
   return { started: true };
+}
+
+/**
+ * F01.FR.10 / K05.FR.03: the `chargingProfile` of a RequestStartTransaction
+ * is the TxProfile of the transaction it starts, installed as the transaction
+ * begins (before its first meter value) and cleared with the other TxProfiles
+ * when it ends. A profile with the same id on the connector is replaced, as
+ * by SetChargingProfile (K01.FR.05).
+ */
+function installRequestStartProfile(
+  cp: ChargePoint,
+  connector: Connector,
+  options: StartTransactionOptions,
+): void {
+  if (!options.chargingProfile) return;
+  cp.applyChargingProfile(
+    { ...options.chargingProfile, connectorId: connector.id },
+    "RequestStartTransaction",
+  );
 }
 
 /**

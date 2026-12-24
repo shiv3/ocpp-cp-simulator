@@ -28,6 +28,7 @@ sources:
   - "issue #346"
   - "issue #886"
   - apps/cli/src/behavior/
+  - apps/cli/src/traceCheck/
   - apps/cli/src/suite/
   - packages/suite/
   - "issue #1165"
@@ -846,6 +847,16 @@ Limits, all consequences of only the charge point's clock being accelerated:
 detection over a [trace file](../concepts/trace-format.md) or a running
 daemon's stored logs and writes a Markdown / HTML report. It has its own page:
 [analyze](analyze.md).
+
+### trace check
+
+`ocpp-cp-sim trace check <trace.jsonl>` checks a recorded session for
+physical and protocol invariants — energy register monotonic, energy vs
+integrated power, SoC vs energy and capacity, power within the limits and
+charging profiles in force, phase currents vs power and voltage, meter
+timestamps and sample interval, transaction message order, StatusNotification
+transitions — and exits 1 on a violation (`--json` for one JSON object). It
+has its own page: [trace check](trace-check.md).
 
 ### cp probe
 

@@ -6,8 +6,10 @@ import {
   describe,
   expect,
   it,
+  spyOn,
 } from "bun:test";
 import type { ConnectionProbeResult } from "@ocpp-cp-simulator/contracts/index";
+import * as client from "../../client";
 import { formatVerdict, runCpProbeCommand } from "../cpProbeCommand";
 
 class Exit extends Error {
@@ -115,6 +117,62 @@ describe("cp probe exit status", () => {
     );
   });
 
+  it("--json prints a failed verdict on one line too, exit 1", async () => {
+    const code = await probe([
+      "--cp-id",
+      "CP1",
+      "--ws-url",
+      `${base}/denied`,
+      "--json",
+    ]);
+    expect(code).toBe(1);
+    const lines = stdout.trimEnd().split("\n");
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0])).toMatchObject({
+      ok: false,
+      code: "credentials_refused",
+      stage: "upgrade",
+      httpStatus: 401,
+    });
+  });
+
+  // The CSMS would accept a probe from this process: the results show that
+  // --http-url hands it to the daemon.
+  it("--http-url runs the probe on the daemon; its verdict or failure decides", async () => {
+    const argv = [
+      "--cp-id",
+      "CP1",
+      "--ws-url",
+      `${base}/ocpp`,
+      "--http-url",
+      "http://127.0.0.1:9700",
+    ];
+    const daemon = spyOn(client, "probeViaDaemon");
+    try {
+      daemon.mockResolvedValueOnce({
+        ok: true,
+        code: "ok",
+        stage: "open",
+        url: "ws://from-daemon/CP1",
+        message: "opened",
+        offeredSubprotocols: ["ocpp1.6"],
+        durationMs: 1,
+        warnings: [],
+      });
+      expect(await probe(argv)).toBe(0);
+      expect(stdout).toBe("ok: ws://from-daemon/CP1, 1 ms\n");
+
+      stdout = "";
+      daemon.mockRejectedValueOnce(new Error("boom"));
+      expect(await probe(argv)).toBe(1);
+      expect(stderr).toBe("Error: boom\n");
+      expect(stdout).toBe("");
+      expect(daemon).toHaveBeenCalledTimes(2);
+    } finally {
+      daemon.mockRestore();
+    }
+  });
+
   it("1 for a path the server does not know", async () => {
     const code = await probe(["--cp-id", "CP1", "--ws-url", `${base}/missing`]);
     expect(code).toBe(1);
@@ -139,36 +197,42 @@ describe("cp probe exit status", () => {
     expect(stdout).toContain("failed: connection_refused");
   });
 
-  it.each([["--daemon"], ["--http-port", "9999"], ["--events"], ["--stop"]])(
-    "refuses the server and client flag %s with exit 1",
-    async (...flags) => {
-      const code = await probe([
-        "--cp-id",
-        "CP1",
-        "--ws-url",
-        "ws://127.0.0.1:1/ocpp",
-        ...(flags as string[]),
-      ]);
-      expect(code).toBe(1);
-      expect(stderr).toContain(
-        "cp probe takes the connection flags of a charge point",
-      );
-      expect(stdout).toBe("");
-    },
-  );
-
-  it("refuses a SOAP version, which has no WebSocket handshake", async () => {
+  it.each([
+    ["--daemon"],
+    ["--http-port", "9999"],
+    ["--send", "status"],
+    ["--events"],
+    ["--stop"],
+  ])("refuses the server and client flag %s with exit 1", async (...flags) => {
     const code = await probe([
       "--cp-id",
       "CP1",
       "--ws-url",
       "ws://127.0.0.1:1/ocpp",
-      "--ocpp-version",
-      "OCPP-1.5",
+      ...(flags as string[]),
     ]);
     expect(code).toBe(1);
-    expect(stderr).toContain("the SOAP versions have none");
+    expect(stderr).toContain(
+      "cp probe takes the connection flags of a charge point",
+    );
+    expect(stdout).toBe("");
   });
+
+  it.each(["OCPP-1.2", "OCPP-1.5", "OCPP-1.6S"])(
+    "refuses the SOAP version %s, which has no WebSocket handshake",
+    async (version) => {
+      const code = await probe([
+        "--cp-id",
+        "CP1",
+        "--ws-url",
+        "ws://127.0.0.1:1/ocpp",
+        "--ocpp-version",
+        version,
+      ]);
+      expect(code).toBe(1);
+      expect(stderr).toContain("the SOAP versions have none");
+    },
+  );
 
   it("a missing --cp-id is the parser's refusal, exit 1", async () => {
     expect(await probe(["--ws-url", `${base}/ocpp`])).toBe(1);

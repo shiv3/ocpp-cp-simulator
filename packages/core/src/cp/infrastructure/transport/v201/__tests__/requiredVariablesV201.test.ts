@@ -127,7 +127,6 @@ describe("required device-model variables (#704)", () => {
     const s = store();
     for (const v of [
       ["SecurityCtrlr", "SecurityProfile", "1"],
-      ["SecurityCtrlr", "OrganizationName", "x"],
       ["OCPPCommCtrlr", "UnlockOnEVSideDisconnect", "false"],
       ["ClockCtrlr", "TimeSource", "NTP"],
       ["LocalAuthListCtrlr", "Entries", "3"],
@@ -146,6 +145,31 @@ describe("required device-model variables (#704)", () => {
       );
       expect(res.setVariableResult[0].attributeStatus, v[1]).toBe("Rejected");
     }
+  });
+
+  it("lets the CSMS write OrganizationName (Part 2 §2.2.3 ReadWrite), which the CSR subject uses", () => {
+    const s = store();
+    expect(
+      DEVICE_MODEL.find("SecurityCtrlr", "OrganizationName")?.mutability,
+    ).toBe("ReadWrite");
+    const res = handleSetVariablesV201(
+      {
+        setVariableData: [
+          {
+            component: { name: "SecurityCtrlr" },
+            variable: { name: "OrganizationName" },
+            attributeValue: "Example CPO",
+          },
+        ],
+      },
+      s,
+    );
+    expect(res.setVariableResult[0].attributeStatus).toBe("Accepted");
+    // The 2.x SignCertificateRequest builds its CSR subject O= from it.
+    expect(s.getString("CpoName")).toBe("Example CPO");
+    expect(get(s, "SecurityCtrlr", "OrganizationName").attributeValue).toBe(
+      "Example CPO",
+    );
   });
 
   it("stores BasicAuthPassword, never returns it, and tells the listeners", () => {

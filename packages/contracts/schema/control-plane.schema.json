@@ -2192,6 +2192,9 @@
                           ],
                           "additionalProperties": false
                         }
+                      },
+                      "energyFromPower": {
+                        "type": "boolean"
                       }
                     },
                     "additionalProperties": false
@@ -3168,6 +3171,9 @@
                               ],
                               "additionalProperties": false
                             }
+                          },
+                          "energyFromPower": {
+                            "type": "boolean"
                           }
                         },
                         "additionalProperties": false
@@ -4282,6 +4288,9 @@
                                           ],
                                           "additionalProperties": false
                                         }
+                                      },
+                                      "energyFromPower": {
+                                        "type": "boolean"
                                       }
                                     },
                                     "additionalProperties": false
@@ -7325,6 +7334,9 @@
                           ],
                           "additionalProperties": false
                         }
+                      },
+                      "energyFromPower": {
+                        "type": "boolean"
                       }
                     },
                     "additionalProperties": false
@@ -8318,6 +8330,9 @@
                           ],
                           "additionalProperties": false
                         }
+                      },
+                      "energyFromPower": {
+                        "type": "boolean"
                       }
                     },
                     "additionalProperties": false
@@ -9407,6 +9422,9 @@
                           ],
                           "additionalProperties": false
                         }
+                      },
+                      "energyFromPower": {
+                        "type": "boolean"
                       }
                     },
                     "additionalProperties": false
@@ -11496,6 +11514,9 @@
                           ],
                           "additionalProperties": false
                         }
+                      },
+                      "energyFromPower": {
+                        "type": "boolean"
                       }
                     },
                     "additionalProperties": false
@@ -12290,6 +12311,9 @@
                           ],
                           "additionalProperties": false
                         }
+                      },
+                      "energyFromPower": {
+                        "type": "boolean"
                       }
                     },
                     "additionalProperties": false
@@ -13671,6 +13695,9 @@
                               ],
                               "additionalProperties": false
                             }
+                          },
+                          "energyFromPower": {
+                            "type": "boolean"
                           }
                         },
                         "additionalProperties": false
@@ -14790,6 +14817,9 @@
                                           ],
                                           "additionalProperties": false
                                         }
+                                      },
+                                      "energyFromPower": {
+                                        "type": "boolean"
                                       }
                                     },
                                     "additionalProperties": false

@@ -774,5 +774,93 @@ describe.skipIf(!canBindBunServe())(
         await csms.stop();
       }
     });
+    it("drop and duplicate rules act on real frames and are off by default (#239)", async () => {
+      const csms = startMockCsms();
+      const cp = createChargePoint(
+        "CP-FRAME-FAULTS",
+        DefaultBootNotification,
+        1,
+        csms.url,
+        null,
+        null,
+        null,
+        {},
+        [],
+        "OCPP-1.6J",
+        {},
+      );
+      cp.events.on("error", () => undefined);
+      cp.configuration.applyChange("AuthorizeBeforeLocalStart", "false");
+      const apply = (rules: NetworkSimLayerConfig["rules"]) =>
+        cp.setNetworkSimConfig(
+          resolveNetworkSimConfig(
+            { enabled: true, seed: 5, rules },
+            null,
+            "CP-FRAME-FAULTS",
+          ),
+        );
+      const heartbeats = () =>
+        csms
+          .connections()
+          .flatMap((c) => c.frames)
+          .map((f) => JSON.parse(f.raw) as unknown[])
+          .filter((f) => f[0] === 2 && f[2] === "Heartbeat");
+
+      try {
+        cp.connect();
+        await acceptBootAndDrainV16(csms);
+
+        // Duplicate: the same CALL (same message id) reaches the CSMS twice.
+        apply({
+          dup: {
+            type: "duplicate",
+            probability: 1,
+            direction: "upstream",
+            match: { actions: ["Heartbeat"] },
+          },
+        });
+        cp.sendHeartbeat();
+        await csms.waitForFrame(
+          (f) => f[0] === 2 && f[2] === "Heartbeat",
+          5000,
+        );
+        for (let i = 0; i < 100 && heartbeats().length < 2; i += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        const duplicated = heartbeats();
+        expect(duplicated).toHaveLength(2);
+        expect(duplicated[0][1]).toBe(duplicated[1][1]);
+
+        // The CP has one CALL in flight at a time, so answer the heartbeat.
+        csms.replyCallResult(duplicated[0][1] as string, {
+          currentTime: "2026-06-24T00:00:00.000Z",
+        });
+
+        // Drop: a CSMS call the rule matches never reaches the station; a
+        // later call of another action does. Frames cross in order, so an
+        // answer to the first would arrive before the answer to the second.
+        apply({
+          lose: {
+            type: "drop",
+            probability: 1,
+            direction: "downstream",
+            match: { actions: ["GetConfiguration"] },
+          },
+        });
+        csms.send([2, "lost-1", "GetConfiguration", {}]);
+        csms.send([2, "seen-1", "GetLocalListVersion", {}]);
+        const seen = await csms.waitForFrame(
+          (f) => f[0] === 3 && f[1] === "seen-1",
+          5000,
+        );
+        expect(seen).toBeDefined();
+        expect(csms.received.some((f) => f[0] === 3 && f[1] === "lost-1")).toBe(
+          false,
+        );
+      } finally {
+        cp.disconnect();
+        await csms.stop();
+      }
+    });
   },
 );

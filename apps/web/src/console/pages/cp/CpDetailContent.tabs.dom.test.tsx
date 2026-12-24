@@ -589,11 +589,13 @@ describe("CpDetailContent: connector tabs, inline config, lower half", () => {
       "Configuration",
       "Expert",
       "Network simulation",
+      "Inbound answers",
     ]);
     expect(
       sectionTabs(document.body).map((t) => t.getAttribute("aria-selected")),
     ).toEqual([
       "true",
+      "false",
       "false",
       "false",
       "false",

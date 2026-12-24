@@ -313,22 +313,45 @@ describe("BunSqliteDatabase", () => {
     }
   });
 
-  it("refuses a DB whose schema version is not a number instead of stamping it current", () => {
+  // SPEC-14: the refusal comes before any write, so an older build leaves a
+  // newer file exactly as it found it.
+  it("refuses a newer DB before writing anything into it", () => {
     const db = BunSqliteDatabase.open(":memory:");
     try {
       db.run(
         "INSERT INTO schema_meta (key, value) VALUES ('version', ?) " +
           "ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-        ["v24"],
+        [String(SCHEMA_VERSION + 1)],
       );
+      db.exec("DROP TABLE kv");
+      const before = tables(db).sort();
       expect(() => runMigrations(db)).toThrow(SchemaVersionMismatchError);
-      expect(
-        db.get<{ value: string }>(
-          "SELECT value FROM schema_meta WHERE key = 'version'",
-        )?.value,
-      ).toBe("v24");
+      expect(tables(db).sort()).toEqual(before);
     } finally {
       db.close();
+    }
+  });
+
+  it("refuses a DB whose stored version is not a whole number", () => {
+    for (const value of ["abc", "v24", "", "3.5", "-1"]) {
+      const db = BunSqliteDatabase.open(":memory:");
+      try {
+        db.run(
+          "INSERT INTO schema_meta (key, value) VALUES ('version', ?) " +
+            "ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+          [value],
+        );
+        expect(() => runMigrations(db)).toThrow(
+          `stored schema version "${value}" is not a version number`,
+        );
+        expect(
+          db.get<{ value: string }>(
+            "SELECT value FROM schema_meta WHERE key = 'version'",
+          )?.value,
+        ).toBe(value);
+      } finally {
+        db.close();
+      }
     }
   });
 });

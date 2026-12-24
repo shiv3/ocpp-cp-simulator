@@ -83,6 +83,7 @@ export const meterRealismSchema = z
       .strict()
       .optional(),
     sampledValues: z.array(sampledValueOverrideSchema).max(100).optional(),
+    energyFromPower: z.boolean().optional(),
   })
   .strict();
 

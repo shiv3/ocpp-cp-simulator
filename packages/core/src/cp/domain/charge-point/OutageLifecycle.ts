@@ -31,6 +31,7 @@ import type { ClientCertificateSwitch } from "./ClientCertificateSwitch";
 import type { ClockAlignedMeterScheduler } from "./ClockAlignedMeterScheduler";
 import type { ConfigurationStore } from "./ConfigurationStore";
 import type { ConnectionTimeouts } from "./ConnectionTimeouts";
+import type { ConnectorStatusControl } from "./ConnectorStatusControl";
 import type { MeterSampling } from "./MeterSampling";
 import type { PowerLossController } from "./PowerLossController";
 import type { ScenarioCallOwnership } from "./ScenarioCallOwnership";
@@ -85,6 +86,7 @@ export interface OutageHost {
   readonly sampling: () => MeterSampling;
   readonly scenarioCalls: () => ScenarioCallOwnership;
   readonly stationProfiles: () => ChargingProfileStore;
+  readonly statusControl: () => ConnectorStatusControl;
   readonly timelineProjector: () => ChargePointTimelineProjector;
   readonly txEndedAligned: () => ClockAlignedMeterScheduler;
   readonly vehicleDrivers: () => Map<number, VehicleBehaviorDriver>;
@@ -479,6 +481,7 @@ export class OutageLifecycle {
     // Cancel all ConnectionTimeOut watchdogs so the timer doesn't fire
     // against a disconnected CP.
     host.connectionTimeouts().clearAll();
+    host.statusControl().clearHeldStatuses();
     // §4.1.1 serializer: drop the in-flight CALL + queued CALLs since the
     // WebSocket they target is gone. Transaction-related ones go to the
     // PendingMessageQueue (1.6 §3.7; 2.x E11 TransactionEvents, #528).

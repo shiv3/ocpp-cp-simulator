@@ -152,5 +152,6 @@
   "cp.configKeys.saved": "已保存",
   "cp.configKeys.rebootRequired": "已保存，重启后生效",
   "cp.configKeys.readOnly": "只读",
-  "cp.configKeys.readWrite": "可读写"
+  "cp.configKeys.readWrite": "可读写",
+  "cp.section.overrides": "入站应答"
 }

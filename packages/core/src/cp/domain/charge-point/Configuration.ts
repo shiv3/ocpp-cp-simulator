@@ -204,7 +204,9 @@ export const defaultConfiguration: (cp: ChargePoint) => Configuration = (
     intVal(ConfigurationKeys.Core.ConnectorPhaseRotationMaxLength, 1),
     intVal(ConfigurationKeys.Core.GetConfigurationMaxKeys, 50),
     intVal(ConfigurationKeys.Core.HeartbeatInterval, 300),
-    intVal(ConfigurationKeys.Core.LightIntensity, 100),
+    // BlinkRepeat and LightIntensity (§9.1.4, §9.1.11, both optional) are
+    // left out: the simulated station has no lighting, so GetConfiguration
+    // lists them as unknown and ChangeConfiguration answers NotSupported.
     boolVal(ConfigurationKeys.Core.LocalAuthorizeOffline, true),
     boolVal(ConfigurationKeys.Core.LocalPreAuthorize, false),
     intVal(ConfigurationKeys.Core.MaxEnergyOnInvalidId, 0),

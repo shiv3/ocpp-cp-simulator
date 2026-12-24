@@ -3,6 +3,8 @@ import {
   type NetworkSimLayerConfig,
   type NetworkSimRule,
   type LatencyRule,
+  type DropRule,
+  type DuplicateRule,
   type ManualDisconnectRule,
   type PeriodicDisconnectRule,
   NETWORK_SIM_LIMITS,
@@ -14,7 +16,12 @@ import {
  */
 export interface RuleFormEntry {
   id: string;
-  type: "latency" | "manual-disconnect" | "periodic-disconnect";
+  type:
+    | "latency"
+    | "drop"
+    | "duplicate"
+    | "manual-disconnect"
+    | "periodic-disconnect";
   direction?: "upstream" | "downstream" | "both";
   actions?: string; // comma-separated, trimmed
   delayMs?: number;
@@ -22,6 +29,7 @@ export interface RuleFormEntry {
   reconnectDelayMs?: number;
   intervalMs?: number;
   intervalJitterMs?: number;
+  probability?: number; // 0..1, drop and duplicate rules
 }
 
 /**
@@ -99,6 +107,13 @@ export function layerConfigToForm(
       if (latency.jitterMs !== undefined) {
         entry.jitterMs = latency.jitterMs;
       }
+    } else if (rule.type === "drop" || rule.type === "duplicate") {
+      const fault = rule as DropRule | DuplicateRule;
+      if (fault.direction) entry.direction = fault.direction;
+      if (fault.match?.actions) {
+        entry.actions = fault.match.actions.join(", ");
+      }
+      entry.probability = fault.probability;
     } else if (rule.type === "manual-disconnect") {
       const manual = rule as ManualDisconnectRule;
       entry.reconnectDelayMs = manual.reconnectDelayMs;
@@ -147,6 +162,22 @@ function buildRule(
     if (actionList.length > 0) latency.match = { actions: actionList };
     if (rule.jitterMs !== undefined) latency.jitterMs = rule.jitterMs;
     return latency;
+  }
+
+  if (rule.type === "drop" || rule.type === "duplicate") {
+    const actionList = rule.actions
+      ? rule.actions
+          .split(",")
+          .map((a) => a.trim())
+          .filter((a) => a.length > 0)
+      : [];
+    const fault: DropRule | DuplicateRule = {
+      type: rule.type,
+      probability: rule.probability!,
+    };
+    if (rule.direction !== undefined) fault.direction = rule.direction;
+    if (actionList.length > 0) fault.match = { actions: actionList };
+    return fault;
   }
 
   if (rule.type === "manual-disconnect") {
@@ -279,6 +310,17 @@ export function formToLayerConfig(
             }
           }
         }
+      }
+    } else if (rule.type === "drop" || rule.type === "duplicate") {
+      if (
+        rule.probability === undefined ||
+        !Number.isFinite(rule.probability) ||
+        rule.probability < 0 ||
+        rule.probability > 1
+      ) {
+        errors[`${prefix}.probability`] = t(
+          "consoleShared.networkSim.err.probabilityRange",
+        );
       }
     } else if (rule.type === "manual-disconnect") {
       if (!rule.reconnectDelayMs && rule.reconnectDelayMs !== 0) {
@@ -427,6 +469,13 @@ export function cpLayerToForm(
       if (latency.jitterMs !== undefined) {
         entry.jitterMs = latency.jitterMs;
       }
+    } else if (rule.type === "drop" || rule.type === "duplicate") {
+      const fault = rule as DropRule | DuplicateRule;
+      if (fault.direction) entry.direction = fault.direction;
+      if (fault.match?.actions) {
+        entry.actions = fault.match.actions.join(", ");
+      }
+      entry.probability = fault.probability;
     } else if (rule.type === "manual-disconnect") {
       const manual = rule as ManualDisconnectRule;
       entry.reconnectDelayMs = manual.reconnectDelayMs;

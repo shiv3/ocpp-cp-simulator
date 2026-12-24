@@ -6,6 +6,11 @@ on:
       - "v*"
   workflow_dispatch:
 
+# Each job asks for what it needs below; anything without its own block gets
+# no write access.
+permissions:
+  contents: read
+
 jobs:
   # Resolve which release the binaries belong to, ONCE, before the matrix fans
   # out. tauri-action is then handed a `releaseId` and acts as a pure asset

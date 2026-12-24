@@ -431,6 +431,9 @@ export function perChargePointTables(): readonly string[] {
 
 import type { Database } from "../../domain/persistence/Database";
 import { latestVersion, MIGRATIONS, type Migration } from "./migrations";
+import { readStoredVersion } from "./storedSchemaVersion";
+
+export { SchemaVersionCorruptError } from "./storedSchemaVersion";
 import { FLEET_TEMPLATES_TABLE_SQL } from "./migrations/0027-fleet-templates";
 import { TX_ENDED_SAMPLES_TABLE_SQL } from "./migrations/0033-tx-ended-samples";
 import {
@@ -450,7 +453,7 @@ export class SchemaVersionMismatchError extends Error {
   ) {
     super(
       `Refusing to open state DB: stored schema version ${stored} is ` +
-        `${Number.isNaN(stored) ? "not a number" : `newer than the simulator's supported version ${supported}`}. ` +
+        `newer than the simulator's supported version ${supported}. ` +
         `Upgrade the simulator or point --state-db at a fresh path.`,
     );
     this.name = "SchemaVersionMismatchError";
@@ -471,25 +474,22 @@ export class SchemaVersionMismatchError extends Error {
  *   - DB version  > SCHEMA_VERSION → throw {@link SchemaVersionMismatchError}.
  *     Older simulator running against a DB the newer simulator wrote;
  *     bail out instead of corrupting it.
+ *   - Not a whole number → throw {@link SchemaVersionCorruptError}.
  */
 export function runMigrations(
   db: Database,
   migrations: readonly Migration[] = MIGRATIONS,
 ): void {
   const targetVersion = latestVersion(migrations);
-  // schema_meta itself has to exist before we can read the stored
-  // version, so run the table-create pass first. It's a no-op on an
-  // already-migrated DB.
-  db.exec(SCHEMA_SQL);
-
-  const row = db.get<{ value: string }>(
-    "SELECT value FROM schema_meta WHERE key = 'version'",
-  );
-  const stored = row ? Number(row.value) : 0;
-  // NaN (an edited version row) would skip every migration below: refuse it.
-  if (!(stored <= targetVersion)) {
+  // Read and check the stored version before anything is written: an older
+  // build used to run its table-create pass into a newer file and only then
+  // refuse it (SPEC-14).
+  const stored = readStoredVersion(db);
+  if (stored > targetVersion) {
     throw new SchemaVersionMismatchError(stored, targetVersion);
   }
+  // A no-op on an already-migrated DB.
+  db.exec(SCHEMA_SQL);
 
   // v2 → v3: add `scenario_position_json` column to `connector_runtime`
   // so a daemon restart can resume the scenario at the saved node instead

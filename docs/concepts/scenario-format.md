@@ -153,10 +153,10 @@ shape depends on `type`).
 | `type`               | Required `data` fields (beyond `label`)                                      | Notable optional fields                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | -------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `statusChange`       | `status`                                                                     | `allowInvalidTransition` (1.11, #618): send the StatusNotification even when the charge point's capability profile enforces the OCPP 1.6 §4.9 table; see [Status transitions](call-precedence.md#status-transitions-statustransitions).                                                                                                                                                                                                  |
-| `transaction`        | `action` (`"start"` \| `"stop"`)                                             | `tagId`, `batteryCapacityKwh`, `initialSoc`, `stopReason`, `idTokenType` (#599, 2.x `IdToken.type` of a start; default `ISO14443`, or the type of the remote start the scenario waited for; the node's value wins)                                                                                                                                                                                                                       |
-| `meterValue`         | `value`, `sendMessage`                                                       | `autoIncrement`, `outputKw`, `maxChargeKwh`, `incrementInterval`, `incrementAmount`, `stopMode`, `maxTime`, `maxValue`, `useCurve`, `curvePoints`, `autoCalculateInterval`                                                                                                                                                                                                                                                               |
+| `transaction`        | `action` (`"start"` \| `"stop"`)                                             | `tagId`, `batteryCapacityKwh`, `initialSoc`, `stopReason`, `idTokenType` (#599, 2.x `IdToken.type` of a start; default `ISO14443`, or the type of the remote start the scenario waited for; the node's value wins), `ifNoTransaction` (stop: `fail` default, `skip`)                                                                                                                                                                     |
+| `meterValue`         | `value`, `sendMessage`                                                       | `autoIncrement`, `outputKw`, `maxChargeKwh`, `incrementInterval`, `incrementAmount`, `stopMode`, `maxTime`, `maxValue`, `useCurve`, `curvePoints`, `autoCalculateInterval`, `ifNoTransaction` (`fail` default, `skip`)                                                                                                                                                                                                                   |
 | `delay`              | `delaySeconds`                                                               | `until`, `jitterSeconds` (1.6). See [note](#delay-until-and-seeded-jitter).                                                                                                                                                                                                                                                                                                                                                              |
-| `notification`       | `messageType`, `payload`                                                     |                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `notification`       | `messageType`, `payload`                                                     | Heartbeat, or StatusNotification with `payload.status`; any other type fails the run (use `ocppCall`)                                                                                                                                                                                                                                                                                                                                    |
 | `connectorPlug`      | `action` (`"plugin"` \| `"plugout"`)                                         | See [note](#connectorplug-notes) below.                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `remoteStartTrigger` | —                                                                            | `timeout`                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `remoteStopTrigger`  | —                                                                            | `timeout`                                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -190,6 +190,27 @@ shape depends on `type`).
 `status` / `targetStatus` fields use the `OCPPStatus` enum: `Available`,
 `Preparing`, `Charging`, `SuspendedEVSE`, `SuspendedEV`, `Finishing`,
 `Reserved`, `Unavailable`, `Faulted`.
+
+### Steps that cannot do what they say
+
+A step that would do nothing fails the run (state `error`, verdict BLOCKED)
+instead of reading as done:
+
+- `notification` with a `messageType` other than `Heartbeat` or
+  `StatusNotification`, or a `StatusNotification` without `payload.status`:
+  nothing would be sent. Send other messages with an `ocppCall` node.
+- `transaction` `stop` when the connector has no transaction.
+- `meterValue` with `autoIncrement` and a value bound (`maxValue`,
+  `maxChargeKwh`, `stopMode: "evSettings"`) when the connector has no
+  transaction: the bound is counted from the transaction, and the wait used to
+  return at once as if the energy had been delivered.
+
+Where the station may already have done it (an EV-side disconnect that stops
+the transaction when `StopTransactionOnEVSideDisconnect` is true), set
+`ifNoTransaction: "skip"` on the node: it logs that there was nothing to do and
+the flow goes on. A host whose callbacks cannot tell whether a transaction runs
+(an embedder's own callback set without `onHasTransaction`) keeps the old
+behaviour.
 
 ### `start` notes: `triggerOn: "connect"` fires on _every_ connect
 

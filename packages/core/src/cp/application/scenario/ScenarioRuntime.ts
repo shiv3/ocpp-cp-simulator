@@ -212,6 +212,7 @@ export const createScenarioExecutorCallbacks = (
         options,
       );
     },
+    onHasTransaction: () => connector.transaction != null,
     onSetMeterValue: (value) => {
       chargePoint.setMeterValue(connector.id, value);
     },
@@ -256,17 +257,20 @@ export const createScenarioExecutorCallbacks = (
           chargePoint.sendHeartbeat();
           break;
         case "StatusNotification":
-          if (payload?.status) {
-            chargePoint.updateConnectorStatus(
-              connector.id,
-              payload.status as OCPPStatus,
+          if (!payload?.status) {
+            throw new Error(
+              "notification StatusNotification needs payload.status; nothing was sent",
             );
           }
+          chargePoint.updateConnectorStatus(
+            connector.id,
+            payload.status as OCPPStatus,
+          );
           break;
         default:
-          console.warn(
-            `Unhandled scenario notification type: ${messageType}`,
-            payload,
+          // A step that sends nothing must not read as done.
+          throw new Error(
+            `notification: message type "${messageType}" is not supported (Heartbeat, StatusNotification); nothing was sent — use an ocppCall node`,
           );
       }
     },

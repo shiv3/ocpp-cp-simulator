@@ -75,7 +75,11 @@
       "id": "tx-stop",
       "type": "transaction",
       "position": { "x": 400, "y": 950 },
-      "data": { "label": "Stop Transaction", "action": "stop" }
+      "data": {
+        "label": "Stop Transaction",
+        "action": "stop",
+        "ifNoTransaction": "skip"
+      }
     },
     {
       "id": "end-1",

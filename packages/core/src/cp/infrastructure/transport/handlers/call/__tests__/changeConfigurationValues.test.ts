@@ -35,7 +35,6 @@ describe("ChangeConfiguration of an integer key (OCPP 1.6)", () => {
     "TransactionMessageRetryInterval",
     "ResetRetries",
     "MinimumStatusDuration",
-    "LightIntensity",
     "MaxEnergyOnInvalidId",
   ];
 
@@ -56,15 +55,12 @@ describe("ChangeConfiguration of an integer key (OCPP 1.6)", () => {
     expect(cp.configuration.getInteger(key)).toBe(before);
   });
 
-  it.each(nonNegative.filter((k) => k !== "LightIntensity"))(
-    "still accepts 0 and a positive %s",
-    (key) => {
-      const cp = station();
-      expect(change(cp, key, "0")).toBe("Accepted");
-      expect(change(cp, key, "120")).toBe("Accepted");
-      expect(cp.configuration.getInteger(key)).toBe(120);
-    },
-  );
+  it.each(nonNegative)("still accepts 0 and a positive %s", (key) => {
+    const cp = station();
+    expect(change(cp, key, "0")).toBe("Accepted");
+    expect(change(cp, key, "120")).toBe("Accepted");
+    expect(cp.configuration.getInteger(key)).toBe(120);
+  });
 
   it("accepts a value with surrounding spaces or a plus sign", () => {
     const cp = station();
@@ -74,13 +70,15 @@ describe("ChangeConfiguration of an integer key (OCPP 1.6)", () => {
     expect(cp.configuration.getInteger("HeartbeatInterval")).toBe(90);
   });
 
-  it("LightIntensity is a percentage: 0..100", () => {
-    const cp = station();
-    expect(change(cp, "LightIntensity", "0")).toBe("Accepted");
-    expect(change(cp, "LightIntensity", "100")).toBe("Accepted");
-    expect(change(cp, "LightIntensity", "101")).toBe("Rejected");
-    expect(cp.configuration.getInteger("LightIntensity")).toBe(100);
-  });
+  // §9.1.11 is optional and the simulated station has no lighting: whatever
+  // the value, the key is not supported (§5.3).
+  it.each(["0", "100", "101", "-5"])(
+    "answers NotSupported for LightIntensity %s",
+    (value) => {
+      const cp = station();
+      expect(change(cp, "LightIntensity", value)).toBe("NotSupported");
+    },
+  );
 });
 
 // OCPP 1.6 §3.16.4: a measurand list with a measurand the Charge Point does

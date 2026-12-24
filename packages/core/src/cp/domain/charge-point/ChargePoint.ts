@@ -18,6 +18,7 @@ import {
 } from "./ChargePointCollaborators";
 import {
   completeConstruction,
+  createModem,
   createStationAuthorization,
   routeLogEntries,
   wireSocket,
@@ -60,7 +61,7 @@ import {
   type WireFrameListener,
 } from "../transport/observeWireFrames";
 import type { RawFrameSink } from "../transport/RawFrameSink";
-import { CellularModem, type RedactedModemState } from "../modem/CellularModem";
+import type { CellularModem, RedactedModemState } from "../modem/CellularModem";
 import { CellularLinkController } from "./CellularLinkController";
 import {
   type CellularLinkState,
@@ -483,13 +484,12 @@ export class ChargePoint {
     // #456: installed certificates survive a restart when state persists.
     // #928: the initial config, or (without one) the state a restart finds.
     this._cellular.attachModem(
-      transportOptions.modem
-        ? new CellularModem(
-            this._id,
-            transportOptions.modem,
-            deps.repositories.modem,
-          )
-        : CellularModem.restore(this._id, deps.repositories.modem),
+      createModem(
+        this._id,
+        transportOptions.modem,
+        deps.repositories.modem,
+        this._stationState,
+      ),
     );
     this._certificateStore = new CertificateStore(
       this._repositories.certificates,

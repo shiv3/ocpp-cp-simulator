@@ -1,3 +1,12 @@
+import {
+  armRestore,
+  finishRecovery,
+  loseNow,
+  planRecovery,
+  restoreNow,
+  type PowerLossValue,
+} from "../../../station-kernel/power";
+import type { StationState } from "../services/StationState";
 import type { StationTimers } from "../services/StationTimers";
 import { LogType, type Logger } from "../../shared/Logger";
 import type { EventEmitter } from "../../shared/EventEmitter";
@@ -30,6 +39,7 @@ export interface PowerLossHost {
     | "restorePower"
     | "stopTransaction"
   >;
+  readonly stationState: () => StationState;
   readonly timers: () => StationTimers;
   readonly connectors: () => Map<number, Connector>;
   readonly events: () => EventEmitter<ChargePointEvents>;
@@ -54,16 +64,7 @@ export interface PowerLossHost {
 const POWER_RESTORE = "powerRestore";
 
 export class PowerLossController {
-  private _powerLoss: PowerLossRecord | null = null;
-  /** What the armed `powerRestore` deadline restores with. */
-  private _restoreOptions: PowerRestoreOptions = {};
   private _restoreRegistered = false;
-  /** #455: the recovery to run once the next BootNotification is Accepted. */
-  private _powerRecovery: {
-    loss: PowerLossRecord;
-    options: PowerRestoreOptions;
-    restoredAt: Date;
-  } | null = null;
 
   constructor(private readonly host: PowerLossHost) {}
 
@@ -72,9 +73,14 @@ export class PowerLossController {
     this.host.timers().cancel(POWER_RESTORE);
   }
 
+  /** The `power` slice of the station document; this class keeps no copy. */
+  private get power() {
+    return this.host.stationState().get("power");
+  }
+
   /** Whether the station is without power (#455). */
   get poweredOff(): boolean {
-    return this._powerLoss !== null;
+    return this.power?.loss !== undefined;
   }
 
   /**
@@ -91,7 +97,7 @@ export class PowerLossController {
     if (this.host.chargePoint.isSoapChargePoint()) {
       throw new PowerStateError("unsupported_transport");
     }
-    if (this._powerLoss) throw new PowerStateError("already_powered_off");
+    if (this.poweredOff) throw new PowerStateError("already_powered_off");
     const record: PowerLossRecord = {
       at: this.host.nowDate(),
       transactions: [...this.host.connectors().values()]
@@ -101,10 +107,16 @@ export class PowerLossController {
           transactionId: connector.transaction?.id ?? 0,
         })),
     };
-    this._powerLoss = record;
     // Power was lost before it was restored: a recovery still waiting for a
     // boot is moot, the new loss defines it.
-    this._powerRecovery = null;
+    const value: PowerLossValue = {
+      at: record.at.getTime(),
+      transactions: record.transactions,
+    };
+    this.host.stationState().apply("power", (current) => ({
+      next: loseNow(current, value),
+      result: undefined,
+    }));
     this.host
       .logger()
       .warn(
@@ -123,12 +135,17 @@ export class PowerLossController {
         // The charge point builds its timers after its collaborators.
         this._restoreRegistered = true;
         timers.register(POWER_RESTORE, () => {
-          if (this._powerLoss) {
-            this.host.chargePoint.restorePower(this._restoreOptions);
+          if (this.poweredOff) {
+            this.host.chargePoint.restorePower(
+              this.power?.restoreOptions ?? {},
+            );
           }
         });
       }
-      this._restoreOptions = restore;
+      this.host.stationState().apply("power", (current) => ({
+        next: armRestore(current, restore),
+        result: undefined,
+      }));
       timers.arm(POWER_RESTORE, restoreAfterMs);
     }
     return record;
@@ -142,20 +159,28 @@ export class PowerLossController {
    * transactions (see {@link PowerRestoreOptions}).
    */
   restorePower(options: PowerRestoreOptions = {}): PowerRestoreResult {
-    const loss = this._powerLoss;
+    const loss = this.power?.loss;
     if (!loss) throw new PowerStateError("not_powered_off");
     this.host.timers().cancel(POWER_RESTORE);
     const restoredAt = this.host.nowDate();
-    const outageMs = Math.max(0, restoredAt.getTime() - loss.at.getTime());
-    this._powerLoss = null;
+    const outageMs = Math.max(0, restoredAt.getTime() - loss.at);
     // Power returning is a start of the device: the Accepted boot that follows
     // reports StartupOfTheDevice again (#734, A04.FR.01).
     this.host.markStartupEventPending();
     const recovery = this.planPowerRecovery(loss, outageMs, options);
-    this._powerRecovery =
-      loss.transactions.length > 0
-        ? { loss, options: { ...options, transactions: recovery }, restoredAt }
-        : null;
+    this.host.stationState().apply("power", (current) => ({
+      next: restoreNow(
+        current,
+        loss.transactions.length > 0
+          ? {
+              loss,
+              options: { ...options, transactions: recovery },
+              restoredAt: restoredAt.getTime(),
+            }
+          : null,
+      ),
+      result: undefined,
+    }));
     this.host
       .logger()
       .info(
@@ -175,30 +200,22 @@ export class PowerLossController {
     };
   }
 
-  /**
-   * 1.x: the spec leaves it open, so `resume` is the default and `end` is
-   * available. 2.1 E17.FR.10/20: resume only when the outage lasted at most
-   * `TxResumptionTimeout` (> 0), otherwise end. 2.0.1 has no resumption
-   * (no `TxResumed` trigger reason): the default is `end`.
-   */
-  planPowerRecovery(
-    loss: PowerLossRecord,
+  /** The recovery of the interrupted transactions (`planRecovery`). */
+  private planPowerRecovery(
+    loss: PowerLossValue,
     outageMs: number,
     options: PowerRestoreOptions,
   ): PowerRecovery {
-    if (loss.transactions.length === 0) return options.transactions ?? "resume";
-    const wanted =
-      options.transactions ??
-      (this.host.ocppVersion() === OCPP_2_0_1 ? "end" : "resume");
-    if (wanted === "end") return "end";
-    if (this.host.ocppVersion() !== OCPP_2_1) return "resume";
-    const timeout = options.txResumptionTimeoutSeconds ?? 0;
-    return timeout > 0 && outageMs <= timeout * 1000 ? "resume" : "end";
+    const version = this.host.ocppVersion();
+    return planRecovery(loss, outageMs, options, {
+      is201: version === OCPP_2_0_1,
+      is21: version === OCPP_2_1,
+    });
   }
 
   /** Connectors whose running transaction the pending recovery will end. */
   connectorsEndedByPowerRecovery(): ReadonlySet<number> {
-    const pending = this._powerRecovery;
+    const pending = this.power?.recovery;
     const out = new Set<number>();
     if (!pending || pending.options.transactions !== "end") return out;
     for (const { connectorId } of pending.loss.transactions) {
@@ -213,9 +230,12 @@ export class PowerLossController {
 
   /** Run the pending power-loss recovery; the boot is Accepted. */
   runPowerRecovery(): void {
-    const pending = this._powerRecovery;
+    const pending = this.power?.recovery;
     if (!pending) return;
-    this._powerRecovery = null;
+    this.host.stationState().apply("power", (current) => ({
+      next: finishRecovery(current),
+      result: undefined,
+    }));
     const recovery = pending.options.transactions ?? "resume";
     const twoX = isOcpp2Version(this.host.ocppVersion());
     for (const { connectorId } of pending.loss.transactions) {
@@ -228,7 +248,7 @@ export class PowerLossController {
         this.host.chargePoint.stopTransaction(connector, "PowerLoss", {
           triggerReason: "AbnormalCondition",
           stoppedReason: "PowerLoss",
-          stoppedAt: pending.loss.at,
+          stoppedAt: new Date(pending.loss.at),
         });
         continue;
       }

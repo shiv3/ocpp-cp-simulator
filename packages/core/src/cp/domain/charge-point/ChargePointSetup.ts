@@ -12,6 +12,9 @@ import { AuthorizationCache } from "../auth/AuthorizationCache";
 import { idTokenMaxLength } from "../auth/AuthorizationCacheSeed";
 import { LocalAuthListManager } from "../auth/LocalAuthList";
 import { StationAuthorization } from "../auth/StationAuthorization";
+import { CellularModem } from "../modem/CellularModem";
+import type { ModemConfig } from "../../../station-kernel/modem";
+import type { ModemRepository } from "../persistence/ModemRepository";
 import type { StationState } from "../services/StationState";
 import type { ChargePointRepositories } from "../persistence/ChargePointRepositories";
 import { OCPPStatus } from "../types/OcppTypes";
@@ -22,6 +25,18 @@ import type {
 } from "./ChargePointCollaborators";
 import type { PowerSharingConfig } from "./PowerSharing";
 import type { ConfigurationStore } from "./ConfigurationStore";
+
+/** The modem of a station: its configured one, or the one a restart finds. */
+export function createModem(
+  cpId: string,
+  config: ModemConfig | undefined,
+  repository: ModemRepository,
+  state: StationState,
+): CellularModem | null {
+  return config
+    ? new CellularModem(cpId, config, repository, state)
+    : CellularModem.restore(cpId, repository, state);
+}
 
 /**
  * The station's local authorization (#452). The policy is read on every

@@ -114,7 +114,7 @@ identical. M2 is the one stage with a declared second copy of a fact.
 | M5    | Status is computed from the facts, one status value per step; the three write scopes go away                                   | planned |
 | M6    | Session aggregate: neutral id, version ids in adapter state, the start as a state machine                                      | planned |
 | M7    | EVSE records with more than one connector (#628)                                                                               | planned |
-| M8    | The remaining slices, one at a time: local list (persistent, D3), cache, profiles, reservations, registration, power and modem | partly  |
+| M8    | The remaining slices, one at a time: local list (persistent, D3), cache, profiles, reservations, registration, power and modem | done    |
 | M9    | Timers become state, one kind at a time (heartbeat, connection, reservation, sampling, boot retry done)                        | partly  |
 | M10   | Outbound port takes events, one message family at a time                                                                       | planned |
 | M11   | One `StationStore` port; snapshot export and import (#1085)                                                                    | planned |
@@ -255,6 +255,8 @@ document with the store in M11.
 | `chargingProfiles`   | `chargingProfiles.ts`   | `ChargingProfileStore`, `ConnectorChargingProfiles` | not stored (as before)                  |
 | `reservations`       | `reservations.ts`       | `ReservationManager`                                | not stored (as before)                  |
 | `registration`       | `registration.ts`       | `BootStateStore`                                    | not stored (as before)                  |
+| `power`              | `power.ts`              | `PowerLossController`                               | not stored (as before)                  |
+| `modem`              | `modem.ts`              | `CellularModem`                                     | `kv` row `modem:<cpId>` (as before)     |
 
 **Authorization cache.** The entries (by the folded identifier, each with the
 spelling last received and its insertion and update times) are the
@@ -298,6 +300,25 @@ into a read or a write of the slice. The retry counter and the pending startup
 event stay in `BootLifecycle`: they are working variables of the running
 process, not facts to export. Not stored, as before: a restarted station boots
 again.
+
+**Power.** Whether the station is without power (the loss, with its instant
+and the transactions it interrupted), what the armed timed restore restores
+with, and the recovery of the interrupted transactions that waits for the next
+accepted boot. Instants are epoch milliseconds. Losing power, arming the
+restore, restoring and finishing the recovery are pure functions, as is the
+choice between resuming and ending a transaction (`planRecovery`, by OCPP
+version). The slice is absent while the station has power and nothing is
+pending. Not stored, as before.
+
+**Modem.** The modem or its absence, the card in the slot, the selected
+interface, the reporting policy and the count of cards made so far (the next
+`simId`). Inserting, removing and replacing a card, suspending and activating
+its subscription, and selecting the interface and the reporting policy are pure
+functions that return the next state or the code of the refusal; so are the
+checks of a configuration and of a card. The slice is present only for a
+station that has a modem model. The stored `kv` row is the same document as
+before (the slice with a version field), so no migration is needed; a persisted
+modem still wins over the configured one after a restart.
 
 **Local authorization list (D3).** The one intended behaviour change of the
 stage: the list and its version are restored by core, in every host that has a

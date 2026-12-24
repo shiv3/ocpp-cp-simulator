@@ -15,6 +15,8 @@
 
 import type { AuthorizationCacheState } from "./authorizationCache";
 import type { ChargingProfilesState } from "./chargingProfiles";
+import type { ModemState } from "./modem";
+import type { PowerState } from "./power";
 import type { RegistrationState } from "./registration";
 import type { ReservationsState } from "./reservations";
 import type { LocalAuthListState } from "./localAuthList";
@@ -31,6 +33,12 @@ export interface StationSlices {
   readonly chargingProfiles?: ChargingProfilesState;
   /** The active reservations (`reservations.ts`). */
   readonly reservations?: ReservationsState;
+  /** The cellular modem and its SIM card (`modem.ts`); present only for a
+   *  station that has a modem model. */
+  readonly modem?: ModemState;
+  /** Loss of power, the armed restore and the pending recovery
+   *  (`power.ts`). */
+  readonly power?: PowerState;
   /** What the station knows of its BootNotification (`registration.ts`). */
   readonly registration?: RegistrationState;
   /** The local authorization list and its version (`localAuthList.ts`). */

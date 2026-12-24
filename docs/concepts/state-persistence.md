@@ -261,6 +261,9 @@ newer part is refused the same way. A file of another OCPP version is refused
 (the stores differ), and so is one of another topology (other connector ids, or
 the same grouped into other EVSEs; the connector types do not count).
 Adding a field a reader can ignore keeps the schema; anything else raises it.
+The EVSE grouping needs no new schema: the file of a station with one connector per
+EVSE is unchanged, and an older build refuses a grouped one (it finds no list of
+connectors).
 
 **Import is checked, then all-or-nothing.** Nothing is written until the file,
 its schema, version, topology, the snapshot inside it and the station have been

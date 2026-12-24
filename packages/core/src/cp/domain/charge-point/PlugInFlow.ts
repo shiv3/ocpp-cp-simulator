@@ -34,10 +34,9 @@ export interface PlugInFlowHost {
  * charge point keeps the public methods as thin delegates.
  */
 export class PlugInFlow {
-  /** #697: an idToken authorized before the cable was in, per connector;
-   *  `TxStartPoint` `EVConnected` starts the transaction at the plug-in.
-   *  Per connector is per EVSE on the 1:1 topology; an EVSE with several
-   *  connectors will key it by EVSE (#628). */
+  /** #697: an idToken authorized before the cable was in, per EVSE;
+   *  `TxStartPoint` `EVConnected` starts the transaction at the plug-in, at
+   *  whichever connector of the EVSE the cable goes into (#628). */
   private readonly _tokenAwaitingPlugIn = new Map<
     number,
     { tagId: string; options: StartTransactionOptions }
@@ -72,7 +71,7 @@ export class PlugInFlow {
       return;
     }
 
-    this._tokenAwaitingPlugIn.delete(connectorId);
+    this._tokenAwaitingPlugIn.delete(this.evseIdOf(connectorId));
     if (!connector.hasRunningTransaction) {
       // Only the states that exist because a cable is plugged in fall back
       // to Available (#453); an unplug does not lift an Unavailable, Faulted
@@ -251,8 +250,9 @@ export class PlugInFlow {
         this.host.configuration().txStartPoint().includes("EVConnected")
       ) {
         connector.markEvPluggedIn();
-        const waiting = this._tokenAwaitingPlugIn.get(connectorId);
-        this._tokenAwaitingPlugIn.delete(connectorId);
+        const evseId = this.evseIdOf(connectorId);
+        const waiting = this._tokenAwaitingPlugIn.get(evseId);
+        this._tokenAwaitingPlugIn.delete(evseId);
         void (async () => {
           await this.host.chargePoint.startTransaction(
             "",
@@ -294,7 +294,14 @@ export class PlugInFlow {
     tagId: string,
     options: StartTransactionOptions,
   ): void {
-    this._tokenAwaitingPlugIn.set(connectorId, { tagId, options });
+    this._tokenAwaitingPlugIn.set(this.evseIdOf(connectorId), {
+      tagId,
+      options,
+    });
+  }
+
+  private evseIdOf(connectorId: number): number {
+    return this.host.chargePoint.topology.evseOf(connectorId) ?? connectorId;
   }
 
   /**

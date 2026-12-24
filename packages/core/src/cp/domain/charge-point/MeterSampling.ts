@@ -15,6 +15,7 @@ import {
   type TxEndedSample,
   type TxEndedSampleKind,
 } from "../connector/Transaction";
+import { metersItsEvse } from "../topology/evseConnectors";
 import type { Outbox } from "../transport/Outbox";
 import { isOcpp2Version, isSoapVersion } from "../types/OcppVersion";
 import type { ChargePoint } from "./ChargePoint";
@@ -51,6 +52,7 @@ export interface MeterSamplingHost {
     | "recordTxEndedSample"
     | "sendMeterValue"
     | "sendScheduledMeterValue"
+    | "topology"
     | "txUpdatedMeterValues"
   >;
   readonly clock: () => SimClock;
@@ -230,6 +232,7 @@ export class MeterSampling {
       ) {
         return;
       }
+      if (!metersItsEvse(this.host.chargePoint, connector.id)) return;
       // `0` until StartTransaction.conf assigns the id.
       const id = connector.transaction?.id;
       const transactionId =

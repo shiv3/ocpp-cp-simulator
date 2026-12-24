@@ -49,9 +49,10 @@ export class AvailabilityLevels {
     return effectiveAvailability(
       change ? changeAvailability(this.state, change) : this.state,
       { connectorId, evseId: topology.evseOf(connectorId) ?? connectorId },
-      // Waits for a decision: a station without a topology keeps what it did
+      // 1.6 has no levels: connector 0 is every connector (§5.2). On 2.x it
+      // waits for a decision: a station without a topology keeps what it did
       // before it had three levels.
-      topology.isIdentity,
+      topology.isIdentity || !isOcpp2Version(this.host.ocppVersion()),
     );
   }
 

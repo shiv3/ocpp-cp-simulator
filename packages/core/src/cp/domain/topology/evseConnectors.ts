@@ -1,0 +1,28 @@
+import type { ChargePoint } from "../charge-point/ChargePoint";
+import type { Connector } from "../connector/Connector";
+import { takesEvse } from "../../../station-kernel/evse";
+import { isOcpp2Version } from "../types/OcppVersion";
+
+type Station = Pick<ChargePoint, "getConnector" | "topology">;
+
+/** The connectors of EVSE `evseId` that the station still has. */
+export const connectorsOfEvse = (cp: Station, evseId: number): Connector[] =>
+  cp.topology.connectorsOf(evseId).flatMap((id) => cp.getConnector(id) ?? []);
+
+/**
+ * Whether a sample taken without a transaction is sent for this connector. The
+ * MeterValues of OCPP 2.x name the EVSE only (2.0.1 J01.FR.02, J01.FR.14): of an
+ * EVSE with several connectors, the one in use speaks for it, else the first.
+ */
+export function metersItsEvse(
+  cp: Station & Pick<ChargePoint, "ocppVersion">,
+  connectorId: number,
+): boolean {
+  if (!isOcpp2Version(cp.ocppVersion)) return true;
+  const evseId = cp.topology.evseOf(connectorId);
+  if (evseId === undefined) return true;
+  const connectors = connectorsOfEvse(cp, evseId);
+  const metered =
+    connectors.find((c) => takesEvse(c.record.facts)) ?? connectors[0];
+  return metered === undefined || metered.id === connectorId;
+}

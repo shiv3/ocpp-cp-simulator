@@ -22,9 +22,12 @@ const notifyReport = (reportData: unknown[]) => ({
   reportData,
 });
 
+/** EVSEs with one connector each. */
+const evses = (...ids: number[]) => new Map(ids.map((id) => [id, [1]]));
+
 describe("buildBaseReportData", () => {
   it("lists EVSE.Power once per EVSE, Actual only without targets (2.0.1)", () => {
-    const data = buildBaseReportData(store(), [2, 1]);
+    const data = buildBaseReportData(store(), evses(2, 1));
     expect(isValidNotifyReportRequestV201(notifyReport(data))).toBe(true);
     expect(
       data.map((d) => [d.component, d.variableAttribute.map((a) => a.type)]),
@@ -39,7 +42,7 @@ describe("buildBaseReportData", () => {
     targets.declare("EVSEPower1");
     targets.declare("EVSEPower2");
     targets.set("EVSEPower1", 7000);
-    const data = buildBaseReportData(store(), [1, 2], targets);
+    const data = buildBaseReportData(store(), evses(1, 2), targets);
     expect(isValidNotifyReportRequestV21(notifyReport(data))).toBe(true);
     expect(data.map((d) => d.variableAttribute)).toEqual([
       [

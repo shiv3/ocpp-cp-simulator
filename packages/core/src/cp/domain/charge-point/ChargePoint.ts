@@ -289,10 +289,6 @@ export class ChargePoint {
     vehicleDrivers: () => this._vehicleDrivers,
     webSocket: () => this._webSocket,
     assertPowered: () => this.assertPowered(),
-    // The EVSE a domain connector (k > 0) belongs to on the 2.x wire (#628);
-    // an id outside the topology keeps the 1:1 mapping.
-    evseIdOf: (connectorId) =>
-      this._topology.evseOf(connectorId) ?? connectorId,
     warnCapabilityProfileConflicts: () => this._capabilityGate.warnConflicts(),
     writeConnector: (connectorId, write) =>
       this.writeConnector(connectorId, write),

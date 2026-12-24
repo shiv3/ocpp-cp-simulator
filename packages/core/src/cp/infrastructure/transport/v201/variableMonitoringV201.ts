@@ -89,6 +89,7 @@ export function handleSetVariableMonitoringV201(
       evseExists,
       undefined,
       ocppVersion,
+      configuration,
     );
     if (resolved.status !== "Found") {
       return { status: resolved.status, ...echo }; // N04.FR.03, FR.04

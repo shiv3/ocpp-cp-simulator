@@ -20,6 +20,7 @@ import { OCPP_2_1 } from "../../../domain/types/OcppVersion";
 import { v201EvseTargets } from "./topologyWireV201";
 import { reportedChargingState } from "../../../domain/connector/connectorFacts";
 import type { StationTopology } from "../../../domain/topology/StationTopology";
+import { metersItsEvse } from "../../../domain/topology/evseConnectors";
 
 /**
  * B11 / B12 Reset.req: translation only. The `default.reset` behavior of the
@@ -266,12 +267,18 @@ export const handleTriggerMessageV201 = (
           const send = (id: number): void =>
             ctx.chargePoint.sendMeterValue(id, "Trigger", { measurands });
           if (targetIds === undefined) {
-            for (const id of ctx.chargePoint.connectors.keys()) send(id);
+            for (const id of ctx.chargePoint.connectors.keys()) {
+              if (metersItsEvse(ctx.chargePoint, id)) send(id);
+            }
             // The station main meter on connector 0 / EVSE 0 (#617), when it has one.
             if (ctx.chargePoint.mainMeter) send(0);
             return;
           }
-          for (const id of targetIds) send(id);
+          for (const id of targetIds) {
+            if (targetIds.length === 1 || metersItsEvse(ctx.chargePoint, id)) {
+              send(id);
+            }
+          }
         },
       };
 

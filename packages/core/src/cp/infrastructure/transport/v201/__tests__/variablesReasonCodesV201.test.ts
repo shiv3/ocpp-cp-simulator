@@ -380,7 +380,7 @@ describe("MinSet / MaxSet (B05 remark, Part 2 §3.2)", () => {
   it("GetBaseReport lists MinSet and MaxSet once they are set", () => {
     const s = setup();
     const power = () =>
-      buildBaseReportData(s.store, [1], s.targets).find(
+      buildBaseReportData(s.store, new Map([[1, [1]]]), s.targets).find(
         (d) => d.component.name === "EVSE" && d.variable.name === "Power",
       );
     expect(power()?.variableAttribute.map((a) => a.type)).toEqual([

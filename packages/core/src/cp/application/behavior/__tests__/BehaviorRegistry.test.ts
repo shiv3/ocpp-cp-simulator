@@ -127,7 +127,7 @@ describe("BehaviorRegistry", () => {
       const registry = new BehaviorRegistry();
       registry.register(rule(code("vendor")));
       registry.register(rule(scenario("run", 2), { connectorId: 2 }));
-      expect(pick(registry, call({ connectorId: 1 }))).toEqual([
+      expect(pick(registry, call({ connectorIds: [1] }))).toEqual([
         "scenario:run",
       ]);
     });
@@ -136,7 +136,7 @@ describe("BehaviorRegistry", () => {
       registry.register(rule(scenario("old", 1), { connectorId: 1 }));
       registry.register(rule(scenario("new", 1, "n2"), { connectorId: 1 }));
       registry.register(rule(scenario("other", 2, "n3"), { connectorId: 2 }));
-      expect(pick(registry, call({ connectorId: 1 }))).toEqual([
+      expect(pick(registry, call({ connectorIds: [1] }))).toEqual([
         "scenario:new",
       ]);
       const again = new BehaviorRegistry();
@@ -191,14 +191,14 @@ describe("BehaviorRegistry", () => {
     registry.register(rule(code("any-new"), {}, second));
     registry.register(rule(code("c2"), { connectorId: 2 }, exact));
 
-    registry.resolve(call({ connectorId: 2 }), new FakeExchange());
+    registry.resolve(call({ connectorIds: [2] }), new FakeExchange());
     expect(exact).toHaveLength(1);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0][0]).toContain("code:c2");
     expect(warn.mock.calls[0][0]).toContain("code:any-old");
 
     registry.resolve(
-      call({ connectorId: 1 }),
+      call({ connectorIds: [1] }),
       new FakeExchange("UpdateFirmware", "m2"),
     );
     expect(first).toHaveLength(1);
@@ -213,7 +213,7 @@ describe("BehaviorRegistry", () => {
     expect(registry.resolve(call(), new FakeExchange()).kind).toBe("taken");
     expect(
       registry.resolve(
-        call({ connectorId: 2 }),
+        call({ connectorIds: [2] }),
         new FakeExchange("UpdateFirmware", "m2"),
       ).kind,
     ).toBe("busy");
@@ -279,7 +279,7 @@ describe("BehaviorRegistry", () => {
     registry.register(rule(scenario("s1", 1, "n1")));
     registry.register(rule(code("a")));
     const open = new FakeExchange();
-    registry.resolve(call({ connectorId: 1 }), open);
+    registry.resolve(call({ connectorIds: [1] }), open);
     // The scenario rule is oldest and wins on connector 1.
     const released = registry.release(
       (owner) => owner.kind === "scenario" && owner.scenarioId === "s1",

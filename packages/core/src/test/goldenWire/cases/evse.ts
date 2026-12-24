@@ -64,4 +64,28 @@ export const evseCases: GoldenCase[] = [
     }),
     station,
   ),
+  // The requests that name an EVSE, with a session on its second connector.
+  c201(
+    "evse-requests",
+    async (rig) => {
+      await settle(rig);
+      rig.plugIn(2);
+      await rig.startLocal("TAG-2", 2);
+      await rig.csms.call("GetReport", {
+        requestId: 1,
+        componentVariable: [
+          { component: { name: "EVSE" } },
+          { component: { name: "Connector" } },
+        ],
+      });
+      await rig.csms.call("TriggerMessage", {
+        requestedMessage: "MeterValues",
+        evse: { id: 1 },
+      });
+      await settle(rig);
+      await rig.csms.call("Reset", { type: "Immediate", evseId: 1 });
+      await settle(rig);
+    },
+    station,
+  ),
 ];

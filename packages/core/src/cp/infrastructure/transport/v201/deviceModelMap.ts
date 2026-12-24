@@ -3,7 +3,11 @@
 // `domain/device-model/DeviceModelRegistry.ts` (#604); this file resolves a
 // request's component / variable / evse onto a registry entry and the
 // ConfigurationStore key behind it.
-import { evseValueKey } from "../../../domain/charge-point/runtimeValueKeys";
+import type { ConfigurationStore } from "../../../domain/charge-point/ConfigurationStore";
+import {
+  connectorValueKey,
+  evseValueKey,
+} from "../../../domain/charge-point/runtimeValueKeys";
 import { OCPP_2_1 } from "../../../domain/types/OcppVersion";
 import {
   DEVICE_MODEL,
@@ -31,11 +35,11 @@ export type DeviceModelResolution =
  * EVSE scope included (#538). An EVSE-scoped component (EVSE, Connector) is
  * only found with an `evse` the station has (B06.FR.06, N04.FR.03); without
  * `evseExists` the station has none (the station resolves `evse` through its
- * topology, #628). The value key is per EVSE: on the 1:1 topology the
- * `Connector` component of EVSE N is that EVSE's only connector. A
- * station-wide component ignores
- * `component.evse` here, as GetVariables / SetVariables always did. A 2.1-only
- * variable (`ocpp21Only`) is unknown unless `ocppVersion` is OCPP 2.1.
+ * topology, #628). The value key is per EVSE, and per connector for the
+ * `Connector` component (connector 1 when `evse` names none). A station-wide
+ * component ignores `component.evse` here, as GetVariables / SetVariables always
+ * did. A 2.1-only variable (`ocpp21Only`) is unknown unless `ocppVersion` is OCPP
+ * 2.1, and an `optional` one unless `store` holds a value for it.
  */
 export function resolveDeviceModelVariable(
   component: { readonly name: string; readonly evse?: DeviceModelEvse },
@@ -43,6 +47,7 @@ export function resolveDeviceModelVariable(
   evseExists: (evse: DeviceModelEvse) => boolean = () => false,
   registry: DeviceModelRegistry = DEVICE_MODEL,
   ocppVersion?: string,
+  store?: Pick<ConfigurationStore, "get">,
 ): DeviceModelResolution {
   const resolution = resolveInRegistry(
     component,
@@ -50,9 +55,10 @@ export function resolveDeviceModelVariable(
     evseExists,
     registry,
   );
-  return resolution.status === "Found" &&
-    resolution.variable.ocpp21Only === true &&
-    ocppVersion !== OCPP_2_1
+  if (resolution.status !== "Found") return resolution;
+  const { variable: def, valueKey } = resolution;
+  return (def.ocpp21Only === true && ocppVersion !== OCPP_2_1) ||
+    (def.optional === true && store?.get(valueKey) === undefined)
     ? { status: "UnknownVariable" }
     : resolution;
 }
@@ -76,7 +82,14 @@ function resolveInRegistry(
       ? { status: "UnknownVariable" }
       : {
           status: "Found",
-          valueKey: evseValueKey(def.valueKey, component.evse.id),
+          valueKey:
+            def.component === "Connector"
+              ? connectorValueKey(
+                  def.valueKey,
+                  component.evse.id,
+                  component.evse.connectorId ?? 1,
+                )
+              : evseValueKey(def.valueKey, component.evse.id),
           variable: def,
         };
   }

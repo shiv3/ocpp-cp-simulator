@@ -45,7 +45,8 @@ export interface DeviceModelVariableDef {
   readonly instance?: string;
   /**
    * The ConfigurationStore key holding the value. For an EVSE-scoped
-   * variable, the prefix of the per-EVSE key (`evseValueKey`).
+   * variable, the prefix of the per-EVSE key (`evseValueKey`,
+   * `connectorValueKey`).
    */
   readonly valueKey: string;
   /** `valueKey` is also an OCPP 1.6 configuration key (same store entry). */
@@ -94,6 +95,9 @@ export interface DeviceModelVariableDef {
    * nothing else defines it. Volatile and ReadOnly.
    */
   readonly constant?: boolean;
+  /** The station has the variable only while it holds a value for it; it is
+   *  unknown otherwise. */
+  readonly optional?: boolean;
   /**
    * The value is a credential and never leaves the process by default (a
    * snapshot names it as withheld). Required of every `WriteOnly` variable;
@@ -295,12 +299,12 @@ const COMPONENTS: readonly DeviceModelComponentDef[] = [
   {
     name: "EVSE",
     evseScoped: true,
-    summary: "One EVSE of the station topology (one connector each today).",
+    summary: "One EVSE of the station topology.",
   },
   {
     name: "Connector",
     evseScoped: true,
-    summary: "A connector of an EVSE (connector 1 today).",
+    summary: "A connector of an EVSE.",
   },
   { name: "DeviceDataCtrlr", summary: "Device model reporting." },
   {

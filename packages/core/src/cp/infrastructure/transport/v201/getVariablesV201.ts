@@ -62,6 +62,7 @@ export function handleGetVariablesV201(
       context.evseExists,
       undefined,
       context.ocppVersion,
+      store,
     );
     if (resolved.status !== "Found") {
       return {

@@ -19,7 +19,7 @@ import {
   MIN_MONITOR_SEVERITY,
   type VariableMonitor,
 } from "../monitoring/VariableMonitor";
-import type { ChargePointRepositories } from "../persistence/ChargePointRepositories";
+import type { StationStore } from "../persistence/StationStore";
 import type { StationTopology } from "../topology/StationTopology";
 import type { Outbox } from "../transport/Outbox";
 import { OCPP_2_1 } from "../types/OcppVersion";
@@ -47,7 +47,7 @@ export interface DeviceModelPublisherHost {
   readonly monitoring: () => MonitoringStore;
   readonly ocppVersion: () => string;
   readonly outbox: () => Outbox;
-  readonly repositories: () => ChargePointRepositories;
+  readonly store: () => StationStore;
   readonly status: () => ChargePointStatus;
   readonly topology: () => StationTopology;
   readonly evseIdOf: (connectorId: number) => number;
@@ -85,9 +85,9 @@ export class DeviceModelPublisher {
    * off and `applyBootAccepted` turns it on.
    */
   wireVariableMonitoring(): void {
-    const repository = this.host.repositories().variableMonitors;
-    const persisted = repository.load();
-    const storedBase = repository.loadActiveBase();
+    const store = this.host.store();
+    const { monitors: persisted, activeBase: storedBase } =
+      store.loadMonitoring();
     // #538: the hardwired monitors, the persisted ones, and on a station
     // that never stored its catalog state, the preconfigured ones. The
     // station's own monitors are stored too, so they keep their triggered
@@ -98,10 +98,17 @@ export class DeviceModelPublisher {
     );
     // A hardwired row the catalog no longer has was ignored: drop it, so a
     // later monitor under its id does not inherit its triggered flag.
-    for (const monitor of dropped) repository.delete(monitor.id);
-    for (const monitor of added) repository.save(monitor);
+    for (const monitor of dropped) {
+      store.changed({ slice: "monitoring", delete: monitor.id });
+    }
+    for (const monitor of added) {
+      store.changed({ slice: "monitoring", save: monitor });
+    }
     if (storedBase === undefined) {
-      repository.saveActiveBase(this.host.monitoring().activeMonitoringBase);
+      store.changed({
+        slice: "monitoring",
+        base: this.host.monitoring().activeMonitoringBase,
+      });
     }
     this.publishMonitoringCtrlr();
     this.publishDeviceModelConstants();
@@ -109,12 +116,14 @@ export class DeviceModelPublisher {
     // Registered before the evaluation's own listener, so a new row exists
     // when its triggered flag is first written.
     this.host.monitoring().onChange((event) => {
-      if (event.kind === "installed") repository.save(event.monitor);
-      else if (event.kind === "cleared") repository.delete(event.monitor.id);
-      else if (event.kind === "levelChanged") {
+      if (event.kind === "installed") {
+        store.changed({ slice: "monitoring", save: event.monitor });
+      } else if (event.kind === "cleared") {
+        store.changed({ slice: "monitoring", delete: event.monitor.id });
+      } else if (event.kind === "levelChanged") {
         this.publishActiveMonitoringLevel();
       } else {
-        repository.saveActiveBase(event.base);
+        store.changed({ slice: "monitoring", base: event.base });
         this.publishActiveMonitoringBase();
       }
     });
@@ -143,7 +152,10 @@ export class DeviceModelPublisher {
           ),
         transactionIdOf: (monitor) => this.monitoredTransactionId(monitor),
         onTriggeredChange: (id, triggered) =>
-          repository.setTriggered(id, triggered),
+          store.changed({
+            slice: "monitoring",
+            triggered: { id, value: triggered },
+          }),
         // The reports a previous run queued keep their eventIds (#538).
         lastQueuedEventId: () =>
           this.host.outbox().highestQueuedNotifyEventId(),

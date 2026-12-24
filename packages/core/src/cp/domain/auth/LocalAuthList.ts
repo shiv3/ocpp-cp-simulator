@@ -15,10 +15,8 @@ import {
   type SendLocalListItem,
   type SendLocalListStatus,
 } from "../../../station-kernel/localAuthList";
-import {
-  NoopLocalAuthListRepository,
-  type LocalAuthListRepository,
-} from "../persistence/LocalAuthListRepository";
+import { noDatabaseStationStore } from "../persistence/noDatabaseRepositories";
+import type { StationStore } from "../persistence/StationStore";
 import { StationState } from "../services/StationState";
 
 // The shapes live in the station kernel (`localAuthList.ts`); re-exported for
@@ -60,10 +58,9 @@ export class LocalAuthListManager {
   constructor(
     logger: Logger,
     private readonly state: StationState = new StationState(),
-    private readonly repository: LocalAuthListRepository = new NoopLocalAuthListRepository(),
+    private readonly store: StationStore = noDatabaseStationStore(),
   ) {
     this.logger = logger;
-    this.load();
   }
 
   /** Called after every accepted update with the new entry count (#704). */
@@ -155,20 +152,17 @@ export class LocalAuthListManager {
     return "Accepted";
   }
 
-  private load(): void {
-    try {
-      const stored = this.repository.load();
-      if (stored) this.state.put("localAuthList", normalizeLocalList(stored));
-    } catch (err) {
-      console.error("Failed to load the local authorization list:", err);
-    }
+  /** Put the stored list back (what `StationStore.load` read). */
+  restore(stored: LocalAuthListState | null): void {
+    if (stored) this.state.put("localAuthList", normalizeLocalList(stored));
   }
 
   private persist(): void {
     try {
-      const current = this.state.get("localAuthList");
-      if (current) this.repository.save(current);
-      else this.repository.clear();
+      this.store.changed({
+        slice: "localAuthList",
+        state: this.state.get("localAuthList"),
+      });
     } catch (err) {
       console.error("Failed to persist the local authorization list:", err);
     }

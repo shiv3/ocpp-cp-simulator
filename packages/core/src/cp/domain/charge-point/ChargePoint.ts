@@ -23,6 +23,7 @@ import {
   routeLogEntries,
   wireSocket,
 } from "./ChargePointSetup";
+import { RepositoryStationStore } from "../persistence/RepositoryStationStore";
 import { CapabilityGate } from "./CapabilityGate";
 import { IdTagSource } from "./IdTagSource";
 import { EventEmitter } from "../../shared/EventEmitter";
@@ -273,6 +274,7 @@ export class ChargePoint {
     rawFrames: () => this._rawFrames,
     reconnectPolicy: () => this._reconnectPolicy,
     repositories: () => this._repositories,
+    store: () => this._store,
     reservationManager: () => this._reservationManager,
     stateManager: () => this._stateManager,
     stationProfiles: () => this._stationProfiles,
@@ -328,6 +330,7 @@ export class ChargePoint {
   private readonly _logSink: LogSink;
   /** #878: the stores this charge point persists its own state through. */
   private readonly _repositories: ChargePointRepositories;
+  private readonly _store: RepositoryStationStore;
   readonly diagnostics: StationDiagnostics; // #925-#927: uploaders, sources
   private readonly _reservationManager: ReservationManager;
   private readonly _authorization: StationAuthorization;
@@ -483,6 +486,8 @@ export class ChargePoint {
     this._logger.setCpId(this._id);
     this._logSink = deps.logSink;
     this._repositories = deps.repositories;
+    this._store = new RepositoryStationStore(deps.repositories);
+    const stored = this._store.load();
     this.diagnostics = new StationDiagnostics(deps, () => this._configuration);
     // #456: installed certificates survive a restart when state persists.
     // #928: the initial config, or (without one) the state a restart finds.
@@ -490,8 +495,9 @@ export class ChargePoint {
       createModem(
         this._id,
         transportOptions.modem,
-        deps.repositories.modem,
+        this._store,
         this._stationState,
+        stored.modem,
       ),
     );
     this._certificateStore = new CertificateStore(
@@ -608,7 +614,8 @@ export class ChargePoint {
       configuration: () => this._configuration,
       logger: this._logger,
       ocppVersion: this._ocppVersion,
-      repositories: this._repositories,
+      store: this._store,
+      stored,
       state: this._stationState,
     });
 
@@ -637,8 +644,9 @@ export class ChargePoint {
     // so changes via ChangeConfiguration.req take effect immediately.
     this._configuration = ConfigurationStore.forChargePoint(
       this,
-      this._repositories.configuration,
+      this._store,
       this._stationState,
+      stored.configuration,
     );
     completeConstruction(this._parts, this._ctx, {
       securityProfile,

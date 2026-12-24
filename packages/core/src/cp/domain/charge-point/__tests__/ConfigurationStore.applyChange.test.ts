@@ -4,6 +4,7 @@ import type {
   ConfigurationOverrideRepository,
   StoredConfigurationOverride,
 } from "../../persistence/ConfigurationOverrideRepository";
+import { stationStoreWith } from "../../persistence/noDatabaseRepositories";
 import {
   ConfigurationStore,
   type ConfigurationValue,
@@ -59,7 +60,10 @@ const entries: ConfigurationValue[] = [
 ] as ConfigurationValue[];
 
 function store(overrides: ConfigurationOverrideRepository | null = null) {
-  return new ConfigurationStore(structuredClone(entries), overrides);
+  return new ConfigurationStore(
+    structuredClone(entries),
+    overrides && stationStoreWith({ configuration: overrides }),
+  );
 }
 
 // OCPP 1.6 §5.3 ChangeConfiguration: Accepted, Rejected, RebootRequired,

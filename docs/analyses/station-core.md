@@ -260,6 +260,25 @@ document with the store in M11.
 | `monitoring`         | `monitoring.ts`         | `MonitoringStore`                                   | `variable_monitors` rows (as before)    |
 | `variables`          | `variables.ts`          | `DeviceModelTargets`, `ConfigurationStore`          | not stored (as before)                  |
 
+**StationStore (M11).** The one port a station's state is read through when it
+starts and written through when a slice changes (`domain/persistence/
+StationStore.ts`). `load` reads the stored slices in one place and one order
+(local list, cache, modem, configuration overrides) and `loadMonitoring` reads
+the monitors when 2.x monitoring is wired; `changed` is told which slice changed
+and how (a cache row upserted or deleted, the list saved or cleared, a modem
+document, one override row, a monitor saved, deleted, its base or triggered
+flag). The first implementation, `RepositoryStationStore`, is a facade over the
+existing repositories: the same tables, the same rows, written at the same
+moments as the windows used to write them (a failure is thrown to the window,
+which logs it and carries on in memory as before). The windows
+(`LocalAuthListManager`, `AuthorizationCache`, `CellularModem`,
+`ConfigurationStore`, the monitor wiring) no longer touch a repository; each
+takes the store, and the station restores them from what `load` read, in the
+order it builds them (the configuration comes last because it needs its
+definitions). A station without a database gets a store over no-op
+repositories. Not behind the port yet: the certificates, the connector
+settings (core lane) and the pending messages (the outbox, part B).
+
 **Identifier keys.** The cache and the local list are records keyed by the
 folded identifier with a `~` in front (`tokenKey`). A bare key would be listed
 all-digit ones first and ascending, whatever order they were added in, which

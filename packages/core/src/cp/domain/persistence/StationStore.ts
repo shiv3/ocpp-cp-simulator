@@ -1,0 +1,83 @@
+import type { LocalAuthListState } from "../../../station-kernel/localAuthList";
+import type { MonitoringBase } from "../monitoring/MonitoringStore";
+import type { VariableMonitor } from "../monitoring/VariableMonitor";
+import type { AuthorizationCacheEntry } from "../auth/AuthorizationCache";
+import type { StoredConfigurationOverride } from "./ConfigurationOverrideRepository";
+import type { PersistedMonitor } from "./VariableMonitorRepository";
+
+/**
+ * What a station finds stored when it starts, slice by slice (M11, design
+ * 4.8). `load` reads these in this order: the local authorization list, the
+ * authorization cache, the modem, the configuration overrides. The windows
+ * onto the station document restore from them in the order the station builds
+ * them (the configuration needs its definitions, so it comes last); nothing
+ * else reads a table when a station starts.
+ */
+export interface StoredStation {
+  /** The local list and its version (D3), or null when none is stored. */
+  readonly localAuthList: LocalAuthListState | null;
+  /** The cache rows, in no particular order. */
+  readonly authorizationCache: readonly AuthorizationCacheEntry[];
+  /** The modem document as stored (`v: 1`), or null; its window decodes it. */
+  readonly modem: string | null;
+  /** The configuration overrides (also rows that are not variables, such as
+   *  the pending identity), in no particular order. */
+  readonly configuration: readonly StoredConfigurationOverride[];
+}
+
+/** The monitors a station finds stored when it wires variable monitoring. */
+export interface StoredMonitoring {
+  readonly monitors: readonly PersistedMonitor[];
+  readonly activeBase: MonitoringBase | undefined;
+}
+
+/**
+ * A slice of the station document changed: the store writes the rows the
+ * change touches. A failure throws; the window that told the store decides
+ * what to do (log and carry on in memory, as before).
+ */
+export type StationChange =
+  /** The whole list; `undefined`: it holds nothing any more. */
+  | {
+      readonly slice: "localAuthList";
+      readonly state: LocalAuthListState | undefined;
+    }
+  | {
+      readonly slice: "authorizationCache";
+      readonly upsert: AuthorizationCacheEntry;
+    }
+  | { readonly slice: "authorizationCache"; readonly delete: string }
+  | { readonly slice: "authorizationCache"; readonly clear: true }
+  | { readonly slice: "modem"; readonly document: string }
+  /** One override row, already encoded. */
+  | {
+      readonly slice: "configuration";
+      readonly key: string;
+      readonly value: string;
+    }
+  | { readonly slice: "monitoring"; readonly save: VariableMonitor }
+  | { readonly slice: "monitoring"; readonly delete: number }
+  | { readonly slice: "monitoring"; readonly base: MonitoringBase }
+  | {
+      readonly slice: "monitoring";
+      readonly triggered: { readonly id: number; readonly value: boolean };
+    };
+
+/**
+ * The one port through which a station's state is read when it starts and
+ * written when a slice changes (M11, design 4.8). The first implementation is a
+ * facade over the existing tables ({@link RepositoryStationStore}): same rows,
+ * same moments of writing.
+ */
+export interface StationStore {
+  /** Everything {@link StoredStation} holds; a slice that cannot be read is
+   *  reported (console) and comes back empty. */
+  load(): StoredStation;
+  /** The monitors of an OCPP 2.x station; a failure throws. */
+  loadMonitoring(): StoredMonitoring;
+  /** One stored configuration row, or null (a failure is reported). */
+  override(key: string): string | null;
+  /** The stored configuration rows (a failure is reported, rows empty). */
+  overrides(): StoredConfigurationOverride[];
+  changed(change: StationChange): void;
+}

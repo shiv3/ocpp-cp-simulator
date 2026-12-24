@@ -1,4 +1,5 @@
 // Runs under `bun test`: the SQLite implementation uses the `bun:sqlite` built-in.
+import { stationStoreWith } from "../../../domain/persistence/noDatabaseRepositories";
 import { afterEach, describe, expect, it } from "bun:test";
 
 import { BunSqliteDatabase } from "../BunSqliteDatabase";
@@ -65,7 +66,9 @@ describe("ConfigurationStore on SQLite", () => {
   function storeOn(db: BunSqliteDatabase): ConfigurationStore {
     return new ConfigurationStore(
       defaultConfiguration(cpShape),
-      new SqliteConfigurationOverrideRepository("CP-A", db),
+      stationStoreWith({
+        configuration: new SqliteConfigurationOverrideRepository("CP-A", db),
+      }),
     );
   }
 

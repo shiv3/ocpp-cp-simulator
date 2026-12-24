@@ -1,7 +1,7 @@
+import { modemOn, restoreOn } from "./modemHelpers";
 import { describe, expect, it } from "vitest";
 import { StationState } from "../../services/StationState";
 import type { ModemRepository } from "../../persistence/ModemRepository";
-import { CellularModem } from "../CellularModem";
 
 class MemoryRepository implements ModemRepository {
   document: string | null = null;
@@ -19,7 +19,7 @@ class MemoryRepository implements ModemRepository {
 describe("CellularModem as a window onto the station document", () => {
   it("keeps its state in the modem slice and no copy of its own", () => {
     const station = new StationState();
-    const modem = new CellularModem(
+    const modem = modemOn(
       "cp",
       { sim: { iccid: "8900" } },
       new MemoryRepository(),
@@ -38,7 +38,7 @@ describe("CellularModem as a window onto the station document", () => {
 
   it("leaves a refused change out of the document", () => {
     const station = new StationState();
-    const modem = new CellularModem("cp", {}, new MemoryRepository(), station);
+    const modem = modemOn("cp", {}, new MemoryRepository(), station);
     const before = station.document();
     expect(() => modem.removeSim()).toThrow(/empty/);
     expect(station.document()).toBe(before);
@@ -46,7 +46,7 @@ describe("CellularModem as a window onto the station document", () => {
 
   it("survives a restart as today: the stored row wins over the configuration", () => {
     const repository = new MemoryRepository();
-    const first = new CellularModem(
+    const first = modemOn(
       "cp",
       { sim: { iccid: "1" } },
       repository,
@@ -54,18 +54,13 @@ describe("CellularModem as a window onto the station document", () => {
     );
     first.replaceSim({ iccid: "2" });
     const station = new StationState();
-    const again = new CellularModem(
-      "cp",
-      { sim: { iccid: "1" } },
-      repository,
-      station,
-    );
+    const again = modemOn("cp", { sim: { iccid: "1" } }, repository, station);
     expect(again.sim?.iccid).toBe("2");
     expect(again.sim?.simId).toBe("cp-sim-2");
     expect(station.document().modem?.seq).toBe(2);
     expect(JSON.parse(repository.document as string).v).toBe(1);
-    expect(
-      CellularModem.restore("cp", repository, new StationState())?.sim?.iccid,
-    ).toBe("2");
+    expect(restoreOn("cp", repository, new StationState())?.sim?.iccid).toBe(
+      "2",
+    );
   });
 });

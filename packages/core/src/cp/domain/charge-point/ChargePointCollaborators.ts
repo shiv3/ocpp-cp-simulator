@@ -11,6 +11,7 @@ import type { MonitoringStore } from "../monitoring/MonitoringStore";
 import type { MonitorEvaluation } from "../monitoring/MonitorEvaluation";
 import type { LogSink } from "../persistence/LogSink";
 import type { ChargePointRepositories } from "../persistence/ChargePointRepositories";
+import type { StationStore } from "../persistence/StationStore";
 import type { ReservationManager } from "../reservation/Reservation";
 import type { CertificateStore } from "../security/CertificateStore";
 import type { NetworkProfileStore } from "../security/networkProfiles";
@@ -87,6 +88,7 @@ export interface StationContext {
   readonly rawFrames: () => RawFrameSink | null;
   readonly reconnectPolicy: () => ReconnectPolicy;
   readonly repositories: () => ChargePointRepositories;
+  readonly store: () => StationStore;
   readonly reservationManager: () => ReservationManager;
   readonly timers: () => StationTimers;
   readonly stateManager: () => ChargePointStateManager;

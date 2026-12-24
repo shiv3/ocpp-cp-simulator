@@ -1,0 +1,103 @@
+import type { ChargePointRepositories } from "./ChargePointRepositories";
+import type { StoredConfigurationOverride } from "./ConfigurationOverrideRepository";
+import type {
+  StationChange,
+  StationStore,
+  StoredMonitoring,
+  StoredStation,
+} from "./StationStore";
+
+/**
+ * {@link StationStore} over the per-slice repositories of one charge point
+ * (the existing tables, no change to them). A write goes to the repository of
+ * its slice at the moment the window tells the store, as the window used to
+ * call it.
+ */
+export class RepositoryStationStore implements StationStore {
+  constructor(private readonly repositories: ChargePointRepositories) {}
+
+  load(): StoredStation {
+    const { repositories: r } = this;
+    return {
+      localAuthList: attempt(
+        "Failed to load the local authorization list:",
+        () => r.localAuthList.load(),
+        null,
+      ),
+      authorizationCache: attempt(
+        "Failed to load the authorization cache:",
+        () => r.authorizationCache.loadAll(),
+        [],
+      ),
+      modem: attempt("Failed to load the modem:", () => r.modem.load(), null),
+      configuration: this.overrides(),
+    };
+  }
+
+  loadMonitoring(): StoredMonitoring {
+    const repository = this.repositories.variableMonitors;
+    return {
+      monitors: repository.load(),
+      activeBase: repository.loadActiveBase(),
+    };
+  }
+
+  override(key: string): string | null {
+    return attempt(
+      "Failed to read config override:",
+      () => this.repositories.configuration.get(key),
+      null,
+    );
+  }
+
+  overrides(): StoredConfigurationOverride[] {
+    return attempt(
+      "Failed to load config overrides:",
+      () => this.repositories.configuration.loadAll(),
+      [],
+    );
+  }
+
+  changed(change: StationChange): void {
+    const r = this.repositories;
+    switch (change.slice) {
+      case "localAuthList":
+        if (change.state) r.localAuthList.save(change.state);
+        else r.localAuthList.clear();
+        return;
+      case "authorizationCache":
+        if ("upsert" in change) r.authorizationCache.upsert(change.upsert);
+        else if ("delete" in change) r.authorizationCache.delete(change.delete);
+        else r.authorizationCache.clear();
+        return;
+      case "modem":
+        r.modem.save(change.document);
+        return;
+      case "configuration":
+        r.configuration.save(change.key, change.value);
+        return;
+      case "monitoring":
+        if ("save" in change) r.variableMonitors.save(change.save);
+        else if ("delete" in change) r.variableMonitors.delete(change.delete);
+        else if ("base" in change)
+          r.variableMonitors.saveActiveBase(change.base);
+        else {
+          r.variableMonitors.setTriggered(
+            change.triggered.id,
+            change.triggered.value,
+          );
+        }
+        return;
+    }
+  }
+}
+
+/** `read()`, or `fallback` after reporting a failure the way the windows did. */
+function attempt<T>(message: string, read: () => T, fallback: T): T {
+  try {
+    return read();
+  } catch (err) {
+    console.error(message, err);
+    return fallback;
+  }
+}

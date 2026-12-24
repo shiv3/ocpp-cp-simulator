@@ -5,15 +5,13 @@ import {
   projectBootIdentifiers,
 } from "../bootIdentifiers";
 import { runModemCommand } from "../modemCommands";
-import { NoopModemRepository } from "../../persistence/ModemRepository";
 import {
   DefaultBootNotification,
   type BootNotification,
 } from "../../types/OcppTypes";
 
 const SIM = { iccid: "8944501234567890123", imsi: "310150123456789" };
-const modem = (config: ModemConfig) =>
-  new CellularModem("cp", config, new NoopModemRepository());
+const modem = (config: ModemConfig) => new CellularModem("cp", config);
 const LEGACY: BootNotification = {
   ...DefaultBootNotification,
   iccid: "STATIC-ICCID",

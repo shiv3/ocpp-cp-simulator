@@ -1,4 +1,5 @@
-import type { ModemRepository } from "../persistence/ModemRepository";
+import { noDatabaseStationStore } from "../persistence/noDatabaseRepositories";
+import type { StationStore } from "../persistence/StationStore";
 import { StationState } from "../services/StationState";
 import {
   initialModem,
@@ -142,10 +143,12 @@ export class CellularModem {
   constructor(
     private readonly _cpId: string,
     config: ModemConfig,
-    private readonly _repository: ModemRepository,
+    private readonly _store: StationStore = noDatabaseStationStore(),
     private readonly _station: StationState = new StationState(),
+    /** The document as stored (what `StationStore.load` read), or null. */
+    storedDocument: string | null = null,
   ) {
-    const stored = this.load();
+    const stored = decodeStored(storedDocument);
     if (stored) {
       this._station.put("modem", stored);
       return;
@@ -269,22 +272,12 @@ export class CellularModem {
     for (const listener of [...this._listeners]) listener(change);
   }
 
-  private load(): ModemState | null {
-    try {
-      const document = this._repository.load();
-      if (document === null) return null;
-      const parsed = JSON.parse(document) as { v?: unknown };
-      if (parsed.v !== 1) return null;
-      return readModemState(parsed);
-    } catch {
-      // A corrupt row is treated as absent, like the other kv-backed stores.
-      return null;
-    }
-  }
-
   private persist(): void {
     try {
-      this._repository.save(JSON.stringify({ v: 1, ...this.state }));
+      this._store.changed({
+        slice: "modem",
+        document: JSON.stringify({ v: 1, ...this.state }),
+      });
     } catch {
       // Persistence is best-effort: the in-memory state stays authoritative.
     }
@@ -297,17 +290,24 @@ export class CellularModem {
    */
   static restore(
     cpId: string,
-    repository: ModemRepository,
+    storedDocument: string | null,
+    store?: StationStore,
     station?: StationState,
   ): CellularModem | null {
-    try {
-      const document = repository.load();
-      if (document === null) return null;
-      if ((JSON.parse(document) as { v?: unknown }).v !== 1) return null;
-    } catch {
-      return null;
-    }
-    return new CellularModem(cpId, {}, repository, station);
+    if (decodeStored(storedDocument) === null) return null;
+    return new CellularModem(cpId, {}, store, station, storedDocument);
+  }
+}
+
+/** The state a stored document holds, or null when there is none or it does
+ *  not decode (a corrupt row is treated as absent, like the other stores). */
+function decodeStored(document: string | null): ModemState | null {
+  if (document === null) return null;
+  try {
+    const parsed = JSON.parse(document) as { v?: unknown };
+    return parsed.v === 1 ? readModemState(parsed) : null;
+  } catch {
+    return null;
   }
 }
 

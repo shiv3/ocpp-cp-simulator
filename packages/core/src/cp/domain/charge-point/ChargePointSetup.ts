@@ -275,7 +275,7 @@ export function routeLogEntries(
 export function snapshotOf(
   cp: Pick<
     ChargePoint,
-    "stationDocument" | "ocppVersion" | "connectors" | "engine" | "stationStore"
+    "stationDocument" | "ocppVersion" | "connectors" | "engine" | "outboxRows"
   >,
   configuration: ConfigurationStore,
   includeSecrets: boolean,
@@ -286,7 +286,7 @@ export function snapshotOf(
     parts: {
       connectors: connectorsPart(cp.connectors.values()),
       engine: { v: 1, data: cp.engine.persistable() },
-      outbox: outboxPart(cp.stationStore.loadOutbox()),
+      outbox: outboxPart(cp.outboxRows),
     },
   });
 }

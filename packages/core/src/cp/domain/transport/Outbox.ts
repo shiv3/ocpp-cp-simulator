@@ -2,12 +2,17 @@
 // handler; ordering, boot-gate, and version-encoding will migrate here in
 // later 0b increments.
 import type { IChargePointMessageHandler } from "./IChargePointMessageHandler";
+import type { StoredPendingMessage } from "../persistence/PendingMessageRepository";
 import type { OCPPStatus } from "../types/OcppTypes";
 import type { SecurityEventRaised, StationEvent } from "./StationEvent";
 import type { TransactionLifecycleEvent } from "./TransactionLifecycleEvent";
 
 export class Outbox implements IChargePointMessageHandler {
   constructor(private readonly handler: IChargePointMessageHandler) {}
+
+  pendingRows(): StoredPendingMessage[] {
+    return this.handler.pendingRows?.() ?? [];
+  }
 
   sendChargingState(connectorId: number, stated?: OCPPStatus): void {
     this.handler.sendChargingState?.(connectorId, stated);

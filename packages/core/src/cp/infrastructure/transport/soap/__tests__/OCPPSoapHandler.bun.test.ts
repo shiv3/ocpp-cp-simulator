@@ -264,7 +264,13 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
       ];
 
       try {
-        cases.forEach(([status]) => handler.sendStatusNotification(1, status));
+        cases.forEach(([status]) =>
+          handler.publish({
+            kind: "connectorStatus",
+            connectorId: 1,
+            status: status,
+          }),
+        );
 
         for (const [index, [, expected]] of cases.entries()) {
           const request = await waitForOperationCount(
@@ -312,8 +318,13 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
 
       try {
         cases.forEach(([errorCode]) =>
-          handler.sendStatusNotification(1, OCPPStatus.Faulted, {
-            errorCode,
+          handler.publish({
+            kind: "connectorStatus",
+            connectorId: 1,
+            status: OCPPStatus.Faulted,
+            details: {
+              errorCode,
+            },
           }),
         );
 

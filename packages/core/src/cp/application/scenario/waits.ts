@@ -215,7 +215,9 @@ export async function waitIfPaused(
   ctx: NodeRunContext,
   scope: BranchScope,
 ): Promise<void> {
-  while (ctx.stateName() === "paused" && !scope.cancelled) {
+  // `sleep` resolves at once after an abort: without the `aborted` check a
+  // run cut while paused would spin here on resolved promises forever.
+  while (ctx.stateName() === "paused" && !scope.cancelled && !ctx.aborted) {
     await sleep(ctx, 100, scope);
   }
 }

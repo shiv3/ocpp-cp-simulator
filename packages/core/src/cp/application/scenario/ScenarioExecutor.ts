@@ -494,6 +494,12 @@ export class ScenarioExecutor {
       this.parkedWaits = [];
       this.abortResolve?.();
       this.callbacks.onStopAutoMeterValue?.();
+      // A paused run accepts no FLOW_COMPLETE: leave the pause so the flow
+      // walker can bail out and the run completes like any other cut.
+      if (getScenarioStateName(this.service) === "paused") {
+        this.service.send({ type: "RESUME" });
+        this.notifyStateChange();
+      }
     }, seconds * 1000);
     return () => this.clock.clearTimeout(handle);
   }
@@ -528,7 +534,9 @@ export class ScenarioExecutor {
    */
   public pause(): void {
     const stateName = getScenarioStateName(this.service);
-    if (stateName === "running") {
+    // A run that is already being cut (stop or maxDurationSeconds) cannot be
+    // paused any more: the pause would keep it from completing.
+    if (stateName === "running" && !this.aborted) {
       this.service.send({ type: "PAUSE" });
       this.notifyStateChange();
 

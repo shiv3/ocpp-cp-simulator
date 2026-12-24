@@ -176,10 +176,13 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
         // Restart: connected, Boot not yet Accepted, a transaction starts.
         after = station(db, version);
         after.socket.connected = true;
-        after.handler.sendTransactionEvent({
-          phase: "started",
-          transaction: after.tx,
-          connectorId: 1,
+        after.handler.publish({
+          kind: "transaction",
+          lifecycle: {
+            phase: "started",
+            transaction: after.tx,
+            connectorId: 1,
+          },
         });
         expect(after.socket.calls.map((c) => c.action)).toEqual([
           "TransactionEvent",

@@ -1295,7 +1295,6 @@ export class ChargePoint {
     );
   }
 
-  /** Send a CP-initiated DataTransfer.req (§4.3). */
   /** Station-initiated DataTransfer.req; resolves with the CSMS's answer
    *  (#348). See {@link IChargePointMessageHandler.sendDataTransfer}. */
   sendDataTransfer(
@@ -1664,7 +1663,8 @@ export class ChargePoint {
   }
 
   private readonly transactionPorts: TransactionPorts = {
-    sendTransactionEvent: (event) => this._outbox.sendTransactionEvent(event),
+    sendTransactionEvent: (lifecycle) =>
+      this._outbox.publish({ kind: "transaction", lifecycle }),
     startConnectionTimeout: (connectorId) =>
       this._parts.connectionTimeouts.start(connectorId),
   };

@@ -160,10 +160,13 @@ function setup(
     logger,
   );
   const start = () =>
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: tx,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: tx,
+        connectorId: 1,
+      },
     });
   return { socket, tx, cp, handler, rejected, discarded, start };
 }
@@ -417,7 +420,11 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       vi.advanceTimersByTime(60_000);
       expect(eventTypes()).toEqual(["Started", "Started"]);
 
-      handler.sendTransactionUpdate(1, { triggerReason: "MeterValuePeriodic" });
+      handler.publish({
+        kind: "transactionUpdate",
+        connectorId: 1,
+        options: { triggerReason: "MeterValuePeriodic" },
+      });
       expect(eventTypes()).toEqual(["Started", "Started", "Updated"]);
     });
 

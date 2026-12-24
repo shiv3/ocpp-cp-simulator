@@ -183,20 +183,30 @@ function setup(ocppVersion: string) {
     logger,
   );
   const start = () =>
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: tx,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: tx,
+        connectorId: 1,
+      },
     });
   const update = () =>
-    handler.sendTransactionUpdate(1, { triggerReason: "MeterValuePeriodic" });
+    handler.publish({
+      kind: "transactionUpdate",
+      connectorId: 1,
+      options: { triggerReason: "MeterValuePeriodic" },
+    });
   const end = () => {
     tx.stopTime = new Date("2026-10-30T11:00:00.000Z");
     (tx as { meterStop: number | null }).meterStop = 1234;
-    handler.sendTransactionEvent({
-      phase: "ended",
-      transaction: tx,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "ended",
+        transaction: tx,
+        connectorId: 1,
+      },
     });
   };
   /** The socket goes down: the close runs onWebSocketClosed. */

@@ -336,8 +336,9 @@ describe("ChargePoint.useRenewedClientCertificate", () => {
   });
 });
 
-/** Station-level events go to `send`; connector status notifications are
- *  swallowed so they do not count as the event under test. */
+/** Security events go to `send`; every other station event (connector status,
+ *  charging state, boot) is swallowed so it does not count as the event under
+ *  test. */
 function swallowStatusNotifications(
   cp: ChargePoint,
   send: ReturnType<typeof vi.fn>,
@@ -345,9 +346,9 @@ function swallowStatusNotifications(
   vi.spyOn(outboxOf(cp), "publish").mockImplementation(((event: {
     kind: string;
   }) =>
-    event.kind === "connectorStatus"
-      ? undefined
-      : (send as (e: unknown) => unknown)(event)) as never);
+    /^(securityEvent|queuedSecurity)/.test(event.kind)
+      ? (send as (e: unknown) => unknown)(event)
+      : undefined) as never);
 }
 
 describe("DiscardedRenewedClientCertificate (2.1 A02.FR.29)", () => {

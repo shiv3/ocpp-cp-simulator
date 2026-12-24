@@ -161,10 +161,13 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
           meterStart: 0,
           reservationId: 7,
         } as unknown as Transaction;
-        handler.sendTransactionEvent({
-          phase: "started",
-          transaction,
-          connectorId: 1,
+        handler.publish({
+          kind: "transaction",
+          lifecycle: {
+            phase: "started",
+            transaction,
+            connectorId: 1,
+          },
         });
 
         const request = await waitForOperationCount(
@@ -312,10 +315,13 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
           meterStart: 0,
           reservationId: 7,
         } as unknown as Transaction;
-        handler.sendTransactionEvent({
-          phase: "started",
-          transaction,
-          connectorId: 1,
+        handler.publish({
+          kind: "transaction",
+          lifecycle: {
+            phase: "started",
+            transaction,
+            connectorId: 1,
+          },
         });
 
         const request = await waitForOperationCount(
@@ -373,10 +379,13 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
           startTime: new Date("2026-10-30T10:05:00.000Z"),
         } as Transaction;
         cp.getConnector(1)!.transaction = second;
-        handler.sendTransactionEvent({
-          phase: "started",
-          transaction: first,
-          connectorId: 1,
+        handler.publish({
+          kind: "transaction",
+          lifecycle: {
+            phase: "started",
+            transaction: first,
+            connectorId: 1,
+          },
         });
         // The SOAP requests are chained: once the Heartbeat.req is out,
         // the StartTransaction answer has been handled.
@@ -455,8 +464,12 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
       handler.setBootStatus({ status: "Accepted" });
 
       try {
-        handler.sendTransactionUpdate(1, {
-          triggerReason: "MeterValuePeriodic",
+        handler.publish({
+          kind: "transactionUpdate",
+          connectorId: 1,
+          options: {
+            triggerReason: "MeterValuePeriodic",
+          },
         });
 
         expect(warnings.map((w) => w.message)).toEqual([

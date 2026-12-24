@@ -128,9 +128,13 @@ export class PlugInFlow {
       );
     connector.suspendEnergyOffer();
     if (isOcpp2Version(this.host.ocppVersion())) {
-      this.host.outbox().sendTransactionUpdate(connectorId, {
-        triggerReason: "EVCommunicationLost",
-        chargingState: "SuspendedEV",
+      this.host.outbox().publish({
+        kind: "transactionUpdate",
+        connectorId: connectorId,
+        options: {
+          triggerReason: "EVCommunicationLost",
+          chargingState: "SuspendedEV",
+        },
       });
     }
     this.host.chargePoint.updateConnectorStatus(
@@ -211,9 +215,13 @@ export class PlugInFlow {
         // is over (E03.FR.05 applies only when no EV connects); the energy
         // offer then starts (Charging).
         this.host.connectionTimeouts().clear(connectorId);
-        this.host.outbox().sendTransactionUpdate(connectorId, {
-          triggerReason: "CablePluggedIn",
-          chargingState: "EVConnected",
+        this.host.outbox().publish({
+          kind: "transactionUpdate",
+          connectorId: connectorId,
+          options: {
+            triggerReason: "CablePluggedIn",
+            chargingState: "EVConnected",
+          },
         });
       }
       if (resumes || (ocpp2 && connector.status === OCPPStatus.Preparing)) {

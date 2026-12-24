@@ -116,7 +116,11 @@ export class StationMessaging {
         .error(`Connector ${connectorId} not found`, LogType.TRANSACTION);
       return;
     }
-    this.host.outbox().sendTransactionUpdate(connectorId, options);
+    this.host.outbox().publish({
+      kind: "transactionUpdate",
+      connectorId: connectorId,
+      options: options,
+    });
   }
 
   /**

@@ -156,10 +156,13 @@ function setup(ocppVersion: string) {
     }
   };
   const start = () =>
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: tx,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: tx,
+        connectorId: 1,
+      },
     });
   return { socket, handler, close, reconnect, start };
 }
@@ -305,8 +308,12 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
         kind: "securityEvent",
         type: "SettingSystemTime",
       });
-      handler.sendTransactionUpdate(1, {
-        triggerReason: "MeterValuePeriodic",
+      handler.publish({
+        kind: "transactionUpdate",
+        connectorId: 1,
+        options: {
+          triggerReason: "MeterValuePeriodic",
+        },
       });
 
       await reconnect();

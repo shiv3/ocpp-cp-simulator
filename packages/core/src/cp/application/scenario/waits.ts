@@ -28,6 +28,20 @@ export async function runTriggerWait<T>(
   timeoutMessage: (seconds: number) => string,
   startWait: () => Promise<T>,
 ): Promise<{ value: T } | null> {
+  // SCN-20: absent or 0 waits forever; a negative or non-numeric timeout is
+  // a mistake, not "forever", so it fails the node instead of parking it.
+  const rawTimeout: unknown = timeoutSeconds;
+  if (
+    rawTimeout !== undefined &&
+    rawTimeout !== null &&
+    (typeof rawTimeout !== "number" ||
+      !Number.isFinite(rawTimeout) ||
+      rawTimeout < 0)
+  ) {
+    throw new Error(
+      `${nodeId}: timeout must be a number of at least 0 seconds, got ${JSON.stringify(rawTimeout)}`,
+    );
+  }
   const timeoutMs = Math.max(0, timeoutSeconds || 0) * 1000;
   const node = ctx.scenario.nodes.find((n) => n.id === nodeId);
   const expectation = node

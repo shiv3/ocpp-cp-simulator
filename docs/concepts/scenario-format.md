@@ -187,6 +187,8 @@ shape depends on `type`).
 | `parallel`           | —                                                                            | Runs every outgoing edge as its own branch. 1.9. See [note](#parallel-and-join-schema-19).                                                                                                                                                                                                                                                                                                                                               |
 | `join`               | —                                                                            | `mode` (`"all"` (default) \| `"any"`). 1.9. See [note](#parallel-and-join-schema-19).                                                                                                                                                                                                                                                                                                                                                    |
 
+A trigger's `timeout` is in seconds; `0` or absent waits forever. A `delay` needs `delaySeconds`. A negative or non-numeric `timeout`, or a missing, negative or non-numeric `delaySeconds`, fails the node (the run ends in `error`) instead of silently meaning "forever" or "no delay".
+
 `status` / `targetStatus` fields use the `OCPPStatus` enum: `Available`,
 `Preparing`, `Charging`, `SuspendedEVSE`, `SuspendedEV`, `Finishing`,
 `Reserved`, `Unavailable`, `Faulted`.

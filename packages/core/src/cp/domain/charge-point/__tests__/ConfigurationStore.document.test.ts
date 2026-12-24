@@ -103,7 +103,7 @@ describe("ConfigurationStore as a window onto the station document", () => {
     store.defineRuntimeIntegerKey("Rt", 5);
     expect(store.setRuntimeValue("Rt", 6)).toBe(true);
     expect(store.getInteger("Rt")).toBe(6);
-    expect(station.document().variables?.byKey["~Rt"]).toEqual({ actual: 6 });
+    expect(station.document().variables?.byKey["~Rt"]).toEqual({ derived: 6 });
     expect(store.removeRuntimeKey("Rt")).toBe(true);
     expect(station.document().variables).toBeUndefined();
     expect(store.get("Rt")).toBeUndefined();

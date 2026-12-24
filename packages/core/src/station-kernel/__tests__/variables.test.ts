@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  clearActual,
+  clearValues,
+  currentValue,
+  setDerived,
   dropVariable,
   setActual,
   setAttribute,
@@ -45,11 +47,23 @@ describe("variables slice", () => {
     let s = setAttribute(undefined, "K", "target", 5);
     s = setActual(s, "K", ["a", "b"]);
     expect(variableOf(s, "K")).toEqual({ target: 5, actual: ["a", "b"] });
-    s = clearActual(s, "K");
+    s = clearValues(s, "K");
     expect(variableOf(s, "K")).toEqual({ target: 5 });
-    expect(clearActual(setActual(undefined, "K", 1), "K")).toBeUndefined();
-    expect(clearActual(undefined, "K")).toBeUndefined();
+    expect(clearValues(setActual(undefined, "K", 1), "K")).toBeUndefined();
+    expect(clearValues(undefined, "K")).toBeUndefined();
     const same = setActual(undefined, "K", true);
-    expect(clearActual(same, "other")).toBe(same);
+    expect(clearValues(same, "other")).toBe(same);
+  });
+
+  it("shows a derived value over the actual one, and a change replaces it", () => {
+    let s = setActual(undefined, "K", 1);
+    s = setDerived(s, "K", 2);
+    expect(variableOf(s, "K")).toEqual({ actual: 1, derived: 2 });
+    expect(currentValue(s, "K")).toBe(2);
+    s = setActual(s, "K", 3);
+    expect(variableOf(s, "K")).toEqual({ actual: 3 });
+    expect(currentValue(s, "K")).toBe(3);
+    expect(currentValue(undefined, "K")).toBeUndefined();
+    expect(clearValues(setDerived(undefined, "K", 2), "K")).toBeUndefined();
   });
 });

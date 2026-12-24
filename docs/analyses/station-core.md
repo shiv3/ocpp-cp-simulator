@@ -279,6 +279,35 @@ definitions). A station without a database gets a store over no-op
 repositories. Not behind the port yet: the certificates, the connector
 settings (core lane) and the pending messages (the outbox, part B).
 
+**Snapshot (M11).** `ChargePoint.snapshot()` returns the station as one JSON
+value, `{ schema, station, protocol: { version, state }, outbox, connectors,
+engine, withheld }` (`station-kernel/snapshot.ts`). `station` is the station
+document; `protocol.state`, `outbox`, `connectors` and `engine` are named,
+versioned parts (`{ v, data }`) that stay empty until their owners have settled
+(part B). Two things never go in. A value the station derived at run time
+(`setRuntimeValue`, the base of a key that was changed since) is a `derived`
+attribute of its variable, apart from the `actual` value that a change set: the
+snapshot drops it and a restore never brings it back, so a derived value cannot
+be frozen. A secret stays out unless the caller asks for secrets, and the
+snapshot names what it left out in `withheld`.
+
+**Secrets.** A secret is a property of a definition, not an entry in a list of
+names. A configuration key says `secret: true` (today `AuthorizationKey`), a
+device-model variable says `secret: true` (today `SecurityCtrlr.BasicAuthPassword`;
+the registry refuses a variable that is `WriteOnly` without it and the other way
+round), and the kernel declares the secret fields of a slice beside its type
+(`SECRET_SIM_FIELDS`: the ICCID and the IMSI of the SIM card, which every read
+surface already shows masked). The snapshot asks the configuration which keys are
+secret. A test ties the flag to the names the text redactors know, both ways, so
+a log line, an error text and a payload that go through the redactors agree with
+what a snapshot withholds. Not in the station document yet, and so not
+exported: the network profiles (their `basicAuthPassword` and the APN and VPN
+passwords and the SIM pin of the connection data) and the certificates with
+their keys; when they join, their secret fields are declared the same way.
+Identifiers (the idTags of the cache and of the local list) are not credentials
+and are kept. What a restart keeps or loses is as before: nothing reads a
+snapshot yet.
+
 **Identifier keys.** The cache and the local list are records keyed by the
 folded identifier with a `~` in front (`tokenKey`). A bare key would be listed
 all-digit ones first and ascending, whatever order they were added in, which

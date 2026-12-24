@@ -17,9 +17,11 @@ import { ConfigurationKeys, defaultConfiguration } from "./Configuration";
 import type { ChargePoint } from "./ChargePoint";
 import { StationState } from "../services/StationState";
 import {
-  clearActual,
+  clearValues,
+  currentValue,
   setActual,
-  variableOf,
+  setDerived,
+  type VariablesState,
 } from "../../../station-kernel/variables";
 import { CHARGE_POINT_IDENTITY_KEY } from "./chargePointIdentity";
 import { ConfigurationChangeInterceptors } from "./configurationChangeInterceptors";
@@ -117,23 +119,19 @@ export class ConfigurationStore {
     stored?: readonly StoredConfigurationOverride[],
   ) {
     this.store = store ?? noDatabaseStationStore();
-    for (const entry of initial) {
-      this.defs.set(entry.key.name, entry);
-    }
+    for (const entry of initial) this.defs.set(entry.key.name, entry);
     for (const { key: name, value: raw } of stored ?? this.store.overrides()) {
       this.applyStoredOverride(name, raw);
     }
     this.syncAccess();
   }
 
-  /** The raw stored override of `name`, or null (also when it is not a key);
-   *  for the helpers of the identity rename (#924). */
+  /** The raw stored override of `name`, or null (identity rename, #924). */
   storedOverride(name: string): string | null {
     return this.store.override(name);
   }
 
-  /** The raw stored overrides: what a rebuild must carry over when there is no
-   *  state database to read them back from (#924). */
+  /** The raw stored overrides (a rebuild carries them over, #924). */
   storedOverrides(): StoredConfigurationOverride[] {
     return this.store.overrides();
   }
@@ -162,27 +160,23 @@ export class ConfigurationStore {
     );
   }
 
-  /** The entry of `name` as it is now: its definition with the Actual value
-   *  of the station document when one was set. */
+  /** The entry of `name` as it is now: its definition with the value the
+   *  station document holds for it, if any. */
   private entryOf(name: string): ConfigurationValue | undefined {
     const def = this.defs.get(name);
     if (!def) return undefined;
-    const actual = variableOf(this.station.get("variables"), name)?.actual;
+    const actual = currentValue(this.station.get("variables"), name);
     return actual === undefined
       ? def
       : ({ key: def.key, value: actual } as ConfigurationValue);
   }
 
-  private setActual(name: string, value: ConfigurationValueType): void {
+  /** Change the `variables` slice with a pure function of the kernel. */
+  private change(
+    step: (current: VariablesState | undefined) => VariablesState | undefined,
+  ): void {
     this.station.apply("variables", (current) => ({
-      next: setActual(current, name, value),
-      result: undefined,
-    }));
-  }
-
-  private clearActual(name: string): void {
-    this.station.apply("variables", (current) => ({
-      next: clearActual(current, name),
+      next: step(current),
       result: undefined,
     }));
   }
@@ -247,6 +241,11 @@ export class ConfigurationStore {
   get(name: string): ConfigurationValue | undefined {
     this.refreshLive(name);
     return this.entryOf(name);
+  }
+
+  /** Whether the value of `name` is a credential (its definition says so). */
+  isSecret(name: string): boolean {
+    return this.defs.get(name)?.key.secret === true;
   }
 
   isWriteOnly(name: string): boolean {
@@ -496,7 +495,7 @@ export class ConfigurationStore {
       ...(allowed !== undefined && { allowed }),
     };
     this.defs.set(name, { key, value });
-    this.clearActual(name);
+    this.change((v) => clearValues(v, name));
     this.runtimeKeys.add(name);
     this.emit(name, value);
   }
@@ -538,7 +537,7 @@ export class ConfigurationStore {
       ...(bounds.max !== undefined && { max: bounds.max }),
     };
     this.defs.set(name, { key, value });
-    this.clearActual(name);
+    this.change((v) => clearValues(v, name));
     this.runtimeKeys.add(name);
     this.emit(name, value);
   }
@@ -550,7 +549,7 @@ export class ConfigurationStore {
    */
   removeRuntimeKey(name: string): boolean {
     if (!this.runtimeKeys.delete(name)) return false;
-    this.clearActual(name);
+    this.change((v) => clearValues(v, name));
     return this.defs.delete(name);
   }
 
@@ -644,7 +643,7 @@ export class ConfigurationStore {
     const entry = this.entryOf(name);
     if (!entry || !isValueAssignable(entry.key, value)) return false;
     if (entry.value === value) return true;
-    this.setActual(name, value);
+    this.change((v) => setDerived(v, name, value));
     this.emit(name, value);
     return true;
   }
@@ -694,7 +693,7 @@ export class ConfigurationStore {
       return "Rejected";
     }
 
-    this.setActual(name, parsed);
+    this.change((v) => setActual(v, name, parsed));
     this.persistOverride(name, parsed);
     this.syncAccess();
     this.emit(name, parsed);
@@ -751,7 +750,7 @@ export class ConfigurationStore {
     ) {
       return;
     }
-    this.setActual(name, value);
+    this.change((v) => setActual(v, name, value));
   }
 
   /**

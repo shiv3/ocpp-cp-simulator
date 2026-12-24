@@ -15,6 +15,11 @@ import { StationAuthorization } from "../auth/StationAuthorization";
 import { CellularModem } from "../modem/CellularModem";
 import type { ModemConfig } from "../../../station-kernel/modem";
 import type { StationStore, StoredStation } from "../persistence/StationStore";
+import {
+  buildSnapshot,
+  type StationSnapshot,
+} from "../../../station-kernel/snapshot";
+import type { ChargePoint } from "./ChargePoint";
 import type { StationState } from "../services/StationState";
 import { OCPPStatus } from "../types/OcppTypes";
 import { isOcpp2Version } from "../types/OcppVersion";
@@ -236,4 +241,17 @@ export function routeLogEntries(
     // thrash the IndexedDB flush in the browser.
     sink().append(cpId, entry);
   };
+}
+
+/** The snapshot of `cp`: its station document with what is not a fact or is a
+ *  secret left out (see `station-kernel/snapshot.ts`). */
+export function snapshotOf(
+  cp: Pick<ChargePoint, "stationDocument" | "ocppVersion">,
+  configuration: ConfigurationStore,
+  includeSecrets: boolean,
+): StationSnapshot {
+  return buildSnapshot(cp.stationDocument, cp.ocppVersion, {
+    isSecretVariable: (key) => configuration.isSecret(key),
+    includeSecrets,
+  });
 }

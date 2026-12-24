@@ -90,14 +90,13 @@ describe("error code after a connector recovers (1.6)", () => {
     expect(connector.currentErrorCode).toBe("HighTemperature");
   });
 
-  it("clears it when a change of availability takes a Faulted connector out of Faulted", async () => {
+  it("keeps the fault and its code when only the availability changes", async () => {
     const cp = await bootedCp();
     const connector = cp.getConnector(1)!;
     connector.currentErrorCode = "GroundFailure";
     cp.updateConnectorStatus(1, OCPPStatus.Faulted);
     connector.availability = "Inoperative";
-    if (connector.status !== OCPPStatus.Faulted) {
-      expect(connector.currentErrorCode).toBe("NoError");
-    }
+    expect(connector.status).toBe(OCPPStatus.Faulted);
+    expect(connector.currentErrorCode).toBe("GroundFailure");
   });
 });

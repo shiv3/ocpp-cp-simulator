@@ -3,7 +3,7 @@ import type {
   ExtendedTriggerMessageRequestV16,
   ExtendedTriggerMessageResponseV16,
 } from "@ocpp-cp-simulator/ocpp/index";
-import type { HandlerOutcome } from "../../network-sim/ResponseEffectQueue";
+import type { HandlerOutcome } from "../HandlerOutcome";
 import { LogType } from "../../../../shared/Logger";
 import { logTriggerStatus, signedFirmwareTriggerStatus } from "./triggerStatus";
 import type {

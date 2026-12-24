@@ -5,7 +5,7 @@ import type {
   StateHistoryEntry,
 } from "@ocpp-cp-simulator/core/cp/domain/services/StateSnapshot";
 import { useDataContext } from "../providers/DataProvider";
-import type { RemoteConnectionState } from "@ocpp-cp-simulator/client/remote/RemoteChargePointService";
+import { isConnectionAwareService } from "./connectionAware";
 
 interface UseStateHistoryOptions {
   autoRefresh?: boolean;
@@ -16,24 +16,6 @@ interface UseStateHistoryOptions {
 interface UseStateHistoryResult {
   history: StateHistoryEntry[];
   isLoading: boolean;
-}
-
-interface ConnectionAwareService {
-  onConnectionChange(
-    handler: (state: RemoteConnectionState) => void,
-  ): () => void;
-}
-
-function isConnectionAwareService(
-  service: unknown,
-): service is ConnectionAwareService {
-  return (
-    typeof service === "object" &&
-    service !== null &&
-    "onConnectionChange" in service &&
-    typeof (service as { onConnectionChange?: unknown }).onConnectionChange ===
-      "function"
-  );
 }
 
 export function useStateHistory(

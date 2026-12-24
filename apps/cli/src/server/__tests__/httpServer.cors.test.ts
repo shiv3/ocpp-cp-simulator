@@ -1,13 +1,9 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect } from "vitest";
 import { createHttpHandlers, type CorsPolicy } from "../httpServer";
+import { stubServer } from "./httpTestKit";
 import { CPRegistry } from "../CPRegistry";
 import { EventBus } from "../eventBus";
 import { createLifecycle } from "../lifecycle";
-
-// CORS checks run before dispatch() and don't touch the WS `server`, so an
-// opaque cast is enough (mirrors httpServer.basicAuth.test.ts).
-const stubServer = null as any;
 
 function makeHandlers(cors: CorsPolicy): ReturnType<typeof createHttpHandlers> {
   const bus = new EventBus();

@@ -41,7 +41,7 @@ import type {
 import {
   type PowerLossOptions,
   type PowerRestoreOptions,
-} from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
+} from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePointTypes";
 import { runModemCommand } from "@ocpp-cp-simulator/core/cp/domain/modem/index";
 import type { ModemCommand as ModemCommandInput } from "@ocpp-cp-simulator/contracts/modem";
 import {

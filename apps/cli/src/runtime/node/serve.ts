@@ -49,11 +49,6 @@ export function handOff(take: HandOffFn): Response {
   return res;
 }
 
-/** The raw Node request behind `req`; null for a request not made here. */
-export function rawNodeRequest(req: Request): RawNodeRequest | null {
-  return rawByRequest.get(req) ?? null;
-}
-
 export function serveNode(options: ServeOptions): Promise<RuntimeServer> {
   const server = createServer();
   const upgraded = new Set<Duplex>();

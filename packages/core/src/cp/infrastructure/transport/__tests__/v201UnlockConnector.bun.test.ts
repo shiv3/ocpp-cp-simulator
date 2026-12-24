@@ -4,9 +4,8 @@ import type {
   UnlockConnectorRequestV201,
 } from "@ocpp-cp-simulator/ocpp/index";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
-import { createChargePoint } from "../../charge-point/createChargePoint";
-import { DefaultBootNotification } from "../../../domain/types/OcppTypes";
 import { startMockCsms, type MockCsms, type OcppFrame } from "./mockCsms";
+import { newChargePoint as newBaseChargePoint } from "../../../../test/newChargePoint";
 
 function callResultFrame(messageId: string): (frame: OcppFrame) => boolean {
   return (frame) => frame[0] === 3 && frame[1] === messageId;
@@ -70,20 +69,7 @@ function newChargePoint(
   cp: ChargePoint;
 } {
   const csms = startMockCsms();
-  const cp = createChargePoint(
-    id,
-    DefaultBootNotification,
-    1,
-    csms.url,
-    null,
-    null,
-    null,
-    {},
-    [],
-    version,
-    {},
-  );
-  cp.events.on("error", () => undefined);
+  const cp = newBaseChargePoint(id, { url: csms.url, version });
   // This suite exercises UnlockConnector semantics, not the #181 local-
   // authorize gate — disable it so the setup `startTransaction()` call
   // below doesn't wait on an Authorize.conf the mock CSMS never answers.

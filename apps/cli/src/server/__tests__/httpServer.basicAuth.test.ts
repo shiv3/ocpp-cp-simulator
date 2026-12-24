@@ -1,14 +1,9 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect } from "vitest";
 import { createHttpHandlers } from "../httpServer";
+import { stubServer } from "./httpTestKit";
 import { CPRegistry } from "../CPRegistry";
 import { EventBus } from "../eventBus";
 import { createLifecycle } from "../lifecycle";
-
-// The fetch handler's signature wants a Bun `Server` for socket.io transport
-// requests. These tests don't hit socket.io, so an opaque cast is enough.
-//
-const stubServer = null as any;
 
 function makeHandlers(
   basicAuth: { username: string; password: string } | null,

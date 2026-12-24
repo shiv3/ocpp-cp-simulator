@@ -1,6 +1,6 @@
 import { forgetStationSecrets, noteStationSecrets } from "./suite/secrets";
 import type { ResponseOverrideRequest } from "@ocpp-cp-simulator/core/cp/domain/charge-point/responseOverrideRequest";
-import type { StartTransactionOutcome } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
+import type { StartTransactionOutcome } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePointTypes";
 import type {
   Behavior,
   JsonObject,
@@ -46,7 +46,7 @@ import type {
   PowerLossRecord,
   PowerRestoreOptions,
   PowerRestoreResult,
-} from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
+} from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePointTypes";
 import type { Database } from "@ocpp-cp-simulator/core/cp/domain/persistence/Database";
 import type {
   BootNotification,

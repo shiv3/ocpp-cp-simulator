@@ -53,7 +53,7 @@ import type {
 import type { OCPPAction } from "../../../domain/types/OcppTypes";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import type { Logger } from "../../../shared/Logger";
-import type { HandlerOutcome } from "../network-sim/ResponseEffectQueue";
+import type { HandlerOutcome } from "./HandlerOutcome";
 
 /**
  * Context provided to message handlers

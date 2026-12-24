@@ -43,12 +43,6 @@ export async function listScopeDefinitions(
   return (await service.listScenarioDefinitions(cpId, connectorId)) ?? [];
 }
 
-export function listLibraryScenarios(
-  service: Pick<ChargePointService, "listScenarioDefinitions">,
-): Promise<ScenarioDefinition[]> {
-  return listScopeDefinitions(service, LIBRARY_SCOPE, null);
-}
-
 /** Deterministic, so assigning the same scenario again replaces the copy
  *  instead of stacking a second one. */
 export function libraryCopyId(

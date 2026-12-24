@@ -34,6 +34,7 @@ import {
   type StartRef,
 } from "./outboundRequestsV16";
 import { TransactionCallErrorV16 } from "./transactionCallErrorV16";
+import { formatCallTimeoutLine } from "./callTimeoutLine";
 
 /** What the delivery needs from the 1.6 handler: never the handler itself. */
 export interface SerialCallQueueV16Context {
@@ -604,7 +605,11 @@ export class SerialCallQueueV16 {
     const cur = this._serialInFlight;
     if (!cur || cur.id !== messageId) return;
     this._logger.warn(
-      `CALL ${messageId} (${cur.action}) timed out after ${SerialCallQueueV16.SERIAL_CALL_TIMEOUT_MS}ms — releasing serialization slot`,
+      formatCallTimeoutLine(
+        messageId,
+        cur.action,
+        SerialCallQueueV16.SERIAL_CALL_TIMEOUT_MS,
+      ),
       LogType.OCPP,
     );
     const request = this._requests.get(messageId);

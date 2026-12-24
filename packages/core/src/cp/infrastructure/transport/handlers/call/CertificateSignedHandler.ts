@@ -8,7 +8,7 @@ import type {
 import { isValidCertificateSignedRequestV16 } from "@ocpp-cp-simulator/ocpp/index";
 import { CERTIFICATE_PEM_RE } from "../../../../domain/security/certificateHash";
 import { checkSignedChain } from "../../../../domain/security/signedChain";
-import type { HandlerOutcome } from "../../network-sim/ResponseEffectQueue";
+import type { HandlerOutcome } from "../HandlerOutcome";
 import { LogType } from "../../../../shared/Logger";
 import type { CallHandler, HandlerContext } from "../MessageHandlerRegistry";
 

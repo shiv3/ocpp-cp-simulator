@@ -12,31 +12,12 @@ import type {
   ScenarioHooks,
 } from "../ScenarioHooks";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
-import { createChargePoint } from "../../../infrastructure/charge-point/createChargePoint";
-import { DefaultBootNotification } from "../../../domain/types/OcppTypes";
 import type {
   ScenarioDefinition,
   ScenarioExecutorCallbacks,
   ScenarioNode,
 } from "../ScenarioTypes";
-
-function newChargePoint(id: string): ChargePoint {
-  const cp = createChargePoint(
-    id,
-    DefaultBootNotification,
-    1,
-    "ws://127.0.0.1:9/",
-    null,
-    null,
-    null,
-    {},
-    [],
-    "OCPP-1.6J",
-    {},
-  );
-  cp.events.on("error", () => undefined);
-  return cp;
-}
+import { newChargePoint } from "../../../../test/newChargePoint";
 
 const node = (id: string, type: string, data: object = {}): ScenarioNode =>
   ({

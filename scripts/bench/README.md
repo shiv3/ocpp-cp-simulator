@@ -787,7 +787,7 @@ report, per row.
 **What is not measured** is whether the knee _moves_, and that is recorded as a
 standing limitation rather than as work outstanding — see "Known limitations".
 The short version: one RPC per boot is measured (the coalescing window itself
-is unit-tested only, in `lib.bun.test.ts`), the residual's bound is argued,
+is unit-tested only, in `lib/*.bun.test.ts`), the residual's bound is argued,
 and settling the question needs a real CSMS at fleet size that this repository
 does not have. Every run records `bootsObserved`, `rpcsIssued` and `failed` in
 `--out` beside the per-row `reconnects` and the `hb.load` column, so the
@@ -1250,8 +1250,9 @@ read its commands there to repeat it.
 - `lib.ts` — pure logic: flag validation, the Prometheus exposition parser,
   before/after histogram diffing, quantile interpolation, table formatting,
   and the token-bucket/semaphore pacing helpers. No network, no sockets — see
-  `lib.bun.test.ts`.
-- `lib.bun.test.ts` — unit tests for the above (`bun test`).
+  `lib/*.bun.test.ts`. It is a barrel re-exporting the modules under `lib/`.
+- `lib/*.bun.test.ts` — unit tests for the above, one file per module
+  (`bun test`).
 - `tsconfig.json` — this directory isn't part of any package's project;
   typecheck it directly with `npx tsc --noEmit -p scripts/bench/tsconfig.json`.
   It is a `composite` project referenced from the root `tsconfig.json`, so

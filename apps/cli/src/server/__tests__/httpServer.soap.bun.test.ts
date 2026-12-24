@@ -20,15 +20,11 @@ import type {
 import { CPRegistry } from "../CPRegistry";
 import { EventBus } from "../eventBus";
 import { createHttpHandlers } from "../httpServer";
+import { stubServer } from "./httpTestKit";
 import { createLifecycle } from "../lifecycle";
 import type { CLIChargePointService } from "../../service";
 import { MAX_SOAP_REQUEST_BODY_BYTES } from "../httpServer";
 
-type FetchServer = Parameters<
-  ReturnType<typeof createHttpHandlers>["fetch"]
->[1];
-
-const stubServer = null as unknown as FetchServer;
 const cpId = "CP";
 const callbackUrl = "http://127.0.0.1:9700/ocpp/soap/CP/ChargePointService";
 const centralSystemUrl = "http://csms.example/CentralSystemService";

@@ -3,7 +3,7 @@ import type {
   SignedUpdateFirmwareRequestV16,
   SignedUpdateFirmwareResponseV16,
 } from "@ocpp-cp-simulator/ocpp/index";
-import type { HandlerOutcome } from "../../network-sim/ResponseEffectQueue";
+import type { HandlerOutcome } from "../HandlerOutcome";
 import { defaultBehavior16 } from "./defaultBehavior";
 
 /**

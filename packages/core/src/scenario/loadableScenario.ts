@@ -30,7 +30,7 @@
 
 import { SCENARIO_ID_MAX } from "@ocpp-cp-simulator/contracts/limits";
 
-import type { ScenarioDefinition } from "../cp/application/scenario/ScenarioTypes";
+import type { ScenarioDefinition } from "../cp/application/scenario/types/graph";
 import type { Diagnostic } from "./diagnostic";
 
 /** Fields without which nothing can load, in the order they are reported. */

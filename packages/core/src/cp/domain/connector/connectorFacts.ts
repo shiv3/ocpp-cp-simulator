@@ -249,11 +249,10 @@ export function connectorViewOf(record: ConnectorRecord): ConnectorView {
 /**
  * The 2.x `chargingState` of a transaction that is reported because somebody
  * asked (F06.FR.07) or because it goes on (E17.FR.14). With no cable in it is
- * `EVConnected`, not `Idle`: what the station has always sent.
+ * `Idle` (ChargingStateEnumType: the EV is not connected).
  */
 export function reportedChargingState(
   record: ConnectorRecord,
 ): TransactionChargingState {
-  const state = project201ChargingState(record.facts);
-  return state === "Idle" ? "EVConnected" : state;
+  return project201ChargingState(record.facts);
 }

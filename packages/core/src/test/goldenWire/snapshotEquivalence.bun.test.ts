@@ -17,7 +17,7 @@ import { BunSqliteDatabase } from "../../cp/infrastructure/persistence/BunSqlite
 import { createChargePointRepositories } from "../../cp/infrastructure/persistence/createChargePointRepositories";
 import { RepositoryStationStore } from "../../cp/domain/persistence/RepositoryStationStore";
 import { restoreSnapshot } from "../../cp/domain/persistence/restoreSnapshot";
-import { parsePersistedEngineState } from "../../cp/application/engine/ChargerState";
+import { StationRuntime } from "../../cp/infrastructure/charge-point/StationRuntime";
 import { OCPPStatus } from "../../cp/domain/types/OcppTypes";
 import type { SnapshotPart } from "../../station-kernel/snapshot";
 import type { WireVersion } from "./FakeCsms";
@@ -238,13 +238,9 @@ async function create(
 
 /** What the daemon does after it has built a station over a state database. */
 function readBack(rig: Rig): void {
-  const { stationStore } = rig.cp;
-  for (const [id, connector] of rig.cp.connectors) {
-    const stored = stationStore.loadConnector(id);
-    if (stored) connector.restoreRuntimeSnapshot(stored);
-  }
-  const engine = parsePersistedEngineState(stationStore.loadEngine());
-  if (engine) rig.cp.engine.restoreState(engine);
+  const runtime = new StationRuntime(rig.cp);
+  runtime.readBackConnectors();
+  runtime.readBackEngine();
 }
 
 /** The calls of the station, one word each: the action, and for a status

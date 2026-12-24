@@ -1,7 +1,7 @@
-import type {
-  ChargePointErrorCode,
-  OCPPAvailability,
+import {
   OCPPStatus,
+  type ChargePointErrorCode,
+  type OCPPAvailability,
 } from "../types/OcppTypes";
 import {
   reduceTransactionPatch,
@@ -21,7 +21,7 @@ import {
   type SessionWireChange,
 } from "./sessionWire";
 import type { PendingStart } from "../../../station-kernel/session";
-import { reduceFactsOfWrite } from "./connectorFacts";
+import { reduceFactsOfWrite, shownStatusOf } from "./connectorFacts";
 import type { StoredConnectorFacts } from "./storedConnectorFacts";
 
 /**
@@ -168,7 +168,35 @@ export function reduceConnectorRecord(
   record: ConnectorRecord,
   write: ConnectorWrite,
 ): ConnectorRecord {
-  return changesOf(write).reduce(reduceChange, record);
+  const changes = changesOf(write);
+  const next = changes.reduce(reduceChange, record);
+  return clearErrorOnRecovery(record, next, changes);
+}
+
+/**
+ * A connector that leaves Faulted has no error to report any more: the code,
+ * info and vendor code of the fault go with the same write (OCPP 1.6 §7.6,
+ * NoError). An error field the step itself sets stays.
+ */
+function clearErrorOnRecovery(
+  before: ConnectorRecord,
+  after: ConnectorRecord,
+  changes: readonly ConnectorChange[],
+): ConnectorRecord {
+  if (
+    shownStatusOf(before) !== OCPPStatus.Faulted ||
+    shownStatusOf(after) === OCPPStatus.Faulted
+  ) {
+    return after;
+  }
+  const sets = (kind: ConnectorChange["kind"]) =>
+    changes.some((change) => change.kind === kind);
+  return {
+    ...after,
+    errorCode: sets("errorCode") ? after.errorCode : "NoError",
+    errorInfo: sets("errorInfo") ? after.errorInfo : null,
+    vendorErrorCode: sets("vendorErrorCode") ? after.vendorErrorCode : null,
+  };
 }
 
 function reduceChange(

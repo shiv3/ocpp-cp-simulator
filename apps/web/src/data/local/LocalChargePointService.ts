@@ -52,6 +52,7 @@ import {
   type TransactionUpdateOptions,
 } from "@ocpp-cp-simulator/core/cp/domain/connector/Transaction";
 import type { ChargePoint } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
+import { StationRuntime } from "@ocpp-cp-simulator/core/cp/infrastructure/charge-point/StationRuntime";
 import type { Database } from "@ocpp-cp-simulator/core/cp/domain/persistence/Database";
 import { resetSimulatorState } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/resetState";
 import type { LocalScenarioRuntime } from "./LocalScenarioRuntime";
@@ -343,9 +344,9 @@ export class LocalChargePointService implements ChargePointService {
     this.scenarioRuntimes.delete(id);
     if (cp) {
       cp.disconnect();
+      new StationRuntime(cp).dispose(true);
     }
     this.chargePoints.delete(id);
-
     const subs = this.eventSubscriptions.get(id);
     if (subs) {
       subs.forEach((unsubscribe) => {
@@ -360,9 +361,7 @@ export class LocalChargePointService implements ChargePointService {
       });
       this.eventSubscriptions.delete(id);
     }
-
     this.listeners.delete(id);
-
     // Clean up per-CP networkSim config when CP is removed
     const store = this.readNetworkSimStore();
     if (store.perCp[id]) {

@@ -17,7 +17,7 @@ import {
   type ModemCommandInput,
 } from "@ocpp-cp-simulator/core/cp/domain/modem/index";
 import type { CellularPolicySet } from "@ocpp-cp-simulator/core/cp/domain/modem/cellularLink";
-import { createChargePoint } from "@ocpp-cp-simulator/core/cp/infrastructure/charge-point/createChargePoint";
+import { StationRuntime } from "@ocpp-cp-simulator/core/cp/infrastructure/charge-point/StationRuntime";
 import type {
   AuthorizationCacheSeedEntry,
   AuthorizationCacheView,
@@ -240,6 +240,7 @@ export type { CLIEvent, SessionSettledInfo };
 export { scenarioPositionIsOwnedBy, shouldReleaseEvSettingsOverride };
 
 export class CLIChargePointService {
+  private readonly _runtime: StationRuntime;
   private readonly _chargePoint: ChargePoint;
   private readonly _soapServer: OCPPSoapServer | null;
   private readonly _handlers: Set<EventHandler> = new Set();
@@ -433,57 +434,59 @@ export class CLIChargePointService {
       ? centralSystemUrl
       : buildBaseUrl(init.wsUrl, init.cpId);
 
-    this._chargePoint = createChargePoint(
-      init.cpId,
-      bootNotification,
-      init.connectors,
-      baseUrl,
-      init.basicAuth,
-      autoMeterValue,
-      this.database,
-      init.extraWsHeaders ?? {},
-      init.extraWsSubprotocols ?? [],
-      ocppVersion,
+    this._runtime = StationRuntime.build(
       {
-        centralSystemUrl,
-        soapCallbackUrl: init.soapCallbackUrl,
-        soapPath: init.soapPath,
-        // Each supervision URL goes through the same normalisation as the
-        // single one: `OCPPWebSocket` appends the cpId, so a URL that already
-        // ends in it would otherwise connect to `.../CP001/CP001`.
-        ...(init.supervisionUrls && !isSoapVersion(ocppVersion)
-          ? {
-              supervisionUrls: init.supervisionUrls.map((url) =>
-                buildBaseUrl(url, init.cpId),
-              ),
-            }
-          : {}),
-        ...(init.urlDistribution
-          ? { urlDistribution: init.urlDistribution }
-          : {}),
-        ...(init.inboundValidation
-          ? { inboundValidation: init.inboundValidation }
-          : {}),
-        ...stationOptionsOf(init),
-        ...(init.transport?.reconnect
-          ? { reconnect: init.transport.reconnect }
-          : {}),
-        ...(init.capabilityProfile
-          ? { capabilityProfile: init.capabilityProfile }
-          : {}),
-        ...(init.chargerCapabilities
-          ? { chargerCapabilities: init.chargerCapabilities }
-          : {}),
-        ...(init.modem ? { modem: init.modem } : {}),
-        ...(init.transport?.ws ? { ws: init.transport.ws } : {}),
-        ...idTagPoolOptionsOf(init),
+        id: init.cpId,
+        bootNotification,
+        connectors: init.connectors,
+        wsUrl: baseUrl,
+        basicAuth: init.basicAuth,
+        autoMeterValue,
+        extraWsHeaders: init.extraWsHeaders ?? {},
+        extraWsSubprotocols: init.extraWsSubprotocols ?? [],
+        ocppVersion,
+        transport: {
+          centralSystemUrl,
+          soapCallbackUrl: init.soapCallbackUrl,
+          soapPath: init.soapPath,
+          // Each supervision URL goes through the same normalisation as the
+          // single one: `OCPPWebSocket` appends the cpId, so a URL that already
+          // ends in it would otherwise connect to `.../CP001/CP001`.
+          ...(init.supervisionUrls && !isSoapVersion(ocppVersion)
+            ? {
+                supervisionUrls: init.supervisionUrls.map((url) =>
+                  buildBaseUrl(url, init.cpId),
+                ),
+              }
+            : {}),
+          ...(init.urlDistribution
+            ? { urlDistribution: init.urlDistribution }
+            : {}),
+          ...(init.inboundValidation
+            ? { inboundValidation: init.inboundValidation }
+            : {}),
+          ...stationOptionsOf(init),
+          ...(init.transport?.reconnect
+            ? { reconnect: init.transport.reconnect }
+            : {}),
+          ...(init.capabilityProfile
+            ? { capabilityProfile: init.capabilityProfile }
+            : {}),
+          ...(init.chargerCapabilities
+            ? { chargerCapabilities: init.chargerCapabilities }
+            : {}),
+          ...(init.modem ? { modem: init.modem } : {}),
+          ...(init.transport?.ws ? { ws: init.transport.ws } : {}),
+          ...idTagPoolOptionsOf(init),
+        },
+        securityProfile: init.securityProfile,
+        authorizationKey: init.authorizationKey,
+        cpoName: init.cpoName,
+        tls: init.tls,
       },
-      init.securityProfile,
-      init.authorizationKey,
-      init.cpoName,
-      init.tls,
-      processSimulationOptions(),
+      { database: this.database, simulation: processSimulationOptions() },
     );
+    this._chargePoint = this._runtime.chargePoint;
     // #925 / #927: what the diagnostic bundle and the OCPP scenario read
     // model name that the core does not own.
     this._chargePoint.diagnostics.setSources({
@@ -1564,6 +1567,9 @@ export class CLIChargePointService {
   private serviceLifecycleHost(): ServiceLifecycleHost {
     const self = (): CLIChargePointService => this;
     return {
+      get runtime() {
+        return self()._runtime;
+      },
       get chargePoint() {
         return self()._chargePoint;
       },
@@ -1646,6 +1652,9 @@ export class CLIChargePointService {
   private runtimePersistenceHost(): RuntimePersistenceHost {
     const self = (): CLIChargePointService => this;
     return {
+      get runtime() {
+        return self()._runtime;
+      },
       get chargePoint() {
         return self()._chargePoint;
       },

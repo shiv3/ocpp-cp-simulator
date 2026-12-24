@@ -72,6 +72,7 @@ function createRuntimeMocks(connectorIds = [1]) {
     status: OCPPStatus.Available,
     meterValue: 0,
     hasRunningTransaction: false,
+    availability: "Operative" as const,
     unlockResponse: "UnlockFailed" as
       "Unlocked" | "UnlockFailed" | "NotSupported",
     evSettings: {
@@ -102,6 +103,9 @@ function createRuntimeMocks(connectorIds = [1]) {
         connector.status = status;
       }
     }),
+    ocppVersion: "OCPP-1.6J",
+    connectors: connectorsById,
+    statusWhenFree: vi.fn(() => OCPPStatus.Available),
     startTransaction: vi.fn(),
     stopTransaction: vi.fn(),
     evDisconnected: vi.fn(),
@@ -127,6 +131,8 @@ function createRuntimeMocks(connectorIds = [1]) {
       createReservation: vi.fn(),
       getReservation: vi.fn(),
       getReservationForConnector: vi.fn(),
+      getAllReservations: vi.fn(() => []),
+      reservationOn: vi.fn(),
       cancelReservation: vi.fn(),
     },
     registerScenarioHandler: vi.fn(),

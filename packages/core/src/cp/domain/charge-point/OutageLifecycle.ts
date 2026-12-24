@@ -433,18 +433,25 @@ export class OutageLifecycle {
     connectors.forEach((connector) => {
       connector.lastAutoStartedScenarioKey = null;
     });
+    const beforeCascade = new Map(
+      [...connectors.values()].map((connector) => [
+        connector.id,
+        connector.status,
+      ]),
+    );
     host.chargePoint.status = OCPPStatus.Unavailable;
-    if (this._cascadedAtDrop.size === 0) {
-      // First teardown of the outage: which Unavailable did the cascade make?
-      for (const connector of connectors.values()) {
-        const before = this._statusAtDrop.get(connector.id);
-        if (
-          before !== undefined &&
-          before !== OCPPStatus.Unavailable &&
-          connector.status === OCPPStatus.Unavailable
-        ) {
-          this._cascadedAtDrop.set(connector.id, before);
-        }
+    // Which Unavailable did the cascade make, and from what? A repeated
+    // teardown of the same outage (a failed reconnect closes its socket) sees
+    // what the connectors became since: a transaction that ended offline
+    // leaves Available, not the Charging of the drop.
+    for (const connector of connectors.values()) {
+      const before = beforeCascade.get(connector.id);
+      if (
+        before !== undefined &&
+        before !== OCPPStatus.Unavailable &&
+        connector.status === OCPPStatus.Unavailable
+      ) {
+        this._cascadedAtDrop.set(connector.id, before);
       }
     }
     host.heartbeat().cleanup();

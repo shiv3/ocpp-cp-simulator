@@ -111,22 +111,45 @@ describe("the facts beside a connector's status", () => {
     }
   });
 
-  // What M5 has to decide: today these writes win over an open session.
-  it("keep an open session through a status that denies it", () => {
-    const denied = STATUSES.filter((s) => {
-      const record = run([
-        status(OCPPStatus.Available),
-        { kind: "transaction.set", transaction },
-        status(OCPPStatus.Charging),
-        status(s),
-      ]);
-      return projected(record) !== String(s);
-    });
-    expect(denied.sort()).toEqual([
-      OCPPStatus.Available,
-      OCPPStatus.Finishing,
-      OCPPStatus.Reserved,
-    ]);
+  it("follow every status written after every other during an open session", () => {
+    for (const availability of ["Operative", "Inoperative"] as const) {
+      for (const plugged of [true, false]) {
+        for (const from of STATUSES) {
+          for (const to of STATUSES) {
+            const record = run([
+              { kind: "availability", availability },
+              { kind: "cable", plugged },
+              { kind: "transaction.set", transaction },
+              status(from),
+              status(to),
+            ]);
+            expect([
+              availability,
+              plugged,
+              from,
+              to,
+              projected(record),
+            ]).toEqual([availability, plugged, from, to, to]);
+            expect(record.facts.inSession).toBe(true);
+          }
+        }
+      }
+    }
+  });
+
+  it("show a session again when it, or the next one, says something", () => {
+    const hidden: ConnectorWrite[] = [
+      { kind: "transaction.set", transaction },
+      status(OCPPStatus.Available),
+    ];
+    expect(run(hidden).facts.sessionHidden).toBe(true);
+    expect(
+      run([...hidden, status(OCPPStatus.Charging)]).facts.sessionHidden,
+    ).toBe(false);
+    expect(
+      run([...hidden, { kind: "transaction.set", transaction: null }]).facts
+        .sessionHidden,
+    ).toBe(false);
   });
 
   it("follow a restored snapshot", () => {

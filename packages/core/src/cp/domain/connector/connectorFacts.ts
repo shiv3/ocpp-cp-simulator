@@ -16,6 +16,14 @@ import type { ConnectorRecord, ConnectorWrite } from "./ConnectorRecord";
  *  that name an energy transfer says so. */
 const NO_ENERGY: ConnectorInput = { type: "setEnergyTransfer", to: "idle" };
 
+/** The statuses a connector has only without a session. Written while one is
+ *  open they show all the same, and the session goes on. */
+const WITHOUT_SESSION: ReadonlySet<OCPPStatus> = new Set([
+  OCPPStatus.Available,
+  OCPPStatus.Finishing,
+  OCPPStatus.Reserved,
+]);
+
 /** Nothing holds the connector back: every status but Unavailable, Faulted
  *  and Reserved says so. */
 const RELEASED: readonly ConnectorInput[] = [
@@ -70,6 +78,7 @@ function inputsOfStatus(
     }
   })();
   return [
+    { type: "hideSession", on: WITHOUT_SESSION.has(status) },
     ...inputs,
     {
       type: "overrideInoperative",

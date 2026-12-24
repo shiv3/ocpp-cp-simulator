@@ -35,6 +35,9 @@ export interface ConnectorFacts {
   readonly inoperativeOverridden: boolean;
   /** A session is open. */
   readonly inSession: boolean;
+  /** The connector was given a state that denies its open session (free,
+   *  finishing or reserved): the session goes on, the state shows. */
+  readonly sessionHidden: boolean;
   /** Apart from the session: energy can flow without one. */
   readonly energyTransfer: EnergyTransfer;
   /** The EV side asked for nothing or went away while the session stays: no
@@ -57,6 +60,7 @@ export function initialConnectorFacts(): ConnectorFacts {
     withdrawn: true,
     inoperativeOverridden: false,
     inSession: false,
+    sessionHidden: false,
     energyTransfer: "idle",
     energyOfferSuspended: false,
     energyHeld: false,

@@ -62,6 +62,7 @@ const FULL: Record<ScenarioNodeType | ScenarioFlowNodeType, ScenarioNodeData> =
       initialSoc: 20,
       stopReason: "EVDisconnected",
       idTokenType: "ISO14443",
+      ifNoTransaction: "skip",
     } satisfies Required<TransactionNodeData>,
     [ScenarioNodeType.METER_VALUE]: {
       ...base,
@@ -81,6 +82,7 @@ const FULL: Record<ScenarioNodeType | ScenarioFlowNodeType, ScenarioNodeData> =
         { time: 30, value: 5000 },
       ],
       autoCalculateInterval: false,
+      ifNoTransaction: "skip",
     } satisfies Required<MeterValueNodeData>,
     [ScenarioNodeType.DELAY]: {
       ...base,

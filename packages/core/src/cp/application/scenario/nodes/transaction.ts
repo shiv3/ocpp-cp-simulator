@@ -82,6 +82,10 @@ export async function executeTransaction(
   } else if (data.action === "stop") {
     if (ctx.callbacks.onHasTransaction?.() === false) {
       if (data.ifNoTransaction === "skip") {
+        // The remote stop this node was to carry out is dealt with: a later
+        // stop node must not reuse its reason.
+        ctx.remoteStopReason = null;
+        ctx.remoteStopOptions = null;
         ctx.callbacks.log?.(
           "Transaction stop: no transaction on the connector; skipped (ifNoTransaction: skip)",
           "info",

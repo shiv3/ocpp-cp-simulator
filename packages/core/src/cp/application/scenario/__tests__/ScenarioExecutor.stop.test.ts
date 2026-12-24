@@ -1,4 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
+import { EventEmitter } from "../../../shared/EventEmitter";
+import type { ScenarioEvents } from "../ScenarioTypes";
 import { ScenarioExecutor } from "../ScenarioExecutor";
 import type { ScenarioDefinition } from "../ScenarioTypes";
 import { ScenarioNodeType } from "../ScenarioTypes";
@@ -34,7 +36,7 @@ function autoMeterThenStopScenario(): ScenarioDefinition {
           incrementInterval: 1,
           incrementAmount: 10,
           maxValue: 999999,
-          maxTime: 1,
+          maxTime: 0.2,
         },
       },
       {
@@ -79,8 +81,8 @@ describe("ScenarioExecutor stop during auto-meter", () => {
     executor.stop();
     expect(onStopAutoMeterValue).toHaveBeenCalled();
 
-    // Wait well past maxTime (1s) to prove the stale timer never advances.
-    await new Promise((r) => setTimeout(r, 1200));
+    // Wait well past maxTime (0.2s) to prove the stale timer never advances.
+    await new Promise((r) => setTimeout(r, 600));
     await execution.catch(() => {});
 
     expect(onStopTransaction).not.toHaveBeenCalled();
@@ -136,13 +138,29 @@ describe("ScenarioExecutor onRunEnding", () => {
   });
 
   it("stop() ends the wait", async () => {
-    const executor = new ScenarioExecutor(twoNodeScenario(), {
-      onRunEnding: () => new Promise<void>(() => undefined),
+    let enteredWait: () => void = () => undefined;
+    const inWait = new Promise<void>((resolve) => {
+      enteredWait = resolve;
     });
+    const completed = vi.fn();
+    const events = new EventEmitter<ScenarioEvents>();
+    events.on("executionCompleted", completed);
+    const executor = new ScenarioExecutor(
+      twoNodeScenario(),
+      {
+        onRunEnding: () => {
+          enteredWait();
+          return new Promise<void>(() => undefined);
+        },
+      },
+      events,
+    );
     const run = executor.start();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await inWait;
     executor.stop();
     await run;
+    expect(completed).not.toHaveBeenCalled();
+    expect(executor.getContext().state).toBe("idle");
   });
 
   it("passes the largest response_time maxMs as the answer wait, else none", async () => {

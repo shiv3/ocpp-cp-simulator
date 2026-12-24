@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
 
+import { BunSqliteDatabase } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/BunSqliteDatabase";
 import { CLIChargePointService } from "../../service";
 import { handleJsonCommand } from "../../jsonMode";
 import { testCpInit } from "../../__tests__/testCpInit";
@@ -14,13 +15,14 @@ import { createRuntimeDeps, errorCodeFrom, runRpc } from "../socketServer";
  * non-critical type is dropped, and every surface says so; a critical type is
  * queued (#552) and succeeds; 1.6 keeps answering success.
  */
-function daemon(cpId: string, ocppVersion: string) {
+function daemon(cpId: string, ocppVersion: string, withDatabase = false) {
   const bus = new EventBus();
-  const registry = new CPRegistry(bus, null);
+  const database = withDatabase ? BunSqliteDatabase.open(":memory:") : null;
+  const registry = new CPRegistry(bus, database);
   registry.create(testCpInit({ cpId, ocppVersion }));
   return {
     registry,
-    deps: createRuntimeDeps({ registry, bus, database: null }),
+    deps: createRuntimeDeps({ registry, bus, database }),
   };
 }
 
@@ -28,6 +30,16 @@ const REQUEST = {
   method: "security_event_notification",
   params: { type: "InvalidMessages" },
 };
+
+/** The security events a station holds for the next Accepted boot. */
+function queuedSecurityEvents(chargePoint: {
+  pendingMessages: { loadAll(): { action: string; payload: string }[] };
+}): { type?: string }[] {
+  return chargePoint.pendingMessages
+    .loadAll()
+    .filter((m) => m.action === "SecurityEventNotification")
+    .map((m) => JSON.parse(m.payload) as { type?: string });
+}
 
 // A04.FR.02 (#552): a critical type is queued while offline, so the call succeeds.
 const CRITICAL = { type: "SettingSystemTime" };
@@ -101,7 +113,7 @@ describe("security_event_notification on a station that is not connected", () =>
     });
 
     it("queues a critical type on the control plane and answers success", async () => {
-      const { registry, deps } = daemon("CP-SEC-RPC-Q", version);
+      const { registry, deps } = daemon("CP-SEC-RPC-Q", version, true);
       cleanups.push(() => registry.shutdownAll());
 
       await runRpc(deps, {
@@ -109,10 +121,15 @@ describe("security_event_notification on a station that is not connected", () =>
         method: "security_event_notification",
         params: CRITICAL,
       });
+
+      const held = registry.get("CP-SEC-RPC-Q")?.chargePoint;
+      expect(queuedSecurityEvents(held!)).toEqual([
+        expect.objectContaining({ type: "SettingSystemTime" }),
+      ]);
     });
 
     it("queues a critical type on the MCP tool and answers success", async () => {
-      const { registry, deps } = daemon("CP-SEC-MCP-Q", version);
+      const { registry, deps } = daemon("CP-SEC-MCP-Q", version, true);
       cleanups.push(() => registry.shutdownAll());
 
       const response = await createMcpHandler(deps)(
@@ -139,12 +156,15 @@ describe("security_event_notification on a station that is not connected", () =>
         result: { isError?: boolean };
       };
       expect(body.result.isError).toBeFalsy();
+      expect(
+        queuedSecurityEvents(registry.get("CP-SEC-MCP-Q")!.chargePoint),
+      ).toEqual([expect.objectContaining({ type: "SettingSystemTime" })]);
     });
 
     it("queues a critical type in JSON Lines mode and succeeds", async () => {
       const service = new CLIChargePointService(
         testCpInit({ cpId: "CP-SEC-JSON-Q", ocppVersion: version }),
-        null,
+        BunSqliteDatabase.open(":memory:"),
       );
       cleanups.push(() => service.cleanup());
 
@@ -152,13 +172,21 @@ describe("security_event_notification on a station that is not connected", () =>
         command: "security_event_notification",
         params: CRITICAL,
       });
+
+      expect(queuedSecurityEvents(service.chargePoint)).toEqual([
+        expect.objectContaining({ type: "SettingSystemTime" }),
+      ]);
     });
   });
 
-  it("still answers success on 1.6, which queues it or suppresses it", async () => {
-    const { registry, deps } = daemon("CP-SEC-16", "OCPP-1.6J");
+  it("still answers success on 1.6, where a non-critical type is suppressed before the boot is Accepted", async () => {
+    const { registry, deps } = daemon("CP-SEC-16", "OCPP-1.6J", true);
     cleanups.push(() => registry.shutdownAll());
 
     await runRpc(deps, { cpId: "CP-SEC-16", ...REQUEST });
+
+    expect(
+      queuedSecurityEvents(registry.get("CP-SEC-16")!.chargePoint),
+    ).toEqual([]);
   });
 });

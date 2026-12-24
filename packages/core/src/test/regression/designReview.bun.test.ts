@@ -41,6 +41,8 @@ describe("S4: a state that cannot be stored fails the harness", () => {
     );
   });
   test("a key set to undefined is fine", async () => {
+    let readBack: unknown = "not reached";
+    let finished = false;
     const b: Behavior = {
       api: 1,
       id: "clear",
@@ -48,10 +50,16 @@ describe("S4: a state that cannot be stored fails the harness", () => {
         ctx.state.x = 1;
         (ctx.state as Record<string, unknown>).x = undefined;
         await ctx.sleep(1);
+        readBack = ctx.state.x;
+        finished = true;
       },
     };
     const run = await start({ version: "1.6", behaviors: [b] });
     await run.advance(5);
+    // The settle after the write did not throw: the behavior ran past it and
+    // reads the cleared key back as undefined.
+    expect(finished).toBe(true);
+    expect(readBack).toBeUndefined();
   });
 });
 

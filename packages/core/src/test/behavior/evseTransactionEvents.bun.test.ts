@@ -93,42 +93,47 @@ for (const version of ["2.0.1", "2.1"] as const) {
       expect(ended()[1].evse).toEqual(SECOND);
     });
 
-    test("the events of an outage name the connector each transaction was on, also after a restart", async () => {
-      db = BunSqliteDatabase.open(":memory:");
-      run = await station(db);
-      await start(2);
-      const { transactionId } = events()[0].transactionInfo;
-      run.cp.configuration.applyChange("AllowOfflineTxForUnknownId", "true");
-      run.cp.disconnect();
-      await run.settle();
-      await stop(2);
-      await start(1);
-      await start(3);
-      // The station restarts before it is online again.
-      await run.dispose();
-      run = await station(db);
-      await run.settle();
-      const queued = run.csms.frames
-        .filter((f) => f.dir === "CP>" && f.action === "TransactionEvent")
-        .map((f) => f.payload as Event)
-        .filter((e) => e.offline);
-      const of = (connector: object) =>
-        queued.filter(
-          (e) => JSON.stringify(e.evse) === JSON.stringify(connector),
+    for (const restart of [false, true]) {
+      test(`the events of an outage name the connector each transaction was on${restart ? ", after a restart too" : ""}`, async () => {
+        db = BunSqliteDatabase.open(":memory:");
+        run = await station(db);
+        await start(2);
+        const { transactionId } = events()[0].transactionInfo;
+        run.cp.configuration.applyChange("AllowOfflineTxForUnknownId", "true");
+        run.cp.disconnect();
+        await run.settle();
+        await stop(2);
+        await start(1);
+        await start(3);
+        if (restart) {
+          await run.dispose();
+          run = await station(db);
+        } else {
+          run.cp.connect();
+        }
+        await run.settle();
+        const queued = run.csms.frames
+          .filter((f) => f.dir === "CP>" && f.action === "TransactionEvent")
+          .map((f) => f.payload as Event)
+          .filter((e) => e.offline);
+        const of = (connector: object) =>
+          queued.filter(
+            (e) => JSON.stringify(e.evse) === JSON.stringify(connector),
+          );
+        expect(of(SECOND).at(-1)).toMatchObject({
+          eventType: "Ended",
+          transactionInfo: { transactionId },
+        });
+        for (const e of of(SECOND)) {
+          expect(e.transactionInfo.transactionId).toBe(transactionId);
+        }
+        expect(of(FIRST)[0].eventType).toBe("Started");
+        expect(of(THIRD)[0].eventType).toBe("Started");
+        expect(of(FIRST).length + of(SECOND).length + of(THIRD).length).toBe(
+          queued.length,
         );
-      expect(of(SECOND).at(-1)).toMatchObject({
-        eventType: "Ended",
-        transactionInfo: { transactionId },
       });
-      for (const e of of(SECOND)) {
-        expect(e.transactionInfo.transactionId).toBe(transactionId);
-      }
-      expect(of(FIRST)[0].eventType).toBe("Started");
-      expect(of(THIRD)[0].eventType).toBe("Started");
-      expect(of(FIRST).length + of(SECOND).length + of(THIRD).length).toBe(
-        queued.length,
-      );
-    });
+    }
 
     test("a transaction that goes on after a restart keeps its connector", async () => {
       db = BunSqliteDatabase.open(":memory:");

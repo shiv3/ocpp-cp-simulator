@@ -51,6 +51,9 @@ export interface ConnectorRecord {
   /** The start that waits for an answer here. Not stored: a restart forgets
    *  the wait, and with it the start. */
   readonly pendingStart: PendingStart | null;
+  /** Another connector of the EVSE is in use and this one shows it
+   *  (`blockSiblings`). Not stored: it follows from the other's facts. */
+  readonly blocked: boolean;
   /** What is true at the connector, version-neutral
    *  (docs/analyses/station-core.md). */
   readonly facts: ConnectorFacts;
@@ -66,6 +69,7 @@ export function initialConnectorRecord(): ConnectorRecord {
     transaction: null,
     sessionWire: null,
     pendingStart: null,
+    blocked: false,
     facts: initialConnectorFacts(),
   };
 }
@@ -114,6 +118,13 @@ export type ConnectorChange =
   | {
       readonly kind: "start.pending";
       readonly pendingStart: PendingStart | null;
+    }
+  /** Another connector of the EVSE is in use, or no longer. `silent`: nobody
+   *  hears of it, as of the `restore` it comes from. */
+  | {
+      readonly kind: "blocked";
+      readonly on: boolean;
+      readonly silent: boolean;
     }
   /** The cable goes in or out at the EV side. */
   | {
@@ -206,6 +217,8 @@ function reduceStored(
     }
     case "start.pending":
       return { ...record, pendingStart: write.pendingStart };
+    case "blocked":
+      return { ...record, blocked: write.on };
     case "session.wire":
       return record.sessionWire
         ? {

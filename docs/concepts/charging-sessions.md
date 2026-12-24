@@ -365,6 +365,7 @@ authorization status that was not `Accepted`; `refusal` is one of:
 | ------------- | ------------------------------------------------------------- |
 | `inSession`   | has a transaction                                             |
 | `starting`    | has another start that waits for its authorization            |
+| `evseBusy`    | shares its [EVSE](evse-topology.md) with one that is in use   |
 | `inoperative` | is Inoperative                                                |
 | `faulted`     | became `Faulted` during the wait                              |
 | `cancelled`   | restarted, or lost the transaction the tag was for, meanwhile |

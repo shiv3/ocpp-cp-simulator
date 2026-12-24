@@ -39,6 +39,8 @@ export function project16Status(view: ConnectorView): Status16 {
       return "Finishing";
     case "occupied":
       return "Preparing";
+    case "blocked":
+      return "Unavailable";
     case "free":
       return "Available";
   }
@@ -56,6 +58,8 @@ export function project201Status(view: ConnectorView): Status201 {
     case "finishing":
     case "occupied":
       return "Occupied";
+    // The CSMS sees at the EVSE that it is in use (2.0.1 G01.FR.08).
+    case "blocked":
     case "free":
       return "Available";
   }

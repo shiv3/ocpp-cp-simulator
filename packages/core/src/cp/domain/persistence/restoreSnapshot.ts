@@ -252,6 +252,8 @@ function withoutSession(
     energyOfferSuspended: false,
     energyHeld: false,
     operative: availability === "Operative",
+    // Follows from the other connectors of the EVSE once they are restored.
+    blocked: false,
   });
   return { ...base, facts, status: status as OCPPStatus };
 }

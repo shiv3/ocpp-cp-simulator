@@ -11,6 +11,7 @@ import {
   OcppCallNoAnswerError,
   OcppCallRejectedError,
 } from "@ocpp-cp-simulator/core/cp/domain/errors/OcppCallErrors";
+import { EvseBusyError } from "@ocpp-cp-simulator/core/cp/domain/errors/EvseBusyError";
 import type { ChargePointSnapshot } from "@ocpp-cp-simulator/client/interfaces/ChargePointService";
 import { RpcFailure } from "@ocpp-cp-simulator/contracts/index";
 import {
@@ -111,6 +112,10 @@ export function classifyFacadeError(err: unknown): RpcFailure | null {
   // which. No answer is a timeout, or a disconnect when the CALL never
   // reached the wire or the socket closed first.
   if (err instanceof OcppCallRejectedError) {
+    return new RpcFailure("invalid_params", err.message);
+  }
+  // #628: a cable for an EVSE that serves another connector.
+  if (err instanceof EvseBusyError) {
     return new RpcFailure("invalid_params", err.message);
   }
   if (err instanceof OcppCallNoAnswerError) {

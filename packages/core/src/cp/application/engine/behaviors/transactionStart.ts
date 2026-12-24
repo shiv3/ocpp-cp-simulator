@@ -17,6 +17,7 @@ import { reservationAdmits } from "../../../domain/reservation/Reservation";
 import {
   isFaulted,
   lateRefusal,
+  refusedByEvse,
   refused,
   whileStartPends,
 } from "./pendingStart";
@@ -175,6 +176,8 @@ export async function startTransaction(
     );
     return refused(pending ? "starting" : "inSession");
   }
+  const evseBusy = refusedByEvse(cp, connectorId);
+  if (evseBusy) return evseBusy;
   const wasFaulted = isFaulted(connector);
 
   // #697: TxStartPoint without Authorized (EVConnected alone): the

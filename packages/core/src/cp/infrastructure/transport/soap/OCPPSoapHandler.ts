@@ -160,7 +160,7 @@ export class OCPPSoapHandler implements IChargePointMessageHandler {
     return OCPP15_WIRE_PROFILE;
   }
 
-  public sendBootNotification(bootPayload: BootNotification): void {
+  private _sendBootNotification(bootPayload: BootNotification): void {
     this._requests.enqueueRequest(
       "BootNotification",
       soapPayload(bootPayload),
@@ -168,7 +168,7 @@ export class OCPPSoapHandler implements IChargePointMessageHandler {
     );
   }
 
-  public sendHeartbeat(): void {
+  private _sendHeartbeat(): void {
     const payload: HeartbeatRequestV16 = {};
     this._requests.enqueueRequest("Heartbeat", soapPayload(payload), (env) => {
       new HeartbeatResultHandler().handle(
@@ -402,6 +402,12 @@ export class OCPPSoapHandler implements IChargePointMessageHandler {
         return Promise.resolve();
       case "securityEventQueued":
       case "queuedSecurityEventsReleased":
+        return;
+      case "bootNotification":
+        this._sendBootNotification(event.payload);
+        return;
+      case "heartbeat":
+        this._sendHeartbeat();
         return;
       case "meterValues":
         this._sendMeterValue(

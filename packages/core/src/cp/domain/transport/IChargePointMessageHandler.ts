@@ -7,12 +7,7 @@ import type {
   OcppCallOutcome,
   ResolvedOcppCallRequest,
 } from "../types/OcppCall";
-import type {
-  BootNotification,
-  BootReason,
-  ChargePointErrorCode,
-  OCPPStatus,
-} from "../types/OcppTypes";
+import type { ChargePointErrorCode, OCPPStatus } from "../types/OcppTypes";
 import type { TransactionLifecycleEvent } from "./TransactionLifecycleEvent";
 import type { SecurityEventRaised, StationEvent } from "./StationEvent";
 import type {
@@ -33,11 +28,6 @@ export interface AuthorizeSendHooks {
 }
 
 export interface IChargePointMessageHandler {
-  sendBootNotification(
-    bootPayload: BootNotification,
-    reason?: BootReason,
-  ): void;
-  sendHeartbeat(): void;
   sendStatusNotification(
     connectorId: number,
     status: OCPPStatus,

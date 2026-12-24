@@ -501,7 +501,7 @@ describe("OCPP 2.x TransactionEvent CALLERROR retry (#490, E13)", () => {
 
   it("leaves no timer for a retry dropped offline, and does not retry other CALLs", () => {
     const { socket, tx, handler, rejected } = setup();
-    handler.sendHeartbeat();
+    handler.publish({ kind: "heartbeat" });
     socket.callError(socket.last().messageId);
     expect(rejected).toEqual([]);
     expect(vi.getTimerCount()).toBe(0);

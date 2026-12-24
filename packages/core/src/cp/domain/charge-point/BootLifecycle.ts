@@ -169,9 +169,11 @@ export class BootLifecycle {
     // BootNotification has been Accepted. The connector-level
     // StatusNotification fan-out happens in BootNotificationResultHandler
     // after we get the Accepted response.
-    this.host
-      .outbox()
-      .sendBootNotification(this.bootPayload(), this.host.state.bootReason);
+    this.host.outbox().publish({
+      kind: "bootNotification",
+      payload: this.bootPayload(),
+      reason: this.host.state.bootReason,
+    });
     this.host.chargePoint.error = "";
   }
 

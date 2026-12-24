@@ -549,7 +549,9 @@ export class ChargePoint {
       this._clock,
       this._timers,
     );
-    this._heartbeat.setHeartbeatCallback(() => this._outbox.sendHeartbeat());
+    this._heartbeat.setHeartbeatCallback(() =>
+      this._outbox.publish({ kind: "heartbeat" }),
+    );
     this._clockAligned = new ClockAlignedMeterScheduler(
       (boundary) => this.emitClockAlignedSamples(boundary),
       this._clock,

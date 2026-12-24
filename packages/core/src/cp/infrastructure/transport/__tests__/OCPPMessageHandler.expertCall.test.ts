@@ -70,7 +70,7 @@ describe("1.6 expert calls after the caller's wait (#389)", () => {
   it("withdraws a call still queued when its wait expires, so it never goes out", async () => {
     const { socket, handler } = setup();
     // An unanswered Heartbeat holds the serial slot for 30 s.
-    handler.sendHeartbeat();
+    handler.publish({ kind: "heartbeat" });
     const queued = handler.sendOcppCall({ action: "Heartbeat", payload: {} });
     const outcome = queued.catch((err: unknown) => err);
     expect(socket.written).toHaveLength(1);

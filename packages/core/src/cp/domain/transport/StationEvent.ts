@@ -2,6 +2,7 @@ import type {
   MeterSampleOverrides,
   ReadingContext,
 } from "../connector/MeterValueBuilder";
+import type { BootNotification, BootReason } from "../types/OcppTypes";
 import type { MonitoringEvent } from "../monitoring/MonitorEvaluation";
 import type {
   DiagnosticsStatus,
@@ -23,7 +24,9 @@ export type StationEvent =
   | QueuedSecurityEventsReleased
   | NotifyEventReported
   | NotifyEventQueued
-  | MeterValuesSampled;
+  | MeterValuesSampled
+  | BootNotificationDue
+  | HeartbeatDue;
 
 /** The status notifications of an update, a log upload or a diagnostics
  *  upload. */
@@ -109,4 +112,19 @@ export interface MeterValuesSampled {
   connectorId: number;
   context?: ReadingContext;
   overrides?: MeterSampleOverrides;
+}
+
+/**
+ * The station asks the CSMS to accept it: BootNotification.req. `reason` is
+ * the 2.x B01 reason; 1.6 and SOAP have no such field and ignore it.
+ */
+export interface BootNotificationDue {
+  kind: "bootNotification";
+  payload: BootNotification;
+  reason?: BootReason;
+}
+
+/** Heartbeat.req, from the heartbeat timer or an asked-for trigger. */
+export interface HeartbeatDue {
+  kind: "heartbeat";
 }

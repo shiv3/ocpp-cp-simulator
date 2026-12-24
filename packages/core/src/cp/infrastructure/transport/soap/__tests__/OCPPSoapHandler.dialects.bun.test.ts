@@ -369,7 +369,7 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
         });
         // The SOAP requests are chained: once the Heartbeat.req is out,
         // the StartTransaction answer has been handled.
-        handler.sendHeartbeat();
+        handler.publish({ kind: "heartbeat" });
         await waitForOperationCount(csms.received, "Heartbeat", 1);
         await waitForOperationCount(csms.received, "StartTransaction", 1);
 
@@ -491,7 +491,7 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
       handler.setBootStatus({ status: "Accepted" });
 
       try {
-        handler.sendHeartbeat();
+        handler.publish({ kind: "heartbeat" });
 
         const request = await waitForOperationCount(
           csms.received,

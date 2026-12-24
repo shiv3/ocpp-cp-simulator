@@ -416,7 +416,7 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
     return this._transactionEvents.hasTransactionEventsToDeliver(transactionId);
   }
 
-  public sendBootNotification(
+  private _sendBootNotification(
     bootPayload: BootNotification,
     reason: BootReason = "PowerUp",
   ): void {
@@ -437,7 +437,7 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
     this.send("BootNotification", messageId, payload);
   }
 
-  public sendHeartbeat(): void {
+  private _sendHeartbeat(): void {
     const messageId = this.generateMessageId();
     const payload: HeartbeatRequestV201 = {};
     this.send("Heartbeat", messageId, payload);
@@ -613,6 +613,12 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
           event.type,
           event.techInfo,
         );
+      case "bootNotification":
+        this._sendBootNotification(event.payload, event.reason);
+        return;
+      case "heartbeat":
+        this._sendHeartbeat();
+        return;
       case "meterValues":
         this._transactionMessages.sendMeterValue(
           event.transactionId,

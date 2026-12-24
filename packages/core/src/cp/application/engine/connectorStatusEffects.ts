@@ -3,12 +3,26 @@ import { isAllowedConnectorStatusTransition } from "../../domain/connector/Conne
 import type { ChargePoint } from "../../domain/charge-point/ChargePoint";
 import type { OCPPStatus } from "../../domain/types/OcppTypes";
 
+type StatusWrite = Extract<ConnectorChange, { kind: "status" }>;
+
+/** The status `write` announces: the one it writes, or, for a `report`, the
+ *  one the connector has. */
+export function announcementOf(
+  write: ConnectorChange,
+  current: OCPPStatus,
+): StatusWrite | null {
+  if (write.kind === "status") return write;
+  return write.kind === "report"
+    ? { kind: "status", status: current, scope: "full" }
+    : null;
+}
+
 /** What a status write does outside the connector, once the record has it:
  *  the station's events, then the StatusNotification. */
 export function announceStatus(
   connectorId: number,
   from: OCPPStatus,
-  write: Extract<ConnectorChange, { kind: "status" }>,
+  write: StatusWrite,
   host: {
     readonly station: Pick<
       ChargePoint,

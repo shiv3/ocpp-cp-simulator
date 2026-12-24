@@ -1767,6 +1767,12 @@ export class ChargePoint {
     );
   }
 
+  /** Report the status a connector has once more; nothing changes.
+   * @see ConnectorStatusControl.reportConnectorStatus */
+  reportConnectorStatus(connectorId: number): void {
+    this._parts.statusControl.reportConnectorStatus(connectorId);
+  }
+
   /** A write to a connector's engine record (docs/concepts/charger-engine.md). */
   private writeConnector(connectorId: number, write: ConnectorWrite): void {
     this._engine.dispatch({ type: "connector.write", connectorId, write });

@@ -250,6 +250,11 @@ found are closed in two ways:
   not change what the connector shows; the next status write does. The same
   holds for an availability and for a cable whose plug-in changes no status.
 
+**A report is a command of its own.** `reportConnectorStatus` sends the status a
+connector has once more, and its listeners hear it; nothing is written. A boot
+and a link that comes back use it. They used to write the status over itself,
+which computed facts would take for news.
+
 **An open session can be hidden** (`sessionHidden`): `Available`, `Finishing`
 and `Reserved` written while a transaction runs show, and the session goes on
 behind them, as before.

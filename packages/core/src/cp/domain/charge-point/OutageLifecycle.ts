@@ -59,6 +59,7 @@ export interface OutageHost {
     | "startHeartbeat"
     | "status"
     | "stopMonitoring"
+    | "reportConnectorStatus"
     | "updateConnectorStatus"
   >;
   /** The boot facts the charge point shares with the boot lifecycle. */
@@ -347,16 +348,15 @@ export class OutageLifecycle {
       cp.updateConnectorStatus(0, cpTarget);
     }
     cp.connectors.forEach((connector) => {
-      let target = connector.status;
       const made = cascaded.get(connector.id);
       if (
-        target === OCPPStatus.Unavailable &&
+        connector.status === OCPPStatus.Unavailable &&
         made !== undefined &&
         connector.transaction === null &&
         // An availability change made while the link was going down is real.
         connector.availability !== "Inoperative"
       ) {
-        target =
+        const target =
           made === OCPPStatus.Reserved && !reserved.has(connector.id)
             ? OCPPStatus.Available
             : made;
@@ -365,9 +365,12 @@ export class OutageLifecycle {
           status: target,
           scope: "event",
         });
-      }
-      if (reportAll || !knows(connector.id, target)) {
-        cp.updateConnectorStatus(connector.id, target);
+        // Named again: a listener of the write above may have moved on.
+        if (reportAll || !knows(connector.id, target)) {
+          cp.updateConnectorStatus(connector.id, target);
+        }
+      } else if (reportAll || !knows(connector.id, connector.status)) {
+        cp.reportConnectorStatus(connector.id);
       }
     });
     // H04 steps 4-6 / Figure 84: the EVSE is reported Available (above),

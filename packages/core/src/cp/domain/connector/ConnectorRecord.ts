@@ -78,6 +78,9 @@ export type ConnectorChange =
        *  in it (#618). */
       readonly allowInvalidTransition?: boolean;
     }
+  /** Nothing changes: the status the connector has is reported once more, to
+   *  the CSMS and to every listener. */
+  | { readonly kind: "report" }
   | { readonly kind: "availability"; readonly availability: OCPPAvailability }
   | {
       readonly kind: "scheduledAvailability";
@@ -189,6 +192,8 @@ function reduceStored(
             ? record.transaction
             : write.transaction,
       };
+    case "report":
+      return record;
     // The facts are the whole of these (`reduceFactsOfWrite`).
     case "cable":
     case "evReady":

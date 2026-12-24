@@ -648,6 +648,12 @@ export class Connector {
           previousStatus: previous.status,
         });
         break;
+      case "report":
+        this.eventsEmitter.emit("statusChange", {
+          status: previous.status,
+          previousStatus: previous.status,
+        });
+        break;
       case "availability":
         this.eventsEmitter.emit("availabilityChange", {
           availability: write.availability,

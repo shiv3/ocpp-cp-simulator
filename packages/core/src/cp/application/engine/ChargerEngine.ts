@@ -18,7 +18,7 @@ import {
 } from "../../domain/connector/ConnectorRecord";
 import { isOcpp2Version } from "../../domain/types/OcppVersion";
 import { RESERVED_PREFIX } from "./behaviorFit";
-import { announceStatus } from "./connectorStatusEffects";
+import { announcementOf, announceStatus } from "./connectorStatusEffects";
 import { LogType } from "../../shared/Logger";
 import type { SimClock } from "../../shared/clock";
 import { csmsActionAliases } from "../../domain/types/csmsActionNames";
@@ -384,8 +384,9 @@ export class ChargerEngine implements ChargePointEngine {
   ): void {
     connector.applyWrite(previous, write);
     this.emitWriteHooks(connector.id, previous, write);
-    if (write.kind === "status") {
-      announceStatus(connector.id, previous.status, write, {
+    const announced = announcementOf(write, previous.status);
+    if (announced) {
+      announceStatus(connector.id, previous.status, announced, {
         station: this.host,
         warn: (message) => this.warn(message),
       });

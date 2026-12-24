@@ -200,12 +200,14 @@ async function run(
   c: Case,
   failActions: readonly string[],
   authorizeStatus?: string,
-): Promise<{ outcome: string; actions: string[] }> {
+  answerWith?: Readonly<Record<string, unknown>>,
+): Promise<{ outcome: string; actions: string[]; failed: string[] }> {
   const server = startScriptedCsms({
     boot: () => ({ status: "Accepted", interval: 300 }),
     ocpp201: c.version === "OCPP-2.0.1",
     failActions,
     ...(authorizeStatus ? { authorizeStatus } : {}),
+    ...(answerWith ? { answerWith } : {}),
   });
   servers.push(server);
   let out = "";
@@ -225,12 +227,22 @@ async function run(
     { stdout: (t) => void (out += t), stderr: () => undefined },
   );
   const json = JSON.parse(out) as {
-    results: Array<{ templateId: string; outcome: string }>;
+    results: Array<{
+      templateId: string;
+      outcome: string;
+      assertions?: Array<{ id: string; status: string }>;
+    }>;
   };
   // `--select` matches by prefix: keep the one template under test.
   const mine = json.results.filter((r) => r.templateId === c.id);
   expect(mine).toHaveLength(1);
-  return { outcome: mine[0].outcome, actions: server.actions.flat() };
+  return {
+    outcome: mine[0].outcome,
+    actions: server.actions.flat(),
+    failed: (mine[0].assertions ?? [])
+      .filter((a) => a.status === "failed")
+      .map((a) => a.id),
+  };
 }
 
 describe.each(CASES)("$id", (c) => {
@@ -260,3 +272,42 @@ describe.each(CASES.filter((c) => c.fails.includes("Authorize")))(
     }, 40_000);
   },
 );
+
+// The always-on response check judges the CALLRESULT itself: an answer that
+// breaks the response schema fails the run although it is a CALLRESULT.
+const BAD_ANSWERS: ReadonlyArray<{
+  readonly id: string;
+  readonly answerWith: Readonly<Record<string, unknown>>;
+  readonly why: string;
+}> = [
+  {
+    id: "cert201-lock-failure-event",
+    answerWith: { NotifyEvent: { accepted: true } },
+    why: "a NotifyEventResponse that is not empty (N07.FR.03, G05.FR.03)",
+  },
+  {
+    id: "cert201-external-limit-set",
+    answerWith: { NotifyChargingLimit: { status: "Accepted" } },
+    why: "a NotifyChargingLimitResponse with a field the schema does not have",
+  },
+  {
+    id: "cert201-transaction-start-ev-detected",
+    answerWith: { TransactionEvent: { totalCost: "free" } },
+    why: "a TransactionEventResponse whose totalCost is not a number",
+  },
+  {
+    id: "cert16-time-notation",
+    answerWith: { Heartbeat: { currentTime: "yesterday at noon" } },
+    why: "a Heartbeat.conf whose currentTime is not an ISO 8601 date-time (1.6 section 3.15)",
+  },
+];
+
+describe.each(BAD_ANSWERS)("$id", (b) => {
+  it(`fails for ${b.why}`, async () => {
+    const c = CASES.find((x) => x.id === b.id);
+    if (!c) throw new Error(`no case for ${b.id}`);
+    const got = await run(c, [], undefined, b.answerWith);
+    expect(got.outcome).toBe("FAIL");
+    expect(got.failed).toEqual(["csms-response-schema"]);
+  }, 40_000);
+});

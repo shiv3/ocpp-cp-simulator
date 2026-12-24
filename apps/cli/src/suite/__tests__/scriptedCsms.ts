@@ -132,6 +132,9 @@ export function startScriptedCsms(options: {
   /** Actions this CSMS answers with a CALLERROR (InternalError) instead of
    *  its usual answer: a CSMS that fails to process them (#1213). */
   failActions?: readonly string[];
+  /** Actions this CSMS answers with this CALLRESULT payload instead of its
+   *  usual answer, valid or not (#1213). */
+  answerWith?: Readonly<Record<string, unknown>>;
 }): ScriptedCsms {
   let refuse = false;
   let refuseUntil = 0;
@@ -277,6 +280,10 @@ export function startScriptedCsms(options: {
         actions[n].push(action);
         if (options.failActions?.includes(action)) {
           ws.send(JSON.stringify([4, id, "InternalError", "scripted", {}]));
+          return;
+        }
+        if (options.answerWith && action in options.answerWith) {
+          ws.send(JSON.stringify([3, id, options.answerWith[action]]));
           return;
         }
         if (

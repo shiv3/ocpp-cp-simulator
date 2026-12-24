@@ -48,6 +48,7 @@ export const REQUIRED_AND_MONITORING_VARIABLES: readonly DeviceModelVariableDef[
     // authentication. It is the 1.6 AuthorizationKey; never readable.
     persistent("SecurityCtrlr", "BasicAuthPassword", "AuthorizationKey", {
       mutability: "WriteOnly",
+      secret: true,
       dataType: "string",
       // 16-40 characters on 2.x (A00.FR.202, whitepaper §7.2). A monitor could
       // leak the secret through NotifyEvent actualValue, so none is allowed.

@@ -3,10 +3,6 @@ import type { SimClock } from "../../shared/clock";
 import type { Outbox } from "../transport/Outbox";
 import type { ConfigurationStore } from "./ConfigurationStore";
 import {
-  readStoredOverride,
-  writeStoredOverride,
-} from "./configurationChangeInterceptors";
-import {
   CHARGE_POINT_IDENTITY_KEY,
   chargePointIdentityRejection,
   identityRenameTimings,
@@ -85,10 +81,9 @@ export class IdentityRename {
   /** The identity accepted by ChangeConfiguration / SetVariables that the
    *  next reboot activates, or null. */
   get pendingIdentity(): string | null {
-    const raw = readStoredOverride(
-      this.station.configuration().overrides,
-      PENDING_IDENTITY_OVERRIDE,
-    );
+    const raw = this.station
+      .configuration()
+      .storedOverride(PENDING_IDENTITY_OVERRIDE);
     return raw === null || raw === "" ? null : raw;
   }
 
@@ -171,10 +166,8 @@ export class IdentityRename {
 
   /** "" = nothing pending. */
   private storePending(identity: string): void {
-    writeStoredOverride(
-      this.station.configuration().overrides,
-      PENDING_IDENTITY_OVERRIDE,
-      identity,
-    );
+    this.station
+      .configuration()
+      .storeOverride(PENDING_IDENTITY_OVERRIDE, identity);
   }
 }

@@ -1,14 +1,14 @@
 import type { Migration } from "./index";
 
 /**
- * v35: `connector_runtime.facts_json`, what is true at the connector
+ * v36: `connector_runtime.facts_json`, what is true at the connector
  * (`StoredConnectorFacts`). The status a connector shows is computed from it.
  * Guarded like the earlier column migrations; NULL (every row of an older
  * database) restores as before, from the stored status, and the next save of
  * the row fills it.
  */
-export const migration0035ConnectorFacts: Migration = {
-  version: 35,
+export const migration0036ConnectorFacts: Migration = {
+  version: 36,
   name: "connector-facts",
   up(db) {
     const cols = new Set(

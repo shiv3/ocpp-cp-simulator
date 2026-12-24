@@ -29,6 +29,8 @@
  *   §3.5.4, C15.FR.08), else rejected (C15 scenario step 5).
  */
 
+import { effectiveStatus } from "../../../station-kernel/authorizationCache";
+
 /** Configuration-agnostic switches the decision reads. */
 export interface LocalAuthorizationPolicy {
   /** 1.6 `AuthorizationCacheEnabled`; 2.x `AuthCacheCtrlr.Enabled`. */
@@ -91,20 +93,8 @@ export const UNKNOWN_OFFLINE_REJECT_STATUS = "Invalid";
 
 const ACCEPTED = "Accepted";
 
-/** Stored status, or `Expired` once an Accepted entry's expiry has passed. */
-export function effectiveStatus(
-  entry: KnownAuthorization,
-  now: number,
-): string {
-  if (
-    entry.status === ACCEPTED &&
-    entry.expiresAt !== undefined &&
-    entry.expiresAt <= now
-  ) {
-    return "Expired";
-  }
-  return entry.status;
-}
+// Defined with the cache slice in the station kernel; re-exported here.
+export { effectiveStatus };
 
 export function resolveLocalAuthorization(
   input: LocalAuthorizationInput,

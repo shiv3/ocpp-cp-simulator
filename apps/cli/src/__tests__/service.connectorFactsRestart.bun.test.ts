@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { BunSqliteDatabase } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/BunSqliteDatabase";
-import { migration0035ConnectorFacts } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/migrations/0035-connector-facts";
+import { migration0036ConnectorFacts } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/migrations/0036-connector-facts";
 import type { Connector } from "@ocpp-cp-simulator/core/cp/domain/connector/Connector";
 import { OCPPStatus } from "@ocpp-cp-simulator/core/cp/domain/types/OcppTypes";
 import { CLIChargePointService } from "../service";
@@ -41,7 +41,7 @@ const storedRow = (db: BunSqliteDatabase) =>
     [INIT.cpId],
   )!;
 
-/** A database as schema v34 left it, opened by this build. */
+/** A database as schema v35 left it, opened by this build. */
 function olderDatabase(row: {
   status: string;
   availability: string;
@@ -57,8 +57,8 @@ function olderDatabase(row: {
       "VALUES (?, 1, ?, ?, ?, 0, 1500, '2026-07-01T00:10:00.000Z')",
     [INIT.cpId, row.status, row.availability, row.transaction],
   );
-  migration0035ConnectorFacts.up(db);
-  migration0035ConnectorFacts.up(db);
+  migration0036ConnectorFacts.up(db);
+  migration0036ConnectorFacts.up(db);
   return db;
 }
 

@@ -26,7 +26,7 @@ interface ConnectorRuntimeRow {
   transaction_json: string | null;
   /** 1 / 0; `null` on rows written before the v34 migration added it. */
   cable_plugged: number | null;
-  /** `null` on rows written before the v35 migration added it. */
+  /** `null` on rows written before the v36 migration added it. */
   facts_json: string | null;
   meter_value_wh: number;
   soc_percent: number | null;

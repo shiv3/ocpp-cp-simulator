@@ -94,6 +94,7 @@ export const ConfigurationKeys = {
       required: false,
       readonly: false,
       writeonly: true,
+      secret: true,
       type: "string",
     } as StringConfigurationKey,
     AdditionalRootCertificateCheck: {
@@ -130,6 +131,13 @@ export type ConfigurationKey<T = ConfigurationKeyType> = {
   name: string;
   readonly: boolean;
   writeonly?: boolean;
+  /**
+   * The value is a credential: it never leaves the process by default (a
+   * snapshot or export names it as withheld unless secrets are asked for, and
+   * the text redactors know its name). A property of the definition, so a new
+   * secret key is one flag, not an entry in a list elsewhere.
+   */
+  secret?: boolean;
   required: boolean;
   type: T;
   /** Inclusive bounds of an integer key; out of range → `Rejected`. */

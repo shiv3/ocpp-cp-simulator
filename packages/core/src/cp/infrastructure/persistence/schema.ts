@@ -233,6 +233,11 @@ CREATE TABLE IF NOT EXISTS blueprints (
 -- composed into one reusable fleet. Daemon-side only, like \`blueprints\`.
 ${FLEET_TEMPLATES_TABLE_SQL}
 
+-- Local authorization list (D3 of docs/analyses/station-core.md): its version
+-- and entries as one JSON object per charge point, the \`localAuthList\` slice
+-- of the station document.
+${LOCAL_AUTH_LIST_TABLE_SQL}
+
 CREATE TABLE IF NOT EXISTS charge_point_state (
   cp_id             TEXT PRIMARY KEY,
   desired_connected INTEGER NOT NULL DEFAULT 0,
@@ -405,6 +410,7 @@ export const TABLES: readonly TableSpec[] = [
   { name: "configuration", perCp: true, resetOnStateReset: true },
   { name: "pending_messages", perCp: true, resetOnStateReset: true },
   { name: "authorization_cache", perCp: true, resetOnStateReset: true },
+  { name: "local_auth_list", perCp: true, resetOnStateReset: true },
   { name: "kv", perCp: false, resetOnStateReset: true },
   { name: "logs", perCp: true, resetOnStateReset: true },
   { name: "charge_points", perCp: true, resetOnStateReset: true },
@@ -443,6 +449,7 @@ export {
   SchemaVersionMismatchError,
 } from "./storedSchemaVersion";
 import { FLEET_TEMPLATES_TABLE_SQL } from "./migrations/0027-fleet-templates";
+import { LOCAL_AUTH_LIST_TABLE_SQL } from "./migrations/0035-local-auth-list";
 import { TX_ENDED_SAMPLES_TABLE_SQL } from "./migrations/0033-tx-ended-samples";
 import {
   LEGACY_STARTUP_SOURCE_PREFIX,

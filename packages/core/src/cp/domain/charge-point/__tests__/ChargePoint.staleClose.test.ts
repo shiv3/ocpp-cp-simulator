@@ -136,7 +136,7 @@ describe("ChargePoint stale socket close (#478)", () => {
       const outboxClosed = vi.spyOn(cp["_outbox"], "onWebSocketClosed");
       const heartbeatCleanup = vi.spyOn(cp["_heartbeat"], "cleanup");
       const reservationDispose = vi.spyOn(cp["_reservationManager"], "dispose");
-      const localAuthDispose = vi.spyOn(cp["_localAuthListManager"], "dispose");
+      const localAuthDispose = vi.spyOn(cp.localAuthListManager, "dispose");
 
       oldSocket.fireClose(1005);
 
@@ -159,7 +159,7 @@ describe("ChargePoint stale socket close (#478)", () => {
     const { cp } = newChargePoint();
     cp.connect();
     const socket = await openAndBoot(cp);
-    const list = cp["_localAuthListManager"];
+    const list = cp.localAuthListManager;
     list.applyFull(
       3,
       [{ idTag: "LISTED", idTagInfo: { status: "Accepted" } }],

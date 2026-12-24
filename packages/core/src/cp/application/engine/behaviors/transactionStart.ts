@@ -17,6 +17,7 @@ import { reservationAdmits } from "../../../domain/reservation/Reservation";
 import {
   isFaulted,
   lateRefusal,
+  refusedByEvse,
   refused,
   whileStartPends,
 } from "./pendingStart";
@@ -175,6 +176,8 @@ export async function startTransaction(
     );
     return refused(pending ? "starting" : "inSession");
   }
+  const evseBusy = refusedByEvse(cp, connectorId);
+  if (evseBusy) return evseBusy;
   const wasFaulted = isFaulted(connector);
   // A Faulted connector offers no charging; the fault is not cleared by a
   // start. A remote start was Rejected for it before it got here (F01.FR.23).

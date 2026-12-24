@@ -1,6 +1,7 @@
 import { LogType, type Logger } from "../../shared/Logger";
 import type { Outbox } from "../transport/Outbox";
 import { OCPPStatus } from "../types/OcppTypes";
+import { assertEvseFree } from "../topology/evseExclusion";
 import { isOcpp2Version } from "../types/OcppVersion";
 import type { ChargePoint } from "./ChargePoint";
 import type { StartTransactionOptions } from "./ChargePointTypes";
@@ -17,6 +18,7 @@ export interface PlugInFlowHost {
     | "poweredOff"
     | "startTransaction"
     | "stopTransaction"
+    | "topology"
     | "updateConnectorStatus"
   >;
   readonly configuration: () => ConfigurationStore;
@@ -172,7 +174,8 @@ export class PlugInFlow {
    * §4.10; 2.x E10, after the Updated `CablePluggedIn`). In any other state
    * (another running transaction, Unavailable, Faulted, Reserved, power
    * lost) the cable is recorded and the status stays: the plug-in does not
-   * lift them. Unplug with {@link evDisconnected}.
+   * lift them. While another connector of the EVSE is in use the cable does not
+   * go in: `EvseBusyError` (#628). Unplug with {@link evDisconnected}.
    */
   evPlugIn(connectorId: number): void {
     const connector = this.host.chargePoint.getConnector(connectorId);
@@ -197,6 +200,7 @@ export class PlugInFlow {
       }
       return;
     }
+    assertEvseFree(this.host.chargePoint, connectorId);
     if (connector.hasRunningTransaction && !this.host.chargePoint.poweredOff) {
       connector.markEvPluggedIn();
       // The cable comes back to a transaction an EV-side disconnect

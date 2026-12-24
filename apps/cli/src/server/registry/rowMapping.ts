@@ -287,11 +287,6 @@ export function parsePersistedSecurityProfile(
   );
 }
 
-/**
- * The fields an update keeps when it omits them: the security-sensitive ones a
- * redacted snapshot cannot send back, and the labels (#446) — an update that
- * does not mention them keeps them, `{}` clears them.
- */
 /** #628: NULL is the 1:1 station. One this build cannot use is reported: the
  *  station comes back 1:1, which its CSMS will notice. */
 export function restoreTopology(
@@ -307,6 +302,11 @@ export function restoreTopology(
   return {};
 }
 
+/**
+ * The fields an update keeps when it omits them: the security-sensitive ones a
+ * redacted snapshot cannot send back, and the labels (#446) — an update that
+ * does not mention them keeps them, `{}` clears them.
+ */
 export function preserveOmittedInit(
   existing: ChargePointInitOptions,
   next: ChargePointInitOptions,

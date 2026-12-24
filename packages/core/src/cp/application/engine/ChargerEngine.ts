@@ -17,6 +17,7 @@ import {
   type ConnectorChange,
   type ConnectorRecord,
 } from "../../domain/connector/ConnectorRecord";
+import { blockSiblings } from "../../domain/topology/evseExclusion";
 import { isOcpp2Version } from "../../domain/types/OcppVersion";
 import { RESERVED_PREFIX } from "./behaviorFit";
 import { announceStatus } from "./connectorStatusEffects";
@@ -381,6 +382,11 @@ export class ChargerEngine implements ChargePointEngine {
     for (const write of changesOf(event.write)) {
       this.performConnectorChange(connector, previous, write, now);
     }
+    blockSiblings(
+      this.host,
+      event.connectorId,
+      changesOf(event.write).some(({ kind }) => kind === "restore"),
+    );
   }
 
   private performConnectorChange(

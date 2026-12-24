@@ -23,6 +23,7 @@ const offered: ConnectorFacts = {
 const view = (over: Partial<ConnectorView> = {}): ConnectorView => ({
   ...offered,
   operative: true,
+  blocked: false,
   ...over,
 });
 
@@ -154,7 +155,7 @@ describe("reduceConnectorFacts", () => {
     let facts = offered;
     return inputs.map((input) => {
       facts = reduceConnectorFacts(facts, input);
-      return project16Status({ ...facts, operative: true });
+      return project16Status(view(facts));
     });
   };
 

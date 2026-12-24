@@ -5,6 +5,7 @@ import type { SimClock } from "../../shared/clock";
 import { Connector } from "../connector/Connector";
 import type { ChargePointEngine } from "../engine/ChargePointEngine";
 import type { ConnectorWrite } from "../connector/ConnectorRecord";
+import { blockSiblings } from "../topology/evseExclusion";
 import { OCPPStatus } from "../types/OcppTypes";
 import type { ChargePointStatus, OCPPAvailability } from "../types/OcppTypes";
 import type { StationStore } from "../persistence/StationStore";
@@ -35,10 +36,13 @@ export interface ConnectorWiringHost {
     | "clearChargingProfiles"
     | "configuration"
     | "connectorNumber"
+    | "engine"
     | "getConnector"
+    | "ocppVersion"
     | "poweredOff"
     | "runPendingResetOnIdle"
     | "stopTransaction"
+    | "topology"
     | "updateConnectorStatus"
   >;
   readonly authorizationFlow: () => AuthorizationFlow;
@@ -242,6 +246,7 @@ export class ConnectorWiring {
     const removed = this.host.connectors().delete(connectorId);
     if (removed) {
       this.host.events().emit("connectorRemoved", { connectorId });
+      blockSiblings(this.host.chargePoint, connectorId);
       // 1.6 §9.1.16: the key is the number of connectors the station has.
       this.host.chargePoint.configuration.setRuntimeValue(
         "NumberOfConnectors",

@@ -139,6 +139,9 @@ const left = (facts: ConnectorFacts): ConnectorFacts => ({
 export interface ConnectorView extends ConnectorFacts {
   /** Station, EVSE and connector are all operative. */
   readonly operative: boolean;
+  /** Another connector of the EVSE is in use, and the station shows it here
+   *  (OCPP 1.6; 2.x has the EVSE for it). */
+  readonly blocked: boolean;
 }
 
 export type ConnectorPhase =
@@ -148,6 +151,7 @@ export type ConnectorPhase =
   | "reserved"
   | "finishing"
   | "occupied"
+  | "blocked"
   | "free";
 
 /**
@@ -164,5 +168,5 @@ export function connectorPhaseOf(view: ConnectorView): ConnectorPhase {
   if (view.finishing) return "finishing";
   if (view.occupied) return "occupied";
   if (view.cable === "plugged" && !view.freedWithCable) return "occupied";
-  return "free";
+  return view.blocked ? "blocked" : "free";
 }

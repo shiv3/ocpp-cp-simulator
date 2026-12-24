@@ -1,5 +1,6 @@
 import type { ChargePointTransportOptions } from "../../../cp/domain/charge-point/ChargePoint";
 import type { GoldenCase } from "./helpers";
+import type { Rig } from "../rig";
 import { c16, c201, settle } from "./helpers";
 
 /** EVSE 1 has connectors 1 and 2, EVSE 2 has connector 3 (#628). */
@@ -13,8 +14,54 @@ const TWO_AND_ONE: ChargePointTransportOptions = {
 };
 const station = { connectors: 3, transportOptions: TWO_AND_ONE };
 
+/** One session on each connector of EVSE 1, and what the CSMS sees at the other
+ *  one meanwhile. `ask`: a remote start for the EVSE that is in use. */
+const oneAtATime =
+  (ask: (rig: Rig) => Promise<unknown>) =>
+  async (rig: Rig): Promise<void> => {
+    for (const [mine, other] of [
+      [1, 2],
+      [2, 1],
+    ] as const) {
+      rig.plugIn(mine);
+      await settle(rig);
+      await rig.startLocal(`TAG-${mine}`, mine);
+      await rig.cp.startTransaction("TAG-OTHER", other);
+      await ask(rig);
+      await rig.stopAndSettle(mine);
+      rig.unplug(mine);
+      await settle(rig);
+    }
+  };
+
 /** Stations whose EVSEs have more than one connector. */
 export const evseCases: GoldenCase[] = [
   c16("evse-boot", settle, station),
   c201("evse-boot", settle, station),
+  c16(
+    "evse-one-at-a-time",
+    oneAtATime(async (rig) => {
+      await rig.csms.call("TriggerMessage", {
+        requestedMessage: "StatusNotification",
+      });
+      await rig.csms.call("RemoteStartTransaction", {
+        idTag: "TAG-R",
+        connectorId: rig.cp.getConnector(1)!.hasRunningTransaction ? 2 : 1,
+      });
+      await settle(rig);
+    }),
+    station,
+  ),
+  c201(
+    "evse-one-at-a-time",
+    oneAtATime(async (rig) => {
+      await rig.csms.call("RequestStartTransaction", {
+        idToken: { idToken: "TAG-R", type: "ISO14443" },
+        remoteStartId: 7,
+        evseId: 1,
+      });
+      await settle(rig);
+    }),
+    station,
+  ),
 ];

@@ -353,6 +353,17 @@ a connector of 2.x. Without the option every connector is an EVSE of its own,
 and nothing on the wire differs. See
 [EVSEs with several connectors](../concepts/evse-topology.md).
 
+**One connector at a time** is one question of the kernel, `takesEvse(facts)`
+(`station-kernel/evse.ts`), asked of the other connectors of the EVSE by
+`domain/topology/evseExclusion.ts`. A cable (`EvseBusyError`), a start on arrival
+and again after its wait (`startRefusalOf`, `evseBusy`), a remote start and a
+reservation all go through it. The record of a connector has `blocked` while the
+answer is yes, on 1.6 only: `connectorPhaseOf` reads it last, so a fault, a
+reservation or an Inoperative of the connector itself shows first. The engine
+sets it after a write to another connector of the EVSE (`blockSiblings`), so the
+connector's own status goes out before the others'. It is not stored: a restore
+computes it again.
+
 ### M8: slices
 
 The station's state is one JSON value, the `StationDocument`

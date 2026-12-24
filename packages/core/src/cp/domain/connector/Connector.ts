@@ -25,6 +25,7 @@ import {
   transactionOfRecord,
   type TransactionRecord,
 } from "./TransactionRecord";
+import { shownStatusOf, statusChangeOf } from "./connectorFacts";
 import {
   changesOf,
   initialConnectorRecord,
@@ -547,15 +548,15 @@ export class Connector {
   }
 
   get status(): OCPPStatus {
-    return this.store.read().status;
+    return shownStatusOf(this.store.read());
   }
 
   /**
    * TRANSITIONAL (removed with #575): kept so callers and tests need not change.
-   * A bare write: only this connector's own `statusChange` listeners hear it.
+   * The listeners hear it, the CSMS does not.
    */
   set status(newStatus: OCPPStatus) {
-    this.store.write({ kind: "status", status: newStatus, scope: "local" });
+    this.store.write({ kind: "status", status: newStatus, report: false });
   }
 
   get availability(): OCPPAvailability {
@@ -627,30 +628,28 @@ export class Connector {
       write: (write) => {
         const previous = this.localRecord;
         this.localRecord = reduceConnectorRecord(previous, write);
+        const now = this.localRecord;
         for (const change of changesOf(write)) {
-          this.applyWrite(previous, change);
+          this.applyWrite(previous, change, now);
         }
       },
     };
   }
 
   /**
-   * Called by the store after `write` changed the record from `previous`
-   * (the record before the whole step it belongs to):
+   * Called by the store after `write` changed the record from `previous` to
+   * `now` (before and after the whole step it belongs to):
    * the connector-local side of a write (its `statusChange` and
    * `availabilityChange` listeners).
    */
-  applyWrite(previous: ConnectorRecord, write: ConnectorChange): void {
+  applyWrite(
+    previous: ConnectorRecord,
+    write: ConnectorChange,
+    now: ConnectorRecord,
+  ): void {
+    const announced = statusChangeOf(previous, write, now);
+    if (announced) this.eventsEmitter.emit("statusChange", announced);
     switch (write.kind) {
-      case "status":
-      case "report":
-      case "withdraw":
-      case "offer":
-        this.eventsEmitter.emit("statusChange", {
-          status: write.kind === "status" ? write.status : this.status,
-          previousStatus: previous.status,
-        });
-        break;
       case "availability":
         this.eventsEmitter.emit("availabilityChange", {
           availability: write.availability,

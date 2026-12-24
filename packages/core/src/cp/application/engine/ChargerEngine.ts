@@ -11,6 +11,7 @@ import type {
 } from "@ocpp-cp-simulator/contracts/behavior";
 import type { ChargePoint } from "../../domain/charge-point/ChargePoint";
 import type { Connector } from "../../domain/connector/Connector";
+import { statusChangeOf } from "../../domain/connector/connectorFacts";
 import {
   changesOf,
   type ConnectorChange,
@@ -18,7 +19,7 @@ import {
 } from "../../domain/connector/ConnectorRecord";
 import { isOcpp2Version } from "../../domain/types/OcppVersion";
 import { RESERVED_PREFIX } from "./behaviorFit";
-import { announcementOf, announceStatus } from "./connectorStatusEffects";
+import { announceStatus } from "./connectorStatusEffects";
 import { LogType } from "../../shared/Logger";
 import type { SimClock } from "../../shared/clock";
 import { csmsActionAliases } from "../../domain/types/csmsActionNames";
@@ -371,9 +372,10 @@ export class ChargerEngine implements ChargePointEngine {
   ): void {
     const connector = this.connectors.get(event.connectorId);
     const previous = before.connectors[event.connectorId];
-    if (!connector || !previous) return;
+    const now = this._state.connectors[event.connectorId];
+    if (!connector || !previous || !now) return;
     for (const write of changesOf(event.write)) {
-      this.performConnectorChange(connector, previous, write);
+      this.performConnectorChange(connector, previous, write, now);
     }
   }
 
@@ -381,17 +383,14 @@ export class ChargerEngine implements ChargePointEngine {
     connector: Connector,
     previous: ConnectorRecord,
     write: ConnectorChange,
+    now: ConnectorRecord,
   ): void {
-    const { status } = connector;
-    connector.applyWrite(previous, write);
+    connector.applyWrite(previous, write, now);
     this.emitWriteHooks(connector.id, previous, write);
-    const announced = announcementOf(write, status);
-    if (announced) {
-      announceStatus(connector.id, previous.status, announced, {
-        station: this.host,
-        warn: (message) => this.warn(message),
-      });
-    }
+    announceStatus(connector.id, previous, write, now, {
+      station: this.host,
+      warn: (message) => this.warn(message),
+    });
   }
 
   /** Event hooks for a connector write that has been applied. */
@@ -403,17 +402,12 @@ export class ChargerEngine implements ChargePointEngine {
     if (!this.hooked || write.kind === "restore") return;
     const now = this._state.connectors[connectorId];
     if (!now) return;
-    if (
-      (write.kind === "status" ||
-        write.kind === "withdraw" ||
-        write.kind === "offer") &&
-      previous.status !== now.status
-    ) {
-      this.emitHook("connectorStatus", {
-        connectorId,
-        from: previous.status,
-        to: now.status,
-      });
+    const change = statusChangeOf(previous, write, now);
+    if (change) {
+      const { previousStatus: from, status: to } = change;
+      if (from !== to) {
+        this.emitHook("connectorStatus", { connectorId, from, to });
+      }
       return;
     }
     if (

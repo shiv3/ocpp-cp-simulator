@@ -1,6 +1,7 @@
 import { OCPPStatus } from "../../cp/domain/types/OcppTypes";
 import { afterEach, describe, expect, test } from "bun:test";
 import type { Behavior } from "@ocpp-cp-simulator/contracts/behavior";
+import { shownStatusOf } from "../../cp/domain/connector/connectorFacts";
 import type { ChargerEngine } from "../../cp/application/engine/ChargerEngine";
 import { runBehavior, type BehaviorRun } from "./runBehavior";
 
@@ -36,7 +37,7 @@ describe("physical verbs of ctx", () => {
       const cp = run.cp;
       await run.advanceInSteps(1_500, 500);
       // The fake CSMS accepts the start; 1.6 moves on to Charging.
-      const status = cp.engine.state.connectors["1"].status;
+      const status = shownStatusOf(cp.engine.state.connectors["1"]);
       expect(["Preparing", "Charging"]).toContain(status);
       expect(cp.getConnector(1)?.status).toBe(status);
       expect(cp.engine.state.connectors["1"].transaction?.tagId).toBe(

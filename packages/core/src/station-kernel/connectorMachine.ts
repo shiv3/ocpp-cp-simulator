@@ -96,8 +96,12 @@ export function reduceConnectorFacts(
             energyTransfer: "idle",
           }
         : facts;
-    case "setEnergyTransfer":
-      return { ...facts, energyTransfer: input.to };
+    case "setEnergyTransfer": {
+      // Whoever asks for energy during a hold gets none: the station holds it.
+      const held =
+        input.to === "charging" && facts.energyHeld && facts.inSession;
+      return { ...facts, energyTransfer: held ? "suspendedEVSE" : input.to };
+    }
     case "suspendEnergyOffer":
       return { ...facts, energyOfferSuspended: input.on };
     case "holdEnergy":

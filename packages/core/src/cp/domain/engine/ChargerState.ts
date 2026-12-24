@@ -12,11 +12,11 @@ import type {
  * `behaviors` and is the one thing a behavior mutates in place.
  *
  * It holds what the default behaviors that moved report (firmware, log and
- * diagnostics status) and, per connector, status, availability and error
- * info. Transactions and reservations join it when their behaviors move.
+ * diagnostics status) and, per connector, the facts, availability and error
+ * info; since schema 2 no status, which is computed from the facts. Transactions and reservations join it when their behaviors move.
  */
 export interface ChargerState {
-  readonly schema: 1;
+  readonly schema: 2;
   readonly firmware: StatusRecord;
   readonly signedFirmware: StatusRecord;
   readonly log: StatusRecord;

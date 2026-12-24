@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { project16Status } from "../../../../station-kernel/projections";
 import { OCPPStatus } from "../../types/OcppTypes";
-import { connectorViewOf } from "../connectorFacts";
+import { shownStatusOf, statusChangeOf } from "../connectorFacts";
 import {
   initialConnectorRecord,
   reduceConnectorRecord,
@@ -13,12 +12,11 @@ import type { TransactionRecord } from "../TransactionRecord";
 
 const run = (writes: readonly ConnectorWrite[]): ConnectorRecord =>
   writes.reduce(reduceConnectorRecord, initialConnectorRecord());
-const projected = (record: ConnectorRecord): string =>
-  project16Status(connectorViewOf(record));
+const shown = (record: ConnectorRecord): string => shownStatusOf(record);
 const status = (to: OCPPStatus): ConnectorWrite => ({
   kind: "status",
   status: to,
-  scope: "full",
+  report: true,
 });
 const transaction: TransactionRecord = {
   id: 1,
@@ -32,12 +30,12 @@ const transaction: TransactionRecord = {
 };
 const STATUSES = Object.values(OCPPStatus);
 
-describe("the facts beside a connector's status", () => {
-  it("agree on a connector that has just been made", () => {
-    expect(projected(run([]))).toBe(run([]).status);
+describe("the status a connector shows", () => {
+  it("is Unavailable on a connector that has just been made", () => {
+    expect(shown(run([]))).toBe("Unavailable");
   });
 
-  it("follow every status written after every other, without a session", () => {
+  it("is the one written, after every other, without a session", () => {
     for (const availability of ["Operative", "Inoperative"] as const) {
       for (const from of STATUSES) {
         for (const to of STATUSES) {
@@ -46,7 +44,7 @@ describe("the facts beside a connector's status", () => {
             status(from),
             status(to),
           ]);
-          expect([availability, from, to, projected(record)]).toEqual([
+          expect([availability, from, to, shown(record)]).toEqual([
             availability,
             from,
             to,
@@ -57,7 +55,7 @@ describe("the facts beside a connector's status", () => {
     }
   });
 
-  it("follow a session from its start to its end", () => {
+  it("follows a session from its start to its end", () => {
     const writes: ConnectorWrite[] = [
       status(OCPPStatus.Available),
       status(OCPPStatus.Preparing),
@@ -76,30 +74,30 @@ describe("the facts beside a connector's status", () => {
     ];
     const last = writes.map((_, i) => run(writes.slice(0, i + 1)));
     // The end of the transaction reaches the connector with the status.
-    expect(last.map((r) => [String(r.status), projected(r)])).toEqual([
-      ["Available", "Available"],
-      ["Preparing", "Preparing"],
-      ["Preparing", "Preparing"],
-      ["Charging", "Charging"],
-      ["SuspendedEV", "SuspendedEV"],
-      ["SuspendedEVSE", "SuspendedEVSE"],
-      ["Charging", "Charging"],
-      ["Charging", "Charging"],
-      ["Finishing", "Finishing"],
-      ["Finishing", "Finishing"],
-      ["Available", "Available"],
+    expect(last.map(shown)).toEqual([
+      "Available",
+      "Preparing",
+      "Preparing",
+      "Charging",
+      "SuspendedEV",
+      "SuspendedEVSE",
+      "Charging",
+      "Charging",
+      "Finishing",
+      "Finishing",
+      "Available",
     ]);
   });
 
-  it("keep the cable through every status, and follow the status with it in", () => {
+  it("leaves the cable as it is, and is the one written with it in", () => {
     for (const to of STATUSES) {
       const record = run([{ kind: "cable", plugged: true }, status(to)]);
       expect(record.facts.cable).toBe("plugged");
-      expect(projected(record)).toBe(to);
+      expect(shown(record)).toBe(to);
     }
   });
 
-  it("suspend the energy offer for as long as the status is SuspendedEV", () => {
+  it("suspends the energy offer for as long as the status is SuspendedEV", () => {
     for (const to of STATUSES) {
       const record = run([
         { kind: "energyOffer", suspended: true },
@@ -112,7 +110,7 @@ describe("the facts beside a connector's status", () => {
     }
   });
 
-  it("follow every status written after every other during an open session", () => {
+  it("is the one written, after every other, during an open session", () => {
     for (const availability of ["Operative", "Inoperative"] as const) {
       for (const plugged of [true, false]) {
         for (const from of STATUSES) {
@@ -124,13 +122,13 @@ describe("the facts beside a connector's status", () => {
               status(from),
               status(to),
             ]);
-            expect([
+            expect([availability, plugged, from, to, shown(record)]).toEqual([
               availability,
               plugged,
               from,
               to,
-              projected(record),
-            ]).toEqual([availability, plugged, from, to, to]);
+              to,
+            ]);
             expect(record.facts.inSession).toBe(true);
           }
         }
@@ -138,7 +136,7 @@ describe("the facts beside a connector's status", () => {
     }
   });
 
-  it("show the same through every write that is not a status", () => {
+  it("is the same through every write that is not a status", () => {
     const others: ConnectorWrite[] = [
       { kind: "availability", availability: "Inoperative" },
       { kind: "availability", availability: "Operative" },
@@ -158,7 +156,7 @@ describe("the facts beside a connector's status", () => {
         for (const second of others) {
           for (const third of others) {
             const record = run([status(to), first, second, third]);
-            expect([to, first, second, third, projected(record)]).toEqual([
+            expect([to, first, second, third, shown(record)]).toEqual([
               to,
               first,
               second,
@@ -171,7 +169,7 @@ describe("the facts beside a connector's status", () => {
     }
   });
 
-  it("show Unavailable while withdrawn, and the same as before once offered", () => {
+  it("is Unavailable while withdrawn, and the same as before once offered", () => {
     const open: ConnectorWrite = { kind: "transaction.set", transaction };
     for (const availability of ["Operative", "Inoperative"] as const) {
       for (const plugged of [true, false]) {
@@ -188,32 +186,29 @@ describe("the facts beside a connector's status", () => {
               kind: "withdraw",
               report: true,
             });
-            expect([withdrawn.status, projected(withdrawn)]).toEqual([
-              OCPPStatus.Unavailable,
-              "Unavailable",
-            ]);
+            expect(shown(withdrawn)).toBe("Unavailable");
             const offered = reduceConnectorRecord(withdrawn, {
               kind: "offer",
               report: true,
             });
-            expect([offered.status, projected(offered)]).toEqual([to, to]);
+            expect(shown(offered)).toBe(to);
           }
         }
       }
     }
   });
 
-  it("change with the status in one step", () => {
+  it("changes with the cable in one step", () => {
     const step = (...changes: ConnectorChange[]): ConnectorWrite => ({
       kind: "step",
       changes,
     });
     const plugIn = step(
       { kind: "cable", plugged: true },
-      { kind: "status", status: OCPPStatus.Preparing, scope: "full" },
+      { kind: "status", status: OCPPStatus.Preparing, report: true },
     );
     const plugged = run([status(OCPPStatus.Available), plugIn]);
-    expect(projected(plugged)).toBe("Preparing");
+    expect(shown(plugged)).toBe("Preparing");
     expect(plugged.facts).toMatchObject({
       cable: "plugged",
       freedWithCable: false,
@@ -222,14 +217,14 @@ describe("the facts beside a connector's status", () => {
       plugged,
       step(
         { kind: "cable", plugged: false },
-        { kind: "status", status: OCPPStatus.Available, scope: "full" },
+        { kind: "status", status: OCPPStatus.Available, report: true },
       ),
     );
-    expect(projected(left)).toBe("Available");
+    expect(shown(left)).toBe("Available");
     expect(left.facts).toMatchObject({ cable: "unplugged", occupied: false });
   });
 
-  it("show a session again with the next status that does not deny it", () => {
+  it("shows a session again with the next status that does not deny it", () => {
     const hidden: ConnectorWrite[] = [
       { kind: "transaction.set", transaction },
       status(OCPPStatus.Available),
@@ -249,22 +244,45 @@ describe("the facts beside a connector's status", () => {
     ).toBe(false);
   });
 
-  it("follow a restored snapshot", () => {
+  it("follows a snapshot restored by its status", () => {
     for (const s of STATUSES) {
       for (const plugged of [true, false]) {
         const record = run([
           {
             kind: "restore",
-            status: s,
+            shown: s,
             availability: "Operative",
             scheduledAvailability: null,
             transaction: null,
             ev: { plugged, ready: true },
           },
         ]);
-        expect(projected(record)).toBe(s);
+        expect(shown(record)).toBe(s);
         expect(record.facts.cable).toBe(plugged ? "plugged" : "unplugged");
       }
     }
+  });
+
+  it("is SuspendedEVSE when Charging is written while the energy is held", () => {
+    const held = run([
+      status(OCPPStatus.Preparing),
+      { kind: "transaction.set", transaction },
+      { kind: "energyHold", held: true },
+    ]);
+    const charging = status(OCPPStatus.Charging) as ConnectorChange;
+    const suspended = reduceConnectorRecord(held, charging);
+    expect(shown(suspended)).toBe("SuspendedEVSE");
+    expect(statusChangeOf(held, charging, suspended)).toEqual({
+      status: OCPPStatus.SuspendedEVSE,
+      previousStatus: OCPPStatus.Preparing,
+    });
+    // Asked again there is nothing to say; a status of its own is said again.
+    const again = reduceConnectorRecord(suspended, charging);
+    expect(statusChangeOf(suspended, charging, again)).toBeNull();
+    const same = status(OCPPStatus.SuspendedEVSE) as ConnectorChange;
+    expect(statusChangeOf(suspended, same, suspended)).toEqual({
+      status: OCPPStatus.SuspendedEVSE,
+      previousStatus: OCPPStatus.SuspendedEVSE,
+    });
   });
 });

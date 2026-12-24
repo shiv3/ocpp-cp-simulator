@@ -261,6 +261,7 @@ CREATE TABLE IF NOT EXISTS connector_runtime (
   scheduled_availability           TEXT,
   transaction_json                 TEXT,
   cable_plugged                    INTEGER,
+  facts_json                       TEXT,
   meter_value_wh                   INTEGER NOT NULL DEFAULT 0,
   soc_percent                      REAL,
   soc_awaits_next_transaction      INTEGER,

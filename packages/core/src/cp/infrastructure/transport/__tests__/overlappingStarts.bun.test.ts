@@ -263,6 +263,7 @@ describe("a start that waits for its authorization and is overtaken", () => {
     accept(messageId);
     await settle();
     expect(starts()).toEqual([]);
+    expect(cp.getConnector(1)!.transaction).toBeNull();
     expect(cp.getConnector(1)!.record.pendingStart).toBeNull();
   });
 

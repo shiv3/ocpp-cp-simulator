@@ -218,11 +218,27 @@ export class StationRuntime {
    */
   dispose(permanent = false): void {
     if (!permanent) {
+      // #538: the periodic monitors keep their timers offline. Stopped
+      // first, so the disconnect does not re-arm them on an instance that is
+      // about to be replaced.
       this.chargePoint.stopMonitoring();
+      // #537: a manual disconnect keeps the renewed certificate wait, but
+      // this instance is being replaced or the process is stopping: its wait,
+      // store listener and in-memory keys go too.
       this.chargePoint.releaseRenewedClientCertificate();
       this.chargePoint.disconnect();
     }
+    // The engine of a discarded instance stops with it: its `main` loops,
+    // hooks and open exchanges would run on beside the replacement, and its
+    // persist listener would keep overwriting the `engine_state` row the
+    // replacement owns now (or bring back the row of a station that is gone
+    // for good). The row itself stays.
     this.chargePoint.engine.onPersist(null);
+    // The rest of the terminal teardown: a disconnect keeps the transaction's
+    // periodic MeterValues sampler and other station timers going offline
+    // (§3.7), and on a discarded instance they would queue rows under the id
+    // the replacement owns. Persisted rows stay; only this instance's timers
+    // and listeners go.
     this.chargePoint.dispose();
   }
 }

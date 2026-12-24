@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { StationRuntime } from "@ocpp-cp-simulator/core/cp/infrastructure/charge-point/StationRuntime";
 import {
   restoreAutoTrafficFromDatabase,
   restoreConnectorRuntimeFromDatabase,
@@ -18,13 +19,15 @@ function host(over: {
       { restoreRuntimeSnapshot: (s: unknown) => restored.push([id, s]) },
     ]),
   );
-  const h = {
-    chargePoint: {
-      connectors,
-      stationStore: {
-        loadConnector: (id: number) => over.snapshots?.[id] ?? null,
-      },
+  const chargePoint = {
+    connectors,
+    stationStore: {
+      loadConnector: (id: number) => over.snapshots?.[id] ?? null,
     },
+  };
+  const h = {
+    chargePoint,
+    runtime: new StationRuntime(chargePoint as never),
     init: { cpId: "CP1" },
     database: over.database === undefined ? {} : over.database,
     pendingScenarioResumes: new Map(),

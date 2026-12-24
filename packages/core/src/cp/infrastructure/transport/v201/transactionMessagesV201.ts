@@ -41,7 +41,7 @@ import type { Rng } from "../../../shared/rng";
 import type { OperatingPoint } from "../../../domain/connector/OperatingPoint";
 import type { TransactionLifecycleEvent } from "../../../domain/transport/TransactionLifecycleEvent";
 import { OCPP_2_1 } from "../../../domain/types/OcppVersion";
-import { patchTransaction } from "../handlers/patchTransaction";
+import { patchTransaction, takeSeqNo } from "../handlers/patchTransaction";
 import { v201MeterEvseId, v201TransactionEvse } from "./topologyWireV201";
 import { recordIdTokenInfo } from "./authorizationCacheV201";
 import { measurandEnumFor } from "./measurandEnum";
@@ -214,21 +214,12 @@ export class TransactionMessagesV201 {
     patchTransaction(this._chargePoint, connectorId, transaction, fields);
   }
 
-  /**
-   * The next event of `transaction` takes its `seqNo`: stored with the session
-   * before the message goes out, so that a restart goes on after it.
-   */
   private takeSeqNo(
     connectorId: number,
     transaction: Transaction,
     event: Omit<TransactionEventSent, "type">,
   ): number {
-    const seqNo = transaction.cpNextSeqNo ?? 0;
-    const connector = this._chargePoint.getConnector(connectorId);
-    if (connector && connector.transaction === transaction) {
-      connector.noteTransactionEvent(event);
-    }
-    return seqNo;
+    return takeSeqNo(this._chargePoint, connectorId, transaction, event);
   }
 
   private sendStartTransaction(

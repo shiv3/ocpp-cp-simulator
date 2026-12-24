@@ -1,7 +1,5 @@
-import {
-  NoopAuthorizationCacheRepository,
-  type AuthorizationCacheRepository,
-} from "../persistence/AuthorizationCacheRepository";
+import { noDatabaseStationStore } from "../persistence/noDatabaseRepositories";
+import type { StationStore } from "../persistence/StationStore";
 import { AUTHORIZATION_CACHE_SEED_MAX } from "@ocpp-cp-simulator/contracts/authorization";
 import {
   cacheEntries,
@@ -58,25 +56,24 @@ export const DEFAULT_AUTHORIZATION_CACHE_MAX_ENTRIES =
 export class AuthorizationCache {
   private readonly maxEntries: number;
   private readonly now: () => number;
-  private readonly repository: AuthorizationCacheRepository;
+  private readonly store: StationStore;
 
   /**
-   * `repository` is bound to the charge point (#878); `null` keeps the
-   * cache in memory only.
+   * `store` is bound to the charge point (#878); the default keeps the cache
+   * in memory only. The stored rows come in through {@link restore}.
    */
   constructor(
-    repository: AuthorizationCacheRepository | null = null,
+    store: StationStore | null = null,
     options: AuthorizationCacheOptions = {},
     private readonly state: StationState = new StationState(),
   ) {
-    this.repository = repository ?? new NoopAuthorizationCacheRepository();
+    this.store = store ?? noDatabaseStationStore();
     this.maxEntries = Math.max(
       1,
       options.maxEntries ?? DEFAULT_AUTHORIZATION_CACHE_MAX_ENTRIES,
     );
     const clock = options.clock ?? realClock;
     this.now = options.now ?? (() => clock.now());
-    this.load();
   }
 
   get(idToken: string): AuthorizationCacheEntry | undefined {
@@ -132,7 +129,7 @@ export class AuthorizationCache {
   clear(): boolean {
     this.state.put("authorizationCache", undefined);
     try {
-      this.repository.clear();
+      this.store.changed({ slice: "authorizationCache", clear: true });
       return true;
     } catch (err) {
       console.error("Failed to clear the authorization cache:", err);
@@ -142,21 +139,18 @@ export class AuthorizationCache {
 
   // ── persistence helpers ────────────────────────────────────────────────
 
-  private load(): void {
-    try {
-      // Rows spelt differently are one identifier: the newest wins and
-      // the others are dropped, so the table holds one row per key.
-      const restored = restoreCache(this.repository.loadAll());
-      this.state.put("authorizationCache", restored.next);
-      for (const idToken of restored.shadowed) this.deleteRow(idToken);
-    } catch (err) {
-      console.error("Failed to load the authorization cache:", err);
-    }
+  /** Put the stored rows back. Rows spelt differently are one identifier:
+   *  the newest wins and the others are dropped, so the table holds one row
+   *  per key. */
+  restore(rows: readonly AuthorizationCacheEntry[]): void {
+    const restored = restoreCache(rows);
+    this.state.put("authorizationCache", restored.next);
+    for (const idToken of restored.shadowed) this.deleteRow(idToken);
   }
 
   private writeRow(entry: AuthorizationCacheEntry): void {
     try {
-      this.repository.upsert(entry);
+      this.store.changed({ slice: "authorizationCache", upsert: entry });
     } catch (err) {
       console.error("Failed to persist an authorization cache entry:", err);
     }
@@ -164,7 +158,7 @@ export class AuthorizationCache {
 
   private deleteRow(idToken: string): void {
     try {
-      this.repository.delete(idToken);
+      this.store.changed({ slice: "authorizationCache", delete: idToken });
     } catch (err) {
       console.error("Failed to delete an authorization cache entry:", err);
     }

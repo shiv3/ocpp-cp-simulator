@@ -14,9 +14,13 @@ import { LocalAuthListManager } from "../auth/LocalAuthList";
 import { StationAuthorization } from "../auth/StationAuthorization";
 import { CellularModem } from "../modem/CellularModem";
 import type { ModemConfig } from "../../../station-kernel/modem";
-import type { ModemRepository } from "../persistence/ModemRepository";
+import type { StationStore, StoredStation } from "../persistence/StationStore";
+import {
+  buildSnapshot,
+  type StationSnapshot,
+} from "../../../station-kernel/snapshot";
+import type { ChargePoint } from "./ChargePoint";
 import type { StationState } from "../services/StationState";
-import type { ChargePointRepositories } from "../persistence/ChargePointRepositories";
 import { OCPPStatus } from "../types/OcppTypes";
 import { isOcpp2Version } from "../types/OcppVersion";
 import type {
@@ -30,12 +34,13 @@ import type { ConfigurationStore } from "./ConfigurationStore";
 export function createModem(
   cpId: string,
   config: ModemConfig | undefined,
-  repository: ModemRepository,
+  store: StationStore,
   state: StationState,
+  stored: string | null,
 ): CellularModem | null {
   return config
-    ? new CellularModem(cpId, config, repository, state)
-    : CellularModem.restore(cpId, repository, state);
+    ? new CellularModem(cpId, config, store, state, stored)
+    : CellularModem.restore(cpId, stored, store, state);
 }
 
 /**
@@ -50,20 +55,25 @@ export function createStationAuthorization(options: {
   readonly logger: Logger;
   readonly state: StationState;
   readonly ocppVersion: string;
-  readonly repositories: ChargePointRepositories;
+  readonly store: StationStore;
+  readonly stored: StoredStation;
 }): StationAuthorization {
   const configuration = options.configuration;
+  const cache = new AuthorizationCache(
+    options.store,
+    { clock: options.clock },
+    options.state,
+  );
+  const localList = new LocalAuthListManager(
+    options.logger,
+    options.state,
+    options.store,
+  );
+  cache.restore(options.stored.authorizationCache);
+  localList.restore(options.stored.localAuthList);
   return new StationAuthorization({
-    cache: new AuthorizationCache(
-      options.repositories.authorizationCache,
-      { clock: options.clock },
-      options.state,
-    ),
-    localList: new LocalAuthListManager(
-      options.logger,
-      options.state,
-      options.repositories.localAuthList,
-    ),
+    cache,
+    localList,
     policy: () => ({
       cacheEnabled: configuration().authorizationCacheEnabled(),
       localListEnabled: configuration().localAuthListEnabled(),
@@ -231,4 +241,17 @@ export function routeLogEntries(
     // thrash the IndexedDB flush in the browser.
     sink().append(cpId, entry);
   };
+}
+
+/** The snapshot of `cp`: its station document with what is not a fact or is a
+ *  secret left out (see `station-kernel/snapshot.ts`). */
+export function snapshotOf(
+  cp: Pick<ChargePoint, "stationDocument" | "ocppVersion">,
+  configuration: ConfigurationStore,
+  includeSecrets: boolean,
+): StationSnapshot {
+  return buildSnapshot(cp.stationDocument, cp.ocppVersion, {
+    isSecretVariable: (key) => configuration.isSecret(key),
+    includeSecrets,
+  });
 }

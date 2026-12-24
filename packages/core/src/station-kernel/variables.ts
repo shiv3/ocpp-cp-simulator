@@ -23,8 +23,15 @@ export type VariableAttribute = "target" | "minSet" | "maxSet";
 export type ActualValue = string | number | boolean | readonly string[];
 
 export interface VariableValue {
-  /** The Actual value, when one was set; the definition's own value otherwise. */
+  /** The Actual value a change set (ChangeConfiguration, SetVariables, a stored
+   *  override); the definition's own value when absent. A fact: stored and
+   *  exported. */
   readonly actual?: ActualValue;
+  /** A value the station derived at run time (`setRuntimeValue`) and that
+   *  shows instead of `actual` while it lasts. Not a fact: a snapshot leaves
+   *  it out and a restore never brings it back, so a derived value is never
+   *  frozen. */
+  readonly derived?: ActualValue;
   readonly target?: number;
   readonly minSet?: number;
   readonly maxSet?: number;
@@ -52,29 +59,54 @@ export function variableOf(
     : undefined;
 }
 
-/** The Actual value of `valueKey` set to `value`. */
+/** The Actual value of `valueKey` set to `value`; a change replaces a derived
+ *  value too. */
 export function setActual(
   state: VariablesState | undefined,
   valueKey: string,
   value: ActualValue,
 ): VariablesState | undefined {
   const byKey = { ...state?.byKey };
-  byKey[slot(valueKey)] = { ...variableOf(state, valueKey), actual: value };
+  const { derived: _derived, ...rest } = variableOf(state, valueKey) ?? {};
+  byKey[slot(valueKey)] = { ...rest, actual: value };
   return normalize(byKey);
 }
 
-/** The Actual value of `valueKey` back to the definition's own. */
-export function clearActual(
+/** The value the station derived at run time for `valueKey`. */
+export function setDerived(
+  state: VariablesState | undefined,
+  valueKey: string,
+  value: ActualValue,
+): VariablesState | undefined {
+  const byKey = { ...state?.byKey };
+  byKey[slot(valueKey)] = { ...variableOf(state, valueKey), derived: value };
+  return normalize(byKey);
+}
+
+/** The Actual and the derived value of `valueKey` back to the definition's
+ *  own. */
+export function clearValues(
   state: VariablesState | undefined,
   valueKey: string,
 ): VariablesState | undefined {
   const current = variableOf(state, valueKey);
-  if (current?.actual === undefined) return state;
-  const { actual: _actual, ...rest } = current;
+  if (current?.actual === undefined && current?.derived === undefined) {
+    return state;
+  }
+  const { actual: _actual, derived: _derived, ...rest } = current;
   const byKey = { ...state?.byKey };
   if (Object.keys(rest).length === 0) delete byKey[slot(valueKey)];
   else byKey[slot(valueKey)] = rest;
   return normalize(byKey);
+}
+
+/** The value a variable has now: derived, else actual. */
+export function currentValue(
+  state: VariablesState | undefined,
+  valueKey: string,
+): ActualValue | undefined {
+  const v = variableOf(state, valueKey);
+  return v?.derived ?? v?.actual;
 }
 
 /** The attribute `name` of `valueKey` set to `value`. */

@@ -17,9 +17,11 @@ import { ConfigurationKeys, defaultConfiguration } from "./Configuration";
 import type { ChargePoint } from "./ChargePoint";
 import { StationState } from "../services/StationState";
 import {
-  clearActual,
+  clearValues,
+  currentValue,
   setActual,
-  variableOf,
+  setDerived,
+  type VariablesState,
 } from "../../../station-kernel/variables";
 import { CHARGE_POINT_IDENTITY_KEY } from "./chargePointIdentity";
 import { ConfigurationChangeInterceptors } from "./configurationChangeInterceptors";
@@ -27,10 +29,9 @@ import {
   isSignedMeterMode,
   type SignedMeterMode,
 } from "../connector/SignedMeterData";
-import {
-  NoopConfigurationOverrideRepository,
-  type ConfigurationOverrideRepository,
-} from "../persistence/ConfigurationOverrideRepository";
+import type { StoredConfigurationOverride } from "../persistence/ConfigurationOverrideRepository";
+import { noDatabaseStationStore } from "../persistence/noDatabaseRepositories";
+import type { StationStore } from "../persistence/StationStore";
 import {
   PARSE_FAILED,
   isConfigurationValueValid,
@@ -97,6 +98,7 @@ export class ConfigurationStore {
    *  with (or, for a live or runtime key, the value the station derived). The
    *  value a key has now is the Actual value in the `variables` slice of the
    *  station document when one was set, else this one: see {@link entryOf}. */
+  private readonly store: StationStore;
   private readonly defs = new Map<string, ConfigurationValue>();
   private readonly listeners = new Set<ConfigurationChangeListener>();
   /** Keys published by `defineRuntimeKey` / `defineRuntimeIntegerKey`. */
@@ -108,54 +110,73 @@ export class ConfigurationStore {
   /** #924: handlers that answer a ChangeConfiguration of a key themselves. */
   readonly changeInterceptors = new ConfigurationChangeInterceptors();
 
-  /** Public for the stored-override helpers of the identity rename (#924). */
-  readonly overrides: ConfigurationOverrideRepository;
-
-  /** `overrides` is bound to the charge point (#878); `null` keeps the
-   *  overrides in memory only. */
+  /** `store` is bound to the charge point (#878); the default keeps the
+   *  overrides in memory only. `stored` are the rows to put back at start. */
   constructor(
     initial: Configuration,
-    overrides: ConfigurationOverrideRepository | null = null,
+    store: StationStore | null = null,
     private readonly station: StationState = new StationState(),
+    stored?: readonly StoredConfigurationOverride[],
   ) {
-    this.overrides = overrides ?? new NoopConfigurationOverrideRepository();
-    for (const entry of initial) {
-      this.defs.set(entry.key.name, entry);
+    this.store = store ?? noDatabaseStationStore();
+    for (const entry of initial) this.defs.set(entry.key.name, entry);
+    for (const { key: name, value: raw } of stored ?? this.store.overrides()) {
+      this.applyStoredOverride(name, raw);
     }
-    this.loadOverrides();
     this.syncAccess();
+  }
+
+  /** The raw stored override of `name`, or null (identity rename, #924). */
+  storedOverride(name: string): string | null {
+    return this.store.override(name);
+  }
+
+  /** The raw stored overrides (a rebuild carries them over, #924). */
+  storedOverrides(): StoredConfigurationOverride[] {
+    return this.store.overrides();
+  }
+
+  /** Store a raw (already encoded) override of `name`; best effort. */
+  storeOverride(name: string, value: string): void {
+    try {
+      this.store.changed({ slice: "configuration", key: name, value });
+    } catch (err) {
+      console.error("Failed to persist config override:", err);
+    }
   }
 
   /** Build a store from the canonical defaults plus any persisted overrides. */
   static forChargePoint(
     cp: ChargePoint,
-    overrides: ConfigurationOverrideRepository | null = null,
+    store?: StationStore | null,
     station?: StationState,
+    stored?: readonly StoredConfigurationOverride[],
   ): ConfigurationStore {
-    return new ConfigurationStore(defaultConfiguration(cp), overrides, station);
+    return new ConfigurationStore(
+      defaultConfiguration(cp),
+      store,
+      station,
+      stored,
+    );
   }
 
-  /** The entry of `name` as it is now: its definition with the Actual value
-   *  of the station document when one was set. */
+  /** The entry of `name` as it is now: its definition with the value the
+   *  station document holds for it, if any. */
   private entryOf(name: string): ConfigurationValue | undefined {
     const def = this.defs.get(name);
     if (!def) return undefined;
-    const actual = variableOf(this.station.get("variables"), name)?.actual;
+    const actual = currentValue(this.station.get("variables"), name);
     return actual === undefined
       ? def
       : ({ key: def.key, value: actual } as ConfigurationValue);
   }
 
-  private setActual(name: string, value: ConfigurationValueType): void {
+  /** Change the `variables` slice with a pure function of the kernel. */
+  private change(
+    step: (current: VariablesState | undefined) => VariablesState | undefined,
+  ): void {
     this.station.apply("variables", (current) => ({
-      next: setActual(current, name, value),
-      result: undefined,
-    }));
-  }
-
-  private clearActual(name: string): void {
-    this.station.apply("variables", (current) => ({
-      next: clearActual(current, name),
+      next: step(current),
       result: undefined,
     }));
   }
@@ -207,8 +228,8 @@ export class ConfigurationStore {
   /** Names of the keys whose value is a stored override (#925). */
   persistedOverrideKeys(): string[] {
     try {
-      return this.overrides
-        .loadAll()
+      return this.store
+        .overrides()
         .map((o) => o.key)
         .filter((name) => this.defs.has(name));
     } catch {
@@ -220,6 +241,11 @@ export class ConfigurationStore {
   get(name: string): ConfigurationValue | undefined {
     this.refreshLive(name);
     return this.entryOf(name);
+  }
+
+  /** Whether the value of `name` is a credential (its definition says so). */
+  isSecret(name: string): boolean {
+    return this.defs.get(name)?.key.secret === true;
   }
 
   isWriteOnly(name: string): boolean {
@@ -469,7 +495,7 @@ export class ConfigurationStore {
       ...(allowed !== undefined && { allowed }),
     };
     this.defs.set(name, { key, value });
-    this.clearActual(name);
+    this.change((v) => clearValues(v, name));
     this.runtimeKeys.add(name);
     this.emit(name, value);
   }
@@ -511,7 +537,7 @@ export class ConfigurationStore {
       ...(bounds.max !== undefined && { max: bounds.max }),
     };
     this.defs.set(name, { key, value });
-    this.clearActual(name);
+    this.change((v) => clearValues(v, name));
     this.runtimeKeys.add(name);
     this.emit(name, value);
   }
@@ -523,7 +549,7 @@ export class ConfigurationStore {
    */
   removeRuntimeKey(name: string): boolean {
     if (!this.runtimeKeys.delete(name)) return false;
-    this.clearActual(name);
+    this.change((v) => clearValues(v, name));
     return this.defs.delete(name);
   }
 
@@ -617,7 +643,7 @@ export class ConfigurationStore {
     const entry = this.entryOf(name);
     if (!entry || !isValueAssignable(entry.key, value)) return false;
     if (entry.value === value) return true;
-    this.setActual(name, value);
+    this.change((v) => setDerived(v, name, value));
     this.emit(name, value);
     return true;
   }
@@ -667,7 +693,7 @@ export class ConfigurationStore {
       return "Rejected";
     }
 
-    this.setActual(name, parsed);
+    this.change((v) => setActual(v, name, parsed));
     this.persistOverride(name, parsed);
     this.syncAccess();
     this.emit(name, parsed);
@@ -724,7 +750,7 @@ export class ConfigurationStore {
     ) {
       return;
     }
-    this.setActual(name, value);
+    this.change((v) => setActual(v, name, value));
   }
 
   /**
@@ -751,7 +777,7 @@ export class ConfigurationStore {
     };
     this.defs.set(name, { key, value });
     try {
-      const stored = this.overrides.get(name);
+      const stored = this.store.override(name);
       if (stored !== null) this.applyStoredOverride(name, stored);
     } catch (err) {
       console.error("Failed to load config override:", err);
@@ -759,22 +785,8 @@ export class ConfigurationStore {
     return true;
   }
 
-  private loadOverrides(): void {
-    try {
-      for (const { key: name, value: raw } of this.overrides.loadAll()) {
-        this.applyStoredOverride(name, raw);
-      }
-    } catch (err) {
-      console.error("Failed to load config overrides:", err);
-    }
-  }
-
   private persistOverride(name: string, value: ConfigurationValueType): void {
-    try {
-      this.overrides.save(name, JSON.stringify(value));
-    } catch (err) {
-      console.error("Failed to persist config override:", err);
-    }
+    this.storeOverride(name, JSON.stringify(value));
   }
 
   private emit(name: string, value: ConfigurationValueType): void {

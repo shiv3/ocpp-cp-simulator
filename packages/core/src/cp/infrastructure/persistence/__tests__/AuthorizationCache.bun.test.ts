@@ -1,5 +1,6 @@
 // Runs under `bun test` (bun:sqlite), not vitest.
 import { describe, expect, it } from "bun:test";
+import { stationStoreWith } from "../../../domain/persistence/noDatabaseRepositories";
 import { BunSqliteDatabase } from "../BunSqliteDatabase";
 import { SqliteAuthorizationCacheRepository } from "../SqliteAuthorizationCacheRepository";
 import {
@@ -17,10 +18,12 @@ function cacheOn(
   cpId: string,
   options?: AuthorizationCacheOptions,
 ): AuthorizationCache {
-  return new AuthorizationCache(
-    new SqliteAuthorizationCacheRepository(cpId, db),
-    options,
-  );
+  const store = stationStoreWith({
+    authorizationCache: new SqliteAuthorizationCacheRepository(cpId, db),
+  });
+  const cache = new AuthorizationCache(store, options);
+  cache.restore(store.load().authorizationCache);
+  return cache;
 }
 
 function chargePointOn(db: Database): ChargePoint {

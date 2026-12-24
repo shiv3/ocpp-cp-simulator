@@ -3,6 +3,7 @@ import type {
   ConfigurationOverrideRepository,
   StoredConfigurationOverride,
 } from "../../persistence/ConfigurationOverrideRepository";
+import { stationStoreWith } from "../../persistence/noDatabaseRepositories";
 import { StationState } from "../../services/StationState";
 import {
   ConfigurationStore,
@@ -65,13 +66,25 @@ describe("ConfigurationStore as a window onto the station document", () => {
   it("puts a stored override back into the slice after a restart, and not before", () => {
     const rows = new MemoryOverrides();
     const first = new StationState();
-    new ConfigurationStore(initial(), rows, first).applyChange("200", "9");
+    new ConfigurationStore(
+      initial(),
+      stationStoreWith({ configuration: rows }),
+      first,
+    ).applyChange("200", "9");
     expect(rows.rows.get("200")).toBe("9");
     const station = new StationState();
-    const again = new ConfigurationStore(initial(), rows, station);
+    const again = new ConfigurationStore(
+      initial(),
+      stationStoreWith({ configuration: rows }),
+      station,
+    );
     expect(again.getInteger("200")).toBe(9);
     expect(station.document().variables?.byKey["~200"]).toEqual({ actual: 9 });
-    const fresh = new ConfigurationStore(initial(), rows, new StationState());
+    const fresh = new ConfigurationStore(
+      initial(),
+      stationStoreWith({ configuration: rows }),
+      new StationState(),
+    );
     expect(fresh.getInteger("Zeta")).toBe(1);
   });
 
@@ -90,7 +103,7 @@ describe("ConfigurationStore as a window onto the station document", () => {
     store.defineRuntimeIntegerKey("Rt", 5);
     expect(store.setRuntimeValue("Rt", 6)).toBe(true);
     expect(store.getInteger("Rt")).toBe(6);
-    expect(station.document().variables?.byKey["~Rt"]).toEqual({ actual: 6 });
+    expect(station.document().variables?.byKey["~Rt"]).toEqual({ derived: 6 });
     expect(store.removeRuntimeKey("Rt")).toBe(true);
     expect(station.document().variables).toBeUndefined();
     expect(store.get("Rt")).toBeUndefined();

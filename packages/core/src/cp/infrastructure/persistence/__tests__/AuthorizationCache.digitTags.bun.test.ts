@@ -1,5 +1,6 @@
 // Runs under `bun test` (bun:sqlite), not vitest.
 import { describe, expect, it } from "bun:test";
+import { stationStoreWith } from "../../../domain/persistence/noDatabaseRepositories";
 import { BunSqliteDatabase } from "../BunSqliteDatabase";
 import { SqliteAuthorizationCacheRepository } from "../SqliteAuthorizationCacheRepository";
 import { AuthorizationCache } from "../../../domain/auth/AuthorizationCache";
@@ -9,10 +10,12 @@ const ids = (cache: AuthorizationCache): string[] =>
   cache.all().map((e) => e.idToken);
 
 function cacheOn(db: BunSqliteDatabase, maxEntries = 3): AuthorizationCache {
-  return new AuthorizationCache(
-    new SqliteAuthorizationCacheRepository("CP1", db),
-    { now: () => T0, maxEntries },
-  );
+  const store = stationStoreWith({
+    authorizationCache: new SqliteAuthorizationCacheRepository("CP1", db),
+  });
+  const cache = new AuthorizationCache(store, { now: () => T0, maxEntries });
+  cache.restore(store.load().authorizationCache);
+  return cache;
 }
 
 /** All-digit identifiers are common, and a plain record would list them first

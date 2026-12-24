@@ -26,6 +26,12 @@ export const SIM_IDENTIFIER_MAX_LENGTH = 20;
 export const OPERATOR_MAX_LENGTH = 64;
 const LABEL = /^[\x21-\x7e][\x20-\x7e]*$/;
 
+/**
+ * The fields of a card that are subscriber identifiers: read surfaces show
+ * them masked (`maskSimIdentifier`), and a snapshot leaves them out by default.
+ */
+export const SECRET_SIM_FIELDS = ["iccid", "imsi"] as const;
+
 export interface SimCard {
   /** Simulator-owned identity; stable for the card's life, unique per insertion. */
   readonly simId: string;

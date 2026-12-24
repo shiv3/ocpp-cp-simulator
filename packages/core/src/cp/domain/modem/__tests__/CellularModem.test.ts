@@ -1,6 +1,6 @@
+import { modemOn, restoreOn } from "./modemHelpers";
 import { describe, expect, it } from "vitest";
 import {
-  CellularModem,
   ModemError,
   maskSimIdentifier,
   modemConfigProblem,
@@ -36,13 +36,9 @@ function codeOf(fn: () => unknown): string | null {
 
 describe("CellularModem (#928)", () => {
   it("represents no modem, an empty slot and an inserted card distinctly", () => {
-    const none = new CellularModem(
-      "cp",
-      { present: false },
-      new MemoryRepository(),
-    );
-    const empty = new CellularModem("cp", {}, new MemoryRepository());
-    const full = new CellularModem("cp", { sim: SIM }, new MemoryRepository());
+    const none = modemOn("cp", { present: false }, new MemoryRepository());
+    const empty = modemOn("cp", {}, new MemoryRepository());
+    const full = modemOn("cp", { sim: SIM }, new MemoryRepository());
     expect([none.slot, empty.slot, full.slot]).toEqual([
       "no_modem",
       "empty",
@@ -55,13 +51,12 @@ describe("CellularModem (#928)", () => {
 
   it("defaults to ethernet so a SIM never disables a station by itself", () => {
     expect(
-      new CellularModem("cp", { sim: SIM }, new MemoryRepository())
-        .networkInterface,
+      modemOn("cp", { sim: SIM }, new MemoryRepository()).networkInterface,
     ).toBe("ethernet");
   });
 
   it("inserts, replaces and removes a card without recreating anything", () => {
-    const modem = new CellularModem("cp", {}, new MemoryRepository());
+    const modem = modemOn("cp", {}, new MemoryRepository());
     const changes: ModemChange[] = [];
     modem.onChange((c) => changes.push(c));
     const first = modem.insertSim(SIM);
@@ -78,7 +73,7 @@ describe("CellularModem (#928)", () => {
   });
 
   it("keeps ICCID/IMSI and the simId while the subscription is suspended", () => {
-    const modem = new CellularModem("cp", { sim: SIM }, new MemoryRepository());
+    const modem = modemOn("cp", { sim: SIM }, new MemoryRepository());
     const before = modem.sim!;
     const suspended = modem.suspendSubscription();
     expect(suspended).toEqual({ ...before, subscription: "suspended" });
@@ -87,7 +82,7 @@ describe("CellularModem (#928)", () => {
   });
 
   it("rejects invalid transitions with typed errors and leaves the state alone", () => {
-    const modem = new CellularModem("cp", {}, new MemoryRepository());
+    const modem = modemOn("cp", {}, new MemoryRepository());
     expect(codeOf(() => modem.removeSim())).toBe("slot_empty");
     expect(codeOf(() => modem.replaceSim(SIM))).toBe("slot_empty");
     expect(codeOf(() => modem.suspendSubscription())).toBe("slot_empty");
@@ -100,18 +95,14 @@ describe("CellularModem (#928)", () => {
       "invalid_sim",
     );
     expect(modem.sim?.iccid).toBe(SIM.iccid);
-    const noModem = new CellularModem(
-      "cp",
-      { present: false },
-      new MemoryRepository(),
-    );
+    const noModem = modemOn("cp", { present: false }, new MemoryRepository());
     expect(codeOf(() => noModem.insertSim(SIM))).toBe("modem_absent");
     expect(codeOf(() => noModem.removeSim())).toBe("modem_absent");
   });
 
   it("persists across a restart; persisted state wins over the configuration", () => {
     const repository = new MemoryRepository();
-    const first = new CellularModem(
+    const first = modemOn(
       "cp",
       { sim: SIM, networkInterface: "cellular" },
       repository,
@@ -121,7 +112,7 @@ describe("CellularModem (#928)", () => {
       iccid: "8900000000000000002",
       subscription: "suspended",
     });
-    const restored = new CellularModem("cp", { sim: SIM }, repository);
+    const restored = modemOn("cp", { sim: SIM }, repository);
     expect(restored.sim).toMatchObject({
       iccid: "8900000000000000002",
       subscription: "suspended",
@@ -129,18 +120,16 @@ describe("CellularModem (#928)", () => {
     expect(restored.networkInterface).toBe("cellular");
     // the card counter survives: no simId is reused
     expect(restored.replaceSim(SIM).simId).toBe("cp-sim-3");
-    expect(CellularModem.restore("cp", repository)?.sim?.iccid).toBe(SIM.iccid);
+    expect(restoreOn("cp", repository)?.sim?.iccid).toBe(SIM.iccid);
   });
 
   it("restore finds nothing without a document and ignores a corrupt one", () => {
     const repository = new MemoryRepository();
-    expect(CellularModem.restore("cp", repository)).toBeNull();
+    expect(restoreOn("cp", repository)).toBeNull();
     repository.document = "{nope";
-    expect(CellularModem.restore("cp", repository)).toBeNull();
+    expect(restoreOn("cp", repository)).toBeNull();
     // a corrupt row under an explicit config falls back to that config
-    expect(new CellularModem("cp", { sim: SIM }, repository).slot).toBe(
-      "inserted",
-    );
+    expect(modemOn("cp", { sim: SIM }, repository).slot).toBe("inserted");
   });
 
   it("masks identifiers on every read surface", () => {
@@ -149,7 +138,7 @@ describe("CellularModem (#928)", () => {
     );
     expect(maskSimIdentifier("123")).toBe("***");
     expect(maskSimIdentifier(undefined)).toBeNull();
-    const modem = new CellularModem("cp", { sim: SIM }, new MemoryRepository());
+    const modem = modemOn("cp", { sim: SIM }, new MemoryRepository());
     const redacted = JSON.stringify(modem.redacted());
     expect(redacted).not.toContain(SIM.iccid);
     expect(redacted).not.toContain(SIM.imsi);
@@ -181,7 +170,7 @@ describe("runModemCommand", () => {
   });
 
   it("answers the typed code of a refused transition and the masked state on success", () => {
-    const modem = new CellularModem("cp", {}, new MemoryRepository());
+    const modem = modemOn("cp", {}, new MemoryRepository());
     expect(runModemCommand(modem, { command: "remove_sim" })).toEqual({
       ok: false,
       error: "slot_empty",

@@ -1,3 +1,4 @@
+import type { StationSnapshot } from "../../../station-kernel/snapshot";
 import type { StationDocument } from "../../../station-kernel/stationDocument";
 import { StationState } from "../services/StationState";
 import { StationTimers } from "../services/StationTimers";
@@ -21,8 +22,10 @@ import {
   createModem,
   createStationAuthorization,
   routeLogEntries,
+  snapshotOf,
   wireSocket,
 } from "./ChargePointSetup";
+import { RepositoryStationStore } from "../persistence/RepositoryStationStore";
 import { CapabilityGate } from "./CapabilityGate";
 import { IdTagSource } from "./IdTagSource";
 import { EventEmitter } from "../../shared/EventEmitter";
@@ -274,6 +277,7 @@ export class ChargePoint {
     rawFrames: () => this._rawFrames,
     reconnectPolicy: () => this._reconnectPolicy,
     repositories: () => this._repositories,
+    store: () => this._store,
     reservationManager: () => this._reservationManager,
     stateManager: () => this._stateManager,
     stationProfiles: () => this._stationProfiles,
@@ -329,6 +333,7 @@ export class ChargePoint {
   private readonly _logSink: LogSink;
   /** #878: the stores this charge point persists its own state through. */
   private readonly _repositories: ChargePointRepositories;
+  private readonly _store: RepositoryStationStore;
   readonly diagnostics: StationDiagnostics; // #925-#927: uploaders, sources
   private readonly _reservationManager: ReservationManager;
   private readonly _authorization: StationAuthorization;
@@ -443,11 +448,9 @@ export class ChargePoint {
     this._parts.boot.bootNotification = _bootNotification;
     this._clock = simulation.clock ?? realClock;
     this._timers = new StationTimers(this._clock, this._stationState);
-    // #628: the 1:1 station until the topology is configurable. Before the
-    // engine and the transport, which read it.
+    // #628: the 1:1 station until the topology is configurable.
     this._topology = StationTopology.identity(connectorCount);
-    // #575: before the connectors are attached and before the transport is
-    // built (the message handlers read `behaviors` when they are built).
+    // #575: before the connectors and the transport (handlers read it).
     this._behaviors = deps.createBehaviorRegistry({
       ocppVersion: () => this._ocppVersion,
       warn: (message) => this._logger.warn(message, LogType.OCPP),
@@ -455,8 +458,7 @@ export class ChargePoint {
     this._engine = deps.createEngine(this);
     this._transactions = deps.transactions;
     this._reconnectPolicy = resolveReconnectPolicy(transportOptions.reconnect);
-    // Before any state is built: a refused option must not leave a half-made
-    // charge point behind.
+    // Before any state is built: a refused option leaves nothing behind.
     const wsClientOptions = assertWsClientOptions(transportOptions.ws);
     this.meterQuirks = meterQuirksOf(_ocppVersion, transportOptions);
     this._rngSource =
@@ -484,23 +486,24 @@ export class ChargePoint {
     this._logger.setCpId(this._id);
     this._logSink = deps.logSink;
     this._repositories = deps.repositories;
+    this._store = new RepositoryStationStore(deps.repositories);
+    const stored = this._store.load();
     this.diagnostics = new StationDiagnostics(deps, () => this._configuration);
-    // #456: installed certificates survive a restart when state persists.
     // #928: the initial config, or (without one) the state a restart finds.
     this._cellular.attachModem(
       createModem(
         this._id,
         transportOptions.modem,
-        deps.repositories.modem,
+        this._store,
         this._stationState,
+        stored.modem,
       ),
     );
     this._certificateStore = new CertificateStore(
       this._repositories.certificates,
       this._clock,
     );
-    // §4.9 S3: track whether this SOAP CP can receive CSMS-initiated calls
-    // (server-hosted with callback) vs send-only (no callback URL).
+    // §4.9 S3: whether this SOAP CP can receive CSMS-initiated calls.
     this._parts.messaging.hasSoapCallbackUrl =
       !!transportOptions.soapCallbackUrl;
 
@@ -584,8 +587,7 @@ export class ChargePoint {
       "txEndedAligned",
     );
 
-    // #299: a charge point that draws from a pool when a call names no tag.
-    // An explicit tagId always wins, so this only ever fills a gap.
+    // #299: draws from a pool when a call names no tag (an explicit one wins).
     this._idTags = IdTagSource.fromOptions(transportOptions, this._id, {
       chargePoint: this,
     });
@@ -601,15 +603,14 @@ export class ChargePoint {
       this._timers,
       this._stationState,
     );
-    // #452: the policy is read on every decision, so ChangeConfiguration
-    // applies at once. `_configuration` is assigned further down; nothing
-    // reads the policy before the constructor returns.
+    // #452: read on every decision; `_configuration` is assigned further down.
     this._authorization = createStationAuthorization({
       clock: this._clock,
       configuration: () => this._configuration,
       logger: this._logger,
       ocppVersion: this._ocppVersion,
-      repositories: this._repositories,
+      store: this._store,
+      stored,
       state: this._stationState,
     });
 
@@ -632,14 +633,13 @@ export class ChargePoint {
     this._timeline = timeline.timeline;
     this._timelineProjector = timeline.projector;
 
-    // ConfigurationStore is constructed last because it depends on `this`
-    // (via the `defaultConfiguration(cp)` factory which reads
-    // `cp.connectorNumber` / `cp.wsUrl`). Hot-reactive keys are wired here
-    // so changes via ChangeConfiguration.req take effect immediately.
+    // Constructed last: `defaultConfiguration(cp)` reads `this`. Hot-reactive
+    // keys are wired here so ChangeConfiguration.req takes effect at once.
     this._configuration = ConfigurationStore.forChargePoint(
       this,
-      this._repositories.configuration,
+      this._store,
       this._stationState,
+      stored.configuration,
     );
     completeConstruction(this._parts, this._ctx, {
       securityProfile,
@@ -912,9 +912,14 @@ export class ChargePoint {
     return this._parts.authorizationFlow.knownParentIdOf(idTag);
   }
 
-  /** Every moved slice of the station's state as one JSON value (M11 stores it). */
+  /** Every moved slice of the station's state as one JSON value. */
   get stationDocument(): StationDocument {
     return this._stationState.document();
+  }
+
+  /** The station as a snapshot (M11); secrets stay out unless asked for. */
+  snapshot(includeSecrets = false): StationSnapshot {
+    return snapshotOf(this, this._configuration, includeSecrets);
   }
 
   get localAuthListManager(): LocalAuthListManager {

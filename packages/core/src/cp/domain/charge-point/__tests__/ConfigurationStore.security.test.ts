@@ -1,3 +1,4 @@
+import { stationStoreWith } from "../../persistence/noDatabaseRepositories";
 import { describe, expect, it } from "vitest";
 
 import type {
@@ -17,7 +18,10 @@ const cpShape = {
 function storeWithDefaults(
   overrides: ConfigurationOverrideRepository | null = null,
 ): ConfigurationStore {
-  return new ConfigurationStore(defaultConfiguration(cpShape), overrides);
+  return new ConfigurationStore(
+    defaultConfiguration(cpShape),
+    overrides && stationStoreWith({ configuration: overrides }),
+  );
 }
 
 function entry(store: ConfigurationStore, key: string) {

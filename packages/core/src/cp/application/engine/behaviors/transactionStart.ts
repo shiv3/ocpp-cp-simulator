@@ -12,7 +12,10 @@ import { OCPPStatus } from "../../../domain/types/OcppTypes";
 import { isOcpp2Version } from "../../../domain/types/OcppVersion";
 import type { TransactionPorts } from "../../../domain/engine/ChargePointEngine";
 import { LogType } from "../../../shared/Logger";
-import { startRefusalByReservation } from "../../../domain/reservation/reservationModel";
+import {
+  releaseReserved,
+  startRefusalByReservation,
+} from "../../../domain/reservation/reservationModel";
 import { reservationAdmits } from "../../../domain/reservation/Reservation";
 import {
   isFaulted,
@@ -427,6 +430,8 @@ export async function startTransaction(
     } else {
       cp.updateConnectorStatus(connectorId, OCPPStatus.Preparing);
     }
+    // The other connectors of the reserved EVSE are free again (2.x).
+    if (reservation) releaseReserved(cp, connectorId);
     ports.sendTransactionEvent({
       phase: "started",
       transaction: live,

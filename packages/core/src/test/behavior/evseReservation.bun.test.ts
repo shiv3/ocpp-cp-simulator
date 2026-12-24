@@ -101,16 +101,21 @@ for (const version of ["2.0.1", "2.1"] as const) {
       expect(run.cp.getConnector(2)!.hasRunningTransaction).toBe(false);
     });
 
-    test("a session of its idToken uses it up, on any connector", async () => {
-      await start();
-      await reserve(1, 1);
-      run.cp.evPlugIn(2);
-      await run.cp.startTransaction("TAG", 2);
-      await run.settle();
-      expect(run.cp.getConnector(2)!.transaction!.reservationId).toBe(1);
-      expect(statuses()[0]).toBe(free);
-      expect(run.cp.reservationManager.getAllReservations()).toEqual([]);
-    });
+    // The cable changes no status of a reserved connector; a scenario or the
+    // control plane may set Preparing with it.
+    for (const preparing of [false, true]) {
+      test(`a session of its idToken uses it up, on any connector${preparing ? " (Preparing before)" : ""}`, async () => {
+        await start();
+        await reserve(1, 1);
+        run.cp.evPlugIn(2);
+        if (preparing) run.cp.updateConnectorStatus(2, OCPPStatus.Preparing);
+        await run.cp.startTransaction("TAG", 2);
+        await run.settle();
+        expect(run.cp.getConnector(2)!.transaction!.reservationId).toBe(1);
+        expect(statuses()[0]).toBe(free);
+        expect(run.cp.reservationManager.getAllReservations()).toEqual([]);
+      });
+    }
 
     test("it ends when no connector is left, not when one is", async () => {
       await start();

@@ -151,5 +151,5 @@ the EVSE stays free. In every version a reservation that names none (1.6 connect
 This is stage M7 of the [station core plan](../analyses/station-core.md). Done:
 the option, its storage, the addresses above in the messages the station sends,
 one connector of an EVSE in use at a time, availability on three levels, and the
-requests that name an EVSE, reservations included. Not yet: charging profiles of an EVSE beyond its first connector, and the
-snapshot file.
+requests that name an EVSE, reservations included. Not yet: charging profiles of
+an EVSE beyond its first connector, and the snapshot file.

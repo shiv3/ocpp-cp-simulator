@@ -10,6 +10,11 @@ import type {
 import type { ChargePointServiceFactories } from "../../domain/charge-point/ChargePointDeps";
 import type { Database } from "../../domain/persistence/Database";
 import type { ConnectorRuntimeSnapshot } from "../../domain/persistence/ConnectorRuntimeRepository";
+import { RepositoryStationStore } from "../../domain/persistence/RepositoryStationStore";
+import { memoryRepositories } from "../../domain/persistence/memoryRepositories";
+import type { ChargePointRepositories } from "../../domain/persistence/ChargePointRepositories";
+import { createChargePointRepositories } from "../persistence/createChargePointRepositories";
+import { writeImport } from "../persistence/importSnapshot";
 import {
   applyRestore,
   planRestore,
@@ -55,6 +60,10 @@ export interface StationParts {
   readonly simulation?: ChargePointSimulationOptions;
   /** Replacements for the default services (a load run drops the timeline). */
   readonly services?: Partial<ChargePointServiceFactories>;
+  /** Where the station keeps its state, when not the tables of `database`.
+   *  {@link StationRuntime.restore} uses memory ones for a station without a
+   *  database. */
+  readonly repositories?: ChargePointRepositories;
 }
 
 /**
@@ -93,6 +102,7 @@ export class StationRuntime {
         definition.tls,
         parts.simulation ?? {},
         parts.services ?? {},
+        parts.repositories,
       ),
     );
   }
@@ -151,17 +161,51 @@ export class StationRuntime {
   }
 
   /**
-   * Put a snapshot into the station: written into its store as the rows a
-   * running station writes, then read back as after a restart (what a restart
-   * loses is lost here too, and named in the report). A refusal changes
-   * nothing. The caller runs it inside a transaction when the store has one.
+   * Build the station a snapshot describes. Restoring is building: a station
+   * that is already running has loaded its local list, cache, modem,
+   * configuration, monitors and outbox, and would go on with those (and write
+   * them back over what a restore put in the rows), so there is no way to put
+   * a snapshot into one. Instead: the snapshot is read and checked whole (a
+   * refusal changes nothing), the station's rows are cleared and written in
+   * one transaction (rows the snapshot has nothing for do not survive), and
+   * only then the station is built over them and read back as after a
+   * restart. What a restart loses is lost here too and named in the report.
+   *
+   * A station without a database restores into repositories held in memory,
+   * the same way (the rows it reads back are the ones the restore wrote). Any
+   * station that exists under this id must be disposed by the caller first.
    */
-  restore(value: unknown, options: RestoreOptions = {}): RestoreReport {
-    const plan = planRestore(value, this.chargePoint.ocppVersion, options);
-    applyRestore(this.chargePoint.stationStore, plan);
-    this.readBackConnectors();
-    this.readBackEngine();
-    return plan.report;
+  static restore(
+    definition: StationDefinition,
+    parts: StationParts,
+    value: unknown,
+    options: RestoreOptions = {},
+  ): { runtime: StationRuntime; report: RestoreReport } {
+    const plan = planRestore(
+      value,
+      definition.ocppVersion ?? "OCPP-1.6J",
+      options,
+    );
+    const database = parts.database ?? null;
+    const repositories =
+      parts.repositories ??
+      (database
+        ? createChargePointRepositories(definition.id, database)
+        : memoryRepositories());
+    const prepared = {
+      cpId: definition.id,
+      plan,
+      store: new RepositoryStationStore(repositories, definition.id),
+    };
+    if (database) writeImport(database, prepared);
+    else applyRestore(prepared.store, plan);
+    const runtime = StationRuntime.build(definition, {
+      ...parts,
+      repositories,
+    });
+    runtime.readBackConnectors();
+    runtime.readBackEngine();
+    return { runtime, report: plan.report };
   }
 
   /**

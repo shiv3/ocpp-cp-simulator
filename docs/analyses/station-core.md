@@ -612,8 +612,14 @@ wrote). `StationRuntime`
   and metrics stay in the host.
 - `readBackConnectors()` and `readBackEngine()` put back what a restart keeps,
   in the order the daemon used and the equivalence test copies. `keepEngineState()`
-  reads the engine row and keeps it stored. `snapshot()` and `restore()` are
-  the M11 pair. `dispose(permanent)` is the daemon's teardown sequence.
+  reads the engine row and keeps it stored. `snapshot()` takes a snapshot.
+  `StationRuntime.restore(definition, parts, snapshot)` is a static: restoring
+  is building. A running station has loaded its local list, cache, modem,
+  configuration, monitors and outbox, and would write them back over restored
+  rows, so there is no way to restore into one. The snapshot is checked whole,
+  the rows are cleared and written in one transaction (a station without a
+  database gets in-memory repositories), and then the station is built over
+  them and read back. `dispose(permanent)` is the daemon's teardown sequence.
 - `ChargePoint` stays the public face and nothing is deprecated yet; the
   candidates are listed in the M12 report. A host moves to the runtime in a
   PR of its own (daemon, then browser, then k6), with its behaviour unchanged;

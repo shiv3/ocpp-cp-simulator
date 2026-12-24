@@ -10,6 +10,7 @@ import type {
   ChargePointDeps,
   ChargePointServiceFactories,
 } from "../../domain/charge-point/ChargePointDeps";
+import type { ChargePointRepositories } from "../../domain/persistence/ChargePointRepositories";
 import type { Database } from "../../domain/persistence/Database";
 import type { BootNotification } from "../../domain/types/OcppTypes";
 import type { OcppTlsOptions } from "../../domain/transport/ConnectionSecurity";
@@ -62,6 +63,12 @@ export function createChargePoint(
   tls?: OcppTlsOptions,
   simulation: ChargePointSimulationOptions = {},
   services: Partial<ChargePointServiceFactories> = {},
+  /** Where the station keeps its state; default: the tables of `database`
+   *  (no-ops without one). */
+  repositories: ChargePointRepositories = createChargePointRepositories(
+    id,
+    database,
+  ),
 ): ChargePoint {
   return new ChargePoint(
     id,
@@ -84,7 +91,7 @@ export function createChargePoint(
       ...DEFAULT_DEPS,
       ...services,
       logSink: new LogRepository(database),
-      repositories: createChargePointRepositories(id, database),
+      repositories,
     },
   );
 }

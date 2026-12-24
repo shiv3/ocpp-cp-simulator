@@ -10,8 +10,9 @@ import type { ChargePointSocket } from "../transport/ChargePointSocket";
 import type { ChargePointEvents } from "./ChargePointEvents";
 import { AuthorizationCache } from "../auth/AuthorizationCache";
 import { idTokenMaxLength } from "../auth/AuthorizationCacheSeed";
-import type { LocalAuthListManager } from "../auth/LocalAuthList";
+import { LocalAuthListManager } from "../auth/LocalAuthList";
 import { StationAuthorization } from "../auth/StationAuthorization";
+import type { StationState } from "../services/StationState";
 import type { ChargePointRepositories } from "../persistence/ChargePointRepositories";
 import { OCPPStatus } from "../types/OcppTypes";
 import { isOcpp2Version } from "../types/OcppVersion";
@@ -31,7 +32,8 @@ import type { ConfigurationStore } from "./ConfigurationStore";
 export function createStationAuthorization(options: {
   readonly clock: SimClock;
   readonly configuration: () => ConfigurationStore;
-  readonly localList: LocalAuthListManager;
+  readonly logger: Logger;
+  readonly state: StationState;
   readonly ocppVersion: string;
   readonly repositories: ChargePointRepositories;
 }): StationAuthorization {
@@ -40,7 +42,11 @@ export function createStationAuthorization(options: {
     cache: new AuthorizationCache(options.repositories.authorizationCache, {
       clock: options.clock,
     }),
-    localList: options.localList,
+    localList: new LocalAuthListManager(
+      options.logger,
+      options.state,
+      options.repositories.localAuthList,
+    ),
     policy: () => ({
       cacheEnabled: configuration().authorizationCacheEnabled(),
       localListEnabled: configuration().localAuthListEnabled(),

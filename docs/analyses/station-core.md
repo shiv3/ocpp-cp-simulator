@@ -104,21 +104,21 @@ One step per pull request. A step that moves a piece of state removes its old
 owner; the wire does not change, and every golden wire fixture stays byte
 identical. M2 is the one stage with a declared second copy of a fact.
 
-| Stage | Content                                                                                                              | Status  |
-| ----- | -------------------------------------------------------------------------------------------------------------------- | ------- |
-| M0    | This page, the inventory, the decisions                                                                              | done    |
-| M1    | Document types, connector machine, the two status projections                                                        | done    |
-| M2    | The engine also writes the facts; the golden wire test compares their 1.6 projection with the stored status          | done    |
-| M3    | Cable, EV readiness and the energy holds move from `Connector` fields to the engine record; the cable is stored (D3) | done    |
-| M4    | The 2.x handler derives `chargingState` from facts                                                                   | done    |
-| M5    | Status is computed from the facts, one status value per step; the three write scopes go away                         | planned |
-| M6    | Session aggregate: neutral id, version ids in adapter state, the start as a state machine                            | planned |
-| M7    | EVSE records with more than one connector (#628)                                                                     | planned |
-| M8    | The remaining slices, one at a time                                                                                  | planned |
-| M9    | Timers become state, one kind at a time (heartbeat, connection, reservation, sampling, boot retry done)              | partly  |
-| M10   | Outbound port takes events, one message family at a time                                                             | planned |
-| M11   | One `StationStore` port; snapshot export and import (#1085)                                                          | planned |
-| M12   | `StationRuntime` in the daemon, the browser and k6                                                                   | planned |
+| Stage | Content                                                                                                                        | Status  |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| M0    | This page, the inventory, the decisions                                                                                        | done    |
+| M1    | Document types, connector machine, the two status projections                                                                  | done    |
+| M2    | The engine also writes the facts; the golden wire test compares their 1.6 projection with the stored status                    | done    |
+| M3    | Cable, EV readiness and the energy holds move from `Connector` fields to the engine record; the cable is stored (D3)           | done    |
+| M4    | The 2.x handler derives `chargingState` from facts                                                                             | done    |
+| M5    | Status is computed from the facts, one status value per step; the three write scopes go away                                   | planned |
+| M6    | Session aggregate: neutral id, version ids in adapter state, the start as a state machine                                      | planned |
+| M7    | EVSE records with more than one connector (#628)                                                                               | planned |
+| M8    | The remaining slices, one at a time: local list (persistent, D3), cache, profiles, reservations, registration, power and modem | partly  |
+| M9    | Timers become state, one kind at a time (heartbeat, connection, reservation, sampling, boot retry done)                        | partly  |
+| M10   | Outbound port takes events, one message family at a time                                                                       | planned |
+| M11   | One `StationStore` port; snapshot export and import (#1085)                                                                    | planned |
+| M12   | `StationRuntime` in the daemon, the browser and k6                                                                             | planned |
 
 M2 to M4 run in order, as do M5 to M7. M9 and M10 can start after M1, the
 slices of M8 after M3.
@@ -228,6 +228,36 @@ session is open.
   [OCPP versions and transports](../concepts/ocpp-versions-and-transports.md#ocpp-2x-statusnotification-reports-connectors-only).
 - **`Idle` is not reported everywhere yet.** An event the CSMS triggers, and
   `TxResumed`, say `EVConnected` for a session with no cable in, as before.
+
+### M8: slices
+
+The station's state is one JSON value, the `StationDocument`
+(`station-kernel/stationDocument.ts`): `schema` and one key per slice that holds
+something. A slice with nothing in it is absent, not empty (design S10), so a
+station that never used one has no key for it. The one owner is `StationState`
+(`cp/domain/services/StationState.ts`): it holds the value, which is immutable
+(a change makes a new document), and changes a slice in one way, `apply(name,
+step)` with a pure function of the kernel. `ChargePoint.stationDocument` yields
+all of it; M11 stores and exports that value.
+
+Each slice is moved the same way: its shape and its changes are pure functions
+in `station-kernel/`; the class that used to own the data becomes a window that
+reads the slice, changes it through `StationState.apply`, and persists what
+changed exactly as before, keeping no copy of its own. `StationTimers` is the
+window of the `timers` slice (M9). The charger engine's `ChargerState` joins the
+document with the store in M11.
+
+| Slice           | Kernel file        | Window                 | Stored in                           |
+| --------------- | ------------------ | ---------------------- | ----------------------------------- |
+| `timers`        | `timers.ts`        | `StationTimers`        | not stored yet (M11)                |
+| `localAuthList` | `localAuthList.ts` | `LocalAuthListManager` | `local_auth_list` (new, schema v35) |
+
+**Local authorization list (D3).** The one intended behaviour change of the
+stage: the list and its version are restored by core, in every host that has a
+database, instead of being lost with the process. The row holds the whole slice
+(version and entries) so the two cannot disagree. A station without a database
+keeps it in memory as before. Disposing a station drops the slice from memory
+and leaves the row for the next station of that id.
 
 ### M9: timers
 

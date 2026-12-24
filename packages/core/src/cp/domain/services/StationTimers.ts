@@ -7,11 +7,14 @@ import {
   timerNames,
   type TimersState,
 } from "../../../station-kernel/timers";
+import { StationState } from "./StationState";
 
 /**
  * The one owner of a station's timers (docs/analyses/station-core.md, slice
  * `timers`). What is armed is state, a name and the time it is due
- * ({@link TimersState}, plain JSON); this class arms the station's own clock
+ * ({@link TimersState}, plain JSON, the `timers` slice of the station's
+ * {@link StationState}, absent until something is first armed); this class
+ * holds no copy of it. It arms the station's own clock
  * for each of them and runs the handler registered for the kind of the name
  * when it falls due.
  *
@@ -23,12 +26,22 @@ import {
  * code itself did. `dispose()` drops them all: no timer outlives its station.
  */
 export class StationTimers {
-  private state: TimersState = initialTimers();
   private readonly handles = new Map<string, TimerHandle>();
   private readonly handlers = new Map<string, (key: string) => void>();
   private disposed = false;
 
-  constructor(private readonly clock: SimClock) {}
+  constructor(
+    private readonly clock: SimClock,
+    private readonly station: StationState = new StationState(),
+  ) {}
+
+  private get state(): TimersState {
+    return this.station.get("timers") ?? initialTimers();
+  }
+
+  private set state(next: TimersState) {
+    this.station.put("timers", isInitial(next) ? undefined : next);
+  }
 
   /**
    * Run `handler` with the key (`""` for a bare kind) when a deadline falls
@@ -124,6 +137,10 @@ export class StationTimers {
     const handler = this.handlers.get(name) ?? this.handlers.get(kindOf(name));
     handler?.(name.slice(kindOf(name).length + 1));
   }
+}
+
+function isInitial(state: TimersState): boolean {
+  return state.nextSeq === 0 && Object.keys(state.deadlines).length === 0;
 }
 
 function kindOf(name: string): string {

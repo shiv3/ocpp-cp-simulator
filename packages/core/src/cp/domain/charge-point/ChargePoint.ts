@@ -1,3 +1,5 @@
+import type { StationDocument } from "../../../station-kernel/stationDocument";
+import { StationState } from "../services/StationState";
 import { StationTimers } from "../services/StationTimers";
 import type { VehicleBehaviorDriver } from "./VehicleBehaviorDriver";
 import type { ConnectorWiring } from "./ConnectorWiring";
@@ -112,7 +114,7 @@ import {
   type ReadingContext,
 } from "../connector/MeterValueBuilder";
 import { ReservationManager } from "../reservation/Reservation";
-import { LocalAuthListManager } from "../auth/LocalAuthList";
+import type { LocalAuthListManager } from "../auth/LocalAuthList";
 import type { StationAuthorization } from "../auth/StationAuthorization";
 import type { AuthorizationFlow } from "./AuthorizationFlow";
 import {
@@ -213,6 +215,8 @@ export class ChargePoint {
   private readonly _webSocket: ChargePointSocket | null;
   private readonly _clock: SimClock;
   /** The deadlines of every timer of this station, and what arms them. */
+  /** The station's state document (`StationState`). */
+  private readonly _stationState = new StationState();
   private readonly _timers: StationTimers;
   /** #609 */
   private readonly _reconnectPolicy: ReconnectPolicy;
@@ -256,7 +260,7 @@ export class ChargePoint {
     engine: () => this._engine,
     events: () => this._events,
     heartbeat: () => this._heartbeat,
-    localAuthListManager: () => this._localAuthListManager,
+    localAuthListManager: () => this._authorization.localList,
     logSink: () => this._logSink,
     logger: () => this._logger,
     mainMeter: () => this._mainMeter,
@@ -326,7 +330,6 @@ export class ChargePoint {
   private readonly _repositories: ChargePointRepositories;
   readonly diagnostics: StationDiagnostics; // #925-#927: uploaders, sources
   private readonly _reservationManager: ReservationManager;
-  private readonly _localAuthListManager: LocalAuthListManager;
   private readonly _authorization: StationAuthorization;
   // §3.13.3: profiles installed with connectorId=0 (ChargePointMaxProfile,
   // station-wide TxDefaultProfile) belong at the CP level, not duplicated
@@ -432,7 +435,7 @@ export class ChargePoint {
   ) {
     this._parts.boot.bootNotification = _bootNotification;
     this._clock = simulation.clock ?? realClock;
-    this._timers = new StationTimers(this._clock);
+    this._timers = new StationTimers(this._clock, this._stationState);
     // #628: the 1:1 station until the topology is configurable. Before the
     // engine and the transport, which read it.
     this._topology = StationTopology.identity(connectorCount);
@@ -591,16 +594,16 @@ export class ChargePoint {
       this._clock,
       this._timers,
     );
-    this._localAuthListManager = new LocalAuthListManager(this._logger);
     // #452: the policy is read on every decision, so ChangeConfiguration
     // applies at once. `_configuration` is assigned further down; nothing
     // reads the policy before the constructor returns.
     this._authorization = createStationAuthorization({
       clock: this._clock,
       configuration: () => this._configuration,
-      localList: this._localAuthListManager,
+      logger: this._logger,
       ocppVersion: this._ocppVersion,
       repositories: this._repositories,
+      state: this._stationState,
     });
 
     this._stateManager = deps.createStateManager({
@@ -903,8 +906,13 @@ export class ChargePoint {
     return this._parts.authorizationFlow.knownParentIdOf(idTag);
   }
 
+  /** Every moved slice of the station's state as one JSON value (M11 stores it). */
+  get stationDocument(): StationDocument {
+    return this._stationState.document();
+  }
+
   get localAuthListManager(): LocalAuthListManager {
-    return this._localAuthListManager;
+    return this._authorization.localList;
   }
 
   /** OCPP 2.x variable monitors (SetVariableMonitoring, #457). */

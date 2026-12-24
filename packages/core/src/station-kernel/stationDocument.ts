@@ -1,0 +1,50 @@
+/**
+ * The state document of a station (docs/analyses/station-core.md): one plain
+ * JSON value that holds every slice that has moved out of its old owner. A
+ * slice is present only while it holds something (design S10): a station that
+ * never used one has no key for it, so the document of a light station is
+ * small.
+ *
+ * `StationState` (domain layer) holds the value and applies the pure functions
+ * of each slice to it; the classes that used to own a slice are windows onto
+ * it. The charger engine's own state (`ChargerState`) joins this document with
+ * the store in M11.
+ *
+ * Nothing in this directory may import anything outside it.
+ */
+
+import type { LocalAuthListState } from "./localAuthList";
+import type { TimersState } from "./timers";
+
+/** Every slice there is, by the name it has in the document. */
+export interface StationSlices {
+  /** Named deadlines (`timers.ts`). */
+  readonly timers?: TimersState;
+  /** The local authorization list and its version (`localAuthList.ts`). */
+  readonly localAuthList?: LocalAuthListState;
+}
+
+export type SliceName = keyof StationSlices;
+
+export const STATION_DOCUMENT_SCHEMA = 1;
+
+export interface StationDocument extends StationSlices {
+  readonly schema: typeof STATION_DOCUMENT_SCHEMA;
+}
+
+export function emptyStationDocument(): StationDocument {
+  return { schema: STATION_DOCUMENT_SCHEMA };
+}
+
+/** The document with slice `name` set to `value`, or without it when `value`
+ *  is `undefined`. */
+export function withSlice<K extends SliceName>(
+  doc: StationDocument,
+  name: K,
+  value: StationSlices[K] | undefined,
+): StationDocument {
+  const next: Record<string, unknown> = { ...doc };
+  if (value === undefined) delete next[name];
+  else next[name] = value;
+  return next as unknown as StationDocument;
+}

@@ -183,4 +183,39 @@ describe("station timers", () => {
     await b.clock.advanceBy(60_000);
     expect(boots(b.rig)).toBe(1);
   });
+
+  it("a held status, an Authorize wait and a timed power restore are named deadlines, and go with the station", async () => {
+    const { clock, rig } = await stationOnVirtualClock("1.6");
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as above
+    const timers = (rig.cp as any)._timers;
+    rig.cp.configuration.applyChange("MinimumStatusDuration", "5");
+    const mark = rig.csms.mark();
+    rig.cp.updateConnectorStatus(1, OCPPStatus.Preparing);
+    expect(timers.armed()).toContain("heldStatus:1");
+    const statuses = () =>
+      rig.frames
+        .slice(mark)
+        .filter((f) => f.dir === "CP>" && f.action === "StatusNotification")
+        .map((f) => (f.payload as { status: string }).status);
+    await clock.advanceBy(4_999);
+    expect(statuses()).toEqual([]);
+    await clock.advanceBy(1);
+    await rig.csms.settle();
+    expect(statuses()).toEqual(["Preparing"]);
+    expect(timers.armed()).not.toContain("heldStatus:1");
+
+    rig.cp.updateConnectorStatus(1, OCPPStatus.Available);
+    expect(timers.armed()).toContain("heldStatus:1");
+    rig.cp.powerLoss({ restoreAfterMs: 20_000 });
+    expect(timers.armed()).toContain("powerRestore");
+    expect(timers.armed()).not.toContain("heldStatus:1");
+    await clock.advanceBy(20_000);
+    expect(rig.cp.poweredOff).toBe(false);
+    expect(timers.armed()).not.toContain("powerRestore");
+
+    rig.cp.powerLoss({ restoreAfterMs: 20_000 });
+    rig.cp.dispose();
+    expect(timers.armed()).toEqual([]);
+    expect(clock.pending).toBe(0);
+  });
 });

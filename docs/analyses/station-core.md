@@ -158,17 +158,26 @@ among the station's other timers, as before. Disposing the station disposes the
 owner, so no timer outlives it; `stationTimers.bun.test.ts` checks that no timer
 is left armed on the clock.
 
-The kinds move one at a time, each PR removing the old timer field and its
+The kinds moved one at a time, each PR removing the old timer field and its
 cleanup. `scripts/check-station-timers.ts` (in `check:boundaries`) lists the
 `clock.setTimeout` and `clock.setInterval` calls left in `domain` and
-`application` against a shrinking exemption list; the entries named "station
-timer" are the ones still to move. The timers are not stored yet (M11): a
+`application` against a shrinking exemption list; what is left there is the
+timers of runs (scenarios, behaviors, tools), which are not the station's. A
+periodic deadline carries its period in the state and is re-armed one period
+after the deadline that fell due, so a late callback does not shift the later
+ones; whole periods missed are skipped. The timers are not stored yet (M11): a
 restart behaves as before.
 
-| Kind        | Status            |
-| ----------- | ----------------- |
-| heartbeat   | done: `heartbeat` |
-| connection  | planned           |
-| reservation | planned           |
-| sampling    | planned           |
-| retries     | planned           |
+| Kind        | Deadlines                                                                                                     |
+| ----------- | ------------------------------------------------------------------------------------------------------------- |
+| heartbeat   | `heartbeat`                                                                                                   |
+| connection  | `connectionTimeout:<connector>`                                                                               |
+| reservation | `reservationExpiry:<id>`, `reservationSweep`                                                                  |
+| sampling    | `meterTick:<c>`, `importTick:<c>`, `meterSampling:<c>`, `txEndedSample:<c>`, `meterAligned`, `txEndedAligned` |
+| retries     | `bootRetry:<n>`                                                                                               |
+| other       | `authorizeWait:<n>`, `heldStatus:<connector>`, `powerRestore`                                                 |
+
+Still in the transport, not moved: the 1.6 resend of a transaction message
+after a CALLERROR and the 2.x TransactionEvent delivery timers (each holds the
+queued message beside its timer, which waits for the outbox to become station
+state), and the reconnect back-off, which belongs to the socket.

@@ -84,8 +84,6 @@ export function scanSource(fileName: string, text: string): Call[] {
 }
 
 const RUN = "a run of a scenario, behavior or tool, not a timer of the station";
-const KIND = (kind: string) =>
-  `station timer, moves to StationTimers (${kind})`;
 
 /**
  * The calls that stay, and why. Nothing here may grow; when a timer moves to
@@ -148,24 +146,9 @@ export const EXEMPTIONS: readonly Exemption[] = [
     reason: RUN,
   },
   {
-    file: "packages/core/src/cp/domain/charge-point/AuthorizationFlow.ts",
-    count: 1,
-    reason: KIND("authorization wait"),
-  },
-  {
-    file: "packages/core/src/cp/domain/charge-point/ConnectorStatusControl.ts",
-    count: 1,
-    reason: KIND("held status"),
-  },
-  {
     file: "packages/core/src/cp/domain/charge-point/IdentityRename.ts",
     count: 2,
     reason: RUN,
-  },
-  {
-    file: "packages/core/src/cp/domain/charge-point/PowerLossController.ts",
-    count: 1,
-    reason: KIND("power restore"),
   },
   {
     file: "packages/core/src/cp/domain/charge-point/VehicleBehaviorDriver.ts",

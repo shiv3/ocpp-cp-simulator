@@ -95,6 +95,12 @@ export interface DeviceModelVariableDef {
    */
   readonly constant?: boolean;
   /**
+   * The value is a credential and never leaves the process by default (a
+   * snapshot names it as withheld). Required of every `WriteOnly` variable;
+   * checked against the configuration key it shares.
+   */
+  readonly secret?: boolean;
+  /**
    * OCPP 2.1 only: the variable is new in 2.1 or newly required there, so a
    * 2.0.1 station does not have it (it is UnknownVariable and not reported).
    */
@@ -190,6 +196,9 @@ export function createDeviceModelRegistry(
     if (!componentByName.has(v.component)) fail("unknown component");
     if (v.mutability !== "ReadOnly" && v.effect === undefined) {
       fail("a writable variable needs its effect");
+    }
+    if ((v.mutability === "WriteOnly") !== (v.secret === true)) {
+      fail("a WriteOnly variable is secret, and only such a one");
     }
     if (v.persistence === "Volatile" && v.mutability !== "ReadOnly") {
       fail("a volatile variable is read-only");

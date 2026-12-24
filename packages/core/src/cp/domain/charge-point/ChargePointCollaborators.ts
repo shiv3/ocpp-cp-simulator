@@ -11,6 +11,7 @@ import type { MonitoringStore } from "../monitoring/MonitoringStore";
 import type { MonitorEvaluation } from "../monitoring/MonitorEvaluation";
 import type { LogSink } from "../persistence/LogSink";
 import type { ChargePointRepositories } from "../persistence/ChargePointRepositories";
+import type { StationStore } from "../persistence/StationStore";
 import type { ReservationManager } from "../reservation/Reservation";
 import type { CertificateStore } from "../security/CertificateStore";
 import type { NetworkProfileStore } from "../security/networkProfiles";
@@ -25,6 +26,7 @@ import type { RawFrameSink } from "../transport/RawFrameSink";
 import type { OCPPAvailability, ChargePointStatus } from "../types/OcppTypes";
 import type { ReconnectPolicy } from "../../shared/ReconnectPolicy";
 import { AuthorizationFlow } from "./AuthorizationFlow";
+import type { StationState } from "../services/StationState";
 import { BootLifecycle, BootStateStore } from "./BootLifecycle";
 import { CallOverrides } from "./CallOverrides";
 import type { CellularLinkController } from "./CellularLinkController";
@@ -72,6 +74,7 @@ export interface StationContext {
   readonly engine: () => ChargePointEngine;
   readonly events: () => EventEmitter<ChargePointEvents>;
   readonly heartbeat: () => ChargePointHeartbeat;
+  readonly stationState: () => StationState;
   readonly localAuthListManager: () => LocalAuthListManager;
   readonly logSink: () => LogSink;
   readonly logger: () => Logger;
@@ -85,6 +88,7 @@ export interface StationContext {
   readonly rawFrames: () => RawFrameSink | null;
   readonly reconnectPolicy: () => ReconnectPolicy;
   readonly repositories: () => ChargePointRepositories;
+  readonly store: () => StationStore;
   readonly reservationManager: () => ReservationManager;
   readonly timers: () => StationTimers;
   readonly stateManager: () => ChargePointStateManager;
@@ -149,7 +153,7 @@ export function createCollaborators(
   cp: ChargePoint,
   ctx: StationContext,
 ): ChargePointCollaborators {
-  const bootState = new BootStateStore();
+  const bootState = new BootStateStore(ctx.stationState());
   const c: ChargePointCollaborators = {
     authorizationFlow: new AuthorizationFlow(
       inheritCtx(ctx, { chargePoint: cp }),

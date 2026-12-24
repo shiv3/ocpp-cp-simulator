@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+import { buildSnapshot, SNAPSHOT_SCHEMA } from "../snapshot";
+import type { StationDocument } from "../stationDocument";
+
+const doc = (over: Record<string, unknown> = {}): StationDocument =>
+  ({ schema: 1, ...over }) as StationDocument;
+
+const secret = (key: string) => key === "AuthorizationKey";
+
+describe("buildSnapshot", () => {
+  it("is the envelope with empty parts for what is filled in later", () => {
+    const s = buildSnapshot(doc(), "OCPP-1.6J", { isSecretVariable: secret });
+    expect(s).toEqual({
+      schema: SNAPSHOT_SCHEMA,
+      station: { schema: 1 },
+      protocol: { version: "OCPP-1.6J", state: null },
+      outbox: null,
+      connectors: null,
+      engine: null,
+      withheld: [],
+    });
+    expect(JSON.parse(JSON.stringify(s))).toEqual(s);
+  });
+
+  it("leaves a derived value out so a restore cannot freeze it", () => {
+    const d = doc({
+      variables: {
+        byKey: {
+          "~HeartbeatInterval": { actual: 60, derived: 300 },
+          "~Cert": { derived: 2 },
+        },
+      },
+    });
+    const s = buildSnapshot(d, "OCPP-1.6J", { isSecretVariable: secret });
+    expect(s.station.variables).toEqual({
+      byKey: { "~HeartbeatInterval": { actual: 60 } },
+    });
+    expect(d.variables?.byKey["~Cert"]).toEqual({ derived: 2 });
+  });
+
+  it("leaves a secret out by default and names it", () => {
+    const d = doc({
+      variables: {
+        byKey: {
+          "~AuthorizationKey": { actual: "hunter2hunter2hunter2" },
+          "~Other": { actual: 1 },
+        },
+      },
+    });
+    const s = buildSnapshot(d, "OCPP-1.6J", { isSecretVariable: secret });
+    expect(JSON.stringify(s)).not.toContain("hunter2");
+    expect(s.withheld).toEqual(["variables.AuthorizationKey"]);
+    expect(s.station.variables?.byKey).toEqual({ "~Other": { actual: 1 } });
+  });
+
+  it("takes the secrets along only when asked", () => {
+    const d = doc({
+      variables: { byKey: { "~AuthorizationKey": { actual: "k".repeat(16) } } },
+    });
+    const s = buildSnapshot(d, "OCPP-1.6J", {
+      isSecretVariable: secret,
+      includeSecrets: true,
+    });
+    expect(s.withheld).toEqual([]);
+    expect(s.station.variables?.byKey["~AuthorizationKey"]).toEqual({
+      actual: "k".repeat(16),
+    });
+  });
+
+  it("withholds the subscriber identifiers of the SIM card by default", () => {
+    const d = doc({
+      modem: {
+        present: true,
+        networkInterface: "cellular",
+        reporting: "iccid",
+        seq: 1,
+        sim: {
+          simId: "cp-sim-1",
+          iccid: "8944501234567890123",
+          imsi: "310150123456789",
+          operator: "Op",
+          subscription: "active",
+        },
+      },
+    });
+    const s = buildSnapshot(d, "OCPP-2.0.1", { isSecretVariable: secret });
+    expect(s.station.modem?.sim).toEqual({
+      simId: "cp-sim-1",
+      operator: "Op",
+      subscription: "active",
+    });
+    expect(s.withheld).toEqual(["modem.sim.iccid", "modem.sim.imsi"]);
+    const all = buildSnapshot(d, "OCPP-2.0.1", {
+      isSecretVariable: secret,
+      includeSecrets: true,
+    });
+    expect(all.station.modem?.sim?.iccid).toBe("8944501234567890123");
+  });
+
+  it("does not change the document it was given", () => {
+    const d = doc({
+      variables: { byKey: { "~AuthorizationKey": { actual: "x" } } },
+    });
+    const copy = JSON.stringify(d);
+    buildSnapshot(d, "OCPP-1.6J", { isSecretVariable: secret });
+    expect(JSON.stringify(d)).toBe(copy);
+  });
+});

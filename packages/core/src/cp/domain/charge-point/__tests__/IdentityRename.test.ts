@@ -1,3 +1,4 @@
+import { stationStoreWith } from "../../persistence/noDatabaseRepositories";
 import { describe, expect, it, vi } from "vitest";
 
 import { VirtualClock } from "../../../shared/clock";
@@ -37,7 +38,7 @@ function setup(
         value: "CP-1",
       },
     ],
-    memoryOverrides(),
+    stationStoreWith({ configuration: memoryOverrides() }),
   );
   const outbox = {
     hasUnsettledMessages: () => opts.unsettled?.() ?? false,

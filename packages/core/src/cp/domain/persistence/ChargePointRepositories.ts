@@ -2,6 +2,7 @@ import type { AuthorizationCacheRepository } from "./AuthorizationCacheRepositor
 import type { CertificateRepository } from "./CertificateRepository";
 import type { ConfigurationOverrideRepository } from "./ConfigurationOverrideRepository";
 import type { ConnectorSettingsRepository } from "./ConnectorSettingsRepository";
+import type { LocalAuthListRepository } from "./LocalAuthListRepository";
 import type { ModemRepository } from "./ModemRepository";
 import type { PendingMessageRepository } from "./PendingMessageRepository";
 import type { VariableMonitorRepository } from "./VariableMonitorRepository";
@@ -22,6 +23,8 @@ export interface ChargePointRepositories {
   readonly configuration: ConfigurationOverrideRepository;
   /** Per-connector availability (`connector_settings`). */
   readonly connectorSettings: ConnectorSettingsRepository;
+  /** The local authorization list and its version (`local_auth_list`, D3). */
+  readonly localAuthList: LocalAuthListRepository;
   /** The cellular modem and SIM state (`kv` row `modem:<cpId>`, #928). */
   readonly modem: ModemRepository;
   /** The undelivered transaction-related messages (`pending_messages`),

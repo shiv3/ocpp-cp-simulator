@@ -342,7 +342,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2]
+        shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -362,17 +362,17 @@ jobs:
           # @open-ocpp-trace/* is on GitHub Packages (bunfig.toml).
           GITHUB_TOKEN: ${{ github.token }}
 
-      - name: Runtime tests (bun, shard ${{ matrix.shard }} of 3, coverage on main and its pull requests)
+      - name: Runtime tests (bun, shard ${{ matrix.shard }} of 4, coverage on main and its pull requests)
         env:
           WITH_COVERAGE: ${{ github.event_name != 'pull_request' || github.base_ref == 'main' }}
           SHARD: ${{ matrix.shard }}
         run: |
           if [ "$WITH_COVERAGE" = true ]; then
-            ./scripts/bun-test-shard.sh "$SHARD" 3 \
+            ./scripts/bun-test-shard.sh "$SHARD" 4 \
               --coverage --coverage-reporter=text --coverage-reporter=lcov \
               --coverage-dir=./coverage/bun
           else
-            ./scripts/bun-test-shard.sh "$SHARD" 3
+            ./scripts/bun-test-shard.sh "$SHARD" 4
           fi
 
       - name: Upload coverage to Codecov

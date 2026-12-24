@@ -30,3 +30,22 @@ export function readStoredVersion(db: Database): number {
   if (!/^\d+$/.test(row.value)) throw new SchemaVersionCorruptError(row.value);
   return Number(row.value);
 }
+
+/**
+ * Thrown when the on-disk DB was written by a future / forward-incompatible
+ * build of the simulator. We refuse to open it rather than silently
+ * dropping or rewriting data the older code doesn't understand.
+ */
+export class SchemaVersionMismatchError extends Error {
+  constructor(
+    public readonly stored: number,
+    public readonly supported: number,
+  ) {
+    super(
+      `Refusing to open state DB: stored schema version ${stored} is ` +
+        `newer than the simulator's supported version ${supported}. ` +
+        `Upgrade the simulator or point --state-db at a fresh path.`,
+    );
+    this.name = "SchemaVersionMismatchError";
+  }
+}

@@ -7,8 +7,9 @@ import type { Transaction } from "../Transaction";
 
 /**
  * #453 — the connector's EV and cable state: three observable states, a
- * transaction implies an EV on the cable, a restart infers the cable from what
- * the snapshot proves and invents no transition.
+ * transaction implies an EV on the cable, a restart brings the stored cable
+ * back (or infers it from what an older snapshot proves) and invents no
+ * transition.
  */
 
 function transaction(stopTime: Date | null = null): Transaction {
@@ -112,6 +113,51 @@ describe("Connector EV connection (#453)", () => {
       snapshot(OCPPStatus.Available, transaction(new Date())),
     );
     expect(ended.evConnection).toBe("disconnected");
+  });
+
+  it("a restart brings the stored cable back without an event", () => {
+    for (const status of [
+      OCPPStatus.Available,
+      OCPPStatus.Unavailable,
+      OCPPStatus.Faulted,
+      OCPPStatus.Reserved,
+    ]) {
+      const before = newConnector();
+      before.markEvPluggedIn();
+      const connector = newConnector();
+      let events = 0;
+      connector.events.on("cableChange", () => events++);
+      connector.events.on("statusChange", () => events++);
+      connector.restoreRuntimeSnapshot({ ...before.snapshotRuntime(), status });
+      expect(connector.evConnection).toBe("connected-ready");
+      expect(connector.status).toBe(status);
+      expect(events).toBe(0);
+    }
+  });
+
+  it("a stored empty Preparing connector stays without a cable; one that charged has one", () => {
+    const restored = (status: OCPPStatus) => {
+      const connector = newConnector();
+      connector.restoreRuntimeSnapshot({
+        ...snapshot(status, null),
+        cablePlugged: false,
+      });
+      return connector.evConnection;
+    };
+    expect(restored(OCPPStatus.Preparing)).toBe("disconnected");
+    expect(restored(OCPPStatus.Finishing)).toBe("connected-ready");
+    expect(restored(OCPPStatus.Charging)).toBe("connected-ready");
+  });
+
+  it("announces a cable change once", () => {
+    const connector = newConnector();
+    const seen: boolean[] = [];
+    connector.events.on("cableChange", ({ plugged }) => seen.push(plugged));
+    connector.markEvPluggedIn();
+    connector.beginTransaction(transaction());
+    connector.markEvUnplugged();
+    connector.markEvUnplugged();
+    expect(seen).toEqual([true, false]);
   });
 
   it("keeps ev_ready(false) recorded before the start (#846)", () => {

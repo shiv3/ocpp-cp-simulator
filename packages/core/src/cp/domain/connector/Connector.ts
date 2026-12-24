@@ -156,37 +156,6 @@ export class Connector {
   private txView: Transaction | null = null;
   private txTarget: Transaction | null = null;
 
-  /**
-   * The EV side of the cable was unplugged during a transaction the station
-   * keeps (`StopTransactionOnEVSideDisconnect=false`, 2.0.1 E10: the energy
-   * offer stops, the transaction does not) (#488). While set, the meter cap is
-   * zero: the scheduler keeps ticking, so periodic MeterValues still go out,
-   * but the energy register does not rise. Cleared when the connector leaves
-   * `SuspendedEV` and when a transaction begins. Not persisted.
-   */
-  private energyOfferSuspendedValue = false;
-
-  /**
-   * The physical EV and cable side of the connector (#453): is a cable
-   * plugged in, and is the EV asking for energy. Orthogonal to the OCPP
-   * status, which the engine's record owns: this is what the status
-   * reacts to, not a second state machine. In memory only; a transaction
-   * that attaches (also a restored one) implies a plugged-in, ready EV.
-   */
-  private evCableConnected = false;
-  private evReadyValue = true;
-
-  /**
-   * The CSMS did not accept the id of the running transaction and
-   * `StopTransactionOnInvalidId` is false: the station keeps the transaction
-   * but stops the energy delivery (2.0.1 E05.FR.02; 2.x only, 1.6 errata 3.17
-   * is #736). While
-   * held, the meter cap is zero and the energy register does not rise; the
-   * scheduler keeps ticking. Unlike {@link energyOfferSuspendedValue} it
-   * survives status changes (SuspendedEVSE). Cleared when a transaction
-   * begins. Not persisted.
-   */
-  private energyHeldForInvalidId = false;
   /** Register value (Wh) at which the hold starts, from
    *  `MaxEnergyOnInvalidId` > 0; null when no allowance is running. */
   private invalidIdHoldAtWh: number | null = null;
@@ -257,7 +226,7 @@ export class Connector {
     timers: () => this.timers,
     importTimerName: () => `importTick:${this.connectorId}`,
     invalidIdHoldAtWh: () => this.invalidIdHoldAtWh,
-    energyHeldForInvalidId: () => this.energyHeldForInvalidId,
+    energyHeldForInvalidId: () => this.energyHeld,
     invalidIdAllowanceUsedUp: () => this.invalidIdAllowanceUsedUp(),
   });
   private readonly runtimeSnapshot = new ConnectorRuntimeSnapshot({
@@ -278,12 +247,6 @@ export class Connector {
     lastAutoStartedScenarioKey: () => this.lastAutoStartedScenarioKeyValue,
     setLastAutoStartedScenarioKey: (v) => {
       this.lastAutoStartedScenarioKeyValue = v;
-    },
-    setEvCableConnected: (v) => {
-      this.evCableConnected = v;
-    },
-    setEvReady: (v) => {
-      this.evReadyValue = v;
     },
     transaction: () => this.transaction,
     hasRunningTransaction: () => this.hasRunningTransaction,
@@ -308,7 +271,7 @@ export class Connector {
   });
   private readonly vehicle = new ConnectorVehicle({
     now: () => this.clock.now(),
-    evCableConnected: () => this.evCableConnected,
+    evCableConnected: () => this.cablePlugged,
     vehicleConnectedAt: () => this.vehicleConnectedAt,
     setVehicleConnectedAt: (v) => {
       this.vehicleConnectedAt = v;
@@ -464,7 +427,7 @@ export class Connector {
           (this.status === OCPPStatus.Charging ||
             (this.status === OCPPStatus.SuspendedEV &&
               this.evConnection !== "disconnected")),
-        energyOfferSuspended: this.energyOfferSuspendedValue,
+        energyOfferSuspended: this.energyOfferSuspended,
         // Resolved after the schedule, as before (#301); E05.FR.02.
         energyHeld: this.invalidIdAllowanceUsedUp(),
       },
@@ -676,9 +639,6 @@ export class Connector {
   applyWrite(previous: ConnectorRecord, write: ConnectorWrite): void {
     switch (write.kind) {
       case "status":
-        if (write.status !== OCPPStatus.SuspendedEV) {
-          this.energyOfferSuspendedValue = false;
-        }
         this.eventsEmitter.emit("statusChange", {
           status: write.status,
           previousStatus: previous.status,
@@ -694,6 +654,11 @@ export class Connector {
         break;
       case "transaction.patch":
         if (this.txTarget) applyPatchToTransaction(this.txTarget, write.patch);
+        break;
+      case "cable":
+        if (previous.facts.cable !== this.record.facts.cable) {
+          this.eventsEmitter.emit("cableChange", { plugged: write.plugged });
+        }
         break;
       case "restore":
         if (write.transaction !== undefined) {
@@ -824,9 +789,18 @@ export class Connector {
     return this.transaction !== null && this.transaction.stopTime === null;
   }
 
-  /** See {@link energyHeldForInvalidId}. */
+  /**
+   * The CSMS did not accept the id of the running transaction and
+   * `StopTransactionOnInvalidId` is false: the station keeps the transaction
+   * but stops the energy delivery (2.0.1 E05.FR.02; 2.x only, 1.6 errata 3.17
+   * is #736). While
+   * held, the meter cap is zero and the energy register does not rise; the
+   * scheduler keeps ticking. Unlike {@link energyOfferSuspended} it
+   * survives status changes (SuspendedEVSE). Cleared when a transaction
+   * begins. Not persisted.
+   */
   get energyHeld(): boolean {
-    return this.energyHeldForInvalidId;
+    return this.record.facts.energyHeld;
   }
 
   /**
@@ -842,53 +816,67 @@ export class Connector {
       this.invalidIdHoldAtWh ??= this.meterValueWh + allowanceWh;
       return this.invalidIdAllowanceUsedUp();
     }
-    this.energyHeldForInvalidId = true;
+    this.store.write({ kind: "energyHold", held: true });
     return true;
   }
 
   private invalidIdAllowanceUsedUp(): boolean {
-    if (this.energyHeldForInvalidId) return true;
+    if (this.energyHeld) return true;
     if (this.invalidIdHoldAtWh === null) return false;
     if (this.meterValueWh < this.invalidIdHoldAtWh) return false;
-    this.energyHeldForInvalidId = true;
+    this.store.write({ kind: "energyHold", held: true });
     this.eventsEmitter.emit("invalidIdEnergyExhausted", {});
     return true;
   }
 
-  /** See {@link energyOfferSuspendedValue} (#488). */
+  /**
+   * The EV side of the cable was unplugged during a transaction the station
+   * keeps (`StopTransactionOnEVSideDisconnect=false`, 2.0.1 E10: the energy
+   * offer stops, the transaction does not) (#488). While set, the meter cap is
+   * zero: the scheduler keeps ticking, so periodic MeterValues still go out,
+   * but the energy register does not rise. Cleared when the connector leaves
+   * `SuspendedEV` and when a transaction begins. Not persisted.
+   */
   get energyOfferSuspended(): boolean {
-    return this.energyOfferSuspendedValue;
+    return this.record.facts.energyOfferSuspended;
   }
 
-  /** The EV and cable state now (#453), see {@link EvConnectionState}. */
+  private get cablePlugged(): boolean {
+    return this.record.facts.cable === "plugged";
+  }
+
+  /**
+   * The physical EV and cable side of the connector (#453): is a cable
+   * plugged in, and is the EV asking for energy. Orthogonal to the OCPP
+   * status: this is what the status reacts to, not a second state machine.
+   * See {@link EvConnectionState}.
+   */
   get evConnection(): EvConnectionState {
-    return evConnectionOf(this.evCableConnected, this.evReadyValue);
+    return evConnectionOf(this.cablePlugged, this.record.facts.evReady);
   }
 
   /** Record the cable as plugged in; the EV is ready until it says otherwise.
    *  The status change that follows is the charge point's (#453). */
   markEvPluggedIn(): void {
-    this.evCableConnected = true;
-    this.evReadyValue = true;
     this.vehicleConnectedAt = this.clock.now();
+    this.store.write({ kind: "cable", plugged: true });
   }
 
   /** Record the cable as unplugged. */
   markEvUnplugged(): void {
-    this.evCableConnected = false;
-    this.evReadyValue = true;
     this.vehicleConnectedAt = null;
+    this.store.write({ kind: "cable", plugged: false });
   }
 
   /** Record the EV as ready or not ready for energy; needs a plugged-in cable. */
   markEvReady(ready: boolean): void {
-    this.evReadyValue = ready;
+    this.store.write({ kind: "evReady", ready });
   }
 
   /** Stop the energy offer of the running transaction after an EV-side
    *  disconnect (#488): the register freezes, sampling goes on. */
   suspendEnergyOffer(): void {
-    this.energyOfferSuspendedValue = true;
+    this.store.write({ kind: "energyOffer", suspended: true });
   }
 
   /**
@@ -1135,15 +1123,14 @@ export class Connector {
     // attaches a transaction to this connector, and any resolve in the gap
     // has no `startTime` to resolve against and so disarms on its own.
     this.scheduleLimiter.rearm();
-    this.energyOfferSuspendedValue = false;
+    this.store.write({ kind: "energyOffer", suspended: false });
     // A transaction means an EV on the cable (#453): a start without a prior
     // plug-in, and a restored transaction, imply one.
     // `ev_ready(false)` recorded before the start stays (1.6 §4.9 B4: the EV
     // is not ready, so the session goes to SuspendedEV, #846).
-    if (!this.evCableConnected) this.evReadyValue = true;
-    this.evCableConnected = true;
+    if (!this.cablePlugged) this.store.write({ kind: "cable", plugged: true });
     this.ensureVehicleSession();
-    this.energyHeldForInvalidId = false;
+    this.store.write({ kind: "energyHold", held: false });
     this.invalidIdHoldAtWh = null;
     this.openSessionSoc(this.txView ?? transaction);
     // The export integral starts with the session, never at the previous one's

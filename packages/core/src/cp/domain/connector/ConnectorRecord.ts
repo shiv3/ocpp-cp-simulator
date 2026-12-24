@@ -34,8 +34,10 @@ export interface ConnectorRecord {
    * (`cleanTransaction` stamps `stopTime` without detaching). Plain JSON.
    */
   readonly transaction: TransactionRecord | null;
-  /** What is true at the connector, version-neutral: a shadow of `status`
-   *  until the status is computed from it (docs/analyses/station-core.md). */
+  /** What is true at the connector, version-neutral
+   *  (docs/analyses/station-core.md). The one home of the cable, the EV's
+   *  readiness and the energy holds; the rest is a shadow of `status` until
+   *  the status is computed from it. */
   readonly facts: ConnectorFacts;
 }
 
@@ -94,6 +96,14 @@ export type ConnectorWrite =
     }
   /** Fields of the connector's transaction change; no-op without one. */
   | { readonly kind: "transaction.patch"; readonly patch: TransactionPatch }
+  /** The cable goes in or out at the EV side. */
+  | { readonly kind: "cable"; readonly plugged: boolean }
+  /** The EV asks for energy, or stops asking. */
+  | { readonly kind: "evReady"; readonly ready: boolean }
+  /** The energy offer of the transaction stops, or may start again (#488). */
+  | { readonly kind: "energyOffer"; readonly suspended: boolean }
+  /** The energy is held because the CSMS refused the id (2.0.1 E05.FR.02). */
+  | { readonly kind: "energyHold"; readonly held: boolean }
   /** A snapshot taken before a restart: no listener hears of it. */
   | {
       readonly kind: "restore";
@@ -102,6 +112,8 @@ export type ConnectorWrite =
       readonly scheduledAvailability: OCPPAvailability | null;
       /** Absent: the transaction is left as it is. */
       readonly transaction?: TransactionRecord | null;
+      /** Absent: the cable and the EV are left as they are. */
+      readonly ev?: { readonly plugged: boolean; readonly ready: boolean };
     };
 
 export function reduceConnectorRecord(
@@ -153,6 +165,12 @@ function reduceStored(
             ? record.transaction
             : write.transaction,
       };
+    // The facts are the whole of these (`reduceFactsOfWrite`).
+    case "cable":
+    case "evReady":
+    case "energyOffer":
+    case "energyHold":
+      return record;
   }
 }
 

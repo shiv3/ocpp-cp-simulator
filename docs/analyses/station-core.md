@@ -109,7 +109,7 @@ identical. M2 is the one stage with a declared second copy of a fact.
 | M0    | This page, the inventory, the decisions                                                                              | done    |
 | M1    | Document types, connector machine, the two status projections                                                        | done    |
 | M2    | The engine also writes the facts; the golden wire test compares their 1.6 projection with the stored status          | done    |
-| M3    | Cable, EV readiness and the energy holds move from `Connector` fields to the engine record; the cable is stored (D3) | planned |
+| M3    | Cable, EV readiness and the energy holds move from `Connector` fields to the engine record; the cable is stored (D3) | done    |
 | M4    | The 2.x handler derives `chargingState` from facts                                                                   | planned |
 | M5    | Status is computed from the facts, one status value per step; the three write scopes go away                         | planned |
 | M6    | Session aggregate: neutral id, version ids in adapter state, the start as a state machine                            | planned |
@@ -142,7 +142,7 @@ A connector has the first phase that applies:
 | `reserved`    | a reservation holds it                                                                        | `Reserved`                                                         | `Reserved`    |
 | `finishing`   | a session or a presence ended and it has not been left                                        | `Finishing`                                                        | `Occupied`    |
 | `occupied`    | a cable or a presence                                                                         | `Preparing`                                                        | `Occupied`    |
-| `free`        | none of these                                                                                 | `Available`                                                        | `Available`   |
+| `free`        | none of these, or it was given back with the cable in                                         | `Available`                                                        | `Available`   |
 
 The phase of a connector whose sibling is in use (D4) comes with the EVSE
 records in M7: before that nothing can put a connector in it.
@@ -187,6 +187,27 @@ the phase order. No fixture has either together with a session: a change of
 availability is `Scheduled` until the session ends, and `ReserveNow` is refused.
 `Unavailable` written during a session is the station withdrawing the
 connector, which comes before the session.
+
+### M3: the physical side
+
+The cable, the EV's readiness, the suspended energy offer and the energy held
+for a refused id were fields of `Connector`. They are facts now, changed by four
+new `ConnectorWrite` kinds (`cable`, `evReady`, `energyOffer`, `energyHold`); the
+getters of `Connector` read the record. The register value at which a
+`MaxEnergyOnInvalidId` allowance runs out stays with the meter (M8).
+
+- **A status no longer moves the cable.** `Available` or `Reserved` written with
+  a cable in leaves it in. The status then disagrees with "a cable means
+  `Preparing`", so the facts say it: `freedWithCable`, until the next cable
+  change or presence.
+- **The cable is stored** (D3), in `connector_runtime.cable_plugged` (schema
+  v34), and a restart brings it back without an event. One inference stays:
+  `Charging`, `SuspendedEV`, `SuspendedEVSE` and `Finishing` restore a cable
+  whatever was stored. On 2.x a session begun by its id token can reach them
+  without a plug-in, and a golden case (`201-restart-closed-attached`) pins that
+  the next session after a restart starts as `Charging`, not `Idle`. The EV's
+  readiness is not stored: a connector restored as `SuspendedEV` has an EV that
+  is not ready, any other a ready one.
 
 ### M9: timers
 

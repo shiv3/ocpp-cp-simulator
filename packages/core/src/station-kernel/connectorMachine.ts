@@ -11,15 +11,18 @@ import type { ConnectorFacts, EnergyTransfer } from "./document";
 export type ConnectorInput =
   | { readonly type: "plugIn" }
   | { readonly type: "unplug" }
+  | { readonly type: "setEvReady"; readonly ready: boolean }
   /** Somebody comes to the connector without a cable. */
   | { readonly type: "occupy" }
   /** What went on here is over, but the connector has not been left. */
   | { readonly type: "finish" }
-  /** The connector is given back: nobody is at it and no cable is in it. */
+  /** The connector is given back. A cable that is still in it stays. */
   | { readonly type: "vacate" }
   | { readonly type: "startSession" }
   | { readonly type: "endSession" }
   | { readonly type: "setEnergyTransfer"; readonly to: EnergyTransfer }
+  | { readonly type: "suspendEnergyOffer"; readonly on: boolean }
+  | { readonly type: "holdEnergy"; readonly on: boolean }
   | { readonly type: "raiseFault" }
   | { readonly type: "clearFault" }
   | { readonly type: "reserve" }
@@ -39,18 +42,39 @@ export function reduceConnectorFacts(
 ): ConnectorFacts {
   switch (input.type) {
     case "plugIn":
-      return { ...facts, cable: "plugged" };
-    case "unplug":
-      // Without a session the connector is left with the cable.
-      return facts.inSession
-        ? { ...facts, cable: "unplugged" }
-        : left({ ...facts, cable: "unplugged" });
+      return {
+        ...facts,
+        cable: "plugged",
+        evReady: true,
+        freedWithCable: false,
+      };
+    case "unplug": {
+      const next: ConnectorFacts = {
+        ...facts,
+        cable: "unplugged",
+        evReady: true,
+        freedWithCable: false,
+      };
+      // While nothing goes on here, the connector is left with the cable.
+      return facts.inSession || facts.energyTransfer !== "idle"
+        ? next
+        : left(next);
+    }
+    case "setEvReady":
+      return { ...facts, evReady: input.ready };
     case "occupy":
-      return { ...facts, occupied: true, finishing: false };
+      return {
+        ...facts,
+        occupied: true,
+        finishing: false,
+        freedWithCable: false,
+      };
     case "finish":
       return facts.inSession ? facts : { ...left(facts), finishing: true };
     case "vacate":
-      return facts.inSession ? facts : left({ ...facts, cable: "unplugged" });
+      return facts.inSession
+        ? facts
+        : { ...left(facts), freedWithCable: facts.cable === "plugged" };
     case "startSession":
       return facts.inSession
         ? facts
@@ -70,6 +94,10 @@ export function reduceConnectorFacts(
         : facts;
     case "setEnergyTransfer":
       return { ...facts, energyTransfer: input.to };
+    case "suspendEnergyOffer":
+      return { ...facts, energyOfferSuspended: input.on };
+    case "holdEnergy":
+      return { ...facts, energyHeld: input.on };
     case "raiseFault":
       return { ...facts, faulted: true };
     case "clearFault":
@@ -121,6 +149,7 @@ export function connectorPhaseOf(view: ConnectorView): ConnectorPhase {
   if (!view.operative && !view.inoperativeOverridden) return "unavailable";
   if (view.reserved) return "reserved";
   if (view.finishing) return "finishing";
-  if (view.occupied || view.cable === "plugged") return "occupied";
+  if (view.occupied) return "occupied";
+  if (view.cable === "plugged" && !view.freedWithCable) return "occupied";
   return "free";
 }

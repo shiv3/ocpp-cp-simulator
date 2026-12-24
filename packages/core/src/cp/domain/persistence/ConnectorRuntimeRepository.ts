@@ -33,6 +33,10 @@ export interface ConnectorRuntimeSnapshot {
    *  Stored verbatim — `startTime` / `stopTime` round-trip as ISO 8601
    *  strings via `Transaction.toJSON()` semantics. */
   transaction: Transaction | null;
+  /** Whether a cable is plugged in at the EV side. Absent in rows written
+   *  before schema v34: the restore infers it from the status and the
+   *  transaction. */
+  cablePlugged?: boolean;
   meterValueWh: number;
   socPercent: number | null;
   /** Whether `socPercent` is waiting for the transaction that starts next,

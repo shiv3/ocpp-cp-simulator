@@ -99,7 +99,6 @@ export interface StationContext {
   readonly vehicleDrivers: () => Map<number, VehicleBehaviorDriver>;
   readonly webSocket: () => ChargePointSocket | null;
   readonly assertPowered: () => void;
-  readonly evseIdOf: (connectorId: number) => number;
   readonly warnCapabilityProfileConflicts: () => void;
   readonly writeConnector: (connectorId: number, write: ConnectorWrite) => void;
 }

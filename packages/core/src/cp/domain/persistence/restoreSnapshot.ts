@@ -11,7 +11,10 @@ import type { PersistedEngineState } from "../engine/ChargerState";
 import type { VariableMonitor } from "../monitoring/VariableMonitor";
 import { parseMonitoringBase } from "../monitoring/MonitoringStore";
 import { parseStoredFacts } from "../connector/storedConnectorFacts";
-import type { StationStore } from "./StationStore";
+import type { AvailabilityState } from "../../../station-kernel/availability";
+import type { StationTopology } from "../topology/StationTopology";
+import type { OCPPAvailability } from "../types/OcppTypes";
+import type { StationChange, StationStore } from "./StationStore";
 import type { ConnectorRuntimeSnapshot } from "./ConnectorRuntimeRepository";
 import type { Transaction } from "../connector/Transaction";
 import type { OCPPStatus } from "../types/OcppTypes";
@@ -58,10 +61,17 @@ export interface RestoreOptions {
   readonly keepWaitingMessages?: boolean;
 }
 
+/** A row of the stored availability (connector 0: the station). */
+type StoredAvailability = Omit<
+  Extract<StationChange, { slice: "connectorSettings" }>,
+  "slice"
+>;
+
 /** A snapshot read and checked, ready to be written. */
 export interface RestorePlan {
   readonly snapshot: StationSnapshot;
   readonly connectors: [number, ConnectorRuntimeSnapshot][];
+  readonly availability: readonly StoredAvailability[];
   readonly engine: PersistedEngineState | null;
   readonly outbox: OutboxEntry[] | null;
   readonly report: RestoreReport;
@@ -71,11 +81,14 @@ export interface RestorePlan {
  * Read `value`, a snapshot of a station of OCPP `version`, whole and check it:
  * a refusal (not a snapshot, a newer schema or part, another OCPP version, a
  * part that is not what it says) is thrown here, before anything is written.
+ * `topology` is the station's (#628; the caller compared it): when an EVSE has
+ * several connectors, the availability comes back on its three levels.
  */
 export function planRestore(
   value: unknown,
   version: string,
   options: RestoreOptions = {},
+  topology?: StationTopology,
 ): RestorePlan {
   const snapshot = readSnapshot(value, version);
   const read = connectorRows(snapshot);
@@ -101,6 +114,30 @@ export function planRestore(
   return {
     snapshot,
     connectors,
+    availability:
+      topology && !topology.isIdentity
+        ? availabilityLevels(
+            station.availability,
+            connectors.map(([id]) => id),
+            topology,
+            droppedOpenSessions,
+          )
+        : [
+            // The station's own availability (connector 0), as a station with
+            // grouped EVSEs gets it. Only an Inoperative station writes one: an older file, or a station that is Operative, leaves the row as it is.
+            ...(!station.availability?.station
+              ? []
+              : [
+                  {
+                    connectorId: 0,
+                    availability: "Inoperative" as OCPPAvailability,
+                  },
+                ]),
+            ...connectors.map(([connectorId, { availability }]) => ({
+              connectorId,
+              availability,
+            })),
+          ],
     engine,
     outbox,
     report: {
@@ -133,8 +170,9 @@ export function restoreSnapshot(
   value: unknown,
   version: string,
   options: RestoreOptions = {},
+  topology?: StationTopology,
 ): RestoreReport {
-  const plan = planRestore(value, version, options);
+  const plan = planRestore(value, version, options, topology);
   applyRestore(store, plan);
   return plan.report;
 }
@@ -178,11 +216,9 @@ export function applyRestore(store: StationStore, plan: RestorePlan): void {
   if (base) store.changed({ slice: "monitoring", base });
   for (const [connectorId, runtime] of connectors) {
     store.changed({ slice: "connector", connectorId, runtime });
-    store.changed({
-      slice: "connectorSettings",
-      connectorId,
-      availability: runtime.availability,
-    });
+  }
+  for (const row of plan.availability) {
+    store.changed({ slice: "connectorSettings", ...row });
   }
   if (engine) store.changed({ slice: "engine", state: engine });
   if (outbox) {
@@ -194,6 +230,36 @@ export function applyRestore(store: StationStore, plan: RestorePlan): void {
       });
     }
   }
+}
+
+/** What `AvailabilityLevels.persist` stores for these levels. The change that
+ *  waited for a dropped session is the connector's own now. */
+function availabilityLevels(
+  levels: AvailabilityState | undefined,
+  connectorIds: readonly number[],
+  topology: StationTopology,
+  dropped: readonly number[],
+): StoredAvailability[] {
+  const stored = (inoperative: boolean | undefined): OCPPAvailability =>
+    inoperative ? "Inoperative" : "Operative";
+  return [
+    { connectorId: 0, availability: stored(levels?.station) },
+    ...connectorIds.map((connectorId) => {
+      const evseId = topology.evseOf(connectorId);
+      const waited = dropped.includes(connectorId)
+        ? levels?.scheduled?.[connectorId]
+        : undefined;
+      return {
+        connectorId,
+        availability:
+          waited ?? stored(levels?.connectors?.includes(connectorId)),
+        ...(evseId !== undefined &&
+          topology.siblingsOf(connectorId).length > 0 && {
+            evseAvailability: stored(levels?.evses?.includes(evseId)),
+          }),
+      };
+    }),
+  ];
 }
 
 const isOpen = (transaction: Transaction | null): boolean =>

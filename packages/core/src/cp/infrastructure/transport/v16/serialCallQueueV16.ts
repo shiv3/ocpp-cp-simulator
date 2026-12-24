@@ -669,6 +669,13 @@ export class SerialCallQueueV16 {
     return true;
   }
 
+  /** The CALL written and not yet answered, timed out or dropped. */
+  public callsAwaitingAnswer(): readonly string[] {
+    return this._serialInFlight?.phase === "written"
+      ? [this._serialInFlight.id]
+      : [];
+  }
+
   /** #924: a transaction-related CALL is queued, unanswered or waiting out
    *  a resend. Other CALLs carry no state that moves with the identity. */
   public hasUnsettledCalls(): boolean {

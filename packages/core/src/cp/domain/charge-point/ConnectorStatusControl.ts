@@ -11,8 +11,15 @@ import type {
   Reservation,
   ReservationManager,
 } from "../reservation/Reservation";
-import { syncUnspecifiedReservations } from "../reservation/reservationModel";
+import {
+  releaseReserved,
+  syncUnspecifiedReservations,
+} from "../reservation/reservationModel";
 import type { ChargePointStateManager } from "../services/ChargePointStateManager";
+import {
+  connectorsHeldWith,
+  connectorsOfEvse,
+} from "../topology/evseConnectors";
 import { evseTakenBy } from "../topology/evseExclusion";
 import type { Outbox } from "../transport/Outbox";
 import type { ConnectorStatusReported } from "../transport/StationEvent";
@@ -76,6 +83,8 @@ export interface ConnectorStatusHost {
  * methods as thin delegates.
  */
 export class ConnectorStatusControl {
+  /** An EVSE reset is writing its connectors Unavailable and back. */
+  private resetting = false;
   // §7.7: connectorId=0 status MUST be Available / Unavailable / Faulted.
   // The narrower type stops the rest of the code from accidentally setting
   // Charging / Preparing / Reserved etc. on the CP main controller.
@@ -133,13 +142,7 @@ export class ConnectorStatusControl {
    * Figure 98 show it (one CALL in flight, so send order is wire order).
    */
   onReservationExpired(connectorId: number, reservation: Reservation): void {
-    const connector = this.host.chargePoint.getConnector(connectorId);
-    if (connector && connector.status === OCPPStatus.Reserved) {
-      this.host.chargePoint.updateConnectorStatus(
-        connectorId,
-        this.host.chargePoint.statusWhenFree(connectorId),
-      );
-    }
+    releaseReserved(this.host.chargePoint, connectorId);
     if (isOcpp2Version(this.host.ocppVersion())) {
       this.host.outbox().publish({
         kind: "reservationEnded",
@@ -156,9 +159,21 @@ export class ConnectorStatusControl {
    * H01.FR.16/17: a connector (or, for connector 0, the whole station) that
    * became Faulted or Unavailable ends the reservations it held. OCPP 2.x
    * reports each as ReservationStatusUpdate `Removed`. The connector keeps
-   * the status it just took.
+   * the status it just took. An EVSE is reserved as long as one of its connectors
+   * is neither.
    */
   private terminateReservationsOf(connectorId: number): void {
+    if (this.resetting) return;
+    const usable = (c: Connector) =>
+      c.id !== connectorId &&
+      c.status !== OCPPStatus.Faulted &&
+      c.status !== OCPPStatus.Unavailable;
+    if (
+      connectorId !== 0 &&
+      connectorsHeldWith(this.host.chargePoint, connectorId).some(usable)
+    ) {
+      return;
+    }
     const terminated = this.host
       .reservationManager()
       .terminateReservations(connectorId === 0 ? "all" : { connectorId });
@@ -284,19 +299,28 @@ export class ConnectorStatusControl {
   }
 
   /**
-   * Reset one EVSE (2.x B11.FR.08, B12.FR.12/14): it is reported Unavailable
-   * and returns to the state it had, which stays Unavailable for an
+   * Reset one EVSE (2.x B11.FR.08, B12.FR.12/14): its connectors are reported
+   * Unavailable and each returns to the state it had, which stays Unavailable for an
    * Inoperative EVSE (B11.FR.02) and Reserved for a reserved one (B11.FR.05).
    * No BootNotification: that belongs to a reset of the whole station
    * (B11.FR.03/04). The caller has already ended the EVSE's transaction.
    */
   resetEvse(evseId: number): void {
-    const connector = this.host.chargePoint.getConnector(evseId);
-    if (!connector) return;
-    cancelPendingStarts([connector], this.host.writeConnector);
-    if (connector.status === OCPPStatus.Unavailable) return;
-    this.host.writeConnector(evseId, { kind: "withdraw", report: true });
-    this.host.writeConnector(evseId, { kind: "offer", report: true });
+    const connectors = connectorsOfEvse(this.host.chargePoint, evseId);
+    cancelPendingStarts(connectors, this.host.writeConnector);
+    const shown = connectors.filter((c) => c.status !== OCPPStatus.Unavailable);
+    // The Unavailable of a reset is passing: the EVSE returns to Reserved
+    // (B11.FR.05), so the reservation it holds is not ended by it.
+    this.resetting = true;
+    try {
+      for (const kind of ["withdraw", "offer"] as const) {
+        for (const { id } of shown) {
+          this.host.writeConnector(id, { kind, report: true });
+        }
+      }
+    } finally {
+      this.resetting = false;
+    }
   }
 
   updateAllConnectorsStatus(status: OCPPStatus): void {

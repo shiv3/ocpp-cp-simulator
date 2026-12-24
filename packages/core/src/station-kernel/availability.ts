@@ -125,9 +125,9 @@ const ownOf = (state: AvailabilityState, connectorId: number): Availability =>
 
 /**
  * What a connector is once no session of its own holds it back.
- * `latestRequestWins` (a station without a topology, #628): a request that names
- * the connector counts although the station is Inoperative. It is the one
- * difference between the two kinds of station; without it the three levels
+ * `latestRequestWins` (OCPP 1.6, and a station without a topology, #628): a
+ * request that names the connector counts although the station is Inoperative. It
+ * is the one difference between the kinds of station; without it the three levels
  * always count.
  */
 export function effectiveAvailability(

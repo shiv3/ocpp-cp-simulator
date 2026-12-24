@@ -1,5 +1,6 @@
 import { LogType, type Logger } from "../../shared/Logger";
 import type { Connector } from "../connector/Connector";
+import { connectorsOfEvse } from "../topology/evseConnectors";
 import type { Outbox } from "../transport/Outbox";
 import type { ConfigurationStore } from "./ConfigurationStore";
 import type { ChargePointResetType } from "./ChargePointTypes";
@@ -14,11 +15,13 @@ export interface ResetOnIdleHost {
     ChargePoint,
     | "boot"
     | "connectors"
+    | "getConnector"
     | "id"
     | "isSoapChargePoint"
     | "reset"
     | "resetEvse"
     | "stopTransaction"
+    | "topology"
   >;
   readonly connectors: () => Map<number, Connector>;
   readonly configuration: () => ConfigurationStore;
@@ -128,11 +131,10 @@ export class ResetOnIdle {
   runPendingResetOnIdle(): void {
     if (this._pending.length === 0) return;
     const isBusy = (pending: { evseId?: number }): boolean =>
-      [...this.host.connectors().values()].some(
-        (connector) =>
-          (pending.evseId === undefined || connector.id === pending.evseId) &&
-          connector.hasRunningTransaction,
-      );
+      (pending.evseId === undefined
+        ? [...this.host.connectors().values()]
+        : connectorsOfEvse(this.host.chargePoint, pending.evseId)
+      ).some((connector) => connector.hasRunningTransaction);
     const remaining = this._pending.filter(isBusy);
     if (remaining.length === this._pending.length) return;
     const runnable = this._pending.filter(

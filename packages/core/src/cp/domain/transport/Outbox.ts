@@ -68,6 +68,10 @@ export class Outbox implements IChargePointMessageHandler {
     return this.handler.hasTransactionMessagesInFlight?.() ?? false;
   }
 
+  callsAwaitingAnswer(): readonly string[] {
+    return this.handler.callsAwaitingAnswer?.() ?? [];
+  }
+
   hasUnsettledMessages(): boolean {
     return this.handler.hasUnsettledMessages?.() ?? false;
   }

@@ -3,7 +3,10 @@ import { cancellablePromise } from "./cancellable";
 import type { ChargePoint } from "../../domain/charge-point/ChargePoint";
 import type { Connector } from "../../domain/connector/Connector";
 import { OCPPStatus, ReservationStatus } from "../../domain/types/OcppTypes";
-import { reserveNowRefusal } from "../../domain/reservation/reservationModel";
+import {
+  releaseReserved,
+  reserveNowRefusal,
+} from "../../domain/reservation/reservationModel";
 import { LogType, type LogEntry } from "../../shared/Logger";
 import { parseFrameMessage } from "../verification/ocpp";
 import type {
@@ -487,14 +490,9 @@ export const createScenarioExecutorCallbacks = (
         // Free the connector the reservation was actually for — NOT the
         // scenario-bound connector — so cancelling a reservation on another
         // connector of a multi-connector CP doesn't clear the wrong one.
-        const reserved = chargePoint.getConnector(reservation.connectorId);
-        if (reserved && reserved.status === OCPPStatus.Reserved) {
-          // What a free connector shows: Preparing with a cable in (§4.9).
-          chargePoint.updateConnectorStatus(
-            reservation.connectorId,
-            chargePoint.statusWhenFree(reservation.connectorId),
-          );
-        }
+        // It shows what a free connector does: Preparing with a cable in
+        // (§4.9).
+        releaseReserved(chargePoint, reservation.connectorId);
       }
     },
     onWaitForReservation: (options) =>

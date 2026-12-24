@@ -7,6 +7,7 @@ import {
   reservationAdmits,
   reservationById,
   reservationOnConnector,
+  reservationsServed,
   storeReservation,
   type ReservationValue,
 } from "../reservations";
@@ -127,5 +128,24 @@ describe("reservations slice", () => {
     expect(reservationAdmits(reservation({ idTag: "A" }), "B", "P")).toBe(
       false,
     );
+  });
+});
+
+describe("reservationsServed", () => {
+  const evses = (...types: string[][]) => types.map((t) => new Set(t));
+
+  it("counts the smaller number when no type is asked for", () => {
+    expect(reservationsServed([], evses([], []))).toBe(0);
+    expect(reservationsServed([undefined], evses([], []))).toBe(1);
+    expect(
+      reservationsServed([undefined, undefined, undefined], evses([], [])),
+    ).toBe(2);
+  });
+
+  it("moves an earlier reservation to make room for a type", () => {
+    const two = evses(["CCS", "CHAdeMO"], ["CCS"]);
+    expect(reservationsServed([undefined, "CCS", "CHAdeMO"], two)).toBe(2);
+    expect(reservationsServed(["CCS", "CHAdeMO"], two)).toBe(2);
+    expect(reservationsServed(["CHAdeMO", "CHAdeMO"], two)).toBe(1);
   });
 });

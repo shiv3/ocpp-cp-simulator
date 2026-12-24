@@ -3,6 +3,7 @@ import type {
   BehaviorParams,
 } from "@ocpp-cp-simulator/contracts/behavior";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
+import { connectorsOfEvse } from "../../../domain/topology/evseConnectors";
 import { isOcpp2Version } from "../../../domain/types/OcppVersion";
 import { LogType } from "../../../shared/Logger";
 
@@ -80,9 +81,7 @@ export function resetBehavior(cp: ChargePoint): Behavior {
           const { type, evseId } = request as Reset2Request;
           const all = [...cp.connectors.values()];
           const targets =
-            evseId === undefined
-              ? all
-              : all.filter((connector) => connector.id === evseId);
+            evseId === undefined ? all : connectorsOfEvse(cp, evseId);
           if (evseId !== undefined && targets.length === 0) {
             return { response: { status: "Rejected" } };
           }

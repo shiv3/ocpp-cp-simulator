@@ -1,3 +1,4 @@
+import type { StationTopology } from "../topology/StationTopology";
 import {
   SNAPSHOT_SCHEMA,
   SnapshotRefusal,
@@ -28,6 +29,34 @@ export const IDENTIFYING: readonly string[] = [
   "the charge point id",
 ];
 
+/**
+ * The connectors of the station, by flat id: a plain list when each is an EVSE of
+ * its own, else a list per EVSE (#628). A build that knows only the first refuses
+ * the second.
+ */
+export type SnapshotTopology =
+  | { readonly connectors: readonly number[] }
+  | { readonly evses: readonly (readonly number[])[] };
+
+/** The connectors a station has, as a file names them. */
+function topologyOf(
+  connectorIds: Iterable<number>,
+  topology?: StationTopology,
+): SnapshotTopology {
+  const connectors = [...connectorIds].sort((a, b) => a - b);
+  if (!topology || topology.isIdentity) return { connectors };
+  return {
+    evses: topology.evseIds.map((evseId) =>
+      topology.connectorsOf(evseId).filter((id) => connectors.includes(id)),
+    ),
+  };
+}
+
+const describe = (topology: SnapshotTopology): string =>
+  "evses" in topology
+    ? `EVSEs with connectors ${topology.evses.map((ids) => `(${ids.join(", ")})`).join(" ")}`
+    : `connectors ${topology.connectors.join(", ") || "none"}`;
+
 /** The file an export writes and an import reads: one JSON document. */
 export interface SnapshotFile {
   readonly kind: typeof SNAPSHOT_FILE_KIND;
@@ -36,7 +65,7 @@ export interface SnapshotFile {
   readonly simulatorVersion: string;
   readonly ocppVersion: string;
   /** What the station is made of: an import refuses another. */
-  readonly topology: { readonly connectors: readonly number[] };
+  readonly topology: SnapshotTopology;
   /** The charge point it was taken from. */
   readonly cpId: string;
   /** Whether the secrets are in it (`snapshot.withheld` says which are not). */
@@ -51,6 +80,7 @@ export interface SnapshotSource {
   readonly id: string;
   readonly ocppVersion: string;
   readonly connectors: ReadonlyMap<number, unknown>;
+  readonly topology: StationTopology;
   snapshot(includeSecrets?: boolean): StationSnapshot;
 }
 
@@ -68,9 +98,7 @@ export function snapshotFileOf(
     schema: snapshot.schema,
     simulatorVersion,
     ocppVersion: station.ocppVersion,
-    topology: {
-      connectors: [...station.connectors.keys()].sort((a, b) => a - b),
-    },
+    topology: topologyOf(station.connectors.keys(), station.topology),
     cpId: station.id,
     includesSecrets: includeSecrets,
     notPortable: NOT_PORTABLE,
@@ -83,6 +111,8 @@ export function snapshotFileOf(
 export interface SnapshotTarget {
   readonly ocppVersion: string;
   readonly connectorIds: readonly number[];
+  /** How they group into EVSEs. Absent: each is one. */
+  readonly topology?: StationTopology;
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -128,22 +158,26 @@ export function readSnapshotFile(
       `the snapshot file is of a ${value.ocppVersion} station and cannot be imported into a ${target.ocppVersion} one; a station is not converted between OCPP versions`,
     );
   }
-  const connectors = isObject(value.topology)
-    ? value.topology.connectors
-    : null;
-  if (
-    !Array.isArray(connectors) ||
-    !connectors.every((id) => Number.isInteger(id) && id >= 0)
-  ) {
-    throw new SnapshotRefusal("malformed", "the snapshot file has no topology");
-  }
-  const mine = [...target.connectorIds].sort((a, b) => a - b);
-  const theirs = [...(connectors as number[])].sort((a, b) => a - b);
-  if (mine.join(",") !== theirs.join(",")) {
+  const theirs = readTopology(value.topology);
+  const mine = topologyOf(target.connectorIds, target.topology);
+  if (JSON.stringify(mine) !== JSON.stringify(theirs)) {
     throw new SnapshotRefusal(
       "otherTopology",
-      `the snapshot file is of a station with connectors ${theirs.join(", ") || "none"}, this station has ${mine.join(", ") || "none"}`,
+      `the snapshot file is of a station with ${describe(theirs)}, this station has ${describe(mine).replace(/^connectors /, "")}`,
     );
   }
   return value as unknown as SnapshotFile;
+}
+
+function readTopology(value: unknown): SnapshotTopology {
+  const ids = (list: unknown): list is number[] =>
+    Array.isArray(list) && list.every((id) => Number.isInteger(id) && id >= 0);
+  if (isObject(value)) {
+    const { connectors, evses } = value;
+    if (ids(connectors)) {
+      return { connectors: [...connectors].sort((a, b) => a - b) };
+    }
+    if (Array.isArray(evses) && evses.every(ids)) return { evses };
+  }
+  throw new SnapshotRefusal("malformed", "the snapshot file has no topology");
 }

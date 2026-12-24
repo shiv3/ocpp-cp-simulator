@@ -4,16 +4,19 @@ import { OCPPStatus } from "../types/OcppTypes";
  * Configuration keys of the runtime values a 2.x station publishes as
  * device-model variables (#538), so GetVariables reads them and variable
  * monitors watch them. Read-only, never persisted, 2.x only. A per-EVSE
- * value's key is {@link evseValueKey} of its prefix and the EVSE id, which
- * `ChargePoint.topology` maps from the domain connector (#628).
+ * value's key is {@link evseValueKey} of its prefix and the EVSE id, a
+ * connector's {@link connectorValueKey}; `ChargePoint.topology` maps the domain
+ * connector to both (#628).
  */
 export const RUNTIME_VALUE_KEYS = {
   /** `EVSE.Power`: instantaneous active power in W, prefix of a per-EVSE key. */
   evsePower: "EVSEPower",
   /** `EVSE.AvailabilityState`, prefix of a per-EVSE key. */
   evseState: "EVSEAvailabilityState",
-  /** `Connector.AvailabilityState` (connector 1 of the EVSE), prefix. */
+  /** `Connector.AvailabilityState`, prefix of a per-connector key. */
   connectorState: "ConnectorAvailabilityState",
+  /** `Connector.ConnectorType`, prefix; only where the topology declares it. */
+  connectorType: "ConnectorConnectorType",
   /** `ChargingStation.AvailabilityState`. */
   chargingStationAvailabilityState: "ChargingStationAvailabilityState",
   /** `ClockCtrlr.DateTime`: the station clock, read live (#704). */
@@ -24,6 +27,17 @@ export const RUNTIME_VALUE_KEYS = {
 
 export function evseValueKey(prefix: string, evseId: number): string {
   return `${prefix}${evseId}`;
+}
+
+/** The key of connector `connectorId` of the EVSE. Connector 1 has the EVSE's
+ *  own number, as before an EVSE could have others. */
+export function connectorValueKey(
+  prefix: string,
+  evseId: number,
+  connectorId: number,
+): string {
+  const key = evseValueKey(prefix, evseId);
+  return connectorId === 1 ? key : `${key}.${connectorId}`;
 }
 
 /**
@@ -55,4 +69,24 @@ export function toV2ConnectorStatus(status: OCPPStatus): V2ConnectorStatus {
     default:
       return "Occupied";
   }
+}
+
+/** `EVSE.AvailabilityState` of an EVSE whose connectors show `statuses`: the
+ *  first of these that one of them shows. An EVSE in use is `Occupied` although
+ *  its other connectors stay `Available` (2.0.1 G01.FR.08). */
+const EVSE_STATUS_ORDER = [
+  "Occupied",
+  "Reserved",
+  "Available",
+  "Faulted",
+  "Unavailable",
+] as const satisfies readonly V2ConnectorStatus[];
+
+export function evseStatusOf(
+  statuses: readonly V2ConnectorStatus[],
+): V2ConnectorStatus {
+  return (
+    EVSE_STATUS_ORDER.find((status) => statuses.includes(status)) ??
+    "Unavailable"
+  );
 }

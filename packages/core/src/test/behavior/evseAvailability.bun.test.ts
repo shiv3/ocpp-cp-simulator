@@ -175,33 +175,30 @@ for (const version of ["2.0.1", "2.1"] as const) {
 }
 
 describe("1.6: connector 0 is the station and all connectors (§5.2)", () => {
-  test("with a topology a connector stays Unavailable while the station is", async () => {
-    run = await runBehavior({
-      version: "1.6",
-      connectors: 3,
-      transportOptions,
+  // 1.6 has no levels, so a topology makes no difference.
+  for (const [name, options] of [
+    ["with a topology", { transportOptions }],
+    ["without a topology", {}],
+  ] as const) {
+    test(`${name}, a connector set Operative comes back alone, also after a restart`, async () => {
+      db = BunSqliteDatabase.open(":memory:");
+      const station = {
+        version: "1.6",
+        connectors: 3,
+        database: db,
+        ...options,
+      } as const;
+      run = await runBehavior(station);
+      await change16(0, "Inoperative");
+      expect(await change16(1, "Operative")).toBe("Accepted");
+      expect(statuses()).toEqual([on, off, off]);
+      expect(String(run.cp.status)).toBe(off);
+      await run.dispose();
+      run = await runBehavior(station);
+      expect(statuses()).toEqual([on, off, off]);
+      // §5.2: connector 0 is every connector, also one that was set by itself.
+      await change16(0, "Operative");
+      expect(statuses()).toEqual([on, on, on]);
     });
-    await change16(0, "Inoperative");
-    expect(await change16(1, "Operative")).toBe("Accepted");
-    expect(statuses()).toEqual([off, off, off]);
-    await change16(0, "Operative");
-    expect(statuses()).toEqual([on, on, on]);
-  });
-
-  // 判断待ちの挙動 (behaviour waiting for a decision), as on 2.x above.
-  test("without a topology, a connector set Operative comes back alone, also after a restart", async () => {
-    db = BunSqliteDatabase.open(":memory:");
-    const options = { version: "1.6", connectors: 2, database: db } as const;
-    run = await runBehavior(options);
-    await change16(0, "Inoperative");
-    expect(await change16(1, "Operative")).toBe("Accepted");
-    expect(statuses()).toEqual([on, off]);
-    expect(String(run.cp.status)).toBe(off);
-    await run.dispose();
-    run = await runBehavior(options);
-    expect(statuses()).toEqual([on, off]);
-    // §5.2: connector 0 is every connector, also one that was set by itself.
-    await change16(0, "Operative");
-    expect(statuses()).toEqual([on, on]);
-  });
+  }
 });

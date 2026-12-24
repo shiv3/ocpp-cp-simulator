@@ -151,8 +151,8 @@ export class BehaviorRegistry implements ChargePointBehaviorRegistry {
     const tier = (entry: Entry): number =>
       entry.rule.owner.kind === "scenario" ? 0 : 1;
     const exact = (entry: Entry): number =>
-      call.connectorId !== undefined &&
-      entry.rule.connectorId === call.connectorId
+      entry.rule.connectorId !== undefined &&
+      call.connectorIds?.includes(entry.rule.connectorId)
         ? 0
         : 1;
     const age = (a: Entry, b: Entry): number =>

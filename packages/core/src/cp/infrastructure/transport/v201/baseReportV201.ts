@@ -5,7 +5,10 @@ import type {
 } from "@ocpp-cp-simulator/ocpp/types/v201/notify-report";
 import type { ConfigurationValue } from "../../../domain/charge-point/ConfigurationStore";
 import type { DeviceModelTargets } from "../../../domain/charge-point/DeviceModelTargets";
-import { evseValueKey } from "../../../domain/charge-point/runtimeValueKeys";
+import {
+  connectorValueKey,
+  evseValueKey,
+} from "../../../domain/charge-point/runtimeValueKeys";
 import {
   DEVICE_MODEL,
   effectiveMutability,
@@ -18,14 +21,14 @@ import { reportingValueSize } from "./variablesRequestLimits";
 
 /**
  * One ReportData per registered variable the store has a value for: the
- * station-wide ones, then (#538) the per-EVSE runtime values of every EVSE in
- * `evseIds`, with the Target attribute of the variables that have one (2.1).
+ * station-wide ones, then (#538) the runtime values of every EVSE in `evses`
+ * (its id and the numbers of its connectors) and of its connectors, with the Target attribute of the variables that have one (2.1).
  * Mutability, data type, limits and unit come from the registry (#604).
  * Values longer than `DeviceDataCtrlr.ReportingValueSize` are truncated.
  */
 export function buildBaseReportData(
   store: ConfigurationStore,
-  evseIds: Iterable<number> = [],
+  evses: ReadonlyMap<number, readonly number[]> = new Map(),
   targets?: DeviceModelTargets,
   registry: DeviceModelRegistry = DEVICE_MODEL,
 ): ReportDataType[] {
@@ -55,55 +58,59 @@ export function buildBaseReportData(
     );
   }
 
-  const evses = [...evseIds].filter((id) => id >= 1).sort((a, b) => a - b);
-  for (const evseId of evses) {
-    for (const def of registry.variables) {
-      if (!evseScoped(def)) continue;
-      const valueKey = evseValueKey(def.valueKey, evseId);
-      const entry = store.get(valueKey);
-      if (!entry) continue;
-      const datum = reportDatum(
+  const scoped = [...evses]
+    .sort(([a], [b]) => a - b)
+    .flatMap(([evseId, connectorIds]) =>
+      registry.variables.filter(evseScoped).flatMap((def) =>
+        def.component === "Connector"
+          ? connectorIds.map((connectorId) => ({
+              def,
+              evse: { id: evseId, connectorId },
+              valueKey: connectorValueKey(def.valueKey, evseId, connectorId),
+            }))
+          : [
+              {
+                def,
+                evse: { id: evseId },
+                valueKey: evseValueKey(def.valueKey, evseId),
+              },
+            ],
+      ),
+    );
+  for (const { def, evse, valueKey } of scoped) {
+    const entry = store.get(valueKey);
+    if (!entry) continue;
+    const datum = reportDatum(
+      { name: def.component, evse },
+      { name: def.variable },
+      entry,
+      def,
+      maxValueSize,
+    );
+    if (targets?.supports(valueKey) === true) {
+      const target = targets.get(valueKey);
+      const [actual] = datum.variableAttribute;
+      const minSet = targets.getLimit(valueKey, "MinSet");
+      const maxSet = targets.getLimit(valueKey, "MaxSet");
+      // MinSet / MaxSet bound the Target and are reported once set (B05
+      // remark).
+      const attribute = (type: "MinSet" | "MaxSet", value: number) => ({
+        type,
+        value: String(value),
+        mutability: "ReadWrite" as const,
+      });
+      datum.variableAttribute = [
+        actual,
         {
-          name: def.component,
-          // The `Connector` runtime values are kept per EVSE, for its
-          // connector 1: every EVSE of the 1:1 topology has exactly one
-          // (`StationTopology.identity`). Per-connector keys come with
-          // multi-connector EVSEs (#628).
-          evse:
-            def.component === "Connector"
-              ? { id: evseId, connectorId: 1 }
-              : { id: evseId },
+          type: "Target",
+          ...(target !== undefined && { value: String(target) }),
+          mutability: "ReadWrite",
         },
-        { name: def.variable },
-        entry,
-        def,
-        maxValueSize,
-      );
-      if (targets?.supports(valueKey) === true) {
-        const target = targets.get(valueKey);
-        const [actual] = datum.variableAttribute;
-        const minSet = targets.getLimit(valueKey, "MinSet");
-        const maxSet = targets.getLimit(valueKey, "MaxSet");
-        // MinSet / MaxSet bound the Target and are reported once set (B05
-        // remark).
-        const attribute = (type: "MinSet" | "MaxSet", value: number) => ({
-          type,
-          value: String(value),
-          mutability: "ReadWrite" as const,
-        });
-        datum.variableAttribute = [
-          actual,
-          {
-            type: "Target",
-            ...(target !== undefined && { value: String(target) }),
-            mutability: "ReadWrite",
-          },
-          ...(minSet !== undefined ? [attribute("MinSet", minSet)] : []),
-          ...(maxSet !== undefined ? [attribute("MaxSet", maxSet)] : []),
-        ] as ReportDataType["variableAttribute"];
-      }
-      reportData.push(datum);
+        ...(minSet !== undefined ? [attribute("MinSet", minSet)] : []),
+        ...(maxSet !== undefined ? [attribute("MaxSet", maxSet)] : []),
+      ] as ReportDataType["variableAttribute"];
     }
+    reportData.push(datum);
   }
 
   return reportData;

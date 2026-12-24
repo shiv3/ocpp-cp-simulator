@@ -1,6 +1,7 @@
 import type { EventEmitter } from "../../shared/EventEmitter";
 import type { ActiveChargingProfile, Connector } from "../connector/Connector";
 import { ChargingProfilePurposeType } from "../types/OcppTypes";
+import { connectorsHeldWith } from "../topology/evseConnectors";
 import type { ChargePoint } from "./ChargePoint";
 import type {
   ChargePointEvents,
@@ -18,7 +19,10 @@ import type {
 export interface ChargingProfileControlHost {
   /** Public members go through it so spies on the charge point still see
    *  them. */
-  readonly chargePoint: Pick<ChargePoint, "getConnector">;
+  readonly chargePoint: Pick<
+    ChargePoint,
+    "getConnector" | "ocppVersion" | "topology"
+  >;
   readonly connectors: () => Map<number, Connector>;
   readonly events: () => EventEmitter<ChargePointEvents>;
   readonly nowDate: () => Date;
@@ -61,6 +65,7 @@ export class ChargingProfileControl {
       if (!connector) return false;
       before = idsBefore(connector.chargingProfiles);
       connector.addChargingProfile(profile, options);
+      this.tellSiblings(connector);
       after = idsBefore(connector.chargingProfiles);
     }
     const replaced = before.includes(profile.chargingProfileId);
@@ -111,10 +116,22 @@ export class ChargingProfileControl {
         : [this.host.chargePoint.getConnector(connectorId)];
     for (const connector of targets) {
       if (connector) {
-        report(connector.id, connector.takeChargingProfiles(criteria));
+        const removed = connector.takeChargingProfiles(criteria);
+        report(connector.id, removed);
+        if (removed.length > 0) this.tellSiblings(connector);
       }
     }
     return cleared;
+  }
+
+  /** The other connectors of a 2.x EVSE have the same profiles (#628). */
+  private tellSiblings(changed: Connector): void {
+    for (const connector of connectorsHeldWith(
+      this.host.chargePoint,
+      changed.id,
+    )) {
+      if (connector !== changed) connector.chargingProfilesChanged();
+    }
   }
 
   /** The currently active ChargePointMaxProfile (highest stackLevel) at the

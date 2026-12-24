@@ -17,6 +17,8 @@ export interface ReservationValue {
   readonly reservationId: number;
   /** 0: any connector. */
   readonly connectorId: number;
+  /** With connector 0 on 2.x: an EVSE with a connector of this type (H01.FR.06). */
+  readonly connectorType?: string;
   /** Epoch ms after which the reservation is over. */
   readonly expiresAt: number;
   readonly idTag: string;
@@ -85,6 +87,34 @@ export function lapsedReservations(
   now: number,
 ): ReservationValue[] {
   return reservationList(state).filter((r) => r.expiresAt <= now);
+}
+
+/**
+ * How many of the reservations that name no EVSE can have one each at the same
+ * time (H01.FR.07, H01.FR.09): `wanted` is the connector type each asks for, if
+ * any, and `evses` the types each EVSE has on offer.
+ */
+export function reservationsServed(
+  wanted: readonly (string | undefined)[],
+  evses: readonly ReadonlySet<string>[],
+): number {
+  /** EVSE index -> the reservation that has it. */
+  const holder = new Map<number, number>();
+  const place = (reservation: number, tried: Set<number>): boolean => {
+    const type = wanted[reservation];
+    return evses.some((types, evse) => {
+      if (tried.has(evse) || (type !== undefined && !types.has(type))) {
+        return false;
+      }
+      tried.add(evse);
+      const other = holder.get(evse);
+      if (other !== undefined && !place(other, tried)) return false;
+      holder.set(evse, reservation);
+      return true;
+    });
+  };
+  return wanted.filter((_, reservation) => place(reservation, new Set()))
+    .length;
 }
 
 export interface ReservationRequest {

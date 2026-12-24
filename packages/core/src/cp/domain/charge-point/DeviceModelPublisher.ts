@@ -29,6 +29,8 @@ import type { ConfigurationStore } from "./ConfigurationStore";
 import type { DeviceModelTargets } from "./DeviceModelTargets";
 import { renderConfigValue } from "./renderConfigValue";
 import {
+  connectorValueKey,
+  evseStatusOf,
   evseValueKey,
   RUNTIME_VALUE_KEYS,
   toV2ConnectorStatus,
@@ -50,7 +52,6 @@ export interface DeviceModelPublisherHost {
   readonly store: () => StationStore;
   readonly status: () => ChargePointStatus;
   readonly topology: () => StationTopology;
-  readonly evseIdOf: (connectorId: number) => number;
 }
 
 /**
@@ -246,7 +247,7 @@ export class DeviceModelPublisher {
           .declare(
             evseValueKey(
               RUNTIME_VALUE_KEYS.evsePower,
-              this.host.evseIdOf(connector.id),
+              this.addressOf(connector.id).evseId,
             ),
           );
       }
@@ -270,36 +271,72 @@ export class DeviceModelPublisher {
   }
 
   /** `EVSE.Power`, `EVSE.AvailabilityState` and
-   *  `Connector.AvailabilityState` of the connector's EVSE (`topology`).
-   *  On a 1:1 station the EVSE and its one connector share the value; an EVSE
-   *  state of its own (G03 Note 1) comes with multi-connector EVSEs (#628). */
+   *  `Connector.AvailabilityState` of the connector and its EVSE (`topology`),
+   *  and its `ConnectorType` where the topology declares one. */
   private publishConnectorValues(connector: Connector): void {
     const keys = RUNTIME_VALUE_KEYS;
-    const evseId = this.host.evseIdOf(connector.id);
-    this.publishRuntimeInteger(
-      evseValueKey(keys.evsePower, evseId),
-      reportedActivePowerW(connector),
+    const { evseId, connectorId } = this.addressOf(connector.id);
+    this.publishEvseValues(evseId, this.presentConnectorsOf(evseId));
+    this.publishRuntimeString(
+      connectorValueKey(keys.connectorState, evseId, connectorId),
+      toV2ConnectorStatus(connector.status),
     );
-    const state = toV2ConnectorStatus(connector.status);
-    for (const prefix of [keys.evseState, keys.connectorState]) {
-      this.publishRuntimeString(evseValueKey(prefix, evseId), state);
+    const { connectorType } = this.host.topology().specOf(connector.id);
+    const typeKey = connectorValueKey(keys.connectorType, evseId, connectorId);
+    if (connectorType && !this.host.configuration().get(typeKey)) {
+      this.host.configuration().defineRuntimeKey(typeKey, connectorType);
     }
   }
 
+  private publishEvseValues(
+    evseId: number,
+    connectors: readonly Connector[],
+  ): void {
+    const keys = RUNTIME_VALUE_KEYS;
+    this.publishRuntimeInteger(
+      evseValueKey(keys.evsePower, evseId),
+      connectors.reduce((sum, c) => sum + reportedActivePowerW(c), 0),
+    );
+    this.publishRuntimeString(
+      evseValueKey(keys.evseState, evseId),
+      evseStatusOf(connectors.map((c) => toV2ConnectorStatus(c.status))),
+    );
+  }
+
+  private presentConnectorsOf(evseId: number): Connector[] {
+    return this.host
+      .topology()
+      .connectorsOf(evseId)
+      .flatMap((id) => this.host.connectors().get(id) ?? []);
+  }
+
+  private addressOf(id: number): { evseId: number; connectorId: number } {
+    const at = this.host.topology().addressOf(id);
+    return at.scope === "connector" ? at : { evseId: id, connectorId: 1 };
+  }
+
   /**
-   * A removed connector's EVSE leaves the device model (#538): its runtime
-   * keys and its `EVSE.Power` target go. A monitor on them stays installed
-   * and reads no value, so it reports nothing, periodic ticks included.
+   * A removed connector leaves the device model (#538), and with the last one
+   * its EVSE: the runtime keys and the `EVSE.Power` target go. A monitor on them
+   * stays installed and reads no value, so it reports nothing, periodic ticks
+   * included.
    */
   private withdrawConnectorValues(connectorId: number): void {
     const keys = RUNTIME_VALUE_KEYS;
-    const evseId = this.host.evseIdOf(connectorId);
-    for (const prefix of [
-      keys.evsePower,
-      keys.evseState,
-      keys.connectorState,
-    ]) {
-      this.host.configuration().removeRuntimeKey(evseValueKey(prefix, evseId));
+    const at = this.addressOf(connectorId);
+    const { evseId } = at;
+    const remove = (key: string) =>
+      this.host.configuration().removeRuntimeKey(key);
+    const left = this.presentConnectorsOf(evseId);
+    if (left.length === 0) {
+      remove(evseValueKey(keys.evsePower, evseId));
+      remove(evseValueKey(keys.evseState, evseId));
+    }
+    remove(connectorValueKey(keys.connectorState, evseId, at.connectorId));
+    remove(connectorValueKey(keys.connectorType, evseId, at.connectorId));
+    if (left.length > 0) {
+      this.publishEvseValues(evseId, left);
+      return;
     }
     this.host
       .deviceModelTargets()

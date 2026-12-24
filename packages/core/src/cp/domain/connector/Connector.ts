@@ -25,6 +25,12 @@ import {
   transactionOfRecord,
   type TransactionRecord,
 } from "./TransactionRecord";
+import {
+  wireFieldsOf,
+  type SessionField,
+  type TransactionEventSent,
+} from "./sessionWire";
+import { transactionView } from "./transactionView";
 import { shownStatusOf, statusChangeOf } from "./connectorFacts";
 import {
   changesOf,
@@ -662,6 +668,13 @@ export class Connector {
       case "transaction.patch":
         if (this.txTarget) applyPatchToTransaction(this.txTarget, write.patch);
         break;
+      case "session.wire":
+        if (this.txTarget) {
+          const fields = wireFieldsOf(now.sessionWire);
+          applyPatchToTransaction(this.txTarget, fields);
+          this.eventsEmitter.emit("sessionWireChange", {});
+        }
+        break;
       case "cable":
         this.vehicleConnectedAt = write.plugged ? this.clock.now() : null;
         if (previous.facts.cable !== this.record.facts.cable) {
@@ -686,32 +699,11 @@ export class Connector {
     }
     const target = transactionOfRecord(record);
     this.txTarget = target;
-    this.txView = new Proxy(target, {
-      // A view kept past the end of its transaction is detached: it writes
-      // into its own record, never into the transaction that replaced it.
-      set: (viewTarget, key, value) => {
-        if (typeof key !== "string") return false;
-        if (this.txTarget !== viewTarget) {
-          return Reflect.set(viewTarget, key, value);
-        }
-        this.store.write({
-          kind: "transaction.patch",
-          patch: patchOfFields({ [key]: value }),
-        });
-        return true;
-      },
-      deleteProperty: (viewTarget, key) => {
-        if (typeof key !== "string") return false;
-        if (this.txTarget !== viewTarget) {
-          return Reflect.deleteProperty(viewTarget, key);
-        }
-        this.store.write({
-          kind: "transaction.patch",
-          patch: patchOfFields({ [key]: undefined }),
-        });
-        return true;
-      },
-    });
+    this.txView = transactionView(
+      target,
+      () => this.txTarget === target,
+      (patch) => this.store.write({ kind: "transaction.patch", patch }),
+    );
   }
 
   get unlockResponse(): "Unlocked" | "UnlockFailed" | "NotSupported" {
@@ -910,8 +902,9 @@ export class Connector {
   /**
    * Change fields of the transaction on this connector, through the engine
    * (an `undefined` value removes the field). No-op without a transaction.
+   * The wire ids have writes of their own (`sessionWire.ts`).
    */
-  patchTransaction(fields: Partial<Record<keyof Transaction, unknown>>): void {
+  patchTransaction(fields: Partial<Record<SessionField, unknown>>): void {
     if (!this.txTarget) return;
     this.store.write({
       kind: "transaction.patch",
@@ -931,8 +924,8 @@ export class Connector {
   markStartCallError(): void {
     if (!this.txTarget || this.txTarget.startCallError) return;
     this.store.write({
-      kind: "transaction.patch",
-      patch: { startCallError: true },
+      kind: "session.wire",
+      change: { type: "startFailed" },
     });
     this.markTransactionChanged();
   }
@@ -945,14 +938,18 @@ export class Connector {
   assignTransactionId(transactionId: number): void {
     if (!this.txTarget) return;
     this.store.write({
-      kind: "transaction.patch",
-      patch: {
-        id: transactionId,
-        startCallError: undefined,
-        startUnanswered: undefined,
-      },
+      kind: "session.wire",
+      change: { type: "startAnswered", transactionId },
     });
     this.eventsEmitter.emit("transactionIdChange", { transactionId });
+  }
+
+  /** OCPP 2.x: a TransactionEvent of the transaction takes the next `seqNo`. */
+  noteTransactionEvent(event: Omit<TransactionEventSent, "type">): void {
+    this.store.write({
+      kind: "session.wire",
+      change: { type: "eventSent", ...event },
+    });
   }
 
   get mode(): ScenarioMode {

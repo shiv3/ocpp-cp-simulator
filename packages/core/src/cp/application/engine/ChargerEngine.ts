@@ -41,6 +41,8 @@ import type {
   LoadBehaviorOptions,
 } from "../../domain/engine/ChargePointEngine";
 import { isSessionOpen } from "../../../station-kernel/session";
+import { joinedTransactionOf } from "../../domain/connector/sessionWire";
+import type { TransactionRecord } from "../../domain/connector/TransactionRecord";
 import { registerDefaultBehaviors } from "./behaviors";
 import { EMPTY_PARAMS } from "../behavior/paramsSchema";
 import {
@@ -418,15 +420,16 @@ export class ChargerEngine implements ChargePointEngine {
     ) {
       return;
     }
-    const before = previous.transaction;
-    const after = now.transaction;
+    const before = joinedTransactionOf(previous);
+    const after = joinedTransactionOf(now);
     if (!isSessionOpen(before) && after && isSessionOpen(after)) {
       // Built when the hook is delivered: a 2.x transaction gets its id after
       // the write that attaches it.
       this.emitHook("transactionStarted", () =>
         this.transactionEvent(
           connectorId,
-          this._state.connectors[connectorId]?.transaction ?? after,
+          joinedTransactionOf(this._state.connectors[connectorId] ?? now) ??
+            after,
         ),
       );
     } else if (before && isSessionOpen(before) && !isSessionOpen(after)) {
@@ -439,7 +442,7 @@ export class ChargerEngine implements ChargePointEngine {
 
   private transactionEvent(
     connectorId: number,
-    tx: NonNullable<ConnectorRecord["transaction"]>,
+    tx: TransactionRecord,
   ): TransactionEvent {
     // 2.x names its own reason (`stoppedReason`); `stopReason` is the 1.6 one
     // the record also carries, and not what the Ended event says.

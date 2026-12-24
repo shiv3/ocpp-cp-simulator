@@ -62,12 +62,14 @@ export const GUARDED_FIELDS = new Set([
  * The fields of a `Transaction` (a connector's transaction is part of its
  * engine record). Guarded on a receiver whose text mentions "transaction" or
  * "tx": `transaction.stopTime = …`, `connector.transaction!.id = …`. Change
- * them with `connector.patchTransaction({...})`.
+ * them with `connector.patchTransaction({...})`; its ids on the wire with
+ * `assignTransactionId`, `markStartCallError` and `noteTransactionEvent`.
  */
 export const TRANSACTION_FIELDS = new Set([
   "sessionId",
   "id",
   "startCallError",
+  "startUnanswered",
   "connectorId",
   "tagId",
   "meterStart",

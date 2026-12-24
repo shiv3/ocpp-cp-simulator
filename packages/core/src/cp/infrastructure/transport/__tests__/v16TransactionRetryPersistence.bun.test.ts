@@ -348,7 +348,7 @@ describe("OCPP 1.6 startCallError across a restart (#527)", () => {
       const before = new Connector(1, logger);
       before.beginTransaction(runningTransaction());
       if (startCallError) before.markStartCallError();
-      if (startUnanswered) before.patchTransaction({ startUnanswered: true });
+      if (startUnanswered) before.transaction!.startUnanswered = true;
       repo.save("CP-527", 1, {
         ...before.snapshotRuntime(),
         scenarioPosition: null,

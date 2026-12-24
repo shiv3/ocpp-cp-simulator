@@ -408,8 +408,15 @@ itself (the one being delivered included, as a stored row would show it), so a
 station without a database exports what waits in its memory too; what a restart
 of such a station keeps does not change. Every part comes from the live station,
 not from its tables.
-`protocol.state` (`seqNo`, transaction ids, the last status sent) stays empty
-until its owner has settled. Two things never go in. A value the station derived at run time
+`protocol.state` stays null, on purpose, and a snapshot of this build says
+so: the transaction ids and `seqNo` of a session are the connector's own
+(`ConnectorRecord.sessionWire`, in the `connectors` part, since M6); what the
+CSMS acknowledged of the statuses is forgotten at every boot (`acknowledged` is
+cleared by the boot step) and so is not part of a state that a restart keeps;
+the rest of the adapters' state is in flight (the CALL on the wire, the retry
+timers, the outcome of a start request of this process) and is not portable.
+Nothing a restart has is left for it, so nothing is invented. A restore refuses
+a snapshot that carries one: it is from a build that knows more. Two things never go in. A value the station derived at run time
 (`setRuntimeValue`, the base of a key that was changed since) is a `derived`
 attribute of its variable, apart from the `actual` value that a change set: the
 snapshot drops it and a restore never brings it back, so a derived value cannot
@@ -443,7 +450,12 @@ A station started over that store then comes back as it does after a restart,
 no more and no less, so what a restart loses on purpose (D3) is lost here too,
 and the report names it (`notRestored`): the slices no table holds (`timers`,
 `registration`, `power`, `reservations`, `chargingProfiles`) and the error fields of
-the connectors. The secrets a snapshot was taken without are not written and are
+the connectors. A restore leaves out, unless asked to keep them, a connector's open transaction
+(the connector comes back idle: Preparing with the cable in, else Available)
+and the messages waiting for delivery: both belong to a transaction that the
+CSMS of the restored station never saw, and replaying them would put another
+station's traffic on its wire (`keepOpenSession`, `keepWaitingMessages`; the
+report counts what was left out). The secrets a snapshot was taken without are not written and are
 named in `missingSecrets`; the station keeps what it has for them.
 The equivalence test (`snapshotEquivalence.bun.test.ts`) runs a station to a
 point, snapshots it, restores it into a new station over a new database and goes

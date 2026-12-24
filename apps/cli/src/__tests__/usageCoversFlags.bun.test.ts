@@ -63,7 +63,13 @@ describe("the usage text", () => {
   });
 
   test("mentions the subcommands that have no leading dashes", () => {
-    for (const sub of ["analyze", "behavior build", "cp probe", "export-k6"]) {
+    for (const sub of [
+      "analyze",
+      "behavior build",
+      "cp probe",
+      "cp snapshot export",
+      "export-k6",
+    ]) {
       expect(usage).toContain(sub);
     }
   });

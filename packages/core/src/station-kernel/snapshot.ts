@@ -4,9 +4,11 @@
  * `{ schema, station, protocol: { version, state }, outbox, connectors,
  * engine, withheld }`. `station` is the station document of the moved slices;
  * the other parts are named and versioned (`{ v, data }`): the connectors, the
- * engine and the outbox are filled in by the station; the protocol state
- * (`seqNo`, transaction ids, the last status sent) stays empty until its owner
- * has settled. A restore refuses a snapshot of another OCPP version and one of a
+ * engine and the outbox are filled in by the station. `protocol.state` stays
+ * null: the transaction ids and `seqNo` are in the connector's session (the
+ * `connectors` part), what the CSMS acknowledged is forgotten at every boot,
+ * and the rest of the adapters' state is in flight (calls, retries, start
+ * outcomes) and not portable. A restore refuses a snapshot of another OCPP version and one of a
  * newer schema.
  *
  * What is not a fact never goes in: a value the station derived at run time
@@ -132,7 +134,13 @@ export function buildSnapshot(
 /** Why a snapshot was not accepted; nothing has been changed when it is
  *  thrown. */
 export type SnapshotRefusalReason =
-  "malformed" | "newerSchema" | "otherVersion" | "newerPart";
+  | "malformed"
+  | "newerSchema"
+  | "otherVersion"
+  | "otherTopology"
+  | "existingState"
+  | "connected"
+  | "newerPart";
 
 export class SnapshotRefusal extends Error {
   constructor(

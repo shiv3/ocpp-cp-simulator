@@ -8,4 +8,4 @@
 // a new method, a new optional parameter or a new result field is a MINOR
 // bump; a removal, a rename past its alias period or a parameter becoming
 // required is a MAJOR bump. A client compares the MAJOR part.
-export const CONTROL_PLANE_CONTRACT_VERSION = "1.0";
+export const CONTROL_PLANE_CONTRACT_VERSION = "1.1";

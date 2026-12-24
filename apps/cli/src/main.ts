@@ -28,6 +28,7 @@ import { loadFleetTemplateFiles } from "./server/fleetTemplateFiles";
 import type { FleetTemplate } from "@ocpp-cp-simulator/contracts/index";
 import { parseArgs } from "./cli/parseArgs";
 import { runCpProbeCommand } from "./cli/cpProbeCommand";
+import { runCpSnapshotCommand } from "./cli/cpSnapshotCommand";
 import { runSuiteCommand } from "./suite/suiteCommand";
 import { setDefaultLogMaxRowsPerCp } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/LogRepository";
 import { parseTraceCheckArgs } from "./traceCheck/parseTraceCheckArgs";
@@ -104,6 +105,11 @@ async function main(): Promise<void> {
   // charge point, no server.
   if (process.argv[2] === "cp" && process.argv[3] === "probe") {
     process.exit(await runCpProbeCommand(process.argv.slice(4)));
+  }
+
+  // `cp snapshot export|import` (#1085): a client of a daemon with --state-db.
+  if (process.argv[2] === "cp" && process.argv[3] === "snapshot") {
+    process.exit(await runCpSnapshotCommand(process.argv.slice(4)));
   }
 
   // `trace check` (#1227), a subcommand like `cp probe`: reads a trace file

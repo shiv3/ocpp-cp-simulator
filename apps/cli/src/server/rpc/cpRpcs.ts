@@ -1,3 +1,4 @@
+import { describeDefaultBehaviors } from "@ocpp-cp-simulator/core/cp/application/engine/behaviors/index";
 import type { RuntimeSocketIoDeps } from "../socketServer";
 import { runCpBatch, runCpBulk } from "../cpBulk";
 import {
@@ -214,4 +215,13 @@ export async function resetState(
   deps.vehicleProfiles.clear();
   deps.registryEvents?.emitReset();
   return { ok: true };
+}
+
+/** `behavior.list`: what is loaded, what is being watched, the built-ins. */
+export function listBehaviors(deps: RuntimeSocketIoDeps) {
+  return {
+    behaviors: deps.registry.library.describe(),
+    watching: deps.registry.library.watching,
+    defaults: describeDefaultBehaviors(),
+  };
 }

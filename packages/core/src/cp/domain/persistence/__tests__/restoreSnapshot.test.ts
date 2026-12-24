@@ -117,4 +117,78 @@ describe("restoreSnapshot", () => {
     );
     expect(report.notRestored).toContain("connectors.error");
   });
+
+  describe("another station's live traffic", () => {
+    /** A snapshot of a station with an open transaction and a waiting message. */
+    function busy() {
+      const cp = station();
+      const snapshot = JSON.parse(JSON.stringify(cp.snapshot())) as {
+        connectors: {
+          data: Record<string, { runtime: Record<string, unknown> }>;
+        };
+        outbox: { v: number; data: unknown[] };
+      };
+      const runtime = snapshot.connectors.data["1"].runtime;
+      runtime.status = "Charging";
+      runtime.cablePlugged = true;
+      runtime.facts = undefined;
+      runtime.transaction = {
+        id: 7,
+        startTime: "2030-01-01T00:00:00.000Z",
+        stopTime: null,
+        idTag: "TAG-1",
+      };
+      snapshot.outbox = {
+        v: 1,
+        data: [
+          {
+            messageId: "m1",
+            action: "StopTransaction",
+            connectorId: 1,
+            payload: { transactionId: 7 },
+            attempts: 0,
+            createdAt: "2030-01-01T00:00:00.000Z",
+            seq: 1,
+          },
+        ],
+      };
+      return { cp, snapshot };
+    }
+
+    it("leaves an open session and the waiting messages out by default, and says so", () => {
+      const { cp, snapshot } = busy();
+      const { store, changes } = recording();
+      const report = restoreSnapshot(store, snapshot, cp.ocppVersion);
+      expect(report.droppedOpenSessions).toEqual([1]);
+      expect(report.droppedMessages).toBe(1);
+      const row = changes.find(
+        (c) => c.slice === "connector" && c.connectorId === 1,
+      );
+      expect(row).toMatchObject({
+        runtime: { status: "Preparing", transaction: null },
+      });
+      expect(changes.some((c) => c.slice === "outbox" && "insert" in c)).toBe(
+        false,
+      );
+    });
+
+    it("keeps them when asked to", () => {
+      const { cp, snapshot } = busy();
+      const { store, changes } = recording();
+      const report = restoreSnapshot(store, snapshot, cp.ocppVersion, {
+        keepOpenSession: true,
+        keepWaitingMessages: true,
+      });
+      expect(report.droppedOpenSessions).toEqual([]);
+      expect(report.droppedMessages).toBe(0);
+      expect(
+        changes.find((c) => c.slice === "connector" && c.connectorId === 1),
+      ).toMatchObject({
+        runtime: { status: "Charging", transaction: { id: 7 } },
+      });
+      expect(
+        changes.filter((c) => c.slice === "outbox" && "insert" in c),
+      ).toHaveLength(1);
+    });
+  });
 });

@@ -1,4 +1,3 @@
-import { describeDefaultBehaviors } from "@ocpp-cp-simulator/core/cp/application/engine/behaviors/index";
 import { runtime, type RuntimeServer, type SocketIoEngine } from "../runtime";
 import type { BunWebSocketHandler } from "../runtime/bun";
 import {
@@ -105,8 +104,10 @@ import {
   getLogs,
   clearLogs,
   resetState,
+  listBehaviors,
 } from "./rpc/cpRpcs";
 import { probeCp } from "./rpc/cpProbe";
+import { exportCpSnapshot, importCpSnapshot } from "./rpc/cpSnapshot";
 import {
   modemCommandRpc,
   powerLossRpc,
@@ -530,6 +531,10 @@ export async function dispatchRpcCore(
       return createFleet(deps, call.params);
     case "cp.update":
       return updateCp(deps, call.params);
+    case "cp.snapshot.export":
+      return exportCpSnapshot(deps, call.params);
+    case "cp.snapshot.import":
+      return importCpSnapshot(deps, call.params);
     case "cp.delete":
       return deleteCp(deps, call.params);
     case "cp.labels.set":
@@ -537,11 +542,7 @@ export async function dispatchRpcCore(
     case "cp.behaviors.set":
       return setCpBehaviors(deps, call.params);
     case "behavior.list":
-      return {
-        behaviors: deps.registry.library.describe(),
-        watching: deps.registry.library.watching,
-        defaults: describeDefaultBehaviors(),
-      };
+      return listBehaviors(deps);
     case "behavior.reload":
       return reloadBehaviors(deps);
     case "cp.bulk":

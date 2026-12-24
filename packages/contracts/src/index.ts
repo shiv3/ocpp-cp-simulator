@@ -18,6 +18,8 @@ export {
   EXPLICIT_METHODS,
   createParamsSchema,
   cpProbeParamsSchema,
+  cpSnapshotExportParamsSchema,
+  cpSnapshotImportParamsSchema,
   cpListParamsSchema,
   cpLabelsSetParamsSchema,
   cpBehaviorsSetParamsSchema,

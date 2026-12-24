@@ -2,7 +2,11 @@ import type {
   MeterSampleOverrides,
   ReadingContext,
 } from "../connector/MeterValueBuilder";
-import type { IdTokenTypeName } from "../connector/Transaction";
+import type {
+  IdTokenTypeName,
+  TransactionUpdateOptions,
+} from "../connector/Transaction";
+import type { TransactionLifecycleEvent } from "./TransactionLifecycleEvent";
 import type {
   BootNotification,
   BootReason,
@@ -35,7 +39,10 @@ export type StationEvent =
   | HeartbeatDue
   | AuthorizeRequested
   | ConnectorStatusReported
-  | ReservationEnded;
+  | ReservationEnded
+  | TransactionReported
+  | TransactionUpdated
+  | ChargingStateReported;
 
 /** The status notifications of an update, a log upload or a diagnostics
  *  upload. */
@@ -189,4 +196,39 @@ export interface ReservationEnded {
   kind: "reservationEnded";
   reservationId: number;
   status: "Expired" | "Removed";
+}
+
+/**
+ * A transaction starts or ends: 1.6 StartTransaction.req or
+ * StopTransaction.req, 2.x TransactionEvent Started or Ended. What comes
+ * back (the start's transaction id, the CSMS's verdict) arrives through the
+ * inbound result handlers and is written to the connector's session, not
+ * returned here.
+ */
+export interface TransactionReported {
+  kind: "transaction";
+  lifecycle: TransactionLifecycleEvent;
+}
+
+/**
+ * A driven OCPP 2.x TransactionEvent(Updated) (#335): the trigger reason,
+ * meter values, authorization or cable state of the options. 1.6 and SOAP
+ * have no such message and warn instead of sending anything.
+ */
+export interface TransactionUpdated {
+  kind: "transactionUpdate";
+  connectorId: number;
+  options: TransactionUpdateOptions;
+}
+
+/**
+ * OCPP 2.x: what the energy of the connector's transaction does, as a
+ * TransactionEvent(Updated), unless the CSMS was told already. Read from the
+ * connector's facts, or from `stated` for a status that was only sent, not
+ * taken. 1.x says it with the status and ignores this.
+ */
+export interface ChargingStateReported {
+  kind: "chargingState";
+  connectorId: number;
+  stated?: OCPPStatus;
 }

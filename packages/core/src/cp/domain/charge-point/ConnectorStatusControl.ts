@@ -198,7 +198,11 @@ export class ConnectorStatusControl {
       },
     });
     if (opts.suppressChargingStateTransactionEvent === false) {
-      this.host.outbox().sendChargingState(connectorId, status);
+      this.host.outbox().publish({
+        kind: "chargingState",
+        connectorId: connectorId,
+        stated: status,
+      });
     }
   }
 
@@ -226,7 +230,9 @@ export class ConnectorStatusControl {
       status,
       details: opts,
     });
-    this.host.outbox().sendChargingState(connectorId);
+    this.host
+      .outbox()
+      .publish({ kind: "chargingState", connectorId: connectorId });
   }
 
   setStationStatus(newStatus: ChargePointStatus): void {
@@ -425,7 +431,9 @@ export class ConnectorStatusControl {
       };
       this.reported.report(connectorId, status, () =>
         this.repeatsOcpp2Status(previous, status)
-          ? this.host.outbox().sendChargingState(connectorId)
+          ? this.host
+              .outbox()
+              .publish({ kind: "chargingState", connectorId: connectorId })
           : this.sendStatus(connectorId, status, opts),
       );
     }

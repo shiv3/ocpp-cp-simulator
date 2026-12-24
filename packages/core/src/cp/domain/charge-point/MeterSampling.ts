@@ -568,9 +568,13 @@ export class MeterSampling {
     ) {
       return false;
     }
-    this.host.outbox().sendTransactionUpdate(connector.id, {
-      ...sample,
-      meterValues: true,
+    this.host.outbox().publish({
+      kind: "transactionUpdate",
+      connectorId: connector.id,
+      options: {
+        ...sample,
+        meterValues: true,
+      },
     });
     return true;
   }

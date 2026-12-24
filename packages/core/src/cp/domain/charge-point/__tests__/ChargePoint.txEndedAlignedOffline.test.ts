@@ -35,14 +35,22 @@ function spyOutbox(cp: ChargePoint) {
       _overrides?: { timestamp?: string; measurands?: unknown },
     ): void => undefined,
   );
+  const transactionUpdate = vi.fn(
+    (_connectorId: number, _options: unknown): void => undefined,
+  );
   const publish = outbox.publish.bind(outbox) as (event: unknown) => void;
   vi.spyOn(outbox, "publish").mockImplementation(((event: {
     kind: string;
+    options?: unknown;
     transactionId?: number;
     connectorId?: number;
     context?: string;
     overrides?: { timestamp?: string; measurands?: unknown };
   }) => {
+    if (event.kind === "transactionUpdate") {
+      transactionUpdate(event.connectorId as number, event.options);
+      return;
+    }
     if (event.kind !== "meterValues") return publish(event);
     meterValue(
       event.transactionId,
@@ -53,9 +61,7 @@ function spyOutbox(cp: ChargePoint) {
   }) as never);
   return {
     meterValue,
-    transactionUpdate: vi
-      .spyOn(outbox, "sendTransactionUpdate")
-      .mockImplementation(() => undefined),
+    transactionUpdate,
   };
 }
 

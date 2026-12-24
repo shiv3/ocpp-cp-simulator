@@ -183,7 +183,6 @@ export class OCPPSoapHandler implements IChargePointMessageHandler {
       vendorErrorCode?: string;
       vendorId?: string;
       timestamp?: Date;
-      suppressChargingStateTransactionEvent?: boolean;
     },
   ): void {
     // The SOAP body emits elements in object-key order, so the keys MUST follow

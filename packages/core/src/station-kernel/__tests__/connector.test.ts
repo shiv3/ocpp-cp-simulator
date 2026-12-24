@@ -9,6 +9,7 @@ import {
 import { initialConnectorFacts, type ConnectorFacts } from "../document";
 import {
   project16Status,
+  project201ChargingState,
   project201Status,
   type Status16,
   type Status201,
@@ -119,6 +120,21 @@ describe("connector phase and its projections", () => {
     const v = view({ inSession: true, energyTransfer });
     expect(project16Status(v)).toBe(s);
     expect(project201Status(v)).toBe("Occupied");
+  });
+});
+
+describe("project201ChargingState", () => {
+  it.each([
+    ["charging", "plugged", "Charging"],
+    ["suspendedEV", "plugged", "SuspendedEV"],
+    ["suspendedEVSE", "plugged", "SuspendedEVSE"],
+    ["idle", "plugged", "EVConnected"],
+    ["idle", "unplugged", "Idle"],
+    // A session begun by its id token can charge without a plug-in.
+    ["charging", "unplugged", "Charging"],
+  ] as const)("energy %s, cable %s: %s", (energyTransfer, cable, state) => {
+    const facts = { ...initialConnectorFacts(), energyTransfer, cable };
+    expect(project201ChargingState(facts)).toBe(state);
   });
 });
 

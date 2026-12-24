@@ -3,9 +3,9 @@ import type { EventEmitter } from "../../shared/EventEmitter";
 import type { SimClock, TimerHandle } from "../../shared/clock";
 import type { Connector } from "../connector/Connector";
 import type { TransactionStopTriggerReason } from "../connector/Transaction";
+import { reportedChargingState } from "../connector/connectorFacts";
 import type { Outbox } from "../transport/Outbox";
 import type { ChargePointSocket } from "../transport/ChargePointSocket";
-import { OCPPStatus } from "../types/OcppTypes";
 import { isOcpp2Version, OCPP_2_0_1, OCPP_2_1 } from "../types/OcppVersion";
 import type { ChargePoint } from "./ChargePoint";
 import type { ChargePointEvents } from "./ChargePointEvents";
@@ -230,18 +230,10 @@ export class PowerLossController {
       }
       if (this.host.ocppVersion() === OCPP_2_1) {
         // B13.FR.30, E17.FR.14: Updated + TxResumed with the charging state.
-        const status = connector.status;
         this.host.outbox().sendTransactionUpdate(connectorId, {
           // Not in the 2.0.1 vocabulary the encoder is typed against; 2.1 only.
           triggerReason: "TxResumed" as TransactionStopTriggerReason,
-          chargingState:
-            status === OCPPStatus.Charging
-              ? "Charging"
-              : status === OCPPStatus.SuspendedEV
-                ? "SuspendedEV"
-                : status === OCPPStatus.SuspendedEVSE
-                  ? "SuspendedEVSE"
-                  : "EVConnected",
+          chargingState: reportedChargingState(connector.record),
         });
       } else if (twoX) {
         this.host

@@ -2,6 +2,7 @@
 // handler; ordering, boot-gate, and version-encoding will migrate here in
 // later 0b increments.
 import type { IChargePointMessageHandler } from "./IChargePointMessageHandler";
+import type { OCPPStatus } from "../types/OcppTypes";
 import type { TransactionLifecycleEvent } from "./TransactionLifecycleEvent";
 
 export class Outbox implements IChargePointMessageHandler {
@@ -28,6 +29,10 @@ export class Outbox implements IChargePointMessageHandler {
     opts?: Parameters<IChargePointMessageHandler["sendStatusNotification"]>[2],
   ): ReturnType<IChargePointMessageHandler["sendStatusNotification"]> {
     return this.handler.sendStatusNotification(connectorId, status, opts);
+  }
+
+  sendChargingState(connectorId: number, stated?: OCPPStatus): void {
+    this.handler.sendChargingState?.(connectorId, stated);
   }
 
   authorize(

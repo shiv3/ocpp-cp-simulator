@@ -110,7 +110,7 @@ identical. M2 is the one stage with a declared second copy of a fact.
 | M1    | Document types, connector machine, the two status projections                                                        | done    |
 | M2    | The engine also writes the facts; the golden wire test compares their 1.6 projection with the stored status          | done    |
 | M3    | Cable, EV readiness and the energy holds move from `Connector` fields to the engine record; the cable is stored (D3) | done    |
-| M4    | The 2.x handler derives `chargingState` from facts                                                                   | planned |
+| M4    | The 2.x handler derives `chargingState` from facts                                                                   | done    |
 | M5    | Status is computed from the facts, one status value per step; the three write scopes go away                         | planned |
 | M6    | Session aggregate: neutral id, version ids in adapter state, the start as a state machine                            | planned |
 | M7    | EVSE records with more than one connector (#628)                                                                     | planned |
@@ -208,3 +208,23 @@ getters of `Connector` read the record. The register value at which a
   the next session after a restart starts as `Charging`, not `Idle`. The EV's
   readiness is not stored: a connector restored as `SuspendedEV` has an EV that
   is not ready, any other a ready one.
+
+### M4: 2.x reads the facts
+
+The 2.x `chargingState` is a projection of the facts (`project201ChargingState`:
+the energy transfer, else `EVConnected` with a cable and `Idle` without), no
+longer a translation of the 1.6 status. For that a status outside `Charging`,
+`SuspendedEV` and `SuspendedEVSE` now says that no energy flows, also while a
+session is open.
+
+- **Two messages, two calls.** `sendStatusNotification` sends a
+  StatusNotification and nothing else; `sendChargingState` announces the
+  charging state when it changed. A status that is only sent, not taken, does
+  not make the second call, so the internal flag that switched the event off is
+  gone. The public parameter `suppressChargingStateTransactionEvent` of
+  `update_connector_status` stays; `false` asks for the second call.
+- **The cadence is an option** (D5): `ocpp2StatusCadence` of the transport
+  options, `everyChange` by default. See
+  [OCPP versions and transports](../concepts/ocpp-versions-and-transports.md#ocpp-2x-statusnotification-reports-connectors-only).
+- **`Idle` is not reported everywhere yet.** An event the CSMS triggers, and
+  `TxResumed`, say `EVConnected` for a session with no cable in, as before.

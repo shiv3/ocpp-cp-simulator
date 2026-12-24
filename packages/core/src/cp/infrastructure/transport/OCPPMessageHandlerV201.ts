@@ -85,7 +85,7 @@ import {
 import { ResponseEffectQueue } from "./network-sim";
 import { PendingMessageQueue } from "../../domain/transport/PendingMessageQueue";
 import { InboundCallGate, portsAliased } from "./inbound/InboundCallGate";
-import { ocppStatusToTransactionChargingState } from "./v201/chargingStateV201";
+import { energyChargingState } from "./v201/chargingStateV201";
 import { InboundCallsV201 } from "./v201/inboundCallV201";
 import {
   CallAnswersV201,
@@ -451,7 +451,6 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
       vendorErrorCode?: string;
       vendorId?: string;
       timestamp?: Date;
-      suppressChargingStateTransactionEvent?: boolean;
     },
   ): void {
     // B01.FR.05 / G03 / G04 Note 2: StatusNotificationRequest reports
@@ -477,8 +476,12 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
       this._statusAcks.set(messageId, { connectorId, status });
     }
     this.send("StatusNotification", messageId, payload);
-    const chargingState = ocppStatusToTransactionChargingState(status);
-    if (chargingState && !opts?.suppressChargingStateTransactionEvent) {
+  }
+
+  public sendChargingState(connectorId: number, stated?: OCPPStatus): void {
+    const facts = this._chargePoint.getConnector(connectorId)?.record.facts;
+    const chargingState = facts && energyChargingState(facts, stated);
+    if (chargingState) {
       this._transactionMessages.sendChargingStateChanged(
         connectorId,
         chargingState,

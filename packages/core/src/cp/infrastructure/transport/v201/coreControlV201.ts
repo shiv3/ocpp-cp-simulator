@@ -18,6 +18,7 @@ import type {
 import { LogType } from "../../../shared/Logger";
 import { OCPP_2_1 } from "../../../domain/types/OcppVersion";
 import { v201EvseTargets } from "./topologyWireV201";
+import { reportedChargingState } from "../../../domain/connector/connectorFacts";
 import type { StationTopology } from "../../../domain/topology/StationTopology";
 
 /**
@@ -101,17 +102,6 @@ const FIRMWARE_ENDED_AS_IDLE: ReadonlySet<string> = new Set([
  *  F06.FR.15: not uploading is `Idle`, which N01.FR.13 lets go without a
  *  requestId when triggered). */
 const LOG_IN_PROGRESS: ReadonlySet<string> = new Set(["Uploading"]);
-
-/** The `chargingState` a triggered TransactionEvent reports for a connector
- *  status; any other status of a running transaction is `EVConnected`. */
-const TRIGGER_CHARGING_STATE: Record<
-  string,
-  "Charging" | "SuspendedEV" | "SuspendedEVSE"
-> = {
-  Charging: "Charging",
-  SuspendedEV: "SuspendedEV",
-  SuspendedEVSE: "SuspendedEVSE",
-};
 
 function reportTriggeredStatus(
   status: string,
@@ -296,7 +286,10 @@ export const handleTriggerMessageV201 = (
             c.hasRunningTransaction &&
             (targetIds === undefined || targetIds.includes(c.id)),
         )
-        .map((c) => ({ id: c.id, status: String(c.status) }));
+        .map((c) => ({
+          id: c.id,
+          chargingState: reportedChargingState(c.record),
+        }));
       if (targets.length === 0) {
         return {
           response: {
@@ -313,10 +306,10 @@ export const handleTriggerMessageV201 = (
         afterResult: () => {
           // F06.FR.07: triggerReason Trigger, transactionInfo with at least
           // the chargingState, and the most recent meter sample.
-          for (const { id, status } of targets) {
+          for (const { id, chargingState } of targets) {
             ctx.chargePoint.sendTransactionUpdate(id, {
               triggerReason: "Trigger",
-              chargingState: TRIGGER_CHARGING_STATE[status] ?? "EVConnected",
+              chargingState,
               meterValues: true,
               context: "Trigger",
             });

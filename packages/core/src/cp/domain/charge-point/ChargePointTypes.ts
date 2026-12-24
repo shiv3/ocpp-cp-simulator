@@ -266,7 +266,23 @@ export type ChargePointResetType = "Hard" | "Soft";
 export type InboundValidationMode = "off" | "warn" | "enforce";
 export const DEFAULT_INBOUND_VALIDATION: InboundValidationMode = "warn";
 
+/**
+ * When an OCPP 2.x station sends a StatusNotification for a status change.
+ * The connector has the finer OCPP 1.6 status inside, so a change between two
+ * of them (`Preparing` to `Charging`) can leave the 2.x value (`Occupied`) as
+ * it was.
+ *
+ * - `everyChange` (the default): each change is reported, also one that
+ *   repeats the 2.x value.
+ * - `newValueOnly`: a change that keeps the 2.x value is not reported. A status
+ *   that is reported again on purpose (after a boot, on TriggerMessage) is.
+ */
+export type Ocpp2StatusCadence = "everyChange" | "newValueOnly";
+export const DEFAULT_OCPP2_STATUS_CADENCE: Ocpp2StatusCadence = "everyChange";
+
 export interface ChargePointTransportOptions {
+  /** OCPP 2.x only. Default `everyChange`. */
+  readonly ocpp2StatusCadence?: Ocpp2StatusCadence;
   /** What the charger hardware delivers per connector (#327). Absent:
    *  no connector is capped. */
   readonly chargerCapabilities?: ChargerCapabilities;

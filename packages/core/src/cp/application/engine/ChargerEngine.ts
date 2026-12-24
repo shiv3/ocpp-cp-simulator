@@ -407,13 +407,13 @@ export class ChargerEngine implements ChargePointEngine {
         reason: "invalidTransition",
       });
     }
-    if (write.scope === "full") {
-      this.host.afterConnectorStatus(
-        event.connectorId,
-        write.status,
-        !suppress,
-      );
-    }
+    if (write.scope !== "full") return;
+    this.host.afterConnectorStatus(
+      event.connectorId,
+      write.status,
+      previous.status,
+      !suppress,
+    );
   }
 
   /** Event hooks for a connector write that has been applied. */

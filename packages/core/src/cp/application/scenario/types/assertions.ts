@@ -81,6 +81,18 @@ export interface AssertionSpec {
   of?: "call" | "response";
   /** Expected connector status for state_transition. */
   targetStatus?: string;
+  /**
+   * Optional connector scope (ocpp_sent, ocpp_received, ocpp_absent,
+   * state_transition): only a CALL whose payload names this connector
+   * (`connectorId`, or `evse.connectorId` on 2.x) counts. Absent: every
+   * connector of the station counts, as before. Other types refuse it.
+   */
+  connectorId?: number;
+  /**
+   * Optional EVSE scope (2.x; same types as `connectorId`): only a CALL whose
+   * payload names this EVSE (`evseId` or `evse.id`) counts.
+   */
+  evseId?: number;
   /** Set of actions that must not appear as a sent CALL (no_unexpected). */
   actions?: string[];
   /** Reference frame matcher for message_order / message_after. */

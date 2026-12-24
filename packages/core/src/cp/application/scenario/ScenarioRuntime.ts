@@ -311,7 +311,7 @@ export const createScenarioExecutorCallbacks = (
         waitForRemoteStop(chargePoint, connector, log, runStartedAt),
       );
     },
-    onWaitForCsmsCall: (action, payload, replace) => {
+    onWaitForCsmsCall: (action, payload, replace, scope) => {
       if (replace) {
         return cancellablePromise(
           waitForCsmsCallReplacing(
@@ -324,7 +324,9 @@ export const createScenarioExecutorCallbacks = (
           ),
         );
       }
-      return cancellablePromise(waitForCsmsCall(chargePoint, action, payload));
+      return cancellablePromise(
+        waitForCsmsCall(chargePoint, action, payload, scope),
+      );
     },
     ...(scenarioHooks
       ? {

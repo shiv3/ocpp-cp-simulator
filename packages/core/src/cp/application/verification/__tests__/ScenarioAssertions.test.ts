@@ -406,6 +406,91 @@ describe("evaluateAssertions", () => {
   });
 });
 
+describe("connector scope", () => {
+  // Connector 2 reports Charging, connector 1 only Available; connector 0 is
+  // the station.
+  const frames: Frame[] = [
+    call("sent", "z0", "StatusNotification", {
+      connectorId: 0,
+      status: "Available",
+    }),
+    call("sent", "z1", "StatusNotification", {
+      connectorId: 1,
+      status: "Available",
+    }),
+    call("sent", "z2", "StatusNotification", {
+      connectorId: 2,
+      status: "Charging",
+    }),
+    call("received", "u2", "UnlockConnector", { connectorId: 2 }),
+    call("sent", "e1", "StatusNotification", {
+      evseId: 1,
+      connectorId: 1,
+      connectorStatus: "Occupied",
+    }),
+  ];
+  const scoped = (spec: Partial<AssertionSpec>): AssertionResult =>
+    evalOne({ id: "c", type: "state_transition", ...spec }, frames);
+
+  it("state_transition without a connector stays station-wide", () => {
+    expect(scoped({ targetStatus: "Charging" }).status).toBe("passed");
+  });
+
+  it("state_transition with connectorId ignores other connectors", () => {
+    const r = scoped({ targetStatus: "Charging", connectorId: 1 });
+    expect(r.status).toBe("failed");
+    expect(r.detail).toContain("on connector 1");
+    expect(scoped({ targetStatus: "Charging", connectorId: 2 }).status).toBe(
+      "passed",
+    );
+  });
+
+  it("state_transition with evseId reads the 2.x evseId", () => {
+    expect(scoped({ targetStatus: "Occupied", evseId: 1 }).status).toBe(
+      "passed",
+    );
+    expect(scoped({ targetStatus: "Occupied", evseId: 2 }).status).toBe(
+      "failed",
+    );
+  });
+
+  it("ocpp_received and ocpp_absent honour the scope", () => {
+    const unlock = {
+      action: "UnlockConnector",
+      direction: "received",
+    } as const;
+    expect(
+      scoped({ type: "ocpp_received", ...unlock, connectorId: 1 }).status,
+    ).toBe("failed");
+    expect(
+      scoped({ type: "ocpp_absent", ...unlock, connectorId: 1 }).status,
+    ).toBe("passed");
+    expect(
+      scoped({ type: "ocpp_absent", ...unlock, connectorId: 2 }).status,
+    ).toBe("failed");
+  });
+
+  it("a type that cannot be scoped fails instead of ignoring the scope", () => {
+    const r = scoped({
+      type: "payload_match",
+      action: "StatusNotification",
+      payload: {},
+      connectorId: 1,
+    });
+    expect(r.status).toBe("failed");
+    expect(r.detail).toMatch(/only supported by/);
+  });
+
+  it("a malformed connectorId fails", () => {
+    const r = scoped({
+      targetStatus: "Charging",
+      connectorId: "1" as unknown as number,
+    });
+    expect(r.status).toBe("failed");
+    expect(r.detail).toMatch(/non-negative integer/);
+  });
+});
+
 // #240: each result points at the transcript frames (capture-order `seq`) it
 // matched, so a failed assertion links to the relevant messages. Indices below
 // follow buildTranscript()'s documented order (0=BootNotification sent, ...,

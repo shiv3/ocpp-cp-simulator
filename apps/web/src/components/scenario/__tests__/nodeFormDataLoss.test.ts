@@ -164,6 +164,8 @@ const FULL: Record<ScenarioNodeType | ScenarioFlowNodeType, ScenarioNodeData> =
       timeout: 30,
       payload: { type: "Soft" },
       hook: "reset_soft",
+      connectorId: 1,
+      evseId: 1,
       behavior: "replace",
       onBusy: {
         kind: "error",

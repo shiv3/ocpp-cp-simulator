@@ -19,29 +19,26 @@ import {
 } from "./ChargePointCollaborators";
 import {
   completeConstruction,
+  createMainMeter,
   createModem,
   createStationAuthorization,
   routeLogEntries,
   snapshotOf,
   wireSocket,
+  rngSourceOf,
 } from "./ChargePointSetup";
 import { RepositoryStationStore } from "../persistence/RepositoryStationStore";
 import { CapabilityGate } from "./CapabilityGate";
 import { IdTagSource } from "./IdTagSource";
 import { EventEmitter } from "../../shared/EventEmitter";
 import { realClock, type SimClock } from "../../shared/clock";
-import {
-  RngStreams,
-  systemRngStreams,
-  type Rng,
-  type RngSource,
-} from "../../shared/rng";
+import { RngStreams, type Rng, type RngSource } from "../../shared/rng";
 import type {
   DataTransferData,
   DataTransferResult,
 } from "../types/DataTransfer";
 import { Logger, LogType, type LogEntry } from "../../shared/Logger";
-import { MainMeter } from "./MainMeter";
+import type { MainMeter } from "./MainMeter";
 import { ClockAlignedMeterScheduler } from "./ClockAlignedMeterScheduler";
 import type { ActiveChargingProfile, Connector } from "../connector/Connector";
 import type { ConnectorWrite } from "../connector/ConnectorRecord";
@@ -210,7 +207,7 @@ type ChargePointResetSource = "ocpp-call" | "ocpp15-soap";
 export class ChargePoint {
   private readonly _connectors: Map<number, Connector> = new Map();
   /** The station main meter on connector 0 / EVSE 0 (#617); opt-in. */
-  private _mainMeter: MainMeter | undefined;
+  private readonly _mainMeter: MainMeter | undefined;
   // cpId is injected later in the constructor body so the Logger can
   // stamp every JSON line with the CP it belongs to (multi-CP daemons).
   private readonly _logger = new Logger();
@@ -461,12 +458,7 @@ export class ChargePoint {
     // Before any state is built: a refused option leaves nothing behind.
     const wsClientOptions = assertWsClientOptions(transportOptions.ws);
     this.meterQuirks = meterQuirksOf(_ocppVersion, transportOptions);
-    this._rngSource =
-      simulation.seed === undefined
-        ? systemRngStreams
-        : typeof simulation.seed === "object"
-          ? simulation.seed
-          : new RngStreams(simulation.seed);
+    this._rngSource = rngSourceOf(simulation.seed);
     this._autoMeterValueSetting = autoMeterValueSetting;
     this._transportUrl = transportOptions.centralSystemUrl ?? wsUrl;
     this.ocpp2StatusCadence =
@@ -515,14 +507,11 @@ export class ChargePoint {
       autoMeterValueSetting,
     );
 
-    const mainMeterConfig = transportOptions.chargerCapabilities?.mainMeter;
-    if (mainMeterConfig) {
-      this._mainMeter = new MainMeter(
-        mainMeterConfig,
-        () => this._connectors,
-        this._clock,
-      );
-    }
+    this._mainMeter = createMainMeter(
+      transportOptions.chargerCapabilities?.mainMeter,
+      () => this._connectors,
+      this._clock,
+    );
 
     // #575: the factory builds the socket, the raw-frame sender, the
     // supervision URL pool and the message handler (which reads `this`).

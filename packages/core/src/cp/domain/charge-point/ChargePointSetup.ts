@@ -3,7 +3,12 @@ import type { EventEmitter } from "../../shared/EventEmitter";
 import type { Logger } from "../../shared/Logger";
 import type { ReconnectPolicy } from "../../shared/ReconnectPolicy";
 import type { WsClientOptions } from "../../shared/WsClientOptions";
-import type { Rng } from "../../shared/rng";
+import {
+  RngStreams,
+  systemRngStreams,
+  type Rng,
+  type RngSource,
+} from "../../shared/rng";
 import type { SimClock } from "../../shared/clock";
 import type { LogSink } from "../persistence/LogSink";
 import type { ChargePointSocket } from "../transport/ChargePointSocket";
@@ -29,6 +34,26 @@ import type {
 } from "./ChargePointCollaborators";
 import type { PowerSharingConfig } from "./PowerSharing";
 import type { ConfigurationStore } from "./ConfigurationStore";
+import type { ChargePointSimulationOptions } from "./ChargePointTypes";
+import type { Connector } from "../connector/Connector";
+import { MainMeter } from "./MainMeter";
+
+/** The random streams of a station: the given ones, seeded, or the system's. */
+export function rngSourceOf(
+  seed: ChargePointSimulationOptions["seed"],
+): RngSource {
+  if (seed === undefined) return systemRngStreams;
+  return typeof seed === "object" ? seed : new RngStreams(seed);
+}
+
+/** The meter at the grid connection, when the station is configured with one. */
+export function createMainMeter(
+  config: MainMeter["config"] | undefined,
+  connectors: () => ReadonlyMap<number, Connector>,
+  clock: SimClock,
+): MainMeter | undefined {
+  return config && new MainMeter(config, connectors, clock);
+}
 
 /** The modem of a station: its configured one, or the one a restart finds. */
 export function createModem(

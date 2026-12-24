@@ -12,10 +12,13 @@ describe("OCPP 1.6 replay of a message at a lowered TransactionMessageAttempts (
   async function startFailedTwiceThenClosed() {
     const station = setup();
     const { socket, connector, handler } = station;
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: connector.transaction!,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: connector.transaction!,
+        connectorId: 1,
+      },
     });
     socket.callError(socket.last().id);
     await vi.advanceTimersByTimeAsync(60_000);
@@ -77,22 +80,28 @@ describe("OCPP 1.6 replay of a message at a lowered TransactionMessageAttempts (
 
   it("reports a StopTransaction with its id and goes on with the next message", async () => {
     const { socket, connector, chargePoint, handler, discarded } = setup();
-    handler.sendTransactionEvent({
-      phase: "ended",
-      transaction: transaction({
-        id: 42,
-        meterStop: 1_000,
-        stopTime: new Date("2026-10-30T11:00:00.000Z"),
-      }),
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "ended",
+        transaction: transaction({
+          id: 42,
+          meterStop: 1_000,
+          stopTime: new Date("2026-10-30T11:00:00.000Z"),
+        }),
+        connectorId: 1,
+      },
     });
     socket.callError(socket.last().id);
     socket.connected = false;
     handler.onWebSocketClosed();
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: connector.transaction!,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: connector.transaction!,
+        connectorId: 1,
+      },
     });
     socket.connected = true;
 
@@ -111,10 +120,13 @@ describe("OCPP 1.6 replay of a message at a lowered TransactionMessageAttempts (
     (limit) => {
       const { socket, connector, chargePoint, handler, discarded } = setup();
       socket.connected = false;
-      handler.sendTransactionEvent({
-        phase: "started",
-        transaction: connector.transaction!,
-        connectorId: 1,
+      handler.publish({
+        kind: "transaction",
+        lifecycle: {
+          phase: "started",
+          transaction: connector.transaction!,
+          connectorId: 1,
+        },
       });
       expect(socket.of("StartTransaction")).toHaveLength(0);
       socket.connected = true;
@@ -131,10 +143,13 @@ describe("OCPP 1.6 replay of a message at a lowered TransactionMessageAttempts (
 
   it("discards a resend waiting out its interval when the limit drops, with its last error", async () => {
     const { socket, connector, chargePoint, handler, discarded } = setup();
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: connector.transaction!,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: connector.transaction!,
+        connectorId: 1,
+      },
     });
     socket.callError(socket.last().id, "FormationViolation");
 
@@ -157,10 +172,13 @@ describe("OCPP 1.6 replay of a message at a lowered TransactionMessageAttempts (
 
   it("discards a resend waiting in the serial queue when the limit drops", async () => {
     const { socket, connector, chargePoint, handler, discarded } = setup();
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: connector.transaction!,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: connector.transaction!,
+        connectorId: 1,
+      },
     });
     socket.callError(socket.last().id);
     await vi.advanceTimersByTimeAsync(59_000);
@@ -180,10 +198,13 @@ describe("OCPP 1.6 replay of a message at a lowered TransactionMessageAttempts (
 
   it("a CALL sent while the discard moves the connector leaves it once and keeps the queue in order", async () => {
     const { socket, connector, chargePoint, handler, discarded } = setup();
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: connector.transaction!,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: connector.transaction!,
+        connectorId: 1,
+      },
     });
     socket.callError(socket.last().id);
     await vi.advanceTimersByTimeAsync(59_000);
@@ -219,10 +240,13 @@ describe("OCPP 1.6 replay of a message at a lowered TransactionMessageAttempts (
     const { socket, connector, chargePoint, handler, discarded } = setup({
       attempts: 5,
     });
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: connector.transaction!,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: connector.transaction!,
+        connectorId: 1,
+      },
     });
     socket.callError(socket.last().id);
 
@@ -235,10 +259,13 @@ describe("OCPP 1.6 replay of a message at a lowered TransactionMessageAttempts (
 
   it("a limit of 0 counts as 1 for a message transmitted once", () => {
     const { socket, connector, chargePoint, handler, discarded } = setup();
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: connector.transaction!,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: connector.transaction!,
+        connectorId: 1,
+      },
     });
     socket.callError(socket.last().id);
     socket.connected = false;
@@ -264,10 +291,13 @@ describe("OCPP 1.6 transactionMessageRejected and the resend timer (#527)", () =
       handler.onWebSocketClosed();
       return 1;
     });
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: connector.transaction!,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: connector.transaction!,
+        connectorId: 1,
+      },
     });
 
     socket.callError(socket.last().id);
@@ -286,10 +316,13 @@ describe("OCPP 1.6 transactionMessageRejected and the resend timer (#527)", () =
     chargePoint.notifyTransactionMessageRejected.mockImplementation(() =>
       writtenAtNotice.push(socket.of("StartTransaction").length),
     );
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: connector.transaction!,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: connector.transaction!,
+        connectorId: 1,
+      },
     });
 
     socket.callError(socket.last().id);
@@ -309,10 +342,13 @@ describe("OCPP 1.6 transactionMessageRejected and the resend timer (#527)", () =
     chargePoint.notifyTransactionMessageDiscarded.mockImplementation(() =>
       order.push("discarded"),
     );
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: connector.transaction!,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: connector.transaction!,
+        connectorId: 1,
+      },
     });
 
     socket.callError(socket.last().id);
@@ -343,10 +379,13 @@ describe("OCPP 1.6 transactionMessageDiscarded listener changing the transaction
         connector.transaction = replacement();
         return discarded.length;
       });
-      handler.sendTransactionEvent({
-        phase: "started",
-        transaction: connector.transaction!,
-        connectorId: 1,
+      handler.publish({
+        kind: "transaction",
+        lifecycle: {
+          phase: "started",
+          transaction: connector.transaction!,
+          connectorId: 1,
+        },
       });
       socket.callError(socket.last().id);
 
@@ -366,10 +405,13 @@ describe("OCPP 1.6 transactionMessageDiscarded listener changing the transaction
         connector.transaction = replacement();
         return discarded.length;
       });
-      handler.sendTransactionEvent({
-        phase: "started",
-        transaction: connector.transaction!,
-        connectorId: 1,
+      handler.publish({
+        kind: "transaction",
+        lifecycle: {
+          phase: "started",
+          transaction: connector.transaction!,
+          connectorId: 1,
+        },
       });
       socket.callError(socket.last().id);
       chargePoint.configuration.transactionMessageAttempts.mockReturnValue(1);

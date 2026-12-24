@@ -286,12 +286,13 @@ describe("OCPP 1.6 transaction message CALLERROR (#527, §3.7.1)", () => {
       });
       const outbox = (
         s.cp as unknown as {
-          _outbox: { sendTransactionEvent: (event: unknown) => void };
+          _outbox: { publish: (event: { kind: string }) => unknown };
         }
       )._outbox;
-      const original = outbox.sendTransactionEvent.bind(outbox);
-      outbox.sendTransactionEvent = () => {
-        outbox.sendTransactionEvent = original;
+      const original = outbox.publish.bind(outbox);
+      outbox.publish = (event) => {
+        if (event.kind !== "transaction") return original(event);
+        outbox.publish = original;
         throw new Error("send failure");
       };
       await s.cp.startTransaction("TAG-727", 1).catch(() => undefined);

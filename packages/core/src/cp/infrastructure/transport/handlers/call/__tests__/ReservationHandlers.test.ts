@@ -1,3 +1,4 @@
+import { StationTopology } from "../../../../../domain/topology/StationTopology";
 import { describe, it, expect, vi } from "vitest";
 import {
   ReserveNowHandler,
@@ -57,6 +58,7 @@ function buildContext(opts: {
     reservationManager,
     updateConnectorStatus,
     statusWhenFree: () => OCPPStatus.Available,
+    topology: StationTopology.identity(1),
   });
   const ctx = {
     chargePoint: chargePoint as unknown as ChargePoint,

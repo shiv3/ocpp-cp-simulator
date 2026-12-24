@@ -3,34 +3,13 @@
 // later 0b increments.
 import type { IChargePointMessageHandler } from "./IChargePointMessageHandler";
 import type { StoredPendingMessage } from "../persistence/PendingMessageRepository";
-import type { OCPPStatus } from "../types/OcppTypes";
 import type { SecurityEventRaised, StationEvent } from "./StationEvent";
-import type { TransactionLifecycleEvent } from "./TransactionLifecycleEvent";
 
 export class Outbox implements IChargePointMessageHandler {
   constructor(private readonly handler: IChargePointMessageHandler) {}
 
   pendingRows(): StoredPendingMessage[] {
     return this.handler.pendingRows?.() ?? [];
-  }
-
-  sendChargingState(connectorId: number, stated?: OCPPStatus): void {
-    this.handler.sendChargingState?.(connectorId, stated);
-  }
-
-  sendTransactionEvent(
-    event: TransactionLifecycleEvent,
-  ): ReturnType<IChargePointMessageHandler["sendTransactionEvent"]> {
-    return this.handler.sendTransactionEvent(event);
-  }
-
-  sendTransactionUpdate(
-    connectorId: Parameters<
-      IChargePointMessageHandler["sendTransactionUpdate"]
-    >[0],
-    options: Parameters<IChargePointMessageHandler["sendTransactionUpdate"]>[1],
-  ): ReturnType<IChargePointMessageHandler["sendTransactionUpdate"]> {
-    return this.handler.sendTransactionUpdate(connectorId, options);
   }
 
   sendDataTransfer(

@@ -169,7 +169,7 @@ describe("OCPP 2.0.1 starts that overlap in the Authorize wait", () => {
     expect(await local).toEqual({ started: true });
   });
 
-  it("does not replace the transaction the cable started during the wait", async () => {
+  it("joins the transaction the cable started during the wait", async () => {
     await station("OCPP-2.0.1");
     const start = cp.startTransaction("TAG-A", 1);
     const auth = await csms.waitForCall("Authorize");
@@ -177,10 +177,11 @@ describe("OCPP 2.0.1 starts that overlap in the Authorize wait", () => {
     cp.evPlugIn(1);
     const { sessionId } = cp.getConnector(1)!.transaction!;
     accept(auth.messageId);
-    expect(await start).toEqual({ started: false, refusal: "inSession" });
+    expect(await start).toEqual({ started: true });
     expect(cp.getConnector(1)!.transaction).toMatchObject({
       sessionId,
-      awaitingAuthorization: true,
+      tagId: "TAG-A",
+      awaitingAuthorization: false,
     });
   });
 });

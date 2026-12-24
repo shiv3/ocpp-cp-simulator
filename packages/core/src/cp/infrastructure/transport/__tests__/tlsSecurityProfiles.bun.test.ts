@@ -19,7 +19,6 @@ const RSA_ALG = {
 };
 
 const activeServers: Array<{ stop: () => Promise<void> }> = [];
-let nextPort = 20_000 + Math.floor(Math.random() * 20_000);
 
 function pem(label: string, data: ArrayBuffer): string {
   const base64 = Buffer.from(data).toString("base64");
@@ -151,7 +150,6 @@ function startTlsWebSocketServer(params: {
   cert: string;
   key: string;
   clientCa?: string;
-  port: number;
 }): {
   url: string;
   getAuthorization: () => string | null;
@@ -163,7 +161,9 @@ function startTlsWebSocketServer(params: {
   let connected = false;
 
   const server = Bun.serve({
-    port: params.port,
+    // The system picks a free port: a number chosen beforehand can be taken by
+    // another connection of the test run.
+    port: 0,
     tls: {
       cert: params.cert,
       key: params.key,
@@ -188,7 +188,7 @@ function startTlsWebSocketServer(params: {
     },
   });
   const handle = {
-    url: `wss://localhost:${params.port}/ocpp/`,
+    url: `wss://localhost:${server.port}/ocpp/`,
     getAuthorization: () => authorization,
     waitForConnection: () => {
       if (connected) return Promise.resolve();
@@ -208,10 +208,6 @@ function startTlsWebSocketServer(params: {
   };
   activeServers.push(handle);
   return handle;
-}
-
-function getAvailablePort(): number {
-  return nextPort++;
 }
 
 function waitForOpen(ws: WebSocket): Promise<void> {
@@ -258,194 +254,186 @@ afterEach(async () => {
   }
 });
 
-describe.skipIf(!canBindBunServe(getAvailablePort()))(
-  "OCPP 1.6 TLS security profiles",
-  () => {
-    it("connects profile 2 with CA trust and Basic Auth", async () => {
+describe.skipIf(!canBindBunServe())("OCPP 1.6 TLS security profiles", () => {
+  it("connects profile 2 with CA trust and Basic Auth", async () => {
+    const certs = await createCertificateFixture();
+    const server = startTlsWebSocketServer({
+      cert: certs.serverCert,
+      key: certs.serverKey,
+    });
+
+    const ws = openOcppWebSocket({
+      baseUrl: server.url,
+      chargePointId: "CP-P2",
+      basicAuth: null,
+      securityProfile: 2,
+      authorizationKey: "001122AABB",
+      tls: { ca: certs.caCert, serverName: "localhost" },
+    });
+
+    try {
+      await waitForOpen(ws);
+      await server.waitForConnection();
+      expect(server.getAuthorization()).toBe(
+        `Basic ${Buffer.from("CP-P2:001122AABB").toString("base64")}`,
+      );
+    } finally {
+      ws.close();
+    }
+  });
+
+  it("connects profile 3 with a client certificate and no Basic Auth", async () => {
+    const certs = await createCertificateFixture();
+    const server = startTlsWebSocketServer({
+      cert: certs.serverCert,
+      key: certs.serverKey,
+      clientCa: certs.caCert,
+    });
+
+    const ws = openOcppWebSocket({
+      baseUrl: server.url,
+      chargePointId: "CP-P3",
+      basicAuth: { username: "CP-P3", password: "should-not-send" },
+      securityProfile: 3,
+      authorizationKey: "001122AABB",
+      tls: {
+        ca: certs.caCert,
+        cert: certs.clientCert,
+        key: certs.clientKey,
+        serverName: "localhost",
+      },
+    });
+
+    try {
+      await waitForOpen(ws);
+      await server.waitForConnection();
+      expect(server.getAuthorization()).toBeNull();
+    } finally {
+      ws.close();
+    }
+  });
+
+  // #537: what the renewed certificate's A02.FR.28 fallback relies on.
+  // Bun 1.4.3 says it in the close; 1.4.4 closes with a blank 1006 and
+  // says it in the error event before it (#1034), so both are read.
+  describe("the close of a failed connection", () => {
+    function neverReached(
+      url: string,
+      tls: { ca: string; serverName: string },
+    ): Promise<{ close: CloseEvent; neverReached: boolean }> {
+      return new Promise((resolve) => {
+        let error: Event | undefined;
+        openOcppWebSocket({
+          baseUrl: url,
+          chargePointId: "CP-CLOSE",
+          basicAuth: null,
+          tls,
+          onerror: (ev) => {
+            error ??= ev;
+          },
+          onclose: (close) =>
+            resolve({
+              close,
+              neverReached: neverReachedCsms(
+                close,
+                error ? describeConnectError(error) : undefined,
+              ),
+            }),
+        });
+      });
+    }
+
+    it("says it never reached a server when the connection is refused", async () => {
       const certs = await createCertificateFixture();
       const server = startTlsWebSocketServer({
         cert: certs.serverCert,
         key: certs.serverKey,
-        port: getAvailablePort(),
+      });
+      await server.stop();
+
+      const result = await neverReached(server.url, {
+        ca: certs.caCert,
+        serverName: "localhost",
       });
 
-      const ws = openOcppWebSocket({
-        baseUrl: server.url,
-        chargePointId: "CP-P2",
-        basicAuth: null,
-        securityProfile: 2,
-        authorizationKey: "001122AABB",
-        tls: { ca: certs.caCert, serverName: "localhost" },
-      });
-
-      try {
-        await waitForOpen(ws);
-        await server.waitForConnection();
-        expect(server.getAuthorization()).toBe(
-          `Basic ${Buffer.from("CP-P2:001122AABB").toString("base64")}`,
-        );
-      } finally {
-        ws.close();
-      }
+      expect(result.neverReached).toBe(true);
     });
 
-    it("connects profile 3 with a client certificate and no Basic Auth", async () => {
+    it("does not say so when the CSMS refuses the client certificate", async () => {
       const certs = await createCertificateFixture();
       const server = startTlsWebSocketServer({
         cert: certs.serverCert,
         key: certs.serverKey,
         clientCa: certs.caCert,
-        port: getAvailablePort(),
       });
 
-      const ws = openOcppWebSocket({
-        baseUrl: server.url,
-        chargePointId: "CP-P3",
-        basicAuth: { username: "CP-P3", password: "should-not-send" },
-        securityProfile: 3,
-        authorizationKey: "001122AABB",
-        tls: {
-          ca: certs.caCert,
-          cert: certs.clientCert,
-          key: certs.clientKey,
-          serverName: "localhost",
+      const result = await neverReached(server.url, {
+        ca: certs.caCert,
+        serverName: "localhost",
+      });
+
+      expect(result.close.wasClean).toBe(false);
+      expect(result.neverReached).toBe(false);
+    });
+  });
+
+  it("rejects an untrusted server certificate by default", async () => {
+    const certs = await createCertificateFixture();
+    const server = startTlsWebSocketServer({
+      cert: certs.untrustedServerCert,
+      key: certs.untrustedServerKey,
+    });
+
+    const errorMessages: string[] = [];
+    const ws = new OCPPWebSocket(
+      server.url,
+      "CP-REJECT",
+      {
+        info() {},
+        warn() {},
+        error(message: string) {
+          errorMessages.push(message);
         },
-      });
+      } as unknown as Logger,
+      null,
+      {},
+      [],
+      "OCPP-1.6J",
+      2,
+      "001122AABB",
+      undefined,
+      { ca: certs.caCert, serverName: "localhost" },
+    );
 
-      try {
-        await waitForOpen(ws);
-        await server.waitForConnection();
-        expect(server.getAuthorization()).toBeNull();
-      } finally {
-        ws.close();
-      }
-    });
-
-    // #537: what the renewed certificate's A02.FR.28 fallback relies on.
-    // Bun 1.4.3 says it in the close; 1.4.4 closes with a blank 1006 and
-    // says it in the error event before it (#1034), so both are read.
-    describe("the close of a failed connection", () => {
-      function neverReached(
-        url: string,
-        tls: { ca: string; serverName: string },
-      ): Promise<{ close: CloseEvent; neverReached: boolean }> {
-        return new Promise((resolve) => {
-          let error: Event | undefined;
-          openOcppWebSocket({
-            baseUrl: url,
-            chargePointId: "CP-CLOSE",
-            basicAuth: null,
-            tls,
-            onerror: (ev) => {
-              error ??= ev;
-            },
-            onclose: (close) =>
-              resolve({
-                close,
-                neverReached: neverReachedCsms(
-                  close,
-                  error ? describeConnectError(error) : undefined,
-                ),
-              }),
-          });
-        });
-      }
-
-      it("says it never reached a server when the connection is refused", async () => {
-        const certs = await createCertificateFixture();
-        const server = startTlsWebSocketServer({
-          cert: certs.serverCert,
-          key: certs.serverKey,
-          port: getAvailablePort(),
-        });
-        await server.stop();
-
-        const result = await neverReached(server.url, {
-          ca: certs.caCert,
-          serverName: "localhost",
-        });
-
-        expect(result.neverReached).toBe(true);
-      });
-
-      it("does not say so when the CSMS refuses the client certificate", async () => {
-        const certs = await createCertificateFixture();
-        const server = startTlsWebSocketServer({
-          cert: certs.serverCert,
-          key: certs.serverKey,
-          clientCa: certs.caCert,
-          port: getAvailablePort(),
-        });
-
-        const result = await neverReached(server.url, {
-          ca: certs.caCert,
-          serverName: "localhost",
-        });
-
-        expect(result.close.wasClean).toBe(false);
-        expect(result.neverReached).toBe(false);
-      });
-    });
-
-    it("rejects an untrusted server certificate by default", async () => {
-      const certs = await createCertificateFixture();
-      const server = startTlsWebSocketServer({
-        cert: certs.untrustedServerCert,
-        key: certs.untrustedServerKey,
-        port: getAvailablePort(),
-      });
-
-      const errorMessages: string[] = [];
-      const ws = new OCPPWebSocket(
-        server.url,
-        "CP-REJECT",
-        {
-          info() {},
-          warn() {},
-          error(message: string) {
-            errorMessages.push(message);
-          },
-        } as unknown as Logger,
-        null,
-        {},
-        [],
-        "OCPP-1.6J",
-        2,
-        "001122AABB",
-        undefined,
-        { ca: certs.caCert, serverName: "localhost" },
+    try {
+      const closeEvent = await expectNoUncaughtException(
+        () =>
+          new Promise<CloseEvent>((resolve, reject) => {
+            const timer = setTimeout(() => {
+              reject(new Error("Timed out waiting for TLS rejection"));
+            }, 2_000);
+            ws.connect(null, (event) => {
+              clearTimeout(timer);
+              resolve(event as CloseEvent);
+            });
+          }),
       );
 
-      try {
-        const closeEvent = await expectNoUncaughtException(
-          () =>
-            new Promise<CloseEvent>((resolve, reject) => {
-              const timer = setTimeout(() => {
-                reject(new Error("Timed out waiting for TLS rejection"));
-              }, 2_000);
-              ws.connect(null, (event) => {
-                clearTimeout(timer);
-                resolve(event as CloseEvent);
-              });
-            }),
-        );
-
-        expect(closeEvent.wasClean).toBe(false);
-        // #288: this used to assert `WebSocket error type: error`, the same
-        // string every failure produced. The client's own message says which
-        // failure it was, and an untrusted certificate is one an operator can
-        // act on.
-        expect(
-          errorMessages.some((message) => message.includes("TLS handshake")),
-        ).toBe(true);
-        expect(
-          errorMessages.some((message) =>
-            message.includes("WebSocket error type:"),
-          ),
-        ).toBe(false);
-      } finally {
-        ws.disconnect();
-      }
-    });
-  },
-);
+      expect(closeEvent.wasClean).toBe(false);
+      // #288: this used to assert `WebSocket error type: error`, the same
+      // string every failure produced. The client's own message says which
+      // failure it was, and an untrusted certificate is one an operator can
+      // act on.
+      expect(
+        errorMessages.some((message) => message.includes("TLS handshake")),
+      ).toBe(true);
+      expect(
+        errorMessages.some((message) =>
+          message.includes("WebSocket error type:"),
+        ),
+      ).toBe(false);
+    } finally {
+      ws.disconnect();
+    }
+  });
+});

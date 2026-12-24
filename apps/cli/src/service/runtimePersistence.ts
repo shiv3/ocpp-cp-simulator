@@ -2,12 +2,13 @@ import type { ChargePoint } from "@ocpp-cp-simulator/core/cp/domain/charge-point
 import type { AutoTrafficConfig } from "@ocpp-cp-simulator/core/cp/domain/connector/AutoTraffic";
 import type { Database } from "@ocpp-cp-simulator/core/cp/domain/persistence/Database";
 import type { ScenarioPositionSnapshot } from "@ocpp-cp-simulator/core/cp/domain/persistence/ConnectorRuntimeRepository";
-import { parsePersistedEngineState } from "@ocpp-cp-simulator/core/cp/application/engine/ChargerState";
+import type { StationRuntime } from "@ocpp-cp-simulator/core/cp/infrastructure/charge-point/StationRuntime";
 import type { ChargePointInitOptions } from "../types";
 
 /** What the runtime restore / persistence functions need from the service. */
 export interface RuntimePersistenceHost {
   readonly chargePoint: ChargePoint;
+  readonly runtime: StationRuntime;
   readonly init: ChargePointInitOptions;
   readonly database: Database | null;
   readonly pendingScenarioResumes: Map<number, ScenarioPositionSnapshot>;
@@ -69,11 +70,8 @@ export function restoreConnectorRuntimeFromDatabase(
   host: RuntimePersistenceHost,
 ): number {
   if (!host.database) return 0;
-  let restored = 0;
-  host.chargePoint.connectors.forEach((connector, connectorId) => {
-    const snapshot = host.chargePoint.stationStore.loadConnector(connectorId);
-    if (!snapshot) return;
-    connector.restoreRuntimeSnapshot(snapshot);
+  const restored = host.runtime.readBackConnectors();
+  for (const [connectorId, snapshot] of restored) {
     // Capture the scenario position so the auto-start path can resume
     // the scenario at the saved node instead of replaying from `start`.
     // Stored on both _pendingScenarioResumes (for runScenario to
@@ -89,9 +87,8 @@ export function restoreConnectorRuntimeFromDatabase(
         snapshot.scenarioPosition,
       );
     }
-    restored += 1;
-  });
-  return restored;
+  }
+  return restored.size;
 }
 
 /**
@@ -100,20 +97,8 @@ export function restoreConnectorRuntimeFromDatabase(
  * so a behavior loaded afterwards adopts its stored `ctx.state` whatever the
  * order of restore and load; the row of a charge point that never existed is
  * absent and reads as the initial state. A stored value this build cannot
- * read is ignored.
+ * read is ignored. The reading and the writing are the runtime's.
  */
 export function persistEngineState(host: RuntimePersistenceHost): void {
-  const store = host.chargePoint.stationStore;
-  const engine = host.chargePoint.engine;
-  const saved = parsePersistedEngineState(store.loadEngine());
-  if (saved) engine.restoreState(saved);
-  // Normalized after the restore, so an untouched engine writes nothing.
-  let lastSaved = JSON.stringify(engine.persistable());
-  engine.onPersist(() => {
-    const next = engine.persistable();
-    const text = JSON.stringify(next);
-    if (text === lastSaved) return;
-    store.changed({ slice: "engine", state: next });
-    lastSaved = text;
-  });
+  host.runtime.keepEngineState();
 }

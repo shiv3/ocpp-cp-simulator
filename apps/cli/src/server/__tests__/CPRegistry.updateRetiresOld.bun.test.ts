@@ -87,7 +87,9 @@ describe("cp.update retires the replaced station", () => {
       // The sampler runs offline before the update (§3.7): the test sees it.
       expect(meterRows()).toBeGreaterThan(0);
 
-      registry.update({ ...CP_INIT, vendor: "test-2" });
+      // A changed connector count: the replacement starts clean (an update of
+      // the same shape carries the transaction over, see updateOpenState).
+      registry.update({ ...CP_INIT, connectors: 2 });
       const afterUpdate = meterRows();
       await clock.advanceBy(10_000);
 
@@ -97,6 +99,42 @@ describe("cp.update retires the replaced station", () => {
       expect(
         registry.chargingSessions.list({ cpId: CP_INIT.cpId }).sessions,
       ).toMatchObject([{ outcome: "interrupted" }]);
+    } finally {
+      registry.shutdownAll();
+      database.close();
+    }
+  });
+
+  it("leaves one sampler, not two, after an update of the same shape", async () => {
+    const path = resolve(
+      tmpdir(),
+      `test-update-one-sampler-${Date.now()}-${Math.random().toString(36).slice(2)}.db`,
+    );
+    dbPaths.push(path);
+    const database = BunSqliteDatabase.open(path);
+    const registry = new CPRegistry(new EventBus(), database);
+    try {
+      const svc = registry.create(CP_INIT, { seedDefault: false });
+      configure(svc);
+      svc.startTransaction(1, "TAG-UPD");
+      await clock.advanceBy(3_000);
+      const meterRows = () =>
+        database.all<{ n: number }>(
+          "SELECT COUNT(*) AS n FROM pending_messages WHERE cp_id = ? AND action = 'MeterValues'",
+          [CP_INIT.cpId],
+        )[0]!.n;
+      // What the one running sampler adds over ten seconds.
+      const beforeWindow = meterRows();
+      await clock.advanceBy(10_000);
+      const perWindow = meterRows() - beforeWindow;
+      expect(perWindow).toBeGreaterThan(0);
+
+      // The transaction goes on in the replacement, which samples it itself.
+      registry.update({ ...CP_INIT, vendor: "test-2" });
+      const afterUpdate = meterRows();
+      await clock.advanceBy(10_000);
+
+      expect(meterRows() - afterUpdate).toBe(perWindow);
     } finally {
       registry.shutdownAll();
       database.close();

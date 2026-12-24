@@ -40,11 +40,17 @@ export interface PendingStart {
 
 /**
  * Why a start did not open a session: the connector has one, another start
- * waits there, it is Inoperative, it failed during the wait, or the start was
- * cancelled, because the station or the EVSE restarted while it waited.
+ * waits there, another connector has the EVSE, it is Inoperative, it failed
+ * during the wait, or the start was cancelled, because the station or the EVSE
+ * restarted while it waited.
  */
 export type StartRefusal =
-  "inSession" | "starting" | "inoperative" | "faulted" | "cancelled";
+  | "inSession"
+  | "starting"
+  | "evseBusy"
+  | "inoperative"
+  | "faulted"
+  | "cancelled";
 
 /**
  * Whether a session may open, asked when a start arrives and again, against
@@ -52,10 +58,16 @@ export type StartRefusal =
  */
 export function startRefusalOf(now: {
   readonly inSession: boolean;
+  /** Another connector of the EVSE is in use. */
+  readonly evseBusy: boolean;
   readonly operative: boolean;
   readonly faulted: boolean;
-}): Extract<StartRefusal, "inSession" | "inoperative" | "faulted"> | null {
+}): Extract<
+  StartRefusal,
+  "inSession" | "evseBusy" | "inoperative" | "faulted"
+> | null {
   if (now.inSession) return "inSession";
+  if (now.evseBusy) return "evseBusy";
   if (!now.operative) return "inoperative";
   return now.faulted ? "faulted" : null;
 }

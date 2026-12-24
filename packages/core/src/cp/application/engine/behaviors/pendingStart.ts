@@ -3,6 +3,10 @@ import type {
   StartTransactionOutcome,
 } from "../../../domain/charge-point/ChargePoint";
 import type { Connector } from "../../../domain/connector/Connector";
+import {
+  evseBusyWith,
+  evseTakenBy,
+} from "../../../domain/topology/evseExclusion";
 import { LogType } from "../../../shared/Logger";
 import {
   isSessionOpen,
@@ -53,9 +57,28 @@ export const refused = (refusal: StartRefusal): StartTransactionOutcome => ({
 export const isFaulted = (connector: Connector): boolean =>
   connector.record.facts.faulted;
 
+/**
+ * Another connector of the EVSE is in use, or a start waits there: this one
+ * does not begin (one transaction per EVSE, 2.0.1 E01.FR.14).
+ */
+export function refusedByEvse(
+  cp: ChargePoint,
+  connectorId: number,
+): StartTransactionOutcome | null {
+  const other = evseBusyWith(cp, connectorId);
+  if (other === undefined) return null;
+  cp.logger.warn(
+    `Connector ${other} of the same EVSE is in use; refusing to start transaction on connector ${connectorId}`,
+    LogType.TRANSACTION,
+  );
+  return refused("evseBusy");
+}
+
 const WHY = {
   inSession:
     "started a transaction while this start waited for its authorization; ignoring duplicate start",
+  evseBusy:
+    "lost its EVSE to another connector while this start waited for its authorization; refusing to start transaction",
   inoperative:
     "became Inoperative while this start waited for its authorization; refusing to start transaction",
   faulted:
@@ -74,6 +97,7 @@ export function lateRefusal(
 ): StartRefusal | null {
   const refusal = startRefusalOf({
     inSession: isSessionOpen(connector.record.transaction),
+    evseBusy: evseTakenBy(cp, connector.id) !== undefined,
     operative: connector.availability === "Operative",
     faulted: isFaulted(connector) && !wasFaulted,
   });

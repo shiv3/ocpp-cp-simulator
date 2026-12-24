@@ -7,8 +7,9 @@ import type { OcppMessageRequestPayload } from "../OCPPWebSocket";
 import type { Transaction } from "../../../domain/connector/Transaction";
 import { isRunningTransactionStartedBy } from "../../../domain/connector/Transaction";
 import { MAX_TIMER_MS } from "../../../shared/timers";
-import { unrefTimerHandle } from "../../../shared/clock";
-import type { SimClock, TimerHandle } from "../../../shared/clock";
+import type { SimClock } from "../../../shared/clock";
+import { ResendDeadlines } from "../../../domain/services/ResendDeadlines";
+import { timersOf } from "../../../domain/services/StationTimers";
 import { LogType } from "../../../shared/Logger";
 import { OCPPAction, OCPPStatus } from "../../../domain/types/OcppTypes";
 import {
@@ -28,7 +29,6 @@ export interface TransactionCallErrorContextV16 {
   readonly webSocket: SerialCallQueueV16Context["webSocket"];
   readonly logger: SerialCallQueueV16Context["logger"];
   readonly clock: () => SimClock;
-  readonly transactionMessageRetries: Map<TimerHandle, SerialEntry>;
   readonly serialQueue: () => SerialEntry[];
   readonly setSerialQueue: (queue: SerialEntry[]) => void;
   /** `_held ??= []` of the queue: the held list, created when absent. */
@@ -53,7 +53,17 @@ export interface TransactionCallErrorContextV16 {
 }
 
 export class TransactionCallErrorV16 {
-  constructor(private readonly ctx: TransactionCallErrorContextV16) {}
+  /** The resends waiting out their retry interval, as deadlines of the
+   *  station's timers. */
+  readonly resends: ResendDeadlines<SerialEntry>;
+
+  constructor(private readonly ctx: TransactionCallErrorContextV16) {
+    this.resends = new ResendDeadlines(
+      timersOf(ctx.chargePoint),
+      "transactionResendV16",
+      (resend) => this.resendDue(resend),
+    );
+  }
 
   /**
    * #527, OCPP 1.6 Part 2 §3.7.1: a CALLERROR answering StartTransaction.req,
@@ -172,51 +182,51 @@ export class TransactionCallErrorV16 {
       );
       held.push(...queued);
     }
-    const timer = this.ctx.clock().setTimeout(() => {
-      this.ctx.transactionMessageRetries.delete(timer);
-      // The boot gate closed meanwhile (a BootNotification answered
-      // Pending): sendRequest would drop the resend. It waits in the
-      // offline queue for the next Accepted instead, as on a close.
-      if (!this.ctx.isCallAllowed(resend.action)) {
-        this.ctx.salvageOrDiscard(resend, "boot gate");
-        this.ctx.holdToOfflineQueue("boot gate");
-        return;
-      }
-      // A resend is a new transmission: the behaviors see it again, starting
-      // from the payload as built (the same rule as a replay from the offline
-      // queue, and as on 2.x).
-      let wire: OcppMessageRequestPayload | undefined;
-      if (this.ctx.webSocket.isConnected()) {
-        const decision = this.ctx.interceptOutgoing(
-          resend.action,
-          resend.payload,
-        );
-        if (decision === "dropped") {
-          this.ctx.logger.warn(
-            `${resend.action} resend dropped by a behavior's beforeSend; the message is not sent again`,
-            LogType.TRANSACTION,
-          );
-          this.ctx.releaseHold();
-          return;
-        }
-        wire = decision;
-      }
-      this.ctx.serialQueue().push({
-        ...resend,
-        ...(wire !== undefined && { wire }),
-        id: this.ctx.generateMessageId(),
-        intercepted: this.ctx.webSocket.isConnected(),
-      });
-      this.ctx.pumpSerialQueue();
-    }, delayMs);
-    unrefTimerHandle(timer);
-    this.ctx.transactionMessageRetries.set(timer, resend);
-    // After the timer is tracked: a listener closing the link must find it
-    // in `_transactionMessageRetries`, or it would fire after the close.
+    this.resends.arm(resend, delayMs);
+    // After the deadline is armed: a listener closing the link must find it
+    // in `resends`, or it would fire after the close.
     this.ctx.chargePoint.notifyTransactionMessageRejected({
       ...report,
       attempt,
     });
+  }
+
+  /** A resend falls due. */
+  private resendDue(resend: SerialEntry): void {
+    // The boot gate closed meanwhile (a BootNotification answered
+    // Pending): sendRequest would drop the resend. It waits in the
+    // offline queue for the next Accepted instead, as on a close.
+    if (!this.ctx.isCallAllowed(resend.action)) {
+      this.ctx.salvageOrDiscard(resend, "boot gate");
+      this.ctx.holdToOfflineQueue("boot gate");
+      return;
+    }
+    // A resend is a new transmission: the behaviors see it again, starting
+    // from the payload as built (the same rule as a replay from the offline
+    // queue, and as on 2.x).
+    let wire: OcppMessageRequestPayload | undefined;
+    if (this.ctx.webSocket.isConnected()) {
+      const decision = this.ctx.interceptOutgoing(
+        resend.action,
+        resend.payload,
+      );
+      if (decision === "dropped") {
+        this.ctx.logger.warn(
+          `${resend.action} resend dropped by a behavior's beforeSend; the message is not sent again`,
+          LogType.TRANSACTION,
+        );
+        this.ctx.releaseHold();
+        return;
+      }
+      wire = decision;
+    }
+    this.ctx.serialQueue().push({
+      ...resend,
+      ...(wire !== undefined && { wire }),
+      id: this.ctx.generateMessageId(),
+      intercepted: this.ctx.webSocket.isConnected(),
+    });
+    this.ctx.pumpSerialQueue();
   }
 
   /** #565: a StartTransaction.req was discarded: the messages of its

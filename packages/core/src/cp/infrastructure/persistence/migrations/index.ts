@@ -10,6 +10,8 @@ import { migration0033TxEndedSamples } from "./0033-tx-ended-samples";
 import { migration0034ConnectorCable } from "./0034-connector-cable";
 import { migration0035LocalAuthList } from "./0035-local-auth-list";
 import { migration0036ConnectorFacts } from "./0036-connector-facts";
+import { migration0037StationTopology } from "./0037-station-topology";
+import { migration0038EvseAvailability } from "./0038-evse-availability";
 
 /**
  * Forward migrations 26 and later, one file per version.
@@ -50,6 +52,8 @@ export const MIGRATIONS: readonly Migration[] = [
   migration0034ConnectorCable,
   migration0035LocalAuthList,
   migration0036ConnectorFacts,
+  migration0037StationTopology,
+  migration0038EvseAvailability,
 ];
 
 /** Problems with a migration list; empty when it is well formed. */

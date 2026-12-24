@@ -185,16 +185,13 @@ function connectorHold(cp: ChargePoint): ConnectorHold {
           with: [{ kind: "availability", availability: "Inoperative" }],
         });
         held.push(connector.id);
+        // #1069: the hold is no availability level, so it is never stored.
         const id = connector.id;
-        // #1069: only the CSMS's availability is saved (Operative here, the
-        // hold takes only those), never the hold's.
-        cp.connectorWiring.persistAvailabilityAs(id, "Operative");
         unwatch(id);
         watches.set(
           id,
           connector.events.on("availabilityChange", () => {
             unwatch(id);
-            cp.connectorWiring.persistAvailabilityAs(id, null);
             ctx.state[HELD] = heldIds(ctx).filter((other) => other !== id);
           }),
         );
@@ -206,7 +203,6 @@ function connectorHold(cp: ChargePoint): ConnectorHold {
       // Before the writes below, or the release would hear itself.
       for (const id of [...watches.keys()]) unwatch(id);
       for (const id of held) {
-        cp.connectorWiring.persistAvailabilityAs(id, null);
         const connector = cp.getConnector(id);
         if (!connector) continue;
         if (connector.status === OCPPStatus.Unavailable) {

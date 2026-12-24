@@ -216,7 +216,8 @@ export interface StatusChange {
  * The status `change` announces, after it made `now` out of `previous`; `null`
  * when it announces none. The same status twice is a report. A write of
  * `Charging` while the energy is held (2.0.1 E05.FR.02) shows `SuspendedEVSE`,
- * and says nothing when it already did.
+ * and says nothing when it already did. A connector that is `blocked` reports
+ * that instead, as after a boot.
  */
 export function statusChangeOf(
   previous: ConnectorRecord,
@@ -232,7 +233,15 @@ export function statusChangeOf(
       const previousStatus = shownStatusOf(previous);
       return change.kind === "status" &&
         status !== change.status &&
-        status === previousStatus
+        status === previousStatus &&
+        connectorPhaseOf(connectorViewOf(now)) !== "blocked"
+        ? null
+        : { status, previousStatus };
+    }
+    case "blocked": {
+      const status = shownStatusOf(now);
+      const previousStatus = shownStatusOf(previous);
+      return change.silent || status === previousStatus
         ? null
         : { status, previousStatus };
     }
@@ -243,17 +252,20 @@ export function statusChangeOf(
 
 /** What the kernel's projections read. */
 export function connectorViewOf(record: ConnectorRecord): ConnectorView {
-  return { ...record.facts, operative: record.availability === "Operative" };
+  return {
+    ...record.facts,
+    operative: record.availability === "Operative",
+    blocked: record.blocked,
+  };
 }
 
 /**
  * The 2.x `chargingState` of a transaction that is reported because somebody
  * asked (F06.FR.07) or because it goes on (E17.FR.14). With no cable in it is
- * `EVConnected`, not `Idle`: what the station has always sent.
+ * `Idle` (ChargingStateEnumType: the EV is not connected).
  */
 export function reportedChargingState(
   record: ConnectorRecord,
 ): TransactionChargingState {
-  const state = project201ChargingState(record.facts);
-  return state === "Idle" ? "EVConnected" : state;
+  return project201ChargingState(record.facts);
 }

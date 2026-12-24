@@ -1,6 +1,7 @@
 import { LogType, type Logger } from "../../shared/Logger";
 import type { Outbox } from "../transport/Outbox";
 import { OCPPStatus } from "../types/OcppTypes";
+import { assertEvseFree } from "../topology/evseExclusion";
 import { isOcpp2Version } from "../types/OcppVersion";
 import type { ChargePoint } from "./ChargePoint";
 import type { StartTransactionOptions } from "./ChargePointTypes";
@@ -17,6 +18,7 @@ export interface PlugInFlowHost {
     | "poweredOff"
     | "startTransaction"
     | "stopTransaction"
+    | "topology"
     | "updateConnectorStatus"
   >;
   readonly configuration: () => ConfigurationStore;
@@ -128,9 +130,13 @@ export class PlugInFlow {
       );
     connector.suspendEnergyOffer();
     if (isOcpp2Version(this.host.ocppVersion())) {
-      this.host.outbox().sendTransactionUpdate(connectorId, {
-        triggerReason: "EVCommunicationLost",
-        chargingState: "SuspendedEV",
+      this.host.outbox().publish({
+        kind: "transactionUpdate",
+        connectorId: connectorId,
+        options: {
+          triggerReason: "EVCommunicationLost",
+          chargingState: "SuspendedEV",
+        },
       });
     }
     this.host.chargePoint.updateConnectorStatus(
@@ -168,7 +174,8 @@ export class PlugInFlow {
    * §4.10; 2.x E10, after the Updated `CablePluggedIn`). In any other state
    * (another running transaction, Unavailable, Faulted, Reserved, power
    * lost) the cable is recorded and the status stays: the plug-in does not
-   * lift them. Unplug with {@link evDisconnected}.
+   * lift them. While another connector of the EVSE is in use the cable does not
+   * go in: `EvseBusyError` (#628). Unplug with {@link evDisconnected}.
    */
   evPlugIn(connectorId: number): void {
     const connector = this.host.chargePoint.getConnector(connectorId);
@@ -193,6 +200,7 @@ export class PlugInFlow {
       }
       return;
     }
+    assertEvseFree(this.host.chargePoint, connectorId);
     if (connector.hasRunningTransaction && !this.host.chargePoint.poweredOff) {
       connector.markEvPluggedIn();
       // The cable comes back to a transaction an EV-side disconnect
@@ -211,9 +219,13 @@ export class PlugInFlow {
         // is over (E03.FR.05 applies only when no EV connects); the energy
         // offer then starts (Charging).
         this.host.connectionTimeouts().clear(connectorId);
-        this.host.outbox().sendTransactionUpdate(connectorId, {
-          triggerReason: "CablePluggedIn",
-          chargingState: "EVConnected",
+        this.host.outbox().publish({
+          kind: "transactionUpdate",
+          connectorId: connectorId,
+          options: {
+            triggerReason: "CablePluggedIn",
+            chargingState: "EVConnected",
+          },
         });
       }
       if (resumes || (ocpp2 && connector.status === OCPPStatus.Preparing)) {

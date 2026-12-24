@@ -1,0 +1,127 @@
+import {
+  changeAvailability,
+  effectiveAvailability,
+  type AvailabilityChange,
+  type AvailabilityState,
+} from "../../../station-kernel/availability";
+import type { StationStore } from "../persistence/StationStore";
+import type { StationState } from "../services/StationState";
+import type { StationTopology } from "../topology/StationTopology";
+import type { OCPPAvailability } from "../types/OcppTypes";
+import { isOcpp2Version } from "../types/OcppVersion";
+
+export interface AvailabilityLevelsHost {
+  readonly ocppVersion: () => string;
+  readonly stationState: () => StationState;
+  readonly store: () => StationStore;
+  readonly topology: () => StationTopology;
+}
+
+/**
+ * The window of the `availability` slice: what ChangeAvailability set on the
+ * station, its EVSEs and its connectors. What is in force at a connector, which
+ * waits for the end of its session, is the connector's `availability`.
+ */
+export class AvailabilityLevels {
+  constructor(private readonly host: AvailabilityLevelsHost) {}
+
+  private get state(): AvailabilityState | undefined {
+    return this.host.stationState().get("availability");
+  }
+
+  get station(): OCPPAvailability {
+    return this.state?.station ? "Inoperative" : "Operative";
+  }
+
+  change(change: AvailabilityChange): void {
+    this.host
+      .stationState()
+      .put("availability", changeAvailability(this.state, change));
+  }
+
+  /** What a connector is, or would be after `change`, once no session of its own
+   *  holds it back. */
+  effective(
+    connectorId: number,
+    change?: AvailabilityChange,
+  ): OCPPAvailability {
+    const topology = this.host.topology();
+    return effectiveAvailability(
+      change ? changeAvailability(this.state, change) : this.state,
+      { connectorId, evseId: topology.evseOf(connectorId) ?? connectorId },
+      // Waits for a decision: a station without a topology keeps what it did
+      // before it had three levels.
+      topology.isIdentity,
+    );
+  }
+
+  /** The session at the connector ended and `applied` comes into force: the
+   *  value that waited there is the connector's own. */
+  settle(connectorId: number, applied: OCPPAvailability): void {
+    const own = this.state?.scheduled?.[connectorId];
+    if (own !== undefined) {
+      this.change({ level: "connector", connectorId, to: own });
+    } else if (this.effective(connectorId) !== applied) {
+      // Restored with the connector: the levels do not know it yet.
+      this.change({ level: "connector", connectorId, to: applied });
+    }
+  }
+
+  /** The levels as they were stored ("persistent across reboots", 1.6 §5.2,
+   *  2.0.1 G03.FR.08, G04.FR.09). */
+  load(connectorIds: readonly number[]): void {
+    const store = this.host.store();
+    const stationInoperative = store.loadAvailability(0) === "Inoperative";
+    if (stationInoperative)
+      this.change({ level: "station", to: "Inoperative" });
+    for (const connectorId of connectorIds) {
+      const own = store.loadAvailability(connectorId) ?? "Operative";
+      // Station Inoperative makes every connector of a 1.6 station Inoperative:
+      // an Operative one was named since. A 2.x station does not say.
+      const named =
+        stationInoperative && !isOcpp2Version(this.host.ocppVersion());
+      if (own === "Inoperative" || named) {
+        this.change({ level: "connector", connectorId, to: own });
+      }
+      const evseId = this.sharedEvseOf(connectorId);
+      if (
+        evseId !== undefined &&
+        store.loadEvseAvailability(connectorId) === "Inoperative"
+      ) {
+        this.change({ level: "evse", evseId, to: "Inoperative" });
+      }
+    }
+  }
+
+  persist(connectorIds: Iterable<number>): void {
+    const store = this.host.store();
+    store.changed({
+      slice: "connectorSettings",
+      connectorId: 0,
+      availability: this.station,
+    });
+    for (const connectorId of connectorIds) {
+      const evseId = this.sharedEvseOf(connectorId);
+      store.changed({
+        slice: "connectorSettings",
+        connectorId,
+        availability: this.state?.connectors?.includes(connectorId)
+          ? "Inoperative"
+          : "Operative",
+        ...(evseId !== undefined && {
+          evseAvailability: this.state?.evses?.includes(evseId)
+            ? "Inoperative"
+            : "Operative",
+        }),
+      });
+    }
+  }
+
+  /** The EVSE of a connector that has others beside it. */
+  private sharedEvseOf(connectorId: number): number | undefined {
+    const topology = this.host.topology();
+    return topology.siblingsOf(connectorId).length > 0
+      ? topology.evseOf(connectorId)
+      : undefined;
+  }
+}

@@ -6,8 +6,10 @@ import {
   type IncomingChargingProfile,
 } from "../../../domain/connector/v2ChargingProfile";
 import { startRefusalByReservation } from "../../../domain/reservation/reservationModel";
+import { evseBusyWith } from "../../../domain/topology/evseExclusion";
 import { OCPPStatus } from "../../../domain/types/OcppTypes";
 import { OCPP_2_1 } from "../../../domain/types/OcppVersion";
+import { takesEvse } from "../../../../station-kernel/evse";
 
 /** `IdTokenEnumType` of OCPP 2.0.1 Part 2 §3.43. On 2.1 `IdTokenType.type` is
  *  a free string of at most 20 characters whose standard values
@@ -230,13 +232,18 @@ export function decideRemoteStart(
     cp.reservationManager.reservationFor(id, idToken, groupId) !== undefined;
 
   if (request.evseId !== undefined) {
-    // The EVSE's connector through the station topology (#628); on the 1:1
-    // station EVSE N holds only connector N.
-    const evseConnectorId = cp.topology.connectorsOf(request.evseId)[0];
+    // The request names an EVSE, not a connector (#628): the one in use, the
+    // cable's, else the first that can take a session.
+    const members = cp.topology
+      .connectorsOf(request.evseId)
+      .flatMap((id) => cp.getConnector(id) ?? []);
     const connector =
-      evseConnectorId === undefined
-        ? undefined
-        : cp.getConnector(evseConnectorId);
+      members.find((c) => takesEvse(c.record.facts)) ??
+      members.find(
+        (c) =>
+          c.availability === "Operative" && c.status !== OCPPStatus.Faulted,
+      ) ??
+      members[0];
     if (!connector) {
       return reject("UnknownEvse", `EVSE ${request.evseId} does not exist`);
     }
@@ -254,7 +261,7 @@ export function decideRemoteStart(
         `EVSE ${request.evseId} already has a transaction`,
       );
     }
-    if (starting(connector.id)) {
+    if (members.some((c) => starting(c.id))) {
       return reject(
         "TxInProgress",
         `EVSE ${request.evseId} is already starting a transaction`,
@@ -275,6 +282,7 @@ export function decideRemoteStart(
         c.id >= 1 &&
         c.availability === "Operative" &&
         !busy(c.id) &&
+        evseBusyWith(cp, c.id) === undefined &&
         !starting(c.id),
     )
     .sort((a, b) => a.id - b.id);

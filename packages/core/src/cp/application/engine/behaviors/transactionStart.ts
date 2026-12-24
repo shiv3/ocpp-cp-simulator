@@ -17,6 +17,7 @@ import { reservationAdmits } from "../../../domain/reservation/Reservation";
 import {
   isFaulted,
   lateRefusal,
+  refusedByEvse,
   refused,
   whileStartPends,
 } from "./pendingStart";
@@ -175,7 +176,18 @@ export async function startTransaction(
     );
     return refused(pending ? "starting" : "inSession");
   }
+  const evseBusy = refusedByEvse(cp, connectorId);
+  if (evseBusy) return evseBusy;
   const wasFaulted = isFaulted(connector);
+  // A Faulted connector offers no charging; the fault is not cleared by a
+  // start. A remote start was Rejected for it before it got here (F01.FR.23).
+  if (wasFaulted && options.triggerReason !== "RemoteStart") {
+    logger.warn(
+      `Connector ${connectorId} is Faulted; refusing to start transaction`,
+      LogType.TRANSACTION,
+    );
+    return refused("faulted");
+  }
 
   // #697: TxStartPoint without Authorized (EVConnected alone): the
   // authorization does not start the transaction, the plug-in does. The
@@ -289,6 +301,15 @@ export async function startTransaction(
   // again on what is true now, so a late start never replaces a transaction
   // already on the wire. Without a wait this repeats the entry checks.
   const late = lateRefusal(cp, connector, wasFaulted);
+  if (late === "inSession" && connector.transaction?.awaitingAuthorization) {
+    // The cable started the transaction while this token waited for its
+    // answer: the token is authorized now, and it joins that transaction
+    // (E03.FR.01, TxStartPoint EVConnected) instead of being dropped.
+    return authorizeAwaitingTransaction(cp, connector, tagId, {
+      ...options,
+      preAuthorized: true,
+    });
+  }
   if (late) return refused(late);
 
   // The group the request named is what decided to accept it (F01.FR.21/22);

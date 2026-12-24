@@ -134,10 +134,13 @@ function station(
 
 function startResendSalvaged(db: BunSqliteDatabase) {
   const before = station(db, runningTransaction());
-  before.handler.sendTransactionEvent({
-    phase: "started",
-    transaction: before.connector.transaction!,
-    connectorId: 1,
+  before.handler.publish({
+    kind: "transaction",
+    lifecycle: {
+      phase: "started",
+      transaction: before.connector.transaction!,
+      connectorId: 1,
+    },
   });
   before.socket.callError(before.socket.last().id);
   before.handler.onWebSocketClosed();
@@ -314,10 +317,13 @@ describe("OCPP 1.6 transaction message retries across a restart (#527)", () => {
     try {
       const before = station(db, runningTransaction());
       before.socket.sendAction = () => false;
-      before.handler.sendTransactionEvent({
-        phase: "started",
-        transaction: before.connector.transaction!,
-        connectorId: 1,
+      before.handler.publish({
+        kind: "transaction",
+        lifecycle: {
+          phase: "started",
+          transaction: before.connector.transaction!,
+          connectorId: 1,
+        },
       });
       expect(attemptsStored(db)).toEqual([0]);
 

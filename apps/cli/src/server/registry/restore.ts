@@ -16,6 +16,7 @@ import {
   restoreBehaviors,
   restoreCapabilityProfile,
   restoreChargerCapabilities,
+  restoreTopology,
   restoreLabels,
   restoreTransport,
   safeJsonParse,
@@ -61,7 +62,7 @@ export function restoreFromDatabase(
       "security_profile, authorization_key, cpo_name, " +
       "tls_ca_path, tls_cert_path, tls_key_path, " +
       "basic_auth, boot_notif, created_at, labels, behaviors, behavior_params, tx_updated_meter_values, " +
-      "inbound_validation, capability_profile, charger_capabilities, " +
+      "inbound_validation, capability_profile, charger_capabilities, topology, " +
       "transport_options, reservation_authorize_id_tag, " +
       "meter_value_decimal_separator, empty_meter_values " +
       "FROM charge_points ORDER BY created_at ASC",
@@ -169,6 +170,7 @@ export function restoreFromDatabase(
       ...restoreCapabilityProfile(row.capability_profile),
       // #327: NULL, or JSON this build cannot read, restores as no cap.
       ...restoreChargerCapabilities(row.charger_capabilities),
+      ...restoreTopology(row),
     };
     // #354 follow-up: a SOAP charge point whose callback URL was derived
     // from a base the daemon no longer has — the tunnel was not opened this

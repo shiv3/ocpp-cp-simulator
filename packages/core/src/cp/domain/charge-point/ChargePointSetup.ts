@@ -174,11 +174,8 @@ export function completeConstruction(
   // operator inspects the persisted state. Read before the 2.x runtime
   // values are first published, so ChargingStation.AvailabilityState
   // starts from it (#538).
-  const persistedCp = ctx.loadAvailability(0);
-  if (persistedCp === "Inoperative") {
+  if (parts.connectorWiring.levels.station === "Inoperative") {
     ctx.setStatus(OCPPStatus.Unavailable);
-    // 2.x G04 Note 1: the connector rows keep their own availability.
-    if (ocpp2) parts.connectorWiring.restoreStationHold();
   }
   if (ocpp2) {
     // Before the monitors start, so they see the values.

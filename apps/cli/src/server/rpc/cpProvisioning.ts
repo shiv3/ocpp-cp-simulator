@@ -764,6 +764,7 @@ function mergeUpdateParams(
   }
   preserveWhenMissing(merged, "capabilityProfile", init.capabilityProfile);
   preserveWhenMissing(merged, "chargerCapabilities", init.chargerCapabilities);
+  preserveWhenMissing(merged, "topology", init.topology);
   preserveWhenMissing(merged, "modem", init.modem);
   preserveWhenMissing(merged, "tlsCaPath", init.tlsCaPath);
   preserveWhenMissing(merged, "tlsCertPath", init.tlsCertPath);

@@ -7,6 +7,7 @@ import type { ActiveChargingProfile } from "../../../domain/connector/Connector"
 import type { IdTokenTypeName } from "../../../domain/connector/Transaction";
 import { OCPPStatus } from "../../../domain/types/OcppTypes";
 import { isOcpp2Version } from "../../../domain/types/OcppVersion";
+import { evseBusyWith } from "../../../domain/topology/evseExclusion";
 import { LogType } from "../../../shared/Logger";
 import { startRefusalByReservation } from "../../../domain/reservation/reservationModel";
 import { decideRemoteStart } from "./remoteStartValidation";
@@ -268,7 +269,8 @@ export function pickRemoteStartConnector(
 /**
  * Whether a remote start for `idTag` can be attempted on the connector (1.6
  * §5.11, errata 3.32): known, Operative, not Faulted, no running transaction
- * and no start that waits for its authorization,
+ * and no start that waits for its authorization, here or on another connector
+ * of the EVSE,
  * not reserved for another tag (§5.13, H03.FR.09: the tag or its parent id /
  * groupIdToken, as the station knows it) and not the last connector a
  * reservation without a connector keeps for its owner (§5.13, H01.FR.07).
@@ -288,6 +290,7 @@ function remoteStartable(
   if (!connector || connector.availability !== "Operative") return false;
   if (connector.status === OCPPStatus.Faulted) return false;
   if (connector.record.pendingStart) return false;
+  if (evseBusyWith(cp, connectorId) !== undefined) return false;
   // #697: a transaction the cable started waits for its idToken.
   if (
     connector.hasRunningTransaction &&

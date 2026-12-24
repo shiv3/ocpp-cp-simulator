@@ -12,6 +12,7 @@ export * from "./envelope";
 export * from "./vehicle";
 export * from "./labels";
 export * from "./chargerCapabilities";
+export * from "./stationTopology";
 export * from "./connectionProbe";
 export {
   METHODS,

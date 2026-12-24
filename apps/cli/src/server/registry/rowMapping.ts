@@ -9,6 +9,10 @@ import {
   chargerCapabilitiesProblem,
   type ChargerCapabilities,
 } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargerCapabilities";
+import {
+  stationTopologyProblem,
+  type StationTopologyConfig,
+} from "@ocpp-cp-simulator/core/cp/domain/topology/stationTopologyConfig";
 import type { JsonObject } from "@ocpp-cp-simulator/contracts/behavior";
 import {
   behaviorFitProblem,
@@ -61,6 +65,7 @@ export interface ChargePointRow {
   empty_meter_values: number | null;
   capability_profile: string | null;
   charger_capabilities: string | null;
+  topology: string | null;
   transport_options: string | null;
 }
 
@@ -282,6 +287,21 @@ export function parsePersistedSecurityProfile(
   );
 }
 
+/** #628: NULL is the 1:1 station. One this build cannot use is reported: the
+ *  station comes back 1:1, which its CSMS will notice. */
+export function restoreTopology(
+  row: Pick<ChargePointRow, "cp_id" | "connectors" | "topology">,
+): { topology: StationTopologyConfig } | Record<string, never> {
+  if (row.topology === null) return {};
+  const parsed = safeJsonParse<unknown>(row.topology);
+  const problem = stationTopologyProblem(parsed, row.connectors);
+  if (problem === null) return { topology: parsed as StationTopologyConfig };
+  console.warn(
+    `[CPRegistry] ${row.cp_id}: the stored topology is left out, one connector per EVSE: ${problem}`,
+  );
+  return {};
+}
+
 /**
  * The fields an update keeps when it omits them: the security-sensitive ones a
  * redacted snapshot cannot send back, and the labels (#446) — an update that
@@ -318,6 +338,7 @@ export function preserveOmittedInit(
     capabilityProfile: next.capabilityProfile ?? existing.capabilityProfile,
     chargerCapabilities:
       next.chargerCapabilities ?? existing.chargerCapabilities,
+    topology: next.topology ?? existing.topology,
   };
 }
 

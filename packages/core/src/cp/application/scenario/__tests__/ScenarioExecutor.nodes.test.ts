@@ -8,6 +8,7 @@ import type {
   ScenarioNodeData,
 } from "../ScenarioTypes";
 import { ScenarioNodeType } from "../ScenarioTypes";
+import { StationTopology } from "../../../domain/topology/StationTopology";
 import { OCPPStatus, ReservationStatus } from "../../../domain/types/OcppTypes";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import type { Connector } from "../../../domain/connector/Connector";
@@ -72,6 +73,7 @@ function createRuntimeMocks(connectorIds = [1]) {
     status: OCPPStatus.Available,
     meterValue: 0,
     hasRunningTransaction: false,
+    availability: "Operative" as const,
     unlockResponse: "UnlockFailed" as
       "Unlocked" | "UnlockFailed" | "NotSupported",
     evSettings: {
@@ -102,6 +104,9 @@ function createRuntimeMocks(connectorIds = [1]) {
         connector.status = status;
       }
     }),
+    ocppVersion: "OCPP-1.6J",
+    connectors: connectorsById,
+    statusWhenFree: vi.fn(() => OCPPStatus.Available),
     startTransaction: vi.fn(),
     stopTransaction: vi.fn(),
     evDisconnected: vi.fn(),
@@ -123,10 +128,13 @@ function createRuntimeMocks(connectorIds = [1]) {
     configuration: {
       applyChange: vi.fn(),
     },
+    topology: StationTopology.identity(2),
     reservationManager: {
       createReservation: vi.fn(),
       getReservation: vi.fn(),
       getReservationForConnector: vi.fn(),
+      getAllReservations: vi.fn(() => []),
+      reservationOn: vi.fn(),
       cancelReservation: vi.fn(),
     },
     registerScenarioHandler: vi.fn(),

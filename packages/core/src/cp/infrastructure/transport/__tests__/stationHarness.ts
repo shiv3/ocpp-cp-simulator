@@ -5,6 +5,7 @@ import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import type { ChargerCapabilities } from "../../../domain/charge-point/ChargerCapabilities";
 import { createChargePoint } from "../../charge-point/createChargePoint";
 import type { Database } from "../../../domain/persistence/Database";
+import type { StationTopologyConfig } from "../../../domain/topology/stationTopologyConfig";
 import { DefaultBootNotification } from "../../../domain/types/OcppTypes";
 import type { MockCsms, OcppFrame } from "./mockCsms";
 
@@ -22,6 +23,8 @@ export interface StationOptions {
   readonly capabilityProfile?: ChargePointCapabilityProfile;
   /** What the charger hardware delivers (#327, #608). */
   readonly chargerCapabilities?: ChargerCapabilities;
+  /** How the connectors group into EVSEs (#628). */
+  readonly topology?: StationTopologyConfig;
 }
 
 /** A charge point pointed at `csms`, not connected yet. */
@@ -49,6 +52,7 @@ export function stationFor(
       ...(options.chargerCapabilities && {
         chargerCapabilities: options.chargerCapabilities,
       }),
+      ...(options.topology && { topology: options.topology }),
     },
   );
   cp.events.on("error", () => undefined);

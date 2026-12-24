@@ -114,12 +114,12 @@ identical. M2 is the one stage with a declared second copy of a fact.
 | M4    | The 2.x handler derives `chargingState` from facts                                                                             | done    |
 | M5    | Status is computed from the facts; the three write scopes go away                                                              | done    |
 | M6    | Session aggregate: neutral id, version ids in adapter state, the start as a state machine                                      | done    |
-| M7    | EVSE records with more than one connector (#628)                                                                               | planned |
+| M7    | EVSE records with more than one connector (#628)                                                                               | started |
 | M8    | The remaining slices, one at a time: local list (persistent, D3), cache, profiles, reservations, registration, power and modem | done    |
-| M9    | Timers become state, one kind at a time (heartbeat, connection, reservation, sampling, boot retry done)                        | partly  |
-| M10   | Outbound port takes events, one message family at a time                                                                       | planned |
-| M11   | One `StationStore` port; snapshot export and import (#1085)                                                                    | planned |
-| M12   | `StationRuntime` in the daemon, the browser and k6                                                                             | planned |
+| M9    | Timers become state, one kind at a time (heartbeat, connection, reservation, sampling, boot retry, transaction resend done)    | done    |
+| M10   | Outbound port takes events, one message family at a time (all families through `publish`; queries stay on the port)            | done    |
+| M11   | One `StationStore` port; snapshot export and import (#1085)                                                                    | done    |
+| M12   | `StationRuntime` in the daemon, the browser and k6                                                                             | partly  |
 
 M2 to M4 run in order, as do M5 to M7. M9 and M10 can start after M1, the
 slices of M8 after M3.
@@ -343,6 +343,38 @@ answer it. The caller gets the reason (`StartTransactionOutcome.refusal`). Two s
 (`TxStartPoint` `EVConnected`), and the token that was held for that cable. "The
 same EVSE is free" is the same question as "this connector is free" until M7.
 
+### M7: EVSEs with several connectors
+
+**The grouping is an option** (`topology`, `stationTopologyConfig.ts`): the
+connectors of a charge point listed EVSE by EVSE, each with an optional type.
+The flat connector id stays what 1.6, the control plane, scenarios and the
+stored rows use; `StationTopology` is the one place that maps it to an EVSE and
+a connector of 2.x. Without the option every connector is an EVSE of its own,
+and nothing on the wire differs. See
+[EVSEs with several connectors](../concepts/evse-topology.md).
+
+**One connector at a time** is one question of the kernel, `takesEvse(facts)`
+(`station-kernel/evse.ts`), asked of the other connectors of the EVSE by
+`domain/topology/evseExclusion.ts`. A cable (`EvseBusyError`), a start on arrival
+and again after its wait (`startRefusalOf`, `evseBusy`), a remote start and a
+reservation all go through it. The record of a connector has `blocked` while the
+answer is yes, on 1.6 only: `connectorPhaseOf` reads it last, so a fault, a
+reservation or an Inoperative of the connector itself shows first. The engine
+sets it after a write to another connector of the EVSE (`blockSiblings`), so the
+connector's own status goes out before the others'. It is not stored: a restore
+computes it again.
+
+**Availability has three levels** in the slice `availability`: what a
+ChangeAvailability set on the station, an EVSE or a connector. The one function
+that puts them together is `effectiveAvailability` (`station-kernel/
+availability.ts`). What is in force at a connector is its record's `availability`,
+which follows once no transaction holds it back; a scheduled change of the
+connector itself waits in the slice. `latestRequestWins`, true for a station
+without a topology, is the only difference between the two kinds of station: there
+a request that names a connector counts although the station is Inoperative. It
+waits for a decision; without that argument the three levels hold everywhere. The
+slice replaces the hold that `ConnectorWiring` kept beside the connectors.
+
 ### M8: slices
 
 The station's state is one JSON value, the `StationDocument`
@@ -361,18 +393,19 @@ changed exactly as before, keeping no copy of its own. `StationTimers` is the
 window of the `timers` slice (M9). The charger engine's `ChargerState` joins the
 document with the store in M11.
 
-| Slice                | Kernel file             | Window                                              | Stored in                               |
-| -------------------- | ----------------------- | --------------------------------------------------- | --------------------------------------- |
-| `timers`             | `timers.ts`             | `StationTimers`                                     | not stored yet (M11)                    |
-| `localAuthList`      | `localAuthList.ts`      | `LocalAuthListManager`                              | `local_auth_list` (new, schema v35)     |
-| `authorizationCache` | `authorizationCache.ts` | `AuthorizationCache`                                | `authorization_cache` (rows, as before) |
-| `chargingProfiles`   | `chargingProfiles.ts`   | `ChargingProfileStore`, `ConnectorChargingProfiles` | not stored (as before)                  |
-| `reservations`       | `reservations.ts`       | `ReservationManager`                                | not stored (as before)                  |
-| `registration`       | `registration.ts`       | `BootStateStore`                                    | not stored (as before)                  |
-| `power`              | `power.ts`              | `PowerLossController`                               | not stored (as before)                  |
-| `modem`              | `modem.ts`              | `CellularModem`                                     | `kv` row `modem:<cpId>` (as before)     |
-| `monitoring`         | `monitoring.ts`         | `MonitoringStore`                                   | `variable_monitors` rows (as before)    |
-| `variables`          | `variables.ts`          | `DeviceModelTargets`, `ConfigurationStore`          | not stored (as before)                  |
+| Slice                | Kernel file             | Window                                              | Stored in                                           |
+| -------------------- | ----------------------- | --------------------------------------------------- | --------------------------------------------------- |
+| `timers`             | `timers.ts`             | `StationTimers`                                     | not stored yet (M11)                                |
+| `localAuthList`      | `localAuthList.ts`      | `LocalAuthListManager`                              | `local_auth_list` (new, schema v35)                 |
+| `authorizationCache` | `authorizationCache.ts` | `AuthorizationCache`                                | `authorization_cache` (rows, as before)             |
+| `chargingProfiles`   | `chargingProfiles.ts`   | `ChargingProfileStore`, `ConnectorChargingProfiles` | not stored (as before)                              |
+| `availability`       | `availability.ts`       | `AvailabilityLevels`                                | `connector_settings` (EVSE: new column, schema v38) |
+| `reservations`       | `reservations.ts`       | `ReservationManager`                                | not stored (as before)                              |
+| `registration`       | `registration.ts`       | `BootStateStore`                                    | not stored (as before)                              |
+| `power`              | `power.ts`              | `PowerLossController`                               | not stored (as before)                              |
+| `modem`              | `modem.ts`              | `CellularModem`                                     | `kv` row `modem:<cpId>` (as before)                 |
+| `monitoring`         | `monitoring.ts`         | `MonitoringStore`                                   | `variable_monitors` rows (as before)                |
+| `variables`          | `variables.ts`          | `DeviceModelTargets`, `ConfigurationStore`          | not stored (as before)                              |
 
 **StationStore (M11).** The one port a station's state is read through when it
 starts and written through when a slice changes (`domain/persistence/
@@ -609,3 +642,40 @@ Still in the transport, not moved: the 1.6 resend of a transaction message
 after a CALLERROR and the 2.x TransactionEvent delivery timers (each holds the
 queued message beside its timer, which waits for the outbox to become station
 state), and the reconnect back-off, which belongs to the socket.
+
+### M12: the runtime
+
+All three hosts built a station the same way, each for itself: `createChargePoint`
+with its 17 positional arguments, then its own read-back of what a restart
+keeps, its own hook that stores the engine's state and its own teardown. They
+differed by accident as much as by need (the browser never read back what it
+wrote). `StationRuntime`
+(`infrastructure/charge-point/StationRuntime.ts`) is that part, once:
+
+- `StationRuntime.build(definition, parts)` builds the station from a
+  `StationDefinition` (the arguments, as one object). A host's `parts` are what
+  differs by nature: the database, the clock and the seed, replacement services.
+  The transport implementation stays the host's (the global WebSocket, which k6
+  replaces by a polyfill); the SOAP server, scenarios, event forwarding, trace
+  and metrics stay in the host.
+- `readBackConnectors()` and `readBackEngine()` put back what a restart keeps,
+  in the order the daemon used and the equivalence test copies. `keepEngineState()`
+  reads the engine row and keeps it stored. `snapshot()` takes a snapshot.
+  `restoreStation(definition, parts, snapshot)` (a function of its own, so a lean
+  host does not bundle the snapshot reader): restoring is building. A running station has loaded its local list, cache, modem,
+  configuration, monitors and outbox, and would write them back over restored
+  rows, so there is no way to restore into one. The snapshot is checked whole,
+  the rows are cleared and written in one transaction (a station without a
+  database gets in-memory repositories), and then the station is built over
+  them and read back. `dispose(permanent)` is the daemon's teardown sequence.
+- `ChargePoint` stays the public face and nothing is deprecated yet; the
+  candidates are listed in the M12 report. A host moves to the runtime in a
+  PR of its own (daemon, then browser, then k6), with its behaviour unchanged;
+  a difference found on the way that is a bug goes to the bug list.
+
+**Delivery order stays as it is (ARCH-03).** The 1.6 serial queue and the 2.x
+pipeline are two delivery systems, and the race between a status report and a
+transaction message (found in the events plan) comes from their different
+orders. Any single rule would reorder frames on one of the two versions, which
+moves the wire, so the order is kept as it is and each version's order is part
+of its golden fixtures.

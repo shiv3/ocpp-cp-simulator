@@ -16,9 +16,15 @@ describe("session", () => {
   });
 
   it("opens where nothing keeps it from it", () => {
-    const free = { inSession: false, operative: true, faulted: false };
+    const free = {
+      inSession: false,
+      evseBusy: false,
+      operative: true,
+      faulted: false,
+    };
     expect(startRefusalOf(free)).toBeNull();
     expect(startRefusalOf({ ...free, inSession: true })).toBe("inSession");
+    expect(startRefusalOf({ ...free, evseBusy: true })).toBe("evseBusy");
     expect(startRefusalOf({ ...free, operative: false })).toBe("inoperative");
     expect(startRefusalOf({ ...free, faulted: true })).toBe("faulted");
   });

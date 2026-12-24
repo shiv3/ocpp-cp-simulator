@@ -9,6 +9,7 @@ import type { InboundValidationMode } from "@ocpp-cp-simulator/core/cp/domain/ch
 import type { ChargePointCapabilityProfile } from "@ocpp-cp-simulator/core/cp/domain/charge-point/CapabilityProfile";
 import type { ModemConfig } from "@ocpp-cp-simulator/core/cp/domain/modem/CellularModem";
 import type { ChargerCapabilities } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargerCapabilities";
+import type { StationTopologyConfig } from "@ocpp-cp-simulator/core/cp/domain/topology/stationTopologyConfig";
 import type { MeterValueDecimalSeparator } from "@ocpp-cp-simulator/core/cp/domain/connector/meterQuirks";
 import type {
   IdTagDistribution,
@@ -280,6 +281,8 @@ export interface CLIOptions {
   readonly capabilityProfile?: ChargePointCapabilityProfile;
   /** Charger-side delivery caps per connector (#327). */
   readonly chargerCapabilities?: ChargerCapabilities;
+  /** How the connectors group into EVSEs (#628). */
+  readonly topology?: StationTopologyConfig;
   readonly tls?: OcppTlsOptions;
   readonly tlsCaPath?: string;
   readonly tlsCertPath?: string;
@@ -315,6 +318,8 @@ export interface ChargePointInitOptions {
   readonly capabilityProfile?: ChargePointCapabilityProfile;
   /** Charger-side delivery caps per connector (#327). Persisted. */
   readonly chargerCapabilities?: ChargerCapabilities;
+  /** How the connectors group into EVSEs (#628). */
+  readonly topology?: StationTopologyConfig;
   /** Cellular modem and SIM (#928): initial state. The live state is persisted
    *  by the modem itself (`kv` row `modem:<cpId>`), not in this record. */
   readonly modem?: ModemConfig;
@@ -502,6 +507,8 @@ export interface ChargePointStatus {
     readonly capabilityProfile?: ChargePointCapabilityProfile;
     readonly transport?: TransportConfig;
     readonly chargerCapabilities?: ChargerCapabilities;
+    /** How the connectors group into EVSEs (#628). */
+    readonly topology?: StationTopologyConfig;
     readonly tlsCaPath?: string;
     readonly tlsCertPath?: string;
     readonly tlsKeyPath?: string;

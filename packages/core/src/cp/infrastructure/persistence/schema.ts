@@ -65,6 +65,7 @@ CREATE TABLE IF NOT EXISTS connector_settings (
   -- Seeded background traffic (#300), same shape and lifetime as auto_meter.
   auto_traffic   TEXT,
   availability   TEXT,
+  evse_availability TEXT,
   soc_meter_sync INTEGER,
   PRIMARY KEY (cp_id, connector_id)
 );
@@ -206,7 +207,10 @@ CREATE TABLE IF NOT EXISTS charge_points (
   meter_value_decimal_separator TEXT,
   -- #1134: 1 when periodic / clock-aligned samples go out with no sampled
   -- values; NULL (a row older than the column) is off.
-  empty_meter_values INTEGER
+  empty_meter_values INTEGER,
+  -- #628: a JSON object, how the connectors group into EVSEs; NULL is one
+  -- connector per EVSE.
+  topology TEXT
 );
 
 -- Per-CP UI / operator state. Currently holds the "desired connected"

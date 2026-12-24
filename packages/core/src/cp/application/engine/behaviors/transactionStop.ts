@@ -187,6 +187,7 @@ export function stopTransaction(
   // returned `Scheduled`; now that it stopped, finalize the deferred
   // availability flip and fire the follow-up StatusNotification.
   const scheduled = connector.scheduledAvailability;
+  if (scheduled) cp.connectorWiring.levels.settle(connector.id, scheduled);
   if (scheduled && scheduled !== connector.availability) {
     cp.updateConnectorStatus(
       connector.id,
@@ -206,12 +207,11 @@ export function stopTransaction(
   // station itself Unavailable once its last transaction has finished.
   if (
     isOcpp2Version(cp.ocppVersion) &&
-    cp.connectorWiring.stationAvailabilityHold() !== null &&
+    cp.connectorWiring.levels.station === "Inoperative" &&
     cp.status !== OCPPStatus.Unavailable &&
     ![...cp.connectors.values()].some((c) => c.hasRunningTransaction)
   ) {
     cp.updateConnectorStatus(0, OCPPStatus.Unavailable);
-    cp.persistAvailability();
   }
 
   // #597: a Reset OnIdle answered `Scheduled` boots once its last targeted

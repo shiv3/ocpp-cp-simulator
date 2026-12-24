@@ -73,6 +73,12 @@ export class RepositoryStationStore implements StationStore {
     return this.repositories.connectorSettings.loadAvailability(connectorId);
   }
 
+  loadEvseAvailability(connectorId: number): OCPPAvailability | null {
+    return this.repositories.connectorSettings.loadEvseAvailability(
+      connectorId,
+    );
+  }
+
   loadOutbox(): StoredPendingMessage[] {
     return this.repositories.pendingMessages.loadAll();
   }
@@ -101,6 +107,12 @@ export class RepositoryStationStore implements StationStore {
           change.connectorId,
           change.availability,
         );
+        if (change.evseAvailability) {
+          r.connectorSettings.saveEvseAvailability(
+            change.connectorId,
+            change.evseAvailability,
+          );
+        }
         return;
       case "outbox":
         if ("insert" in change) r.pendingMessages.insert(change.insert);

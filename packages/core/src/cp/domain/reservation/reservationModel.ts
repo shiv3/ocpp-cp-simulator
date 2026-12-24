@@ -1,5 +1,6 @@
 import type { ChargePoint } from "../charge-point/ChargePoint";
 import { OCPPStatus, ReservationStatus } from "../types/OcppTypes";
+import { evseTakenBy } from "../topology/evseExclusion";
 import { isOcpp2Version } from "../types/OcppVersion";
 
 /**
@@ -28,6 +29,7 @@ function freeConnectors(cp: ChargePoint) {
       c.status !== OCPPStatus.Faulted &&
       c.availability === "Operative" &&
       !c.transaction &&
+      evseTakenBy(cp, c.id) === undefined &&
       // 2.x counts EVSEs that are Available (H01.FR.04); a Reserved one is
       // kept for a reservation without a connector, so it is still free.
       (two
@@ -110,7 +112,8 @@ export function startRefusalByReservation(
  * with no transaction too), unless it is Reserved by the very reservation this
  * ReserveNow replaces (H01.FR.02). 1.6 answers Occupied for Preparing,
  * Charging, SuspendedEV, SuspendedEVSE and Finishing (§5.13, §4.9) or a
- * transaction.
+ * transaction. Either is Occupied while another connector of the EVSE is in
+ * use (#628).
  */
 export function reserveNowRefusal(
   cp: ChargePoint,
@@ -139,7 +142,11 @@ export function reserveNowRefusal(
     ) {
       return ReservationStatus.Occupied;
     }
-    if (connector.status === OCPPStatus.Charging || connector.transaction) {
+    if (
+      connector.status === OCPPStatus.Charging ||
+      connector.transaction ||
+      evseTakenBy(cp, connectorId) !== undefined
+    ) {
       return ReservationStatus.Occupied;
     }
     if (connector.availability !== "Operative") {

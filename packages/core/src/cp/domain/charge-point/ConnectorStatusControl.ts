@@ -13,6 +13,7 @@ import type {
 } from "../reservation/Reservation";
 import { syncUnspecifiedReservations } from "../reservation/reservationModel";
 import type { ChargePointStateManager } from "../services/ChargePointStateManager";
+import { evseTakenBy } from "../topology/evseExclusion";
 import type { Outbox } from "../transport/Outbox";
 import type { ConnectorStatusReported } from "../transport/StationEvent";
 import {
@@ -30,6 +31,15 @@ import type { ConnectionTimeouts } from "./ConnectionTimeouts";
 import { cancelPendingStarts } from "./pendingStarts";
 import { ReportedStatuses } from "./ReportedStatuses";
 import { toV2ConnectorStatus } from "./runtimeValueKeys";
+
+/** The statuses that say the connector, and so its EVSE, is in use. */
+const IN_USE: ReadonlySet<OCPPStatus> = new Set([
+  OCPPStatus.Preparing,
+  OCPPStatus.Charging,
+  OCPPStatus.SuspendedEV,
+  OCPPStatus.SuspendedEVSE,
+  OCPPStatus.Finishing,
+]);
 
 export interface ConnectorStatusOptions {
   /** Send the StatusNotification even when the station enforces the OCPP 1.6
@@ -198,7 +208,11 @@ export class ConnectorStatusControl {
       },
     });
     if (opts.suppressChargingStateTransactionEvent === false) {
-      this.host.outbox().sendChargingState(connectorId, status);
+      this.host.outbox().publish({
+        kind: "chargingState",
+        connectorId: connectorId,
+        stated: status,
+      });
     }
   }
 
@@ -226,7 +240,9 @@ export class ConnectorStatusControl {
       status,
       details: opts,
     });
-    this.host.outbox().sendChargingState(connectorId);
+    this.host
+      .outbox()
+      .publish({ kind: "chargingState", connectorId: connectorId });
   }
 
   setStationStatus(newStatus: ChargePointStatus): void {
@@ -295,7 +311,9 @@ export class ConnectorStatusControl {
    * Change a connector's status and report it with a StatusNotification.
    * `allowInvalidTransition`: send it even when the capability profile
    * enforces the OCPP 1.6 §4.9 transition table and the change is not in it
-   * (#618) — an explicit request to send an out-of-table transition.
+   * (#618) — an explicit request to send an out-of-table transition. Without
+   * it a status that says the connector is in use is ignored while another
+   * connector of the EVSE is (#628).
    */
   updateConnectorStatus(
     connectorId: number,
@@ -351,6 +369,32 @@ export class ConnectorStatusControl {
         .logger()
         .error(`Connector ${connectorId} not found`, LogType.SYSTEM);
       return;
+    }
+    const taken =
+      IN_USE.has(status) && !options.allowInvalidTransition
+        ? evseTakenBy(this.host.chargePoint, connectorId)
+        : undefined;
+    if (taken !== undefined) {
+      this.host
+        .logger()
+        .warn(
+          `Refusing to set connector ${connectorId} to '${status}': connector ${taken} of the same EVSE is in use (evseBusy)`,
+          LogType.SYSTEM,
+        );
+      return;
+    }
+
+    // A fault that clears on a connector made Inoperative while it was Faulted:
+    // it shows what its availability gives, and reports that once. A forced
+    // status is shown as asked.
+    if (
+      !options.allowInvalidTransition &&
+      connector.status === OCPPStatus.Faulted &&
+      (status === OCPPStatus.Available || status === OCPPStatus.Preparing) &&
+      connector.availability === "Inoperative" &&
+      !connector.transaction
+    ) {
+      status = OCPPStatus.Unavailable;
     }
 
     this.host.engine().dispatch({
@@ -425,7 +469,9 @@ export class ConnectorStatusControl {
       };
       this.reported.report(connectorId, status, () =>
         this.repeatsOcpp2Status(previous, status)
-          ? this.host.outbox().sendChargingState(connectorId)
+          ? this.host
+              .outbox()
+              .publish({ kind: "chargingState", connectorId: connectorId })
           : this.sendStatus(connectorId, status, opts),
       );
     }

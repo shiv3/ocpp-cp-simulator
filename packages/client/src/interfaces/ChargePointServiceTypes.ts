@@ -30,6 +30,7 @@ import type { Labels } from "@ocpp-cp-simulator/contracts/labels";
 import type { ModemConfig } from "@ocpp-cp-simulator/core/cp/domain/modem/CellularModem";
 import type { ModemWire } from "@ocpp-cp-simulator/contracts/events";
 import type { ReadonlyChargerCapabilities } from "@ocpp-cp-simulator/contracts/chargerCapabilities";
+import type { ReadonlyStationTopology } from "@ocpp-cp-simulator/contracts/stationTopology";
 
 export interface ConnectorSnapshot {
   id: number;
@@ -110,6 +111,8 @@ export interface ChargePointSnapshot {
     transport?: TransportConfigWire;
     /** What the charger hardware delivers per connector (#327). */
     chargerCapabilities?: ReadonlyChargerCapabilities;
+    /** How the connectors group into EVSEs (#628). */
+    topology?: ReadonlyStationTopology;
     tlsCaPath?: string;
     tlsCertPath?: string;
     tlsKeyPath?: string;
@@ -194,6 +197,9 @@ export interface CreateChargePointParams {
   /** Charger-side delivery caps per connector (#327); omitted on an update
    *  keeps the current ones. */
   chargerCapabilities?: ReadonlyChargerCapabilities;
+  /** How the connectors group into EVSEs (#628); omitted on an update keeps
+   *  the current grouping. */
+  topology?: ReadonlyStationTopology;
   /** Cellular modem and SIM (#928): initial state; persisted state wins, and
    *  omitted on an update keeps the current model. */
   modem?: ModemConfig;

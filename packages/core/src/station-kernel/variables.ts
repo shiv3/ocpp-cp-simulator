@@ -19,7 +19,12 @@
 
 export type VariableAttribute = "target" | "minSet" | "maxSet";
 
+/** The Actual value of a variable. */
+export type ActualValue = string | number | boolean | readonly string[];
+
 export interface VariableValue {
+  /** The Actual value, when one was set; the definition's own value otherwise. */
+  readonly actual?: ActualValue;
   readonly target?: number;
   readonly minSet?: number;
   readonly maxSet?: number;
@@ -45,6 +50,31 @@ export function variableOf(
   return state && Object.hasOwn(state.byKey, key)
     ? state.byKey[key]
     : undefined;
+}
+
+/** The Actual value of `valueKey` set to `value`. */
+export function setActual(
+  state: VariablesState | undefined,
+  valueKey: string,
+  value: ActualValue,
+): VariablesState | undefined {
+  const byKey = { ...state?.byKey };
+  byKey[slot(valueKey)] = { ...variableOf(state, valueKey), actual: value };
+  return normalize(byKey);
+}
+
+/** The Actual value of `valueKey` back to the definition's own. */
+export function clearActual(
+  state: VariablesState | undefined,
+  valueKey: string,
+): VariablesState | undefined {
+  const current = variableOf(state, valueKey);
+  if (current?.actual === undefined) return state;
+  const { actual: _actual, ...rest } = current;
+  const byKey = { ...state?.byKey };
+  if (Object.keys(rest).length === 0) delete byKey[slot(valueKey)];
+  else byKey[slot(valueKey)] = rest;
+  return normalize(byKey);
 }
 
 /** The attribute `name` of `valueKey` set to `value`. */

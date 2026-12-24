@@ -638,6 +638,7 @@ export class ChargePoint {
     this._configuration = ConfigurationStore.forChargePoint(
       this,
       this._repositories.configuration,
+      this._stationState,
     );
     completeConstruction(this._parts, this._ctx, {
       securityProfile,

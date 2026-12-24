@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { dropVariable, setAttribute, variableOf } from "../variables";
+import {
+  clearActual,
+  dropVariable,
+  setActual,
+  setAttribute,
+  variableOf,
+} from "../variables";
 
 describe("variables slice", () => {
   it("is absent until an attribute is set, and again once the last variable is dropped", () => {
@@ -33,5 +39,17 @@ describe("variables slice", () => {
     dropVariable(s, "K");
     expect(JSON.stringify(s)).toBe(copy);
     expect(JSON.parse(copy)).toEqual(s);
+  });
+
+  it("keeps the Actual value beside the other attributes and clears it alone", () => {
+    let s = setAttribute(undefined, "K", "target", 5);
+    s = setActual(s, "K", ["a", "b"]);
+    expect(variableOf(s, "K")).toEqual({ target: 5, actual: ["a", "b"] });
+    s = clearActual(s, "K");
+    expect(variableOf(s, "K")).toEqual({ target: 5 });
+    expect(clearActual(setActual(undefined, "K", 1), "K")).toBeUndefined();
+    expect(clearActual(undefined, "K")).toBeUndefined();
+    const same = setActual(undefined, "K", true);
+    expect(clearActual(same, "other")).toBe(same);
   });
 });

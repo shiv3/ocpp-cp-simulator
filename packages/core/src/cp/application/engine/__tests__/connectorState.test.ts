@@ -45,6 +45,7 @@ describe("connector state in the charger engine", () => {
       errorInfo: "trip",
       vendorErrorCode: "V-7",
       transaction: null,
+      facts: expect.objectContaining({ occupied: true, inSession: false }),
     });
     expect(cp.engine.state.connectors["2"].status).toBe(OCPPStatus.Unavailable);
     // The connector reads the same record back.

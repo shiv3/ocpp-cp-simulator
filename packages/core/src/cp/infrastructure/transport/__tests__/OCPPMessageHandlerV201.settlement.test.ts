@@ -255,7 +255,7 @@ describe("OCPPMessageHandlerV201 Settlement", () => {
       // Mock the send method
       const spy = vi.spyOn(fakeSocket, "sendAction");
 
-      handler.sendHeartbeat();
+      handler.publish({ kind: "heartbeat" });
 
       expect(spy).toHaveBeenCalled();
       const [messageId, , , , onSettled] = spy.mock.calls[0];
@@ -282,7 +282,7 @@ describe("OCPPMessageHandlerV201 Settlement", () => {
     it("does NOT register entry on drop outcomes (socket_closed, write_failed, disposed)", () => {
       const spy = vi.spyOn(fakeSocket, "sendAction");
 
-      handler.sendHeartbeat();
+      handler.publish({ kind: "heartbeat" });
 
       const [messageId, , , , onSettled] = spy.mock.calls[0];
 
@@ -297,7 +297,7 @@ describe("OCPPMessageHandlerV201 Settlement", () => {
       ).toBe(false);
 
       // Test with a new call for write_failed
-      handler.sendHeartbeat();
+      handler.publish({ kind: "heartbeat" });
       const [messageId2, , , , onSettled2] = spy.mock.calls[1];
 
       if (onSettled2) {
@@ -313,7 +313,7 @@ describe("OCPPMessageHandlerV201 Settlement", () => {
     it("calls notifyOutgoingCall only on written settlement", () => {
       const spy = vi.spyOn(fakeSocket, "sendAction");
 
-      handler.sendHeartbeat();
+      handler.publish({ kind: "heartbeat" });
 
       const [, , , , onSettled] = spy.mock.calls[0];
 
@@ -330,7 +330,7 @@ describe("OCPPMessageHandlerV201 Settlement", () => {
       // after the answer to the first (§4.1.1).
       fakeSocket.answerLastCall();
       vi.mocked(mockChargePoint.notifyOutgoingCall).mockClear();
-      handler.sendHeartbeat();
+      handler.publish({ kind: "heartbeat" });
       const [, , , , onSettled2] = spy.mock.calls[1];
       if (onSettled2) {
         onSettled2({ outcome: "socket_closed", closeCause: "network" });
@@ -343,7 +343,7 @@ describe("OCPPMessageHandlerV201 Settlement", () => {
     it("settlement 'socket_closed' does not register the request, late CALLRESULT hits unknown-id path", () => {
       const spy = vi.spyOn(fakeSocket, "sendAction");
 
-      handler.sendHeartbeat();
+      handler.publish({ kind: "heartbeat" });
       const [messageId, , , , onSettled] = spy.mock.calls[0];
 
       // Simulate drop
@@ -374,7 +374,7 @@ describe("OCPPMessageHandlerV201 Settlement", () => {
     it("advancing fake timers far (e.g. 10min) after a written-but-unanswered CALL does not reject/clean it", () => {
       const spy = vi.spyOn(fakeSocket, "sendAction");
 
-      handler.sendHeartbeat();
+      handler.publish({ kind: "heartbeat" });
       const [messageId, , , , onSettled] = spy.mock.calls[0];
 
       // Settle as written
@@ -404,8 +404,8 @@ describe("OCPPMessageHandlerV201 Settlement", () => {
       const spy = vi.spyOn(fakeSocket, "sendAction");
 
       // The second heartbeat waits for the first (§4.1.1, #708).
-      handler.sendHeartbeat();
-      handler.sendHeartbeat();
+      handler.publish({ kind: "heartbeat" });
+      handler.publish({ kind: "heartbeat" });
       expect(spy.mock.calls).toHaveLength(1);
 
       const [, , , , cb1] = spy.mock.calls[0];
@@ -573,7 +573,7 @@ describe("OCPPMessageHandlerV201 Settlement", () => {
       // Mock sendAction to return false
       vi.spyOn(fakeSocket, "sendAction").mockReturnValue(false);
 
-      handler.sendHeartbeat();
+      handler.publish({ kind: "heartbeat" });
 
       // Should have logged a debug message
       expect(mockLogger.debug).toHaveBeenCalledWith(
@@ -613,7 +613,7 @@ describe("OCPPMessageHandlerV201 Settlement", () => {
 
       // Send a Heartbeat, which should notify
       const sendSpy = vi.spyOn(fakeSocket, "sendAction");
-      handler.sendHeartbeat();
+      handler.publish({ kind: "heartbeat" });
 
       const [, , , , onSettled] = sendSpy.mock.calls[0];
       if (onSettled) {

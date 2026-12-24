@@ -191,7 +191,7 @@ describe("OCPPMessageHandler settlement-based serializer custody", () => {
 
   describe("disabled (synchronous 'written') path", () => {
     it("arms timeout after settlement fires 'written', preserving response wait behavior", () => {
-      handler.sendHeartbeat();
+      handler.publish({ kind: "heartbeat" });
 
       // At this point, the slot is "queued" and sendAction is pending settlement
       expect(fakeSocket.getPendingCount()).toBe(1);
@@ -232,7 +232,7 @@ describe("OCPPMessageHandler settlement-based serializer custody", () => {
         lines.push({ type: entry.type, message: entry.message });
       });
       try {
-        handler.sendHeartbeat();
+        handler.publish({ kind: "heartbeat" });
         const heartbeatId = fakeSocket.pendingSettlements[0].id;
         fakeSocket.settleSynchronously(heartbeatId, { outcome: "written" });
 
@@ -252,7 +252,7 @@ describe("OCPPMessageHandler settlement-based serializer custody", () => {
 
   describe("slot held while queued", () => {
     it("holds the serializer slot in queued phase until settlement fires 'written'", () => {
-      handler.sendHeartbeat();
+      handler.publish({ kind: "heartbeat" });
 
       // At this point, the slot is "queued" and sendAction is pending settlement
       expect(fakeSocket.getPendingCount()).toBe(1);
@@ -277,7 +277,7 @@ describe("OCPPMessageHandler settlement-based serializer custody", () => {
     });
 
     it("transitions from queued to written on settlement, then arms timeout", () => {
-      handler.sendHeartbeat();
+      handler.publish({ kind: "heartbeat" });
       const heartbeatId = fakeSocket.pendingSettlements[0].id;
 
       // Settle as written
@@ -306,7 +306,7 @@ describe("OCPPMessageHandler settlement-based serializer custody", () => {
 
   describe("120s delay vs 30s timeout", () => {
     it("starts the 30s timeout only when settlement fires 'written', not at enqueue", () => {
-      handler.sendHeartbeat();
+      handler.publish({ kind: "heartbeat" });
       const heartbeatId = fakeSocket.pendingSettlements[0].id;
 
       // Simulate a delayed write: queue for 120s, then settle
@@ -351,7 +351,7 @@ describe("OCPPMessageHandler settlement-based serializer custody", () => {
       );
 
       // Try to send a Heartbeat (should NOT go to wire because boot gate is closed)
-      freshHandler.sendHeartbeat();
+      freshHandler.publish({ kind: "heartbeat" });
 
       // Should be no pending settlements because the CALL was suppressed by the boot gate
       expect(fakeSocket.getPendingCount()).toBe(0);
@@ -361,7 +361,7 @@ describe("OCPPMessageHandler settlement-based serializer custody", () => {
       vi.runAllTimersAsync();
 
       // Send Heartbeat again
-      freshHandler.sendHeartbeat();
+      freshHandler.publish({ kind: "heartbeat" });
 
       // Now it should go to wire
       expect(fakeSocket.getPendingCount()).toBe(1);
@@ -370,7 +370,7 @@ describe("OCPPMessageHandler settlement-based serializer custody", () => {
 
   describe("drop pump rules", () => {
     it("socket_closed settlement does NOT pump, just clears the slot", () => {
-      handler.sendHeartbeat();
+      handler.publish({ kind: "heartbeat" });
       const heartbeatId = fakeSocket.pendingSettlements[0].id;
 
       // Send a StatusNotification queued behind the Heartbeat
@@ -387,7 +387,7 @@ describe("OCPPMessageHandler settlement-based serializer custody", () => {
     });
 
     it("write_failed settlement does NOT pump if socket is disconnected", () => {
-      handler.sendHeartbeat();
+      handler.publish({ kind: "heartbeat" });
       const heartbeatId = fakeSocket.pendingSettlements[0].id;
 
       handler.sendStatusNotification(0, OCPPStatus.Available);
@@ -409,7 +409,7 @@ describe("OCPPMessageHandler settlement-based serializer custody", () => {
   describe("onWebSocketClosed behavior", () => {
     it("salvages unsent queued CALLs when onWebSocketClosed is called", () => {
       // Send multiple CALLs; only the first will go to wire (slot held)
-      handler.sendHeartbeat();
+      handler.publish({ kind: "heartbeat" });
       handler.sendStatusNotification(0, OCPPStatus.Available);
       handler.sendStatusNotification(1, OCPPStatus.Preparing);
 
@@ -431,7 +431,7 @@ describe("OCPPMessageHandler settlement-based serializer custody", () => {
     it("send-false returns false and does not invoke settlement callback", () => {
       fakeSocket.disconnect();
 
-      handler.sendHeartbeat();
+      handler.publish({ kind: "heartbeat" });
 
       // send-false never invokes onSettled, so no pending settlements
       expect(fakeSocket.getPendingCount()).toBe(0);
@@ -441,7 +441,7 @@ describe("OCPPMessageHandler settlement-based serializer custody", () => {
       // Disconnect to cause send-false
       fakeSocket.disconnect();
 
-      handler.sendHeartbeat();
+      handler.publish({ kind: "heartbeat" });
 
       // Reconnect
       fakeSocket.reconnect();
@@ -465,7 +465,7 @@ describe("OCPPMessageHandler settlement-based serializer custody", () => {
 
   describe("settlement drops and salvage", () => {
     it("socket_closed drop does NOT pump (slot stays clear)", () => {
-      handler.sendHeartbeat();
+      handler.publish({ kind: "heartbeat" });
       const heartbeatId = fakeSocket.pendingSettlements[0].id;
 
       handler.sendStatusNotification(0, OCPPStatus.Available);
@@ -483,7 +483,7 @@ describe("OCPPMessageHandler settlement-based serializer custody", () => {
 
   describe("queued to written phase transition", () => {
     it("slot blocks subsequent CALLs during queued phase", () => {
-      handler.sendHeartbeat();
+      handler.publish({ kind: "heartbeat" });
       expect(fakeSocket.getPendingCount()).toBe(1);
 
       // Slot is "queued" now. Send another CALL — should NOT go to wire.
@@ -495,7 +495,7 @@ describe("OCPPMessageHandler settlement-based serializer custody", () => {
 
   describe("multiple queued CALLs", () => {
     it("processes queued CALLs one at a time after each settlement timeout", () => {
-      handler.sendHeartbeat();
+      handler.publish({ kind: "heartbeat" });
       handler.sendStatusNotification(0, OCPPStatus.Available);
       handler.sendStatusNotification(1, OCPPStatus.Preparing);
 

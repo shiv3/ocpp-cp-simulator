@@ -293,7 +293,7 @@ export class StationMessaging {
     status: FirmwareStatus,
     requestId?: number,
   ): void {
-    this.host.outbox().sendFirmwareStatusNotification(status, requestId);
+    this.host.outbox().publish({ kind: "firmwareStatus", status, requestId });
     // Whichever route sent it (control plane, scenario, behavior), the engine
     // holds what was last reported, so a TriggerMessage answers it (#596).
     // The 2.x handler names the last accepted request when none is given,
@@ -313,7 +313,7 @@ export class StationMessaging {
   sendLogStatusNotification(status: UploadLogStatus, requestId?: number): void {
     this._logStatusSeq++;
     this._lastLogStatusRequestId = requestId ?? this._lastLogRequestId;
-    this.host.outbox().sendLogStatusNotification(status, requestId);
+    this.host.outbox().publish({ kind: "logStatus", status, requestId });
     const reported =
       requestId ?? (status === "Idle" ? undefined : this._lastLogRequestId);
     this.host.engine().dispatch({
@@ -364,6 +364,8 @@ export class StationMessaging {
     status: FirmwareStatus,
     requestId?: number,
   ): void {
-    this.host.outbox().sendSignedFirmwareStatusNotification(status, requestId);
+    this.host
+      .outbox()
+      .publish({ kind: "signedFirmwareStatus", status, requestId });
   }
 }

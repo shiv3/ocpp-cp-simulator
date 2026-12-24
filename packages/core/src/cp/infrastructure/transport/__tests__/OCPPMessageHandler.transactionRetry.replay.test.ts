@@ -164,7 +164,7 @@ describe("OCPP 1.6 replay of a message at a lowered TransactionMessageAttempts (
     });
     socket.callError(socket.last().id);
     await vi.advanceTimersByTimeAsync(59_000);
-    handler.sendHeartbeat();
+    handler.publish({ kind: "heartbeat" });
     await vi.advanceTimersByTimeAsync(1_000);
 
     chargePoint.configuration.transactionMessageAttempts.mockReturnValue(1);
@@ -187,14 +187,14 @@ describe("OCPP 1.6 replay of a message at a lowered TransactionMessageAttempts (
     });
     socket.callError(socket.last().id);
     await vi.advanceTimersByTimeAsync(59_000);
-    handler.sendHeartbeat();
+    handler.publish({ kind: "heartbeat" });
     await vi.advanceTimersByTimeAsync(1_000);
-    handler.sendHeartbeat();
+    handler.publish({ kind: "heartbeat" });
     // As the StatusNotification a real status change sends.
     chargePoint.updateConnectorStatus.mockImplementation(
       (_id: number, status: OCPPStatus) => {
         connector.status = status;
-        handler.sendHeartbeat();
+        handler.publish({ kind: "heartbeat" });
       },
     );
 

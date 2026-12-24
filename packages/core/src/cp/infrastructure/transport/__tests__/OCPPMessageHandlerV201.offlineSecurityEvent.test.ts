@@ -213,10 +213,11 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       const { socket, handler, close, reconnect } = setup(version);
       close();
 
-      await handler.sendSecurityEventNotification(
-        "TamperDetectionActivated",
-        "cover opened",
-      );
+      await handler.publish({
+        kind: "securityEvent",
+        type: "TamperDetectionActivated",
+        techInfo: "cover opened",
+      });
       expect(socket.calls).toEqual([]);
 
       vi.setSystemTime(new Date(T0.getTime() + 600_000));
@@ -236,7 +237,7 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
     it("sends nothing queued twice", async () => {
       const { socket, handler, close, reconnect } = setup(version);
       close();
-      await handler.sendSecurityEventNotification("ResetOrReboot");
+      await handler.publish({ kind: "securityEvent", type: "ResetOrReboot" });
       await reconnect();
       await reconnect();
       expect(socket.securityEvents()).toHaveLength(1);
@@ -247,7 +248,7 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       close();
 
       await expect(
-        handler.sendSecurityEventNotification("InvalidMessages"),
+        handler.publish({ kind: "securityEvent", type: "InvalidMessages" }),
       ).rejects.toBeInstanceOf(OcppCallNoAnswerError);
       await reconnect();
 
@@ -260,7 +261,10 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
         const { socket, handler, reconnect } = setup(version);
         socket.settleOnce = outcome;
 
-        await handler.sendSecurityEventNotification("InvalidCsmsCertificate");
+        await handler.publish({
+          kind: "securityEvent",
+          type: "InvalidCsmsCertificate",
+        });
         expect(socket.calls).toEqual([]);
 
         await reconnect();
@@ -277,7 +281,10 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
         socket.settleOnce = outcome;
 
         await expect(
-          handler.sendSecurityEventNotification("InvalidCsmsCertificate"),
+          handler.publish({
+            kind: "securityEvent",
+            type: "InvalidCsmsCertificate",
+          }),
         ).rejects.toBeInstanceOf(OcppCallNoAnswerError);
         await reconnect();
         expect(socket.calls).toEqual([]);
@@ -286,7 +293,7 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
 
     it("sends a critical event at once while online", async () => {
       const { socket, handler } = setup(version);
-      await handler.sendSecurityEventNotification("FirmwareUpdated");
+      await handler.publish({ kind: "securityEvent", type: "FirmwareUpdated" });
       expect(socket.actions()).toEqual(["SecurityEventNotification"]);
     });
 
@@ -294,7 +301,10 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       const { socket, handler, close, reconnect, start } = setup(version);
       close();
       start();
-      await handler.sendSecurityEventNotification("SettingSystemTime");
+      await handler.publish({
+        kind: "securityEvent",
+        type: "SettingSystemTime",
+      });
       handler.sendTransactionUpdate(1, {
         triggerReason: "MeterValuePeriodic",
       });
@@ -311,8 +321,14 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
     it("keeps an event the socket refuses at the head and sends it after the next boot", async () => {
       const { socket, handler, close, reconnect } = setup(version);
       close();
-      await handler.sendSecurityEventNotification("StartupOfTheDevice");
-      await handler.sendSecurityEventNotification("MemoryExhaustion");
+      await handler.publish({
+        kind: "securityEvent",
+        type: "StartupOfTheDevice",
+      });
+      await handler.publish({
+        kind: "securityEvent",
+        type: "MemoryExhaustion",
+      });
       socket.refuseAction = "SecurityEventNotification";
 
       await reconnect();
@@ -329,10 +345,11 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       const { socket, handler, close, reconnect } = setup(version);
       close();
       for (let index = 0; index < MAX_QUEUED_SECURITY_EVENTS + 2; index += 1) {
-        await handler.sendSecurityEventNotification(
-          "SecurityLogWasCleared",
-          `n${index}`,
-        );
+        await handler.publish({
+          kind: "securityEvent",
+          type: "SecurityLogWasCleared",
+          techInfo: `n${index}`,
+        });
       }
       expect(logger.warn).toHaveBeenCalledTimes(1);
 

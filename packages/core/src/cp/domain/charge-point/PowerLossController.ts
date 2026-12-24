@@ -1,11 +1,11 @@
+import type { StationTimers } from "../services/StationTimers";
 import { LogType, type Logger } from "../../shared/Logger";
 import type { EventEmitter } from "../../shared/EventEmitter";
-import type { SimClock, TimerHandle } from "../../shared/clock";
 import type { Connector } from "../connector/Connector";
 import type { TransactionStopTriggerReason } from "../connector/Transaction";
+import { reportedChargingState } from "../connector/connectorFacts";
 import type { Outbox } from "../transport/Outbox";
 import type { ChargePointSocket } from "../transport/ChargePointSocket";
-import { OCPPStatus } from "../types/OcppTypes";
 import { isOcpp2Version, OCPP_2_0_1, OCPP_2_1 } from "../types/OcppVersion";
 import type { ChargePoint } from "./ChargePoint";
 import type { ChargePointEvents } from "./ChargePointEvents";
@@ -30,7 +30,7 @@ export interface PowerLossHost {
     | "restorePower"
     | "stopTransaction"
   >;
-  readonly clock: () => SimClock;
+  readonly timers: () => StationTimers;
   readonly connectors: () => Map<number, Connector>;
   readonly events: () => EventEmitter<ChargePointEvents>;
   readonly logger: () => Logger;
@@ -50,9 +50,14 @@ export interface PowerLossHost {
  * restore; the charge point keeps the public methods as thin delegates and
  * asks `poweredOff` wherever it must not act without power.
  */
+/** The deadline of a timed power restore in the station's timers. */
+const POWER_RESTORE = "powerRestore";
+
 export class PowerLossController {
   private _powerLoss: PowerLossRecord | null = null;
-  private _powerRestoreTimer: TimerHandle | null = null;
+  /** What the armed `powerRestore` deadline restores with. */
+  private _restoreOptions: PowerRestoreOptions = {};
+  private _restoreRegistered = false;
   /** #455: the recovery to run once the next BootNotification is Accepted. */
   private _powerRecovery: {
     loss: PowerLossRecord;
@@ -64,10 +69,7 @@ export class PowerLossController {
 
   /** Drop the timed restore (dispose). */
   clearRestoreTimer(): void {
-    if (this._powerRestoreTimer !== null) {
-      this.host.clock().clearTimeout(this._powerRestoreTimer);
-      this._powerRestoreTimer = null;
-    }
+    this.host.timers().cancel(POWER_RESTORE);
   }
 
   /** Whether the station is without power (#455). */
@@ -116,10 +118,18 @@ export class PowerLossController {
     this.host.teardownAfterClose();
     const { restoreAfterMs, ...restore } = options;
     if (restoreAfterMs !== undefined) {
-      this._powerRestoreTimer = this.host.clock().setTimeout(() => {
-        this._powerRestoreTimer = null;
-        if (this._powerLoss) this.host.chargePoint.restorePower(restore);
-      }, restoreAfterMs);
+      const timers = this.host.timers();
+      if (!this._restoreRegistered) {
+        // The charge point builds its timers after its collaborators.
+        this._restoreRegistered = true;
+        timers.register(POWER_RESTORE, () => {
+          if (this._powerLoss) {
+            this.host.chargePoint.restorePower(this._restoreOptions);
+          }
+        });
+      }
+      this._restoreOptions = restore;
+      timers.arm(POWER_RESTORE, restoreAfterMs);
     }
     return record;
   }
@@ -134,10 +144,7 @@ export class PowerLossController {
   restorePower(options: PowerRestoreOptions = {}): PowerRestoreResult {
     const loss = this._powerLoss;
     if (!loss) throw new PowerStateError("not_powered_off");
-    if (this._powerRestoreTimer !== null) {
-      this.host.clock().clearTimeout(this._powerRestoreTimer);
-      this._powerRestoreTimer = null;
-    }
+    this.host.timers().cancel(POWER_RESTORE);
     const restoredAt = this.host.nowDate();
     const outageMs = Math.max(0, restoredAt.getTime() - loss.at.getTime());
     this._powerLoss = null;
@@ -230,18 +237,10 @@ export class PowerLossController {
       }
       if (this.host.ocppVersion() === OCPP_2_1) {
         // B13.FR.30, E17.FR.14: Updated + TxResumed with the charging state.
-        const status = connector.status;
         this.host.outbox().sendTransactionUpdate(connectorId, {
           // Not in the 2.0.1 vocabulary the encoder is typed against; 2.1 only.
           triggerReason: "TxResumed" as TransactionStopTriggerReason,
-          chargingState:
-            status === OCPPStatus.Charging
-              ? "Charging"
-              : status === OCPPStatus.SuspendedEV
-                ? "SuspendedEV"
-                : status === OCPPStatus.SuspendedEVSE
-                  ? "SuspendedEVSE"
-                  : "EVConnected",
+          chargingState: reportedChargingState(connector.record),
         });
       } else if (twoX) {
         this.host

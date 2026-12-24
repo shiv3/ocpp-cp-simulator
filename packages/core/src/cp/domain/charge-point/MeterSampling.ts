@@ -1,5 +1,6 @@
+import type { SimClock } from "../../shared/clock";
+import type { StationTimers } from "../services/StationTimers";
 import { LogType, type Logger } from "../../shared/Logger";
-import type { SimClock, TimerHandle } from "../../shared/clock";
 import type { Connector } from "../connector/Connector";
 import { OcmfMeter } from "../connector/SignedMeterData";
 import {
@@ -53,6 +54,7 @@ export interface MeterSamplingHost {
     | "txUpdatedMeterValues"
   >;
   readonly clock: () => SimClock;
+  readonly timers: () => StationTimers;
   readonly configuration: () => ConfigurationStore;
   readonly connectors: () => Map<number, Connector>;
   readonly logger: () => Logger;
@@ -67,6 +69,10 @@ export interface MeterSamplingHost {
  * history (#607). Owns the sampler timers; the charge point keeps the
  * public methods as thin delegates.
  */
+/** The kinds of the samplers' deadlines in the station's timers. */
+const METER_SAMPLING = "meterSampling";
+const TX_ENDED_SAMPLE = "txEndedSample";
+
 export class MeterSampling {
   /**
    * #347: whether the meter-value scheduler's samples taken during an OCPP
@@ -75,16 +81,49 @@ export class MeterSampling {
    * standalone MeterValues. Ignored on 1.x. See {@link sendScheduledMeterValue}.
    */
   txUpdatedMeterValues = true;
-  /** Station-driven periodic samplers of the running transactions. */
-  readonly samplers: Map<number, TimerHandle> = new Map();
-  /** #1046: 2.x timers of `SampledDataCtrlr.TxEndedInterval`, one per
-   *  running transaction, independent of the meter-value tick. */
-  readonly txEndedSamplers: Map<number, TimerHandle> = new Map();
+  /**
+   * Station-driven periodic samplers of the running transactions: the
+   * deadline `meterSampling:<connectorId>` of the station's timers, and the
+   * connector it samples (a connector replaced under the same id is not
+   * sampled by the old one's deadline, #839).
+   */
+  private readonly periodic = new Map<number, Connector>();
+  /**
+   * #1046: 2.x `SampledDataCtrlr.TxEndedInterval` samplers, one per running
+   * transaction, independent of the meter-value tick: the deadline
+   * `txEndedSample:<connectorId>`, with the grid it is on.
+   */
+  private readonly txEnded = new Map<
+    number,
+    { connector: Connector; anchor: number; due: number; intervalMs: number }
+  >();
 
   /** #315: one simulated signing meter per connector, made on first use. */
   private readonly _signedMeters = new Map<number, OcmfMeter>();
 
+  private registered = false;
+
   constructor(private readonly host: MeterSamplingHost) {}
+
+  /** The charge point builds its timers after its collaborators, so the
+   *  handlers are registered on first use. */
+  private ensureRegistered(): void {
+    if (this.registered) return;
+    this.registered = true;
+    const timers = this.host.timers();
+    timers.register(METER_SAMPLING, (key) => this.onPeriodicDue(Number(key)));
+    timers.register(TX_ENDED_SAMPLE, (key) => this.onTxEndedDue(Number(key)));
+  }
+
+  /** The names of the periodic samplers armed now. */
+  armedSamplers(): Set<string> {
+    return new Set(
+      this.host
+        .timers()
+        .armed()
+        .filter((name) => name.startsWith(`${METER_SAMPLING}:`)),
+    );
+  }
 
   /**
    * The connector's simulated OCMF signing meter while `SampledDataSignReadings`
@@ -127,7 +166,13 @@ export class MeterSampling {
     overrides?: MeterSampleOverrides,
   ): void {
     if (connectorId === 0 && this.host.mainMeter()) {
-      this.host.outbox().sendMeterValue(undefined, 0, context, overrides);
+      this.host.outbox().publish({
+        kind: "meterValues",
+        transactionId: undefined,
+        connectorId: 0,
+        context,
+        overrides,
+      });
       return;
     }
     const connector = this.host.chargePoint.getConnector(connectorId);
@@ -137,14 +182,13 @@ export class MeterSampling {
         .error(`Connector ${connectorId} not found`, LogType.METER_VALUE);
       return;
     }
-    this.host
-      .outbox()
-      .sendMeterValue(
-        connector.transaction?.id ?? undefined,
-        connectorId,
-        context,
-        overrides,
-      );
+    this.host.outbox().publish({
+      kind: "meterValues",
+      transactionId: connector.transaction?.id ?? undefined,
+      connectorId,
+      context,
+      overrides,
+    });
   }
 
   /**
@@ -190,17 +234,21 @@ export class MeterSampling {
       const id = connector.transaction?.id;
       const transactionId =
         connector.hasRunningTransaction && id ? id : undefined;
-      this.host
-        .outbox()
-        .sendMeterValue(transactionId, connector.id, "Sample.Clock", {
-          measurands,
-          timestamp,
-        });
+      this.host.outbox().publish({
+        kind: "meterValues",
+        transactionId,
+        connectorId: connector.id,
+        context: "Sample.Clock",
+        overrides: { measurands, timestamp },
+      });
     });
     if (this.host.mainMeter()) {
-      this.host.outbox().sendMeterValue(undefined, 0, "Sample.Clock", {
-        measurands,
-        timestamp,
+      this.host.outbox().publish({
+        kind: "meterValues",
+        transactionId: undefined,
+        connectorId: 0,
+        context: "Sample.Clock",
+        overrides: { measurands, timestamp },
       });
     }
   }
@@ -284,49 +332,68 @@ export class MeterSampling {
    */
   startTxEndedSampling(connector: Connector, anchorMs?: number): void {
     if (!isOcpp2Version(this.host.chargePoint.ocppVersion)) return;
-    if (this.txEndedSamplers.has(connector.id)) return;
+    if (this.host.timers().isArmed(`${TX_ENDED_SAMPLE}:${connector.id}`)) {
+      return;
+    }
     const transaction = connector.transaction;
     if (!transaction || !connector.hasRunningTransaction) return;
     const intervalMs = this.host.configuration().txEndedInterval() * 1000;
     if (intervalMs <= 0) return;
-    const clock = this.host.clock();
-    let anchor =
+    const anchor =
       anchorMs ??
       this.lastPeriodicTxEndedMs(transaction) ??
       transaction.startTime.getTime();
-    const arm = (): void => {
-      // The next grid instant strictly after now (a restart or a late timer
-      // skips the instants it missed instead of back-filling them).
-      const now = clock.now();
-      const steps = Math.max(1, Math.floor((now - anchor) / intervalMs) + 1);
-      const due = anchor + steps * intervalMs;
-      this.txEndedSamplers.set(
-        connector.id,
-        clock.setTimeout(() => {
-          // A connector removed or replaced, or a transaction that ended,
-          // while the timer ran is not sampled any more.
-          if (
-            !connector.hasRunningTransaction ||
-            this.host.connectors().get(connector.id) !== connector
-          ) {
-            this.stopTxEndedSampling(connector.id);
-            return;
-          }
-          const measurands = this.host.configuration().stopTxnSampledData();
-          if (measurands.length > 0) {
-            this.host.chargePoint.recordTxEndedSample(
-              connector,
-              measurands,
-              "Sample.Periodic",
-              new Date(due),
-            );
-          }
-          anchor = due;
-          arm();
-        }, due - now),
+    this.ensureRegistered();
+    this.txEnded.set(connector.id, {
+      connector,
+      anchor,
+      due: anchor,
+      intervalMs,
+    });
+    this.armTxEnded(connector.id);
+  }
+
+  /** Arm the next grid instant strictly after now (a restart or a late timer
+   *  skips the instants it missed instead of back-filling them). */
+  private armTxEnded(connectorId: number): void {
+    const entry = this.txEnded.get(connectorId);
+    if (!entry) return;
+    const { intervalMs } = entry;
+    const now = this.host.clock().now();
+    const steps = Math.max(
+      1,
+      Math.floor((now - entry.anchor) / intervalMs) + 1,
+    );
+    entry.due = entry.anchor + steps * intervalMs;
+    this.host
+      .timers()
+      .arm(`${TX_ENDED_SAMPLE}:${connectorId}`, entry.due - now);
+  }
+
+  private onTxEndedDue(connectorId: number): void {
+    const entry = this.txEnded.get(connectorId);
+    if (!entry) return;
+    const { connector, due } = entry;
+    // A connector removed or replaced, or a transaction that ended, while the
+    // timer ran is not sampled any more.
+    if (
+      !connector.hasRunningTransaction ||
+      this.host.connectors().get(connector.id) !== connector
+    ) {
+      this.stopTxEndedSampling(connector.id);
+      return;
+    }
+    const measurands = this.host.configuration().stopTxnSampledData();
+    if (measurands.length > 0) {
+      this.host.chargePoint.recordTxEndedSample(
+        connector,
+        measurands,
+        "Sample.Periodic",
+        new Date(due),
       );
-    };
-    arm();
+    }
+    entry.anchor = due;
+    this.armTxEnded(connectorId);
   }
 
   private lastPeriodicTxEndedMs(transaction: {
@@ -349,9 +416,8 @@ export class MeterSampling {
   /** #1046: a new `TxEndedInterval` starts the grid over, from now, on every
    *  running transaction; 0 leaves them without a timer. */
   rearmTxEndedSampling(): void {
-    for (const connectorId of [...this.txEndedSamplers.keys()]) {
-      this.stopTxEndedSampling(connectorId);
-    }
+    this.host.timers().cancelKind(TX_ENDED_SAMPLE);
+    this.txEnded.clear();
     const now = this.host.clock().now();
     for (const connector of this.host.connectors().values()) {
       if (connector.hasRunningTransaction)
@@ -360,20 +426,17 @@ export class MeterSampling {
   }
 
   stopTxEndedSampling(connectorId: number): void {
-    const timer = this.txEndedSamplers.get(connectorId);
-    if (timer === undefined) return;
-    this.host.clock().clearTimeout(timer);
-    this.txEndedSamplers.delete(connectorId);
+    this.txEnded.delete(connectorId);
+    this.host.timers().cancel(`${TX_ENDED_SAMPLE}:${connectorId}`);
   }
 
   /** Stops every sampler timer (terminal teardown). */
   stopAllSampling(): void {
-    for (const connectorId of [...this.samplers.keys()]) {
-      this.stopPeriodicSampling(connectorId);
-    }
-    for (const connectorId of [...this.txEndedSamplers.keys()]) {
-      this.stopTxEndedSampling(connectorId);
-    }
+    const timers = this.host.timers();
+    timers.cancelKind(METER_SAMPLING);
+    timers.cancelKind(TX_ENDED_SAMPLE);
+    this.periodic.clear();
+    this.txEnded.clear();
   }
 
   recordAlignedTxEndedSamples(measurands: string[], boundaryMs: number): void {
@@ -409,39 +472,45 @@ export class MeterSampling {
    */
   startPeriodicSampling(connector: Connector): void {
     if (isOcpp2Version(this.host.chargePoint.ocppVersion)) return;
-    if (this.samplers.has(connector.id)) return;
+    if (this.host.timers().isArmed(`${METER_SAMPLING}:${connector.id}`)) return;
     connector.setStationOwnsMeterSampling(true);
     const seconds = this.host.configuration().meterValueSampleInterval();
     if (seconds <= 0) return;
-    const timer = this.host.clock().setInterval(() => {
-      // A connector removed (or replaced under the same id) while its timer
-      // ran is not sampled any more (#839).
-      if (
-        !connector.hasRunningTransaction ||
-        this.host.connectors().get(connector.id) !== connector
-      ) {
-        this.stopPeriodicSampling(connector.id);
-        return;
-      }
-      // A transaction whose StartTransaction.req was answered with a
-      // CALLERROR (#527) is sampled too (errata 3.15, §4.7: every interval,
-      // SHALL): the MeterValues.req carries the id its StartTransaction got,
-      // or -1 until it has one (errata 3.18, §4.8; #565).
-      // Offline too: §3.7 "When offline, the Charge Point MUST queue any
-      // transaction-related messages", periodic MeterValues included. The
-      // outbox queues it (a MeterValues of a transaction) and replays it in
-      // order after the reconnect.
-      this.host.chargePoint.sendScheduledMeterValue(connector.id);
-    }, seconds * 1000);
-    this.samplers.set(connector.id, timer);
+    this.ensureRegistered();
+    this.periodic.set(connector.id, connector);
+    this.host
+      .timers()
+      .armEvery(`${METER_SAMPLING}:${connector.id}`, seconds * 1000);
+  }
+
+  private onPeriodicDue(connectorId: number): void {
+    const connector = this.periodic.get(connectorId);
+    if (!connector) return;
+    // A connector removed (or replaced under the same id) while its timer
+    // ran is not sampled any more (#839).
+    if (
+      !connector.hasRunningTransaction ||
+      this.host.connectors().get(connectorId) !== connector
+    ) {
+      this.stopPeriodicSampling(connectorId);
+      return;
+    }
+    // A transaction whose StartTransaction.req was answered with a
+    // CALLERROR (#527) is sampled too (errata 3.15, §4.7: every interval,
+    // SHALL): the MeterValues.req carries the id its StartTransaction got,
+    // or -1 until it has one (errata 3.18, §4.8; #565).
+    // Offline too: §3.7 "When offline, the Charge Point MUST queue any
+    // transaction-related messages", periodic MeterValues included. The
+    // outbox queues it (a MeterValues of a transaction) and replays it in
+    // order after the reconnect.
+    this.host.chargePoint.sendScheduledMeterValue(connectorId);
   }
 
   /** #839: a new `MeterValueSampleInterval` starts the cadence over on every
    *  running transaction; 0 leaves them without a sampler. */
   rearmPeriodicSampling(): void {
-    for (const connectorId of [...this.samplers.keys()]) {
-      this.stopPeriodicSampling(connectorId);
-    }
+    this.host.timers().cancelKind(METER_SAMPLING);
+    this.periodic.clear();
     for (const connector of this.host.connectors().values()) {
       if (connector.hasRunningTransaction)
         this.startPeriodicSampling(connector);
@@ -449,10 +518,8 @@ export class MeterSampling {
   }
 
   stopPeriodicSampling(connectorId: number): void {
-    const timer = this.samplers.get(connectorId);
-    if (timer === undefined) return;
-    this.host.clock().clearInterval(timer);
-    this.samplers.delete(connectorId);
+    this.periodic.delete(connectorId);
+    this.host.timers().cancel(`${METER_SAMPLING}:${connectorId}`);
   }
 
   /**

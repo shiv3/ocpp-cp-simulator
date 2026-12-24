@@ -978,6 +978,14 @@ without an EVSE (#703). OCPP 1.6 `connectorId: 0` is unchanged. Station
 availability is not reported separately; a `ChargingStation.AvailabilityState`
 NotifyEvent (G04.FR.05, a MAY) is not sent.
 
+A connector keeps the finer OCPP 1.6 status inside, so a change such as
+`Preparing` to `Charging` leaves the 2.x value (`Occupied`) as it was. By
+default the station reports every change, also one that repeats the value. A
+program that builds the charge point can pass the transport option
+`ocpp2StatusCadence: "newValueOnly"`: such a change then sends only the
+`TransactionEvent` with the new `chargingState`, if there is one. A status that
+is written again unchanged, and the answer to a TriggerMessage, are always sent.
+
 ## EVSE and connector numbering on 2.x
 
 The domain numbers connectors 1..N (the OCPP 1.6 `connectorId`, the

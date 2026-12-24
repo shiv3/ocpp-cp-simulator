@@ -627,6 +627,31 @@ describe("layer direction inside src/cp (#571)", () => {
     ).toBeNull();
   });
 
+  it("keeps the station kernel free of every other file", () => {
+    const kernel = "packages/core/src/station-kernel";
+    for (const to of [
+      `${cp}/domain/x.ts`,
+      `${cp}/shared/x.ts`,
+      `${kernel}/adapters/v16.ts`,
+      "packages/core/src/utils/y.ts",
+      "packages/ocpp/src/y.ts",
+    ]) {
+      expect(layerViolationOf(`${kernel}/a.ts`, to)).not.toBeNull();
+    }
+    expect(layerViolationOf(`${kernel}/a.ts`, `${kernel}/b.ts`)).toBeNull();
+    for (const layer of ["domain", "application", "infrastructure"]) {
+      expect(
+        layerViolationOf(`${cp}/${layer}/x.ts`, `${kernel}/a.ts`),
+      ).toBeNull();
+    }
+    expect(
+      layerViolationOf(`${cp}/shared/x.ts`, `${kernel}/a.ts`),
+    ).not.toBeNull();
+    expect(
+      layerViolationOf(`${cp}/domain/x.ts`, `${kernel}/adapters/v16.ts`),
+    ).not.toBeNull();
+  });
+
   it("fails on an import against the direction, type-only ones included", () => {
     const r = run({
       [`${cp}/domain/a.ts`]: 'import type { B } from "../application/b";',

@@ -30,7 +30,9 @@
 // Inside packages/core/src/cp the layers have a direction too (#571):
 // domain may import only domain and shared; application may import domain,
 // application and shared (never infrastructure); infrastructure may import
-// every layer; shared imports only shared. Every layer may use the other
+// every layer; shared imports only shared. Below them is the station kernel
+// (packages/core/src/station-kernel/*.ts): every layer but shared may import it
+// and it imports nothing but itself. Every layer of src/cp may use the other
 // workspace packages the package rules above allow. LAYER_EXEMPTIONS lists
 // the edges let through; it is empty since #575, and an entry that stops
 // matching fails the run. Tests are not checked.
@@ -294,7 +296,14 @@ export const TEST_ALLOW_LIST: readonly KnownViolation[] = [];
 // ---------------------------------------------------------------------------
 
 export const CP_ROOT = "packages/core/src/cp/";
+/**
+ * The pure station kernel: the files directly in this directory are the
+ * `kernel` layer, below every other one. A subdirectory (an adapter, a
+ * runtime) is not part of it.
+ */
+export const KERNEL_ROOT = "packages/core/src/station-kernel/";
 export const LAYERS = [
+  "kernel",
   "domain",
   "application",
   "infrastructure",
@@ -306,11 +315,19 @@ export type Layer = (typeof LAYERS)[number];
  * Which layers each layer may import (itself always included). An import of a
  * file under packages/core/src outside src/cp, or of an app, is also refused
  * from domain and shared: those layers know nothing of the code around them.
+ * The kernel may import nothing but itself, no other package either.
  */
 export const LAYER_RULES: Readonly<Record<Layer, readonly Layer[]>> = {
-  domain: ["domain", "shared"],
-  application: ["domain", "application", "shared"],
-  infrastructure: ["domain", "application", "infrastructure", "shared"],
+  kernel: ["kernel"],
+  domain: ["kernel", "domain", "shared"],
+  application: ["kernel", "domain", "application", "shared"],
+  infrastructure: [
+    "kernel",
+    "domain",
+    "application",
+    "infrastructure",
+    "shared",
+  ],
   shared: ["shared"],
 };
 
@@ -318,9 +335,14 @@ export const LAYER_RULES: Readonly<Record<Layer, readonly Layer[]>> = {
 const SEALED_LAYERS: ReadonlySet<Layer> = new Set<Layer>(["domain", "shared"]);
 
 export function layerOf(file: string): Layer | null {
+  if (file.startsWith(KERNEL_ROOT)) {
+    return file.slice(KERNEL_ROOT.length).includes("/") ? null : "kernel";
+  }
   if (!file.startsWith(CP_ROOT)) return null;
   const top = file.slice(CP_ROOT.length).split("/")[0];
-  return (LAYERS as readonly string[]).includes(top!) ? (top as Layer) : null;
+  return top !== "kernel" && (LAYERS as readonly string[]).includes(top!)
+    ? (top as Layer)
+    : null;
 }
 
 /**
@@ -752,6 +774,7 @@ export function layerViolationOf(
   if (b) {
     return LAYER_RULES[a].includes(b) ? null : { group: `layer ${a} ⊅ ${b}` };
   }
+  if (a === "kernel") return { group: "kernel ⊅ outside" };
   if (
     SEALED_LAYERS.has(a) &&
     (to.startsWith("apps/") ||

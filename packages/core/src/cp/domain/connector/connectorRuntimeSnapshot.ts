@@ -17,8 +17,6 @@ export interface ConnectorRuntimeSnapshotHost {
   setSocAwaitsNextTransaction(value: boolean): void;
   lastAutoStartedScenarioKey(): string | null;
   setLastAutoStartedScenarioKey(value: string | null): void;
-  setEvCableConnected(value: boolean): void;
-  setEvReady(value: boolean): void;
   transaction(): Transaction | null;
   hasRunningTransaction(): boolean;
   emit: EventEmitter<ConnectorEvents>["emit"];
@@ -42,6 +40,7 @@ export class ConnectorRuntimeSnapshot {
     availability: OCPPAvailability;
     scheduledAvailability: OCPPAvailability | null;
     transaction: Transaction | null;
+    cablePlugged: boolean;
     meterValueWh: number;
     socPercent: number | null;
     socAwaitsNextTransaction: boolean;
@@ -57,6 +56,7 @@ export class ConnectorRuntimeSnapshot {
       transaction: record.transaction
         ? transactionOfRecord(record.transaction)
         : null,
+      cablePlugged: record.facts.cable === "plugged",
       meterValueWh: this.host.meterValueWh(),
       socPercent: this.host.socPercent(),
       socAwaitsNextTransaction: this.host.socAwaitsNextTransaction(),
@@ -80,6 +80,8 @@ export class ConnectorRuntimeSnapshot {
     availability: OCPPAvailability;
     scheduledAvailability: OCPPAvailability | null;
     transaction: Transaction | null;
+    /** Absent in snapshots written before this field existed: inferred. */
+    cablePlugged?: boolean;
     meterValueWh: number;
     socPercent: number | null;
     /** Absent in snapshots written before this field existed; `false` there,
@@ -101,6 +103,11 @@ export class ConnectorRuntimeSnapshot {
             signedBeginOcmf: undefined,
           })
         : null,
+      ev: {
+        plugged: restoredCable(snapshot),
+        // Not stored: only a connector suspended by the EV proves it.
+        ready: snapshot.status !== OCPPStatus.SuspendedEV,
+      },
     });
     // #315: the signing key is in memory only, so a begin reading signed
     // before the restart no longer matches MeterPublicKey<id>; drop it.
@@ -122,20 +129,6 @@ export class ConnectorRuntimeSnapshot {
     this.host.setLastAutoStartedScenarioKey(
       snapshot.lastAutoStartedScenarioKey,
     );
-    // The cable is not stored (#453). What a restart shows of it is inferred
-    // from what the snapshot proves: a running transaction, or a status that
-    // only exists with an EV on the cable, means a plugged-in EV. Nothing
-    // else is invented; a restart is not a cable event.
-    this.host.setEvCableConnected(
-      (snapshot.transaction !== null &&
-        snapshot.transaction.stopTime === null) ||
-        snapshot.status === OCPPStatus.Preparing ||
-        snapshot.status === OCPPStatus.Finishing ||
-        snapshot.status === OCPPStatus.SuspendedEV ||
-        snapshot.status === OCPPStatus.SuspendedEVSE ||
-        snapshot.status === OCPPStatus.Charging,
-    );
-    this.host.setEvReady(snapshot.status !== OCPPStatus.SuspendedEV);
     const restored = this.host.transaction();
     if (restored && this.host.hasRunningTransaction()) {
       this.host.emit("transactionRestored", {
@@ -143,4 +136,29 @@ export class ConnectorRuntimeSnapshot {
       });
     }
   }
+}
+
+/**
+ * The stored cable, except where the restored status says there is one
+ * (#453): these four statuses only exist with an EV on the cable, but a
+ * station can reach them without a plug-in (a 2.x session begun by its id
+ * token), and the next session after a restart starts at a plugged-in EV.
+ * `Preparing` also exists without a cable. A snapshot written before the cable
+ * was stored counts it, and a running transaction, as one.
+ */
+function restoredCable(snapshot: {
+  status: OCPPStatus;
+  transaction: Transaction | null;
+  cablePlugged?: boolean;
+}): boolean {
+  return (
+    snapshot.status === OCPPStatus.Charging ||
+    snapshot.status === OCPPStatus.SuspendedEV ||
+    snapshot.status === OCPPStatus.SuspendedEVSE ||
+    snapshot.status === OCPPStatus.Finishing ||
+    (snapshot.cablePlugged ??
+      (snapshot.status === OCPPStatus.Preparing ||
+        (snapshot.transaction !== null &&
+          snapshot.transaction.stopTime === null)))
+  );
 }

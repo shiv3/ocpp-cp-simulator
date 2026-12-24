@@ -98,7 +98,11 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
 
       try {
         cp.setMeterValue(1, 5678);
-        handler.sendMeterValue(undefined, 1); // No transactionId in 1.2
+        handler.publish({
+          kind: "meterValues",
+          transactionId: undefined,
+          connectorId: 1,
+        }); // No transactionId in 1.2
 
         const request = await waitForOperationCount(
           csms.received,
@@ -242,7 +246,11 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
 
       try {
         cp.setMeterValue(1, 9999);
-        handler.sendMeterValue(42, 1); // With transactionId in 1.6
+        handler.publish({
+          kind: "meterValues",
+          transactionId: 42,
+          connectorId: 1,
+        }); // With transactionId in 1.6
 
         const request = await waitForOperationCount(
           csms.received,
@@ -361,7 +369,7 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
         });
         // The SOAP requests are chained: once the Heartbeat.req is out,
         // the StartTransaction answer has been handled.
-        handler.sendHeartbeat();
+        handler.publish({ kind: "heartbeat" });
         await waitForOperationCount(csms.received, "Heartbeat", 1);
         await waitForOperationCount(csms.received, "StartTransaction", 1);
 
@@ -483,7 +491,7 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
       handler.setBootStatus({ status: "Accepted" });
 
       try {
-        handler.sendHeartbeat();
+        handler.publish({ kind: "heartbeat" });
 
         const request = await waitForOperationCount(
           csms.received,

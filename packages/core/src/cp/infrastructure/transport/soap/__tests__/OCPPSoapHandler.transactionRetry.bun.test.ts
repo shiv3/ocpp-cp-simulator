@@ -273,13 +273,21 @@ describe("OCPP-S 1.6 transaction message retry (#585, errata 3.2)", () => {
   it("retries a MeterValues of a transaction but not one without", async () => {
     csms.script = { MeterValues: ["ok", "fault", "ok"] };
     const { clock, handler, rejected, discarded } = setup({ interval: 5 });
-    handler.sendMeterValue(undefined, 1);
+    handler.publish({
+      kind: "meterValues",
+      transactionId: undefined,
+      connectorId: 1,
+    });
     await settle();
     expect(csms.count("MeterValues")).toBe(1);
     expect(csms.count("Heartbeat")).toBe(0);
     expect(rejected).toEqual([]);
 
-    handler.sendMeterValue(101, 1);
+    handler.publish({
+      kind: "meterValues",
+      transactionId: 101,
+      connectorId: 1,
+    });
     await settle();
     expect(csms.count("MeterValues")).toBe(2);
     expect(rejected.map((r) => [r.action, r.transactionId, r.attempt])).toEqual(
@@ -441,7 +449,11 @@ describe("OCPP-S 1.6 transaction message retry (#585, errata 3.2)", () => {
       attempts: 2,
       interval: 5,
     });
-    handler.sendMeterValue(101, 1);
+    handler.publish({
+      kind: "meterValues",
+      transactionId: 101,
+      connectorId: 1,
+    });
     await settle();
     await clock.advanceBy(5_000);
     await settle();

@@ -27,26 +27,10 @@ class FakeMessageHandler implements IChargePointMessageHandler {
     this.calls.push({ method, args: [...args] });
   }
 
-  sendBootNotification(
-    ...args: Parameters<IChargePointMessageHandler["sendBootNotification"]>
-  ): ReturnType<IChargePointMessageHandler["sendBootNotification"]> {
-    this.record("sendBootNotification", args);
-  }
-
-  sendHeartbeat(): ReturnType<IChargePointMessageHandler["sendHeartbeat"]> {
-    this.record("sendHeartbeat", []);
-  }
-
   sendStatusNotification(
     ...args: Parameters<IChargePointMessageHandler["sendStatusNotification"]>
   ): ReturnType<IChargePointMessageHandler["sendStatusNotification"]> {
     this.record("sendStatusNotification", args);
-  }
-
-  authorize(
-    ...args: Parameters<IChargePointMessageHandler["authorize"]>
-  ): ReturnType<IChargePointMessageHandler["authorize"]> {
-    this.record("authorize", args);
   }
 
   sendTransactionEvent(
@@ -55,16 +39,18 @@ class FakeMessageHandler implements IChargePointMessageHandler {
     this.record("sendTransactionEvent", args);
   }
 
+  sendChargingState(
+    ...args: Parameters<
+      NonNullable<IChargePointMessageHandler["sendChargingState"]>
+    >
+  ): void {
+    this.record("sendChargingState", args);
+  }
+
   sendTransactionUpdate(
     ...args: Parameters<IChargePointMessageHandler["sendTransactionUpdate"]>
   ): ReturnType<IChargePointMessageHandler["sendTransactionUpdate"]> {
     this.record("sendTransactionUpdate", args);
-  }
-
-  sendMeterValue(
-    ...args: Parameters<IChargePointMessageHandler["sendMeterValue"]>
-  ): ReturnType<IChargePointMessageHandler["sendMeterValue"]> {
-    this.record("sendMeterValue", args);
   }
 
   sendDataTransfer(
@@ -86,12 +72,10 @@ class FakeMessageHandler implements IChargePointMessageHandler {
     });
   }
 
-  sendSecurityEventNotification(
-    ...args: Parameters<
-      IChargePointMessageHandler["sendSecurityEventNotification"]
-    >
-  ): ReturnType<IChargePointMessageHandler["sendSecurityEventNotification"]> {
-    this.record("sendSecurityEventNotification", args);
+  publish(
+    ...args: Parameters<IChargePointMessageHandler["publish"]>
+  ): Promise<void> {
+    this.record("publish", args);
     return Promise.resolve();
   }
 
@@ -100,52 +84,6 @@ class FakeMessageHandler implements IChargePointMessageHandler {
   > {
     this.record("sendSignCertificate", []);
     return Promise.resolve();
-  }
-
-  sendDiagnosticsStatusNotification(
-    ...args: Parameters<
-      IChargePointMessageHandler["sendDiagnosticsStatusNotification"]
-    >
-  ): ReturnType<
-    IChargePointMessageHandler["sendDiagnosticsStatusNotification"]
-  > {
-    this.record("sendDiagnosticsStatusNotification", args);
-  }
-
-  sendFirmwareStatusNotification(
-    ...args: Parameters<
-      IChargePointMessageHandler["sendFirmwareStatusNotification"]
-    >
-  ): ReturnType<IChargePointMessageHandler["sendFirmwareStatusNotification"]> {
-    this.record("sendFirmwareStatusNotification", args);
-  }
-
-  sendLogStatusNotification(
-    ...args: Parameters<IChargePointMessageHandler["sendLogStatusNotification"]>
-  ): ReturnType<IChargePointMessageHandler["sendLogStatusNotification"]> {
-    this.record("sendLogStatusNotification", args);
-  }
-
-  sendSignedFirmwareStatusNotification(
-    ...args: Parameters<
-      IChargePointMessageHandler["sendSignedFirmwareStatusNotification"]
-    >
-  ): ReturnType<
-    IChargePointMessageHandler["sendSignedFirmwareStatusNotification"]
-  > {
-    this.record("sendSignedFirmwareStatusNotification", args);
-  }
-
-  sendNotifyEvent(
-    ...args: Parameters<IChargePointMessageHandler["sendNotifyEvent"]>
-  ): ReturnType<IChargePointMessageHandler["sendNotifyEvent"]> {
-    this.record("sendNotifyEvent", args);
-  }
-
-  queueNotifyEvent(
-    ...args: Parameters<IChargePointMessageHandler["queueNotifyEvent"]>
-  ): ReturnType<IChargePointMessageHandler["queueNotifyEvent"]> {
-    this.record("queueNotifyEvent", args);
   }
 
   highestQueuedNotifyEventId(
@@ -226,13 +164,19 @@ describe("Outbox", () => {
       retryAfter: new Date("2026-01-02T05:04:05.000Z"),
     };
 
-    outbox.sendBootNotification(bootPayload);
-    expectCall(handler, "sendBootNotification", [bootPayload, undefined]);
-    outbox.sendBootNotification(bootPayload, "RemoteReset");
-    expectCall(handler, "sendBootNotification", [bootPayload, "RemoteReset"]);
+    const boot = { kind: "bootNotification", payload: bootPayload } as const;
+    outbox.publish(boot);
+    expectCall(handler, "publish", [boot]);
+    const rebootEvent = {
+      kind: "bootNotification",
+      payload: bootPayload,
+      reason: "RemoteReset",
+    } as const;
+    outbox.publish(rebootEvent);
+    expectCall(handler, "publish", [rebootEvent]);
 
-    outbox.sendHeartbeat();
-    expectCall(handler, "sendHeartbeat", []);
+    outbox.publish({ kind: "heartbeat" });
+    expectCall(handler, "publish", [{ kind: "heartbeat" }]);
 
     outbox.sendStatusNotification(1, OCPPStatus.Available, statusOpts);
     expectCall(handler, "sendStatusNotification", [
@@ -241,8 +185,14 @@ describe("Outbox", () => {
       statusOpts,
     ]);
 
-    outbox.authorize("TAG-1");
-    expectCall(handler, "authorize", ["TAG-1"]);
+    const authorize = {
+      kind: "authorize",
+      tagId: "TAG-1",
+      idTokenType: "Central",
+      outcome: { onWritten: () => undefined },
+    } as const;
+    outbox.publish(authorize);
+    expectCall(handler, "publish", [authorize]);
 
     const event: TransactionLifecycleEvent = {
       phase: "ended",
@@ -251,6 +201,9 @@ describe("Outbox", () => {
     };
     outbox.sendTransactionEvent(event);
     expectCall(handler, "sendTransactionEvent", [event]);
+
+    outbox.sendChargingState(1, OCPPStatus.Charging);
+    expectCall(handler, "sendChargingState", [1, OCPPStatus.Charging]);
 
     const updateOptions: Parameters<
       IChargePointMessageHandler["sendTransactionUpdate"]
@@ -262,8 +215,15 @@ describe("Outbox", () => {
       measurands: ["Energy.Active.Import.Register"],
       timestamp: new Date("2026-10-28T12:15:00Z"),
     };
-    outbox.sendMeterValue(42, 1, "Sample.Clock", overrides);
-    expectCall(handler, "sendMeterValue", [42, 1, "Sample.Clock", overrides]);
+    const meterValues = {
+      kind: "meterValues",
+      transactionId: 42,
+      connectorId: 1,
+      context: "Sample.Clock",
+      overrides,
+    } as const;
+    outbox.publish(meterValues);
+    expectCall(handler, "publish", [meterValues]);
 
     void outbox.sendDataTransfer("Vendor", "Message", '{"ok":true}');
     expectCall(handler, "sendDataTransfer", [
@@ -276,42 +236,34 @@ describe("Outbox", () => {
     void outbox.sendOcppCall(expert);
     expectCall(handler, "sendOcppCall", [expert]);
 
-    void outbox.sendSecurityEventNotification(
-      "StartupOfTheDevice",
-      "boot accepted",
-    );
-    expectCall(handler, "sendSecurityEventNotification", [
-      "StartupOfTheDevice",
-      "boot accepted",
-    ]);
+    const securityEvent = {
+      kind: "securityEvent",
+      type: "StartupOfTheDevice",
+      techInfo: "boot accepted",
+    } as const;
+    void outbox.publish(securityEvent);
+    expectCall(handler, "publish", [securityEvent]);
 
     void outbox.sendSignCertificate();
     expectCall(handler, "sendSignCertificate", []);
 
-    outbox.sendDiagnosticsStatusNotification("Uploading");
-    expectCall(handler, "sendDiagnosticsStatusNotification", ["Uploading"]);
-
     // #345: the requestId rides through to the handler too.
-    outbox.sendFirmwareStatusNotification("Downloaded", 41);
-    expectCall(handler, "sendFirmwareStatusNotification", ["Downloaded", 41]);
-
-    outbox.sendLogStatusNotification("Uploading", 7);
-    expectCall(handler, "sendLogStatusNotification", ["Uploading", 7]);
-
-    outbox.sendNotifyEvent([]);
-    expectCall(handler, "sendNotifyEvent", [[]]);
-
-    outbox.queueNotifyEvent([]);
-    expectCall(handler, "queueNotifyEvent", [[]]);
+    for (const event of [
+      { kind: "diagnosticsStatus", status: "Uploading" },
+      { kind: "firmwareStatus", status: "Downloaded", requestId: 41 },
+      { kind: "logStatus", status: "Uploading", requestId: 7 },
+      { kind: "signedFirmwareStatus", status: "Downloading", requestId: 9 },
+      { kind: "securityEventQueued", type: "ResetOrReboot" },
+      { kind: "queuedSecurityEventsReleased" },
+      { kind: "notifyEvent", events: [] },
+      { kind: "notifyEventQueued", events: [] },
+    ] as const) {
+      outbox.publish(event);
+      expectCall(handler, "publish", [event]);
+    }
 
     expect(outbox.highestQueuedNotifyEventId()).toBe(12);
     expectCall(handler, "highestQueuedNotifyEventId", []);
-
-    outbox.sendSignedFirmwareStatusNotification("Downloading", 9);
-    expectCall(handler, "sendSignedFirmwareStatusNotification", [
-      "Downloading",
-      9,
-    ]);
 
     outbox.setBootStatus(bootStatus);
     expectCall(handler, "setBootStatus", [bootStatus]);

@@ -129,11 +129,12 @@ export class DeviceModelPublisher {
         emit: (events) =>
           queueMicrotask(() => {
             if (!evaluation.disposed)
-              this.host.outbox().sendNotifyEvent(events);
+              this.host.outbox().publish({ kind: "notifyEvent", events });
           }),
         // N07.FR.04, N08.FR.03: queued at once, in production order with
         // the TransactionEvents queued offline (#538).
-        queue: (events) => this.host.outbox().queueNotifyEvent(events),
+        queue: (events) =>
+          this.host.outbox().publish({ kind: "notifyEventQueued", events }),
         offlineQueuingSeverity: () =>
           this.host.configuration().offlineQueuingSeverity(),
         transactionActive: () =>

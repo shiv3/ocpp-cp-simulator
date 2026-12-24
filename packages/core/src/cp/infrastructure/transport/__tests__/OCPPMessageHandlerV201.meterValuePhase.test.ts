@@ -106,7 +106,11 @@ describe("OCPPMessageHandlerV201.sendMeterValue phase passthrough (#301)", () =>
       new Map() as never,
     );
 
-    handler.sendMeterValue(undefined, 1);
+    handler.publish({
+      kind: "meterValues",
+      transactionId: undefined,
+      connectorId: 1,
+    });
 
     const call = fakeSocket.sentCalls.find((c) => c.action === "MeterValues");
     expect(call).toBeDefined();
@@ -141,9 +145,15 @@ describe("OCPPMessageHandlerV201 clock-aligned overrides (#454)", () => {
   it("MeterValuesRequest honours measurand and timestamp overrides", () => {
     const { fakeSocket, handler } = makeHandler(threePhaseConnectorStub());
 
-    handler.sendMeterValue(undefined, 1, "Sample.Clock", {
-      measurands: ["Energy.Active.Import.Register"],
-      timestamp: boundary,
+    handler.publish({
+      kind: "meterValues",
+      transactionId: undefined,
+      connectorId: 1,
+      context: "Sample.Clock",
+      overrides: {
+        measurands: ["Energy.Active.Import.Register"],
+        timestamp: boundary,
+      },
     });
 
     const payload = fakeSocket.sentCalls.find(

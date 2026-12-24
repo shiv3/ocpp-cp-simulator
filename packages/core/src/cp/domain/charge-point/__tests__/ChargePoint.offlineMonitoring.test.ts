@@ -136,17 +136,19 @@ describe.each(VERSIONS)(
       await vi.advanceTimersByTimeAsync(0);
       const handler = cp["_messageHandler"] as unknown as {
         _webSocket: { isConnected: () => boolean };
-        queueNotifyEvent: (events: unknown[]) => void;
+        publish: (event: { kind: string }) => void;
       };
       vi.mocked(handler._webSocket.isConnected).mockReturnValue(false);
-      const queued = vi.spyOn(handler, "queueNotifyEvent");
+      const published = vi.spyOn(handler, "publish");
 
       // The teardown cascades Unavailable onto the station while reporting
       // is on; its NotifyEvent goes out on a microtask, after dispose.
       cp.dispose();
       await vi.advanceTimersByTimeAsync(0);
 
-      expect(queued).not.toHaveBeenCalled();
+      expect(
+        published.mock.calls.filter(([e]) => e.kind.startsWith("notifyEvent")),
+      ).toEqual([]);
       expect(sent).toEqual([]);
     });
   },

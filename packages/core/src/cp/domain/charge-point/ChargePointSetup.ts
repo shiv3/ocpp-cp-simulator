@@ -3,16 +3,29 @@ import type { EventEmitter } from "../../shared/EventEmitter";
 import type { Logger } from "../../shared/Logger";
 import type { ReconnectPolicy } from "../../shared/ReconnectPolicy";
 import type { WsClientOptions } from "../../shared/WsClientOptions";
-import type { Rng } from "../../shared/rng";
+import {
+  RngStreams,
+  systemRngStreams,
+  type Rng,
+  type RngSource,
+} from "../../shared/rng";
 import type { SimClock } from "../../shared/clock";
 import type { LogSink } from "../persistence/LogSink";
 import type { ChargePointSocket } from "../transport/ChargePointSocket";
 import type { ChargePointEvents } from "./ChargePointEvents";
 import { AuthorizationCache } from "../auth/AuthorizationCache";
 import { idTokenMaxLength } from "../auth/AuthorizationCacheSeed";
-import type { LocalAuthListManager } from "../auth/LocalAuthList";
+import { LocalAuthListManager } from "../auth/LocalAuthList";
 import { StationAuthorization } from "../auth/StationAuthorization";
-import type { ChargePointRepositories } from "../persistence/ChargePointRepositories";
+import { CellularModem } from "../modem/CellularModem";
+import type { ModemConfig } from "../../../station-kernel/modem";
+import type { StationStore, StoredStation } from "../persistence/StationStore";
+import {
+  buildSnapshot,
+  type StationSnapshot,
+} from "../../../station-kernel/snapshot";
+import type { ChargePoint } from "./ChargePoint";
+import type { StationState } from "../services/StationState";
 import { OCPPStatus } from "../types/OcppTypes";
 import { isOcpp2Version } from "../types/OcppVersion";
 import type {
@@ -21,6 +34,39 @@ import type {
 } from "./ChargePointCollaborators";
 import type { PowerSharingConfig } from "./PowerSharing";
 import type { ConfigurationStore } from "./ConfigurationStore";
+import type { ChargePointSimulationOptions } from "./ChargePointTypes";
+import type { Connector } from "../connector/Connector";
+import { MainMeter } from "./MainMeter";
+
+/** The random streams of a station: the given ones, seeded, or the system's. */
+export function rngSourceOf(
+  seed: ChargePointSimulationOptions["seed"],
+): RngSource {
+  if (seed === undefined) return systemRngStreams;
+  return typeof seed === "object" ? seed : new RngStreams(seed);
+}
+
+/** The meter at the grid connection, when the station is configured with one. */
+export function createMainMeter(
+  config: MainMeter["config"] | undefined,
+  connectors: () => ReadonlyMap<number, Connector>,
+  clock: SimClock,
+): MainMeter | undefined {
+  return config && new MainMeter(config, connectors, clock);
+}
+
+/** The modem of a station: its configured one, or the one a restart finds. */
+export function createModem(
+  cpId: string,
+  config: ModemConfig | undefined,
+  store: StationStore,
+  state: StationState,
+  stored: string | null,
+): CellularModem | null {
+  return config
+    ? new CellularModem(cpId, config, store, state, stored)
+    : CellularModem.restore(cpId, stored, store, state);
+}
 
 /**
  * The station's local authorization (#452). The policy is read on every
@@ -31,16 +77,28 @@ import type { ConfigurationStore } from "./ConfigurationStore";
 export function createStationAuthorization(options: {
   readonly clock: SimClock;
   readonly configuration: () => ConfigurationStore;
-  readonly localList: LocalAuthListManager;
+  readonly logger: Logger;
+  readonly state: StationState;
   readonly ocppVersion: string;
-  readonly repositories: ChargePointRepositories;
+  readonly store: StationStore;
+  readonly stored: StoredStation;
 }): StationAuthorization {
   const configuration = options.configuration;
+  const cache = new AuthorizationCache(
+    options.store,
+    { clock: options.clock },
+    options.state,
+  );
+  const localList = new LocalAuthListManager(
+    options.logger,
+    options.state,
+    options.store,
+  );
+  cache.restore(options.stored.authorizationCache);
+  localList.restore(options.stored.localAuthList);
   return new StationAuthorization({
-    cache: new AuthorizationCache(options.repositories.authorizationCache, {
-      clock: options.clock,
-    }),
-    localList: options.localList,
+    cache,
+    localList,
     policy: () => ({
       cacheEnabled: configuration().authorizationCacheEnabled(),
       localListEnabled: configuration().localAuthListEnabled(),
@@ -208,4 +266,17 @@ export function routeLogEntries(
     // thrash the IndexedDB flush in the browser.
     sink().append(cpId, entry);
   };
+}
+
+/** The snapshot of `cp`: its station document with what is not a fact or is a
+ *  secret left out (see `station-kernel/snapshot.ts`). */
+export function snapshotOf(
+  cp: Pick<ChargePoint, "stationDocument" | "ocppVersion">,
+  configuration: ConfigurationStore,
+  includeSecrets: boolean,
+): StationSnapshot {
+  return buildSnapshot(cp.stationDocument, cp.ocppVersion, {
+    isSecretVariable: (key) => configuration.isSecret(key),
+    includeSecrets,
+  });
 }

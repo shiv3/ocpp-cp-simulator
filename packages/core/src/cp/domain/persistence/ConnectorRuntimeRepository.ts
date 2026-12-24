@@ -1,3 +1,4 @@
+import type { StoredConnectorFacts } from "../connector/storedConnectorFacts";
 import type { Transaction } from "../connector/Transaction";
 import type { OCPPAvailability, OCPPStatus } from "../types/OcppTypes";
 
@@ -26,7 +27,11 @@ import type { OCPPAvailability, OCPPStatus } from "../types/OcppTypes";
  *     would offset the trajectory from a register that has since moved.
  */
 export interface ConnectorRuntimeSnapshot {
+  /** The status the connector shows. */
   status: OCPPStatus;
+  /** What makes it show that status. Absent in rows written before schema
+   *  v36, and in one this build cannot read: the restore goes by the status. */
+  facts?: StoredConnectorFacts;
   availability: OCPPAvailability;
   scheduledAvailability: OCPPAvailability | null;
   /** Active OCPP transaction, or `null` when the connector is idle.

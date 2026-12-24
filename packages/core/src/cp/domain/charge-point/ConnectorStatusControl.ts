@@ -2,7 +2,10 @@ import type { StationTimers } from "../services/StationTimers";
 import { LogType, type Logger } from "../../shared/Logger";
 import type { EventEmitter } from "../../shared/EventEmitter";
 import type { Connector } from "../connector/Connector";
-import type { ConnectorWrite } from "../connector/ConnectorRecord";
+import type {
+  ConnectorChange,
+  ConnectorWrite,
+} from "../connector/ConnectorRecord";
 import type { ChargePointEngine } from "../engine/ChargePointEngine";
 import type {
   Reservation,
@@ -19,10 +22,20 @@ import {
   type StatusNotificationOptions,
 } from "../types/OcppTypes";
 import { isOcpp2Version } from "../types/OcppVersion";
+import { AcknowledgedStatuses } from "./AcknowledgedStatuses";
 import type { ChargePoint } from "./ChargePoint";
 import type { ChargePointEvents } from "./ChargePointEvents";
 import type { ConnectionTimeouts } from "./ConnectionTimeouts";
+import { ReportedStatuses } from "./ReportedStatuses";
 import { toV2ConnectorStatus } from "./runtimeValueKeys";
+
+export interface ConnectorStatusOptions {
+  /** Send the StatusNotification even when the station enforces the OCPP 1.6
+   *  §4.9 transition table and the change is not in it (#618). */
+  readonly allowInvalidTransition?: boolean;
+  /** What happened at the connector together with the status, in one step. */
+  readonly with?: readonly ConnectorChange[];
+}
 
 /** What the connector status control needs from its charge point. */
 export interface ConnectorStatusHost {
@@ -50,27 +63,27 @@ export interface ConnectorStatusHost {
  * a lapse releases (1.6 §5.13, 2.x H01/H04). The charge point keeps the public
  * methods as thin delegates.
  */
-/** The kind of the held-status deadlines in the station's timers. */
-const HELD_STATUS = "heldStatus";
-
 export class ConnectorStatusControl {
   // §7.7: connectorId=0 status MUST be Available / Unavailable / Faulted.
   // The narrower type stops the rest of the code from accidentally setting
   // Charging / Preparing / Reserved etc. on the CP main controller.
   private _stationStatus: ChargePointStatus = OCPPStatus.Unavailable;
   private _stationError = "";
-  /** 1.6 MinimumStatusDuration: the status change waiting to be stable, per
-   *  connector (0 = the station): the deadline `heldStatus:<connector>` of the
-   *  station's timers, and what it sends. */
-  private readonly _held = new Map<
-    number,
-    { status: OCPPStatus; send: () => void }
-  >();
-  private _heldRegistered = false;
-  /** The status last reported per connector, while a duration is set. */
-  private readonly _lastReported = new Map<number, OCPPStatus>();
+  /** What the CSMS has confirmed. */
+  readonly acknowledged = new AcknowledgedStatuses();
 
-  constructor(private readonly host: ConnectorStatusHost) {}
+  /** What the CSMS has been told: a status may change without being
+   *  reported. */
+  readonly reported: ReportedStatuses;
+
+  constructor(private readonly host: ConnectorStatusHost) {
+    this.reported = new ReportedStatuses(host.timers, () =>
+      isOcpp2Version(host.ocppVersion())
+        ? 0
+        : (host.chargePoint.configuration.getInteger("MinimumStatusDuration") ??
+          0),
+    );
+  }
 
   /** The charge point's own status (connector 0). Assigning it changes the
    *  field only; {@link setStationStatus} is the write that reports. */
@@ -94,65 +107,6 @@ export class ConnectorStatusControl {
     if (this._stationError === value) return;
     this._stationError = value;
     this.host.events().emit("error", { error: value });
-  }
-
-  /**
-   * OCPP 1.6 §9.1.20 MinimumStatusDuration: a status change is reported only
-   * once it has been stable that long; a shorter one is omitted (§4.9 "MAY
-   * omit sending a StatusNotification.req if it was active for less time"),
-   * and so is a change back to the status last reported. 0 (default) and
-   * OCPP 2.x, which has no such variable, report at once. A TriggerMessage
-   * answer does not come here.
-   */
-  private reportStatusChange(
-    connectorId: number,
-    status: OCPPStatus,
-    send: () => void,
-  ): void {
-    const timers = this.host.timers();
-    const name = `${HELD_STATUS}:${connectorId}`;
-    const held = timers.isArmed(name);
-    timers.cancel(name);
-    this._held.delete(connectorId);
-    const seconds = isOcpp2Version(this.host.ocppVersion())
-      ? 0
-      : (this.host.chargePoint.configuration.getInteger(
-          "MinimumStatusDuration",
-        ) ?? 0);
-    if (seconds <= 0) {
-      this._lastReported.delete(connectorId);
-      send();
-      return;
-    }
-    if (held && this._lastReported.get(connectorId) === status) {
-      return;
-    }
-    if (!this._heldRegistered) {
-      // The charge point builds its timers after its collaborators.
-      this._heldRegistered = true;
-      timers.register(HELD_STATUS, (key) => this.sendHeld(Number(key)));
-    }
-    this._held.set(connectorId, { status, send });
-    timers.arm(name, seconds * 1000);
-  }
-
-  private sendHeld(connectorId: number): void {
-    const held = this._held.get(connectorId);
-    if (!held) return;
-    this._held.delete(connectorId);
-    this._lastReported.set(connectorId, held.status);
-    held.send();
-  }
-
-  /**
-   * The connection is gone (or the station disposed): a held status is not
-   * sent later, and what was reported before no longer omits a report. The
-   * boot or the resume after the reconnect reports the statuses anew.
-   */
-  clearHeldStatuses(): void {
-    this.host.timers().cancelKind(HELD_STATUS);
-    this._held.clear();
-    this._lastReported.clear();
   }
 
   /**
@@ -283,9 +237,8 @@ export class ConnectorStatusControl {
         // it through Finishing → Available normally.
         if (connector.transaction !== null) return;
         this.host.writeConnector(connector.id, {
-          kind: "status",
-          status: OCPPStatus.Unavailable,
-          scope: "event",
+          kind: "withdraw",
+          report: false,
         });
       });
     }
@@ -308,10 +261,9 @@ export class ConnectorStatusControl {
   resetEvse(evseId: number): void {
     const connector = this.host.chargePoint.getConnector(evseId);
     if (!connector) return;
-    const previous = connector.status;
-    if (previous === OCPPStatus.Unavailable) return;
-    this.host.chargePoint.updateConnectorStatus(evseId, OCPPStatus.Unavailable);
-    this.host.chargePoint.updateConnectorStatus(evseId, previous);
+    if (connector.status === OCPPStatus.Unavailable) return;
+    this.host.writeConnector(evseId, { kind: "withdraw", report: true });
+    this.host.writeConnector(evseId, { kind: "offer", report: true });
   }
 
   updateAllConnectorsStatus(status: OCPPStatus): void {
@@ -331,7 +283,7 @@ export class ConnectorStatusControl {
   updateConnectorStatus(
     connectorId: number,
     status: OCPPStatus,
-    options: { readonly allowInvalidTransition?: boolean } = {},
+    options: ConnectorStatusOptions = {},
   ): void {
     // Connector 0 represents the charge point main controller (OCPP 1.6J
     // §7.7). It only accepts Available / Unavailable / Faulted; trying to
@@ -363,7 +315,7 @@ export class ConnectorStatusControl {
       // CP-level Faulted: send via the same path, no specific connector
       // errorCode available, so we'd pass NoError by default. Callers that
       // want to set a CP-level fault should use sendCpFaultedNotification.
-      this.reportStatusChange(0, status, () =>
+      this.reported.report(0, status, () =>
         this.host.outbox().sendStatusNotification(0, status),
       );
       // The station is out of service: no reservation survives (after the
@@ -380,29 +332,33 @@ export class ConnectorStatusControl {
       return;
     }
 
-    // Energy held after a non-Accepted id (E05.FR.02): whichever path asks
-    // for Charging, the register is stopped, so report SuspendedEVSE.
-    if (
-      status === OCPPStatus.Charging &&
-      connector.energyHeld &&
-      connector.hasRunningTransaction
-    ) {
-      if (connector.status === OCPPStatus.SuspendedEVSE) return;
-      status = OCPPStatus.SuspendedEVSE;
-    }
-
     this.host.engine().dispatch({
       type: "connector.write",
       connectorId,
       write: {
-        kind: "status",
-        status,
-        scope: "full",
-        ...(options.allowInvalidTransition
-          ? { allowInvalidTransition: true }
-          : {}),
+        kind: "step",
+        changes: [
+          ...(options.with ?? []),
+          {
+            kind: "status",
+            status,
+            report: true,
+            ...(options.allowInvalidTransition
+              ? { allowInvalidTransition: true }
+              : {}),
+          },
+        ],
       },
     });
+  }
+
+  /**
+   * Report the status a connector has although it did not change: after a boot,
+   * and when a link comes back the CSMS may know another one. Listeners hear
+   * it like a status that was written.
+   */
+  reportConnectorStatus(connectorId: number): void {
+    this.host.writeConnector(connectorId, { kind: "report" });
   }
 
   /**
@@ -446,7 +402,7 @@ export class ConnectorStatusControl {
         info: connector.errorInfo ?? undefined,
         vendorErrorCode: connector.vendorErrorCode ?? undefined,
       };
-      this.reportStatusChange(connectorId, status, () =>
+      this.reported.report(connectorId, status, () =>
         this.repeatsOcpp2Status(previous, status)
           ? this.host.outbox().sendChargingState(connectorId)
           : this.sendStatus(connectorId, status, opts),

@@ -3,6 +3,8 @@ import type {
   TxEndedSample,
 } from "../../domain/connector/Transaction";
 import type { Database } from "../../domain/persistence/Database";
+import { parseStoredFacts } from "../../domain/connector/storedConnectorFacts";
+import { parseStoredJson } from "./parseStoredJson";
 import { buildUpsert } from "./upsert";
 import { withTransaction } from "./transaction";
 import type {
@@ -16,12 +18,16 @@ import type {
 } from "../../domain/persistence/ConnectorRuntimeRepository";
 
 interface ConnectorRuntimeRow {
+  /** For whoever reads the table. A row is restored from `facts_json`; from
+   *  the status only when it has none. */
   status: string;
   availability: string;
   scheduled_availability: string | null;
   transaction_json: string | null;
   /** 1 / 0; `null` on rows written before the v34 migration added it. */
   cable_plugged: number | null;
+  /** `null` on rows written before the v36 migration added it. */
+  facts_json: string | null;
   meter_value_wh: number;
   soc_percent: number | null;
   /** 1 / 0; `null` on rows written before the v12 migration added it. */
@@ -42,12 +48,16 @@ export class SqliteConnectorRuntimeRepository implements ConnectorRuntimeReposit
   load(cpId: string, connectorId: number): ConnectorRuntimeSnapshot | null {
     const row = this.database.get<ConnectorRuntimeRow>(
       "SELECT status, availability, scheduled_availability, transaction_json, cable_plugged, " +
-        "meter_value_wh, soc_percent, soc_awaits_next_transaction, " +
+        "facts_json, meter_value_wh, soc_percent, soc_awaits_next_transaction, " +
         "last_auto_started_scenario_key, scenario_position_json " +
         "FROM connector_runtime WHERE cp_id = ? AND connector_id = ?",
       [cpId, connectorId],
     );
     if (!row) return null;
+    const facts =
+      row.facts_json === null
+        ? null
+        : parseStoredFacts(parseStoredJson(row.facts_json, "energyTransfer"));
     return {
       status: row.status as OCPPStatus,
       availability: row.availability as OCPPAvailability,
@@ -63,6 +73,7 @@ export class SqliteConnectorRuntimeRepository implements ConnectorRuntimeReposit
       ...(row.cable_plugged === null
         ? {}
         : { cablePlugged: row.cable_plugged === 1 }),
+      ...(facts ? { facts } : {}),
       meterValueWh: row.meter_value_wh,
       socPercent: row.soc_percent,
       // SQLite has no boolean; pre-v12 rows have NULL here and mean `false`.
@@ -94,6 +105,7 @@ export class SqliteConnectorRuntimeRepository implements ConnectorRuntimeReposit
               ? 1
               : 0,
         ],
+        ["facts_json", snapshot.facts ? JSON.stringify(snapshot.facts) : null],
         ["meter_value_wh", snapshot.meterValueWh],
         ["soc_percent", snapshot.socPercent],
         [

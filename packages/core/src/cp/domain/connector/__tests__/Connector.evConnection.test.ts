@@ -128,7 +128,12 @@ describe("Connector EV connection (#453)", () => {
       let events = 0;
       connector.events.on("cableChange", () => events++);
       connector.events.on("statusChange", () => events++);
-      connector.restoreRuntimeSnapshot({ ...before.snapshotRuntime(), status });
+      // Without facts, as schema v34 stored it: the status decides.
+      connector.restoreRuntimeSnapshot({
+        ...before.snapshotRuntime(),
+        facts: undefined,
+        status,
+      });
       expect(connector.evConnection).toBe("connected-ready");
       expect(connector.status).toBe(status);
       expect(events).toBe(0);

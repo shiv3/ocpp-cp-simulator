@@ -4,12 +4,19 @@ import type { EventEmitter } from "../../shared/EventEmitter";
 import type { SimClock } from "../../shared/clock";
 import type { MonitorEvaluation } from "../monitoring/MonitorEvaluation";
 import type { Outbox } from "../transport/Outbox";
+import {
+  changeRegistration,
+  registrationFacts,
+  type RegistrationFacts,
+} from "../../../station-kernel/registration";
+import { StationState } from "../services/StationState";
 import { OCPPStatus } from "../types/OcppTypes";
 import type { BootReason } from "../types/OcppTypes";
 import { bootNotificationFor } from "../modem/bootIdentifiers";
 import type { BootNotification } from "../types/OcppTypes";
 import type { CellularLinkController } from "./CellularLinkController";
 import type { ChargePoint } from "./ChargePoint";
+import type { ConnectorStatusControl } from "./ConnectorStatusControl";
 import type {
   BootNotificationResult,
   ChargePointEvents,
@@ -32,23 +39,62 @@ export interface BootState {
   bootUnanswered: boolean;
 }
 
-/** The storage of {@link BootState}; the charge point holds one and hands it
- *  to the boot and outage lifecycles. */
+/** The window of {@link BootState} onto the `registration` slice of the
+ *  station document; it keeps no copy. Nothing here is stored: a restarted
+ *  station boots again, as before. */
 export class BootStateStore implements BootState {
+  constructor(private readonly station: StationState = new StationState()) {}
+
+  private facts() {
+    return registrationFacts(this.station.get("registration"));
+  }
+
+  private set(change: Partial<RegistrationFacts>): void {
+    this.station.apply("registration", (current) => ({
+      next: changeRegistration(current, change),
+      result: undefined,
+    }));
+  }
+
   /** Whether the CSMS's latest BootNotification answer was `Accepted` and the
    *  connection has not closed since (#603). */
-  bootAccepted = false;
+  get bootAccepted(): boolean {
+    return this.facts().accepted;
+  }
+  set bootAccepted(value: boolean) {
+    this.set({ accepted: value });
+  }
   /** Reason of the next BootNotification (2.x B01.FR.09); see
    *  {@link ChargePoint.boot}. */
-  bootReason: BootReason = "PowerUp";
+  get bootReason(): BootReason {
+    return this.facts().reason;
+  }
+  set bootReason(value: BootReason) {
+    this.set({ reason: value });
+  }
   /** #702: the payload of the last BootNotification the CSMS Accepted; null
    *  while the last one was Pending or Rejected, or none was sent. */
-  bootedWith: string | null = null;
+  get bootedWith(): string | null {
+    return this.facts().bootedWith;
+  }
+  set bootedWith(value: string | null) {
+    this.set({ bootedWith: value });
+  }
   /** #702: the BootNotification payload last sent, as JSON. */
-  bootSentFingerprint: string | null = null;
+  get bootSentFingerprint(): string | null {
+    return this.facts().sentFingerprint;
+  }
+  set bootSentFingerprint(value: string | null) {
+    this.set({ sentFingerprint: value });
+  }
   /** #702: a BootNotification was sent and not answered yet; a close in
    *  between loses it, so the next open sends one again. */
-  bootUnanswered = false;
+  get bootUnanswered(): boolean {
+    return this.facts().unanswered;
+  }
+  set bootUnanswered(value: boolean) {
+    this.set({ unanswered: value });
+  }
 }
 
 /** What the boot lifecycle needs from its charge point. */
@@ -65,10 +111,12 @@ export interface BootLifecycleHost {
     | "startHeartbeat"
     | "status"
     | "stopHeartbeat"
+    | "reportConnectorStatus"
     | "updateConnectorStatus"
   >;
   readonly state: BootState;
   readonly outage: () => OutageLifecycle;
+  readonly statusControl: () => ConnectorStatusControl;
   /** A station without power starts, stops and boots nothing (#798). */
   readonly assertPowered: () => void;
   readonly clearOutage: () => void;
@@ -163,7 +211,7 @@ export class BootLifecycle {
     if (!this.host.chargePoint.isOnline())
       this.host.outage().bootOnNextOpen = true;
     this.host.state.bootUnanswered = true;
-    this.host.outage().ackedStatus = new Map();
+    this.host.statusControl().acknowledged.clear();
     this.host.state.bootSentFingerprint = JSON.stringify(this.bootPayload());
     // OCPP 1.6J §4.2: the CP MUST NOT send any other CALL message until
     // BootNotification has been Accepted. The connector-level
@@ -352,10 +400,7 @@ export class BootLifecycle {
         );
         return;
       }
-      this.host.chargePoint.updateConnectorStatus(
-        connector.id,
-        connector.status,
-      );
+      this.host.chargePoint.reportConnectorStatus(connector.id);
     });
     this.host.chargePoint.status = OCPPStatus.Available;
 

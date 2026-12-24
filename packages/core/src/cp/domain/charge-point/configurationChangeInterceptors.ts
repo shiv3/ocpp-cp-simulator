@@ -1,4 +1,3 @@
-import type { ConfigurationOverrideRepository } from "../persistence/ConfigurationOverrideRepository";
 import type { StoredConfigurationOverride } from "../persistence/ConfigurationOverrideRepository";
 import {
   CHARGE_POINT_IDENTITY_KEY,
@@ -51,46 +50,15 @@ export class ConfigurationChangeInterceptors {
   }
 }
 
-/** The raw stored override of `name`, or null (also when it is not a key). */
-export function readStoredOverride(
-  overrides: ConfigurationOverrideRepository,
-  name: string,
-): string | null {
-  try {
-    return overrides.get(name);
-  } catch (err) {
-    console.error("Failed to read config override:", err);
-    return null;
-  }
-}
-
-/** Store a raw (already encoded) override of `name`; best effort. */
-export function writeStoredOverride(
-  overrides: ConfigurationOverrideRepository,
-  name: string,
-  value: string,
-): void {
-  try {
-    overrides.save(name, value);
-  } catch (err) {
-    console.error("Failed to persist config override:", err);
-  }
-}
-
 /** The raw overrides stored for a charge point (the CSMS-changed values),
  *  without the pending identity: what a rebuild must carry over when there
  *  is no state database to read them back from (#924). */
 export function storedOverrides(
   store: ConfigurationStore,
 ): StoredConfigurationOverride[] {
-  try {
-    return store.overrides
-      .loadAll()
-      .filter((row) => row.key !== PENDING_IDENTITY_OVERRIDE);
-  } catch (err) {
-    console.error("Failed to read config overrides:", err);
-    return [];
-  }
+  return store
+    .storedOverrides()
+    .filter((row) => row.key !== PENDING_IDENTITY_OVERRIDE);
 }
 
 /** Put {@link storedOverrides} of another instance back: stored and applied
@@ -100,7 +68,7 @@ export function restoreStoredOverrides(
   rows: readonly StoredConfigurationOverride[],
 ): void {
   for (const { key, value } of rows) {
-    writeStoredOverride(store.overrides, key, value);
+    store.storeOverride(key, value);
     store.applyStoredOverride(key, value);
   }
 }

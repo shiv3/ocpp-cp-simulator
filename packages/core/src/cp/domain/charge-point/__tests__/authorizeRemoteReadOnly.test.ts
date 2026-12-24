@@ -7,6 +7,7 @@ import type { Logger } from "../../../shared/Logger";
 import { DEVICE_MODEL } from "../../device-model/DeviceModelRegistry";
 import type { ChargePoint } from "../ChargePoint";
 import { defaultConfiguration } from "../Configuration";
+import { stationStoreWith } from "../../persistence/noDatabaseRepositories";
 import { ConfigurationStore } from "../ConfigurationStore";
 import {
   ConfigurationWriteRejectedError,
@@ -144,7 +145,7 @@ describe("AuthorizeRemoteTxRequestsReadOnly (#922)", () => {
         wsUrl: "ws://x/",
         ocppVersion: "OCPP-1.6J",
       } as ChargePoint),
-      repo as never,
+      stationStoreWith({ configuration: repo as never }),
     );
     expect(s.getBoolean(RO)).toBe(true);
     expect(s.get(KEY)?.key.readonly).toBe(true);

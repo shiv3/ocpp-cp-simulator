@@ -1,3 +1,11 @@
+import {
+  dropVariable,
+  setAttribute,
+  variableOf,
+  type VariableAttribute,
+} from "../../../station-kernel/variables";
+import { StationState } from "../services/StationState";
+
 /** The attributes that bound a Target (B05 remark: MinSet, MaxSet). */
 export type DeviceModelTargetLimit = "MinSet" | "MaxSet";
 
@@ -20,12 +28,29 @@ export type DeviceModelTargetLimit = "MinSet" | "MaxSet";
  */
 export class DeviceModelTargets {
   private readonly declared = new Set<string>();
-  private readonly values = new Map<string, number>();
-  private readonly limits = {
-    MinSet: new Map<string, number>(),
-    MaxSet: new Map<string, number>(),
-  };
   private readonly listeners = new Set<(valueKey: string) => void>();
+
+  /** The attributes live in the `variables` slice of the station document;
+   *  this class keeps only which keys have a Target. */
+  constructor(private readonly station: StationState = new StationState()) {}
+
+  private attribute(
+    valueKey: string,
+    name: VariableAttribute,
+  ): number | undefined {
+    return variableOf(this.station.get("variables"), valueKey)?.[name];
+  }
+
+  private setAttribute(
+    valueKey: string,
+    name: VariableAttribute,
+    value: number,
+  ): void {
+    this.station.apply("variables", (current) => ({
+      next: setAttribute(current, valueKey, name, value),
+      result: undefined,
+    }));
+  }
 
   declare(valueKey: string): void {
     this.declared.add(valueKey);
@@ -34,9 +59,10 @@ export class DeviceModelTargets {
   /** Drop a key's Target and its value, as when its EVSE is removed. */
   undeclare(valueKey: string): void {
     this.declared.delete(valueKey);
-    this.values.delete(valueKey);
-    this.limits.MinSet.delete(valueKey);
-    this.limits.MaxSet.delete(valueKey);
+    this.station.apply("variables", (current) => ({
+      next: dropVariable(current, valueKey),
+      result: undefined,
+    }));
   }
 
   supports(valueKey: string): boolean {
@@ -44,7 +70,7 @@ export class DeviceModelTargets {
   }
 
   get(valueKey: string): number | undefined {
-    return this.values.get(valueKey);
+    return this.attribute(valueKey, "target");
   }
 
   /** Set a declared key's target; listeners hear of a real change only. */
@@ -52,8 +78,8 @@ export class DeviceModelTargets {
     if (!this.declared.has(valueKey)) {
       throw new Error(`${valueKey} has no Target attribute`);
     }
-    if (this.values.get(valueKey) === value) return;
-    this.values.set(valueKey, value);
+    if (this.get(valueKey) === value) return;
+    this.setAttribute(valueKey, "target", value);
     for (const listener of this.listeners) listener(valueKey);
   }
 
@@ -61,7 +87,7 @@ export class DeviceModelTargets {
     valueKey: string,
     limit: DeviceModelTargetLimit,
   ): number | undefined {
-    return this.limits[limit].get(valueKey);
+    return this.attribute(valueKey, limit === "MinSet" ? "minSet" : "maxSet");
   }
 
   /** Set a declared key's MinSet or MaxSet. */
@@ -73,7 +99,11 @@ export class DeviceModelTargets {
     if (!this.declared.has(valueKey)) {
       throw new Error(`${valueKey} has no ${limit} attribute`);
     }
-    this.limits[limit].set(valueKey, value);
+    this.setAttribute(
+      valueKey,
+      limit === "MinSet" ? "minSet" : "maxSet",
+      value,
+    );
   }
 
   onChange(listener: (valueKey: string) => void): () => void {

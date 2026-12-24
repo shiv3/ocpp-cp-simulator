@@ -4,6 +4,7 @@ import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import { createChargePoint } from "../../../infrastructure/charge-point/createChargePoint";
 import { Logger, LogLevel } from "../../../shared/Logger";
 import { Connector } from "../../../domain/connector/Connector";
+import { shownStatusOf } from "../../../domain/connector/connectorFacts";
 import {
   DefaultBootNotification,
   OCPPStatus,
@@ -38,7 +39,6 @@ describe("connector state in the charger engine", () => {
     connector.vendorErrorCode = "V-7";
 
     expect(cp.engine.state.connectors["1"]).toEqual({
-      status: OCPPStatus.Preparing,
       availability: "Inoperative",
       scheduledAvailability: "Operative",
       errorCode: "GroundFailure",
@@ -47,7 +47,12 @@ describe("connector state in the charger engine", () => {
       transaction: null,
       facts: expect.objectContaining({ occupied: true, inSession: false }),
     });
-    expect(cp.engine.state.connectors["2"].status).toBe(OCPPStatus.Unavailable);
+    expect(shownStatusOf(cp.engine.state.connectors["1"])).toBe(
+      OCPPStatus.Preparing,
+    );
+    expect(shownStatusOf(cp.engine.state.connectors["2"])).toBe(
+      OCPPStatus.Unavailable,
+    );
     // The connector reads the same record back.
     expect(connector.status).toBe(OCPPStatus.Preparing);
     expect(connector.availability).toBe("Inoperative");
@@ -67,13 +72,38 @@ describe("connector state in the charger engine", () => {
       seen.push(`cp ${previousStatus}->${status}`),
     );
 
-    connector.status = OCPPStatus.Available; // bare write: connector only
-    cp.updateConnectorStatus(1, OCPPStatus.Preparing); // both
+    // The listeners hear a bare write too; only the CSMS does not.
+    connector.status = OCPPStatus.Available;
+    cp.updateConnectorStatus(1, OCPPStatus.Preparing);
 
     expect(seen).toEqual([
       "connector Unavailable->Available",
+      "cp Unavailable->Available",
       "connector Available->Preparing",
       "cp Available->Preparing",
+    ]);
+  });
+
+  it("reports the status once more and changes nothing", () => {
+    const cp = station(1);
+    cp.updateConnectorStatus(1, OCPPStatus.Preparing);
+    const before = cp.engine.state.connectors["1"];
+    const seen: string[] = [];
+    cp.getConnector(1)!.events.on(
+      "statusChange",
+      ({ status, previousStatus }) =>
+        seen.push(`connector ${previousStatus}->${status}`),
+    );
+    cp.events.on("connectorStatusChange", ({ status, previousStatus }) =>
+      seen.push(`cp ${previousStatus}->${status}`),
+    );
+
+    cp.reportConnectorStatus(1);
+
+    expect(cp.engine.state.connectors["1"]).toBe(before);
+    expect(seen).toEqual([
+      "connector Preparing->Preparing",
+      "cp Preparing->Preparing",
     ]);
   });
 

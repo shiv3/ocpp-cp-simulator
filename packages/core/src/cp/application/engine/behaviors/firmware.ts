@@ -181,8 +181,9 @@ function connectorHold(cp: ChargePoint): ConnectorHold {
         ) {
           continue;
         }
-        connector.availability = "Inoperative";
-        cp.updateConnectorStatus(connector.id, OCPPStatus.Unavailable);
+        cp.updateConnectorStatus(connector.id, OCPPStatus.Unavailable, {
+          with: [{ kind: "availability", availability: "Inoperative" }],
+        });
         held.push(connector.id);
         const id = connector.id;
         // #1069: only the CSMS's availability is saved (Operative here, the
@@ -208,9 +209,12 @@ function connectorHold(cp: ChargePoint): ConnectorHold {
         cp.connectorWiring.persistAvailabilityAs(id, null);
         const connector = cp.getConnector(id);
         if (!connector) continue;
-        connector.availability = "Operative";
         if (connector.status === OCPPStatus.Unavailable) {
-          cp.updateConnectorStatus(id, cp.statusWhenFree(id));
+          cp.updateConnectorStatus(id, cp.statusWhenFree(id), {
+            with: [{ kind: "availability", availability: "Operative" }],
+          });
+        } else {
+          connector.availability = "Operative";
         }
       }
       ctx.state[HELD] = [];

@@ -4,6 +4,8 @@ import { CLIChargePointService } from "../service";
 import { BunSqliteDatabase } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/BunSqliteDatabase";
 import { runMigrations } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/schema";
 import type { Connector } from "@ocpp-cp-simulator/core/cp/domain/connector/Connector";
+import type { ConnectorRecord } from "@ocpp-cp-simulator/core/cp/domain/connector/ConnectorRecord";
+import { shownStatusOf } from "@ocpp-cp-simulator/core/cp/domain/connector/connectorFacts";
 import type { ChargePointInitOptions } from "../types";
 
 // Persistence stores engine state (docs/concepts/charger-engine.md): the
@@ -24,7 +26,7 @@ interface Privates {
     engine: {
       bootAccepted(): void;
       state: {
-        connectors: Record<string, { status: string; transaction: unknown }>;
+        connectors: Record<string, ConnectorRecord>;
       };
     };
     loadBehavior(behavior: Behavior): void;
@@ -97,7 +99,7 @@ describe("engine state across a restart", () => {
     cp.engine.bootAccepted();
 
     const record = cp.engine.state.connectors["1"];
-    expect(record.status).toBe("Charging");
+    expect(String(shownStatusOf(record))).toBe("Charging");
     expect(record.transaction).toMatchObject({
       id: 41,
       tagId: "LEGACY",

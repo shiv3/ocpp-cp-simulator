@@ -25,12 +25,14 @@ import {
   transactionOfRecord,
   type TransactionRecord,
 } from "./TransactionRecord";
+import { shownStatusOf, statusChangeOf } from "./connectorFacts";
 import {
+  changesOf,
   initialConnectorRecord,
   reduceConnectorRecord,
+  type ConnectorChange,
   type ConnectorRecord,
   type ConnectorStateStore,
-  type ConnectorWrite,
 } from "./ConnectorRecord";
 import {
   type EVSettings,
@@ -284,6 +286,7 @@ export class Connector {
     effectiveSocPercent: () => this.effectiveSocPercent(),
   });
   private readonly profiles = new ConnectorChargingProfiles({
+    connectorId: () => this.connectorId,
     nowDate: () => this.nowDate(),
     stationProfiles: () => this.stationProfilesProvider(),
     transaction: () => this.transaction,
@@ -546,15 +549,15 @@ export class Connector {
   }
 
   get status(): OCPPStatus {
-    return this.store.read().status;
+    return shownStatusOf(this.store.read());
   }
 
   /**
    * TRANSITIONAL (removed with #575): kept so callers and tests need not change.
-   * A bare write: only this connector's own `statusChange` listeners hear it.
+   * The listeners hear it, the CSMS does not.
    */
   set status(newStatus: OCPPStatus) {
-    this.store.write({ kind: "status", status: newStatus, scope: "local" });
+    this.store.write({ kind: "status", status: newStatus, report: false });
   }
 
   get availability(): OCPPAvailability {
@@ -626,24 +629,28 @@ export class Connector {
       write: (write) => {
         const previous = this.localRecord;
         this.localRecord = reduceConnectorRecord(previous, write);
-        this.applyWrite(previous, write);
+        const now = this.localRecord;
+        for (const change of changesOf(write)) {
+          this.applyWrite(previous, change, now);
+        }
       },
     };
   }
 
   /**
-   * Called by the store after `write` changed the record from `previous`:
+   * Called by the store after `write` changed the record from `previous` to
+   * `now` (before and after the whole step it belongs to):
    * the connector-local side of a write (its `statusChange` and
    * `availabilityChange` listeners).
    */
-  applyWrite(previous: ConnectorRecord, write: ConnectorWrite): void {
+  applyWrite(
+    previous: ConnectorRecord,
+    write: ConnectorChange,
+    now: ConnectorRecord,
+  ): void {
+    const announced = statusChangeOf(previous, write, now);
+    if (announced) this.eventsEmitter.emit("statusChange", announced);
     switch (write.kind) {
-      case "status":
-        this.eventsEmitter.emit("statusChange", {
-          status: write.status,
-          previousStatus: previous.status,
-        });
-        break;
       case "availability":
         this.eventsEmitter.emit("availabilityChange", {
           availability: write.availability,
@@ -656,6 +663,7 @@ export class Connector {
         if (this.txTarget) applyPatchToTransaction(this.txTarget, write.patch);
         break;
       case "cable":
+        this.vehicleConnectedAt = write.plugged ? this.clock.now() : null;
         if (previous.facts.cable !== this.record.facts.cable) {
           this.eventsEmitter.emit("cableChange", { plugged: write.plugged });
         }
@@ -856,15 +864,14 @@ export class Connector {
   }
 
   /** Record the cable as plugged in; the EV is ready until it says otherwise.
-   *  The status change that follows is the charge point's (#453). */
+   *  The connector goes on showing what it showed: a plug-in that changes the
+   *  status is a step of its own (`PlugInFlow`, #453). */
   markEvPluggedIn(): void {
-    this.vehicleConnectedAt = this.clock.now();
-    this.store.write({ kind: "cable", plugged: true });
+    this.store.write({ kind: "cable", plugged: true, unshown: true });
   }
 
   /** Record the cable as unplugged. */
   markEvUnplugged(): void {
-    this.vehicleConnectedAt = null;
     this.store.write({ kind: "cable", plugged: false });
   }
 
@@ -1128,7 +1135,9 @@ export class Connector {
     // plug-in, and a restored transaction, imply one.
     // `ev_ready(false)` recorded before the start stays (1.6 §4.9 B4: the EV
     // is not ready, so the session goes to SuspendedEV, #846).
-    if (!this.cablePlugged) this.store.write({ kind: "cable", plugged: true });
+    if (!this.cablePlugged) {
+      this.store.write({ kind: "cable", plugged: true, unshown: true });
+    }
     this.ensureVehicleSession();
     this.store.write({ kind: "energyHold", held: false });
     this.invalidIdHoldAtWh = null;

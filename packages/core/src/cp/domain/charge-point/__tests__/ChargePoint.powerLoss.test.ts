@@ -166,16 +166,14 @@ describe("ChargePoint power loss (#455)", () => {
     cp.powerLoss();
     cp.restorePower({ transactions: "end" });
     const reported: Array<[number, string]> = [];
-    const update = cp.updateConnectorStatus.bind(cp);
-    vi.spyOn(cp, "updateConnectorStatus").mockImplementation((id, status) => {
-      reported.push([id, status]);
-      update(id, status);
-    });
+    cp.events.on("connectorStatusChange", ({ connectorId, status }) =>
+      reported.push([connectorId, status]),
+    );
     accepted(cp);
     await tick();
-    expect(reported.filter(([id]) => id === 1).map(([, s]) => s)).not.toContain(
-      "Charging",
-    );
+    const ofConnector = reported.filter(([id]) => id === 1).map(([, s]) => s);
+    expect(ofConnector).toContain("Finishing");
+    expect(ofConnector).not.toContain("Charging");
     expect(cp.getConnector(1)?.hasRunningTransaction).toBe(false);
   });
 
@@ -185,10 +183,8 @@ describe("ChargePoint power loss (#455)", () => {
     cp.powerLoss();
     cp.restorePower();
     const reported: string[] = [];
-    const update = cp.updateConnectorStatus.bind(cp);
-    vi.spyOn(cp, "updateConnectorStatus").mockImplementation((id, status) => {
-      if (id === 1) reported.push(status);
-      update(id, status);
+    cp.events.on("connectorStatusChange", ({ connectorId, status }) => {
+      if (connectorId === 1) reported.push(status);
     });
     accepted(cp);
     await tick();

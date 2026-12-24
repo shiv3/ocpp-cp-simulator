@@ -11,13 +11,15 @@ import type {
 } from "@ocpp-cp-simulator/contracts/behavior";
 import type { ChargePoint } from "../../domain/charge-point/ChargePoint";
 import type { Connector } from "../../domain/connector/Connector";
-import type {
-  ConnectorRecord,
-  ConnectorWrite,
+import { statusChangeOf } from "../../domain/connector/connectorFacts";
+import {
+  changesOf,
+  type ConnectorChange,
+  type ConnectorRecord,
 } from "../../domain/connector/ConnectorRecord";
-import { isAllowedConnectorStatusTransition } from "../../domain/connector/ConnectorTransitions";
 import { isOcpp2Version } from "../../domain/types/OcppVersion";
 import { RESERVED_PREFIX } from "./behaviorFit";
+import { announceStatus } from "./connectorStatusEffects";
 import { LogType } from "../../shared/Logger";
 import type { SimClock } from "../../shared/clock";
 import { csmsActionAliases } from "../../domain/types/csmsActionNames";
@@ -208,7 +210,7 @@ export class ChargerEngine implements ChargePointEngine {
    * behavior put something into `ctx.state` that is not JSON.
    */
   persistable(): PersistedEngineState {
-    const { schema, firmware, signedFirmware, log, diagnostics, behaviors } =
+    const { firmware, signedFirmware, log, diagnostics, behaviors } =
       this._state;
     // The built-in defaults keep no user data worth storing. Each behavior's
     // entry is checked on its own: one that put something into `ctx.state` that
@@ -238,8 +240,9 @@ export class ChargerEngine implements ChargePointEngine {
     }
     // An entry still waiting to be adopted by a behavior that is loading is the
     // stored one, not the empty object the load just created.
-    const state = {
-      schema,
+    const state: PersistedEngineState = {
+      // The version of the stored form, not of `ChargerState`.
+      schema: 1,
       firmware,
       signedFirmware,
       log,
@@ -370,67 +373,42 @@ export class ChargerEngine implements ChargePointEngine {
   ): void {
     const connector = this.connectors.get(event.connectorId);
     const previous = before.connectors[event.connectorId];
-    if (!connector || !previous) return;
-    connector.applyWrite(previous, event.write);
-    const { write } = event;
-    this.emitWriteHooks(event.connectorId, previous, write);
-    if (write.kind !== "status" || write.scope === "local") return;
-    // OCPP 1.6 §4.9: a change the transition table does not list. By default
-    // only a warning: scenarios and tests may force any transition. Under
-    // `statusTransitions: "enforce"` (#618, 1.6J) the connector still changes
-    // (the simulated hardware did) but the StatusNotification stays off the
-    // wire, so the CSMS under test only ever sees a conformant peer, unless
-    // the write asked for it explicitly (`allowInvalidTransition`).
-    let suppress = false;
-    if (
-      write.scope === "full" &&
-      !isAllowedConnectorStatusTransition(previous.status, write.status)
-    ) {
-      suppress =
-        this.host.enforcesStatusTransitions && !write.allowInvalidTransition;
-      this.warn(
-        suppress
-          ? `Connector ${event.connectorId} status ${previous.status} → ${write.status} is not an OCPP 1.6 §4.9 transition; StatusNotification not sent (statusTransitions: enforce)`
-          : `Connector ${event.connectorId} status ${previous.status} → ${write.status} is not an expected transition`,
-      );
+    const now = this._state.connectors[event.connectorId];
+    if (!connector || !previous || !now) return;
+    for (const write of changesOf(event.write)) {
+      this.performConnectorChange(connector, previous, write, now);
     }
-    this.host.events.emit("connectorStatusChange", {
-      connectorId: event.connectorId,
-      status: write.status,
-      previousStatus: previous.status,
+  }
+
+  private performConnectorChange(
+    connector: Connector,
+    previous: ConnectorRecord,
+    write: ConnectorChange,
+    now: ConnectorRecord,
+  ): void {
+    connector.applyWrite(previous, write, now);
+    this.emitWriteHooks(connector.id, previous, write);
+    announceStatus(connector.id, previous, write, now, {
+      station: this.host,
+      warn: (message) => this.warn(message),
     });
-    if (suppress) {
-      this.host.events.emit("statusNotificationSuppressed", {
-        connectorId: event.connectorId,
-        from: previous.status,
-        to: write.status,
-        reason: "invalidTransition",
-      });
-    }
-    if (write.scope !== "full") return;
-    this.host.afterConnectorStatus(
-      event.connectorId,
-      write.status,
-      previous.status,
-      !suppress,
-    );
   }
 
   /** Event hooks for a connector write that has been applied. */
   private emitWriteHooks(
     connectorId: number,
     previous: ConnectorRecord,
-    write: ConnectorWrite,
+    write: ConnectorChange,
   ): void {
     if (!this.hooked || write.kind === "restore") return;
     const now = this._state.connectors[connectorId];
     if (!now) return;
-    if (write.kind === "status" && previous.status !== now.status) {
-      this.emitHook("connectorStatus", {
-        connectorId,
-        from: previous.status,
-        to: now.status,
-      });
+    const change = statusChangeOf(previous, write, now);
+    if (change) {
+      const { previousStatus: from, status: to } = change;
+      if (from !== to) {
+        this.emitHook("connectorStatus", { connectorId, from, to });
+      }
       return;
     }
     if (

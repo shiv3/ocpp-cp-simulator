@@ -18,7 +18,7 @@ export type {
 
 export function initialChargerState(): ChargerState {
   return {
-    schema: 1,
+    schema: 2,
     firmware: { status: "Idle", requestId: null },
     signedFirmware: { status: "Idle", requestId: null },
     log: { status: "Idle", requestId: null },

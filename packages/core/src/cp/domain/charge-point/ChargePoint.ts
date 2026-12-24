@@ -92,6 +92,7 @@ import {
   type Get15118EVCertificateRequest,
   type Get15118EVCertificateResult,
 } from "../security/get15118EVCertificate";
+import type { StoredPendingMessage } from "../persistence/PendingMessageRepository";
 import type { ChargePointRepositories } from "../persistence/ChargePointRepositories";
 import type { LogSink } from "../persistence/LogSink";
 import {
@@ -893,6 +894,11 @@ export class ChargePoint {
   /** Every moved slice of the station's state as one JSON value. */
   get stationDocument(): StationDocument {
     return this._stationState.document();
+  }
+
+  /** The messages waiting for delivery, from the queue itself. */
+  get outboxRows(): StoredPendingMessage[] {
+    return this._outbox.pendingRows();
   }
 
   /** The port the stored state goes through. */

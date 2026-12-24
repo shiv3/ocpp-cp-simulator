@@ -10,6 +10,7 @@ import type {
 import type { ChargePointErrorCode, OCPPStatus } from "../types/OcppTypes";
 import type { TransactionLifecycleEvent } from "./TransactionLifecycleEvent";
 import type { SecurityEventRaised, StationEvent } from "./StationEvent";
+import type { StoredPendingMessage } from "../persistence/PendingMessageRepository";
 import type { TransactionUpdateOptions } from "../connector/Transaction";
 
 /** Where scenarios register the responders that answer a CSMS-initiated
@@ -20,6 +21,9 @@ export interface DataTransferVendorRegistry {
 }
 
 export interface IChargePointMessageHandler {
+  /** The messages waiting for delivery, as stored rows in replay order; absent
+   *  on a handler without a queue (SOAP). */
+  pendingRows?(): StoredPendingMessage[];
   sendStatusNotification(
     connectorId: number,
     status: OCPPStatus,

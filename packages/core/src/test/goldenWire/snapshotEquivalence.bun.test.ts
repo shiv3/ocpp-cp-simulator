@@ -38,6 +38,9 @@ interface Scenario {
    *  not the handshake, which on 2.x differs between a first connection and a
    *  reconnection. */
   readonly onlyDelivered?: readonly string[];
+  /** The station that is stopped has no database (what waits in its queue is
+   *  in memory only); the restored one has, as the rows must go somewhere. */
+  readonly withoutDatabase?: boolean;
   /** What a restart does not keep and so the restored run lacks or adds: why,
    *  and what the restored run is, as a function of the uninterrupted one. */
   readonly difference?: {
@@ -192,6 +195,22 @@ const scenarios: Scenario[] = [
     },
     onlyDelivered: ["StopTransaction", "TransactionEvent"],
   },
+  {
+    name: "messages waiting, station without a database",
+    setup: async (rig) => {
+      await statusTo(rig, OCPPStatus.Preparing);
+      await rig.startLocal();
+      rig.csms.dropConnection();
+      await rig.until(() => !rig.cp.isOnline(), "the connection to drop");
+      rig.cp.stopTransaction(1, "Local" as never);
+    },
+    goOn: async (rig) => {
+      await rig.reconnected(2);
+      await rig.csms.settle();
+    },
+    onlyDelivered: ["StopTransaction", "TransactionEvent"],
+    withoutDatabase: true,
+  },
 ];
 
 const opened: BunSqliteDatabase[] = [];
@@ -209,7 +228,7 @@ const database = (): BunSqliteDatabase => {
 
 async function create(
   version: WireVersion,
-  db: BunSqliteDatabase,
+  db: BunSqliteDatabase | null,
   noConnect = false,
 ) {
   const rig = await Rig.create({ version, database: db, noConnect });
@@ -263,7 +282,8 @@ for (const version of ["1.6", "2.0.1"] as const) {
         scenario.name,
         async () => {
           // The run that was not interrupted.
-          const straight = await create(version, database());
+          const own = () => (scenario.withoutDatabase ? null : database());
+          const straight = await create(version, own());
           await scenario.setup(straight);
           const markStraight = straight.csms.mark();
           await scenario.goOn(straight);
@@ -276,7 +296,7 @@ for (const version of ["1.6", "2.0.1"] as const) {
           expect(expected.length).toBeGreaterThan(0);
 
           // The run that is stopped in the middle.
-          const first = await create(version, database());
+          const first = await create(version, own());
           await scenario.setup(first);
           const snapshot = JSON.parse(
             JSON.stringify(first.cp.snapshot(true)),

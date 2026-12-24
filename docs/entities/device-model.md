@@ -97,6 +97,26 @@ or `Authorized` alone) is `Rejected` / `InvalidValue` and changes nothing
 value is stored and reported but nothing retries. A value stored while the key
 was briefly read-only on 2.x (#569) is applied again on restart.
 
+OCPP 1.6 keys that have no 2.x variable, or whose behaviour the simulator
+cannot have:
+
+- `MinimumStatusDuration` (§9.1.20, default 0) holds each connector (and
+  connector 0) status change until it has been stable that long; a shorter
+  status is not reported (§4.9 "MAY omit"), nor a change back to the status
+  last reported. A TriggerMessage answer is sent at once. 1.6 only.
+- `BlinkRepeat` and `LightIntensity` (§9.1.4, §9.1.11, optional) are not
+  supported: the simulated station has no lighting. GetConfiguration lists
+  them in `unknownKey` (§5.8) and ChangeConfiguration answers `NotSupported`
+  (§5.3).
+- `UnlockConnectorOnEVSideDisconnect` (§9.1.33, required, RW) is stored and
+  reported; the simulated connector has no cable lock, so `false` cannot be
+  observed. On 2.x the variable is ReadOnly for that reason.
+- `GetConfigurationMaxKeys` (§9.1.9, 50) is reported only: a longer
+  GetConfiguration.req is answered whole, because §5.8 does not say what a
+  station does with more keys.
+- `CertificateSignedMaxChainSize` (security whitepaper) is reported only, see
+  [security profiles](../concepts/security-profiles.md#security-extension-messages-and-keys).
+
 `AuthCtrlr.AuthorizeRemoteStart` (1.6 `AuthorizeRemoteTxRequests`) is
 `ReadWrite` on both versions (#921): OCPP 1.6 §9.1.3 and 2.0.1 Part 2 §2.3.4
 leave the mutability to the station, and both values are implemented — a
@@ -125,8 +145,17 @@ measurand list against the station version's `MeasurandEnumType` and answers
 `OCPPCommCtrlr`, `TxCtrlr`, `SampledDataCtrlr`, `AlignedDataCtrlr`, `DeviceDataCtrlr`,
 `LocalAuthListCtrlr`, `AuthCtrlr`, `AuthCacheCtrlr`, `ReservationCtrlr`, `MonitoringCtrlr`,
 `ChargingStation`, `SecurityCtrlr`, `SimulatorCtrlr` (read-only scenario read model on a station with a scenario runtime, #927), and the EVSE-scoped `EVSE` and `Connector`
-(which need `component.evse`). `ClockCtrlr` publishes `DateTime` and `TimeSource` (#704). `TariffCostCtrlr` and `ISO15118Ctrlr` exist with no variable yet: a request for
-one of their variables answers `UnknownVariable`, not `UnknownComponent`.
+(which need `component.evse`). `ClockCtrlr` publishes `DateTime` and `TimeSource` (#704). `ISO15118Ctrlr` exists with no variable yet: a request for
+one of its variables answers `UnknownVariable`, not `UnknownComponent`.
+`SmartChargingCtrlr`, `ReservationCtrlr`, `TariffCostCtrlr` and `DisplayMessageCtrlr`
+report which optional block the station supports (Part 2 §2.8-§2.12, K05.FR.04), read-only and
+only with values the station really has: `Available` / `Enabled` of smart charging and
+reservations are `true` unless the capability profile (#618) disables `SetChargingProfile` /
+`ReserveNow`; `RateUnit` is `A,W` and `PeriodsPerSchedule` the schema's 1024; tariff, cost and
+display messages are not available (no display; `SetDisplayMessage` is `Rejected`, `CostUpdated`
+only acknowledged). `Entries[ChargingProfiles]` counts the profiles installed now (station and
+EVSEs), read live. Not registered: `ProfileStackLevel` (the 2.x path enforces no stack-level
+limit) and the writable switches and fallback texts (#569).
 
 ## Variables
 
@@ -193,7 +222,7 @@ one of their variables answers `UnknownVariable`, not `UnknownComponent`.
 | `SecurityCtrlr.Identity`                                   | `ChargePointIdentity`                     | ReadWrite  | string     | 1-48 URL-safe characters                               | the active identity                               | Persistent  |
 | `SecurityCtrlr.AllowSecurityProfileDowngrade`              | `AllowSecurityProfileDowngrade`           | ReadWrite  | boolean    | –                                                      | false                                             | Persistent  |
 | `SecurityCtrlr.SecurityProfile`                            | `SecurityProfile`                         | ReadOnly   | integer    | min 0, max 3                                           | 0                                                 | Persistent  |
-| `SecurityCtrlr.OrganizationName`                           | `CpoName`                                 | ReadOnly   | string     | –                                                      | empty                                             | Persistent  |
+| `SecurityCtrlr.OrganizationName`                           | `CpoName`                                 | ReadWrite  | string     | –                                                      | empty                                             | Persistent  |
 | `SecurityCtrlr.BasicAuthPassword`                          | `AuthorizationKey`                        | WriteOnly  | string     | –                                                      | empty                                             | Persistent  |
 | `OCPPCommCtrlr.FileTransferProtocols`                      | `FileTransferProtocols`                   | ReadOnly   | MemberList | HTTP, HTTPS                                            | HTTP,HTTPS                                        | Volatile    |
 | `OCPPCommCtrlr.UnlockOnEVSideDisconnect`                   | `UnlockConnectorOnEVSideDisconnect`       | ReadOnly   | boolean    | –                                                      | true                                              | Persistent  |
@@ -204,15 +233,27 @@ one of their variables answers `UnknownVariable`, not `UnknownComponent`.
 | `EVSE.AvailabilityState`                                   | `EVSEAvailabilityState`                   | ReadOnly   | OptionList | one of Available/Occupied/Reserved/Unavailable/Faulted | runtime                                           | Volatile    |
 | `Connector.AvailabilityState`                              | `ConnectorAvailabilityState`              | ReadOnly   | OptionList | one of Available/Occupied/Reserved/Unavailable/Faulted | runtime                                           | Volatile    |
 | `AuthCtrlr.SupportedIdTokenTypes` (2.1 only)               | `AuthSupportedIdTokenTypes`               | ReadOnly   | MemberList | the 11 IdTokenEnumStringType values of 2.1             | all 11                                            | Volatile    |
+| `SmartChargingCtrlr.Available`                             | `SmartChargingCtrlrAvailable`             | ReadOnly   | boolean    | –; false when SetChargingProfile is disabled (#618)    | true                                              | Volatile    |
+| `SmartChargingCtrlr.Enabled`                               | `SmartChargingCtrlrEnabled`               | ReadOnly   | boolean    | –; as `Available`                                      | true                                              | Volatile    |
+| `SmartChargingCtrlr.RateUnit`                              | `SmartChargingCtrlrRateUnit`              | ReadOnly   | MemberList | A, W                                                   | A,W (constant)                                    | Volatile    |
+| `SmartChargingCtrlr.PeriodsPerSchedule`                    | `SmartChargingCtrlrPeriodsPerSchedule`    | ReadOnly   | integer    | min 1, max 1024 (schema)                               | 1024 (constant)                                   | Volatile    |
+| `SmartChargingCtrlr.Entries[ChargingProfiles]`             | `ChargingProfileEntries`                  | ReadOnly   | integer    | min 0; installed profiles, read live                   | runtime                                           | Volatile    |
+| `ReservationCtrlr.Available`                               | `ReservationCtrlrAvailable`               | ReadOnly   | boolean    | –; false when ReserveNow is disabled (#618)            | true                                              | Volatile    |
+| `ReservationCtrlr.Enabled`                                 | `ReservationCtrlrEnabled`                 | ReadOnly   | boolean    | –; as `Available`                                      | true                                              | Volatile    |
+| `TariffCostCtrlr.Available[Tariff]`                        | `TariffCostCtrlrAvailableTariff`          | ReadOnly   | boolean    | –                                                      | false (constant)                                  | Volatile    |
+| `TariffCostCtrlr.Available[Cost]`                          | `TariffCostCtrlrAvailableCost`            | ReadOnly   | boolean    | –                                                      | false (constant)                                  | Volatile    |
+| `DisplayMessageCtrlr.Available`                            | `DisplayMessageCtrlrAvailable`            | ReadOnly   | boolean    | –                                                      | false (constant)                                  | Volatile    |
 
 ### Required variables (#704)
 
 Part 2 §2 marks these "Required yes"; all are registered. A variable with no
 simulated behavior is ReadOnly (#569 rule), even where the 1.6 key it shares is
 writable: `SecurityProfile` (a 2.x upgrade would need the A05 reconnect, which
-only the 1.6 `ChangeConfiguration` path drives), `OrganizationName` (no
-certificate request carries it) and `UnlockOnEVSideDisconnect` (the simulated
-connector has no lock). `OfflineThreshold` was registered by #702.
+only the 1.6 `ChangeConfiguration` path drives) and `UnlockOnEVSideDisconnect`
+(the simulated connector has no lock). `OrganizationName` is ReadWrite as
+§2.2.3 has it: the next `SignCertificateRequest` CSR names it as organization
+(`O=`). `TimeSource` stays ReadOnly although §2.1.30 makes it ReadWrite: the
+only source the simulator has is `Heartbeat`, so a write would change nothing. `OfflineThreshold` was registered by #702.
 `FileTransferProtocols` is `HTTP,HTTPS` (the transfer is simulated; no protocol
 is actually spoken); `TimeSource` is `Heartbeat` (the clock follows the CSMS).
 `BasicAuthPassword` is the 1.6 `AuthorizationKey` (A01.FR.01/02): a

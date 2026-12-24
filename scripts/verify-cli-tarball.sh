@@ -172,7 +172,12 @@ else
   export BUN_INSTALL="$SCRATCH/bun-global"
   mkdir -p "$BUN_INSTALL"
   echo "==> bun install -g $TARBALL"
-  bun install -g --backend=copyfile "$TARBALL" > "$SCRATCH/install.log" 2>&1
+  # A dependency version published minutes ago can be listed in the registry
+  # metadata before its tarball is on the CDN (seen as a 404 on
+  # @sentry/core in CI). This check is about this package, not about picking up
+  # the newest transitive release, so only versions older than an hour are
+  # eligible.
+  bun install -g --backend=copyfile --minimum-release-age="${VERIFY_MIN_RELEASE_AGE:-3600}" "$TARBALL" > "$SCRATCH/install.log" 2>&1
   [ $? -eq 0 ] || fail "bun install -g" "$SCRATCH/install.log"
 
   BIN="$BUN_INSTALL/bin/ocpp-cp-sim"

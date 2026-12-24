@@ -141,10 +141,22 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
         expect(names.has("AuthCacheCtrlr")).toBe(true);
       });
 
-      it("treats Active and Available as true for components without them", () => {
+      it("treats Active as true for components without it", () => {
         const all = report(undefined);
         expect(report(undefined, ["Active"]).rows).toEqual(all.rows);
-        expect(report(undefined, ["Available"]).rows).toEqual(all.rows);
+      });
+
+      it("leaves out only the components whose Available is false (B08.FR.08)", () => {
+        // The station shows no tariff, cost or display message; every other
+        // component is available or has no Available variable.
+        const unavailable = ["TariffCostCtrlr", "DisplayMessageCtrlr"];
+        const all = report(undefined).rows;
+        expect(components(all)).toEqual(
+          new Set([...components(all), ...unavailable]),
+        );
+        expect(report(undefined, ["Available"]).rows).toEqual(
+          all.filter(([name]) => !unavailable.includes(name as string)),
+        );
       });
 
       it("ORs several criteria", () => {

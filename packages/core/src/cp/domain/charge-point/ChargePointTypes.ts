@@ -1,3 +1,4 @@
+import type { ActiveChargingProfile } from "../connector/ConnectorEvents";
 import type { ChargerCapabilities } from "./ChargerCapabilities";
 import type { ChargePointCapabilityProfile } from "./CapabilityProfile";
 import type { ModemConfig } from "../modem/CellularModem";
@@ -64,6 +65,10 @@ export interface StartTransactionOptions {
    *  the reservation check uses for this start, before what the station
    *  knows of the token. */
   groupIdToken?: string;
+  /** The `chargingProfile` of a 2.x RequestStartTransaction, mapped to the
+   *  connector that starts (F01.FR.10, K05.FR.03): installed as the
+   *  transaction's TxProfile when it begins, removed when it ends. */
+  chargingProfile?: ActiveChargingProfile;
 }
 
 /**

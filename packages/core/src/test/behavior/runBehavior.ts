@@ -38,6 +38,8 @@ export interface RunBehaviorOptions {
   readonly transport?: "memory" | "socket";
   /** Socket transport only: real milliseconds of silence that end a step; default 60. */
   readonly quietMs?: number;
+  /** Transport options of the station (hardware, `chargerCapabilities`). */
+  readonly transportOptions?: import("../../cp/domain/charge-point/ChargePoint").ChargePointTransportOptions;
 }
 
 export interface BehaviorRun {
@@ -86,6 +88,9 @@ export async function runBehavior(
     ...(options.beforeConnect === undefined
       ? {}
       : { beforeConnect: options.beforeConnect }),
+    ...(options.transportOptions === undefined
+      ? {}
+      : { transportOptions: options.transportOptions }),
     ...(options.transport === "socket" ? {} : { memory: true }),
     simulation: { clock, seed: options.seed ?? "behavior-harness" },
     noConnect: true,

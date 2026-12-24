@@ -1,7 +1,7 @@
 ---
 title: Network simulation
 type: concept
-summary: Phase-1 in-process fault injection for WebSocket charge points — seeded latency/jitter, manual and periodic disconnects, delayed reconnect — plus the SIM-scoped cellular service gate and byte-aware throttling (#930) — configured at runtime (UI, RPC, MCP) as a global layer with per-CP null-tombstone overrides.
+summary: In-process fault injection for WebSocket charge points — seeded latency/jitter, frame drop and duplication, manual and periodic disconnects, delayed reconnect — plus the SIM-scoped cellular service gate and byte-aware throttling (#930) — configured at runtime (UI, RPC, MCP) as a global layer with per-CP null-tombstone overrides.
 sources:
   - packages/core/src/cp/infrastructure/transport/network-sim/ (rule engine; issue #242)
   - apps/cli/src/server/__tests__/networkSimMcp.bun.test.ts
@@ -72,6 +72,17 @@ Each rule must have a type:
       "jitterMs": 100,
       "match": { "actions": ["MeterValues", "StatusNotification"] }
     },
+    "lossy-heartbeats": {
+      "type": "drop",
+      "direction": "upstream",
+      "probability": 0.2,
+      "match": { "actions": ["Heartbeat"] }
+    },
+    "double-delivery": {
+      "type": "duplicate",
+      "direction": "downstream",
+      "probability": 0.05
+    },
     "disconnect-rule": {
       "type": "manual-disconnect",
       "reconnectDelayMs": 2000
@@ -92,13 +103,38 @@ A rule accepts only its own fields; anything else is `invalid_params`
 `match`: with `match.actions`, it delays only frames of those OCPP actions,
 without it every frame (#497).
 
+A `drop` rule loses a frame on the wire and a `duplicate` rule delivers it
+twice, back to back (#239). Both take `probability` (a number from 0 to 1,
+required; 0 never fires, 1 always fires), `direction` (as for latency) and
+`match.actions`. A dropped upstream frame is reported to the sender as written,
+so the station behaves as it would on a lossy link: no answer arrives and its
+call timeout and retry paths run. Dropped and duplicated frames are logged as
+`[RULE:<id>] DROP <direction> <action> (<messageId>)` and
+`[RULE:<id>] DUPLICATE ...`. Notes:
+
+- Without `match`, a rule applies to every frame, answers included. `match.actions`
+  selects CALLs only: a CALLRESULT or CALLERROR carries no action, so it is
+  never matched. To simulate a lost answer, drop without `match` in the
+  direction the answer travels (for example `downstream` to lose the CSMS's
+  replies) at a chosen probability.
+- A dropped frame is not duplicated, and several matching duplicate rules each
+  add one copy, at most 4 extra copies per frame.
+- A frame lost this way is not retried by the transport. Whether the station
+  or the CSMS notices (and how) is the behaviour under test.
+- Drop and duplicate apply to the WebSocket transports only and, like every
+  rule, only while the layer is `enabled`; nothing changes by default.
+
 All bounds come from the spec: `delayMs`, `jitterMs`, `reconnectDelayMs` ∈
 [0, 120000] ms; `intervalMs` ∈ [1, 2000000] ms; `intervalJitterMs` ∈
 [0, 2000000] ms.
 
 ### Seeded determinism
 
-The same seed always produces the same fault sequence within a rule set:
+The same seed always produces the same fault sequence within a rule set. Each
+rule draws from its own stream (derived from the seed and the rule id) once
+per frame it matches, so which frames are lost or duplicated depends only on
+the seed and the order of matching frames, never on timing, and adding or
+removing one rule does not change another rule's decisions:
 
 ```js
 // Both instances with seed 42 will have identical latency timing
@@ -277,7 +313,9 @@ sequences (see [Scenario format → connectionTrigger](scenario-format.md#connec
 
 ## Documented limitations
 
-These require future proxy-mode work:
+Not implemented yet (tracked on #239): scoping rules to scenario steps or
+"only after a given event", and matching answers by the action of the call they
+reply to. These require future proxy-mode work:
 
 - Cannot reproduce TCP-level half-open connection states.
 - TLS-level handshake failures are out of scope.

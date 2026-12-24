@@ -35,12 +35,14 @@ export const REQUIRED_AND_MONITORING_VARIABLES: readonly DeviceModelVariableDef[
       max: 3,
       default: 0,
     }),
-    // §2.2: the CPO name; the simulator puts it in no certificate request, so
-    // ReadOnly. Shares the 1.6 key CpoName.
+    // §2.2.3: the CPO name, ReadWrite; the SignCertificateRequest CSR puts it
+    // in its subject (O=). Shares the 1.6 key CpoName.
     persistent("SecurityCtrlr", "OrganizationName", "CpoName", {
-      mutability: "ReadOnly",
+      mutability: "ReadWrite",
       dataType: "string",
       default: "",
+      effect:
+        "The next certificate signing request names it as organization (O=).",
     }),
     // A01.FR.01/02: the password the next connection uses for HTTP Basic
     // authentication. It is the 1.6 AuthorizationKey; never readable.

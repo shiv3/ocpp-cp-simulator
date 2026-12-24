@@ -991,3 +991,45 @@ describe("form output survives the config validator", () => {
     }
   });
 });
+
+describe("drop and duplicate rules (#239)", () => {
+  it("round-trips through the form and validates", () => {
+    const config: NetworkSimLayerConfig = {
+      enabled: true,
+      seed: 3,
+      rules: {
+        lose: {
+          type: "drop",
+          probability: 0.25,
+          direction: "upstream",
+          match: { actions: ["Heartbeat", "MeterValues"] },
+        },
+        twice: { type: "duplicate", probability: 1 },
+      },
+    };
+
+    const form = layerConfigToForm(config);
+    expect(form.rules.map((r) => r.type)).toEqual(["drop", "duplicate"]);
+    const back = formToLayerConfig(form);
+
+    expect(back.ok).toBe(true);
+    if (back.ok) {
+      expect(back.config.rules).toEqual(config.rules);
+      expect(validateLayerConfig(back.config).ok).toBe(true);
+    }
+  });
+
+  it("rejects a probability outside 0 to 1 or missing", () => {
+    for (const probability of [1.5, -0.1, undefined]) {
+      const result = formToLayerConfig({
+        enabled: true,
+        seed: "1",
+        rules: [{ id: "d", type: "drop", probability }],
+      });
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(Object.keys(result.errors)).toContain("rules.0.probability");
+      }
+    }
+  });
+});

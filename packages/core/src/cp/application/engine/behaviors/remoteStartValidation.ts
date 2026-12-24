@@ -1,4 +1,10 @@
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
+import type { ActiveChargingProfile } from "../../../domain/connector/Connector";
+import {
+  profileRejection,
+  v201ProfileToDomain,
+  type IncomingChargingProfile,
+} from "../../../domain/connector/v2ChargingProfile";
 import { startRefusalByReservation } from "../../../domain/reservation/reservationModel";
 import { OCPPStatus } from "../../../domain/types/OcppTypes";
 import { OCPP_2_1 } from "../../../domain/types/OcppVersion";
@@ -34,7 +40,12 @@ export interface RemoteStartRejection {
 }
 
 export type RemoteStartDecision =
-  | { ok: true; connectorId: number }
+  | {
+      ok: true;
+      connectorId: number;
+      /** The request's `chargingProfile` for that connector (F01.FR.10). */
+      chargingProfile?: ActiveChargingProfile;
+    }
   | { ok: false; rejection: RemoteStartRejection };
 
 interface IdTokenLike {
@@ -107,7 +118,11 @@ function checkIdToken(
  *
  * - F01.FR.09 / F01.FR.11 / F01.FR.26: a `chargingProfile` SHALL be a
  *   `TxProfile` and SHALL NOT carry a `transactionId`; the rejection carries
- *   `InvalidProfile`.
+ *   `InvalidProfile`. K05.FR.05: a profile SetChargingProfile would refuse
+ *   (the K01 schedule rules, or one the station cannot represent) is
+ *   Rejected too, with `InvalidSchedule` or `InvalidProfile`. An accepted one
+ *   comes back mapped to the chosen connector, to install as the
+ *   transaction's TxProfile (F01.FR.10, K05.FR.03).
  * - C16.FR.03 / C12.FR.09: an IdToken whose group id is
  *   `AuthCtrlr.MasterPassGroupId` SHALL NOT start a transaction. Only the
  *   request's `groupIdToken` is compared (station configuration key
@@ -161,7 +176,32 @@ export function decideRemoteStart(
         "chargingProfile.transactionId must not be set in a RequestStartTransaction",
       );
     }
+    const scheduleRejection = profileRejection(
+      profile as IncomingChargingProfile,
+    );
+    if (scheduleRejection) {
+      return reject(
+        scheduleRejection,
+        "chargingProfile does not meet the K01 schedule rules",
+      );
+    }
+    if (!v201ProfileToDomain(profile as IncomingChargingProfile, 0)) {
+      return reject(
+        "InvalidProfile",
+        "chargingProfile cannot be applied by this station",
+      );
+    }
   }
+  const accept = (connectorId: number): RemoteStartDecision => {
+    const chargingProfile = profile
+      ? v201ProfileToDomain(profile as IncomingChargingProfile, connectorId)
+      : null;
+    return {
+      ok: true,
+      connectorId,
+      ...(chargingProfile && { chargingProfile }),
+    };
+  };
 
   const busy = (id: number): boolean => {
     const tx = cp.getConnector(id)?.transaction;
@@ -218,7 +258,7 @@ export function decideRemoteStart(
         `EVSE ${request.evseId} is reserved for another idToken`,
       );
     }
-    return { ok: true, connectorId: connector.id };
+    return accept(connector.id);
   }
 
   const candidates = Array.from(cp.connectors.values())
@@ -239,5 +279,5 @@ export function decideRemoteStart(
   if (!free) {
     return reject("Unspecified", "No EVSE is free to start a transaction");
   }
-  return { ok: true, connectorId: free.id };
+  return accept(free.id);
 }

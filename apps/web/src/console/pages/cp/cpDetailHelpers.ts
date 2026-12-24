@@ -16,7 +16,8 @@ export type Section =
   | "diagnostics"
   | "configuration"
   | "expert"
-  | "network";
+  | "network"
+  | "overrides";
 
 /** The lower half's tabs, in order; `log` is the default. */
 export const SECTIONS: ReadonlyArray<{ value: Section; labelKey: MessageKey }> =
@@ -29,6 +30,7 @@ export const SECTIONS: ReadonlyArray<{ value: Section; labelKey: MessageKey }> =
     { value: "configuration", labelKey: "cp.section.configuration" },
     { value: "expert", labelKey: "cp.section.expert" },
     { value: "network", labelKey: "cp.section.network" },
+    { value: "overrides", labelKey: "cp.section.overrides" },
   ];
 
 export function isSection(

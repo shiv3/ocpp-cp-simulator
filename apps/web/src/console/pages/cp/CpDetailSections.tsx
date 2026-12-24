@@ -6,6 +6,7 @@ import type { ChargePoint } from "@ocpp-cp-simulator/core/cp/domain/charge-point
 import EmptyState from "../../components/EmptyState";
 import { FILTER_SELECT_CLASS } from "../../components/filterStyles";
 import ExpertCallPanel from "./ExpertCallPanel";
+import ResponseOverridesPanel from "./ResponseOverridesPanel";
 import TransactionsTab from "./TransactionsTab";
 import ConfigurationKeysTab from "./ConfigurationKeysTab";
 import type { Section } from "./cpDetailHelpers";
@@ -135,6 +136,16 @@ export const CpDetailSections: React.FC<CpDetailSectionsProps> = ({
             cpId={cpId}
             ocppVersion={resolvedOcppVersion}
             connected={isConnected}
+          />
+        </section>
+      )}
+
+      {section === "overrides" && (
+        <section>
+          <ResponseOverridesPanel
+            key={cpId}
+            cpId={cpId}
+            ocppVersion={resolvedOcppVersion}
           />
         </section>
       )}

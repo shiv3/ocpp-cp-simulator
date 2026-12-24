@@ -782,7 +782,8 @@ copies the count into the configuration on every store change, so a
 variable monitor on it fires too. `MaxCertificateChainSize` defaults to
 the spec's `maxLimit`, also the schema's `maxLength`, so it refuses nothing
 a valid frame holds. Both are ReadOnly, so a CSMS cannot change them.
-`SecurityProfile` (ReadOnly), `OrganizationName` (ReadOnly) and
+`SecurityProfile` (ReadOnly), `OrganizationName` (ReadWrite, the CSR
+subject's `O=`) and
 `BasicAuthPassword` (WriteOnly, the 1.6 `AuthorizationKey`, A01.FR.01/02) are
 registered too (#704, see [Device Model registry](../entities/device-model.md#required-variables-704)).
 

@@ -4,7 +4,8 @@ import {
   type CloseCause,
   type Settlement,
 } from "./NetworkSimPipeline";
-import { parseFrameContext } from "./FrameContext";
+import { evaluateFrameFaults } from "./FrameFaultPolicy";
+import { parseFrameContext, type FrameContext } from "./FrameContext";
 import { draw, makeRuleRng } from "../../../shared/SeededRng";
 import { sanitizeForLog } from "./logSanitize";
 import {
@@ -180,14 +181,27 @@ export class NetworkSimController {
       }
     }
 
+    const faults = this.applyFrameFaults(frameContext);
+    if (faults.dropped) {
+      // Lost on the wire: the sender saw a successful write.
+      onSettled?.({ outcome: "written" });
+      return true;
+    }
+
     const throttle = this.bandwidthDelayMs("up", raw);
     const accepted = this.upstreamPipeline.enqueue(
       raw,
       delayMs + throttle.delayMs,
       onSettled,
     );
-    if (accepted) throttle.commit();
-    return accepted;
+    if (!accepted) return false;
+    throttle.commit();
+    for (let copy = 0; copy < faults.copies; copy += 1) {
+      const extra = this.bandwidthDelayMs("up", raw);
+      if (!this.upstreamPipeline.enqueue(raw, delayMs + extra.delayMs)) break;
+      extra.commit();
+    }
+    return true;
   }
 
   public receiveDownstream(raw: string): void {
@@ -237,14 +251,49 @@ export class NetworkSimController {
       }
     }
 
-    const throttle = this.bandwidthDelayMs("down", raw);
-    if (this.downstreamPipeline.enqueue(raw, delayMs + throttle.delayMs)) {
-      throttle.commit();
-    } else {
-      this.host.log(
-        `Network simulation discarded downstream frame for ${this.chargePointId}: queue_overflow`,
-      );
+    const faults = this.applyFrameFaults(frameContext);
+    if (faults.dropped) {
+      return;
     }
+
+    for (let copy = 0; copy <= faults.copies; copy += 1) {
+      const throttle = this.bandwidthDelayMs("down", raw);
+      if (this.downstreamPipeline.enqueue(raw, delayMs + throttle.delayMs)) {
+        throttle.commit();
+      } else {
+        this.host.log(
+          `Network simulation discarded downstream frame for ${this.chargePointId}: queue_overflow`,
+        );
+        return;
+      }
+    }
+  }
+
+  /** Apply the drop and duplicate rules to one frame and log what fired. */
+  private applyFrameFaults(frameContext: FrameContext): {
+    dropped: boolean;
+    copies: number;
+  } {
+    const resolved = this.resolved;
+    if (resolved === undefined) {
+      return { dropped: false, copies: 0 };
+    }
+    const decision = evaluateFrameFaults(frameContext, resolved.rules, (id) =>
+      this.rngFor(id),
+    );
+    const where = `${frameContext.direction} ${sanitizeForLog(
+      frameContext.action ?? "",
+    )} (${sanitizeForLog(frameContext.messageId ?? "")})`;
+    if (decision.droppedBy !== undefined) {
+      this.host.log(
+        `[RULE:${sanitizeForLog(decision.droppedBy)}] DROP ${where}`,
+      );
+      return { dropped: true, copies: 0 };
+    }
+    for (const ruleId of decision.duplicatedBy) {
+      this.host.log(`[RULE:${sanitizeForLog(ruleId)}] DUPLICATE ${where}`);
+    }
+    return { dropped: false, copies: decision.duplicatedBy.length };
   }
 
   public onSocketOpen(): void {

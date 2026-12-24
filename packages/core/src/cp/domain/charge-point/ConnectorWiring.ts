@@ -7,7 +7,7 @@ import type { ChargePointEngine } from "../engine/ChargePointEngine";
 import type { ConnectorWrite } from "../connector/ConnectorRecord";
 import { OCPPStatus } from "../types/OcppTypes";
 import type { ChargePointStatus, OCPPAvailability } from "../types/OcppTypes";
-import type { ChargePointRepositories } from "../persistence/ChargePointRepositories";
+import type { StationStore } from "../persistence/StationStore";
 import type { AuthorizationFlow } from "./AuthorizationFlow";
 import type { ChargePoint } from "./ChargePoint";
 import type { ChargePointEvents } from "./ChargePointEvents";
@@ -47,7 +47,7 @@ export interface ConnectorWiringHost {
   readonly connectors: () => Map<number, Connector>;
   readonly engine: () => ChargePointEngine;
   readonly events: () => EventEmitter<ChargePointEvents>;
-  readonly repositories: () => ChargePointRepositories;
+  readonly store: () => StationStore;
   readonly status: () => ChargePointStatus;
   readonly logger: () => Logger;
   readonly sampling: () => MeterSampling;
@@ -258,9 +258,7 @@ export class ConnectorWiring {
   /** Read a persisted Operative/Inoperative flag from the DB for the given
    *  connector (`0` = CP-level). Returns `null` if no override is stored. */
   loadAvailability(connectorId: number): OCPPAvailability | null {
-    return this.host
-      .repositories()
-      .connectorSettings.loadAvailability(connectorId);
+    return this.host.store().loadAvailability(connectorId);
   }
 
   private saveAvailability(
@@ -268,8 +266,8 @@ export class ConnectorWiring {
     availability: OCPPAvailability,
   ): void {
     this.host
-      .repositories()
-      .connectorSettings.saveAvailability(connectorId, availability);
+      .store()
+      .changed({ slice: "connectorSettings", connectorId, availability });
   }
 
   /**

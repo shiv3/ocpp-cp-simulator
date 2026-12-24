@@ -8,10 +8,7 @@ import type {
   ScenarioExecutionContext,
 } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioTypes";
 import type { ChargingSessionRecorder } from "@ocpp-cp-simulator/core/cp/application/services/ChargingSessionRecorder";
-import {
-  type ConnectorRuntimeRepository,
-  type ScenarioPositionSnapshot,
-} from "@ocpp-cp-simulator/core/cp/domain/persistence/ConnectorRuntimeRepository";
+import type { ScenarioPositionSnapshot } from "@ocpp-cp-simulator/core/cp/domain/persistence/ConnectorRuntimeRepository";
 import type { StateHistoryEntry } from "@ocpp-cp-simulator/core/cp/domain/services/StateSnapshot";
 import type { ScenarioRunRecorder } from "@ocpp-cp-simulator/core/cp/application/verification/ScenarioRunRecorder";
 import { redactSensitiveText } from "@ocpp-cp-simulator/core/cp/shared/redaction";
@@ -37,7 +34,6 @@ export interface ServiceLifecycleHost {
   readonly sessionRecorder: ChargingSessionRecorder;
   readonly handlers: Set<EventHandler>;
   readonly sessionSettledHandlers: Set<SessionSettledHandler>;
-  readonly runtimeRepo: ConnectorRuntimeRepository;
   readonly init: ChargePointInitOptions;
   readonly scenarioPositionByConnector: Map<number, ScenarioPositionSnapshot>;
   unsubscribes: Array<() => void>;
@@ -169,14 +165,18 @@ export function persistConnectorRuntime(
 ): void {
   if (!connector) return;
   try {
-    host.runtimeRepo.save(host.init.cpId, connectorId, {
-      ...connector.snapshotRuntime(),
-      // Persist whichever scenario position we last captured for this
-      // connector, so the row stays a self-consistent snapshot even
-      // when the trigger is a connector field change (status/meter/…)
-      // rather than a scenario node completion.
-      scenarioPosition:
-        host.scenarioPositionByConnector.get(connectorId) ?? null,
+    host.chargePoint.stationStore.changed({
+      slice: "connector",
+      connectorId,
+      runtime: {
+        ...connector.snapshotRuntime(),
+        // Persist whichever scenario position we last captured for this
+        // connector, so the row stays a self-consistent snapshot even
+        // when the trigger is a connector field change (status/meter/…)
+        // rather than a scenario node completion.
+        scenarioPosition:
+          host.scenarioPositionByConnector.get(connectorId) ?? null,
+      },
     });
   } catch (err) {
     console.warn(

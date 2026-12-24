@@ -2,6 +2,7 @@ import { NoopAuthorizationCacheRepository } from "./AuthorizationCacheRepository
 import { NoopCertificateRepository } from "./CertificateRepository";
 import type { ChargePointRepositories } from "./ChargePointRepositories";
 import { InMemoryConfigurationOverrideRepository } from "./ConfigurationOverrideRepository";
+import { NoopConnectorRuntimeRepository } from "./ConnectorRuntimeRepository";
 import { NoopConnectorSettingsRepository } from "./ConnectorSettingsRepository";
 import { NoopLocalAuthListRepository } from "./LocalAuthListRepository";
 import { NoopModemRepository } from "./ModemRepository";
@@ -18,6 +19,7 @@ export function noDatabaseRepositories(): ChargePointRepositories {
     authorizationCache: new NoopAuthorizationCacheRepository(),
     certificates: new NoopCertificateRepository(),
     configuration: new InMemoryConfigurationOverrideRepository(),
+    connectorRuntime: new NoopConnectorRuntimeRepository(),
     connectorSettings: new NoopConnectorSettingsRepository(),
     localAuthList: new NoopLocalAuthListRepository(),
     modem: new NoopModemRepository(),
@@ -29,7 +31,7 @@ export function noDatabaseRepositories(): ChargePointRepositories {
 /** A store that keeps nothing beyond the process: the default of a window
  *  built on its own. */
 export function noDatabaseStationStore(): StationStore {
-  return new RepositoryStationStore(noDatabaseRepositories());
+  return new RepositoryStationStore(noDatabaseRepositories(), "");
 }
 
 /** The no-database store with some repositories replaced, for tests of a
@@ -37,8 +39,8 @@ export function noDatabaseStationStore(): StationStore {
 export function stationStoreWith(
   repositories: Partial<ChargePointRepositories>,
 ): StationStore {
-  return new RepositoryStationStore({
-    ...noDatabaseRepositories(),
-    ...repositories,
-  });
+  return new RepositoryStationStore(
+    { ...noDatabaseRepositories(), ...repositories },
+    "",
+  );
 }

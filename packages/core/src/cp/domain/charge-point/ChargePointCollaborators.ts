@@ -10,7 +10,6 @@ import type { ChargePointEngine } from "../engine/ChargePointEngine";
 import type { MonitoringStore } from "../monitoring/MonitoringStore";
 import type { MonitorEvaluation } from "../monitoring/MonitorEvaluation";
 import type { LogSink } from "../persistence/LogSink";
-import type { ChargePointRepositories } from "../persistence/ChargePointRepositories";
 import type { StationStore } from "../persistence/StationStore";
 import type { ReservationManager } from "../reservation/Reservation";
 import type { CertificateStore } from "../security/CertificateStore";
@@ -87,7 +86,6 @@ export interface StationContext {
   readonly outbox: () => Outbox;
   readonly rawFrames: () => RawFrameSink | null;
   readonly reconnectPolicy: () => ReconnectPolicy;
-  readonly repositories: () => ChargePointRepositories;
   readonly store: () => StationStore;
   readonly reservationManager: () => ReservationManager;
   readonly timers: () => StationTimers;

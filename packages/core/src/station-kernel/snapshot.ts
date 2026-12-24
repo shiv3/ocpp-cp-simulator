@@ -3,10 +3,10 @@
  * value that a restore reads back as it is. The envelope is
  * `{ schema, station, protocol: { version, state }, outbox, connectors,
  * engine, withheld }`. `station` is the station document of the moved slices;
- * the other parts are named and versioned (`{ v, data }`) and stay empty here:
- * the connectors, the engine, the protocol state (`seqNo`, transaction ids,
- * the last status sent) and the outbox are filled in once their owners have
- * settled. A restore refuses a snapshot of another OCPP version and one of a
+ * the other parts are named and versioned (`{ v, data }`): the connectors, the
+ * engine and the outbox are filled in by the station; the protocol state
+ * (`seqNo`, transaction ids, the last status sent) stays empty until its owner
+ * has settled. A restore refuses a snapshot of another OCPP version and one of a
  * newer schema.
  *
  * What is not a fact never goes in: a value the station derived at run time
@@ -51,6 +51,12 @@ export interface SnapshotOptions {
   readonly isSecretVariable: (valueKey: string) => boolean;
   /** Take the secrets along. */
   readonly includeSecrets?: boolean;
+  /** The parts the station document does not hold; one left out stays null. */
+  readonly parts?: {
+    readonly connectors?: SnapshotPart;
+    readonly engine?: SnapshotPart;
+    readonly outbox?: SnapshotPart;
+  };
 }
 
 /** The document as a snapshot carries it: no derived value, and (unless asked
@@ -113,9 +119,9 @@ export function buildSnapshot(
     schema: SNAPSHOT_SCHEMA,
     station,
     protocol: { version, state: null },
-    outbox: null,
-    connectors: null,
-    engine: null,
+    outbox: options.parts?.outbox ?? null,
+    connectors: options.parts?.connectors ?? null,
+    engine: options.parts?.engine ?? null,
     withheld,
   };
 }

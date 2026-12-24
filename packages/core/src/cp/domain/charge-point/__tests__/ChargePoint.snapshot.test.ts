@@ -58,4 +58,29 @@ describe("the snapshot of a station", () => {
       cp.snapshot().station.variables?.byKey["~HeartbeatInterval"],
     ).toEqual({ actual: 120 });
   });
+
+  it("carries each connector as its runtime row stores it, plus the error fields", () => {
+    const cp = makeChargePoint({ connectorCount: 2 });
+    stations.push(cp);
+    const connector = cp.connectors.get(1)!;
+    connector.meterValue = 1234;
+    connector.errorInfo = "overheated";
+    const part = cp.snapshot().connectors;
+    expect(part?.v).toBe(1);
+    const data = part?.data as Record<
+      string,
+      {
+        runtime: { status: string; meterValueWh: number; facts: unknown };
+        error: { errorInfo: string | null };
+      }
+    >;
+    expect(Object.keys(data)).toEqual(["1", "2"]);
+    expect(data["1"].runtime.meterValueWh).toBe(1234);
+    expect(data["1"].runtime.facts).toEqual(
+      JSON.parse(JSON.stringify(connector.snapshotRuntime().facts)),
+    );
+    expect(data["1"].error.errorInfo).toBe("overheated");
+    expect(data["2"].error.errorInfo).toBeNull();
+    expect(JSON.parse(JSON.stringify(part))).toEqual(part);
+  });
 });

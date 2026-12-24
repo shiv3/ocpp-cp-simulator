@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { OCPPStatus } from "../../cp/domain/types/OcppTypes";
+import { OCPPStatus, ReservationStatus } from "../../cp/domain/types/OcppTypes";
 import { VirtualClock } from "../../cp/shared/clock";
 import { Rig } from "../goldenWire/rig";
 
@@ -63,5 +63,52 @@ describe("station timers", () => {
       .map((f) => (f.payload as { connectorId: number }).connectorId);
     expect(finishing).toEqual([2, 1]);
     expect(timers.armed()).not.toContain("connectionTimeout:1");
+  });
+
+  it("reservations expire as named deadlines, in the order they were made on one instant, and dispose drops them", async () => {
+    const { clock, rig } = await stationOnVirtualClock("1.6", 2);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as above
+    const timers = (rig.cp as any)._timers;
+    const manager = rig.cp.reservationManager;
+    const expiry = new Date(clock.now() + 30_000);
+    expect(manager.createReservation(2, expiry, "TAG-B", undefined, 7)).toBe(
+      ReservationStatus.Accepted,
+    );
+    expect(manager.createReservation(1, expiry, "TAG-A", undefined, 3)).toBe(
+      ReservationStatus.Accepted,
+    );
+    expect(timers.armed()).toEqual(
+      expect.arrayContaining([
+        "reservationExpiry:7",
+        "reservationExpiry:3",
+        "reservationSweep",
+      ]),
+    );
+    const lapsed: number[] = [];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as above
+    const control = (rig.cp as any)._parts.statusControl;
+    const original = control.onReservationExpired.bind(control);
+    control.onReservationExpired = (connectorId: number, r: unknown) => {
+      lapsed.push(connectorId);
+      original(connectorId, r);
+    };
+    await clock.advanceBy(30_000);
+    await rig.csms.settle();
+    expect(
+      timers.armed().some((n: string) => n.startsWith("reservationExpiry")),
+    ).toBe(false);
+    expect(lapsed).toEqual([2, 1]);
+    expect(manager.getAllReservations()).toEqual([]);
+
+    manager.createReservation(
+      1,
+      new Date(clock.now() + 60_000),
+      "T",
+      undefined,
+      9,
+    );
+    rig.cp.dispose();
+    expect(timers.armed()).toEqual([]);
+    expect(clock.pending).toBe(0);
   });
 });

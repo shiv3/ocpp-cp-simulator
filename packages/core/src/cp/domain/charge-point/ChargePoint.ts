@@ -577,6 +577,7 @@ export class ChargePoint {
           reservation,
         ),
       this._clock,
+      this._timers,
     );
     this._localAuthListManager = new LocalAuthListManager(this._logger);
     // #452: the policy is read on every decision, so ChangeConfiguration

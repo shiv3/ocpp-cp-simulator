@@ -198,11 +198,6 @@ export const EXEMPTIONS: readonly Exemption[] = [
     reason: KIND("meter sampling"),
   },
   {
-    file: "packages/core/src/cp/domain/reservation/Reservation.ts",
-    count: 2,
-    reason: KIND("reservation expiry"),
-  },
-  {
     file: "packages/core/src/cp/domain/security/get15118EVCertificate.ts",
     count: 1,
     reason: RUN,

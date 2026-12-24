@@ -49,4 +49,39 @@ describe("StationTimers", () => {
     await clock.advanceBy(100);
     expect(n).toBe(0);
   });
+
+  it("armEvery orders its deadlines among the others as an interval of the clock does", async () => {
+    const run = async (arm: (clock: VirtualClock, seen: string[]) => void) => {
+      const clock = new VirtualClock({ start: 0 });
+      const seen: string[] = [];
+      arm(clock, seen);
+      clock.setTimeout(() => seen.push("raw@100"), 100);
+      clock.setTimeout(() => seen.push("raw@200"), 200);
+      await clock.advanceBy(250);
+      return seen;
+    };
+    const viaInterval = await run((clock, seen) => {
+      clock.setInterval(() => seen.push("tick"), 100);
+    });
+    const viaTimers = await run((clock, seen) => {
+      const timers = new StationTimers(clock);
+      timers.register("tick", () => seen.push("tick"));
+      timers.armEvery("tick", 100);
+    });
+    expect(viaTimers).toEqual(viaInterval);
+    expect(viaTimers).toEqual(["tick", "raw@100", "raw@200", "tick"]);
+  });
+
+  it("an interval can be cancelled from its own handler", async () => {
+    const clock = new VirtualClock({ start: 0 });
+    const timers = new StationTimers(clock);
+    let n = 0;
+    timers.register("tick", () => {
+      if (++n === 2) timers.cancel("tick");
+    });
+    timers.armEvery("tick", 10);
+    await clock.advanceBy(100);
+    expect(n).toBe(2);
+    expect(clock.pending).toBe(0);
+  });
 });

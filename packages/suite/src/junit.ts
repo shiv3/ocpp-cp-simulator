@@ -1,5 +1,6 @@
 import { escapeXmlAttr, escapeXmlText } from "./escape";
 import { frameLine, referencedFrames } from "./frames";
+import { staleDeviationReason } from "./deviations";
 import { isNotPassed } from "./outcome";
 import { defaultRedactor, redactResult, type Redactor } from "./redact";
 import { versionLabel } from "./select";
@@ -49,6 +50,11 @@ function testcase(result: TemplateResult, classname: string): string {
       return `${open}><skipped message="${escapeXmlAttr(result.reason ?? "skipped")}"/></testcase>`;
     case "FAIL":
       return `${open}><failure message="${escapeXmlAttr(result.reason ?? "failed")}" type="${failureType(result)}">${escapeXmlText(failureBody(result))}</failure></testcase>`;
+    case "KNOWN": {
+      const d = result.deviation;
+      const message = `known deviation (${d?.expected ?? "listed"}): ${(d?.reason ?? result.reason ?? "").trim()}${d?.link ? ` ${d.link}` : ""}`;
+      return `${open}><skipped message="${escapeXmlAttr(message)}"/></testcase>`;
+    }
     case "WARN": {
       const warned = (result.run?.assertions ?? []).filter(isNotPassed);
       const text = [
@@ -88,20 +94,30 @@ export function toJunit(
       `<testcase classname="${escapeXmlAttr(label)}" name="skipped templates" time="0.000"><failure message="${escapeXmlAttr(gated)}" type="FailOnSkip">${escapeXmlText(gated)}</failure></testcase>`,
     );
   }
+  const stale = staleDeviationReason(
+    result.staleDeviations,
+    result.failOnStaleDeviation,
+  );
+  if (stale !== undefined) {
+    cases.push(
+      `<testcase classname="${escapeXmlAttr(label)}" name="stale deviations" time="0.000"><failure message="${escapeXmlAttr(stale)}" type="StaleDeviation">${escapeXmlText(stale)}</failure></testcase>`,
+    );
+  }
   if (result.setupError !== undefined) {
     cases.push(
       `<testcase classname="${escapeXmlAttr(label)}" name="suite setup" time="0.000"><error message="${escapeXmlAttr(result.setupError)}" type="SetupError">${escapeXmlText(result.setupError)}</error></testcase>`,
     );
   }
   const s = result.summary;
-  const tests = result.results.length + errors + (gated === undefined ? 0 : 1);
+  const gates = (gated === undefined ? 0 : 1) + (stale === undefined ? 0 : 1);
+  const tests = result.results.length + errors + gates;
   const time = seconds(result.results.reduce((t, r) => t + r.durationMs, 0));
-  const counts = `tests="${tests}" failures="${s.fail + (gated === undefined ? 0 : 1)}" errors="${errors}" time="${time}"`;
+  const counts = `tests="${tests}" failures="${s.fail + gates}" errors="${errors}" time="${time}"`;
   const xml = [
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<testsuites name="ocpp-cp-sim suite" ${counts}>`,
     // `skipped` is an attribute of <testsuite> only; <testsuites> may not carry it.
-    `<testsuite name="${escapeXmlAttr(label)}" ${counts} skipped="${s.skip}">`,
+    `<testsuite name="${escapeXmlAttr(label)}" ${counts} skipped="${s.skip + (s.known ?? 0)}">`,
     `<properties><property name="csms" value="${escapeXmlAttr(result.csms)}"/><property name="ocpp-version" value="${escapeXmlAttr(result.version)}"/><property name="skipped-templates" value="${s.skip} of ${result.results.length}"/></properties>`,
     ...cases,
     `</testsuite>`,

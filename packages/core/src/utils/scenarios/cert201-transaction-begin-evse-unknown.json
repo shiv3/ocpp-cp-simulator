@@ -1,0 +1,225 @@
+{
+  "id": "cert201-transaction-begin-evse-unknown",
+  "name": "OCPP 2.x CP: Transaction.Begin Meter Value Once the EVSE Is Known",
+  "description": "CP-side flow for OCPP 2.0.1 / 2.1: a transaction started by authorization names no EVSE; when the EV is plugged in, a TransactionEvent Updated names it and carries the Transaction.Begin meter value; the CSMS must answer each TransactionEvent.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "tx-started",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "TransactionEvent Started (Authorized, no EVSE)",
+        "action": "TransactionEvent",
+        "payload": {
+          "eventType": "Started",
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "triggerReason": "Authorized",
+          "seqNo": 0,
+          "transactionInfo": {
+            "transactionId": "tc-j08-tx-1",
+            "chargingState": "Idle"
+          },
+          "idToken": {
+            "idToken": "TCCHEAP0001",
+            "type": "ISO14443"
+          }
+        }
+      }
+    },
+    {
+      "id": "tx-evse-known",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "TransactionEvent Updated (CablePluggedIn, Transaction.Begin)",
+        "action": "TransactionEvent",
+        "payload": {
+          "eventType": "Updated",
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "triggerReason": "CablePluggedIn",
+          "seqNo": 1,
+          "transactionInfo": {
+            "transactionId": "tc-j08-tx-1",
+            "chargingState": "EVConnected"
+          },
+          "evse": {
+            "id": 1,
+            "connectorId": 1
+          },
+          "meterValue": [
+            {
+              "timestamp": "2026-01-01T00:00:00.000Z",
+              "sampledValue": [
+                {
+                  "value": 0.0,
+                  "context": "Transaction.Begin",
+                  "measurand": "Energy.Active.Import.Register",
+                  "unitOfMeasure": {
+                    "unit": "Wh"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tx-charging",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "TransactionEvent Updated (Charging)",
+        "action": "TransactionEvent",
+        "payload": {
+          "eventType": "Updated",
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "triggerReason": "ChargingStateChanged",
+          "seqNo": 2,
+          "transactionInfo": {
+            "transactionId": "tc-j08-tx-1",
+            "chargingState": "Charging"
+          }
+        }
+      }
+    },
+    {
+      "id": "tx-ended",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 450
+      },
+      "data": {
+        "label": "TransactionEvent Ended (clean-up)",
+        "action": "TransactionEvent",
+        "payload": {
+          "eventType": "Ended",
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "triggerReason": "EVCommunicationLost",
+          "seqNo": 3,
+          "transactionInfo": {
+            "transactionId": "tc-j08-tx-1",
+            "stoppedReason": "EVDisconnected",
+            "chargingState": "Idle"
+          }
+        }
+      }
+    },
+    {
+      "id": "delay-1",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 550
+      },
+      "data": {
+        "label": "Wait 1s",
+        "delaySeconds": 1
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 650
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "tx-started"
+    },
+    {
+      "id": "e2",
+      "source": "tx-started",
+      "target": "tx-evse-known"
+    },
+    {
+      "id": "e3",
+      "source": "tx-evse-known",
+      "target": "tx-charging"
+    },
+    {
+      "id": "e4",
+      "source": "tx-charging",
+      "target": "tx-ended"
+    },
+    {
+      "id": "e5",
+      "source": "tx-ended",
+      "target": "delay-1"
+    },
+    {
+      "id": "e6",
+      "source": "delay-1",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["2.0.1", "2.1"],
+  "specRefs": ["J02.FR.19"],
+  "csmsExpectations": {
+    "tokens": {
+      "TCCHEAP0001": "valid"
+    },
+    "calls": [],
+    "note": "No CSMS call; the charge point sends its own TransactionEvents with a literal transaction id (a repeated run on the same CSMS reuses it), and the CSMS must answer each with a TransactionEventResponse (J02.FR.19). The Started event carries the profile's valid token (role valid); whatever idTokenInfo the CSMS answers passes."
+  },
+  "assertions": [
+    {
+      "id": "tx-started-answered",
+      "type": "callresult_received",
+      "action": "TransactionEvent",
+      "occurrence": 0,
+      "description": "The Started TransactionEvent without an EVSE is answered with a CALLRESULT"
+    },
+    {
+      "id": "tx-evse-known-answered",
+      "type": "callresult_received",
+      "action": "TransactionEvent",
+      "occurrence": 1,
+      "description": "The Updated TransactionEvent that names the EVSE and carries the Transaction.Begin value is answered with a CALLRESULT"
+    },
+    {
+      "id": "tx-charging-answered",
+      "type": "callresult_received",
+      "action": "TransactionEvent",
+      "occurrence": 2,
+      "description": "The Updated TransactionEvent (Charging) is answered with a CALLRESULT"
+    }
+  ]
+}

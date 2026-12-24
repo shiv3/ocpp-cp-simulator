@@ -1,0 +1,200 @@
+{
+  "id": "cert201-custom-data",
+  "name": "OCPP 2.x CP: Messages With customData Answered",
+  "description": "CP-side flow for OCPP 2.0.1 / 2.1: the charge point sends a StatusNotification and a TransactionEvent that carry customData, also inside transactionInfo, and the CSMS must answer both.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "status-custom",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "StatusNotification (customData)",
+        "action": "StatusNotification",
+        "payload": {
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "connectorStatus": "Occupied",
+          "evseId": 1,
+          "connectorId": 1,
+          "customData": {
+            "vendorId": "com.example.sim",
+            "note": "custom"
+          }
+        }
+      }
+    },
+    {
+      "id": "tx-custom",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "TransactionEvent (customData)",
+        "action": "TransactionEvent",
+        "payload": {
+          "eventType": "Started",
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "triggerReason": "CablePluggedIn",
+          "seqNo": 0,
+          "transactionInfo": {
+            "transactionId": "tc-p03-tx-1",
+            "chargingState": "EVConnected",
+            "customData": {
+              "vendorId": "com.example.sim",
+              "note": "custom"
+            }
+          },
+          "evse": {
+            "id": 1,
+            "connectorId": 1
+          },
+          "customData": {
+            "vendorId": "com.example.sim",
+            "note": "custom"
+          }
+        }
+      }
+    },
+    {
+      "id": "tx-cleanup-ended",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "TransactionEvent Ended (clean-up)",
+        "action": "TransactionEvent",
+        "payload": {
+          "eventType": "Ended",
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "triggerReason": "EVCommunicationLost",
+          "seqNo": 1,
+          "transactionInfo": {
+            "transactionId": "tc-p03-tx-1",
+            "chargingState": "Idle",
+            "stoppedReason": "EVDisconnected"
+          }
+        }
+      }
+    },
+    {
+      "id": "status-cleanup-available",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 450
+      },
+      "data": {
+        "label": "StatusNotification Available (clean-up)",
+        "action": "StatusNotification",
+        "payload": {
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "connectorStatus": "Available",
+          "evseId": 1,
+          "connectorId": 1
+        }
+      }
+    },
+    {
+      "id": "delay-1",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 550
+      },
+      "data": {
+        "label": "Wait 1s",
+        "delaySeconds": 1
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 650
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "status-custom"
+    },
+    {
+      "id": "e2",
+      "source": "status-custom",
+      "target": "tx-custom"
+    },
+    {
+      "id": "e3",
+      "source": "tx-custom",
+      "target": "tx-cleanup-ended"
+    },
+    {
+      "id": "e4",
+      "source": "tx-cleanup-ended",
+      "target": "status-cleanup-available"
+    },
+    {
+      "id": "e5",
+      "source": "status-cleanup-available",
+      "target": "delay-1"
+    },
+    {
+      "id": "e6",
+      "source": "delay-1",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["2.0.1", "2.1"],
+  "specRefs": ["J02.FR.19"],
+  "csmsExpectations": {
+    "calls": [],
+    "note": "No CSMS call; the CSMS must answer the StatusNotification and the TransactionEvent (J02.FR.19) although both carry customData of a vendor it does not know. The transaction id is a literal; a repeated run on the same CSMS reuses it."
+  },
+  "assertions": [
+    {
+      "id": "status-custom-answered",
+      "type": "callresult_received",
+      "action": "StatusNotification",
+      "occurrence": 0,
+      "description": "The StatusNotification with customData is answered with a CALLRESULT"
+    },
+    {
+      "id": "tx-custom-answered",
+      "type": "callresult_received",
+      "action": "TransactionEvent",
+      "occurrence": 0,
+      "description": "The TransactionEvent with customData is answered with a CALLRESULT"
+    }
+  ]
+}

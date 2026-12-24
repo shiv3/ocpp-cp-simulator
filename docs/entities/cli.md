@@ -870,6 +870,25 @@ ocpp-cp-sim cp probe --cp-id CP001 --ws-url wss://csms.example.com/ocpp \
 The verdict fields and every `code` / `stage` are listed under
 [cp.probe](../concepts/control-plane.md#cpprobe--connection-check-before-creating-1132).
 
+### suite list
+
+`ocpp-cp-sim suite list [--ocpp <1.6|2.0.1|2.1>] [--select <text>]... [--tag <tag>]... [--json]`
+prints the bundled templates without connecting to any CSMS, so a team can see
+what `suite run` can select before it writes a profile. One line per template:
+id, the OCPP versions it is written for, the versions whose run without filters
+starts it (`DEFAULT`), its tags, what it needs from a profile (`hook:<name>`
+and `profile:<key>`, `?` when unknown) and the specification requirement ids it
+checks. `--json` prints `{ version, templates[] }` with the same fields
+(`hooks` and `profileKeys` are `null` when unknown).
+
+Selection is the one of `suite run` (same `selectTemplates` and
+`unmatchedFilters`): with `--ocpp` and a filter, exactly the templates a run
+would select for that version. Two differences, both because nothing runs:
+without any filter every template of the version is listed (not only the
+default set), and without `--ocpp` the selections of all three versions are
+united, so a value is unmatched only when no version has a match. A value that
+matches nothing, a bad `--ocpp` or any other flag exits 2; a listing exits 0.
+
 ### suite run
 
 `ocpp-cp-sim suite run` runs the bundled templates against one CSMS and exits
@@ -878,24 +897,30 @@ no OCA conformance claim. It takes the connection flags of a local charge point
 (`--cp-id`, `--ws-url`, `--basic-auth-*`, `--security-profile`,
 `--authorization-key`, `--tls-*`, `--header`, ...) and these of its own:
 
-| Flag                       | Meaning                                                                                                                                                                                              |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--ocpp <1.6\|2.0.1\|2.1>` | The OCPP-J version; an alias of `--ocpp-version OCPP-1.6J\|OCPP-2.0.1\|OCPP-2.1` (suite only; naming two different versions is an error)                                                             |
-| `--select <text>`          | Keep templates whose id contains the text; repeatable, any of them matches. A value that matches no template (or is empty) exits 2                                                                   |
-| `--tag <tag>`              | Keep templates carrying every given tag; repeatable. Tags are optional template metadata. A tag nothing carries (or an empty one) exits 2                                                            |
-| `--template-timeout <s>`   | Cap per template, default 120, at most 2147483 (a timer longer than that would fire at once). The suite stops the template at the cap and it FAILs with "timed out after N s"; its station is closed |
-| `--json`                   | One JSON object on stdout instead of the table                                                                                                                                                       |
-| `--junit <file>`           | Write a JUnit XML report (#1165)                                                                                                                                                                     |
-| `--html <file>`            | Write one self-contained HTML report (#1165)                                                                                                                                                         |
-| `--profile <file>`         | Run profile, YAML or JSON (#1166, below)                                                                                                                                                             |
-| `--summary <file>`         | Write a Markdown summary (counts, then FAIL, WARN and SKIP with reasons), escaped for Markdown; the [GitHub Action](github-action.md) appends it to the step summary (#1171)                         |
-| `--fail-on-skip`           | Exit 1 when any selected template was skipped; the summary, `--json` (`failOnSkip`, `exitReason`), JUnit and HTML say so. Recommended for CI (#1166)                                                 |
-| `--log-level <level>`      | Station log lines go to stderr from this level up (default `warn`), so stdout holds only the result                                                                                                  |
+| Flag                        | Meaning                                                                                                                                                                                                                                                                                                                                               |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| --------------------------  | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--ocpp <1.6\|2.0.1\|2.1>`  | The OCPP-J version; an alias of `--ocpp-version OCPP-1.6J\|OCPP-2.0.1\|OCPP-2.1` (suite only; naming two different versions is an error)                                                                                                                                                                                                              |
+| `--select <text>`           | Keep templates whose id contains the text; repeatable, any of them matches. `=<id>` matches the whole id (`=cert201-remote-start` skips `cert201-remote-start-stop`); a value with `*` (any run) or `?` (one character) is a glob over the whole id (`cert201-remote-*`). A value that matches no template (or is empty) exits 2                      |
+| `--exclude <text>`          | Drop templates whose id matches the text, with the same matching as `--select` (substring, `=<id>`, glob); repeatable. Applied after `--select`, `--tag` and the default set. A value that matches no template written for the version (or is empty) exits 2, like a `--select` typo; excluding everything is the usual "no template selected" exit 2 |
+| `--tag <tag>`               | Keep templates carrying every given tag; repeatable. Tags are optional template metadata. A tag nothing carries (or an empty one) exits 2                                                                                                                                                                                                             |
+| `--template-timeout <s>`    | Cap per template, default 120, at most 2147483 (a timer longer than that would fire at once). The suite stops the template at the cap and it FAILs with "timed out after N s"; its station is closed                                                                                                                                                  |
+| `--json`                    | One JSON object on stdout instead of the table                                                                                                                                                                                                                                                                                                        |
+| `--junit <file>`            | Write a JUnit XML report (#1165)                                                                                                                                                                                                                                                                                                                      |
+| `--html <file>`             | Write one self-contained HTML report (#1165)                                                                                                                                                                                                                                                                                                          |
+| `--profile <file>`          | Run profile, YAML or JSON (#1166, below)                                                                                                                                                                                                                                                                                                              |
+| `--summary <file>`          | Write a Markdown summary (counts, then FAIL, WARN and SKIP with reasons), escaped for Markdown; the [GitHub Action](github-action.md) appends it to the step summary (#1171)                                                                                                                                                                          |
+| `--fail-on-skip`            | Exit 1 when any selected template was skipped; the summary, `--json` (`failOnSkip`, `exitReason`), JUnit and HTML say so. Recommended for CI (#1166)                                                                                                                                                                                                  |
+| `--deviations <file>`       | Known-deviations ledger, YAML or JSON (see "Known deviations" below): a template that ends as the ledger lists it is `KNOWN` and does not fail the run                                                                                                                                                                                                |
+| `--fail-on-stale-deviation` | Exit 1 when a listed template now passes, so the entry can go. Needs `--deviations` (or the profile key); without it the stale entry is a warning                                                                                                                                                                                                     |
+| `--log-level <level>`       | Station log lines go to stderr from this level up (default `warn`), so stdout holds only the result                                                                                                                                                                                                                                                   |
 
 Without `--select` and `--tag` the set is the `cert16-*` templates for 1.6 and
 the `cert201-*` templates for 2.0.1; 2.1 has no default set, so it needs
 `--select` or `--tag`. With either flag the filters apply to every template
 written for the version.
+`--exclude` then removes templates from whichever set that gave, for example
+`--exclude cert16-tc07` for the default 1.6 set without the TC 07 templates.
 
 Each template runs on a **fresh station** (same charge point id, new
 connection). Registration is a setup step: BootNotification `Accepted`
@@ -925,6 +950,7 @@ Outcome per template:
 | `WARN`  | the verdict is PASS and a warning-severity assertion failed                                                                                                                                                                                                         |
 | `FAIL`  | the verdict is FAIL; **or BLOCKED** (the run errored, or the CSMS never sent what the template waits for), with the reason; the cap was hit; the connection was lost; the run was stopped; or the result is incomplete or unknown (no verdict, no passed assertion) |
 | `SKIP`  | the template has no assertions                                                                                                                                                                                                                                      |
+| `KNOWN` | only with `--deviations`: the template ended as the ledger lists it (`FAIL`, `WARN` or `SKIP`); it does not fail the run                                                                                                                                            |
 
 Exit status: **0** no template failed (WARN and SKIP do not fail; a CI job that
 must cover every template adds `--fail-on-skip`, which makes a skip exit **1**), **1** at
@@ -1040,6 +1066,44 @@ The violations appear as the failed assertion in the terminal output,
 which is not in the run's transcript. Other entry points keep their verdicts
 (the default there is `report`).
 
+**Known deviations (`--deviations <file>`).** A real CSMS fails some templates for
+accepted reasons. The ledger is the same file as `e2e/csms-peers/*/deviations.yaml`
+(format and rules: [CSMS peers](csms-peers.md#the-known-deviations-ledger)); a
+JSON file works too, since JSON is YAML. It lists only the deviations:
+
+```yaml
+deviations:
+  - template: cert201-data-transfer
+    ocpp: "2.0.1" # 1.6, 2.0.1 or 2.1: entries of another version are ignored
+    expected: FAIL # FAIL, WARN or SKIP
+    reason: the CSMS answers Accepted for an unknown vendor id
+    link: https://example.test/issue/12 # optional
+    assertions: [data-transfer-rejected] # optional (FAIL / WARN): the ids that fail
+```
+
+- A template that ends with its listed outcome (and, when the entry lists
+  `assertions`, with exactly those assertions failing) becomes `KNOWN`: it is counted
+  apart (`known` in `summary` of `--json`, a column in the Markdown summary), shown
+  with the ledger's reason and link in the table, `--json` (`deviation`), JUnit
+  (a `<skipped>` element, so a CI viewer shows it as not run rather than red),
+  the HTML and the Markdown summary, and does not fail the run.
+- A template with **another** non-PASS outcome than the listed one, or with
+  other failing assertions than the entry's `assertions`, stays a failure, and
+  its reason says what the ledger lists. A template that is not listed is judged
+  as before. An entry without `assertions` matches any failure of its outcome; it
+  is deprecated, and the run prints a `Warning:` line for it.
+- A listed template that now **PASSes** is stale: a `WARNING` line in the summary
+  and a `staleDeviations` list in `--json`. It does not fail the run unless
+  `--fail-on-stale-deviation` is given, which exits 1.
+- Entries of another OCPP version, and of templates this run did not select, are
+  ignored: unlike `scripts/check-suite-deviations.ts`, which checks a full run, a
+  `--select` run is not an error for the entries it leaves out.
+- A ledger that is unreadable or malformed (unknown key, wrong value, an entry
+  listed twice) is exit 2, before anything connects. Without `--deviations`
+  nothing changes: every output is the same as before.
+- Profile keys: `deviations: <path>` (relative to the profile file; `--deviations`
+  wins) and `fail_on_stale_deviation: true`.
+
 **Run profile (#1166).** `--profile <file>` reads a YAML or JSON file:
 
 ```yaml
@@ -1049,6 +1113,7 @@ connector_id: 1
 evse_id: 1
 default_timeout: 120 # seconds per template
 hooks_timeout: 30 # seconds per hook
+deviations: known-deviations.yaml # optional ledger, relative to this file
 hooks:
   remote_start: curl -fsS -X POST "https://csms.example.com/admin/start?cp=$OCPP_CP_ID&token=$OCPP_ID_TOKEN"
 ```
@@ -1079,7 +1144,10 @@ string`), a YAML syntax error names the line; no value is ever printed, since
   would otherwise be readable into a frame sent to the CSMS.
 - **SKIP.** With a profile, a template whose hook names are not under `hooks`,
   or whose `$from: "profile.…"` keys the profile lacks (`scenarioNeeds`), is
-  SKIP, naming each missing hook or key; no station is opened for it. Without
+  SKIP, naming each missing hook or key; no station is opened for it. A template
+  that names a hook which is not in [the documented list](scenario-templates.md#hook-names)
+  is SKIP too, even with a `default` hook, so a misspelt name never runs a call
+  nobody specified. Without
   `--profile`, hooks are hints and a CSMS-waiting template waits for a call you
   cause yourself, as before. **A partly skipped run is flagged**: the summary
   ends with `WARNING: N of M templates were SKIPPED, so this run does not cover

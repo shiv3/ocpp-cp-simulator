@@ -116,8 +116,10 @@ case "$ocpp" in "" | 1.6 | 2.0.1 | 2.1) ;; *) die "input ocpp must be 1.6, 2.0.1
 
 lenient=false
 fail_on_skip=false
+fail_on_stale=false
 bool SUITE_IN_LENIENT lenient
 bool SUITE_IN_FAIL_ON_SKIP fail_on_skip
+bool SUITE_IN_FAIL_ON_STALE_DEVIATION fail_on_stale
 
 security_profile="$(val SUITE_IN_SECURITY_PROFILE)"
 case "$security_profile" in "" | 0 | 1 | 2 | 3) ;; *) die "input security-profile must be 0, 1, 2 or 3" ;; esac
@@ -197,11 +199,17 @@ args=(suite run --ws-url "$ws_url" --cp-id "$cp_id")
 [ -z "$timeout_s" ] || args+=("--template-timeout=$timeout_s")
 [ "$lenient" = false ] || args+=(--lenient)
 [ "$fail_on_skip" = false ] || args+=(--fail-on-skip)
+[ "$fail_on_stale" = false ] || args+=(--fail-on-stale-deviation)
 
 profile="$(val SUITE_IN_PROFILE)"
 if [ -n "$profile" ]; then
   file_in_workspace profile "$profile" /run/ocpp/profile
   args+=("--profile=/run/ocpp/profile")
+fi
+deviations="$(val SUITE_IN_DEVIATIONS)"
+if [ -n "$deviations" ]; then
+  file_in_workspace deviations "$deviations" /run/ocpp/deviations
+  args+=("--deviations=/run/ocpp/deviations")
 fi
 for pair in "tls-ca:SUITE_IN_TLS_CA:--tls-ca" "tls-cert:SUITE_IN_TLS_CERT:--tls-cert" "tls-key:SUITE_IN_TLS_KEY:--tls-key"; do
   label="${pair%%:*}"
@@ -215,7 +223,7 @@ for pair in "tls-ca:SUITE_IN_TLS_CA:--tls-ca" "tls-cert:SUITE_IN_TLS_CERT:--tls-
   fi
 done
 
-# select and tag: one or more values, separated by commas or line breaks.
+# select, exclude and tag: one or more values, separated by commas or line breaks.
 add_list() { # flag value
   local flag="$1" raw="$2" item
   while IFS= read -r item; do
@@ -227,6 +235,7 @@ add_list() { # flag value
   done <<<"${raw//,/$'\n'}"
 }
 add_list --select "$(val SUITE_IN_SELECT)"
+add_list --exclude "$(val SUITE_IN_EXCLUDE)"
 add_list --tag "$(val SUITE_IN_TAG)"
 
 [ -z "$junit_name" ] || args+=("--junit=/results/$junit_name")

@@ -1,0 +1,150 @@
+{
+  "id": "cert201-transaction-begin-meter-value",
+  "name": "OCPP 2.x CP: Transaction.Begin Meter Value in the Started Event",
+  "description": "CP-side flow for OCPP 2.0.1 / 2.1: the TransactionEvent Started names the EVSE and carries a meter value with context Transaction.Begin; the CSMS must answer it.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "tx-started",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "TransactionEvent Started (CablePluggedIn)",
+        "action": "TransactionEvent",
+        "payload": {
+          "eventType": "Started",
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "triggerReason": "CablePluggedIn",
+          "seqNo": 0,
+          "transactionInfo": {
+            "transactionId": "tc-j07-tx-1",
+            "chargingState": "EVConnected"
+          },
+          "evse": {
+            "id": 1,
+            "connectorId": 1
+          },
+          "meterValue": [
+            {
+              "timestamp": "2026-01-01T00:00:00.000Z",
+              "sampledValue": [
+                {
+                  "value": 0.0,
+                  "context": "Transaction.Begin",
+                  "measurand": "Energy.Active.Import.Register",
+                  "unitOfMeasure": {
+                    "unit": "Wh"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tx-ended",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "TransactionEvent Ended (clean-up)",
+        "action": "TransactionEvent",
+        "payload": {
+          "eventType": "Ended",
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "triggerReason": "EVCommunicationLost",
+          "seqNo": 1,
+          "transactionInfo": {
+            "transactionId": "tc-j07-tx-1",
+            "stoppedReason": "EVDisconnected",
+            "chargingState": "Idle"
+          }
+        }
+      }
+    },
+    {
+      "id": "delay-1",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "Wait 1s",
+        "delaySeconds": 1
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 450
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "tx-started"
+    },
+    {
+      "id": "e2",
+      "source": "tx-started",
+      "target": "tx-ended"
+    },
+    {
+      "id": "e3",
+      "source": "tx-ended",
+      "target": "delay-1"
+    },
+    {
+      "id": "e4",
+      "source": "delay-1",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["2.0.1", "2.1"],
+  "specRefs": ["J02.FR.19"],
+  "csmsExpectations": {
+    "calls": [],
+    "note": "No CSMS call; the charge point sends its own TransactionEvents with a literal transaction id (a repeated run on the same CSMS reuses it), and the CSMS must answer each with a TransactionEventResponse (J02.FR.19)."
+  },
+  "assertions": [
+    {
+      "id": "tx-started-answered",
+      "type": "callresult_received",
+      "action": "TransactionEvent",
+      "occurrence": 0,
+      "description": "The Started TransactionEvent with a Transaction.Begin meter value is answered with a CALLRESULT"
+    }
+  ]
+}

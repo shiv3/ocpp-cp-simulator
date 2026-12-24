@@ -11,8 +11,10 @@
  * ```
  *
  * Operators inside one `$match` are ANDed: `equals`, `in`, `gt`, `gte`, `lt`,
- * `lte`, `exists`, `startsWith`, `endsWith`, `includes`, and `not` (one level:
- * a body of the same operators without another `not`). A matcher never builds
+ * `lte`, `exists`, `startsWith`, `endsWith`, `includes`, `minItems` and
+ * `maxItems` (schema 1.14: an array of at least / at most that many items;
+ * anything else does not match), and `not` (one level: a body of the same
+ * operators without another `not`). A matcher never builds
  * a value, it answers yes or no.
  *
  * Ordering (`gt` `gte` `lt` `lte`): two numbers compare numerically, two
@@ -105,10 +107,13 @@ const OPERATORS = [
   "endsWith",
   "includes",
   "not",
+  "minItems",
+  "maxItems",
 ] as const;
 type Operator = (typeof OPERATORS)[number];
 const ORDERING = new Set<string>(["gt", "gte", "lt", "lte"]);
 const STRING_OPS = new Set<string>(["startsWith", "endsWith", "includes"]);
+const COUNT_OPS = new Set<string>(["minItems", "maxItems"]);
 
 const DECIMAL = /^-?(0|[1-9]\d*)(\.\d+)?$/;
 
@@ -145,6 +150,11 @@ function operatorsProblem(ops: unknown, inNot: boolean): MatcherProblem | null {
     if (op === "exists" && typeof arg !== "boolean")
       return bad("true or false");
     if (STRING_OPS.has(op) && typeof arg !== "string") return bad("a string");
+    if (
+      COUNT_OPS.has(op) &&
+      (typeof arg !== "number" || !Number.isInteger(arg) || arg < 0)
+    )
+      return bad("a whole number of at least 0");
     if (op === "not") {
       if (inNot) return bad("no nested not");
       const inner = operatorsProblem(arg, true);
@@ -222,6 +232,12 @@ function applyOperators(value: unknown, ops: Record<string, unknown>): boolean {
       case "includes":
         ok = typeof value === "string" && value.includes(arg as string);
         break;
+      case "minItems":
+        ok = Array.isArray(value) && value.length >= (arg as number);
+        break;
+      case "maxItems":
+        ok = Array.isArray(value) && value.length <= (arg as number);
+        break;
     }
     if (!ok) return false;
   }
@@ -275,6 +291,10 @@ function describeOperators(ops: Record<string, unknown>): string {
           return `ends with ${short(arg)}`;
         case "includes":
           return `contains ${short(arg)}`;
+        case "minItems":
+          return `≥ ${short(arg)} items`;
+        case "maxItems":
+          return `≤ ${short(arg)} items`;
         case "not":
           return isPlainObject(arg)
             ? `not (${describeOperators(arg)})`

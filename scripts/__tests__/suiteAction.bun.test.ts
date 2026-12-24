@@ -200,6 +200,16 @@ describe("the action's script (#1171)", () => {
         );
       }
     });
+    it("exclude values are --exclude arguments, one per value", () => {
+      const r = run({ EXCLUDE: "cert16-tc07, =cert16-tc01\nrpc-*" });
+      expect(r.status).toBe(0);
+      expect(r.docker!.filter((a) => a.startsWith("--exclude="))).toEqual([
+        "--exclude=cert16-tc07",
+        "--exclude==cert16-tc01",
+        "--exclude=rpc-*",
+      ]);
+      expect(run({ EXCLUDE: "-x" }).status).not.toBe(0);
+    });
     it("a url or cp-id with spaces, quotes and $() is one argument", () => {
       const r = run({
         WS_URL: "ws://h/o cp\"'$(touch PWNED)`x`",
@@ -341,6 +351,26 @@ describe("the action's script (#1171)", () => {
       );
       expect(writable).toHaveLength(1);
       expect(writable[0]).toContain(":/results");
+    });
+    it("the deviations ledger is mounted read-only and passed with the stale flag", () => {
+      const r = run(
+        { DEVIATIONS: "ci/dev.yaml", FAIL_ON_STALE_DEVIATION: "true" },
+        {},
+        (ws) => {
+          mkdirSync(join(ws, "ci"));
+          writeFileSync(join(ws, "ci", "dev.yaml"), "deviations: []\n");
+        },
+      );
+      expect(r.status).toBe(0);
+      expect(
+        r.docker!.some((m) =>
+          m.endsWith("/ci/dev.yaml:/run/ocpp/deviations:ro"),
+        ),
+      ).toBe(true);
+      expect(r.docker).toContain("--deviations=/run/ocpp/deviations");
+      expect(r.docker).toContain("--fail-on-stale-deviation");
+      expect(run({ DEVIATIONS: "nope.yaml" }).status).toBe(2);
+      expect(run({ FAIL_ON_STALE_DEVIATION: "maybe" }).status).toBe(2);
     });
     it("a missing profile file is refused", () => {
       const r = run({ PROFILE: "nope.yaml" });

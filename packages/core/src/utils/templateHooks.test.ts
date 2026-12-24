@@ -57,7 +57,9 @@ function documentedHooks(): Map<string, Set<"1.6" | "2.x">> {
     if (cells[1]) versions.add("1.6");
     if (cells[2]) versions.add("2.x");
     for (const [, name] of cells[0]!.matchAll(/`([a-z_]+)`/g)) {
-      out.set(name!, versions);
+      // A hook can have rows in more than one table: the columns add up.
+      const known = out.get(name!);
+      out.set(name!, known ? new Set([...known, ...versions]) : versions);
     }
   }
   return out;

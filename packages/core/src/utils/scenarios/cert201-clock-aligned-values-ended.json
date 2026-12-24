@@ -1,0 +1,212 @@
+{
+  "id": "cert201-clock-aligned-values-ended",
+  "name": "OCPP 2.x CP: Clock-Aligned Meter Values in the Ended Event",
+  "description": "CP-side flow for OCPP 2.0.1 / 2.1: the TransactionEvent Ended carries the clock-aligned meter values of the transaction (context Sample.Clock, the last one Transaction.End); the CSMS must answer each TransactionEvent.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "tx-started",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "TransactionEvent Started (CablePluggedIn)",
+        "action": "TransactionEvent",
+        "payload": {
+          "eventType": "Started",
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "triggerReason": "CablePluggedIn",
+          "seqNo": 0,
+          "transactionInfo": {
+            "transactionId": "tc-j03-tx-1",
+            "chargingState": "EVConnected"
+          },
+          "evse": {
+            "id": 1,
+            "connectorId": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "tx-charging",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "TransactionEvent Updated (Charging)",
+        "action": "TransactionEvent",
+        "payload": {
+          "eventType": "Updated",
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "triggerReason": "ChargingStateChanged",
+          "seqNo": 1,
+          "transactionInfo": {
+            "transactionId": "tc-j03-tx-1",
+            "chargingState": "Charging"
+          }
+        }
+      }
+    },
+    {
+      "id": "tx-ended",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "TransactionEvent Ended (with meter values)",
+        "action": "TransactionEvent",
+        "payload": {
+          "eventType": "Ended",
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "triggerReason": "EVCommunicationLost",
+          "seqNo": 2,
+          "transactionInfo": {
+            "transactionId": "tc-j03-tx-1",
+            "chargingState": "Idle",
+            "stoppedReason": "EVDisconnected"
+          },
+          "meterValue": [
+            {
+              "timestamp": "2026-01-01T00:00:00.000Z",
+              "sampledValue": [
+                {
+                  "value": 500.0,
+                  "context": "Sample.Clock",
+                  "measurand": "Energy.Active.Import.Register",
+                  "unitOfMeasure": {
+                    "unit": "Wh"
+                  }
+                },
+                {
+                  "value": 1000.0,
+                  "context": "Sample.Clock",
+                  "measurand": "Energy.Active.Import.Register",
+                  "unitOfMeasure": {
+                    "unit": "Wh"
+                  }
+                }
+              ]
+            },
+            {
+              "timestamp": "2026-01-01T00:00:00.000Z",
+              "sampledValue": [
+                {
+                  "value": 1200.0,
+                  "context": "Transaction.End",
+                  "measurand": "Energy.Active.Import.Register",
+                  "unitOfMeasure": {
+                    "unit": "Wh"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "delay-1",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 450
+      },
+      "data": {
+        "label": "Wait 1s",
+        "delaySeconds": 1
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 550
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "tx-started"
+    },
+    {
+      "id": "e2",
+      "source": "tx-started",
+      "target": "tx-charging"
+    },
+    {
+      "id": "e3",
+      "source": "tx-charging",
+      "target": "tx-ended"
+    },
+    {
+      "id": "e4",
+      "source": "tx-ended",
+      "target": "delay-1"
+    },
+    {
+      "id": "e5",
+      "source": "delay-1",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["2.0.1", "2.1"],
+  "specRefs": ["J02.FR.19"],
+  "csmsExpectations": {
+    "calls": [],
+    "note": "No CSMS call; the charge point sends its own TransactionEvents with a literal transaction id (a repeated run on the same CSMS reuses it), and the CSMS must answer each with a TransactionEventResponse (J02.FR.19)."
+  },
+  "assertions": [
+    {
+      "id": "tx-started-answered",
+      "type": "callresult_received",
+      "action": "TransactionEvent",
+      "occurrence": 0,
+      "description": "The Started TransactionEvent (triggerReason CablePluggedIn) is answered with a CALLRESULT"
+    },
+    {
+      "id": "tx-charging-answered",
+      "type": "callresult_received",
+      "action": "TransactionEvent",
+      "occurrence": 1,
+      "description": "The Updated TransactionEvent (Charging) is answered with a CALLRESULT"
+    },
+    {
+      "id": "tx-ended-answered",
+      "type": "callresult_received",
+      "action": "TransactionEvent",
+      "occurrence": 2,
+      "description": "The Ended TransactionEvent with clock-aligned meter values is answered with a CALLRESULT"
+    }
+  ]
+}

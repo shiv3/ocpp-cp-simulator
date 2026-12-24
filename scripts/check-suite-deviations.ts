@@ -1,37 +1,54 @@
 /**
- * Checks the JUnit report of a `suite run` against the known-deviations ledger of
- * a CSMS peer (e2e/csms-peers/<peer>/deviations.yaml). The ledger lists only the
+ * Checks the report of a `suite run` against the known-deviations ledger of a
+ * CSMS peer (e2e/csms-peers/<peer>/deviations.yaml). The ledger lists only the
  * deviations: every template that is not listed must PASS.
  *
- *   bun scripts/check-suite-deviations.ts <junit.xml> <deviations.yaml> <ocpp> [--summary <file>]
+ *   bun scripts/check-suite-deviations.ts <report> <deviations.yaml> <ocpp> [--summary <file>]
+ *
+ * <report> is the `suite run --json` output (read as structured data: the
+ * outcome, the failing assertion ids, the OCPP version). A JUnit file from
+ * `--junit` is still read, with a deprecation warning: its outcomes are
+ * inferred from element presence and it carries no assertion ids, so an entry
+ * that lists `assertions` cannot be checked against it.
  *
  * Rules (the first group fails the job, exit 1):
  *   - a template that is not listed and does not PASS;
  *   - a listed template with another outcome than the listed one (and not PASS);
+ *   - a listed template whose failing assertions differ from the entry's
+ *     `assertions`, when the entry lists them;
  *   - a listed template that is not in the report;
  *   - an empty report.
  * A listed deviation that now PASSES does not fail: it is reported as a warning
  * annotation and in the step summary, so the entry can be removed.
- * Exit 2: a file cannot be read, the YAML is malformed, or it has an unknown key.
+ * Exit 2: a file cannot be read, the YAML is malformed, it has an unknown key,
+ * or the report is of another OCPP version than <ocpp>.
  */
 import { appendFileSync, readFileSync } from "node:fs";
 import { XMLParser } from "fast-xml-parser";
-import { parse as parseYaml } from "yaml";
+import {
+  DEVIATION_OUTCOMES,
+  LedgerError,
+  OCPP_VERSIONS,
+  check,
+  failingAssertionIds,
+  ledgerDeprecations,
+  parseLedger,
+  type CheckResult,
+  type CheckedOutcome,
+  type CheckedTemplate,
+} from "../packages/suite/src/deviations";
+import { versionLabel } from "../packages/suite/src/select";
 
-export type Outcome = "PASS" | "FAIL" | "WARN" | "SKIP" | "ERROR";
-export const OCPP_VERSIONS = ["1.6", "2.0.1", "2.1"] as const;
-export const DEVIATION_OUTCOMES = ["FAIL", "WARN", "SKIP"] as const;
+export type { CheckResult, Deviation } from "../packages/suite/src/deviations";
+export {
+  DEVIATION_OUTCOMES,
+  LedgerError,
+  OCPP_VERSIONS,
+  check,
+  parseLedger,
+} from "../packages/suite/src/deviations";
 
-export interface Deviation {
-  readonly template: string;
-  readonly ocpp: string;
-  readonly expected: (typeof DEVIATION_OUTCOMES)[number];
-  readonly reason: string;
-  readonly link?: string;
-}
-
-/** A ledger or report that cannot be used (exit 2), as opposed to a failed check. */
-export class LedgerError extends Error {}
+export type Outcome = CheckedOutcome;
 
 /** Template id to outcome, read from a JUnit file written by `suite run --junit`. */
 export function outcomesOfJunit(xml: string): Map<string, Outcome> {
@@ -60,133 +77,86 @@ export function outcomesOfJunit(xml: string): Map<string, Outcome> {
   return out;
 }
 
-const ENTRY_KEYS = new Set(["template", "ocpp", "expected", "reason", "link"]);
+const JSON_OUTCOMES = new Set(["PASS", "FAIL", "WARN", "SKIP", "KNOWN"]);
 
-function isPlainObject(v: unknown): v is Record<string, unknown> {
+function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-/** Parses and strictly validates a ledger. Throws LedgerError. */
-export function parseLedger(text: string): Deviation[] {
+/** The templates of a `suite run --json` report and its OCPP version
+ *  (`"2.0.1"`). Throws LedgerError for a report the check cannot use. */
+export function outcomesOfJsonReport(text: string): {
+  readonly ocpp: string;
+  readonly outcomes: Map<string, CheckedTemplate>;
+} {
   let doc: unknown;
   try {
-    doc = parseYaml(text);
-  } catch (error) {
-    throw new LedgerError(
-      `malformed YAML: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`,
-    );
+    doc = JSON.parse(text);
+  } catch {
+    throw new LedgerError("the report is not valid JSON");
   }
-  if (!isPlainObject(doc)) {
-    throw new LedgerError(
-      "the ledger must be a mapping with a `deviations` list",
-    );
+  if (!isRecord(doc) || !Array.isArray(doc.results)) {
+    throw new LedgerError("the report has no `results` list");
   }
-  for (const key of Object.keys(doc)) {
-    if (key !== "deviations")
-      throw new LedgerError(`unknown top-level key "${key}"`);
+  if (typeof doc.version !== "string") {
+    throw new LedgerError("the report has no `version`");
   }
-  const list = doc.deviations;
-  if (!Array.isArray(list)) {
-    throw new LedgerError("`deviations` must be a list (an empty one is `[]`)");
+  if (typeof doc.setupError === "string") {
+    throw new LedgerError(`the run was not completed: ${doc.setupError}`);
   }
-  const out: Deviation[] = [];
-  const seen = new Set<string>();
-  list.forEach((raw, i) => {
-    const where = `deviations[${i}]`;
-    if (!isPlainObject(raw))
-      throw new LedgerError(`${where} must be a mapping`);
-    for (const key of Object.keys(raw)) {
-      if (!ENTRY_KEYS.has(key))
-        throw new LedgerError(`${where}: unknown key "${key}"`);
+  const outcomes = new Map<string, CheckedTemplate>();
+  doc.results.forEach((raw: unknown, i: number) => {
+    if (
+      !isRecord(raw) ||
+      typeof raw.templateId !== "string" ||
+      typeof raw.outcome !== "string" ||
+      !JSON_OUTCOMES.has(raw.outcome)
+    ) {
+      throw new LedgerError(`results[${i}] has no templateId or outcome`);
     }
-    const str = (key: string, required: boolean): string | undefined => {
-      const v = raw[key];
-      if (v === undefined || v === null) {
-        if (required) throw new LedgerError(`${where}: "${key}" is required`);
-        return undefined;
+    // A run given --deviations itself marks what its ledger listed as KNOWN.
+    let outcome = raw.outcome as CheckedOutcome | "KNOWN";
+    if (outcome === "KNOWN") {
+      const expected = isRecord(raw.deviation)
+        ? raw.deviation.expected
+        : undefined;
+      if (!(DEVIATION_OUTCOMES as readonly unknown[]).includes(expected)) {
+        throw new LedgerError(`results[${i}] is KNOWN without its deviation`);
       }
-      if (typeof v !== "string" || v.trim() === "") {
-        throw new LedgerError(`${where}: "${key}" must be a non-empty string`);
-      }
-      return v;
-    };
-    const template = str("template", true)!;
-    const ocpp = str("ocpp", true)!;
-    const expected = str("expected", true)!;
-    const reason = str("reason", true)!;
-    const link = str("link", false);
-    if (!(OCPP_VERSIONS as readonly string[]).includes(ocpp)) {
-      throw new LedgerError(
-        `${where}: "ocpp" must be one of ${OCPP_VERSIONS.join(", ")}`,
-      );
+      outcome = expected as CheckedOutcome;
     }
-    if (!(DEVIATION_OUTCOMES as readonly string[]).includes(expected)) {
-      throw new LedgerError(
-        `${where}: "expected" must be one of ${DEVIATION_OUTCOMES.join(", ")} (a PASS is not a deviation)`,
-      );
-    }
-    if (link !== undefined && !/^https?:\/\/\S+$/.test(link)) {
-      throw new LedgerError(`${where}: "link" must be an http(s) URL`);
-    }
-    const key = `${ocpp}\u0000${template}`;
-    if (seen.has(key))
-      throw new LedgerError(`${where}: ${template} (${ocpp}) is listed twice`);
-    seen.add(key);
-    out.push({
-      template,
-      ocpp,
-      expected: expected as Deviation["expected"],
-      reason,
-      ...(link === undefined ? {} : { link }),
+    const assertions = Array.isArray(raw.assertions)
+      ? raw.assertions.filter(
+          (a): a is { id: string; status: string } =>
+            isRecord(a) &&
+            typeof a.id === "string" &&
+            typeof a.status === "string",
+        )
+      : [];
+    outcomes.set(raw.templateId, {
+      outcome,
+      failing: failingAssertionIds(assertions),
     });
   });
-  return out;
+  return { ocpp: versionLabel(doc.version), outcomes };
 }
 
-export interface CheckResult {
-  /** Fail the job. */
-  readonly failures: string[];
-  /** Listed deviations that now pass: remove the entry. */
-  readonly stale: Deviation[];
-  readonly checked: number;
+/** The OCPP version a JUnit file of `suite run` names, or undefined. */
+function ocppOfJunit(xml: string): string | undefined {
+  const m = /<property name="ocpp-version" value="([^"]*)"\/>/.exec(xml);
+  return m ? versionLabel(m[1]!) : undefined;
 }
 
-export function check(
-  actual: ReadonlyMap<string, Outcome>,
-  ledger: readonly Deviation[],
-  ocpp: string,
-): CheckResult {
-  const failures: string[] = [];
-  const stale: Deviation[] = [];
-  if (actual.size === 0) {
-    failures.push("the report has no template results");
-    return { failures, stale, checked: 0 };
-  }
-  const listed = new Map(
-    ledger.filter((d) => d.ocpp === ocpp).map((d) => [d.template, d]),
+/** Reads either report; JUnit with a deprecation warning. */
+function readReport(text: string): {
+  readonly ocpp: string | undefined;
+  readonly outcomes: ReadonlyMap<string, CheckedOutcome | CheckedTemplate>;
+} {
+  if (text.trimStart().startsWith("{")) return outcomesOfJsonReport(text);
+  console.log(
+    "::warning title=deprecated report::reading outcomes from JUnit is deprecated: pass the `suite run --json` report, which carries the outcome and the failing assertion ids as data",
   );
-  for (const [id, got] of actual) {
-    const entry = listed.get(id);
-    if (entry === undefined) {
-      if (got !== "PASS") {
-        failures.push(
-          `${id}: ${got}, and it is not in the ledger (every unlisted template must PASS)`,
-        );
-      }
-    } else if (got === "PASS") {
-      stale.push(entry);
-    } else if (got !== entry.expected) {
-      failures.push(`${id}: ${got}, the ledger lists ${entry.expected}`);
-    }
-  }
-  for (const [id, entry] of listed) {
-    if (!actual.has(id)) {
-      failures.push(
-        `${id}: listed in the ledger (${entry.expected}) but not in the report`,
-      );
-    }
-  }
-  return { failures, stale, checked: actual.size };
+  return { ocpp: ocppOfJunit(text), outcomes: outcomesOfJunit(text) };
 }
 
 function main(): void {
@@ -197,10 +167,10 @@ function main(): void {
     if (argv[i] === "--summary") summaryFile = argv[++i];
     else positional.push(argv[i]!);
   }
-  const [junitFile, ledgerFile, ocpp] = positional;
-  if (!junitFile || !ledgerFile || !ocpp || positional.length !== 3) {
+  const [reportFile, ledgerFile, ocpp] = positional;
+  if (!reportFile || !ledgerFile || !ocpp || positional.length !== 3) {
     console.error(
-      "usage: bun scripts/check-suite-deviations.ts <junit.xml> <deviations.yaml> <ocpp> [--summary <file>]",
+      "usage: bun scripts/check-suite-deviations.ts <report.json | junit.xml> <deviations.yaml> <ocpp> [--summary <file>]",
     );
     process.exit(2);
   }
@@ -210,8 +180,17 @@ function main(): void {
       throw new LedgerError(`ocpp must be one of ${OCPP_VERSIONS.join(", ")}`);
     }
     const ledger = parseLedger(readFileSync(ledgerFile, "utf8"));
-    const actual = outcomesOfJunit(readFileSync(junitFile, "utf8"));
-    result = check(actual, ledger, ocpp);
+    for (const w of ledgerDeprecations(ledger)) {
+      if (w.includes(`(${ocpp})`))
+        console.log(`::warning title=deprecated entry::${w}`);
+    }
+    const report = readReport(readFileSync(reportFile, "utf8"));
+    if (report.ocpp !== undefined && report.ocpp !== ocpp) {
+      throw new LedgerError(
+        `the report is of OCPP ${report.ocpp}, the check was asked for ${ocpp}`,
+      );
+    }
+    result = check(report.outcomes, ledger, ocpp);
   } catch (error) {
     console.error(
       `check-suite-deviations: ${error instanceof Error ? error.message : String(error)}`,

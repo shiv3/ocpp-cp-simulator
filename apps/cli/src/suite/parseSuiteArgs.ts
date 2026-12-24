@@ -8,6 +8,8 @@ export interface SuiteArgs {
   readonly version: SuiteOcppVersion;
   readonly select: readonly string[];
   readonly tags: readonly string[];
+  /** `--exclude <text>`: drop templates matching it (rules of `--select`). */
+  readonly exclude: readonly string[];
   readonly templateTimeoutMs: number;
   readonly json: boolean;
   /** `--junit <file>` and `--html <file>` (#1165). */
@@ -21,6 +23,10 @@ export interface SuiteArgs {
   readonly lenient: boolean;
   /** `--fail-on-skip`: a skipped template makes the exit status 1. */
   readonly failOnSkip: boolean;
+  /** `--deviations <file>`: the known-deviations ledger (YAML or JSON). */
+  readonly deviationsFile?: string;
+  /** `--fail-on-stale-deviation`: a listed template that now passes exits 1. */
+  readonly failOnStaleDeviation: boolean;
   /** The flags the command line named, so a profile never overrides one. */
   readonly explicit: ReadonlySet<string>;
 }
@@ -30,16 +36,21 @@ export type ParsedSuiteArgs =
   | { readonly ok: false; readonly message: string; readonly help?: boolean };
 
 export const SUITE_USAGE = `Usage: ocpp-cp-sim suite run --ws-url <url> --cp-id <id> [--ocpp 1.6|2.0.1|2.1]
-                            [--select <text>]... [--tag <tag>]...
+                            [--select <text>]... [--exclude <text>]...
+                            [--tag <tag>]...
                             [--template-timeout <seconds>] [--json]
                             [--junit <file>] [--html <file>] [--summary <file>]
                             [--profile <file>] [--lenient] [--fail-on-skip]
+                            [--deviations <file>] [--fail-on-stale-deviation]
                             [connection flags of a charge point]
 
 Runs the bundled cert16-* / cert201-* templates (or the ones selected) against
 one CSMS, each on a fresh station, and prints one outcome per template.
 
-  --select <text>           keep templates whose id contains the text (repeatable)
+  --select <text>           keep templates whose id contains the text (repeatable);
+                            =<id> matches the whole id, a * or ? makes a glob over it
+  --exclude <text>          drop templates matching the text, same matching as --select
+                            (repeatable); applies to the default set too
   --tag <tag>               keep templates carrying every given tag (repeatable)
   --ocpp <1.6|2.0.1|2.1>    OCPP version; same as --ocpp-version OCPP-1.6J|...
   --template-timeout <s>    cap per template, default ${DEFAULT_TEMPLATE_TIMEOUT_MS / 1000}
@@ -47,6 +58,9 @@ one CSMS, each on a fresh station, and prints one outcome per template.
   --profile <file>          run profile (YAML or JSON): station, id tokens, hooks
   --lenient                 a CSMS answer that breaks the protocol is a WARN, not a FAIL
   --fail-on-skip            exit 1 when any selected template was skipped (use it in CI)
+  --deviations <file>       known-deviations ledger (YAML or JSON): a template that ends as
+                            listed is KNOWN and does not fail the run
+  --fail-on-stale-deviation exit 1 when a listed template now passes (remove its entry)
   --summary <file>          write a Markdown summary (counts, FAIL, WARN, SKIP) for a CI step
   --junit <file>            write a JUnit XML report
   --html <file>             write one self-contained HTML report
@@ -55,10 +69,13 @@ one CSMS, each on a fresh station, and prints one outcome per template.
 Exit status: 0 no template failed, 1 at least one failed (or was skipped, with
 --fail-on-skip), 2 the run could not
 be completed (setup error, bad arguments, nothing selected).
+
+\`ocpp-cp-sim suite list --help\` shows how to list the templates and what they need.
 `;
 
 const SUITE_FLAGS: ReadonlySet<string> = new Set([
   "--select",
+  "--exclude",
   "--tag",
   "--ocpp",
   "--junit",
@@ -67,6 +84,8 @@ const SUITE_FLAGS: ReadonlySet<string> = new Set([
   "--profile",
   "--lenient",
   "--fail-on-skip",
+  "--deviations",
+  "--fail-on-stale-deviation",
   "--template-timeout",
 ]);
 
@@ -76,7 +95,7 @@ export const ENV_SECRET_FLAGS: ReadonlyArray<readonly [string, string]> = [
   ["--authorization-key", "OCPP_CP_AUTHORIZATION_KEY"],
 ];
 
-const OCPP_ALIASES: Readonly<Record<string, SuiteOcppVersion>> = {
+export const OCPP_ALIASES: Readonly<Record<string, SuiteOcppVersion>> = {
   "1.6": "OCPP-1.6J",
   "2.0.1": "OCPP-2.0.1",
   "2.1": "OCPP-2.1",
@@ -159,6 +178,7 @@ export function parseSuiteArgs(
 ): ParsedSuiteArgs {
   const select: string[] = [];
   const tags: string[] = [];
+  const exclude: string[] = [];
   let ocpp: string | undefined;
   let timeoutSeconds: number | undefined;
   let junitFile: string | undefined;
@@ -167,6 +187,8 @@ export function parseSuiteArgs(
   let profileFile: string | undefined;
   let lenient = false;
   let failOnSkip = false;
+  let failOnStaleDeviation = false;
+  let deviationsFile: string | undefined;
   const explicit = new Set<string>();
   const rest: string[] = [];
   // The flag whose value is the next token, if that token is not a flag.
@@ -219,14 +241,26 @@ export function parseSuiteArgs(
       failOnSkip = true;
       continue;
     }
+    if (flag === "--fail-on-stale-deviation") {
+      if (inline !== undefined) {
+        return {
+          ok: false,
+          message: "Error: --fail-on-stale-deviation takes no value",
+        };
+      }
+      failOnStaleDeviation = true;
+      continue;
+    }
     const takesValue =
       flag === "--select" ||
+      flag === "--exclude" ||
       flag === "--tag" ||
       flag === "--ocpp" ||
       flag === "--junit" ||
       flag === "--summary" ||
       flag === "--html" ||
       flag === "--profile" ||
+      flag === "--deviations" ||
       flag === "--template-timeout";
     if (!takesValue) {
       rest.push(arg);
@@ -240,12 +274,14 @@ export function parseSuiteArgs(
       return { ok: false, message: `Error: ${flag} needs a non-empty value` };
     }
     if (flag === "--select") select.push(value);
+    else if (flag === "--exclude") exclude.push(value);
     else if (flag === "--tag") tags.push(value);
     else if (flag === "--ocpp") ocpp = value;
     else if (flag === "--junit") junitFile = value;
     else if (flag === "--summary") summaryFile = value;
     else if (flag === "--html") htmlFile = value;
     else if (flag === "--profile") profileFile = value;
+    else if (flag === "--deviations") deviationsFile = value;
     else {
       const n = Number(value);
       if (!Number.isFinite(n) || n <= 0) {
@@ -381,6 +417,7 @@ export function parseSuiteArgs(
       version,
       select,
       tags,
+      exclude,
       templateTimeoutMs:
         (timeoutSeconds ?? DEFAULT_TEMPLATE_TIMEOUT_MS / 1000) * 1000,
       json: options.jsonMode,
@@ -388,8 +425,10 @@ export function parseSuiteArgs(
       ...(summaryFile === undefined ? {} : { summaryFile }),
       ...(htmlFile === undefined ? {} : { htmlFile }),
       ...(profileFile === undefined ? {} : { profileFile }),
+      ...(deviationsFile === undefined ? {} : { deviationsFile }),
       lenient,
       failOnSkip,
+      failOnStaleDeviation,
       explicit,
     },
   };

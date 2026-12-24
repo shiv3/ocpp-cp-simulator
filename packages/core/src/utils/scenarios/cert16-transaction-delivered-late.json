@@ -1,0 +1,148 @@
+{
+  "id": "cert16-transaction-delivered-late",
+  "name": "OCPP 1.6 CP: Transaction Messages Delivered Late",
+  "description": "CP-side flow for OCPP 1.6: the charge point delivers a transaction it recorded earlier, as after an offline period: a StartTransaction and a StopTransaction (with transactionData) whose timestamps lie in the past; the Central System must answer both.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "start-transaction",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "StartTransaction (in the past)",
+        "action": "StartTransaction",
+        "payload": {
+          "connectorId": 1,
+          "idTag": "TCCHEAP16",
+          "meterStart": 0,
+          "timestamp": "2026-01-01T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "stop-transaction",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "StopTransaction (in the past)",
+        "action": "StopTransaction",
+        "payload": {
+          "transactionId": {
+            "$from": "response.payload.transactionId"
+          },
+          "idTag": "TCCHEAP16",
+          "meterStop": 1500,
+          "timestamp": "2026-01-01T00:30:00.000Z",
+          "reason": "Local",
+          "transactionData": [
+            {
+              "timestamp": "2026-01-01T00:30:00.000Z",
+              "sampledValue": [
+                {
+                  "value": "1500",
+                  "context": "Transaction.End",
+                  "measurand": "Energy.Active.Import.Register",
+                  "unit": "Wh"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "delay-1",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "Wait 1s",
+        "delaySeconds": 1
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 450
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "start-transaction"
+    },
+    {
+      "id": "e2",
+      "source": "start-transaction",
+      "target": "stop-transaction"
+    },
+    {
+      "id": "e3",
+      "source": "stop-transaction",
+      "target": "delay-1"
+    },
+    {
+      "id": "e4",
+      "source": "delay-1",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["1.6"],
+  "specRefs": ["1.6:3.7", "1.6:4.10"],
+  "csmsExpectations": {
+    "tokens": {
+      "TCCHEAP16": "valid"
+    },
+    "calls": [],
+    "note": "No Central System call; the Central System should process a transaction-related message that was queued like any other (section 3.7) and shall answer StartTransaction.req and StopTransaction.req (sections 4.8, 4.10). The StopTransaction carries the transactionId of the StartTransaction.conf. The idTag has the role valid; whatever idTagInfo the Central System answers passes."
+  },
+  "assertions": [
+    {
+      "id": "start-transaction-answered",
+      "type": "callresult_received",
+      "action": "StartTransaction",
+      "occurrence": 0,
+      "description": "The late StartTransaction is answered with a CALLRESULT"
+    },
+    {
+      "id": "stop-transaction-answered",
+      "type": "callresult_received",
+      "action": "StopTransaction",
+      "occurrence": 0,
+      "description": "The late StopTransaction is answered with a CALLRESULT"
+    }
+  ]
+}

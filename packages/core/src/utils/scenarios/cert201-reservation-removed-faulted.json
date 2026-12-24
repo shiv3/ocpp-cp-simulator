@@ -1,0 +1,194 @@
+{
+  "id": "cert201-reservation-removed-faulted",
+  "name": "OCPP 2.x CP: Reservation removed when Faulted",
+  "description": "After the CSMS reserved EVSE 1 the connector becomes Faulted (comparable to TC_H_20_CSMS): the charge point reports Faulted and ReservationStatusUpdate Removed, which the CSMS must answer.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "trigger-reservation",
+      "type": "reservationTrigger",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "Wait for ReserveNow",
+        "hook": "reserve_now",
+        "timeout": 0
+      }
+    },
+    {
+      "id": "status-faulted",
+      "type": "statusChange",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "Connector Faulted",
+        "status": "Faulted"
+      }
+    },
+    {
+      "id": "delay-faulted",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "CP reports the fault",
+        "delaySeconds": 1
+      }
+    },
+    {
+      "id": "status-available",
+      "type": "statusChange",
+      "position": {
+        "x": 400,
+        "y": 450
+      },
+      "data": {
+        "label": "Set Available",
+        "status": "Available"
+      }
+    },
+    {
+      "id": "delay-settle",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 550
+      },
+      "data": {
+        "label": "CSMS answers",
+        "delaySeconds": 1
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 650
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "trigger-reservation"
+    },
+    {
+      "id": "e2",
+      "source": "trigger-reservation",
+      "target": "status-faulted"
+    },
+    {
+      "id": "e3",
+      "source": "status-faulted",
+      "target": "delay-faulted"
+    },
+    {
+      "id": "e4",
+      "source": "delay-faulted",
+      "target": "status-available"
+    },
+    {
+      "id": "e5",
+      "source": "status-available",
+      "target": "delay-settle"
+    },
+    {
+      "id": "e6",
+      "source": "delay-settle",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["2.0.1", "2.1"],
+  "csmsExpectations": {
+    "tokens": {
+      "CERT-RES02": "valid"
+    },
+    "calls": [
+      {
+        "action": "ReserveNow",
+        "node": "trigger-reservation",
+        "example": {
+          "id": 11,
+          "expiryDateTime": "<now+3600s>",
+          "idToken": {
+            "idToken": "CERT-RES02",
+            "type": "ISO14443"
+          },
+          "evseId": 1
+        },
+        "expectedStatus": "Accepted"
+      }
+    ]
+  },
+  "assertions": [
+    {
+      "id": "reserve-accepted",
+      "type": "response_status",
+      "action": "ReserveNow",
+      "status": "Accepted",
+      "description": "ReserveNow answered Accepted"
+    },
+    {
+      "id": "status-reserved",
+      "type": "payload_match",
+      "action": "StatusNotification",
+      "payload": {
+        "connectorStatus": "Reserved"
+      },
+      "description": "StatusNotification reports Reserved"
+    },
+    {
+      "id": "status-reserved-answered",
+      "type": "callresult_received",
+      "action": "StatusNotification",
+      "occurrence": 0,
+      "description": "The CSMS answers the StatusNotification Reserved with a CALLRESULT"
+    },
+    {
+      "id": "reservation-removed",
+      "type": "payload_match",
+      "action": "ReservationStatusUpdate",
+      "payload": {
+        "reservationId": 11,
+        "reservationUpdateStatus": "Removed"
+      },
+      "description": "ReservationStatusUpdate reports Removed"
+    },
+    {
+      "id": "reservation-update-answered",
+      "type": "callresult_received",
+      "action": "ReservationStatusUpdate",
+      "occurrence": 0,
+      "description": "The CSMS answers the ReservationStatusUpdate with a CALLRESULT"
+    }
+  ]
+}

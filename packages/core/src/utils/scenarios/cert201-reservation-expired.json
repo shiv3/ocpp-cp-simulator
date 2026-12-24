@@ -1,0 +1,162 @@
+{
+  "id": "cert201-reservation-expired",
+  "name": "OCPP 2.x CP: Reservation expires unused",
+  "description": "The CSMS reserves EVSE 1 for a few seconds and nobody arrives (comparable to TC_H_07_CSMS): the charge point reports Reserved, then ReservationStatusUpdate Expired and Available, which the CSMS must answer.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "trigger-reservation",
+      "type": "reservationTrigger",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "Wait for ReserveNow",
+        "hook": "reserve_now",
+        "timeout": 0
+      }
+    },
+    {
+      "id": "status-available",
+      "type": "statusTrigger",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "Wait for Available (reservation expired)",
+        "targetStatus": "Available",
+        "timeout": 30
+      }
+    },
+    {
+      "id": "delay-settle",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "CSMS answers",
+        "delaySeconds": 1
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 450
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "trigger-reservation"
+    },
+    {
+      "id": "e2",
+      "source": "trigger-reservation",
+      "target": "status-available"
+    },
+    {
+      "id": "e3",
+      "source": "status-available",
+      "target": "delay-settle"
+    },
+    {
+      "id": "e4",
+      "source": "delay-settle",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["2.0.1", "2.1"],
+  "csmsExpectations": {
+    "tokens": {
+      "CERT-RES02": "valid"
+    },
+    "calls": [
+      {
+        "action": "ReserveNow",
+        "node": "trigger-reservation",
+        "example": {
+          "id": 8,
+          "expiryDateTime": "<now+4s>",
+          "idToken": {
+            "idToken": "CERT-RES02",
+            "type": "ISO14443"
+          },
+          "evseId": 1
+        },
+        "expectedStatus": "Accepted",
+        "note": "expiryDateTime a few seconds ahead: the reservation expires during the run."
+      }
+    ]
+  },
+  "assertions": [
+    {
+      "id": "reserve-accepted",
+      "type": "response_status",
+      "action": "ReserveNow",
+      "status": "Accepted",
+      "description": "ReserveNow answered Accepted"
+    },
+    {
+      "id": "status-reserved",
+      "type": "payload_match",
+      "action": "StatusNotification",
+      "payload": {
+        "connectorStatus": "Reserved"
+      },
+      "description": "StatusNotification reports Reserved"
+    },
+    {
+      "id": "status-reserved-answered",
+      "type": "callresult_received",
+      "action": "StatusNotification",
+      "occurrence": 0,
+      "description": "The CSMS answers the StatusNotification Reserved with a CALLRESULT"
+    },
+    {
+      "id": "reservation-expired",
+      "type": "payload_match",
+      "action": "ReservationStatusUpdate",
+      "payload": {
+        "reservationId": 8,
+        "reservationUpdateStatus": "Expired"
+      },
+      "description": "ReservationStatusUpdate reports Expired"
+    },
+    {
+      "id": "reservation-update-answered",
+      "type": "callresult_received",
+      "action": "ReservationStatusUpdate",
+      "occurrence": 0,
+      "description": "The CSMS answers the ReservationStatusUpdate with a CALLRESULT"
+    }
+  ]
+}

@@ -36,6 +36,37 @@ const connect = (server: ScriptedCsms, extra: string[] = []): string[] => [
   ...extra,
 ];
 
+describe("suite run --exclude", () => {
+  it("drops the excluded template from the run", async () => {
+    const server = csms({ boot: accepted });
+    const { code, out } = await suite(
+      connect(server, [
+        "--select",
+        "cert16-tc001",
+        "--select",
+        "cert16-tc003",
+        "--exclude",
+        "=cert16-tc003-charging-plugin-first",
+        "--json",
+      ]),
+    );
+    const json = JSON.parse(out) as { results: Array<{ templateId: string }> };
+    expect(json.results.map((r) => r.templateId)).toEqual([
+      "cert16-tc001-cold-boot",
+    ]);
+    expect(code).toBe(0);
+  }, 30_000);
+
+  it("exit 2 for an exclude value that matches no template", async () => {
+    const server = csms({ boot: accepted });
+    const { code, out } = await suite(
+      connect(server, ["--select", "cert16-tc001", "--exclude", "no-such"]),
+    );
+    expect(code).toBe(2);
+    expect(out).toContain('--exclude "no-such" matches no template');
+  });
+});
+
 describe("suite run against a scripted CSMS", () => {
   it("exit 0: a self-driving template passes", async () => {
     const server = csms({ boot: accepted });
@@ -46,6 +77,22 @@ describe("suite run against a scripted CSMS", () => {
     expect(out).toContain("1 passed, 0 failed");
     expect(code).toBe(0);
   }, 30_000);
+
+  it("--select takes =<id> and globs over the whole id", async () => {
+    const server = csms({ boot: accepted });
+    const exact = await suite(
+      connect(server, ["--select", "=cert16-tc001-cold-boot"]),
+    );
+    expect(exact.out).toContain("PASS  cert16-tc001-cold-boot");
+    expect(exact.out).toContain("1 passed, 0 failed");
+    expect(exact.code).toBe(0);
+    const glob = await suite(connect(server, ["--select", "cert16-tc001-*"]));
+    expect(glob.out).toContain("PASS  cert16-tc001-cold-boot");
+    expect(glob.code).toBe(0);
+    // A prefix is not a whole id: nothing matches, so the run does not start.
+    const partial = await suite(connect(server, ["--select", "=cert16-tc001"]));
+    expect(partial.code).toBe(2);
+  }, 60_000);
 
   it("exit 1 and --json: an Authorize answer the template does not expect fails it", async () => {
     const server = csms({ boot: accepted, authorizeStatus: "Accepted" });
@@ -179,4 +226,62 @@ describe("suite run against a scripted CSMS", () => {
     expect(json.setupError).toContain("Rejected");
     expect(code).toBe(2);
   }, 60_000);
+});
+
+describe("suite list", () => {
+  async function list(
+    args: string[],
+  ): Promise<{ code: number; out: string; err: string }> {
+    let out = "";
+    let err = "";
+    const code = await runSuiteCommand(["list", ...args], {
+      stdout: (t) => void (out += t),
+      stderr: (t) => void (err += t),
+    });
+    return { code, out, err };
+  }
+
+  it("prints the templates of a version without a CSMS, exit 0", async () => {
+    const { code, out } = await list([
+      "--ocpp",
+      "1.6",
+      "--select",
+      "cert16-tc001",
+    ]);
+    expect(code).toBe(0);
+    expect(out).toContain("cert16-tc001-cold-boot");
+    expect(out).toContain("NEEDS");
+    expect(out).toMatch(/\n1 template\n$/);
+  });
+
+  it("--json lists id, versions, needs and specRefs", async () => {
+    const { code, out } = await list(["--ocpp", "2.0.1", "--json"]);
+    const json = JSON.parse(out) as {
+      version: string | null;
+      templates: Array<{
+        id: string;
+        ocppVersions: string[];
+        hooks: string[] | null;
+        profileKeys: string[] | null;
+        specRefs: string[];
+      }>;
+    };
+    expect(code).toBe(0);
+    expect(json.templates.length).toBeGreaterThan(0);
+    expect(json.templates.every((t) => t.ocppVersions.includes("2.0.1"))).toBe(
+      true,
+    );
+    expect(json.templates.every((t) => Array.isArray(t.hooks))).toBe(true);
+  });
+
+  it("exit 2 for a filter that matches nothing and for a bad flag", async () => {
+    const miss = await list(["--ocpp", "1.6", "--select", "no-such-template"]);
+    expect(miss.code).toBe(2);
+    expect(miss.err).toContain(
+      '--select "no-such-template" matches no template',
+    );
+    expect((await list(["--ws-url", "ws://x"])).code).toBe(2);
+    expect((await list(["--ocpp", "9"])).code).toBe(2);
+    expect((await list(["--help"])).code).toBe(0);
+  });
 });

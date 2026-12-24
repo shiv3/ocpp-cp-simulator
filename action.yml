@@ -24,7 +24,11 @@ inputs:
     required: false
     default: ""
   select:
-    description: "Template ids to run (substring match). Several: separate with commas or line breaks."
+    description: "Template ids to run (substring match; =<id> for an exact id; * and ? for a glob over the whole id). Several: separate with commas or line breaks."
+    required: false
+    default: ""
+  exclude:
+    description: "Template ids to leave out (same matching as select; applied to the default set too). A value that matches no template fails the step. Commas or line breaks."
     required: false
     default: ""
   tag:
@@ -37,6 +41,14 @@ inputs:
     default: "false"
   fail-on-skip:
     description: "true: a skipped template makes the step fail (recommended in CI)."
+    required: false
+    default: "false"
+  deviations:
+    description: "Known-deviations ledger (YAML or JSON), a path relative to the workspace. A template that ends as listed is KNOWN and does not fail the step."
+    required: false
+    default: ""
+  fail-on-stale-deviation:
+    description: "true: a listed template that now passes makes the step fail (needs deviations)."
     required: false
     default: "false"
   security-profile:
@@ -114,9 +126,12 @@ runs:
         SUITE_IN_OCPP: ${{ inputs.ocpp }}
         SUITE_IN_PROFILE: ${{ inputs.profile }}
         SUITE_IN_SELECT: ${{ inputs.select }}
+        SUITE_IN_EXCLUDE: ${{ inputs.exclude }}
         SUITE_IN_TAG: ${{ inputs.tag }}
         SUITE_IN_LENIENT: ${{ inputs.lenient }}
         SUITE_IN_FAIL_ON_SKIP: ${{ inputs.fail-on-skip }}
+        SUITE_IN_DEVIATIONS: ${{ inputs.deviations }}
+        SUITE_IN_FAIL_ON_STALE_DEVIATION: ${{ inputs.fail-on-stale-deviation }}
         SUITE_IN_SECURITY_PROFILE: ${{ inputs.security-profile }}
         SUITE_IN_BASIC_AUTH_USER: ${{ inputs.basic-auth-user }}
         SUITE_IN_TLS_CA: ${{ inputs.tls-ca }}

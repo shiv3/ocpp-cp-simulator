@@ -1,4 +1,10 @@
 import { readFileSync, statSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import {
+  LedgerError,
+  parseLedger,
+  type Deviation,
+} from "@ocpp-cp-simulator/suite/deviations";
 import {
   DEFAULT_HOOKS_TIMEOUT_SECONDS,
   MAX_PROFILE_BYTES,
@@ -53,6 +59,54 @@ export function loadProfileFile(file: string): LoadedProfile {
     };
   }
   return { ok: true, profile: parsed.profile, warnings: parsed.warnings };
+}
+
+export type LoadedLedger =
+  | { readonly ok: true; readonly ledger: readonly Deviation[] }
+  | { readonly ok: false; readonly message: string };
+
+/** Reads and strictly checks a known-deviations ledger: a bad one is a setup error. */
+export function loadLedgerFile(file: string): LoadedLedger {
+  let text: string;
+  try {
+    if (statSync(file).size > MAX_PROFILE_BYTES) {
+      return {
+        ok: false,
+        message:
+          "Error: invalid deviations ledger: it is larger than 1 MiB, which is not read",
+      };
+    }
+    text = readFileSync(file, "utf8");
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code ?? "error";
+    return {
+      ok: false,
+      message: `Error: cannot read the deviations ledger (${code})`,
+    };
+  }
+  try {
+    return { ok: true, ledger: parseLedger(text) };
+  } catch (err) {
+    if (!(err instanceof LedgerError)) throw err;
+    return {
+      ok: false,
+      message: escapeControl(
+        `Error: invalid deviations ledger: ${err.message}`,
+      ),
+    };
+  }
+}
+
+/** The ledger file to read: `--deviations` wins; a profile's is relative to the profile file. */
+export function ledgerPath(
+  args: SuiteArgs,
+  profile: Profile | undefined,
+): string | undefined {
+  if (args.deviationsFile !== undefined) return args.deviationsFile;
+  if (profile?.deviations === undefined || args.profileFile === undefined) {
+    return undefined;
+  }
+  return resolve(dirname(args.profileFile), profile.deviations);
 }
 
 export type AppliedProfile =

@@ -30,14 +30,12 @@ import {
   OcppCallRejectedError,
 } from "../../domain/errors/OcppCallErrors";
 import type { ChargePoint } from "../../domain/charge-point/ChargePoint";
-import { type TransactionUpdateOptions } from "../../domain/connector/Transaction";
 import type { StoredPendingMessage } from "../../domain/persistence/PendingMessageRepository";
 import { PendingMessageQueue } from "../../domain/transport/PendingMessageQueue";
 import { clockOf } from "../../shared/clock";
 import type { SimClock } from "../../shared/clock";
 import { systemRngStreams } from "../../shared/rng";
 import type { Rng } from "../../shared/rng";
-import type { TransactionLifecycleEvent } from "../../domain/transport/TransactionLifecycleEvent";
 import type {
   SecurityEventRaised,
   StationEvent,
@@ -305,24 +303,6 @@ export class OCPPMessageHandler {
     this._delivery.sendRequest(OCPPAction.Authorize, messageId, payload);
   }
 
-  /** StartTransaction.req or StopTransaction.req (TransactionMessagesV16). */
-  public sendTransactionEvent(event: TransactionLifecycleEvent): void {
-    this._transactionMessages.sendTransactionEvent(event);
-  }
-
-  public sendTransactionUpdate(
-    connectorId: number,
-    options: TransactionUpdateOptions,
-  ): void {
-    // OCPP 1.6 has no TransactionEvent; in-transaction state is carried by
-    // StatusNotification and MeterValues (#335). Refuse loudly rather than
-    // emit a frame the CSMS cannot parse.
-    this._logger.warn(
-      `[v1.6] transaction_event (${options.triggerReason}) on connector ${connectorId} ignored: TransactionEvent is an OCPP 2.x message`,
-      LogType.TRANSACTION,
-    );
-  }
-
   private _sendBootNotification(bootPayload: BootNotification): void {
     const messageId = this.generateMessageId();
     // bootPayload is already in the correct format (BootNotificationRequest from ts-ocpp)
@@ -490,6 +470,21 @@ export class OCPPMessageHandler {
         return;
       case "reservationEnded":
         // ReservationStatusUpdate is OCPP 2.x only; nothing to send here.
+        return;
+      case "transaction":
+        this._transactionMessages.sendTransactionEvent(event.lifecycle);
+        return;
+      case "transactionUpdate":
+        // OCPP 1.6 has no TransactionEvent; in-transaction state is carried by
+        // StatusNotification and MeterValues (#335). Refuse loudly rather than
+        // emit a frame the CSMS cannot parse.
+        this._logger.warn(
+          `[v1.6] transaction_event (${event.options.triggerReason}) on connector ${event.connectorId} ignored: TransactionEvent is an OCPP 2.x message`,
+          LogType.TRANSACTION,
+        );
+        return;
+      case "chargingState":
+        // 1.x says it with the status.
         return;
       case "heartbeat":
         this._sendHeartbeat();

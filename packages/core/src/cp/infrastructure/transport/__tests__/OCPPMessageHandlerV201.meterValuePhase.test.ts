@@ -180,12 +180,16 @@ describe("OCPPMessageHandlerV201 clock-aligned overrides (#454)", () => {
     };
     const { fakeSocket, handler } = makeHandler(connector);
 
-    handler.sendTransactionUpdate(1, {
-      triggerReason: "MeterValueClock",
-      meterValues: true,
-      context: "Sample.Clock",
-      measurands: ["Energy.Active.Import.Register"],
-      timestamp: boundary,
+    handler.publish({
+      kind: "transactionUpdate",
+      connectorId: 1,
+      options: {
+        triggerReason: "MeterValueClock",
+        meterValues: true,
+        context: "Sample.Clock",
+        measurands: ["Energy.Active.Import.Register"],
+        timestamp: boundary,
+      },
     });
 
     const payload = fakeSocket.sentCalls.find(

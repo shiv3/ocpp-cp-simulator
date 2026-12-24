@@ -160,13 +160,20 @@ function setup(ocppVersion: string, offlineQueuingSeverity = 5) {
     logger,
   );
   const start = () =>
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: tx,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: tx,
+        connectorId: 1,
+      },
     });
   const update = () =>
-    handler.sendTransactionUpdate(1, { triggerReason: "MeterValuePeriodic" });
+    handler.publish({
+      kind: "transactionUpdate",
+      connectorId: 1,
+      options: { triggerReason: "MeterValuePeriodic" },
+    });
   const close = () => {
     socket.connected = false;
     handler.onWebSocketClosed();

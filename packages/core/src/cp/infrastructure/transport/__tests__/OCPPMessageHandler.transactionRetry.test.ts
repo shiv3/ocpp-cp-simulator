@@ -9,10 +9,13 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
   it("resends StartTransaction after interval x1, then x2, then discards it", async () => {
     const { socket, connector, chargePoint, handler, rejected, discarded } =
       setup();
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: connector.transaction!,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: connector.transaction!,
+        connectorId: 1,
+      },
     });
     const first = socket.last();
     expect(first.action).toBe("StartTransaction");
@@ -71,10 +74,13 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
       attempts: 2,
       interval: 1,
     });
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: connector.transaction!,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: connector.transaction!,
+        connectorId: 1,
+      },
     });
     socket.callError(socket.last().id);
     await vi.advanceTimersByTimeAsync(1_000);
@@ -93,14 +99,17 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
       attempts: 2,
       interval: 10,
     });
-    handler.sendTransactionEvent({
-      phase: "ended",
-      transaction: transaction({
-        id: 42,
-        meterStop: 1_000,
-        stopTime: new Date("2026-10-30T11:00:00.000Z"),
-      }),
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "ended",
+        transaction: transaction({
+          id: 42,
+          meterStop: 1_000,
+          stopTime: new Date("2026-10-30T11:00:00.000Z"),
+        }),
+        connectorId: 1,
+      },
     });
     const first = socket.last();
     socket.callError(first.id);
@@ -122,10 +131,13 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
   it("TransactionMessageAttempts 0 or 1: the first CALLERROR discards", () => {
     for (const attempts of [0, 1]) {
       const { socket, connector, handler, discarded } = setup({ attempts });
-      handler.sendTransactionEvent({
-        phase: "started",
-        transaction: connector.transaction!,
-        connectorId: 1,
+      handler.publish({
+        kind: "transaction",
+        lifecycle: {
+          phase: "started",
+          transaction: connector.transaction!,
+          connectorId: 1,
+        },
       });
       socket.callError(socket.last().id);
       expect(discarded).toMatchObject([{ attempts: 1 }]);
@@ -136,10 +148,13 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
 
   it("a negative TransactionMessageRetryInterval resends at once", async () => {
     const { socket, connector, handler } = setup({ interval: -5 });
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: connector.transaction!,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: connector.transaction!,
+        connectorId: 1,
+      },
     });
     socket.callError(socket.last().id);
     await vi.advanceTimersByTimeAsync(0);
@@ -167,10 +182,13 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
 
   it("on close, a waiting resend goes to the offline queue and is replayed once after the boot, keeping its count", async () => {
     const { socket, connector, handler, rejected } = setup();
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: connector.transaction!,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: connector.transaction!,
+        connectorId: 1,
+      },
     });
     const first = socket.last();
     socket.callError(first.id);
@@ -196,10 +214,13 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
 
   it("a written but unanswered transaction message queued at shutdown goes to the offline queue and is replayed after the boot", async () => {
     const { socket, connector, handler } = setup();
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: connector.transaction!,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: connector.transaction!,
+        connectorId: 1,
+      },
     });
     const first = socket.last();
     // No answer when a graceful shutdown stops waiting (§3.7).
@@ -217,21 +238,27 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
 
   it("a shutdown with a second transaction message queued behind the unanswered one replays both (#790)", async () => {
     const { socket, connector, handler } = setup();
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: connector.transaction!,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: connector.transaction!,
+        connectorId: 1,
+      },
     });
     const first = socket.last();
     // Serialized behind the first (§4.1.1): not on the wire yet.
-    handler.sendTransactionEvent({
-      phase: "ended",
-      transaction: {
-        ...connector.transaction!,
-        stopTime: new Date(),
-        meterStop: 10,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "ended",
+        transaction: {
+          ...connector.transaction!,
+          stopTime: new Date(),
+          meterStop: 10,
+        },
+        connectorId: 1,
       },
-      connectorId: 1,
     });
     expect(socket.written).toHaveLength(1);
 
@@ -260,10 +287,13 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
 
   it("a link that keeps dropping does not extend the count: discarded after TransactionMessageAttempts transmissions", async () => {
     const { socket, connector, handler, rejected, discarded } = setup();
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: connector.transaction!,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: connector.transaction!,
+        connectorId: 1,
+      },
     });
     for (let dropped = 0; dropped < 2; dropped++) {
       socket.callError(socket.last().id);
@@ -286,10 +316,13 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
 
   it("a replay answered CALLERROR waits as transmission 2 does, then is resent", async () => {
     const { socket, connector, handler } = setup();
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: connector.transaction!,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: connector.transaction!,
+        connectorId: 1,
+      },
     });
     socket.callError(socket.last().id);
     socket.connected = false;
@@ -308,10 +341,13 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
   it("a message salvaged before its first transmission starts at 1", async () => {
     const { socket, connector, handler, rejected } = setup();
     socket.connected = false;
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: connector.transaction!,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: connector.transaction!,
+        connectorId: 1,
+      },
     });
     socket.connected = true;
     handler.flushPendingQueue();
@@ -323,14 +359,17 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
 
   it("a StopTransaction.req resend keeps its count across a close too", async () => {
     const { socket, handler, rejected, discarded } = setup({ attempts: 2 });
-    handler.sendTransactionEvent({
-      phase: "ended",
-      transaction: transaction({
-        id: 42,
-        meterStop: 1_000,
-        stopTime: new Date("2026-10-30T11:00:00.000Z"),
-      }),
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "ended",
+        transaction: transaction({
+          id: 42,
+          meterStop: 1_000,
+          stopTime: new Date("2026-10-30T11:00:00.000Z"),
+        }),
+        connectorId: 1,
+      },
     });
     socket.callError(socket.last().id);
     socket.connected = false;
@@ -355,20 +394,26 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
 
     function retrying() {
       const station = setup();
-      station.handler.sendTransactionEvent({
-        phase: "started",
-        transaction: station.connector.transaction!,
-        connectorId: 1,
+      station.handler.publish({
+        kind: "transaction",
+        lifecycle: {
+          phase: "started",
+          transaction: station.connector.transaction!,
+          connectorId: 1,
+        },
       });
       station.socket.callError(station.socket.last().id);
       return station;
     }
 
     function stop(station: ReturnType<typeof setup>) {
-      station.handler.sendTransactionEvent({
-        phase: "ended",
-        transaction: stopped(),
-        connectorId: 1,
+      station.handler.publish({
+        kind: "transaction",
+        lifecycle: {
+          phase: "ended",
+          transaction: stopped(),
+          connectorId: 1,
+        },
       });
     }
 
@@ -457,10 +502,17 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
       stop(station);
       expect(socket.of("StopTransaction")).toHaveLength(1);
       socket.callError(socket.last().id);
-      handler.sendTransactionEvent({
-        phase: "started",
-        transaction: transaction({ connectorId: 1, id: 0, tagId: "TAG-NEXT" }),
-        connectorId: 1,
+      handler.publish({
+        kind: "transaction",
+        lifecycle: {
+          phase: "started",
+          transaction: transaction({
+            connectorId: 1,
+            id: 0,
+            tagId: "TAG-NEXT",
+          }),
+          connectorId: 1,
+        },
       });
       expect(socket.of("StartTransaction")).toHaveLength(2);
 
@@ -485,10 +537,13 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
 
     it("a StopTransaction.req queued behind the in-flight StartTransaction.req is held when that one fails", async () => {
       const station = setup();
-      station.handler.sendTransactionEvent({
-        phase: "started",
-        transaction: station.connector.transaction!,
-        connectorId: 1,
+      station.handler.publish({
+        kind: "transaction",
+        lifecycle: {
+          phase: "started",
+          transaction: station.connector.transaction!,
+          connectorId: 1,
+        },
       });
       const first = station.socket.last();
       stop(station);
@@ -614,18 +669,24 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
 
     it("an offline stop follows the salvaged resend at the replay and takes its id", async () => {
       const { socket, connector, handler, discarded } = setup();
-      handler.sendTransactionEvent({
-        phase: "started",
-        transaction: connector.transaction!,
-        connectorId: 1,
+      handler.publish({
+        kind: "transaction",
+        lifecycle: {
+          phase: "started",
+          transaction: connector.transaction!,
+          connectorId: 1,
+        },
       });
       socket.callError(socket.last().id);
       socket.connected = false;
       handler.onWebSocketClosed();
-      handler.sendTransactionEvent({
-        phase: "ended",
-        transaction: stopped(),
-        connectorId: 1,
+      handler.publish({
+        kind: "transaction",
+        lifecycle: {
+          phase: "ended",
+          transaction: stopped(),
+          connectorId: 1,
+        },
       });
 
       socket.connected = true;
@@ -643,18 +704,24 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
 
     it("a replayed resend that fails again holds the replayed stop, queued behind it", async () => {
       const { socket, connector, handler, discarded } = setup();
-      handler.sendTransactionEvent({
-        phase: "started",
-        transaction: connector.transaction!,
-        connectorId: 1,
+      handler.publish({
+        kind: "transaction",
+        lifecycle: {
+          phase: "started",
+          transaction: connector.transaction!,
+          connectorId: 1,
+        },
       });
       socket.callError(socket.last().id);
       socket.connected = false;
       handler.onWebSocketClosed();
-      handler.sendTransactionEvent({
-        phase: "ended",
-        transaction: stopped(),
-        connectorId: 1,
+      handler.publish({
+        kind: "transaction",
+        lifecycle: {
+          phase: "ended",
+          transaction: stopped(),
+          connectorId: 1,
+        },
       });
       socket.connected = true;
       handler.flushPendingQueue();
@@ -678,14 +745,17 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
 
     it("carries on a StopTransaction.req and a MeterValues.req resend", async () => {
       const { socket, connector, handler, discarded } = setup();
-      handler.sendTransactionEvent({
-        phase: "ended",
-        transaction: transaction({
-          id: 42,
-          meterStop: 1_000,
-          stopTime: new Date("2026-10-30T11:00:00.000Z"),
-        }),
-        connectorId: 1,
+      handler.publish({
+        kind: "transaction",
+        lifecycle: {
+          phase: "ended",
+          transaction: transaction({
+            id: 42,
+            meterStop: 1_000,
+            stopTime: new Date("2026-10-30T11:00:00.000Z"),
+          }),
+          connectorId: 1,
+        },
       });
       socket.callError(socket.last().id);
       connector.transaction = null;
@@ -699,10 +769,13 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
 
   it("a CALLERROR after the CALL timed out changes nothing: 1.6 does not retry a timeout", async () => {
     const { socket, connector, handler, rejected, discarded } = setup();
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: connector.transaction!,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: connector.transaction!,
+        connectorId: 1,
+      },
     });
     const first = socket.last();
     await vi.advanceTimersByTimeAsync(30_000);
@@ -718,14 +791,17 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
 
   it("a resend's late CALLERROR ends its chain: the next attempt never goes out", async () => {
     const { socket, handler, rejected, discarded } = setup();
-    handler.sendTransactionEvent({
-      phase: "ended",
-      transaction: transaction({
-        id: 42,
-        meterStop: 1_000,
-        stopTime: new Date("2026-10-30T11:00:00.000Z"),
-      }),
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "ended",
+        transaction: transaction({
+          id: 42,
+          meterStop: 1_000,
+          stopTime: new Date("2026-10-30T11:00:00.000Z"),
+        }),
+        connectorId: 1,
+      },
     });
     socket.callError(socket.last().id);
     await vi.advanceTimersByTimeAsync(60_000);
@@ -743,10 +819,13 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
 
   it("a CALLRESULT after the CALL timed out still applies to its transaction", async () => {
     const { socket, connector, handler } = setup();
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: connector.transaction!,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: connector.transaction!,
+        connectorId: 1,
+      },
     });
     const first = socket.last();
     await vi.advanceTimersByTimeAsync(30_000);
@@ -761,10 +840,13 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
 
   it("a CALLRESULT after the CALL timed out leaves a transaction started since alone", async () => {
     const { socket, connector, handler } = setup();
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: connector.transaction!,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: connector.transaction!,
+        connectorId: 1,
+      },
     });
     const first = socket.last();
     await vi.advanceTimersByTimeAsync(30_000);
@@ -780,10 +862,13 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
 
   it("a resend due while the boot gate is closed waits in the offline queue", async () => {
     const { socket, connector, handler, rejected } = setup();
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: connector.transaction!,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: connector.transaction!,
+        connectorId: 1,
+      },
     });
     const first = socket.last();
     socket.callError(first.id);

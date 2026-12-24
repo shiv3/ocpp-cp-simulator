@@ -12,8 +12,8 @@ import { OCPPAction } from "../../../domain/types/OcppTypes";
 import { OCPP_1_6_SOAP } from "../../../domain/types/OcppVersion";
 import type { BootGate } from "../../../application/state/machines/BootGate";
 import { MAX_TIMER_MS } from "../../../shared/timers";
-import { unrefTimerHandle } from "../../../shared/clock";
-import type { TimerHandle } from "../../../shared/clock";
+import { ResendDeadlines } from "../../../domain/services/ResendDeadlines";
+import { timersOf } from "../../../domain/services/StationTimers";
 import type { Logger } from "../../../shared/Logger";
 import { LogType } from "../../../shared/Logger";
 import type { SoapDialect } from "./dialect";
@@ -136,7 +136,7 @@ export interface SoapRequestQueueContext {
 export class SoapRequestQueue {
   private _requestChain: Promise<void> = Promise.resolve();
   /** #585: resends waiting out `TransactionMessageRetryInterval`. */
-  private readonly _transactionRetries = new Map<TimerHandle, RetryEntry>();
+  private readonly _transactionRetries: ResendDeadlines<RetryEntry>;
   /** Bumped on stop and dispose: a failure handled after it is not retried. */
   private _retryEpoch = 0;
   private readonly _chargePoint: SoapRequestQueueChargePoint;
@@ -151,6 +151,11 @@ export class SoapRequestQueue {
     this._dialect = context.dialect;
     this._bootGate = context.bootGate;
     this._postSoap = context.postSoap;
+    this._transactionRetries = new ResendDeadlines(
+      timersOf(this._chargePoint),
+      "transactionResendSoap",
+      (resend) => this.resendTransactionMessage(resend),
+    );
   }
 
   /** The connection was closed (stop or dispose). */
@@ -159,10 +164,9 @@ export class SoapRequestQueue {
     // #585: SOAP has no offline queue to salvage a waiting resend to, so a
     // stop or dispose ends the retry, with a notice.
     this._retryEpoch += 1;
-    const waiting = [...this._transactionRetries];
+    const waiting = this._transactionRetries.entries();
     this._transactionRetries.clear();
-    for (const [timer, entry] of waiting) {
-      this._chargePoint.clock.clearTimeout(timer);
+    for (const [, entry] of waiting) {
       this.discardRetry(
         entry,
         entry.attempt - 1,
@@ -328,13 +332,8 @@ export class SoapRequestQueue {
       LogType.TRANSACTION,
     );
     const resend: RetryEntry = { ...failed, attempt: attempt + 1 };
-    const timer = this._chargePoint.clock.setTimeout(() => {
-      this._transactionRetries.delete(timer);
-      this.resendTransactionMessage(resend);
-    }, delayMs);
-    unrefTimerHandle(timer);
-    this._transactionRetries.set(timer, resend);
-    // After the timer is registered: a listener that stops the CP finds it
+    this._transactionRetries.arm(resend, delayMs);
+    // After the deadline is armed: a listener that stops the CP finds it
     // and cancels it.
     this._chargePoint.notifyTransactionMessageRejected({ ...report, attempt });
   }

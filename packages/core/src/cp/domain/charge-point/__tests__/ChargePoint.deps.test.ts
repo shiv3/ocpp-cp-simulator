@@ -16,6 +16,7 @@ import { NoopCertificateRepository } from "../../persistence/CertificateReposito
 import { NoopPendingMessageRepository } from "../../persistence/PendingMessageRepository";
 import { LogLevel } from "../../../shared/Logger";
 import { Outbox } from "../../transport/Outbox";
+import type { TransactionPorts } from "../../engine/ChargePointEngine";
 
 /**
  * #575: the charge point builds its transport through
@@ -455,11 +456,14 @@ describe("ChargePoint service factories (#575)", () => {
     cp.cleanTransaction(1);
     expect(transactions.clean).toHaveBeenCalledWith(cp, 1);
     const sendTransactionEvent = vi
-      .spyOn(Outbox.prototype, "sendTransactionEvent")
-      .mockResolvedValue(undefined as never);
-    const event = {} as Parameters<Outbox["sendTransactionEvent"]>[0];
+      .spyOn(Outbox.prototype, "publish")
+      .mockImplementation(() => undefined as never);
+    const event = {} as Parameters<TransactionPorts["sendTransactionEvent"]>[0];
     ports.sendTransactionEvent(event);
-    expect(sendTransactionEvent).toHaveBeenCalledWith(event);
+    expect(sendTransactionEvent).toHaveBeenCalledWith({
+      kind: "transaction",
+      lifecycle: event,
+    });
     sendTransactionEvent.mockRestore();
     cp.disconnect();
   });

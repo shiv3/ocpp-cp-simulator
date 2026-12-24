@@ -28,26 +28,6 @@ class FakeMessageHandler implements IChargePointMessageHandler {
     this.calls.push({ method, args: [...args] });
   }
 
-  sendTransactionEvent(
-    ...args: Parameters<IChargePointMessageHandler["sendTransactionEvent"]>
-  ): ReturnType<IChargePointMessageHandler["sendTransactionEvent"]> {
-    this.record("sendTransactionEvent", args);
-  }
-
-  sendChargingState(
-    ...args: Parameters<
-      NonNullable<IChargePointMessageHandler["sendChargingState"]>
-    >
-  ): void {
-    this.record("sendChargingState", args);
-  }
-
-  sendTransactionUpdate(
-    ...args: Parameters<IChargePointMessageHandler["sendTransactionUpdate"]>
-  ): ReturnType<IChargePointMessageHandler["sendTransactionUpdate"]> {
-    this.record("sendTransactionUpdate", args);
-  }
-
   sendDataTransfer(
     ...args: Parameters<IChargePointMessageHandler["sendDataTransfer"]>
   ): ReturnType<IChargePointMessageHandler["sendDataTransfer"]> {
@@ -202,17 +182,25 @@ describe("Outbox", () => {
       transaction,
       connectorId: 1,
     };
-    outbox.sendTransactionEvent(event);
-    expectCall(handler, "sendTransactionEvent", [event]);
+    const transactionEvent = { kind: "transaction", lifecycle: event } as const;
+    outbox.publish(transactionEvent);
+    expectCall(handler, "publish", [transactionEvent]);
 
-    outbox.sendChargingState(1, OCPPStatus.Charging);
-    expectCall(handler, "sendChargingState", [1, OCPPStatus.Charging]);
+    const chargingState = {
+      kind: "chargingState",
+      connectorId: 1,
+      stated: OCPPStatus.Charging,
+    } as const;
+    outbox.publish(chargingState);
+    expectCall(handler, "publish", [chargingState]);
 
-    const updateOptions: Parameters<
-      IChargePointMessageHandler["sendTransactionUpdate"]
-    >[1] = { triggerReason: "MeterValuePeriodic", meterValues: true };
-    outbox.sendTransactionUpdate(1, updateOptions);
-    expectCall(handler, "sendTransactionUpdate", [1, updateOptions]);
+    const transactionUpdate = {
+      kind: "transactionUpdate",
+      connectorId: 1,
+      options: { triggerReason: "MeterValuePeriodic", meterValues: true },
+    } as const;
+    outbox.publish(transactionUpdate);
+    expectCall(handler, "publish", [transactionUpdate]);
 
     const overrides = {
       measurands: ["Energy.Active.Import.Register"],

@@ -265,10 +265,14 @@ export class PowerLossController {
       }
       if (this.host.ocppVersion() === OCPP_2_1) {
         // B13.FR.30, E17.FR.14: Updated + TxResumed with the charging state.
-        this.host.outbox().sendTransactionUpdate(connectorId, {
-          // Not in the 2.0.1 vocabulary the encoder is typed against; 2.1 only.
-          triggerReason: "TxResumed" as TransactionStopTriggerReason,
-          chargingState: reportedChargingState(connector.record),
+        this.host.outbox().publish({
+          kind: "transactionUpdate",
+          connectorId: connectorId,
+          options: {
+            // Not in the 2.0.1 vocabulary the encoder is typed against; 2.1 only.
+            triggerReason: "TxResumed" as TransactionStopTriggerReason,
+            chargingState: reportedChargingState(connector.record),
+          },
         });
       } else if (twoX) {
         this.host

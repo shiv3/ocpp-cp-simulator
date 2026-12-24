@@ -13,6 +13,7 @@ import { parseStoredFacts } from "../connector/storedConnectorFacts";
 import type { StationStore } from "./StationStore";
 import type { ConnectorRuntimeSnapshot } from "./ConnectorRuntimeRepository";
 import type { Transaction } from "../connector/Transaction";
+import type { OCPPStatus } from "../types/OcppTypes";
 
 /** What a restore did not put back, and what it could not because the snapshot
  *  was taken without it. */
@@ -24,6 +25,11 @@ export interface RestoreReport {
    *  restored station does not have it: slices of the station document and
    *  fields of a connector. */
   readonly notRestored: readonly string[];
+  /** Connectors whose open transaction was left out (see
+   *  {@link RestoreOptions.keepOpenSession}). */
+  readonly droppedOpenSessions: readonly number[];
+  /** Waiting messages left out (see {@link RestoreOptions.keepWaitingMessages}). */
+  readonly droppedMessages: number;
 }
 
 /** The slices of the station document no table holds: a station that restarts
@@ -36,13 +42,78 @@ const NOT_STORED_SLICES = [
   "chargingProfiles",
 ] as const;
 
+/** What a restore keeps of another station's live traffic. Both default to
+ *  leaving it out: a station restored from a file must not carry on a session
+ *  or replay messages that belong to a transaction its CSMS never saw. */
+export interface RestoreOptions {
+  /** Keep a connector's open transaction. Off: the connector comes back
+   *  without it, idle (Preparing with the cable in, else Available). */
+  readonly keepOpenSession?: boolean;
+  /** Keep the messages waiting for delivery. Off: the outbox comes back
+   *  empty. */
+  readonly keepWaitingMessages?: boolean;
+}
+
+/** A snapshot read and checked, ready to be written. */
+export interface RestorePlan {
+  readonly snapshot: StationSnapshot;
+  readonly connectors: [number, ConnectorRuntimeSnapshot][];
+  readonly engine: PersistedEngineState | null;
+  readonly outbox: OutboxEntry[] | null;
+  readonly report: RestoreReport;
+}
+
+/**
+ * Read `value`, a snapshot of a station of OCPP `version`, whole and check it:
+ * a refusal (not a snapshot, a newer schema or part, another OCPP version, a
+ * part that is not what it says) is thrown here, before anything is written.
+ */
+export function planRestore(
+  value: unknown,
+  version: string,
+  options: RestoreOptions = {},
+): RestorePlan {
+  const snapshot = readSnapshot(value, version);
+  const read = connectorRows(snapshot);
+  const droppedOpenSessions: number[] = [];
+  const connectors = read.map(
+    ([id, runtime]): [number, ConnectorRuntimeSnapshot] => {
+      if (options.keepOpenSession || !isOpen(runtime.transaction)) {
+        return [id, runtime];
+      }
+      droppedOpenSessions.push(id);
+      return [id, withoutSession(runtime)];
+    },
+  );
+  const engine = engineState(snapshot);
+  const rows = outboxRows(snapshot);
+  const outbox = options.keepWaitingMessages || !rows ? rows : [];
+  const { station } = snapshot;
+  return {
+    snapshot,
+    connectors,
+    engine,
+    outbox,
+    report: {
+      missingSecrets: snapshot.withheld,
+      notRestored: [
+        ...NOT_STORED_SLICES.filter((name) => station[name] !== undefined),
+        ...(connectors.length > 0 ? ["connectors.error"] : []),
+      ],
+      droppedOpenSessions,
+      droppedMessages: options.keepWaitingMessages ? 0 : (rows?.length ?? 0),
+    },
+  };
+}
+
 /**
  * Put the snapshot `value` of a station of OCPP `version` into `store`: the
  * same rows a station writes while it runs. A station started over that store
  * then comes back as it does after a restart, no more and no less (the
- * connectors are read back as the daemon does after it has built them). The
- * snapshot is read whole before anything is written: a refusal (not a
- * snapshot, a newer schema or part, another OCPP version) changes nothing.
+ * connectors are read back as the daemon does once it has built them). The
+ * snapshot is read whole before anything is written ({@link planRestore}): a
+ * refusal changes nothing. A write that fails half way leaves a mixture; the
+ * importer runs this in one database transaction.
  *
  * What the snapshot was taken without (its secrets) is not touched in the
  * store and is named in the report.
@@ -51,11 +122,16 @@ export function restoreSnapshot(
   store: StationStore,
   value: unknown,
   version: string,
+  options: RestoreOptions = {},
 ): RestoreReport {
-  const snapshot = readSnapshot(value, version);
-  const connectors = connectorRows(snapshot);
-  const engine = engineState(snapshot);
-  const outbox = outboxRows(snapshot);
+  const plan = planRestore(value, version, options);
+  applyRestore(store, plan);
+  return plan.report;
+}
+
+/** Write a {@link RestorePlan} into `store`. */
+export function applyRestore(store: StationStore, plan: RestorePlan): void {
+  const { snapshot, connectors, engine, outbox } = plan;
   const { station } = snapshot;
 
   store.changed({ slice: "localAuthList", state: station.localAuthList });
@@ -108,12 +184,25 @@ export function restoreSnapshot(
       });
     }
   }
+}
+
+const isOpen = (transaction: Transaction | null): boolean =>
+  transaction !== null && !transaction.stopTime;
+
+/** The runtime without its open session: idle, the cable as it was. The
+ *  stored facts described the session, so the status decides again. */
+function withoutSession(
+  runtime: ConnectorRuntimeSnapshot,
+): ConnectorRuntimeSnapshot {
+  const { facts: _facts, ...rest } = runtime;
+  const plugged =
+    runtime.cablePlugged ??
+    (runtime.status !== "Available" && runtime.status !== "Unavailable");
   return {
-    missingSecrets: snapshot.withheld,
-    notRestored: [
-      ...NOT_STORED_SLICES.filter((name) => station[name] !== undefined),
-      ...(connectors.length > 0 ? ["connectors.error"] : []),
-    ],
+    ...rest,
+    status: (plugged ? "Preparing" : "Available") as OCPPStatus,
+    transaction: null,
+    socAwaitsNextTransaction: false,
   };
 }
 

@@ -474,8 +474,7 @@ export class SchemaVersionMismatchError extends Error {
  *   - DB version  > SCHEMA_VERSION → throw {@link SchemaVersionMismatchError}.
  *     Older simulator running against a DB the newer simulator wrote;
  *     bail out instead of corrupting it.
- *   - DB version is not a whole number → throw
- *     {@link SchemaVersionCorruptError}.
+ *   - Not a whole number → throw {@link SchemaVersionCorruptError}.
  */
 export function runMigrations(
   db: Database,

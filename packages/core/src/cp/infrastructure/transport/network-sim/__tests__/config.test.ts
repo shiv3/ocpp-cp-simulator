@@ -473,3 +473,40 @@ describe("validateLayerConfig", () => {
     expectInvalid({ rules: { rule } }, paths);
   });
 });
+
+describe("drop and duplicate rules (#239)", () => {
+  it("accepts probability 0 to 1, direction and match", () => {
+    const result = validateLayerConfig({
+      rules: {
+        d: {
+          type: "drop",
+          probability: 0.25,
+          direction: "upstream",
+          match: { actions: ["Heartbeat"] },
+        },
+        u: { type: "duplicate", probability: 1 },
+      },
+    });
+    expect(result.ok).toBe(true);
+  });
+
+  it.each([-0.1, 1.5, Number.NaN, "0.5", undefined])(
+    "rejects probability %s",
+    (probability) => {
+      const result = validateLayerConfig({
+        rules: { d: { type: "drop", probability } },
+      });
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.errors.join()).toContain("rules.d.probability");
+      }
+    },
+  );
+
+  it("rejects fields of other rule kinds", () => {
+    const result = validateLayerConfig({
+      rules: { d: { type: "duplicate", probability: 0.5, delayMs: 10 } },
+    });
+    expect(result.ok).toBe(false);
+  });
+});

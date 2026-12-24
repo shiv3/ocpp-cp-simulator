@@ -1,3 +1,4 @@
+import { StationTimers } from "../../../domain/services/StationTimers";
 import { describe, expect, it, vi } from "vitest";
 import type { ChargePointEvents } from "../../../domain/charge-point/ChargePointEvents";
 import type { Connector } from "../../../domain/connector/Connector";
@@ -28,7 +29,11 @@ function fixedRng(id: string): Rng {
 describe("DEFAULT_SERVICES (#575)", () => {
   it("runs the heartbeat on the given clock", async () => {
     const clock = new VirtualClock({ start: START });
-    const heartbeat = DEFAULT_SERVICES.createHeartbeat(new Logger(), clock);
+    const heartbeat = DEFAULT_SERVICES.createHeartbeat(
+      new Logger(),
+      clock,
+      new StationTimers(clock),
+    );
     const send = vi.fn();
     heartbeat.setHeartbeatCallback(send);
     heartbeat.startHeartbeat(10);

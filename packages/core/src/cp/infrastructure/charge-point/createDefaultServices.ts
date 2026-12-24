@@ -19,7 +19,8 @@ import type { ChargePointServiceFactories } from "../../domain/charge-point/Char
 export const DEFAULT_SERVICES: ChargePointServiceFactories = {
   createBehaviorRegistry: (options) => new BehaviorRegistry(options),
   createEngine: (cp) => new ChargerEngine(cp),
-  createHeartbeat: (logger, clock) => new HeartbeatService(logger, clock),
+  createHeartbeat: (logger, clock, timers) =>
+    new HeartbeatService(logger, clock, timers),
   createStateManager: ({ logger, events, chargePoint, clock, rng }) =>
     new StateManager(logger, events, chargePoint, clock, rng),
   createTimeline: ({ cpId, events, connectors, clock, rng }) => {

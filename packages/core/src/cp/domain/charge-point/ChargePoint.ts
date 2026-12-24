@@ -1,3 +1,4 @@
+import { StationTimers } from "../services/StationTimers";
 import type { VehicleBehaviorDriver } from "./VehicleBehaviorDriver";
 import type { ConnectorWiring } from "./ConnectorWiring";
 import type {
@@ -209,6 +210,8 @@ export class ChargePoint {
   private readonly _events = new EventEmitter<ChargePointEvents>();
   private readonly _webSocket: ChargePointSocket | null;
   private readonly _clock: SimClock;
+  /** The deadlines of every timer of this station, and what arms them. */
+  private readonly _timers: StationTimers;
   /** #609 */
   private readonly _reconnectPolicy: ReconnectPolicy;
 
@@ -272,6 +275,7 @@ export class ChargePoint {
       this._parts.statusControl.stationStatus = status;
     },
     timelineProjector: () => this._timelineProjector,
+    timers: () => this._timers,
     topology: () => this._topology,
     txEndedAligned: () => this._txEndedAligned,
     vehicleDrivers: () => this._vehicleDrivers,
@@ -424,6 +428,7 @@ export class ChargePoint {
   ) {
     this._parts.boot.bootNotification = _bootNotification;
     this._clock = simulation.clock ?? realClock;
+    this._timers = new StationTimers(this._clock);
     // #628: the 1:1 station until the topology is configurable. Before the
     // engine and the transport, which read it.
     this._topology = StationTopology.identity(connectorCount);
@@ -539,7 +544,11 @@ export class ChargePoint {
     }
     this._outbox = new Outbox(this._messageHandler);
 
-    this._heartbeat = deps.createHeartbeat(this._logger, this._clock);
+    this._heartbeat = deps.createHeartbeat(
+      this._logger,
+      this._clock,
+      this._timers,
+    );
     this._heartbeat.setHeartbeatCallback(() => this._outbox.sendHeartbeat());
     this._clockAligned = new ClockAlignedMeterScheduler(
       (boundary) => this.emitClockAlignedSamples(boundary),

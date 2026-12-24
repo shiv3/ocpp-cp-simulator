@@ -57,7 +57,7 @@
     "lint": "eslint . --report-unused-disable-directives --max-warnings 0",
     "typecheck": "tsc -b",
     "coverage:spec": "bun run scripts/spec-coverage.ts",
-    "check:boundaries": "bun run scripts/check-package-boundaries.ts && bun run scripts/check-direct-time.ts && bun run scripts/check-single-writer.ts && bun run scripts/check-file-size.ts",
+    "check:boundaries": "bun run scripts/check-package-boundaries.ts && bun run scripts/check-direct-time.ts && bun run scripts/check-station-timers.ts && bun run scripts/check-single-writer.ts && bun run scripts/check-file-size.ts",
     "preview": "vite preview",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

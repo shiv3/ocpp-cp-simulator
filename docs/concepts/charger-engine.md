@@ -141,7 +141,9 @@ stamps of reports (`ChargePoint.nowDate()`), and their message and transaction i
 logic it inherits lives in that package ([Reusable OCPP protocol stack](../analyses/ocpp-protocol-stack.md)).
 `scripts/check-direct-time.ts` (in `check:boundaries`) lists direct `Date.now`, `new Date()`,
 `setTimeout`, `setInterval` and `Math.random` in those places, `packages/ocpp-rpc/src/CallWaiters.ts` and
-`RpcEndpoint.ts` included, against a shrinking exemption list.
+`RpcEndpoint.ts` included, against a shrinking exemption list. `scripts/check-station-timers.ts` does the same for
+the timers armed on the injected clock: a station's own timers are named deadlines of `StationTimers`
+([Station core](../analyses/station-core.md#m9-timers)), and the calls that remain are listed with their reason.
 
 **What virtual time covers, exactly.** Everything above, and the engine and the behaviors. It does _not_ cover
 the rest of `infrastructure/transport`: the WebSocket (reconnect back-off, ping and pong timers, the network

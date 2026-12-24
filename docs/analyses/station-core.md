@@ -264,6 +264,11 @@ status is still put back by name, the one from before the loss, not by an
 station does not show it. What the CSMS answered last is
 `AcknowledgedStatuses`; it decides what a returning link has to report.
 
+**Shown, reported, confirmed** are three things with three names: the status of
+the record, what the CSMS has been told (`ReportedStatuses`: a change can wait
+for `MinimumStatusDuration`, or be omitted), and what it answered
+(`AcknowledgedStatuses`).
+
 **An open session can be hidden** (`sessionHidden`): `Available`, `Finishing`
 and `Reserved` written while a transaction runs show, and the session goes on
 behind them, as before.

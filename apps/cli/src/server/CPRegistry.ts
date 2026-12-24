@@ -226,7 +226,7 @@ export class CPRegistry {
     return restoreFromDatabase(this.restoreContext(), opts);
   }
 
-  private restoreContext(): RestoreContext {
+  restoreContext(): RestoreContext {
     // eslint-disable-next-line @typescript-eslint/no-this-alias
     const registry = this;
     return {

@@ -35,6 +35,8 @@ export {
 export {
   createParamsSchema,
   cpProbeParamsSchema,
+  cpSnapshotExportParamsSchema,
+  cpSnapshotImportParamsSchema,
   createManyParamsSchema,
   hasIdPatternPlaceholder,
   MAX_GENERATED_CP_ID_LENGTH,
@@ -107,6 +109,8 @@ export const EXPLICIT_METHODS = [
   "fleet.template.delete",
   "fleet.create",
   "cp.update",
+  "cp.snapshot.export",
+  "cp.snapshot.import",
   "cp.delete",
   "cp.labels.set",
   "cp.behaviors.set",

@@ -104,6 +104,13 @@ export const SCENARIO_MAX_BYTES = 262_144;
 export const OBJ_MAX_BYTES = 65_536;
 
 /**
+ * Max serialized size (bytes) of a snapshot file param (#1085). The control
+ * plane's messages are capped at {@link MAX_HTTP_BUFFER}; the file has to fit
+ * in one with the rest of the call.
+ */
+export const SNAPSHOT_FILE_MAX_BYTES = 900_000;
+
+/**
  * A free-form object param bounded by its serialized size — used for
  * settings/config/options/scenario params whose inner shape is owned by the
  * domain layer but must still be size-capped (Sec-4 DoS).

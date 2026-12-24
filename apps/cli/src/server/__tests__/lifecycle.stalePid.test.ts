@@ -48,14 +48,15 @@ afterEach(() => {
 
 describe("createLifecycle pid file (removeStalePid)", () => {
   it("refuses with the message and exit 1 when the pid file names a live process", () => {
-    fs.writeFileSync(pidPath, String(process.pid));
+    // Another live process; the own pid counts as a leftover of an earlier run.
+    fs.writeFileSync(pidPath, String(process.ppid));
 
     createLifecycle({ pidPath, registry });
 
     expect(exit).toHaveBeenCalledTimes(1);
     expect(exit).toHaveBeenCalledWith(1);
     expect(stderr.join("")).toContain(
-      `Error: Another server is already running (PID ${process.pid})`,
+      `Error: Another server is already running (PID ${process.ppid})`,
     );
   });
 

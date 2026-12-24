@@ -239,7 +239,7 @@ describe("PendingMessageQueue storage failures", () => {
     expect(q.size()).toBe(0);
   });
 
-  it("reads a stored payload that is not JSON as null", () => {
+  it("drops a stored row whose payload is not JSON", () => {
     const repo = new Rows();
     repo.insert({
       messageId: "m1",
@@ -251,7 +251,7 @@ describe("PendingMessageQueue storage failures", () => {
       seq: 1,
     });
     const q = queue(repo);
-    expect(q.payloadOfRow("m1")).toBeNull();
-    expect(q.all()[0].connectorId).toBeUndefined();
+    expect(q.payloadOfRow("m1")).toBeUndefined();
+    expect(q.size()).toBe(0);
   });
 });

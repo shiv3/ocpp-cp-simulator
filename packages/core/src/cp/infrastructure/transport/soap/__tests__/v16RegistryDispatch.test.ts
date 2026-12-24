@@ -12,6 +12,7 @@ import type { SoapParsedValue } from "../soapEnvelope";
 import type { Logger } from "../../../../shared/Logger";
 import { withEngine } from "../../../../../test/withEngine";
 import type { ChargePoint } from "../../../../domain/charge-point/ChargePoint";
+import { StationTopology } from "../../../../domain/topology/StationTopology";
 
 type TestSchema = Record<string, unknown>;
 
@@ -512,6 +513,7 @@ describe("inbound request validation (#285)", () => {
     },
     connectors: new Map(),
     getConnector: () => undefined,
+    topology: StationTopology.identity(1),
     status: "Available",
   } as unknown as ChargePoint;
   // The default behaviors live in the charger engine.

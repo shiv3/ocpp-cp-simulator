@@ -8,6 +8,7 @@ import type {
   ScenarioNodeData,
 } from "../ScenarioTypes";
 import { ScenarioNodeType } from "../ScenarioTypes";
+import { StationTopology } from "../../../domain/topology/StationTopology";
 import { OCPPStatus, ReservationStatus } from "../../../domain/types/OcppTypes";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import type { Connector } from "../../../domain/connector/Connector";
@@ -127,6 +128,7 @@ function createRuntimeMocks(connectorIds = [1]) {
     configuration: {
       applyChange: vi.fn(),
     },
+    topology: StationTopology.identity(2),
     reservationManager: {
       createReservation: vi.fn(),
       getReservation: vi.fn(),

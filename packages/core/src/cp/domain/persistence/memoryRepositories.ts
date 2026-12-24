@@ -87,10 +87,14 @@ function memoryConnectorRuntime(): ConnectorRuntimeRepository {
 
 function memoryConnectorSettings(): ConnectorSettingsRepository {
   const rows = new Map<number, OCPPAvailability>();
+  const evses = new Map<number, OCPPAvailability>();
   return {
     loadAvailability: (connectorId) => rows.get(connectorId) ?? null,
     saveAvailability: (connectorId, availability) =>
       void rows.set(connectorId, availability),
+    loadEvseAvailability: (connectorId) => evses.get(connectorId) ?? null,
+    saveEvseAvailability: (connectorId, availability) =>
+      void evses.set(connectorId, availability),
   };
 }
 

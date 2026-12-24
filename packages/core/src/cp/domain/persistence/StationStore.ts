@@ -80,7 +80,10 @@ export type StationChange =
   | {
       readonly slice: "connectorSettings";
       readonly connectorId: number;
+      /** The connector's own (connector 0: the station's). */
       readonly availability: OCPPAvailability;
+      /** Its EVSE's, when the EVSE has other connectors too. */
+      readonly evseAvailability?: OCPPAvailability;
     }
   | { readonly slice: "monitoring"; readonly save: VariableMonitor }
   | { readonly slice: "monitoring"; readonly delete: number }
@@ -110,6 +113,8 @@ export interface StationStore {
   loadConnector(connectorId: number): ConnectorRuntimeSnapshot | null;
   /** The stored availability flag of a connector, or null; a failure throws. */
   loadAvailability(connectorId: number): OCPPAvailability | null;
+  /** The stored flag of the connector's EVSE, or null. */
+  loadEvseAvailability(connectorId: number): OCPPAvailability | null;
   /** The stored outbox, by ascending `seq`; a failure throws. */
   loadOutbox(): StoredPendingMessage[];
   /** The stored engine state as written (a window parses it), or null. */

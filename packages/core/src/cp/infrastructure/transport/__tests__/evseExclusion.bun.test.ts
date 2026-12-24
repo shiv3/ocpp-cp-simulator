@@ -310,6 +310,43 @@ describe("OCPP 1.6: the other connector of an EVSE in use", () => {
     expect(reported(2).slice(before)).toEqual(["Unavailable", "Available"]);
   });
 
+  it("reports its fault's error code until the fault ends, whatever the EVSE does", async () => {
+    await station("OCPP-1.6J");
+    const reported = () =>
+      callsOf(csms, "StatusNotification")
+        .map((call) => call[3] as Record<string, unknown>)
+        .filter(({ connectorId }) => connectorId === 2)
+        .map(({ status, errorCode }) => [status, errorCode]);
+    const fault = (): void => {
+      cp.getConnector(2)!.currentErrorCode = "GroundFailure";
+      cp.updateConnectorStatus(2, Faulted);
+    };
+    cp.evPlugIn(1);
+    fault();
+    // The fault ends while connector 1 is in use, then the EVSE is free.
+    cp.updateConnectorStatus(2, Available);
+    cp.evDisconnected(1);
+    // This time the EVSE is taken and free again during the fault.
+    fault();
+    cp.evPlugIn(1);
+    cp.evDisconnected(1);
+    expect(statuses()[1]).toBe(Faulted);
+    expect(cp.getConnector(2)!.currentErrorCode).toBe("GroundFailure");
+    cp.updateConnectorStatus(2, Available);
+    cp.evPlugIn(1);
+    await csms.waitForFrame(() => reported().length >= 8);
+    expect(reported()).toEqual([
+      [Available, "NoError"], // the boot
+      [Unavailable, "NoError"],
+      [Faulted, "GroundFailure"],
+      [Unavailable, "NoError"],
+      [Available, "NoError"],
+      [Faulted, "GroundFailure"],
+      [Available, "NoError"],
+      [Unavailable, "NoError"],
+    ]);
+  });
+
   it("keeps a fault, a reservation and an Inoperative that it has itself", async () => {
     await station("OCPP-1.6J");
     cp.updateConnectorStatus(2, Faulted);

@@ -22,7 +22,7 @@ import type { ChargePointSocket } from "../transport/ChargePointSocket";
 import type { OcppCallActions } from "../transport/OcppCallActions";
 import type { Outbox } from "../transport/Outbox";
 import type { RawFrameSink } from "../transport/RawFrameSink";
-import type { OCPPAvailability, ChargePointStatus } from "../types/OcppTypes";
+import type { ChargePointStatus } from "../types/OcppTypes";
 import type { ReconnectPolicy } from "../../shared/ReconnectPolicy";
 import { AuthorizationFlow } from "./AuthorizationFlow";
 import type { StationState } from "../services/StationState";
@@ -100,7 +100,6 @@ export interface StationContext {
   readonly webSocket: () => ChargePointSocket | null;
   readonly assertPowered: () => void;
   readonly evseIdOf: (connectorId: number) => number;
-  readonly loadAvailability: (connectorId: number) => OCPPAvailability | null;
   readonly warnCapabilityProfileConflicts: () => void;
   readonly writeConnector: (connectorId: number, write: ConnectorWrite) => void;
 }

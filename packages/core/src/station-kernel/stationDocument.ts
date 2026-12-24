@@ -13,6 +13,7 @@
  * Nothing in this directory may import anything outside it.
  */
 
+import type { AvailabilityState } from "./availability";
 import type { AuthorizationCacheState } from "./authorizationCache";
 import type { ChargingProfilesState } from "./chargingProfiles";
 import type { ModemState } from "./modem";
@@ -28,6 +29,9 @@ import type { TimersState } from "./timers";
 export interface StationSlices {
   /** Named deadlines (`timers.ts`). */
   readonly timers?: TimersState;
+  /** Operative or Inoperative, station, EVSEs and connectors
+   *  (`availability.ts`). */
+  readonly availability?: AvailabilityState;
   /** The authorization cache (`authorizationCache.ts`). */
   readonly authorizationCache?: AuthorizationCacheState;
   /** The charging profiles, station layer and connectors

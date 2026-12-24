@@ -90,10 +90,32 @@ A remote start that names an EVSE with no cable in uses the EVSE's first
 connector that is Operative and not faulted, and the transaction stays there: a
 cable that then goes into another connector is refused.
 
+## Availability
+
+The station, each EVSE and each connector have an availability of their own, and
+a connector is `Available` only when all three are `Operative` (OCPP 2.0.1 G03 /
+G04 Note 1):
+
+- `ChangeAvailability` for an EVSE takes its operative connectors `Unavailable`
+  and later gives each its own state back: a connector that was set `Inoperative`
+  itself stays `Unavailable` (G03.FR.06, G03.FR.07). With `evse.connectorId` it
+  changes that connector only. An EVSE with one connector and that connector are
+  the same outlet and share one value.
+- A change below a level that is `Inoperative` is `Accepted` and shows when that
+  level is `Operative` again.
+- While a transaction runs on the EVSE the answer is `Scheduled`; the connector
+  with the transaction changes when it ends, the others at once.
+- OCPP 1.6 has no EVSE: connector 0 is "the Charge Point and all Connectors"
+  (§5.2), so it sets every level.
+- All of it survives a restart (G03.FR.08, G04.FR.09).
+
+A station without a `topology` differs in one point: a connector (2.x: EVSE) that
+is set `Operative` while the station is `Inoperative` comes back at once.
+
 ## State of the work
 
 This is stage M7 of the [station core plan](../analyses/station-core.md). Done:
 the option, its storage, the addresses above in the messages the station sends,
-and one connector of an EVSE in use at a time. Not yet: availability of the EVSE
-as a whole, a reservation that holds every connector of its EVSE, and the other
-CSMS requests that name an EVSE beyond its first connector.
+one connector of an EVSE in use at a time, and availability on three levels. Not
+yet: a reservation that holds every connector of its EVSE, the other CSMS
+requests that name an EVSE beyond its first connector, and the snapshot file.

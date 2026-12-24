@@ -117,7 +117,7 @@ identical. M2 is the one stage with a declared second copy of a fact.
 | M7    | EVSE records with more than one connector (#628)                                                                               | planned |
 | M8    | The remaining slices, one at a time: local list (persistent, D3), cache, profiles, reservations, registration, power and modem | done    |
 | M9    | Timers become state, one kind at a time (heartbeat, connection, reservation, sampling, boot retry, transaction resend done)    | done    |
-| M10   | Outbound port takes events, one message family at a time (all families through `publish`; queries stay on the port)           | done    |
+| M10   | Outbound port takes events, one message family at a time (all families through `publish`; queries stay on the port)            | done    |
 | M11   | One `StationStore` port; snapshot export and import (#1085)                                                                    | planned |
 | M12   | `StationRuntime` in the daemon, the browser and k6                                                                             | planned |
 

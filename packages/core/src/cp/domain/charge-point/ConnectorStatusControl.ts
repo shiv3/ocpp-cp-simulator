@@ -1,3 +1,4 @@
+import type { StationTimers } from "../services/StationTimers";
 import { LogType, type Logger } from "../../shared/Logger";
 import type { EventEmitter } from "../../shared/EventEmitter";
 import type { Connector } from "../connector/Connector";
@@ -18,7 +19,6 @@ import {
   type StatusNotificationOptions,
 } from "../types/OcppTypes";
 import { isOcpp2Version } from "../types/OcppVersion";
-import type { TimerHandle } from "../../shared/clock";
 import type { ChargePoint } from "./ChargePoint";
 import type { ChargePointEvents } from "./ChargePointEvents";
 import type { ConnectionTimeouts } from "./ConnectionTimeouts";
@@ -39,6 +39,7 @@ export interface ConnectorStatusHost {
   readonly outbox: () => Outbox;
   readonly reservationManager: () => ReservationManager;
   readonly stateManager: () => ChargePointStateManager;
+  readonly timers: () => StationTimers;
   /** A write to a connector's engine record. */
   readonly writeConnector: (connectorId: number, write: ConnectorWrite) => void;
 }
@@ -49,6 +50,9 @@ export interface ConnectorStatusHost {
  * a lapse releases (1.6 §5.13, 2.x H01/H04). The charge point keeps the public
  * methods as thin delegates.
  */
+/** The kind of the held-status deadlines in the station's timers. */
+const HELD_STATUS = "heldStatus";
+
 export class ConnectorStatusControl {
   // §7.7: connectorId=0 status MUST be Available / Unavailable / Faulted.
   // The narrower type stops the rest of the code from accidentally setting
@@ -56,8 +60,13 @@ export class ConnectorStatusControl {
   private _stationStatus: ChargePointStatus = OCPPStatus.Unavailable;
   private _stationError = "";
   /** 1.6 MinimumStatusDuration: the status change waiting to be stable, per
-   *  connector (0 = the station). */
-  private readonly _heldStatus = new Map<number, TimerHandle>();
+   *  connector (0 = the station): the deadline `heldStatus:<connector>` of the
+   *  station's timers, and what it sends. */
+  private readonly _held = new Map<
+    number,
+    { status: OCPPStatus; send: () => void }
+  >();
+  private _heldRegistered = false;
   /** The status last reported per connector, while a duration is set. */
   private readonly _lastReported = new Map<number, OCPPStatus>();
 
@@ -100,12 +109,11 @@ export class ConnectorStatusControl {
     status: OCPPStatus,
     send: () => void,
   ): void {
-    const clock = this.host.chargePoint.clock;
-    const held = this._heldStatus.get(connectorId);
-    if (held !== undefined) {
-      clock.clearTimeout(held);
-      this._heldStatus.delete(connectorId);
-    }
+    const timers = this.host.timers();
+    const name = `${HELD_STATUS}:${connectorId}`;
+    const held = timers.isArmed(name);
+    timers.cancel(name);
+    this._held.delete(connectorId);
     const seconds = isOcpp2Version(this.host.ocppVersion())
       ? 0
       : (this.host.chargePoint.configuration.getInteger(
@@ -116,17 +124,24 @@ export class ConnectorStatusControl {
       send();
       return;
     }
-    if (held !== undefined && this._lastReported.get(connectorId) === status) {
+    if (held && this._lastReported.get(connectorId) === status) {
       return;
     }
-    this._heldStatus.set(
-      connectorId,
-      clock.setTimeout(() => {
-        this._heldStatus.delete(connectorId);
-        this._lastReported.set(connectorId, status);
-        send();
-      }, seconds * 1000),
-    );
+    if (!this._heldRegistered) {
+      // The charge point builds its timers after its collaborators.
+      this._heldRegistered = true;
+      timers.register(HELD_STATUS, (key) => this.sendHeld(Number(key)));
+    }
+    this._held.set(connectorId, { status, send });
+    timers.arm(name, seconds * 1000);
+  }
+
+  private sendHeld(connectorId: number): void {
+    const held = this._held.get(connectorId);
+    if (!held) return;
+    this._held.delete(connectorId);
+    this._lastReported.set(connectorId, held.status);
+    held.send();
   }
 
   /**
@@ -135,9 +150,8 @@ export class ConnectorStatusControl {
    * boot or the resume after the reconnect reports the statuses anew.
    */
   clearHeldStatuses(): void {
-    const clock = this.host.chargePoint.clock;
-    for (const held of this._heldStatus.values()) clock.clearTimeout(held);
-    this._heldStatus.clear();
+    this.host.timers().cancelKind(HELD_STATUS);
+    this._held.clear();
     this._lastReported.clear();
   }
 

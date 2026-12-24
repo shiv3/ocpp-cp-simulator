@@ -1,6 +1,6 @@
+import type { StationTimers } from "../services/StationTimers";
 import { LogType, type Logger } from "../../shared/Logger";
 import type { EventEmitter } from "../../shared/EventEmitter";
-import type { SimClock, TimerHandle } from "../../shared/clock";
 import { DEFAULT_AUTHORIZATION_CACHE_MAX_ENTRIES } from "../auth/AuthorizationCache";
 import type { LocalOnlyDecision } from "../auth/LocalAuthorizationResolver";
 import type { LocalAuthListManager } from "../auth/LocalAuthList";
@@ -30,7 +30,7 @@ export interface AuthorizationFlowHost {
     | "updateConnectorStatus"
   >;
   readonly authorization: () => StationAuthorization;
-  readonly clock: () => SimClock;
+  readonly timers: () => StationTimers;
   readonly localAuthListManager: () => LocalAuthListManager;
   readonly events: () => EventEmitter<ChargePointEvents>;
   readonly logger: () => Logger;
@@ -53,10 +53,18 @@ export interface RecordAuthorizationOptions {
   cache?: boolean;
 }
 
+/** The kind of the Authorize.conf wait deadlines in the station's timers. */
+const AUTHORIZE_WAIT = "authorizeWait";
+
 export class AuthorizationFlow {
   /** Parent id / groupIdToken of the tags the CSMS authorized (reservations),
    *  in recording order, bounded by {@link MAX_AUTHORIZED_PARENTS}. */
   private readonly _authorizedParents = new Map<string, string>();
+  /** The Authorize.conf waits in flight: each is a deadline
+   *  `authorizeWait:<n>` of the station's timers, and this is what it does. */
+  private readonly _timeouts = new Map<string, () => void>();
+  private _waitSeq = 0;
+  private _waitRegistered = false;
 
   constructor(private readonly host: AuthorizationFlowHost) {}
 
@@ -223,12 +231,13 @@ export class AuthorizationFlow {
     let onNotSent: () => void = () => undefined;
     const result = new Promise<string>((resolve) => {
       let settled = false;
-      let timeoutId: TimerHandle | null = null;
+      const timeoutName = `${AUTHORIZE_WAIT}:${this._waitSeq++}`;
 
       const cleanup = () => {
         if (settled) return;
         settled = true;
-        if (timeoutId) this.host.clock().clearTimeout(timeoutId);
+        this.host.timers().cancel(timeoutName);
+        this._timeouts.delete(timeoutName);
         this.host.events().off("authorizeResult", handler);
         this.host.events().off("disconnected", disconnectHandler);
       };
@@ -268,8 +277,17 @@ export class AuthorizationFlow {
           )
         : timeoutMs;
       armTimeout = () => {
-        if (settled || timeoutId) return;
-        timeoutId = this.host.clock().setTimeout(onTimeout, waitMs);
+        const timers = this.host.timers();
+        if (settled || timers.isArmed(timeoutName)) return;
+        if (!this._waitRegistered) {
+          // The charge point builds its timers after its collaborators.
+          this._waitRegistered = true;
+          timers.register(AUTHORIZE_WAIT, (key) =>
+            this._timeouts.get(`${AUTHORIZE_WAIT}:${key}`)?.(),
+          );
+        }
+        this._timeouts.set(timeoutName, onTimeout);
+        timers.arm(timeoutName, waitMs);
       };
 
       const onTimeout = () => {

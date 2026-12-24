@@ -339,9 +339,7 @@ describe("ChargePoint.useRenewedClientCertificate", () => {
 describe("DiscardedRenewedClientCertificate (2.1 A02.FR.29)", () => {
   function discardThenBoot(version: string): ReturnType<typeof vi.fn> {
     const cp = profile3Station(version);
-    const send = vi
-      .spyOn(outboxOf(cp), "sendSecurityEventNotification")
-      .mockResolvedValue(undefined);
+    const send = vi.spyOn(outboxOf(cp), "publish").mockResolvedValue(undefined);
     vi.spyOn(outboxOf(cp), "sendStatusNotification").mockImplementation(
       () => undefined,
     );
@@ -364,7 +362,10 @@ describe("DiscardedRenewedClientCertificate (2.1 A02.FR.29)", () => {
   it("is sent once, after the next accepted boot, on 2.1", () => {
     const send = discardThenBoot("OCPP-2.1");
     expect(send).toHaveBeenCalledTimes(1);
-    expect(send.mock.calls[0]?.[0]).toBe("DiscardedRenewedClientCertificate");
+    expect(send.mock.calls[0]?.[0]).toMatchObject({
+      kind: "securityEvent",
+      type: "DiscardedRenewedClientCertificate",
+    });
   });
 
   // #537: nobody awaits this one, so a drop must not become an unhandled
@@ -375,7 +376,7 @@ describe("DiscardedRenewedClientCertificate (2.1 A02.FR.29)", () => {
       () => undefined,
     );
     const send = vi
-      .spyOn(outboxOf(cp), "sendSecurityEventNotification")
+      .spyOn(outboxOf(cp), "publish")
       .mockRejectedValue(new OcppCallNoAnswerError("dropped", "not sent"));
     const warn = vi.spyOn(
       (cp as unknown as { _logger: { warn: () => void } })._logger,

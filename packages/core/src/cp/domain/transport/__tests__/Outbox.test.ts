@@ -94,12 +94,10 @@ class FakeMessageHandler implements IChargePointMessageHandler {
     });
   }
 
-  sendSecurityEventNotification(
-    ...args: Parameters<
-      IChargePointMessageHandler["sendSecurityEventNotification"]
-    >
-  ): ReturnType<IChargePointMessageHandler["sendSecurityEventNotification"]> {
-    this.record("sendSecurityEventNotification", args);
+  publish(
+    ...args: Parameters<IChargePointMessageHandler["publish"]>
+  ): Promise<void> {
+    this.record("publish", args);
     return Promise.resolve();
   }
 
@@ -108,40 +106,6 @@ class FakeMessageHandler implements IChargePointMessageHandler {
   > {
     this.record("sendSignCertificate", []);
     return Promise.resolve();
-  }
-
-  sendDiagnosticsStatusNotification(
-    ...args: Parameters<
-      IChargePointMessageHandler["sendDiagnosticsStatusNotification"]
-    >
-  ): ReturnType<
-    IChargePointMessageHandler["sendDiagnosticsStatusNotification"]
-  > {
-    this.record("sendDiagnosticsStatusNotification", args);
-  }
-
-  sendFirmwareStatusNotification(
-    ...args: Parameters<
-      IChargePointMessageHandler["sendFirmwareStatusNotification"]
-    >
-  ): ReturnType<IChargePointMessageHandler["sendFirmwareStatusNotification"]> {
-    this.record("sendFirmwareStatusNotification", args);
-  }
-
-  sendLogStatusNotification(
-    ...args: Parameters<IChargePointMessageHandler["sendLogStatusNotification"]>
-  ): ReturnType<IChargePointMessageHandler["sendLogStatusNotification"]> {
-    this.record("sendLogStatusNotification", args);
-  }
-
-  sendSignedFirmwareStatusNotification(
-    ...args: Parameters<
-      IChargePointMessageHandler["sendSignedFirmwareStatusNotification"]
-    >
-  ): ReturnType<
-    IChargePointMessageHandler["sendSignedFirmwareStatusNotification"]
-  > {
-    this.record("sendSignedFirmwareStatusNotification", args);
   }
 
   sendNotifyEvent(
@@ -287,27 +251,29 @@ describe("Outbox", () => {
     void outbox.sendOcppCall(expert);
     expectCall(handler, "sendOcppCall", [expert]);
 
-    void outbox.sendSecurityEventNotification(
-      "StartupOfTheDevice",
-      "boot accepted",
-    );
-    expectCall(handler, "sendSecurityEventNotification", [
-      "StartupOfTheDevice",
-      "boot accepted",
-    ]);
+    const securityEvent = {
+      kind: "securityEvent",
+      type: "StartupOfTheDevice",
+      techInfo: "boot accepted",
+    } as const;
+    void outbox.publish(securityEvent);
+    expectCall(handler, "publish", [securityEvent]);
 
     void outbox.sendSignCertificate();
     expectCall(handler, "sendSignCertificate", []);
 
-    outbox.sendDiagnosticsStatusNotification("Uploading");
-    expectCall(handler, "sendDiagnosticsStatusNotification", ["Uploading"]);
-
     // #345: the requestId rides through to the handler too.
-    outbox.sendFirmwareStatusNotification("Downloaded", 41);
-    expectCall(handler, "sendFirmwareStatusNotification", ["Downloaded", 41]);
-
-    outbox.sendLogStatusNotification("Uploading", 7);
-    expectCall(handler, "sendLogStatusNotification", ["Uploading", 7]);
+    for (const event of [
+      { kind: "diagnosticsStatus", status: "Uploading" },
+      { kind: "firmwareStatus", status: "Downloaded", requestId: 41 },
+      { kind: "logStatus", status: "Uploading", requestId: 7 },
+      { kind: "signedFirmwareStatus", status: "Downloading", requestId: 9 },
+      { kind: "securityEventQueued", type: "ResetOrReboot" },
+      { kind: "queuedSecurityEventsReleased" },
+    ] as const) {
+      outbox.publish(event);
+      expectCall(handler, "publish", [event]);
+    }
 
     outbox.sendNotifyEvent([]);
     expectCall(handler, "sendNotifyEvent", [[]]);
@@ -317,12 +283,6 @@ describe("Outbox", () => {
 
     expect(outbox.highestQueuedNotifyEventId()).toBe(12);
     expectCall(handler, "highestQueuedNotifyEventId", []);
-
-    outbox.sendSignedFirmwareStatusNotification("Downloading", 9);
-    expectCall(handler, "sendSignedFirmwareStatusNotification", [
-      "Downloading",
-      9,
-    ]);
 
     outbox.setBootStatus(bootStatus);
     expectCall(handler, "setBootStatus", [bootStatus]);

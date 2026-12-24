@@ -2,7 +2,8 @@ import { ReservationStatus } from "../types/OcppTypes";
 import type { Logger } from "../../shared/Logger";
 import { LogType } from "../../shared/Logger";
 import { realClock } from "../../shared/clock";
-import type { SimClock, TimerHandle } from "../../shared/clock";
+import type { SimClock } from "../../shared/clock";
+import { StationTimers } from "../services/StationTimers";
 
 /**
  * Reservation data structure
@@ -17,6 +18,10 @@ export interface Reservation {
   createdAt: Date;
 }
 
+/** The kinds of this manager's deadlines in the station's timers. */
+const RESERVATION_EXPIRY = "reservationExpiry";
+const RESERVATION_SWEEP = "reservationSweep";
+
 /**
  * ReservationManager
  * Manages reservations for all connectors in a charge point
@@ -24,7 +29,6 @@ export interface Reservation {
 export class ReservationManager {
   private reservations: Map<number, Reservation> = new Map();
   private logger: Logger;
-  private cleanupTimer?: TimerHandle;
   /** Invoked with the connector id each time a reservation is dropped by
    *  cleanupExpiredReservations() because its expiry passed — from the periodic
    *  timer, or lazily via getReservationForConnector()/getAllReservations() —
@@ -39,15 +43,21 @@ export class ReservationManager {
   ) => void;
 
   private readonly clock: SimClock;
-  /** One timer per reservation, armed at its `expiryDate` (#739). */
-  private readonly expiryTimers = new Map<number, TimerHandle>();
+  /** The station's timers: one deadline `reservationExpiry:<id>` per
+   *  reservation, armed at its `expiryDate` (#739), and the periodic
+   *  `reservationSweep`. */
+  private readonly timers: StationTimers;
 
   constructor(
     logger: Logger,
     onExpire?: (connectorId: number, reservation: Reservation) => void,
     clock: SimClock = realClock,
+    timers: StationTimers = new StationTimers(clock),
   ) {
     this.clock = clock;
+    this.timers = timers;
+    timers.register(RESERVATION_EXPIRY, (key) => this.onExpiryDue(Number(key)));
+    timers.register(RESERVATION_SWEEP, () => this.cleanupExpiredReservations());
     this.logger = logger;
     this.onExpire = onExpire;
     this.startCleanupTimer();
@@ -382,11 +392,7 @@ export class ReservationManager {
 
   private drop(reservationId: number): void {
     this.reservations.delete(reservationId);
-    const timer = this.expiryTimers.get(reservationId);
-    if (timer !== undefined) {
-      this.clock.clearTimeout(timer);
-      this.expiryTimers.delete(reservationId);
-    }
+    this.timers.cancel(`${RESERVATION_EXPIRY}:${reservationId}`);
   }
 
   /**
@@ -395,23 +401,22 @@ export class ReservationManager {
    * re-arms for what is left.
    */
   private armExpiry(reservation: Reservation): void {
-    const { reservationId } = reservation;
-    const previous = this.expiryTimers.get(reservationId);
-    if (previous !== undefined) this.clock.clearTimeout(previous);
     const delay = Math.max(
       1,
       reservation.expiryDate.getTime() - this.clock.now(),
     );
-    this.expiryTimers.set(
-      reservationId,
-      this.clock.setTimeout(() => {
-        this.expiryTimers.delete(reservationId);
-        this.cleanupExpiredReservations();
-        if (this.reservations.get(reservationId) === reservation) {
-          this.armExpiry(reservation);
-        }
-      }, delay),
+    this.timers.arm(
+      `${RESERVATION_EXPIRY}:${reservation.reservationId}`,
+      delay,
     );
+  }
+
+  /** The expiry deadline of one reservation fell due. A timer that fires a
+   *  tick early re-arms for what is left. */
+  private onExpiryDue(reservationId: number): void {
+    this.cleanupExpiredReservations();
+    const reservation = this.reservations.get(reservationId);
+    if (reservation) this.armExpiry(reservation);
   }
 
   /**
@@ -419,19 +424,14 @@ export class ReservationManager {
    * reservation has its own expiry timer.
    */
   private startCleanupTimer(): void {
-    this.cleanupTimer = this.clock.setInterval(() => {
-      this.cleanupExpiredReservations();
-    }, 60000); // Run every minute
+    this.timers.armEvery(RESERVATION_SWEEP, 60000); // Run every minute
   }
 
   /**
    * Stop automatic cleanup timer
    */
   stopCleanupTimer(): void {
-    if (this.cleanupTimer) {
-      this.clock.clearInterval(this.cleanupTimer);
-      this.cleanupTimer = undefined;
-    }
+    this.timers.cancel(RESERVATION_SWEEP);
   }
 
   /**
@@ -459,7 +459,7 @@ export class ReservationManager {
     for (const reservation of restored) {
       this.store({ ...reservation });
     }
-    if (!this.cleanupTimer) this.startCleanupTimer();
+    if (!this.timers.isArmed(RESERVATION_SWEEP)) this.startCleanupTimer();
     return { restored, lapsed };
   }
 
@@ -483,10 +483,7 @@ export class ReservationManager {
    */
   dispose(): void {
     this.stopCleanupTimer();
-    for (const timer of this.expiryTimers.values()) {
-      this.clock.clearTimeout(timer);
-    }
-    this.expiryTimers.clear();
+    this.timers.cancelKind(RESERVATION_EXPIRY);
     this.reservations.clear();
   }
 }

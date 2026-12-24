@@ -1,7 +1,8 @@
 import type { Logger } from "../../shared/Logger";
 import { EventEmitter } from "../../shared/EventEmitter";
 import { realClock } from "../../shared/clock";
-import type { SimClock, TimerHandle } from "../../shared/clock";
+import type { SimClock } from "../../shared/clock";
+import { StationTimers } from "../../domain/services/StationTimers";
 import type {
   ChargePointHeartbeat,
   HeartbeatServiceEvents,
@@ -17,16 +18,18 @@ import type {
  * heartbeat timer because the CSMS gets its `currentTime` back from those
  * `*.conf` responses just as it would from a Heartbeat.
  *
- * Implementation: a `setTimeout` that we rearm every time we send any CALL
+ * Implementation: a timer (the station's `heartbeat` deadline) that we rearm every time we send any CALL
  * (via {@link notifyOutgoingCall}). When the timeout fires we send a
  * Heartbeat.req, which itself routes through `OCPPMessageHandler.sendRequest`
  * and therefore re-calls {@link notifyOutgoingCall}, chaining the next
  * timeout. `intervalSeconds = 0` disables the heartbeat entirely.
  */
+/** The name of the idle timer in the station's timers. */
+export const HEARTBEAT_TIMER = "heartbeat";
+
 export class HeartbeatService implements ChargePointHeartbeat {
   private readonly _events = new EventEmitter<HeartbeatServiceEvents>();
   private _logger: Logger;
-  private _timer: TimerHandle | null = null;
   private _sendHeartbeatCallback: (() => void) | null = null;
   /** Interval requested by the CSMS (BootNotification.conf.interval or
    *  ChangeConfiguration HeartbeatInterval). 0 disables. */
@@ -37,8 +40,13 @@ export class HeartbeatService implements ChargePointHeartbeat {
   constructor(
     logger: Logger,
     private readonly _clock: SimClock = realClock,
+    private readonly _timers: StationTimers = new StationTimers(_clock),
   ) {
     this._logger = logger;
+    // Send fires sendRequest -> notifyOutgoingCall -> armTimer for the next
+    // window, so the handler does not re-arm. markHeartbeatSent runs from the
+    // transport hook.
+    this._timers.register(HEARTBEAT_TIMER, () => this.sendHeartbeat());
   }
 
   get events(): EventEmitter<HeartbeatServiceEvents> {
@@ -140,21 +148,11 @@ export class HeartbeatService implements ChargePointHeartbeat {
   }
 
   private armTimer(): void {
-    this.clearTimer();
-    this._timer = this._clock.setTimeout(() => {
-      this._timer = null;
-      // Send fires sendRequest → notifyOutgoingCall → armTimer for the next
-      // window, so we don't have to re-arm here. markHeartbeatSent runs from
-      // the transport hook below.
-      this.sendHeartbeat();
-    }, this._intervalSeconds * 1000);
+    this._timers.arm(HEARTBEAT_TIMER, this._intervalSeconds * 1000);
   }
 
   private clearTimer(): void {
-    if (this._timer) {
-      this._clock.clearTimeout(this._timer);
-      this._timer = null;
-    }
+    this._timers.cancel(HEARTBEAT_TIMER);
   }
 
   private emitState(): void {

@@ -1,3 +1,4 @@
+import type { StationTimers } from "../services/StationTimers";
 import { LogType, type Logger } from "../../shared/Logger";
 import type { EventEmitter } from "../../shared/EventEmitter";
 import type { SimClock } from "../../shared/clock";
@@ -73,6 +74,7 @@ export interface BootLifecycleHost {
   readonly clearOutage: () => void;
   readonly cellular: () => CellularLinkController;
   readonly clock: () => SimClock;
+  readonly timers: () => StationTimers;
   readonly clockAligned: () => ClockAlignedMeterScheduler;
   readonly configuration: () => ConfigurationStore;
   readonly events: () => EventEmitter<ChargePointEvents>;
@@ -93,6 +95,10 @@ export interface BootLifecycleHost {
 export class BootLifecycle {
   /** #609: automatic BootNotification re-sends since the last Accepted. */
   bootRetries = 0;
+  /** Names the next `bootRetry` deadline; the handler is registered on first
+   *  use (the charge point builds its timers after its collaborators). */
+  private bootRetrySeq = 0;
+  private bootRetryRegistered = false;
   /** #734: the device has (re)started and has not reported it yet. */
   startupEventPending = true;
   /** A boot give-up waiting for its `bootNotificationResult` to be emitted. */
@@ -177,7 +183,7 @@ export class BootLifecycle {
     if (this.host.ocppVersion() === "OCPP-1.6J") {
       // #734 A04.FR.02: events raised while the station could not send them
       // (ResetOrReboot among them) go out first, with their own timestamps.
-      this.host.outbox().flushQueuedSecurityEvents();
+      this.host.outbox().publish({ kind: "queuedSecurityEventsReleased" });
       // StartupOfTheDevice reports a start of the device: once per process
       // start, per reset and per power restore, not per reconnect or
       // triggered boot. It is
@@ -190,7 +196,7 @@ export class BootLifecycle {
         ) {
           void this.host
             .outbox()
-            .sendSecurityEventNotification("StartupOfTheDevice");
+            .publish({ kind: "securityEvent", type: "StartupOfTheDevice" });
         }
       }
     }
@@ -228,9 +234,14 @@ export class BootLifecycle {
     }
     this.bootRetries++;
     // Re-send BootNotification.req once the interval elapses (§4.2).
-    this.host.clock().setTimeout(() => {
-      this.host.chargePoint.boot();
-    }, retryAfterSeconds * 1000);
+    // One deadline per re-send, so two pending ones both fire as two timers
+    // did; the owner drops them with the station.
+    const timers = this.host.timers();
+    if (!this.bootRetryRegistered) {
+      this.bootRetryRegistered = true;
+      timers.register("bootRetry", () => this.host.chargePoint.boot());
+    }
+    timers.arm(`bootRetry:${this.bootRetrySeq++}`, retryAfterSeconds * 1000);
   }
 
   /**

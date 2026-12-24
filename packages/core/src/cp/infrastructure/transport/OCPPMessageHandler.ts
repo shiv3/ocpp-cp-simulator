@@ -5,17 +5,10 @@ import {
 } from "../../domain/types/DataTransfer";
 import { behaviorTapOf } from "./behaviorTap";
 import type {
-  DiagnosticsStatus,
-  FirmwareStatus,
-  UploadLogStatus,
-} from "../../domain/types/FirmwareLogStatus";
-import type {
   AuthorizeRequestV16,
   DataTransferRequestV16,
-  DiagnosticsStatusNotificationRequestV16,
   HeartbeatRequestV16,
   SignCertificateRequestV16,
-  SignedFirmwareStatusNotificationRequestV16,
   StatusNotificationRequestV16,
 } from "@ocpp-cp-simulator/ocpp/index";
 import type {
@@ -48,6 +41,10 @@ import type { SimClock } from "../../shared/clock";
 import { systemRngStreams } from "../../shared/rng";
 import type { Rng } from "../../shared/rng";
 import type { TransactionLifecycleEvent } from "../../domain/transport/TransactionLifecycleEvent";
+import type {
+  SecurityEventRaised,
+  StationEvent,
+} from "../../domain/transport/StationEvent";
 import type { MonitoringEvent } from "../../domain/monitoring/MonitorEvaluation";
 import type { Logger } from "../../shared/Logger";
 import { LogType } from "../../shared/Logger";
@@ -73,6 +70,7 @@ import { QUEUED_ON_OCPP16, RequestHistory } from "./v16/outboundRequestsV16";
 import { SerialCallQueueV16 } from "./v16/serialCallQueueV16";
 import { TransactionMessagesV16 } from "./v16/transactionMessagesV16";
 import { SecurityEventQueueV16 } from "./v16/securityEventQueueV16";
+import { StatusReportsV16 } from "./v16/statusReportsV16";
 import { InboundCallsV16 } from "./v16/inboundCallV16";
 import { CallAnswersV16 } from "./v16/callAnswersV16";
 import type {
@@ -134,6 +132,7 @@ export class OCPPMessageHandler {
 
   /** SecurityEventNotification.req and its A04.FR.02 offline queue. */
   private readonly _securityEvents: SecurityEventQueueV16;
+  private readonly _statusReports: StatusReportsV16;
 
   /** Inbound CSMS CALLs: gate, registry, validation, answer (#877). */
   private readonly _inboundCalls: InboundCallsV16;
@@ -179,6 +178,11 @@ export class OCPPMessageHandler {
     });
     this._transactionMessages = new TransactionMessagesV16({
       chargePoint,
+      logger,
+      delivery: this._delivery,
+      generateMessageId: () => this.generateMessageId(),
+    });
+    this._statusReports = new StatusReportsV16({
       logger,
       delivery: this._delivery,
       generateMessageId: () => this.generateMessageId(),
@@ -455,23 +459,29 @@ export class OCPPMessageHandler {
     return undefined;
   }
 
-  /** OCPP 1.6 Security Whitepaper: CP-initiated security event
-   *  (SecurityEventQueueV16). */
-  public sendSecurityEventNotification(
-    type: string,
-    techInfo?: string,
-  ): Promise<void> {
-    return this._securityEvents.sendSecurityEventNotification(type, techInfo);
-  }
-
-  /** #734: see SecurityEventQueueV16.queueSecurityEventNotification. */
-  public queueSecurityEventNotification(type: string, techInfo?: string): void {
-    this._securityEvents.queueSecurityEventNotification(type, techInfo);
-  }
-
-  /** #734: see SecurityEventQueueV16.flushQueuedSecurityEvents. */
-  public flushQueuedSecurityEvents(): void {
-    this._securityEvents.flushQueuedSecurityEvents();
+  /** Report a station-level event as its OCPP 1.6 message. Security events:
+   *  OCPP 1.6 Security Whitepaper, see SecurityEventQueueV16 (#734). */
+  public publish(event: SecurityEventRaised): Promise<void>;
+  public publish(event: StationEvent): void;
+  public publish(event: StationEvent): Promise<void> | void {
+    switch (event.kind) {
+      case "securityEvent":
+        return this._securityEvents.sendSecurityEventNotification(
+          event.type,
+          event.techInfo,
+        );
+      case "securityEventQueued":
+        this._securityEvents.queueSecurityEventNotification(
+          event.type,
+          event.techInfo,
+        );
+        return;
+      case "queuedSecurityEventsReleased":
+        this._securityEvents.flushQueuedSecurityEvents();
+        return;
+      default:
+        this._statusReports.publish(event);
+    }
   }
 
   /** Generate or forward a CSR for the charge point certificate signing flow. */
@@ -510,95 +520,6 @@ export class OCPPMessageHandler {
     const messageId = this.generateMessageId();
     const payload: SignCertificateRequestV16 = { csr: payloadCsr };
     this._delivery.sendRequest(OCPPAction.SignCertificate, messageId, payload);
-  }
-
-  /**
-   * §4.4 DiagnosticsStatusNotification.req. `Idle` is sent only in
-   * response to TriggerMessage when no upload is in progress; other
-   * statuses (Uploading/Uploaded/UploadFailed) fire from GetDiagnostics
-   * progression.
-   */
-  public sendDiagnosticsStatusNotification(status: DiagnosticsStatus): void {
-    const messageId = this.generateMessageId();
-    const payload: DiagnosticsStatusNotificationRequestV16 = { status };
-    this._delivery.sendRequest(
-      OCPPAction.DiagnosticsStatusNotification,
-      messageId,
-      payload,
-    );
-  }
-
-  /**
-   * §4.5 FirmwareStatusNotification.req. Same semantics as
-   * DiagnosticsStatusNotification — `Idle` only in response to
-   * TriggerMessage; other statuses (Downloading/Downloaded/Installing/
-   * Installed/...) fire from UpdateFirmware progression.
-   */
-  public sendFirmwareStatusNotification(
-    status: FirmwareStatus,
-    requestId?: number,
-  ): void {
-    // 1.6 §6.24 FirmwareStatusNotification.req has no requestId (only the
-    // Whitepaper's Signed variant does), and its status set is the first
-    // seven of 2.0.1's. Anything wider is sent as given: the codec's
-    // outgoing check warns, and a CSMS that rejects it is the honest
-    // answer for a 2.0.1-only status on a 1.6 wire (#345).
-    if (requestId !== undefined) {
-      this._logger.debug(
-        `FirmwareStatusNotification carries no requestId on OCPP 1.6; dropping requestId=${requestId}`,
-        LogType.OCPP,
-      );
-    }
-    const messageId = this.generateMessageId();
-    const payload = { status };
-    this._delivery.sendRequest(
-      OCPPAction.FirmwareStatusNotification,
-      messageId,
-      payload,
-    );
-  }
-
-  /**
-   * OCPP 1.6 Security Whitepaper LogStatusNotification.req. `requestId`
-   * carries the id from the triggering GetLog.req (TriggerMessage-driven
-   * `Idle` sends have none). The 2.0.1-only `AcceptedCanceled` is sent as
-   * given, as for firmware above.
-   */
-  public sendLogStatusNotification(
-    status: UploadLogStatus,
-    requestId?: number,
-  ): void {
-    const messageId = this.generateMessageId();
-    const payload = {
-      status,
-      ...(requestId !== undefined ? { requestId } : {}),
-    };
-    this._delivery.sendRequest(
-      OCPPAction.LogStatusNotification,
-      messageId,
-      payload,
-    );
-  }
-
-  /**
-   * OCPP 1.6 Security Whitepaper SignedFirmwareStatusNotification.req —
-   * the signed counterpart to FirmwareStatusNotification, carrying the
-   * `requestId` from the triggering SignedUpdateFirmware.req.
-   */
-  public sendSignedFirmwareStatusNotification(
-    status: FirmwareStatus,
-    requestId?: number,
-  ): void {
-    const messageId = this.generateMessageId();
-    const payload: SignedFirmwareStatusNotificationRequestV16 = {
-      status,
-      ...(requestId !== undefined ? { requestId } : {}),
-    };
-    this._delivery.sendRequest(
-      OCPPAction.SignedFirmwareStatusNotification,
-      messageId,
-      payload,
-    );
   }
 
   /** OCPP 1.6 has no NotifyEvent; 2.x variable monitoring never runs on
@@ -708,7 +629,7 @@ export class OCPPMessageHandler {
    */
   public flushPendingQueue(): void {
     if (this._pendingQueue.size() === 0) return;
-    this.flushQueuedSecurityEvents();
+    this._securityEvents.flushQueuedSecurityEvents();
     if (this._pendingQueue.size() === 0) return;
     this._delivery.replayPendingQueue();
   }

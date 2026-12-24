@@ -4,18 +4,11 @@ import {
   type DataTransferResult,
 } from "../../domain/types/DataTransfer";
 import { behaviorTapOf } from "./behaviorTap";
-import type {
-  DiagnosticsStatus,
-  FirmwareStatus,
-  UploadLogStatus,
-} from "../../domain/types/FirmwareLogStatus";
 import { V201_ACTIONS_WITHOUT_STATUS_RESPONSE } from "../../domain/types/csmsActionNames";
 import type {
   BootNotificationRequestV201,
   HeartbeatRequestV201,
   DataTransferRequestV201,
-  FirmwareStatusNotificationRequestV201,
-  LogStatusNotificationRequestV201,
   StatusNotificationRequestV201,
   AuthorizeRequestV201,
 } from "@ocpp-cp-simulator/ocpp/index";
@@ -61,10 +54,15 @@ import type {
   AuthorizeSendHooks,
   IChargePointMessageHandler,
 } from "../../domain/transport/IChargePointMessageHandler";
+import type {
+  SecurityEventRaised,
+  StationEvent,
+} from "../../domain/transport/StationEvent";
 import { DataTransferHandler } from "./handlers";
 import { v201StatusEvse } from "./v201/topologyWireV201";
 import { TransactionMessagesV201 } from "./v201/transactionMessagesV201";
 import { CertificateSigningV201 } from "./v201/certificateSigningV201";
+import { StatusReportsV201 } from "./v201/statusReportsV201";
 import {
   TransactionEventDeliveryV201,
   type TransactionEventDelivery,
@@ -164,6 +162,7 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
   private readonly _gate: InboundCallGate;
   /** Outbound certificate signing and OCSP status requests (#877). */
   private readonly _certificates: CertificateSigningV201;
+  private readonly _statusReports: StatusReportsV201;
   /** Inbound CSMS CALLs: gate, registry, validation, answer (#877). */
   private readonly _inboundCalls: InboundCallsV201;
   /** CALLRESULT / CALLERROR answers to the station's CALLs (#877). */
@@ -202,6 +201,13 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
       chargePoint.clock,
     );
     this._certificates = new CertificateSigningV201({
+      chargePoint,
+      logger,
+      generateMessageId: () => this.generateMessageId(),
+      send: (action, messageId, payload) =>
+        this.send(action, messageId, payload),
+    });
+    this._statusReports = new StatusReportsV201({
       chargePoint,
       logger,
       generateMessageId: () => this.generateMessageId(),
@@ -619,48 +625,28 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
     delivery.onAnswer();
   }
 
-  public sendSecurityEventNotification(
-    type: string,
-    techInfo?: string,
-  ): Promise<void> {
-    return this._eventQueues.sendSecurityEventNotification(type, techInfo);
+  /** Report a station-level event as its OCPP 2.x message. */
+  public publish(event: SecurityEventRaised): Promise<void>;
+  public publish(event: StationEvent): void;
+  public publish(event: StationEvent): Promise<void> | void {
+    switch (event.kind) {
+      case "securityEvent":
+        return this._eventQueues.sendSecurityEventNotification(
+          event.type,
+          event.techInfo,
+        );
+      case "securityEventQueued":
+      case "queuedSecurityEventsReleased":
+        // 1.6 only: 2.x queues a critical event itself, while offline
+        // (A04.FR.02), and sends it after the next Accepted boot.
+        return;
+      default:
+        this._statusReports.publish(event);
+    }
   }
 
   public sendSignCertificate(csr?: string): Promise<void> {
     return this._certificates.sendSignCertificate(csr);
-  }
-
-  public sendDiagnosticsStatusNotification(_status: DiagnosticsStatus): void {
-    this._logger.warn(
-      "[v2.0.1] DiagnosticsStatusNotification not supported in OCPP 2.0.1",
-      LogType.OCPP,
-    );
-  }
-
-  /**
-   * L01/L02 FirmwareStatusNotification.req (#345). Until this existed the
-   * method was a warn-only stub whose message said 2.0.1 had no such
-   * message; it does, and an accepted UpdateFirmware can now be followed
-   * through. `requestId` names the UpdateFirmware the report belongs to —
-   * the caller's, or the one this station last accepted.
-   */
-  public sendFirmwareStatusNotification(
-    status: FirmwareStatus,
-    requestId?: number,
-  ): void {
-    const id = this.generateMessageId();
-    // L01: `Idle` (only sent for a TriggerMessage with no update in
-    // progress) names no update, so it carries no requestId (#596).
-    const effectiveRequestId =
-      requestId ??
-      (status === "Idle" ? undefined : this._chargePoint.lastFirmwareRequestId);
-    const payload: FirmwareStatusNotificationRequestV201 = {
-      status,
-      ...(effectiveRequestId !== undefined
-        ? { requestId: effectiveRequestId }
-        : {}),
-    };
-    this.send("FirmwareStatusNotification", id, payload);
   }
 
   public sendNotifyEvent(events: readonly MonitoringEvent[]): void {
@@ -690,43 +676,6 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
       reservationId,
       reservationUpdateStatus,
     });
-  }
-
-  /** N01 LogStatusNotification.req (#345); `requestId` as above, from the
-   *  GetLog this station last accepted when the caller gives none. */
-  public sendLogStatusNotification(
-    status: UploadLogStatus,
-    requestId?: number,
-  ): void {
-    const id = this.generateMessageId();
-    // N01: as for FirmwareStatusNotification, `Idle` names no upload (#596).
-    const effectiveRequestId =
-      requestId ??
-      (status === "Idle" ? undefined : this._chargePoint.lastLogRequestId);
-    const payload: LogStatusNotificationRequestV201 = {
-      status,
-      ...(effectiveRequestId !== undefined
-        ? { requestId: effectiveRequestId }
-        : {}),
-    };
-    this.send("LogStatusNotification", id, payload);
-  }
-
-  /**
-   * 1.6 Security Whitepaper only. In 2.0.1 a signed update is the ordinary
-   * UpdateFirmware (its `firmware.signature`) followed by the ordinary
-   * FirmwareStatusNotification, whose status set is exactly the Whitepaper's
-   * — so this is that message (#345).
-   */
-  public sendSignedFirmwareStatusNotification(
-    status: FirmwareStatus,
-    requestId?: number,
-  ): void {
-    this._logger.debug(
-      "[v2.0.1] SignedFirmwareStatusNotification is 1.6-Whitepaper-only; sending FirmwareStatusNotification, which carries the same statuses",
-      LogType.OCPP,
-    );
-    this.sendFirmwareStatusNotification(status, requestId);
   }
 
   public setBootStatus(

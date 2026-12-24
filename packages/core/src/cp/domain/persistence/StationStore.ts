@@ -3,6 +3,7 @@ import type { MonitoringBase } from "../monitoring/MonitoringStore";
 import type { VariableMonitor } from "../monitoring/VariableMonitor";
 import type { AuthorizationCacheEntry } from "../auth/AuthorizationCache";
 import type { StoredConfigurationOverride } from "./ConfigurationOverrideRepository";
+import type { PersistedEngineState } from "../engine/ChargerState";
 import type { OCPPAvailability } from "../types/OcppTypes";
 import type { ConnectorRuntimeSnapshot } from "./ConnectorRuntimeRepository";
 import type { PersistedMonitor } from "./VariableMonitorRepository";
@@ -64,6 +65,8 @@ export type StationChange =
       readonly connectorId: number;
       readonly runtime: ConnectorRuntimeSnapshot;
     }
+  /** The charger engine's state, whole. */
+  | { readonly slice: "engine"; readonly state: PersistedEngineState }
   /** The Operative / Inoperative flag of a connector (`0`: the station). */
   | {
       readonly slice: "connectorSettings";
@@ -98,5 +101,7 @@ export interface StationStore {
   loadConnector(connectorId: number): ConnectorRuntimeSnapshot | null;
   /** The stored availability flag of a connector, or null; a failure throws. */
   loadAvailability(connectorId: number): OCPPAvailability | null;
+  /** The stored engine state as written (a window parses it), or null. */
+  loadEngine(): unknown;
   changed(change: StationChange): void;
 }

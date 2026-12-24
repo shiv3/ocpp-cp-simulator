@@ -72,6 +72,10 @@ export class RepositoryStationStore implements StationStore {
     return this.repositories.connectorSettings.loadAvailability(connectorId);
   }
 
+  loadEngine(): unknown {
+    return this.repositories.engineState.load(this.cpId);
+  }
+
   changed(change: StationChange): void {
     const r = this.repositories;
     switch (change.slice) {
@@ -92,6 +96,9 @@ export class RepositoryStationStore implements StationStore {
           change.connectorId,
           change.availability,
         );
+        return;
+      case "engine":
+        r.engineState.save(this.cpId, change.state);
         return;
       case "modem":
         r.modem.save(change.document);

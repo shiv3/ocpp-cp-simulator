@@ -75,7 +75,7 @@ export async function executeTransaction(
       // that don't report one, so only act on it when present.
       if (outcome && outcome.started === false) {
         ctx.callbacks.log?.(
-          `Transaction start denied (${outcome.denialStatus ?? "refused"}); continuing scenario`,
+          `Transaction start denied (${outcome.denialStatus ?? outcome.refusal ?? "refused"}); continuing scenario`,
           "warn",
         );
       }

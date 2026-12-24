@@ -113,7 +113,7 @@ identical. M2 is the one stage with a declared second copy of a fact.
 | M3    | Cable, EV readiness and the energy holds move from `Connector` fields to the engine record; the cable is stored (D3)           | done    |
 | M4    | The 2.x handler derives `chargingState` from facts                                                                             | done    |
 | M5    | Status is computed from the facts; the three write scopes go away                                                              | done    |
-| M6    | Session aggregate: neutral id, version ids in adapter state, the start as a state machine                                      | partly  |
+| M6    | Session aggregate: neutral id, version ids in adapter state, the start as a state machine                                      | done    |
 | M7    | EVSE records with more than one connector (#628)                                                                               | planned |
 | M8    | The remaining slices, one at a time: local list (persistent, D3), cache, profiles, reservations, registration, power and modem | done    |
 | M9    | Timers become state, one kind at a time (heartbeat, connection, reservation, sampling, boot retry done)                        | partly  |
@@ -327,6 +327,21 @@ announced (`sessionWireChange`) and stored at once. Before, the `Ended` event of
 transaction was still open and its next `seqNo` was the one `Ended` had just
 used. A daemon that died there came back to a running transaction and ended it a
 second time.
+
+**A start that waits is state** (`ConnectorRecord.pendingStart`). From the
+moment a start asks for an authorization until the answer is in, its connector is
+taken: another start is refused, a RemoteStartTransaction or
+RequestStartTransaction for it is Rejected, and one that names no connector goes
+to another. When the answer is in, the guards (`startRefusalOf`) run on what is
+true by then: no session, Operative, no fault that was not there when the start
+arrived. Before, the guards ran against a start that might have been overtaken,
+and the last to wake lost. It is not stored: a restart of the process forgets a
+start that waited, as it always did. A restart of the station or the EVSE and a
+power loss end it as `cancelled` (`cancelPendingStarts`): a late answer finds its
+start gone and opens nothing. A lost link does not cancel it, the offline rules
+answer it. The caller gets the reason (`StartTransactionOutcome.refusal`). Two starts pass a pending one: the cable's own
+(`TxStartPoint` `EVConnected`), and the token that was held for that cable. "The
+same EVSE is free" is the same question as "this connector is free" until M7.
 
 ### M8: slices
 

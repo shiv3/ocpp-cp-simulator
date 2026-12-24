@@ -254,6 +254,10 @@ export class Connector {
     isMeterSchedulerActive: () => this.meterScheduler.isActive(),
     stopMeterScheduler: () => this.meterScheduler.stop(),
     emit: (...args) => this.eventsEmitter.emit(...args),
+    clock: () => this.clock,
+    invalidIdHoldAtWh: () => this.invalidIdHoldAtWh,
+    energyHeldForInvalidId: () => this.energyHeldForInvalidId,
+    invalidIdAllowanceUsedUp: () => this.invalidIdAllowanceUsedUp(),
   });
   private readonly runtimeSnapshot = new ConnectorRuntimeSnapshot({
     record: () => this.record,
@@ -357,17 +361,7 @@ export class Connector {
       connectorId,
       {
         getCurrentValue: () => this.meterValueWh,
-        updateValue: (value) => {
-          // MaxEnergyOnInvalidId (E05.FR.03): the register stops at the
-          // allowance, not one tick past it.
-          const hold = this.invalidIdHoldAtWh;
-          this.applyMeterValue(
-            hold !== null && !this.energyHeldForInvalidId
-              ? Math.min(value, hold)
-              : value,
-          );
-          this.invalidIdAllowanceUsedUp();
-        },
+        updateValue: (value) => this.energy.deliverTick(value),
         onSend: (id) => {
           // #722: once the station owns the periodic sampling, the configured
           // strategy's ticks move the register without sending.
@@ -786,6 +780,9 @@ export class Connector {
   }
 
   get meterValue(): number {
+    // `meter.energyFromPower`: the register reads the energy delivered up to
+    // this instant (a no-op otherwise).
+    this.energy.integrateImport();
     return this.meterValueWh;
   }
 
@@ -1152,6 +1149,7 @@ export class Connector {
     // The export integral starts with the session, never at the previous one's
     // last tick (#826 review).
     this.exportTickedAt = this.clock.now();
+    this.energy.startImportIntegration();
     this.startConfiguredMeterValue();
     this.eventsEmitter.emit("transactionChange", { transaction });
   }
@@ -1163,6 +1161,7 @@ export class Connector {
 
   stopTransaction(): void {
     this.meterScheduler.stop();
+    this.energy.stopImportIntegration();
     this.exportTickedAt = null;
     this.store.write({ kind: "transaction.set", transaction: null });
     this.eventsEmitter.emit("transactionChange", { transaction: null });
@@ -1216,6 +1215,7 @@ export class Connector {
 
   cleanup(): void {
     this.meterScheduler.cleanup();
+    this.energy.stopImportIntegration();
   }
 
   dispose(): void {

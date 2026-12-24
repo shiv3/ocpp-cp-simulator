@@ -19,7 +19,7 @@ import type {
 } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioTypes";
 import type { ChargePoint } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
 import { DefaultBootNotification } from "@ocpp-cp-simulator/core/cp/domain/types/OcppTypes";
-import { createChargePoint } from "@ocpp-cp-simulator/core/cp/infrastructure/charge-point/createChargePoint";
+import { StationRuntime } from "@ocpp-cp-simulator/core/cp/infrastructure/charge-point/StationRuntime";
 import { createHeadlessServices } from "@ocpp-cp-simulator/core/cp/infrastructure/charge-point/createHeadlessServices";
 import { EventEmitter } from "@ocpp-cp-simulator/core/cp/shared/EventEmitter";
 import { LogLevel } from "@ocpp-cp-simulator/core/cp/shared/Logger";
@@ -76,26 +76,27 @@ function sleep(ms: number): Promise<void> {
 }
 
 /** Build the station. Exported for the smoke tests; `runCharger` is the entry. */
-export function createLoadChargePoint(o: ChargerOptions): ChargePoint {
-  const cp = createChargePoint(
-    o.id,
-    { ...DefaultBootNotification, chargePointSerialNumber: o.id },
-    Math.max(1, o.connectors),
-    o.csmsUrl,
-    o.basicPassword ? { username: o.id, password: o.basicPassword } : null,
-    null,
-    null,
-    {},
-    [],
-    "OCPP-1.6J",
-    {},
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    o.seed !== undefined ? { seed: `${o.seed}:${o.id}` } : {},
-    createHeadlessServices(),
+export function createLoadStation(o: ChargerOptions): StationRuntime {
+  const runtime = StationRuntime.build(
+    {
+      id: o.id,
+      bootNotification: {
+        ...DefaultBootNotification,
+        chargePointSerialNumber: o.id,
+      },
+      connectors: Math.max(1, o.connectors),
+      wsUrl: o.csmsUrl,
+      basicAuth: o.basicPassword
+        ? { username: o.id, password: o.basicPassword }
+        : null,
+      ocppVersion: "OCPP-1.6J",
+    },
+    {
+      simulation: o.seed !== undefined ? { seed: `${o.seed}:${o.id}` } : {},
+      services: createHeadlessServices(),
+    },
   );
+  const cp = runtime.chargePoint;
   // Only errors reach the (shared) console, and no entry list grows in a
   // station nobody inspects.
   cp.logger.setLevel(LogLevel.ERROR);
@@ -106,7 +107,12 @@ export function createLoadChargePoint(o: ChargerOptions): ChargePoint {
       o.meterValueSampleIntervalS,
     );
   }
-  return cp;
+  return runtime;
+}
+
+/** The charge point of {@link createLoadStation}. */
+export function createLoadChargePoint(o: ChargerOptions): ChargePoint {
+  return createLoadStation(o).chargePoint;
 }
 
 /** Drive one charge point from its start delay until its deadline. */
@@ -116,7 +122,8 @@ export async function runCharger(
 ): Promise<void> {
   await sleep(o.startDelayMs);
   if (Date.now() >= o.deadlineAt) return;
-  const cp = createLoadChargePoint(o);
+  const runtime = createLoadStation(o);
+  const cp = runtime.chargePoint;
   const assertionSpecs = (o.scenario?.assertions ?? []) as AssertionSpec[];
   let frames: Frame[] = [];
   const meter = new FrameMeter(hooks);
@@ -220,6 +227,6 @@ export async function runCharger(
     }
   } finally {
     stopFrames();
-    cp.dispose();
+    runtime.dispose(true);
   }
 }

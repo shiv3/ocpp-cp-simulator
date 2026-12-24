@@ -6,6 +6,7 @@ import type { StoredConfigurationOverride } from "./ConfigurationOverrideReposit
 import type { PersistedEngineState } from "../engine/ChargerState";
 import type { OCPPAvailability } from "../types/OcppTypes";
 import type { ConnectorRuntimeSnapshot } from "./ConnectorRuntimeRepository";
+import type { StoredPendingMessage } from "./PendingMessageRepository";
 import type { PersistedMonitor } from "./VariableMonitorRepository";
 
 /**
@@ -67,6 +68,14 @@ export type StationChange =
     }
   /** The charger engine's state, whole. */
   | { readonly slice: "engine"; readonly state: PersistedEngineState }
+  /** The waiting transaction-related messages (the outbox). */
+  | { readonly slice: "outbox"; readonly insert: StoredPendingMessage }
+  | { readonly slice: "outbox"; readonly delete: string }
+  | {
+      readonly slice: "outbox";
+      readonly attempts: { readonly messageId: string; readonly count: number };
+    }
+  | { readonly slice: "outbox"; readonly clear: true }
   /** The Operative / Inoperative flag of a connector (`0`: the station). */
   | {
       readonly slice: "connectorSettings";
@@ -101,6 +110,8 @@ export interface StationStore {
   loadConnector(connectorId: number): ConnectorRuntimeSnapshot | null;
   /** The stored availability flag of a connector, or null; a failure throws. */
   loadAvailability(connectorId: number): OCPPAvailability | null;
+  /** The stored outbox, by ascending `seq`; a failure throws. */
+  loadOutbox(): StoredPendingMessage[];
   /** The stored engine state as written (a window parses it), or null. */
   loadEngine(): unknown;
   changed(change: StationChange): void;

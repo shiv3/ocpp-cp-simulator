@@ -1,3 +1,4 @@
+import type { StationRuntime } from "@ocpp-cp-simulator/core/cp/infrastructure/charge-point/StationRuntime";
 import type { ChargePoint } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
 import type { AutoTrafficRunner } from "@ocpp-cp-simulator/core/cp/application/services/AutoTrafficRunner";
 import type { AutoTrafficIdTagPicker } from "@ocpp-cp-simulator/core/cp/domain/connector/AutoTraffic";
@@ -21,6 +22,7 @@ import type {
 /** What the teardown, timeline and persistence functions need from `CLIChargePointService`. */
 export interface ServiceLifecycleHost {
   readonly chargePoint: ChargePoint;
+  readonly runtime: StationRuntime;
   readonly executors: Map<string, ScenarioExecutor>;
   readonly scenarios: Map<
     string,
@@ -74,34 +76,13 @@ export function cleanup(
   // #447: detached before the teardown, so a shutdown leaves running
   // sessions open for the next start to reconcile.
   host.sessionRecorder.dispose();
-  if (permanent) {
-    // The station is gone for good: a `main` that writes `ctx.state` while it
-    // stops must not bring the `engine_state` row back for the next station
-    // under this id.
-    host.chargePoint.engine.onPersist(null);
-    host.chargePoint.dispose();
-  } else {
-    // #538: the periodic monitors keep their timers offline. Stopped
-    // first, so the disconnect does not re-arm them on an instance that
-    // `CPRegistry.update` is about to replace.
-    host.chargePoint.stopMonitoring();
-    // #537: a manual disconnect keeps the renewed certificate wait, but
-    // this instance is being replaced (`CPRegistry.update`) or the process
-    // is stopping: its wait, store listener and in-memory keys go too.
-    host.chargePoint.releaseRenewedClientCertificate();
-    host.chargePoint.disconnect();
-    // The engine of a discarded instance stops with it: its `main` loops,
-    // hooks and open exchanges would run on beside the replacement, and its
-    // persist listener would keep overwriting the `engine_state` row the
-    // replacement owns now. The row itself stays (an update keeps it).
-    host.chargePoint.engine.onPersist(null);
-    // The rest of the terminal teardown (engine included): a disconnect
-    // keeps the transaction's periodic MeterValues sampler and other
-    // station timers going offline (§3.7), and on a discarded instance
-    // they would queue rows under the id the replacement owns. Persisted
-    // rows stay; only this instance's timers and listeners go.
-    host.chargePoint.dispose();
-  }
+  // The teardown itself is the runtime's, in the order the daemon has always
+  // used: permanent (the station is gone for good) releases its timers and
+  // listeners; otherwise (`CPRegistry.update` replaces it, or the process
+  // stops) the monitors and the renewed certificate wait go first and the
+  // connection closes, and the engine stops writing its row before the rest,
+  // so the replacement owns the row. The row itself stays.
+  host.runtime.dispose(permanent);
   detachConnectorEventForwarders(host);
   for (const unsub of host.unsubscribes) {
     unsub();

@@ -91,6 +91,13 @@ describe("connector phase and its projections", () => {
       "Unavailable",
     ],
     [
+      "withdrawn with a fault",
+      { withdrawn: true, faulted: true },
+      "unavailable",
+      "Unavailable",
+      "Unavailable",
+    ],
+    [
       "energy without a session",
       { energyTransfer: "charging" },
       "inUse",

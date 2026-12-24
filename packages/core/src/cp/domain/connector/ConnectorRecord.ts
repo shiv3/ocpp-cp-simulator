@@ -12,7 +12,7 @@ import {
   initialConnectorFacts,
   type ConnectorFacts,
 } from "../../../station-kernel/document";
-import { reduceFactsOfWrite } from "./connectorFacts";
+import { reduceFactsOfWrite, shownStatusOf } from "./connectorFacts";
 
 /**
  * What the charger engine owns about one connector
@@ -81,6 +81,11 @@ export type ConnectorChange =
   /** Nothing changes: the status the connector has is reported once more, to
    *  the CSMS and to every listener. */
   | { readonly kind: "report" }
+  /** The station takes the connector out of offer, or gives it back. What goes
+   *  on at the connector stays, and shows again with the `offer`. `report`:
+   *  tell the CSMS, not only the listeners. */
+  | { readonly kind: "withdraw"; readonly report: boolean }
+  | { readonly kind: "offer"; readonly report: boolean }
   | { readonly kind: "availability"; readonly availability: OCPPAvailability }
   | {
       readonly kind: "scheduledAvailability";
@@ -149,7 +154,11 @@ function reduceChange(
 ): ConnectorRecord {
   const next = reduceStored(record, write);
   const facts = reduceFactsOfWrite(record, write, next);
-  return facts === next.facts ? next : { ...next, facts };
+  if (facts === next.facts) return next;
+  const changed = { ...next, facts };
+  return write.kind === "withdraw" || write.kind === "offer"
+    ? { ...changed, status: shownStatusOf(changed) }
+    : changed;
 }
 
 function reduceStored(
@@ -195,6 +204,8 @@ function reduceStored(
     case "report":
       return record;
     // The facts are the whole of these (`reduceFactsOfWrite`).
+    case "withdraw":
+    case "offer":
     case "cable":
     case "evReady":
     case "energyOffer":

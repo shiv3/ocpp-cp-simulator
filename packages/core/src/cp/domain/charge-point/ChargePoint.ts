@@ -1439,7 +1439,7 @@ export class ChargePoint {
   /** The CSMS answered a StatusNotification for `connectorId` (0 = the charge
    *  point) with `status` (#702). */
   noteStatusAcknowledged(connectorId: number, status: OCPPStatus): void {
-    this._parts.outage.ackedStatus.set(connectorId, status);
+    this._parts.statusControl.acknowledged.note(connectorId, status);
   }
 
   /** Boot-notification gate accessors used by BootNotificationResultHandler. */

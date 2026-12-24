@@ -9,7 +9,10 @@ import type {
   ConnectorFacts,
   EnergyTransfer,
 } from "../../../station-kernel/document";
-import { project201ChargingState } from "../../../station-kernel/projections";
+import {
+  project16Status,
+  project201ChargingState,
+} from "../../../station-kernel/projections";
 import { OCPPStatus } from "../types/OcppTypes";
 import type { TransactionChargingState } from "./Transaction";
 import type { ConnectorChange, ConnectorRecord } from "./ConnectorRecord";
@@ -103,7 +106,7 @@ const sessionWouldShow = (
   phase === "reserved" ||
   (phase === "unavailable" && !withdrawn);
 
-/** Only a status write, or a cable that goes in or out, changes what the
+/** Only a status write, a withdrawal or its end, or a cable that goes in or out, changes what the
  *  connector shows (`phase`: what it shows now). The other writes keep it. */
 function inputsOf(
   write: ConnectorChange,
@@ -131,6 +134,10 @@ function inputsOf(
               : []),
           ]
         : [{ type: "overrideInoperative", on: phase !== "unavailable" }];
+    case "withdraw":
+      return [{ type: "withdraw" }, { type: "suspendEnergyOffer", on: false }];
+    case "offer":
+      return [{ type: "offer" }];
     case "transaction.set":
       // Opened on a connector nobody was at, it shows with the status that
       // follows. The end is the status write's.
@@ -184,6 +191,12 @@ export function reduceFactsOfWrite(
     reduceConnectorFacts,
     record.facts,
   );
+}
+
+/** The status a connector shows, in the 1.6 terms the simulator speaks. */
+export function shownStatusOf(record: ConnectorRecord): OCPPStatus {
+  // Both name the nine statuses of OCPP 1.6 by their wire strings.
+  return project16Status(connectorViewOf(record)) as OCPPStatus;
 }
 
 /** What the kernel's projections read. */

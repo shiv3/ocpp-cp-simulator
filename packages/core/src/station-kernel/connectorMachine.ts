@@ -147,13 +147,13 @@ export type ConnectorPhase =
   | "free";
 
 /**
- * The first that applies. An open session outranks an Inoperative
- * availability (the change waits for the session to end, OCPP 1.6 §5.2), but
- * not a connector the station withdrew.
+ * The first that applies. A connector the station withdrew shows nothing of
+ * what goes on at it, a fault included. An open session outranks an Inoperative
+ * availability (the change waits for the session to end, OCPP 1.6 §5.2).
  */
 export function connectorPhaseOf(view: ConnectorView): ConnectorPhase {
-  if (view.faulted) return "faulted";
   if (view.withdrawn) return "unavailable";
+  if (view.faulted) return "faulted";
   if (showsSession(view) || view.energyTransfer !== "idle") return "inUse";
   if (!view.operative && !view.inoperativeOverridden) return "unavailable";
   if (view.reserved) return "reserved";

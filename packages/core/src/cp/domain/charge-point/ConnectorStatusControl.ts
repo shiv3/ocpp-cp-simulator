@@ -22,6 +22,7 @@ import {
   type StatusNotificationOptions,
 } from "../types/OcppTypes";
 import { isOcpp2Version } from "../types/OcppVersion";
+import { AcknowledgedStatuses } from "./AcknowledgedStatuses";
 import type { ChargePoint } from "./ChargePoint";
 import type { ChargePointEvents } from "./ChargePointEvents";
 import type { ConnectionTimeouts } from "./ConnectionTimeouts";
@@ -80,6 +81,9 @@ export class ConnectorStatusControl {
   private _heldRegistered = false;
   /** The status last reported per connector, while a duration is set. */
   private readonly _lastReported = new Map<number, OCPPStatus>();
+
+  /** What the CSMS has been told, as far as it answered. */
+  readonly acknowledged = new AcknowledgedStatuses();
 
   constructor(private readonly host: ConnectorStatusHost) {}
 
@@ -294,9 +298,8 @@ export class ConnectorStatusControl {
         // it through Finishing → Available normally.
         if (connector.transaction !== null) return;
         this.host.writeConnector(connector.id, {
-          kind: "status",
-          status: OCPPStatus.Unavailable,
-          scope: "event",
+          kind: "withdraw",
+          report: false,
         });
       });
     }
@@ -319,10 +322,9 @@ export class ConnectorStatusControl {
   resetEvse(evseId: number): void {
     const connector = this.host.chargePoint.getConnector(evseId);
     if (!connector) return;
-    const previous = connector.status;
-    if (previous === OCPPStatus.Unavailable) return;
-    this.host.chargePoint.updateConnectorStatus(evseId, OCPPStatus.Unavailable);
-    this.host.chargePoint.updateConnectorStatus(evseId, previous);
+    if (connector.status === OCPPStatus.Unavailable) return;
+    this.host.writeConnector(evseId, { kind: "withdraw", report: true });
+    this.host.writeConnector(evseId, { kind: "offer", report: true });
   }
 
   updateAllConnectorsStatus(status: OCPPStatus): void {

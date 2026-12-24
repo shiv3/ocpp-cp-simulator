@@ -21,7 +21,12 @@ describe("process clock", () => {
     await new Promise((r) => setTimeout(r, 60));
     const second = processSimulationOptions().clock!;
     expect(second).toBe(first);
-    expect(Math.abs(second.now() - first.now())).toBeLessThan(5);
+    // One time line: a reading of one lies between two readings of the other.
+    // (A fixed distance fails when 1 ms, 20 ms of this clock, passes between.)
+    const before = first.now();
+    const between = second.now();
+    expect(between).toBeGreaterThanOrEqual(before);
+    expect(between).toBeLessThanOrEqual(first.now());
   });
 
   test("setting the scale again starts a fresh clock at the new pace", () => {

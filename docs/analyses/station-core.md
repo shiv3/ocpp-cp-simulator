@@ -118,8 +118,8 @@ identical. M2 is the one stage with a declared second copy of a fact.
 | M8    | The remaining slices, one at a time: local list (persistent, D3), cache, profiles, reservations, registration, power and modem | done    |
 | M9    | Timers become state, one kind at a time (heartbeat, connection, reservation, sampling, boot retry done)                        | partly  |
 | M10   | Outbound port takes events, one message family at a time                                                                       | planned |
-| M11   | One `StationStore` port; snapshot export and import (#1085)                                                                    | planned |
-| M12   | `StationRuntime` in the daemon, the browser and k6                                                                             | planned |
+| M11   | One `StationStore` port; snapshot export and import (#1085)                                                                    | done    |
+| M12   | `StationRuntime` in the daemon, the browser and k6                                                                             | partly  |
 
 M2 to M4 run in order, as do M5 to M7. M9 and M10 can start after M1, the
 slices of M8 after M3.
@@ -594,3 +594,34 @@ Still in the transport, not moved: the 1.6 resend of a transaction message
 after a CALLERROR and the 2.x TransactionEvent delivery timers (each holds the
 queued message beside its timer, which waits for the outbox to become station
 state), and the reconnect back-off, which belongs to the socket.
+
+### M12: the runtime
+
+All three hosts built a station the same way, each for itself: `createChargePoint`
+with its 17 positional arguments, then its own read-back of what a restart
+keeps, its own hook that stores the engine's state and its own teardown. They
+differed by accident as much as by need (the browser never read back what it
+wrote). `StationRuntime`
+(`infrastructure/charge-point/StationRuntime.ts`) is that part, once:
+
+- `StationRuntime.build(definition, parts)` builds the station from a
+  `StationDefinition` (the arguments, as one object). A host's `parts` are what
+  differs by nature: the database, the clock and the seed, replacement services.
+  The transport implementation stays the host's (the global WebSocket, which k6
+  replaces by a polyfill); the SOAP server, scenarios, event forwarding, trace
+  and metrics stay in the host.
+- `readBackConnectors()` and `readBackEngine()` put back what a restart keeps,
+  in the order the daemon used and the equivalence test copies. `keepEngineState()`
+  reads the engine row and keeps it stored. `snapshot()` and `restore()` are
+  the M11 pair. `dispose(permanent)` is the daemon's teardown sequence.
+- `ChargePoint` stays the public face and nothing is deprecated yet; the
+  candidates are listed in the M12 report. A host moves to the runtime in a
+  PR of its own (daemon, then browser, then k6), with its behaviour unchanged;
+  a difference found on the way that is a bug goes to the bug list.
+
+**Delivery order stays as it is (ARCH-03).** The 1.6 serial queue and the 2.x
+pipeline are two delivery systems, and the race between a status report and a
+transaction message (found in the events plan) comes from their different
+orders. Any single rule would reorder frames on one of the two versions, which
+moves the wire, so the order is kept as it is and each version's order is part
+of its golden fixtures.

@@ -7,7 +7,7 @@ import type {
   OcppCallOutcome,
   ResolvedOcppCallRequest,
 } from "../types/OcppCall";
-import type { ChargePointErrorCode, OCPPStatus } from "../types/OcppTypes";
+import type { OCPPStatus } from "../types/OcppTypes";
 import type { TransactionLifecycleEvent } from "./TransactionLifecycleEvent";
 import type { SecurityEventRaised, StationEvent } from "./StationEvent";
 import type { TransactionUpdateOptions } from "../connector/Transaction";
@@ -20,17 +20,6 @@ export interface DataTransferVendorRegistry {
 }
 
 export interface IChargePointMessageHandler {
-  sendStatusNotification(
-    connectorId: number,
-    status: OCPPStatus,
-    opts?: {
-      errorCode?: ChargePointErrorCode;
-      info?: string;
-      vendorErrorCode?: string;
-      vendorId?: string;
-      timestamp?: Date;
-    },
-  ): void;
   /**
    * OCPP 2.x: announce what the energy of the connector's transaction does, as
    * a TransactionEvent(Updated), unless the CSMS was told already. Read from
@@ -77,12 +66,6 @@ export interface IChargePointMessageHandler {
    */
   publish(event: SecurityEventRaised): Promise<void>;
   publish(event: StationEvent): void;
-  /** OCPP 2.x ReservationStatusUpdate.req (H04.FR.01, H01.FR.16/17, #712):
-   *  a reservation ended without a transaction. 1.6 has no such message. */
-  sendReservationStatusUpdate?(
-    reservationId: number,
-    status: "Expired" | "Removed",
-  ): void;
   /** OCPP 2.x: the highest `eventId` still queued, 0 when none (#538). */
   highestQueuedNotifyEventId(): number;
   setBootStatus(

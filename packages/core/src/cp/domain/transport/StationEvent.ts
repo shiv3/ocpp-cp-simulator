@@ -3,7 +3,12 @@ import type {
   ReadingContext,
 } from "../connector/MeterValueBuilder";
 import type { IdTokenTypeName } from "../connector/Transaction";
-import type { BootNotification, BootReason } from "../types/OcppTypes";
+import type {
+  BootNotification,
+  BootReason,
+  ChargePointErrorCode,
+  OCPPStatus,
+} from "../types/OcppTypes";
 import type { MonitoringEvent } from "../monitoring/MonitorEvaluation";
 import type {
   DiagnosticsStatus,
@@ -28,7 +33,9 @@ export type StationEvent =
   | MeterValuesSampled
   | BootNotificationDue
   | HeartbeatDue
-  | AuthorizeRequested;
+  | AuthorizeRequested
+  | ConnectorStatusReported
+  | ReservationEnded;
 
 /** The status notifications of an update, a log upload or a diagnostics
  *  upload. */
@@ -153,4 +160,33 @@ export interface AuthorizeRequested {
   tagId: string;
   idTokenType?: IdTokenTypeName;
   outcome?: AuthorizeSendOutcome;
+}
+
+/**
+ * A connector's status goes to the CSMS: StatusNotification.req. Connector 0
+ * is the station (1.6 main controller; 2.x has no such message and the 2.x
+ * handler drops it). The handler decides the wire form of the status and
+ * the error details.
+ */
+export interface ConnectorStatusReported {
+  kind: "connectorStatus";
+  connectorId: number;
+  status: OCPPStatus;
+  details?: {
+    errorCode?: ChargePointErrorCode;
+    info?: string;
+    vendorErrorCode?: string;
+    vendorId?: string;
+    timestamp?: Date;
+  };
+}
+
+/**
+ * A reservation ended without a transaction: OCPP 2.x ReservationStatusUpdate
+ * (H04.FR.01, H01.FR.16/17, #712). 1.6 and SOAP have no such message.
+ */
+export interface ReservationEnded {
+  kind: "reservationEnded";
+  reservationId: number;
+  status: "Expired" | "Removed";
 }

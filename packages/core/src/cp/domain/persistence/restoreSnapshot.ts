@@ -122,10 +122,22 @@ export function planRestore(
             topology,
             droppedOpenSessions,
           )
-        : connectors.map(([connectorId, { availability }]) => ({
-            connectorId,
-            availability,
-          })),
+        : [
+            // The station's own availability (connector 0), as a station with
+            // grouped EVSEs gets it. Only an Inoperative station writes one: an older file, or a station that is Operative, leaves the row as it is.
+            ...(!station.availability?.station
+              ? []
+              : [
+                  {
+                    connectorId: 0,
+                    availability: "Inoperative" as OCPPAvailability,
+                  },
+                ]),
+            ...connectors.map(([connectorId, { availability }]) => ({
+              connectorId,
+              availability,
+            })),
+          ],
     engine,
     outbox,
     report: {

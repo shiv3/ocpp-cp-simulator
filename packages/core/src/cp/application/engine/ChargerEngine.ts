@@ -210,7 +210,7 @@ export class ChargerEngine implements ChargePointEngine {
    * behavior put something into `ctx.state` that is not JSON.
    */
   persistable(): PersistedEngineState {
-    const { schema, firmware, signedFirmware, log, diagnostics, behaviors } =
+    const { firmware, signedFirmware, log, diagnostics, behaviors } =
       this._state;
     // The built-in defaults keep no user data worth storing. Each behavior's
     // entry is checked on its own: one that put something into `ctx.state` that
@@ -240,8 +240,9 @@ export class ChargerEngine implements ChargePointEngine {
     }
     // An entry still waiting to be adopted by a behavior that is loading is the
     // stored one, not the empty object the load just created.
-    const state = {
-      schema,
+    const state: PersistedEngineState = {
+      // The version of the stored form, not of `ChargerState`.
+      schema: 1,
       firmware,
       signedFirmware,
       log,

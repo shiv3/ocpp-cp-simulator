@@ -14,6 +14,7 @@
  */
 
 import type { AuthorizationCacheState } from "./authorizationCache";
+import type { ChargingProfilesState } from "./chargingProfiles";
 import type { LocalAuthListState } from "./localAuthList";
 import type { TimersState } from "./timers";
 
@@ -23,6 +24,9 @@ export interface StationSlices {
   readonly timers?: TimersState;
   /** The authorization cache (`authorizationCache.ts`). */
   readonly authorizationCache?: AuthorizationCacheState;
+  /** The charging profiles, station layer and connectors
+   *  (`chargingProfiles.ts`). */
+  readonly chargingProfiles?: ChargingProfilesState;
   /** The local authorization list and its version (`localAuthList.ts`). */
   readonly localAuthList?: LocalAuthListState;
 }

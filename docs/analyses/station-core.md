@@ -247,11 +247,12 @@ changed exactly as before, keeping no copy of its own. `StationTimers` is the
 window of the `timers` slice (M9). The charger engine's `ChargerState` joins the
 document with the store in M11.
 
-| Slice                | Kernel file             | Window                 | Stored in                               |
-| -------------------- | ----------------------- | ---------------------- | --------------------------------------- |
-| `timers`             | `timers.ts`             | `StationTimers`        | not stored yet (M11)                    |
-| `localAuthList`      | `localAuthList.ts`      | `LocalAuthListManager` | `local_auth_list` (new, schema v35)     |
-| `authorizationCache` | `authorizationCache.ts` | `AuthorizationCache`   | `authorization_cache` (rows, as before) |
+| Slice                | Kernel file             | Window                                              | Stored in                               |
+| -------------------- | ----------------------- | --------------------------------------------------- | --------------------------------------- |
+| `timers`             | `timers.ts`             | `StationTimers`                                     | not stored yet (M11)                    |
+| `localAuthList`      | `localAuthList.ts`      | `LocalAuthListManager`                              | `local_auth_list` (new, schema v35)     |
+| `authorizationCache` | `authorizationCache.ts` | `AuthorizationCache`                                | `authorization_cache` (rows, as before) |
+| `chargingProfiles`   | `chargingProfiles.ts`   | `ChargingProfileStore`, `ConnectorChargingProfiles` | not stored (as before)                  |
 
 **Authorization cache.** The entries (by the folded identifier, each with the
 spelling last received and its insertion and update times) are the
@@ -262,6 +263,18 @@ function that says an Accepted entry past its expiry is `Expired` lives there
 too, and the authorization resolver re-exports it. `AuthorizationCache` writes
 the rows that a change names (the evicted ones and the old spelling are
 deleted, the entry is upserted), as before; the table is unchanged.
+
+**Charging profiles.** One slice with two layers: `station` (what a profile for
+`connectorId` 0 is) and `connectors` (each connector's own list, by id). Install
+by id or by slot (`replaceSameSlot` for 1.6), remove by criteria and set a whole
+list are pure functions in the kernel; a layer that empties leaves the slice and
+the last one takes the slice away. Which profile is in force and the limit it
+gives (`ChargingScheduleResolver`, `ScheduleLimiter`, `getActive`) stay where
+they were: the lists are what moved. `ChargingProfileStore` is the window of the
+station layer and hands out `layer(connectorId)`, the same window onto one
+connector's list, which `ConnectorChargingProfiles` uses (the only change in
+`Connector.ts` is the connector id it passes). The events and the browser's own
+saving of profiles are unchanged; a restart still loses them, as before.
 
 **Local authorization list (D3).** The one intended behaviour change of the
 stage: the list and its version are restored by core, in every host that has a

@@ -334,8 +334,9 @@ export class ChargePoint {
   // §3.13.3: profiles installed with connectorId=0 (ChargePointMaxProfile,
   // station-wide TxDefaultProfile) belong at the CP level, not duplicated
   // onto every connector. Connectors consult this store at composite time.
-  private readonly _stationProfiles: ChargingProfileStore =
-    new ChargingProfileStore();
+  private readonly _stationProfiles = new ChargingProfileStore(
+    this._stationState,
+  );
   private readonly _certificateStore: CertificateStore;
   // OCPP 2.x variable monitors and monitoring level (N04-N06, #457).
   private readonly _monitoring = new MonitoringStore(DEFAULT_MONITOR_CATALOG);

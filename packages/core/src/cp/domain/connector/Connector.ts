@@ -284,6 +284,7 @@ export class Connector {
     effectiveSocPercent: () => this.effectiveSocPercent(),
   });
   private readonly profiles = new ConnectorChargingProfiles({
+    connectorId: () => this.connectorId,
     nowDate: () => this.nowDate(),
     stationProfiles: () => this.stationProfilesProvider(),
     transaction: () => this.transaction,

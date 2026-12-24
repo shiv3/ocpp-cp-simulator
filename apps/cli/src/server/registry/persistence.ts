@@ -126,6 +126,7 @@ export function persistCreate(
           ? JSON.stringify(init.chargerCapabilities)
           : null,
       ],
+      ["topology", init.topology ? JSON.stringify(init.topology) : null],
       [
         "transport_options",
         init.transport ? JSON.stringify(init.transport) : null,

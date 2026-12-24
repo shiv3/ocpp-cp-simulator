@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { BunSqliteDatabase } from "../../persistence/BunSqliteDatabase";
 import { SnapshotRefusal } from "../../../../station-kernel/snapshot";
 import { DefaultBootNotification } from "../../../domain/types/OcppTypes";
+import { restoreStation } from "../restoreStation";
 import { StationRuntime, type StationDefinition } from "../StationRuntime";
 
 const definition = (id: string, extra: Partial<StationDefinition> = {}) =>
@@ -150,7 +151,7 @@ describe("StationRuntime", () => {
       const snapshot = source();
       const db = database();
       target(db);
-      const { runtime, report } = StationRuntime.restore(
+      const { runtime, report } = restoreStation(
         definition("CP-DST"),
         { database: db },
         snapshot,
@@ -186,11 +187,7 @@ describe("StationRuntime", () => {
 
     it("restores a station without a database into memory, the same way", () => {
       const snapshot = source();
-      const { runtime } = StationRuntime.restore(
-        definition("CP-MEM"),
-        {},
-        snapshot,
-      );
+      const { runtime } = restoreStation(definition("CP-MEM"), {}, snapshot);
       runtimes.push(runtime);
       runtime.chargePoint.events.on("error", () => undefined);
       expect(runtime.chargePoint.getConnector(1)!.meterValue).toBe(900);
@@ -210,11 +207,7 @@ describe("StationRuntime", () => {
         );
       const before = rows();
       expect(() =>
-        StationRuntime.restore(
-          definition("CP-DST"),
-          { database: db },
-          snapshot,
-        ),
+        restoreStation(definition("CP-DST"), { database: db }, snapshot),
       ).toThrow(SnapshotRefusal);
       expect(rows()).toBe(before);
     });

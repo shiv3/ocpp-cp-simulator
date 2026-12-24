@@ -220,6 +220,24 @@ describe("steps that would do nothing fail the run", () => {
     }
   });
 
+  it.each([
+    [{ denialStatus: "Blocked" }, "Blocked"],
+    [{ refusal: "starting" as const }, "starting"],
+    [{}, "refused"],
+  ])("a start that did not begin logs why: %o", async (why, reason) => {
+    const lines: string[] = [];
+    await run(
+      oneStep(NodeType.TRANSACTION, { action: "start", tagId: "BAD" }),
+      {
+        onStartTransaction: async () => ({ started: false, ...why }),
+        log: (line) => lines.push(line),
+      },
+    );
+    expect(lines).toContain(
+      `Transaction start denied (${reason}); continuing scenario`,
+    );
+  });
+
   it("a resumed run remembers the start it ran before", async () => {
     const def = oneStep(NodeType.TRANSACTION, { action: "stop" });
     const tx = {

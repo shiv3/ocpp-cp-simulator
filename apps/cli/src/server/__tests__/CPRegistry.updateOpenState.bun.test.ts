@@ -158,6 +158,51 @@ describe("cp.update and the open state of the old station", () => {
     }
   });
 
+  it("starts clean when the EVSE grouping changes", () => {
+    const { registry, database } = open(true);
+    try {
+      const svc = registry.update({
+        ...INIT,
+        topology: { evses: [{ connectors: [{}, {}] }] },
+      });
+      expect(connectors(svc).get(1)!.transaction).toBeNull();
+      expect(
+        registry.chargingSessions.list({ cpId: INIT.cpId }).sessions,
+      ).toMatchObject([{ outcome: "interrupted" }]);
+    } finally {
+      registry.shutdownAll();
+      database?.close();
+    }
+  });
+
+  it("keeps the state when the topology only says what was implied, or changes a connector type", () => {
+    const { registry, database } = open(true);
+    try {
+      // No topology and "every EVSE has one connector" are the same station.
+      let svc = registry.update({
+        ...INIT,
+        topology: { evses: [{ connectors: [{}] }, { connectors: [{}] }] },
+      });
+      expect(connectors(svc).get(1)!.transaction?.tagId).toBe("TAG-OPEN");
+      svc = registry.update({
+        ...INIT,
+        topology: {
+          evses: [
+            { connectors: [{ connectorType: "cCCS2" }] },
+            { connectors: [{ connectorType: "sType2" }] },
+          ],
+        },
+      });
+      expect(connectors(svc).get(1)!.transaction?.tagId).toBe("TAG-OPEN");
+      expect(
+        registry.chargingSessions.list({ cpId: INIT.cpId }).sessions,
+      ).toMatchObject([{ outcome: "active" }]);
+    } finally {
+      registry.shutdownAll();
+      database?.close();
+    }
+  });
+
   it("starts clean without a state database", () => {
     const { registry } = open(false);
     try {

@@ -10,6 +10,7 @@ import { isOcpp2Version } from "../../../domain/types/OcppVersion";
 import { LogType } from "../../../shared/Logger";
 import { startRefusalByReservation } from "../../../domain/reservation/reservationModel";
 import { decideRemoteStart } from "./remoteStartValidation";
+import { isFaulted, whileStartPends } from "./pendingStart";
 import { mayMatchThroughParent } from "./transactionStart";
 import {
   dropRemoteStartProfile,
@@ -266,7 +267,8 @@ export function pickRemoteStartConnector(
 
 /**
  * Whether a remote start for `idTag` can be attempted on the connector (1.6
- * §5.11, errata 3.32): known, Operative, not Faulted, no running transaction,
+ * §5.11, errata 3.32): known, Operative, not Faulted, no running transaction
+ * and no start that waits for its authorization,
  * not reserved for another tag (§5.13, H03.FR.09: the tag or its parent id /
  * groupIdToken, as the station knows it) and not the last connector a
  * reservation without a connector keeps for its owner (§5.13, H01.FR.07).
@@ -285,6 +287,7 @@ function remoteStartable(
   const connector = cp.getConnector(connectorId);
   if (!connector || connector.availability !== "Operative") return false;
   if (connector.status === OCPPStatus.Faulted) return false;
+  if (connector.record.pendingStart) return false;
   // #697: a transaction the cable started waits for its idToken.
   if (
     connector.hasRunningTransaction &&
@@ -332,6 +335,21 @@ async function remoteStart(
   groupIdToken?: string,
   chargingProfile?: ActiveChargingProfile,
 ): Promise<void> {
+  const connector = cp.getConnector(connectorId);
+  if (!connector) return;
+  if (connector.record.pendingStart) {
+    // Accepted together with the start that waits.
+    cp.logger.warn(
+      `Connector ${connectorId} is waiting for the authorization of another start; ignoring the remote start of ${idTag}`,
+      LogType.TRANSACTION,
+    );
+    return;
+  }
+  const wasFaulted = isFaulted(connector);
+  const ask = (failClosed: boolean) =>
+    whileStartPends(cp, connector, idTag, () =>
+      cp.authorizeAndWait(idTag, undefined, idTokenType, { failClosed }),
+    );
   const ocpp2 = isOcpp2Version(cp.ocppVersion);
   const centrallyAuthorized =
     idTokenType === "Central" || idTokenType === "NoAuthorization";
@@ -349,9 +367,8 @@ async function remoteStart(
       );
     }
     if (!cp.isScenarioHandled(connectorId)) {
-      const status = await cp.authorizeAndWait(idTag, undefined, idTokenType, {
-        failClosed: true,
-      });
+      const status = await ask(true);
+      if (status === null) return dropRemoteStartProfile(connector);
       if (status !== "Accepted") {
         cp.logger.warn(
           `Authorize.conf ${status} for ${idTag}; not starting the remote transaction on connector ${connectorId} (${ocpp2 ? "F01.FR.01" : "§5.11"})`,
@@ -362,12 +379,13 @@ async function remoteStart(
           tagId: idTag,
           status,
         });
-        const connector = cp.getConnector(connectorId);
-        if (connector) dropRemoteStartProfile(connector);
+        dropRemoteStartProfile(connector);
         return;
       }
     } else if (learnParent) {
-      await cp.authorizeAndWait(idTag, undefined, idTokenType);
+      if ((await ask(false)) === null) {
+        return dropRemoteStartProfile(connector);
+      }
     } else {
       cp.authorize(idTag, idTokenType);
     }
@@ -376,7 +394,7 @@ async function remoteStart(
       `Connector ${connectorId} is reserved for a parent idTag; authorizing ${idTag} to learn its parent (§5.13)`,
       LogType.OCPP,
     );
-    await cp.authorizeAndWait(idTag);
+    if ((await ask(false)) === null) return dropRemoteStartProfile(connector);
   }
   if (cp.isScenarioHandled(connectorId)) {
     cp.notifyRemoteStartReceived(
@@ -386,6 +404,14 @@ async function remoteStart(
       idTokenType,
       groupIdToken,
     );
+    return;
+  }
+  if (isFaulted(connector) && !wasFaulted) {
+    cp.logger.warn(
+      `Connector ${connectorId} became Faulted while the remote start of ${idTag} waited for its authorization; refusing to start transaction`,
+      LogType.TRANSACTION,
+    );
+    dropRemoteStartProfile(connector);
     return;
   }
   // Note it so a scenario that arms on this connector shortly after can tell

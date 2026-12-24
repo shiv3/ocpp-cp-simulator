@@ -7,6 +7,7 @@ import {
 import { transportConfigSchema } from "@ocpp-cp-simulator/contracts/transportConfig";
 import { labelsSchema } from "@ocpp-cp-simulator/contracts/labels";
 import { modemConfigProblem } from "@ocpp-cp-simulator/core/cp/domain/modem/CellularModem";
+import { stationTopologyProblem } from "@ocpp-cp-simulator/core/cp/domain/topology/stationTopologyConfig";
 import { chargerCapabilitiesProblem } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargerCapabilities";
 import {
   DISABLED_ACTION_ERROR_CODES,
@@ -384,6 +385,17 @@ export function readCapabilities(body: CreateBodyRecord): {
     modem = body.modem as ChargePointInitOptions["modem"];
   }
   return { capabilityProfile, chargerCapabilities, modem };
+}
+
+/** #628: checked against the station's own connectors. */
+export function readTopology(
+  body: CreateBodyRecord,
+  connectors: number,
+): Pick<ChargePointInitOptions, "topology"> {
+  if (body.topology === undefined) return {};
+  const problem = stationTopologyProblem(body.topology, connectors);
+  if (problem) throw new Error(problem);
+  return { topology: body.topology as ChargePointInitOptions["topology"] };
 }
 
 export function readTls(body: CreateBodyRecord): {

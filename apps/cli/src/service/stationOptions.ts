@@ -12,6 +12,7 @@ export function stationOptionsOf(
     | "reservationAuthorizeIdTag"
     | "meterValueDecimalSeparator"
     | "emptyMeterValues"
+    | "topology"
   >,
 ): Partial<ChargePointTransportOptions> {
   return {
@@ -20,5 +21,6 @@ export function stationOptionsOf(
       ? { meterValueDecimalSeparator: o.meterValueDecimalSeparator }
       : {}),
     ...(o.emptyMeterValues ? { emptyMeterValues: true } : {}),
+    ...(o.topology ? { topology: o.topology } : {}),
   };
 }

@@ -112,9 +112,12 @@ async function handleCommand(
         process.stderr.write("Usage: start <connector> <tagId>\n");
         return;
       }
-      await ops.startTransaction(connectorId, tagId);
+      const outcome = await ops.startTransaction(connectorId, tagId);
+      const why = outcome ? (outcome.denialStatus ?? outcome.refusal) : null;
       process.stdout.write(
-        `Transaction start requested on connector ${connectorId}\n`,
+        why
+          ? `Transaction start refused on connector ${connectorId} (${why})\n`
+          : `Transaction start requested on connector ${connectorId}\n`,
       );
       break;
     }

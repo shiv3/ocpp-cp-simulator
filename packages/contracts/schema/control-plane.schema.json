@@ -2019,6 +2019,46 @@
           },
           "additionalProperties": false
         },
+        "topology": {
+          "description": "How the connectors group into EVSEs (#628): evses[].connectors[], each with an optional connectorType. The connectors listed must be exactly `connectors`; connector ids run across the list. Omit for one connector per EVSE; cp.update keeps the current value when omitted",
+          "type": "object",
+          "properties": {
+            "evses": {
+              "minItems": 1,
+              "maxItems": 1000,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "connectors": {
+                    "minItems": 1,
+                    "maxItems": 8,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "connectorType": {
+                          "description": "OCPP 2.x connector type, e.g. cCCS2, cG105, sType2",
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9-]{1,20}$"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "connectors"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "evses"
+          ],
+          "additionalProperties": false
+        },
         "chargerCapabilities": {
           "description": "What the charger hardware delivers per connector (#327). The cap narrows the offered and accepted power and the energy register together, whatever the vehicle and the CSMS allow. A connector not listed is uncapped. Omit for no cap; cp.update keeps the current value when omitted",
           "type": "object",
@@ -2996,6 +3036,46 @@
                   ]
                 }
               },
+              "additionalProperties": false
+            },
+            "topology": {
+              "description": "How the connectors group into EVSEs (#628): evses[].connectors[], each with an optional connectorType. The connectors listed must be exactly `connectors`; connector ids run across the list. Omit for one connector per EVSE; cp.update keeps the current value when omitted",
+              "type": "object",
+              "properties": {
+                "evses": {
+                  "minItems": 1,
+                  "maxItems": 1000,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "connectors": {
+                        "minItems": 1,
+                        "maxItems": 8,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "connectorType": {
+                              "description": "OCPP 2.x connector type, e.g. cCCS2, cG105, sType2",
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9-]{1,20}$"
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "connectors"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "evses"
+              ],
               "additionalProperties": false
             },
             "chargerCapabilities": {
@@ -4113,6 +4193,46 @@
                               ]
                             }
                           },
+                          "additionalProperties": false
+                        },
+                        "topology": {
+                          "description": "How the connectors group into EVSEs (#628): evses[].connectors[], each with an optional connectorType. The connectors listed must be exactly `connectors`; connector ids run across the list. Omit for one connector per EVSE; cp.update keeps the current value when omitted",
+                          "type": "object",
+                          "properties": {
+                            "evses": {
+                              "minItems": 1,
+                              "maxItems": 1000,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "connectors": {
+                                    "minItems": 1,
+                                    "maxItems": 8,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "connectorType": {
+                                          "description": "OCPP 2.x connector type, e.g. cCCS2, cG105, sType2",
+                                          "type": "string",
+                                          "pattern": "^[A-Za-z0-9-]{1,20}$"
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "connectors"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "evses"
+                          ],
                           "additionalProperties": false
                         },
                         "chargerCapabilities": {
@@ -7161,6 +7281,46 @@
           },
           "additionalProperties": false
         },
+        "topology": {
+          "description": "How the connectors group into EVSEs (#628): evses[].connectors[], each with an optional connectorType. The connectors listed must be exactly `connectors`; connector ids run across the list. Omit for one connector per EVSE; cp.update keeps the current value when omitted",
+          "type": "object",
+          "properties": {
+            "evses": {
+              "minItems": 1,
+              "maxItems": 1000,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "connectors": {
+                    "minItems": 1,
+                    "maxItems": 8,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "connectorType": {
+                          "description": "OCPP 2.x connector type, e.g. cCCS2, cG105, sType2",
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9-]{1,20}$"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "connectors"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "evses"
+          ],
+          "additionalProperties": false
+        },
         "chargerCapabilities": {
           "description": "What the charger hardware delivers per connector (#327). The cap narrows the offered and accepted power and the energy register together, whatever the vehicle and the CSMS allow. A connector not listed is uncapped. Omit for no cap; cp.update keeps the current value when omitted",
           "type": "object",
@@ -8155,6 +8315,46 @@
               ]
             }
           },
+          "additionalProperties": false
+        },
+        "topology": {
+          "description": "How the connectors group into EVSEs (#628): evses[].connectors[], each with an optional connectorType. The connectors listed must be exactly `connectors`; connector ids run across the list. Omit for one connector per EVSE; cp.update keeps the current value when omitted",
+          "type": "object",
+          "properties": {
+            "evses": {
+              "minItems": 1,
+              "maxItems": 1000,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "connectors": {
+                    "minItems": 1,
+                    "maxItems": 8,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "connectorType": {
+                          "description": "OCPP 2.x connector type, e.g. cCCS2, cG105, sType2",
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9-]{1,20}$"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "connectors"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "evses"
+          ],
           "additionalProperties": false
         },
         "chargerCapabilities": {
@@ -9247,6 +9447,46 @@
               ]
             }
           },
+          "additionalProperties": false
+        },
+        "topology": {
+          "description": "How the connectors group into EVSEs (#628): evses[].connectors[], each with an optional connectorType. The connectors listed must be exactly `connectors`; connector ids run across the list. Omit for one connector per EVSE; cp.update keeps the current value when omitted",
+          "type": "object",
+          "properties": {
+            "evses": {
+              "minItems": 1,
+              "maxItems": 1000,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "connectors": {
+                    "minItems": 1,
+                    "maxItems": 8,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "connectorType": {
+                          "description": "OCPP 2.x connector type, e.g. cCCS2, cG105, sType2",
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9-]{1,20}$"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "connectors"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "evses"
+          ],
           "additionalProperties": false
         },
         "chargerCapabilities": {
@@ -11788,6 +12028,45 @@
           ],
           "additionalProperties": false
         },
+        "topology": {
+          "type": "object",
+          "properties": {
+            "evses": {
+              "minItems": 1,
+              "maxItems": 1000,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "connectors": {
+                    "minItems": 1,
+                    "maxItems": 8,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "connectorType": {
+                          "description": "OCPP 2.x connector type, e.g. cCCS2, cG105, sType2",
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9-]{1,20}$"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "connectors"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "evses"
+          ],
+          "additionalProperties": false
+        },
         "cpId": {
           "type": "string",
           "maxLength": 65536
@@ -12582,6 +12861,45 @@
           },
           "required": [
             "connectors"
+          ],
+          "additionalProperties": false
+        },
+        "topology": {
+          "type": "object",
+          "properties": {
+            "evses": {
+              "minItems": 1,
+              "maxItems": 1000,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "connectors": {
+                    "minItems": 1,
+                    "maxItems": 8,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "connectorType": {
+                          "description": "OCPP 2.x connector type, e.g. cCCS2, cG105, sType2",
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9-]{1,20}$"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "connectors"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "evses"
           ],
           "additionalProperties": false
         }
@@ -13573,6 +13891,46 @@
                   ]
                 }
               },
+              "additionalProperties": false
+            },
+            "topology": {
+              "description": "How the connectors group into EVSEs (#628): evses[].connectors[], each with an optional connectorType. The connectors listed must be exactly `connectors`; connector ids run across the list. Omit for one connector per EVSE; cp.update keeps the current value when omitted",
+              "type": "object",
+              "properties": {
+                "evses": {
+                  "minItems": 1,
+                  "maxItems": 1000,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "connectors": {
+                        "minItems": 1,
+                        "maxItems": 8,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "connectorType": {
+                              "description": "OCPP 2.x connector type, e.g. cCCS2, cG105, sType2",
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9-]{1,20}$"
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "connectors"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "evses"
+              ],
               "additionalProperties": false
             },
             "chargerCapabilities": {
@@ -14695,6 +15053,46 @@
                               ]
                             }
                           },
+                          "additionalProperties": false
+                        },
+                        "topology": {
+                          "description": "How the connectors group into EVSEs (#628): evses[].connectors[], each with an optional connectorType. The connectors listed must be exactly `connectors`; connector ids run across the list. Omit for one connector per EVSE; cp.update keeps the current value when omitted",
+                          "type": "object",
+                          "properties": {
+                            "evses": {
+                              "minItems": 1,
+                              "maxItems": 1000,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "connectors": {
+                                    "minItems": 1,
+                                    "maxItems": 8,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "connectorType": {
+                                          "description": "OCPP 2.x connector type, e.g. cCCS2, cG105, sType2",
+                                          "type": "string",
+                                          "pattern": "^[A-Za-z0-9-]{1,20}$"
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "connectors"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "evses"
+                          ],
                           "additionalProperties": false
                         },
                         "chargerCapabilities": {
@@ -16709,6 +17107,15 @@
             "maximum": 9007199254740991
           }
         },
+        "appliedAvailability": {
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
         "droppedMessages": {
           "type": "integer",
           "minimum": -9007199254740991,
@@ -16720,6 +17127,7 @@
         "missingSecrets",
         "notRestored",
         "droppedOpenSessions",
+        "appliedAvailability",
         "droppedMessages"
       ],
       "additionalProperties": false

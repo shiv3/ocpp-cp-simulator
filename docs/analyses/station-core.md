@@ -113,11 +113,11 @@ identical. M2 is the one stage with a declared second copy of a fact.
 | M3    | Cable, EV readiness and the energy holds move from `Connector` fields to the engine record; the cable is stored (D3)           | done    |
 | M4    | The 2.x handler derives `chargingState` from facts                                                                             | done    |
 | M5    | Status is computed from the facts; the three write scopes go away                                                              | done    |
-| M6    | Session aggregate: neutral id, version ids in adapter state, the start as a state machine                                      | partly  |
-| M7    | EVSE records with more than one connector (#628)                                                                               | planned |
+| M6    | Session aggregate: neutral id, version ids in adapter state, the start as a state machine                                      | done    |
+| M7    | EVSE records with more than one connector (#628)                                                                               | started |
 | M8    | The remaining slices, one at a time: local list (persistent, D3), cache, profiles, reservations, registration, power and modem | done    |
-| M9    | Timers become state, one kind at a time (heartbeat, connection, reservation, sampling, boot retry done)                        | partly  |
-| M10   | Outbound port takes events, one message family at a time                                                                       | planned |
+| M9    | Timers become state, one kind at a time (heartbeat, connection, reservation, sampling, boot retry, transaction resend done)    | done    |
+| M10   | Outbound port takes events, one message family at a time (all families through `publish`; queries stay on the port)            | done    |
 | M11   | One `StationStore` port; snapshot export and import (#1085)                                                                    | done    |
 | M12   | `StationRuntime` in the daemon, the browser and k6                                                                             | partly  |
 
@@ -327,6 +327,31 @@ announced (`sessionWireChange`) and stored at once. Before, the `Ended` event of
 transaction was still open and its next `seqNo` was the one `Ended` had just
 used. A daemon that died there came back to a running transaction and ended it a
 second time.
+
+**A start that waits is state** (`ConnectorRecord.pendingStart`). From the
+moment a start asks for an authorization until the answer is in, its connector is
+taken: another start is refused, a RemoteStartTransaction or
+RequestStartTransaction for it is Rejected, and one that names no connector goes
+to another. When the answer is in, the guards (`startRefusalOf`) run on what is
+true by then: no session, Operative, no fault that was not there when the start
+arrived. Before, the guards ran against a start that might have been overtaken,
+and the last to wake lost. It is not stored: a restart of the process forgets a
+start that waited, as it always did. A restart of the station or the EVSE and a
+power loss end it as `cancelled` (`cancelPendingStarts`): a late answer finds its
+start gone and opens nothing. A lost link does not cancel it, the offline rules
+answer it. The caller gets the reason (`StartTransactionOutcome.refusal`). Two starts pass a pending one: the cable's own
+(`TxStartPoint` `EVConnected`), and the token that was held for that cable. "The
+same EVSE is free" is the same question as "this connector is free" until M7.
+
+### M7: EVSEs with several connectors
+
+**The grouping is an option** (`topology`, `stationTopologyConfig.ts`): the
+connectors of a charge point listed EVSE by EVSE, each with an optional type.
+The flat connector id stays what 1.6, the control plane, scenarios and the
+stored rows use; `StationTopology` is the one place that maps it to an EVSE and
+a connector of 2.x. Without the option every connector is an EVSE of its own,
+and nothing on the wire differs. See
+[EVSEs with several connectors](../concepts/evse-topology.md).
 
 ### M8: slices
 
@@ -613,8 +638,8 @@ wrote). `StationRuntime`
 - `readBackConnectors()` and `readBackEngine()` put back what a restart keeps,
   in the order the daemon used and the equivalence test copies. `keepEngineState()`
   reads the engine row and keeps it stored. `snapshot()` takes a snapshot.
-  `StationRuntime.restore(definition, parts, snapshot)` is a static: restoring
-  is building. A running station has loaded its local list, cache, modem,
+  `restoreStation(definition, parts, snapshot)` (a function of its own, so a lean
+  host does not bundle the snapshot reader): restoring is building. A running station has loaded its local list, cache, modem,
   configuration, monitors and outbox, and would write them back over restored
   rows, so there is no way to restore into one. The snapshot is checked whole,
   the rows are cleared and written in one transaction (a station without a

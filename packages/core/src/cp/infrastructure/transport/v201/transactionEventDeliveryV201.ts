@@ -5,6 +5,8 @@ import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import { MAX_TIMER_MS } from "../../../shared/timers";
 import { clockOf, unrefTimerHandle } from "../../../shared/clock";
 import type { SimClock, TimerHandle } from "../../../shared/clock";
+import { ResendDeadlines } from "../../../domain/services/ResendDeadlines";
+import { timersOf } from "../../../domain/services/StationTimers";
 import type {
   PendingMessage,
   PendingMessageQueue,
@@ -28,8 +30,8 @@ export interface TransactionEventMessage {
   failed: number;
   /** Message ids of the transmissions still awaiting an answer. */
   readonly inFlight: Set<string>;
-  /** The resend waiting out `MessageAttemptInterval`, if any. */
-  resend?: TimerHandle;
+  /** The key of the resend waiting out `MessageAttemptInterval`, if any. */
+  resend?: string;
   done: boolean;
   /** A behavior's beforeSend dropped a transmission: the message was not
    *  refused by the socket, it was withdrawn on purpose. */
@@ -120,6 +122,9 @@ export class TransactionEventDeliveryV201 {
   /** E11.FR.05 thinning cursor: index into the idle queued `Updated` rows
    *  of the next row to drop; 1 at the start of an outage. */
   private _thinningCursor = 1;
+  /** The resends waiting out `MessageAttemptInterval`, as deadlines of the
+   *  station's timers. */
+  private readonly _resends: ResendDeadlines<TransactionEventMessage>;
 
   constructor(private readonly ctx: TransactionEventDeliveryContext) {
     this._chargePoint = ctx.chargePoint;
@@ -128,6 +133,14 @@ export class TransactionEventDeliveryV201 {
     this._pendingQueue = ctx.pendingQueue;
     this._pendingRequests = ctx.pendingRequests;
     this._awaitingReplay = this.hasIdleQueuedTransactionEvents();
+    this._resends = new ResendDeadlines(
+      timersOf(ctx.chargePoint),
+      "transactionResendV201",
+      (message) => {
+        message.resend = undefined;
+        this.transmitTransactionEvent(message);
+      },
+    );
   }
 
   /** The charge point's clock (the platform clock for a stand-in without one). */
@@ -470,7 +483,7 @@ export class TransactionEventDeliveryV201 {
     message.done = true;
     this._activeTransactionEvents.delete(message);
     if (message.resend !== undefined) {
-      this.clock.clearTimeout(message.resend);
+      this._resends.cancel(message.resend);
       message.resend = undefined;
     }
     for (const id of message.inFlight) {
@@ -556,12 +569,7 @@ export class TransactionEventDeliveryV201 {
       `[v2.0.1] ${describeTransactionEvent(payload)} ${what}; attempt ${attempt + 1}/${attempts} in ${delayMs / 1000}s`,
       LogType.TRANSACTION,
     );
-    const timer = this.clock.setTimeout(() => {
-      message.resend = undefined;
-      this.transmitTransactionEvent(message);
-    }, delayMs);
-    unrefTimerHandle(timer);
-    message.resend = timer;
+    message.resend = this._resends.arm(message, delayMs);
   }
 
   /** A resend that will never reach the CSMS: logged, no domain event. */

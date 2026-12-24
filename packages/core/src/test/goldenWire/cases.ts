@@ -4,6 +4,7 @@ import type { GoldenCase } from "./cases/helpers";
 import { availabilityCases } from "./cases/availability";
 import { configurationCases } from "./cases/configuration";
 import { connectionLossCases } from "./cases/connectionLoss";
+import { evseCases } from "./cases/evse";
 import { inboundCases } from "./cases/inbound";
 import { optInCases } from "./cases/optIn";
 import { resetCases } from "./cases/reset";
@@ -21,4 +22,5 @@ export const goldenCases: GoldenCase[] = [
   ...inboundCases,
   ...configurationCases,
   ...connectionLossCases,
+  ...evseCases,
 ];

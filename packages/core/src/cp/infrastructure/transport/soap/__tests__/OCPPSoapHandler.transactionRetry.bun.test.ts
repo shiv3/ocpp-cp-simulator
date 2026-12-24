@@ -190,10 +190,13 @@ beforeEach(() => csms.start());
 afterEach(() => csms.stop());
 
 function start(handler: OCPPSoapHandler, tx: Transaction): void {
-  handler.sendTransactionEvent({
-    phase: "started",
-    transaction: tx,
-    connectorId: 1,
+  handler.publish({
+    kind: "transaction",
+    lifecycle: {
+      phase: "started",
+      transaction: tx,
+      connectorId: 1,
+    },
   });
 }
 
@@ -244,10 +247,13 @@ describe("OCPP-S 1.6 transaction message retry (#585, errata 3.2)", () => {
     tx.id = 101;
     tx.meterStop = 5;
     tx.stopTime = new Date("2026-10-30T11:00:00.000Z");
-    handler.sendTransactionEvent({
-      phase: "ended",
-      transaction: tx,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "ended",
+        transaction: tx,
+        connectorId: 1,
+      },
     });
     await settle();
     await clock.advanceBy(60_000);
@@ -325,10 +331,13 @@ describe("OCPP-S 1.6 transaction message retry (#585, errata 3.2)", () => {
     const { clock, connector, handler, rejected, discarded } = setup();
     const tx = connector.transaction!;
     tx.stopTime = new Date("2026-10-30T10:30:00.000Z");
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: tx,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: tx,
+        connectorId: 1,
+      },
     });
     await settle();
     expect(rejected).toHaveLength(1);

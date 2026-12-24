@@ -150,10 +150,13 @@ describe("OCPP 2.x TransactionEvent CALLERROR retry (#490, E13)", () => {
 
   it("resends Started after interval x1, then x2, then discards it", () => {
     const { socket, tx, handler, rejected, discarded, cp } = setup();
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: tx,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: tx,
+        connectorId: 1,
+      },
     });
     const first = socket.last();
     expect(first.action).toBe("TransactionEvent");
@@ -218,10 +221,13 @@ describe("OCPP 2.x TransactionEvent CALLERROR retry (#490, E13)", () => {
 
   it("stops retrying once a resend gets a CALLRESULT", () => {
     const { socket, tx, handler, rejected, discarded } = setup();
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: tx,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: tx,
+        connectorId: 1,
+      },
     });
     socket.callError(socket.last().messageId);
     vi.advanceTimersByTime(60_000);
@@ -236,10 +242,13 @@ describe("OCPP 2.x TransactionEvent CALLERROR retry (#490, E13)", () => {
   it("reports a TransactionEvent in flight until answered, retries included (#537)", () => {
     const { socket, tx, handler } = setup();
     expect(handler.hasTransactionMessagesInFlight()).toBe(false);
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: tx,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: tx,
+        connectorId: 1,
+      },
     });
     // Awaiting its answer.
     expect(handler.hasTransactionMessagesInFlight()).toBe(true);
@@ -254,10 +263,13 @@ describe("OCPP 2.x TransactionEvent CALLERROR retry (#490, E13)", () => {
 
   it("does not retry a TransactionEvent answered with a CALLRESULT", () => {
     const { socket, tx, handler, rejected } = setup();
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: tx,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: tx,
+        connectorId: 1,
+      },
     });
     socket.callResult(socket.last().messageId, {});
     vi.advanceTimersByTime(10 * 60_000);
@@ -271,7 +283,11 @@ describe("OCPP 2.x TransactionEvent CALLERROR retry (#490, E13)", () => {
       attempts: 2,
       interval: 5,
     });
-    handler.sendTransactionUpdate(1, { triggerReason: "MeterValuePeriodic" });
+    handler.publish({
+      kind: "transactionUpdate",
+      connectorId: 1,
+      options: { triggerReason: "MeterValuePeriodic" },
+    });
     const updated = socket.last();
     expect((updated.payload as TransactionEventRequestV201).eventType).toBe(
       "Updated",
@@ -282,10 +298,13 @@ describe("OCPP 2.x TransactionEvent CALLERROR retry (#490, E13)", () => {
     socket.callError(socket.last().messageId);
 
     tx.stopTime = new Date("2026-10-29T11:00:00.000Z");
-    handler.sendTransactionEvent({
-      phase: "ended",
-      transaction: tx,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "ended",
+        transaction: tx,
+        connectorId: 1,
+      },
     });
     const ended = socket.last();
     expect((ended.payload as TransactionEventRequestV201).eventType).toBe(
@@ -314,13 +333,20 @@ describe("OCPP 2.x TransactionEvent CALLERROR retry (#490, E13)", () => {
   // message waits for a resend; it does not overtake it.
   it("holds back the next TransactionEvent while a retry waits, then sends it after the resend is answered", () => {
     const { socket, tx, handler } = setup();
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: tx,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: tx,
+        connectorId: 1,
+      },
     });
     socket.callError(socket.last().messageId);
-    handler.sendTransactionUpdate(1, { triggerReason: "MeterValuePeriodic" });
+    handler.publish({
+      kind: "transactionUpdate",
+      connectorId: 1,
+      options: { triggerReason: "MeterValuePeriodic" },
+    });
     const types = () =>
       socket
         .transactionEvents()
@@ -338,14 +364,25 @@ describe("OCPP 2.x TransactionEvent CALLERROR retry (#490, E13)", () => {
   // #565 (E13.FR.04), kept on top of the one-CALL-in-flight rule (#708).
   it("goes out in order once the final attempt failed", () => {
     const { socket, tx, handler, discarded } = setup({ attempts: 2 });
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: tx,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: tx,
+        connectorId: 1,
+      },
     });
     socket.callError(socket.last().messageId);
-    handler.sendTransactionUpdate(1, { triggerReason: "MeterValuePeriodic" });
-    handler.sendTransactionUpdate(1, { triggerReason: "MeterValuePeriodic" });
+    handler.publish({
+      kind: "transactionUpdate",
+      connectorId: 1,
+      options: { triggerReason: "MeterValuePeriodic" },
+    });
+    handler.publish({
+      kind: "transactionUpdate",
+      connectorId: 1,
+      options: { triggerReason: "MeterValuePeriodic" },
+    });
     const types = () =>
       socket
         .transactionEvents()
@@ -362,13 +399,20 @@ describe("OCPP 2.x TransactionEvent CALLERROR retry (#490, E13)", () => {
 
   it("is queued with the older events when the socket closes, in creation order", () => {
     const { socket, tx, handler } = setup();
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: tx,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: tx,
+        connectorId: 1,
+      },
     });
     socket.callError(socket.last().messageId);
-    handler.sendTransactionUpdate(1, { triggerReason: "MeterValuePeriodic" });
+    handler.publish({
+      kind: "transactionUpdate",
+      connectorId: 1,
+      options: { triggerReason: "MeterValuePeriodic" },
+    });
 
     socket.connected = false;
     handler.onWebSocketClosed();
@@ -388,10 +432,13 @@ describe("OCPP 2.x TransactionEvent CALLERROR retry (#490, E13)", () => {
 
   it("reads the settings at each CALLERROR", () => {
     const { socket, tx, handler, cp, discarded } = setup();
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: tx,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: tx,
+        connectorId: 1,
+      },
     });
     cp.configuration.transactionMessageAttempts.mockReturnValue(1);
     socket.callError(socket.last().messageId);
@@ -402,17 +449,24 @@ describe("OCPP 2.x TransactionEvent CALLERROR retry (#490, E13)", () => {
 
   it("treats attempts below 1 as a single transmission and a negative interval as 0", () => {
     const { socket, tx, handler, cp, discarded } = setup({ attempts: 0 });
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: tx,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: tx,
+        connectorId: 1,
+      },
     });
     socket.callError(socket.last().messageId);
     expect(discarded).toHaveLength(1);
 
     cp.configuration.transactionMessageAttempts.mockReturnValue(2);
     cp.configuration.transactionMessageRetryInterval.mockReturnValue(-5);
-    handler.sendTransactionUpdate(1, { triggerReason: "MeterValuePeriodic" });
+    handler.publish({
+      kind: "transactionUpdate",
+      connectorId: 1,
+      options: { triggerReason: "MeterValuePeriodic" },
+    });
     socket.callError(socket.last().messageId);
     vi.advanceTimersByTime(0);
     expect(socket.transactionEvents()).toHaveLength(3);
@@ -420,10 +474,13 @@ describe("OCPP 2.x TransactionEvent CALLERROR retry (#490, E13)", () => {
 
   it("cancels a pending retry when the WebSocket closes", () => {
     const { socket, tx, handler, rejected, discarded } = setup();
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: tx,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: tx,
+        connectorId: 1,
+      },
     });
     socket.callError(socket.last().messageId);
     expect(vi.getTimerCount()).toBe(1);
@@ -439,10 +496,13 @@ describe("OCPP 2.x TransactionEvent CALLERROR retry (#490, E13)", () => {
   // cancelling it; the replay is covered by the offline-queue tests.
   it("logs a warning naming the resend a WebSocket close queues", () => {
     const { socket, tx, handler } = setup();
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: tx,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: tx,
+        connectorId: 1,
+      },
     });
     socket.callError(socket.last().messageId);
     vi.mocked(logger.warn).mockClear();
@@ -457,10 +517,13 @@ describe("OCPP 2.x TransactionEvent CALLERROR retry (#490, E13)", () => {
 
   it("logs a warning naming the resend queued while disconnected", () => {
     const { socket, tx, handler } = setup();
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: tx,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: tx,
+        connectorId: 1,
+      },
     });
     socket.callError(socket.last().messageId);
     socket.connected = false;
@@ -478,10 +541,13 @@ describe("OCPP 2.x TransactionEvent CALLERROR retry (#490, E13)", () => {
 
   it("logs a warning naming the resend dropped while the socket stays up", () => {
     const { socket, tx, handler } = setup();
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: tx,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: tx,
+        connectorId: 1,
+      },
     });
     socket.callError(socket.last().messageId);
     socket.dropOutcome = "queue_overflow";
@@ -506,10 +572,13 @@ describe("OCPP 2.x TransactionEvent CALLERROR retry (#490, E13)", () => {
     expect(rejected).toEqual([]);
     expect(vi.getTimerCount()).toBe(0);
 
-    handler.sendTransactionEvent({
-      phase: "started",
-      transaction: tx,
-      connectorId: 1,
+    handler.publish({
+      kind: "transaction",
+      lifecycle: {
+        phase: "started",
+        transaction: tx,
+        connectorId: 1,
+      },
     });
     socket.callError(socket.last().messageId);
     socket.connected = false;

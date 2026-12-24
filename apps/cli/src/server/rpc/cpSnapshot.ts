@@ -51,6 +51,7 @@ export function importCpSnapshot(
   missingSecrets: string[];
   notRestored: string[];
   droppedOpenSessions: number[];
+  appliedAvailability: number[];
   droppedMessages: number;
 } {
   try {
@@ -65,6 +66,7 @@ export function importCpSnapshot(
       missingSecrets: [...report.missingSecrets],
       notRestored: [...report.notRestored],
       droppedOpenSessions: [...report.droppedOpenSessions],
+      appliedAvailability: [...report.appliedAvailability],
       droppedMessages: report.droppedMessages,
     };
   } catch (err) {

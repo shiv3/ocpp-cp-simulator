@@ -246,13 +246,17 @@ describe("ChargePoint power loss (#455)", () => {
       vi.setSystemTime(new Date("2026-01-01T10:00:10Z"));
       const result = cp.restorePower({ txResumptionTimeoutSeconds: 10 });
       expect(result.recovery).toBe("resume");
-      const update = vi.spyOn(cp["_outbox"], "sendTransactionUpdate");
+      const update = vi.spyOn(cp["_outbox"], "publish");
       accepted(cp);
       await Promise.resolve();
       await Promise.resolve();
-      expect(update).toHaveBeenCalledWith(1, {
-        triggerReason: "TxResumed",
-        chargingState: "Charging",
+      expect(update).toHaveBeenCalledWith({
+        kind: "transactionUpdate",
+        connectorId: 1,
+        options: {
+          triggerReason: "TxResumed",
+          chargingState: "Charging",
+        },
       });
     });
   });

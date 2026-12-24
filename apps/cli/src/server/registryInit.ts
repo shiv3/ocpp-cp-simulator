@@ -1,5 +1,6 @@
 import { isSoapVersion } from "@ocpp-cp-simulator/core/cp/domain/types/OcppVersion";
 import { meterQuirksProblem } from "@ocpp-cp-simulator/core/cp/domain/connector/meterQuirks";
+import { stationTopologyProblem } from "@ocpp-cp-simulator/core/cp/domain/topology/stationTopologyConfig";
 import { RpcFailure } from "@ocpp-cp-simulator/contracts/errors";
 import type { CreateChargePointParams } from "@ocpp-cp-simulator/client/interfaces/ChargePointService";
 import type { ChargePointInitOptions } from "../types";
@@ -10,14 +11,19 @@ import type { JsonObject } from "@ocpp-cp-simulator/contracts/behavior";
  * update. Refuses (`invalid_params`) meter value quirks the merged version
  * cannot have (#1133, #1134): checked on the merged options, before an update
  * tears the old charge point down, so an update to 2.x that keeps a 1.6
- * decimal comma is refused too.
+ * decimal comma is refused too. The same holds for a topology that does not
+ * list the connectors the station has (#628).
  */
 export function toInitOptions(
   params: CreateChargePointParams,
   existing?: ChargePointInitOptions,
 ): ChargePointInitOptions {
   const init = mergeInitOptions(params, existing);
-  const problem = meterQuirksProblem(init.ocppVersion ?? "OCPP-1.6J", init);
+  const problem =
+    meterQuirksProblem(init.ocppVersion ?? "OCPP-1.6J", init) ??
+    (init.topology
+      ? stationTopologyProblem(init.topology, init.connectors)
+      : null);
   if (problem) throw new RpcFailure("invalid_params", problem);
   return init;
 }
@@ -80,6 +86,7 @@ function mergeInitOptions(
     capabilityProfile: params.capabilityProfile ?? existing?.capabilityProfile,
     chargerCapabilities:
       params.chargerCapabilities ?? existing?.chargerCapabilities,
+    topology: params.topology ?? existing?.topology,
     modem: params.modem ?? existing?.modem,
     tls: params.tls ?? existing?.tls,
     tlsCaPath: params.tlsCaPath ?? existing?.tlsCaPath,

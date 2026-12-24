@@ -100,13 +100,6 @@ export class SerialCallQueueV16 {
   // TransactionMessageRetryInterval (60s).
   private static readonly SERIAL_CALL_TIMEOUT_MS = 30_000;
 
-  /** #527: transaction-related messages waiting out their
-   *  TransactionMessageRetryInterval after a CALLERROR, keyed by timer. */
-  private readonly _transactionMessageRetries = new Map<
-    TimerHandle,
-    SerialEntry
-  >();
-
   /**
    * #565, §3.7: while a resend waits (its retry interval, the serial queue,
    * in flight), new transaction-related messages wait behind it, in order;
@@ -138,7 +131,6 @@ export class SerialCallQueueV16 {
       webSocket: this._webSocket,
       logger: this._logger,
       clock: () => this.clock,
-      transactionMessageRetries: this._transactionMessageRetries,
       serialQueue: () => this._serialQueue,
       setSerialQueue: (queue) => {
         this._serialQueue = queue;
@@ -260,7 +252,7 @@ export class SerialCallQueueV16 {
     return [
       ...this._serialQueue,
       ...(this._held ?? []),
-      ...this._transactionMessageRetries.values(),
+      ...this.callErrors.resends.values(),
     ].some(waits);
   }
 
@@ -319,7 +311,7 @@ export class SerialCallQueueV16 {
     const entries = [
       ...this._serialQueue,
       ...(this._held ?? []),
-      ...this._transactionMessageRetries.values(),
+      ...this.callErrors.resends.values(),
     ];
     if (entries.some((e) => is(e.action, e.payload, e.connectorId)))
       return true;
@@ -683,7 +675,7 @@ export class SerialCallQueueV16 {
     const tx = (e: { action: OCPPAction }) => isTransactionRelated(e.action);
     if (this._serialInFlight !== null && tx(this._serialInFlight)) return true;
     if (this._serialQueue.some(tx)) return true;
-    return this._transactionMessageRetries.size > 0 || !!this._held?.length;
+    return this.callErrors.resends.size > 0 || !!this._held?.length;
   }
 
   /** The socket closed: the first step of the handler's onWebSocketClosed.
@@ -707,11 +699,10 @@ export class SerialCallQueueV16 {
     // queue (§3.7: queue transaction-related messages while offline), ahead
     // of the queued CALLs, which are younger. Replayed after the next boot,
     // it goes on with its count: §3.7.1 counts failures for this message.
-    for (const [timer, resend] of this._transactionMessageRetries) {
-      this.clock.clearTimeout(timer);
+    for (const [key, resend] of this.callErrors.resends.entries()) {
+      this.callErrors.resends.cancel(key);
       this.salvageOrDiscard(resend, "socket_closed");
     }
-    this._transactionMessageRetries.clear();
     // Salvage every UNSENT queued CALL (they never reached the wire) in FIFO order.
     for (const entry of this._serialQueue) {
       this.salvageOrDiscard(entry, "socket_closed");

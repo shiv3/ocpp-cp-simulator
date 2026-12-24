@@ -216,8 +216,8 @@ So after a daemon restart with `--state-db`, an in-flight transaction resumes
 with its session. A `cp.update` reads the connector rows back the same way
 when the new station is the one they were written for: with `--state-db`, and
 the same CSMS (`wsUrl`, `supervisionUrls`, SOAP `centralSystemUrl`, compared
-as parsed URLs), connector count and OCPP version. Credentials, TLS and
-vendor may change. A `cp.update` that changes any of those three, or runs
+as parsed URLs), connector count, topology (the EVSE grouping, compared by meaning; `connectorType` alone may change) and OCPP version. Credentials, TLS and
+vendor may change. A `cp.update` that changes any of those, or runs
 without `--state-db`, starts clean and leaves the session `interrupted`: the
 transaction id is the old CSMS's, and a different station shape cannot read
 the old rows. A browser reload restores none and leaves it `interrupted`.
@@ -343,6 +343,42 @@ whatever the stop point (it goes `SuspendedEV`, as before). `TxStartPoint` /
 `TxStopPoint` sets that need a power-path, energy-transfer or parking-bay
 signal the simulator does not model are not accepted. 1.6 has no start or stop
 points.
+
+### A start that waits for its authorization
+
+From the moment a start asks for an authorization until the answer is in, the
+connector is taken. Another `start_transaction` there is refused without an
+Authorize of its own, a RemoteStartTransaction or RequestStartTransaction for it
+is `Rejected` (2.x `reasonCode` `TxInProgress`), and a remote start that names no
+connector goes to another one. When the answer is in, the start goes ahead only
+if the connector has no transaction, is Operative and has not become `Faulted`
+meanwhile. A cable that starts its own transaction (`TxStartPoint`
+`EVConnected`) does not wait for the tag that is being authorized.
+
+A start that is still waiting ends like this when the station is overtaken:
+
+| Meanwhile                                                               | The start                                                                                                           |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Reset of the station or of its EVSE, a firmware reboot, or a power loss | Cancelled: whatever the answer is, nothing starts, and the connector is free for the next start                     |
+| The WebSocket closes                                                    | Answered at once by the [offline rules](local-authorization.md): it starts, and is reported later, or it is refused |
+| The simulator process stops                                             | Forgotten: it is not stored                                                                                         |
+
+The caller is told. The answer of `start_transaction` (control plane, MCP, JSON
+Lines) is `{ started, denialStatus?, refusal? }`, the REPL prints the reason, and
+a scenario's Transaction node logs it and goes on. `denialStatus` is the
+authorization status that was not `Accepted`; `refusal` is one of:
+
+| `refusal`     | The connector                                                 |
+| ------------- | ------------------------------------------------------------- |
+| `inSession`   | has a transaction                                             |
+| `starting`    | has another start that waits for its authorization            |
+| `inoperative` | is Inoperative                                                |
+| `faulted`     | became `Faulted` during the wait                              |
+| `cancelled`   | restarted, or lost the transaction the tag was for, meanwhile |
+
+Neither is there for a start that another rule stopped (a reservation, a master
+pass) or that waits for the cable; the log names those. A remote start that is
+refused after it was `Accepted` sends nothing more, as before.
 
 ## EV-side disconnect and connection loss
 

@@ -152,7 +152,8 @@ import type {
   ChargePointTimelineProjector,
 } from "../services/ChargePointTimeline";
 import type { Behavior } from "@ocpp-cp-simulator/contracts/behavior";
-import { StationTopology } from "../topology/StationTopology";
+import type { StationTopology } from "../topology/StationTopology";
+import { stationTopologyOf } from "../topology/stationTopologyConfig";
 import {
   DEFAULT_INBOUND_VALIDATION,
   DEFAULT_OCPP2_STATUS_CADENCE,
@@ -217,7 +218,7 @@ export class ChargePoint {
   /** The station's state document (`StationState`). */
   private readonly _stationState = new StationState();
   /** The deadlines of every timer of this station, and what arms them. */
-  private readonly _timers: StationTimers;
+  readonly timers: StationTimers;
   /** #609 */
   private readonly _reconnectPolicy: ReconnectPolicy;
 
@@ -282,7 +283,7 @@ export class ChargePoint {
       this._parts.statusControl.stationStatus = status;
     },
     timelineProjector: () => this._timelineProjector,
-    timers: () => this._timers,
+    timers: () => this.timers,
     topology: () => this._topology,
     txEndedAligned: () => this._txEndedAligned,
     vehicleDrivers: () => this._vehicleDrivers,
@@ -442,9 +443,9 @@ export class ChargePoint {
   ) {
     this._parts.boot.bootNotification = _bootNotification;
     this._clock = simulation.clock ?? realClock;
-    this._timers = new StationTimers(this._clock, this._stationState);
-    // #628: the 1:1 station until the topology is configurable.
-    this._topology = StationTopology.identity(connectorCount);
+    this.timers = new StationTimers(this._clock, this._stationState);
+    const { topology } = transportOptions;
+    this._topology = stationTopologyOf(topology, connectorCount);
     // #575: before the connectors and the transport (handlers read it).
     this._behaviors = deps.createBehaviorRegistry({
       ocppVersion: () => this._ocppVersion,
@@ -552,7 +553,7 @@ export class ChargePoint {
     this._heartbeat = deps.createHeartbeat(
       this._logger,
       this._clock,
-      this._timers,
+      this.timers,
     );
     this._heartbeat.setHeartbeatCallback(() =>
       this._outbox.publish({ kind: "heartbeat" }),
@@ -560,7 +561,7 @@ export class ChargePoint {
     this._clockAligned = new ClockAlignedMeterScheduler(
       (boundary) => this.emitClockAlignedSamples(boundary),
       this._clock,
-      this._timers,
+      this.timers,
       "meterAligned",
     );
     this._txEndedAligned = new ClockAlignedMeterScheduler(
@@ -570,7 +571,7 @@ export class ChargePoint {
           boundary,
         ),
       this._clock,
-      this._timers,
+      this.timers,
       "txEndedAligned",
     );
 
@@ -587,7 +588,7 @@ export class ChargePoint {
           reservation,
         ),
       this._clock,
-      this._timers,
+      this.timers,
       this._stationState,
     );
     // #452: read on every decision; `_configuration` is assigned further down.
@@ -796,7 +797,6 @@ export class ChargePoint {
     return new Map(this._connectors);
   }
 
-  /** How the domain connectors group into EVSEs (#628). @see StationTopology */
   get topology(): StationTopology {
     return this._topology;
   }
@@ -1295,7 +1295,6 @@ export class ChargePoint {
     );
   }
 
-  /** Send a CP-initiated DataTransfer.req (§4.3). */
   /** Station-initiated DataTransfer.req; resolves with the CSMS's answer
    *  (#348). See {@link IChargePointMessageHandler.sendDataTransfer}. */
   sendDataTransfer(
@@ -1664,7 +1663,8 @@ export class ChargePoint {
   }
 
   private readonly transactionPorts: TransactionPorts = {
-    sendTransactionEvent: (event) => this._outbox.sendTransactionEvent(event),
+    sendTransactionEvent: (lifecycle) =>
+      this._outbox.publish({ kind: "transaction", lifecycle }),
     startConnectionTimeout: (connectorId) =>
       this._parts.connectionTimeouts.start(connectorId),
   };

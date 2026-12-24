@@ -3,6 +3,7 @@ import { cancellablePromise } from "./cancellable";
 import type { ChargePoint } from "../../domain/charge-point/ChargePoint";
 import type { Connector } from "../../domain/connector/Connector";
 import { OCPPStatus, ReservationStatus } from "../../domain/types/OcppTypes";
+import { reserveNowRefusal } from "../../domain/reservation/reservationModel";
 import { LogType, type LogEntry } from "../../shared/Logger";
 import { parseFrameMessage } from "../verification/ocpp";
 import type {
@@ -455,6 +456,16 @@ export const createScenarioExecutorCallbacks = (
       const resolvedId =
         reservationId ||
         rngOf(chargePoint, "scenario-reservation").int(0, 1000000);
+      // The CSMS's ReserveNow is refused for a connector that is occupied,
+      // faulted or unavailable (1.6 §5.13); a node does not get around that.
+      const refusal = reserveNowRefusal(chargePoint, connector.id, resolvedId);
+      if (refusal) {
+        log(
+          `ReserveNow of connector ${connector.id} not made: ${refusal} (§5.13)`,
+          "warn",
+        );
+        return resolvedId;
+      }
       const status = chargePoint.reservationManager.createReservation(
         connector.id,
         expiryDate,
@@ -478,9 +489,10 @@ export const createScenarioExecutorCallbacks = (
         // connector of a multi-connector CP doesn't clear the wrong one.
         const reserved = chargePoint.getConnector(reservation.connectorId);
         if (reserved && reserved.status === OCPPStatus.Reserved) {
+          // What a free connector shows: Preparing with a cable in (§4.9).
           chargePoint.updateConnectorStatus(
             reservation.connectorId,
-            OCPPStatus.Available,
+            chargePoint.statusWhenFree(reservation.connectorId),
           );
         }
       }

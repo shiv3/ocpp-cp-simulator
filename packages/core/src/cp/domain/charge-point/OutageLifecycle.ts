@@ -34,6 +34,7 @@ import type { ConfigurationStore } from "./ConfigurationStore";
 import type { ConnectionTimeouts } from "./ConnectionTimeouts";
 import type { ConnectorStatusControl } from "./ConnectorStatusControl";
 import type { MeterSampling } from "./MeterSampling";
+import { cancelPendingStarts } from "./pendingStarts";
 import type { PowerLossController } from "./PowerLossController";
 import type { ScenarioCallOwnership } from "./ScenarioCallOwnership";
 import type { VehicleBehaviorDriver } from "./VehicleBehaviorDriver";
@@ -484,6 +485,7 @@ export class OutageLifecycle {
   reset(reason: BootReason): void {
     const host = this.host;
     host.state.bootReason = reason;
+    cancelPendingStarts(host.connectors().values(), host.writeConnector);
     // The reset's own boot goes out at the next open, even when the link is
     // down and the connect below is deferred (#930).
     this.bootOnNextOpen = true;
@@ -506,6 +508,7 @@ export class OutageLifecycle {
    */
   dispose(): void {
     const host = this.host;
+    cancelPendingStarts(host.connectors().values(), host.writeConnector);
     const drivers = host.vehicleDrivers();
     for (const driver of drivers.values()) driver.dispose();
     drivers.clear();

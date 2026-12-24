@@ -23,12 +23,25 @@ function csmsAddresses(init: ChargePointInitOptions): string[] {
 }
 
 /**
+ * The EVSE grouping by meaning: how many connectors each EVSE has. No topology
+ * is the 1:1 station, every connector an EVSE of its own, the same as a
+ * topology that says so. `connectorType` does not change the grouping.
+ */
+function evseShape(init: ChargePointInitOptions): number[] {
+  return (
+    init.topology?.evses.map((evse) => evse.connectors.length) ??
+    Array.from({ length: init.connectors }, () => 1)
+  );
+}
+
+/**
  * Whether a `cp.update` rebuild carries the open state of the old station
  * (transactions, cables, connector status) over, as a restart does. It does
  * when there is a database to read it from and the new station is the one the
  * rows were written for: same CSMS (`wsUrl`, `supervisionUrls`, SOAP
- * `centralSystemUrl`, compared as parsed URLs), same number of connectors and
- * same OCPP version. A transaction id is the old CSMS's: a station that dials
+ * `centralSystemUrl`, compared as parsed URLs), same number of connectors,
+ * same EVSE grouping (compared by meaning, see {@link evseShape}) and same
+ * OCPP version. A transaction id is the old CSMS's: a station that dials
  * another one would send it a StopTransaction for a transaction it never
  * heard of. Credentials, TLS, vendor and the like do not matter. Otherwise the
  * rebuilt station starts clean, its open sessions reported as interrupted.
@@ -43,6 +56,12 @@ export function keepsOpenState(
   if (
     (previous.ocppVersion ?? DEFAULT_VERSION) !==
     (next.ocppVersion ?? DEFAULT_VERSION)
+  )
+    return false;
+  const shape = evseShape(next);
+  if (
+    evseShape(previous).length !== shape.length ||
+    evseShape(previous).some((count, i) => count !== shape[i])
   )
     return false;
   const was = csmsAddresses(previous);

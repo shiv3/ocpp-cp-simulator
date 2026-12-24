@@ -3,7 +3,7 @@ import React, { useState } from "react";
 
 import { cn } from "@/lib/utils";
 
-import type { BatteryTone } from "./connectorCardModel";
+import type { BatteryTone } from "./EvBattery.types";
 
 export interface EvBatteryProps {
   /** Live SoC in %, null when the connector reports none. */

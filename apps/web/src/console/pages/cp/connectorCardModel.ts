@@ -9,9 +9,8 @@ import {
 import { OCPPStatus } from "@ocpp-cp-simulator/core/cp/domain/types/OcppTypes";
 
 import { t } from "@/i18n";
+import type { BatteryTone } from "./EvBattery.types";
 import { curveDurationMin, curvePeakKw, type PowerPoint } from "./powerCurve";
-
-export type BatteryTone = "charging" | "idle" | "full" | "faulted";
 
 /** Fill colour by state: a fault wins, then a reached target, then charging. */
 export function batteryTone(

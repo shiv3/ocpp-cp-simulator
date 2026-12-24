@@ -136,7 +136,7 @@ Available for:
 ## Development
 
 ```bash
-npm install
+bun install
 
 # Desktop dev mode (requires Rust + Bun)
 #   In debug builds the desktop shell spawns `bun apps/cli/src/main.ts ...`
@@ -153,7 +153,7 @@ npm run tauri:build
 
 ### Prerequisites
 
-- Node.js (v18 or later)
+- Node.js 22.13 or later (`engines` in `package.json`)
 - Bun (used to compile the CLI sidecar for `tauri:build`; needed for `tauri:dev` too since the desktop shell spawns `bun apps/cli/src/main.ts`)
 - Rust (latest stable, desktop only)
 - Platform-specific dependencies:

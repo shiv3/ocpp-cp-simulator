@@ -191,7 +191,7 @@ sent:
 because they do not change the connector through the engine: the `statusNotification` scenario node and
 `update_connector_status` with any StatusNotification field (`errorCode`, `info`, `vendorErrorCode`,
 `vendorId`, `timestamp`, `suppressChargingStateTransactionEvent`), which send the message as given without
-updating the connector, a raw `ocppCall` node or `ocpp.call` request, and connector 0 (the table is for
+updating the connector, a raw `ocppCall` node or `send_ocpp_call` request, and connector 0 (the table is for
 `connectorId > 0`).
 
 OCPP 1.6J only: the table is written in the 1.6 status vocabulary, and 2.x reports connectors through a

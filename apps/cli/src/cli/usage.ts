@@ -431,5 +431,8 @@ HTTP endpoints (see docs/entities/daemon.md):
   GET    /socket.io/       Socket.IO / Engine.IO transport
   POST   /socket.io/       Socket.IO / Engine.IO transport
   POST   /mcp             MCP (Model Context Protocol) Streamable HTTP endpoint
+
+Features by task (signed meter values, raw frames, response overrides, step
+mode, background traffic, ...): docs/index.md -> "Find a feature by task".
 `);
 }

@@ -16,6 +16,10 @@ export type EnergyTransfer =
 /** What is true at one connector. */
 export interface ConnectorFacts {
   readonly cable: CableState;
+  /** Whether the EV asks for energy; means something only with a cable in. */
+  readonly evReady: boolean;
+  /** The connector was given back although a cable is in it. */
+  readonly freedWithCable: boolean;
   /** Somebody is at the connector without a cable (a bay sensor, a presented
    *  tag). */
   readonly occupied: boolean;
@@ -33,11 +37,19 @@ export interface ConnectorFacts {
   readonly inSession: boolean;
   /** Apart from the session: energy can flow without one. */
   readonly energyTransfer: EnergyTransfer;
+  /** The EV side asked for nothing or went away while the session stays: no
+   *  energy is offered until it comes back. */
+  readonly energyOfferSuspended: boolean;
+  /** The CSMS refused the id of the open session and the station keeps the
+   *  session: no energy until the session ends. */
+  readonly energyHeld: boolean;
 }
 
 export function initialConnectorFacts(): ConnectorFacts {
   return {
     cable: "unplugged",
+    evReady: true,
+    freedWithCable: false,
     occupied: false,
     finishing: false,
     faulted: false,
@@ -46,5 +58,7 @@ export function initialConnectorFacts(): ConnectorFacts {
     inoperativeOverridden: false,
     inSession: false,
     energyTransfer: "idle",
+    energyOfferSuspended: false,
+    energyHeld: false,
   };
 }

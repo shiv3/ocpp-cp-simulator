@@ -7,6 +7,7 @@ import { migration0030ReservationAuthorizeIdTag } from "./0030-reservation-autho
 import { migration0031ChargerCapabilities } from "./0031-charger-capabilities";
 import { migration0032MeterValueQuirks } from "./0032-meter-value-quirks";
 import { migration0033TxEndedSamples } from "./0033-tx-ended-samples";
+import { migration0034ConnectorCable } from "./0034-connector-cable";
 
 /**
  * Forward migrations 26 and later, one file per version.
@@ -44,6 +45,7 @@ export const MIGRATIONS: readonly Migration[] = [
   migration0031ChargerCapabilities,
   migration0032MeterValueQuirks,
   migration0033TxEndedSamples,
+  migration0034ConnectorCable,
 ];
 
 /** Problems with a migration list; empty when it is well formed. */

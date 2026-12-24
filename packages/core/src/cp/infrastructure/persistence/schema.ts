@@ -260,6 +260,7 @@ CREATE TABLE IF NOT EXISTS connector_runtime (
   availability                     TEXT NOT NULL,
   scheduled_availability           TEXT,
   transaction_json                 TEXT,
+  cable_plugged                    INTEGER,
   meter_value_wh                   INTEGER NOT NULL DEFAULT 0,
   soc_percent                      REAL,
   soc_awaits_next_transaction      INTEGER,
@@ -431,34 +432,21 @@ export function perChargePointTables(): readonly string[] {
 
 import type { Database } from "../../domain/persistence/Database";
 import { latestVersion, MIGRATIONS, type Migration } from "./migrations";
-import { readStoredVersion } from "./storedSchemaVersion";
+import {
+  readStoredVersion,
+  SchemaVersionMismatchError,
+} from "./storedSchemaVersion";
 
-export { SchemaVersionCorruptError } from "./storedSchemaVersion";
+export {
+  SchemaVersionCorruptError,
+  SchemaVersionMismatchError,
+} from "./storedSchemaVersion";
 import { FLEET_TEMPLATES_TABLE_SQL } from "./migrations/0027-fleet-templates";
 import { TX_ENDED_SAMPLES_TABLE_SQL } from "./migrations/0033-tx-ended-samples";
 import {
   LEGACY_STARTUP_SOURCE_PREFIX,
   legacyGeneratedBaseId,
 } from "./legacyStartupInstances";
-
-/**
- * Thrown when the on-disk DB was written by a future / forward-incompatible
- * build of the simulator. We refuse to open it rather than silently
- * dropping or rewriting data the older code doesn't understand.
- */
-export class SchemaVersionMismatchError extends Error {
-  constructor(
-    public readonly stored: number,
-    public readonly supported: number,
-  ) {
-    super(
-      `Refusing to open state DB: stored schema version ${stored} is ` +
-        `newer than the simulator's supported version ${supported}. ` +
-        `Upgrade the simulator or point --state-db at a fresh path.`,
-    );
-    this.name = "SchemaVersionMismatchError";
-  }
-}
 
 /**
  * Apply pending schema changes. Idempotent — running on an up-to-date DB

@@ -32,7 +32,7 @@ related:
   - ../analyses/scenario-or-behavior.md
   - ../analyses/charger-engine-migration.md
   - ../analyses/testing-strategy.md
-updated: 2026-11-24
+updated: 2026-12-24
 ---
 
 # Charger engine
@@ -366,7 +366,7 @@ behavior. A reload of a held dormant behavior keeps the old rules until the run 
 ### The engine
 
 `ChargerEngine` is one per charge point (`application/engine/`). It owns `ChargerState`, a JSON-serializable
-record of the connectors (status, availability, scheduled availability, error info, the transaction, and the facts of [the station core](../analyses/station-core.md)), the last
+record of the connectors (status, availability, scheduled availability, error info, the transaction, and the facts of [the station core](../analyses/station-core.md): cable, EV readiness and energy holds live only there), the last
 firmware, signed firmware, log and diagnostics status reported, and `behaviors`, the `ctx.state` of every
 loaded behavior. Reservations stay in `ReservationManager` (a map of dated records with an expiry timer each; it is
 used on its own by scenarios and tests), so `engine.snapshot()` is not the whole station. Every mutation goes

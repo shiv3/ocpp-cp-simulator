@@ -89,15 +89,36 @@ function inputsOf(
   const operative = next.availability === "Operative";
   switch (write.kind) {
     case "status":
-      return inputsOfStatus(write.status, operative, facts);
+      return [
+        ...inputsOfStatus(write.status, operative, facts),
+        // The offer is suspended for as long as the EV side is (#488).
+        ...(write.status === OCPPStatus.SuspendedEV
+          ? []
+          : ([{ type: "suspendEnergyOffer", on: false }] as const)),
+      ];
     case "availability":
       return [{ type: "overrideInoperative", on: false }];
     case "transaction.set":
     case "transaction.patch":
       return [sessionInput(next)];
+    case "cable":
+      return [{ type: write.plugged ? "plugIn" : "unplug" }];
+    case "evReady":
+      return [{ type: "setEvReady", ready: write.ready }];
+    case "energyOffer":
+      return [{ type: "suspendEnergyOffer", on: write.suspended }];
+    case "energyHold":
+      return [{ type: "holdEnergy", on: write.held }];
     case "restore":
       return [
         sessionInput(next),
+        // Before the status, which says whether a cable that is in counts.
+        ...(write.ev
+          ? ([
+              { type: write.ev.plugged ? "plugIn" : "unplug" },
+              { type: "setEvReady", ready: write.ev.ready },
+            ] as const)
+          : []),
         ...inputsOfStatus(write.status, operative, facts),
       ];
     default:
@@ -107,8 +128,8 @@ function inputsOf(
 
 /**
  * The facts of `next`, the record `write` produced (docs/analyses/station-core.md,
- * M2). The status is still what everything reads; the facts follow it, and
- * their OCPP 1.6 projection must give it back.
+ * M2 and M3). The status is still what everything reads as such; the facts
+ * follow it, and their OCPP 1.6 projection must give it back.
  */
 export function reduceFactsOfWrite(
   facts: ConnectorFacts,

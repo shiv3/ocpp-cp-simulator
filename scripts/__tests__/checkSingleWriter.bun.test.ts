@@ -22,6 +22,8 @@ describe("scanSource", () => {
         connectors.get(id)!.currentErrorCode = "NoError";
         (connector).errorInfo = null;
         connector.vendorErrorCode ??= "x";
+        connector.energyOfferSuspended = true;
+        connector.energyHeld = false;
       `),
     ).toEqual([
       "status",
@@ -30,6 +32,8 @@ describe("scanSource", () => {
       "currentErrorCode",
       "errorInfo",
       "vendorErrorCode",
+      "energyOfferSuspended",
+      "energyHeld",
     ]);
   });
 

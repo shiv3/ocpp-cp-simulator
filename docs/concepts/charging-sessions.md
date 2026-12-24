@@ -32,7 +32,7 @@ related:
   - local-authorization.md
   - power-loss.md
   - smart-charging.md
-updated: 2026-11-15
+updated: 2026-12-24
 ---
 
 # Charging sessions
@@ -301,10 +301,14 @@ Rules:
   Operative, a reservation that ends, the firmware hold) shows `Preparing` (2.x
   `Occupied`) instead of `Available` (1.6 §4.9; 2.0.1 G01, H03.FR.10). A plug-in on an
   idle `Available` connector always reports `Preparing`.
-- The cable is **not persisted** and a restart or reconnect invents no cable
-  transition: a restored connector shows `connected-*` only when its transaction
-  or a cable-only status (`Preparing`, `Finishing`, `Suspended*`, `Charging`)
-  proves one, and never sends a status for it. A reset of an idle plugged-in
+- The cable is **persisted** by the daemon with a state DB
+  (`connector_runtime.cable_plugged`, schema v34) and a restart or reconnect
+  invents no cable transition: the restored connector has the cable it had, also
+  when its status does not show it (`Available`, `Unavailable`, `Reserved`,
+  `Faulted`), and never sends a status for it. A connector restored as
+  `Charging`, `Suspended*` or `Finishing` always has a cable; a row written
+  before v34 also infers one from `Preparing` or a running transaction. Whether
+  the EV is ready is not stored: it is not ready only on `SuspendedEV`. A reset of an idle plugged-in
   connector keeps `Preparing`.
 - The connector lock and a partial plug are not modelled.
 

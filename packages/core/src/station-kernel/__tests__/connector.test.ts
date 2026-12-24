@@ -196,16 +196,57 @@ describe("reduceConnectorFacts", () => {
     expect(reduceConnectorFacts(open, { type: "finish" })).toBe(open);
   });
 
-  it("ends a presence, a finished session and the cable with a vacate", () => {
+  it("ends a presence and a finished session with a vacate, not the cable", () => {
+    const facts = run([
+      { type: "occupy" },
+      { type: "plugIn" },
+      { type: "startSession" },
+      { type: "endSession" },
+      { type: "vacate" },
+    ]);
+    expect(facts).toEqual({
+      ...offered,
+      cable: "plugged",
+      freedWithCable: true,
+    });
+    expect(reduceConnectorFacts(facts, { type: "unplug" })).toEqual(offered);
+  });
+
+  it("is free with a cable left in, until something happens at it", () => {
     expect(
-      run([
-        { type: "occupy" },
+      statuses([
         { type: "plugIn" },
-        { type: "startSession" },
-        { type: "endSession" },
         { type: "vacate" },
+        { type: "occupy" },
+        { type: "vacate" },
+        { type: "plugIn" },
       ]),
-    ).toEqual(offered);
+    ).toEqual([
+      "Preparing",
+      "Available",
+      "Preparing",
+      "Available",
+      "Preparing",
+    ]);
+  });
+
+  it("keeps the energy flowing without a session when the cable goes", () => {
+    expect(
+      statuses([
+        { type: "setEnergyTransfer", to: "charging" },
+        { type: "unplug" },
+      ]),
+    ).toEqual(["Charging", "Charging"]);
+  });
+
+  it("asks a plugged-in EV for its readiness again at every cable change", () => {
+    const paused = run([
+      { type: "plugIn" },
+      { type: "setEvReady", ready: false },
+    ]);
+    expect(paused.evReady).toBe(false);
+    expect(run([{ type: "unplug" }], paused).evReady).toBe(true);
+    expect(run([{ type: "plugIn" }], paused).evReady).toBe(true);
   });
 
   it("holds a reservation until it ends", () => {

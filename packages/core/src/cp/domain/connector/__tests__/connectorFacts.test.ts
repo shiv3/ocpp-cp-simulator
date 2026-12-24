@@ -90,6 +90,27 @@ describe("the facts beside a connector's status", () => {
     ]);
   });
 
+  it("keep the cable through every status, and follow the status with it in", () => {
+    for (const to of STATUSES) {
+      const record = run([{ kind: "cable", plugged: true }, status(to)]);
+      expect(record.facts.cable).toBe("plugged");
+      expect(projected(record)).toBe(to);
+    }
+  });
+
+  it("suspend the energy offer for as long as the status is SuspendedEV", () => {
+    for (const to of STATUSES) {
+      const record = run([
+        { kind: "energyOffer", suspended: true },
+        status(to),
+      ]);
+      expect([to, record.facts.energyOfferSuspended]).toEqual([
+        to,
+        to === OCPPStatus.SuspendedEV,
+      ]);
+    }
+  });
+
   // What M5 has to decide: today these writes win over an open session.
   it("keep an open session through a status that denies it", () => {
     const denied = STATUSES.filter((s) => {
@@ -110,16 +131,20 @@ describe("the facts beside a connector's status", () => {
 
   it("follow a restored snapshot", () => {
     for (const s of STATUSES) {
-      const record = run([
-        {
-          kind: "restore",
-          status: s,
-          availability: "Operative",
-          scheduledAvailability: null,
-          transaction: null,
-        },
-      ]);
-      expect(projected(record)).toBe(s);
+      for (const plugged of [true, false]) {
+        const record = run([
+          {
+            kind: "restore",
+            status: s,
+            availability: "Operative",
+            scheduledAvailability: null,
+            transaction: null,
+            ev: { plugged, ready: true },
+          },
+        ]);
+        expect(projected(record)).toBe(s);
+        expect(record.facts.cable).toBe(plugged ? "plugged" : "unplugged");
+      }
     }
   });
 });

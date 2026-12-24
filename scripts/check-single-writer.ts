@@ -1,8 +1,8 @@
 // scripts/check-single-writer.ts
 //
 // One writer for connector state (docs/concepts/charger-engine.md, "Charger
-// engine"). The status, availability, scheduled availability and error fields
-// of a connector are a record in the charger engine's state, and the engine
+// engine"). The status, availability, scheduled availability, error fields,
+// cable, EV readiness and energy holds of a connector are a record in the charger engine's state, and the engine
 // is the only code that changes it. `Connector` keeps its setters so that
 // callers need not change, but they only dispatch an engine event, and only
 // code under `application/engine/` may use them. Everything else asks the
@@ -53,6 +53,9 @@ export const GUARDED_FIELDS = new Set([
   "vendorErrorCode",
   "transaction",
   "transactionId",
+  "evConnection",
+  "energyOfferSuspended",
+  "energyHeld",
 ]);
 
 /**

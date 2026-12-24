@@ -90,6 +90,9 @@ export interface ConnectorEvents {
    * to this one.
    */
   transactionRestored: { transaction: Transaction };
+  /** The cable went in or out at the EV side. Silent on a restore, like
+   *  `transactionChange`; persistence listens to it. */
+  cableChange: { plugged: boolean };
   meterValueChange: { meterValue: number };
   socChange: { soc: number | null };
   availabilityChange: { availability: OCPPAvailability };

@@ -18,6 +18,9 @@ export function attachConnectorEventForwarders(host: ForwarderHost): void {
       connector.events.on("transactionChange", persist),
     );
     host.connectorUnsubscribes.push(
+      connector.events.on("cableChange", persist),
+    );
+    host.connectorUnsubscribes.push(
       connector.events.on("transactionChange", ({ transaction }) => {
         // #314: `Connector.stopTransaction` nulls the field and *then* emits,
         // so by here `hasOpenTransaction` already answers false. The bus's

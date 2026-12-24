@@ -139,6 +139,7 @@ export type SnapshotRefusalReason =
   | "otherVersion"
   | "otherTopology"
   | "existingState"
+  | "connected"
   | "newerPart";
 
 export class SnapshotRefusal extends Error {

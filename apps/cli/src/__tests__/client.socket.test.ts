@@ -187,7 +187,8 @@ describe("CLI socket.io client", () => {
         );
         expect(process.exitCode).toBe(1);
       } finally {
-        process.exitCode = previous;
+        // Bun ignores an assignment of undefined, which would leave the run failed.
+        process.exitCode = previous ?? 0;
       }
     },
   );

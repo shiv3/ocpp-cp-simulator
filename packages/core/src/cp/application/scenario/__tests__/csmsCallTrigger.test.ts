@@ -338,7 +338,9 @@ describe("csmsCallTrigger connector scope", () => {
   });
 
   it("an EVSE scope reads evseId and evse.id", async () => {
-    const cp = newChargePoint("CP-TRIG-SCOPE-EVSE", "OCPP-2.0.1");
+    const cp = newChargePoint("CP-TRIG-SCOPE-EVSE", {
+      version: "OCPP-2.0.1",
+    });
     const connector = cp.getConnector(1)!;
     const executor = new ScenarioExecutor(
       scopedTriggerScenario("TriggerMessage", { evseId: 1 }),

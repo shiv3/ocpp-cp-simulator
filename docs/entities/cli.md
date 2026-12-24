@@ -835,7 +835,8 @@ Limits, all consequences of only the charge point's clock being accelerated:
   scenario that drops the link and waits for the reconnect with a station-time timeout needs that timeout to cover the
   real back-off: at N = 20 a 30 s back-off is 600 station seconds.
 - Scenario `forSeconds` loops, `delay` nodes, wait timeouts and `maxDurationSeconds` count station time, so they speed up
-  with it. The run history's `startedAt` / `endedAt` and `durationMs` are wall-clock.
+  with it. The run history's `startedAt` / `endedAt` and `durationMs` are wall-clock. `scenario_status`'s `currentNodeStartedAt`
+  is station time, so the console's elapsed and remaining time of a wait is off at N other than 1.
 - It is read once at startup; there is no command to change it while the process runs.
 
 ## Subcommands

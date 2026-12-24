@@ -77,9 +77,6 @@ function evaluateOne(
     );
   }
 
-  const ignored = ignoredPresenceField(spec, fallbackDescription);
-  if (ignored) return ignored;
-
   // `"all"` only means something to response_time and payload_match;
   // elsewhere it used to fall back to the first CALL without saying so.
   if (
@@ -94,6 +91,9 @@ function evaluateOne(
       `occurrence "all" is only supported by response_time and payload_match, not ${spec.type}`,
     );
   }
+
+  const ignored = ignoredPresenceField(spec, fallbackDescription);
+  if (ignored) return ignored;
 
   const { scope, where, refused } = assertionScope(spec, fallbackDescription);
   if (refused) return refused;

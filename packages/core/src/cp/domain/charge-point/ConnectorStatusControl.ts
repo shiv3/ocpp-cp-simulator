@@ -86,6 +86,8 @@ export class ConnectorStatusControl {
   // §7.7: connectorId=0 status MUST be Available / Unavailable / Faulted.
   // The narrower type stops the rest of the code from accidentally setting
   // Charging / Preparing / Reserved etc. on the CP main controller.
+  /** An EVSE reset is writing its connectors Unavailable and back. */
+  private resetting = false;
   private _stationStatus: ChargePointStatus = OCPPStatus.Unavailable;
   private _stationError = "";
   /** What the CSMS has confirmed. */
@@ -161,6 +163,7 @@ export class ConnectorStatusControl {
    * is neither.
    */
   private terminateReservationsOf(connectorId: number): void {
+    if (this.resetting) return;
     const usable = (c: Connector) =>
       c.id !== connectorId &&
       c.status !== OCPPStatus.Faulted &&
@@ -306,10 +309,17 @@ export class ConnectorStatusControl {
     const connectors = connectorsOfEvse(this.host.chargePoint, evseId);
     cancelPendingStarts(connectors, this.host.writeConnector);
     const shown = connectors.filter((c) => c.status !== OCPPStatus.Unavailable);
-    for (const kind of ["withdraw", "offer"] as const) {
-      for (const { id } of shown) {
-        this.host.writeConnector(id, { kind, report: true });
+    // The Unavailable of a reset is passing: the EVSE returns to Reserved
+    // (B11.FR.05), so the reservation it holds is not ended by it.
+    this.resetting = true;
+    try {
+      for (const kind of ["withdraw", "offer"] as const) {
+        for (const { id } of shown) {
+          this.host.writeConnector(id, { kind, report: true });
+        }
       }
+    } finally {
+      this.resetting = false;
     }
   }
 

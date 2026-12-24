@@ -11,7 +11,11 @@ import type {
  * none). One variant per message family moves onto this port at a time
  * (design M10).
  */
-export type StationEvent = StatusReport;
+export type StationEvent =
+  | StatusReport
+  | SecurityEventRaised
+  | SecurityEventQueued
+  | QueuedSecurityEventsReleased;
 
 /** The status notifications of an update, a log upload or a diagnostics
  *  upload. */
@@ -48,4 +52,26 @@ export interface LogStatusReported {
 export interface DiagnosticsStatusReported {
   readonly kind: "diagnosticsStatus";
   readonly status: DiagnosticsStatus;
+}
+
+/** A security event (#537): published, it is answered with a promise that
+ *  settles as the version defines (see the handlers). */
+export interface SecurityEventRaised {
+  readonly kind: "securityEvent";
+  readonly type: string;
+  readonly techInfo?: string;
+}
+
+/** 1.6 (#734): a critical security event raised now, sent after the next
+ *  Accepted boot (A04.FR.02). Other versions ignore it. */
+export interface SecurityEventQueued {
+  readonly kind: "securityEventQueued";
+  readonly type: string;
+  readonly techInfo?: string;
+}
+
+/** 1.6 (#734): the boot was Accepted, so the queued security events go out,
+ *  oldest first. Other versions ignore it. */
+export interface QueuedSecurityEventsReleased {
+  readonly kind: "queuedSecurityEventsReleased";
 }

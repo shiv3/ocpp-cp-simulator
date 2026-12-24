@@ -86,17 +86,11 @@ class FakeMessageHandler implements IChargePointMessageHandler {
     });
   }
 
-  sendSecurityEventNotification(
-    ...args: Parameters<
-      IChargePointMessageHandler["sendSecurityEventNotification"]
-    >
-  ): ReturnType<IChargePointMessageHandler["sendSecurityEventNotification"]> {
-    this.record("sendSecurityEventNotification", args);
-    return Promise.resolve();
-  }
-
-  publish(...args: Parameters<IChargePointMessageHandler["publish"]>): void {
+  publish(
+    ...args: Parameters<IChargePointMessageHandler["publish"]>
+  ): Promise<void> {
     this.record("publish", args);
+    return Promise.resolve();
   }
 
   sendSignCertificate(): ReturnType<
@@ -246,14 +240,13 @@ describe("Outbox", () => {
     void outbox.sendOcppCall(expert);
     expectCall(handler, "sendOcppCall", [expert]);
 
-    void outbox.sendSecurityEventNotification(
-      "StartupOfTheDevice",
-      "boot accepted",
-    );
-    expectCall(handler, "sendSecurityEventNotification", [
-      "StartupOfTheDevice",
-      "boot accepted",
-    ]);
+    const securityEvent = {
+      kind: "securityEvent",
+      type: "StartupOfTheDevice",
+      techInfo: "boot accepted",
+    } as const;
+    void outbox.publish(securityEvent);
+    expectCall(handler, "publish", [securityEvent]);
 
     void outbox.sendSignCertificate();
     expectCall(handler, "sendSignCertificate", []);
@@ -264,6 +257,8 @@ describe("Outbox", () => {
       { kind: "firmwareStatus", status: "Downloaded", requestId: 41 },
       { kind: "logStatus", status: "Uploading", requestId: 7 },
       { kind: "signedFirmwareStatus", status: "Downloading", requestId: 9 },
+      { kind: "securityEventQueued", type: "ResetOrReboot" },
+      { kind: "queuedSecurityEventsReleased" },
     ] as const) {
       outbox.publish(event);
       expectCall(handler, "publish", [event]);

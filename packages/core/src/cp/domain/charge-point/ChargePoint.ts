@@ -1344,12 +1344,12 @@ export class ChargePoint {
   }
 
   /** Programmatic trigger for SecurityEventNotification; see
-   *  {@link IChargePointMessageHandler.sendSecurityEventNotification}. */
+   *  {@link StationEvent}. */
   sendSecurityEventNotification(
     type: string,
     techInfo?: string,
   ): Promise<void> {
-    return this._outbox.sendSecurityEventNotification(type, techInfo);
+    return this._outbox.publish({ kind: "securityEvent", type, techInfo });
   }
 
   /** Generate or forward a CSR and send OCPP 1.6 SignCertificate.req. */

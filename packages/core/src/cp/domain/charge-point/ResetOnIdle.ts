@@ -74,9 +74,11 @@ export class ResetOnIdle {
       (this.host.configuration().getInteger("SecurityProfile") ?? 0) >= 1
     ) {
       // #734: reported once the station is back with an Accepted boot.
-      this.host
-        .outbox()
-        .queueSecurityEventNotification("ResetOrReboot", reason);
+      this.host.outbox().publish({
+        kind: "securityEventQueued",
+        type: "ResetOrReboot",
+        techInfo: reason,
+      });
     }
     const reboot = (): void => {
       this.host.markStartupEventPending();

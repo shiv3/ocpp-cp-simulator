@@ -28,9 +28,18 @@ function statusOf(
 }
 
 /** The connector takes the availability it should have now and reports the
- *  status that follows from it, changed or not. */
+ *  status that follows from it, changed or not (a Faulted one only keeps the
+ *  availability). */
 function putInForce(cp: ChargePoint, connector: Connector): void {
   const availability = cp.connectorWiring.levels.effective(connector.id);
+  if (connector.status === OCPPStatus.Faulted) {
+    // The fault is not cleared by a change of availability: the availability
+    // is kept, the status and the error code stay, and nothing is reported.
+    // When the fault clears the connector shows what its availability gives
+    // (G04.FR.07/08 for the group forms).
+    connector.availability = availability;
+    return;
+  }
   cp.updateConnectorStatus(
     connector.id,
     statusOf(cp, availability, connector.id),
@@ -234,10 +243,6 @@ function changeGroup(
           // G04.FR.07 / G04.FR.08 and TC_G_14_CS: only the busy EVSEs wait.
           connector.scheduledAvailability =
             connector.availability === next ? null : next;
-        } else if (connector.status === OCPPStatus.Faulted) {
-          // A Faulted one keeps its status and has nothing to report
-          // (G04.FR.07/08).
-          connector.availability = next;
         } else {
           // Every idle connector reports its state, as before.
           putInForce(cp, connector);

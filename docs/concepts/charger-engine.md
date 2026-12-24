@@ -399,6 +399,9 @@ get wrong in combination.
 | Default behavior answer                                                       | —                                                                                            | Synchronous (#456); its follow-up starts in the turn the answer settled, up to its first wait                                                                | —                                                                        | —                                                                |
 | Persistence of `ctx.state`                                                    | —                                                                                            | After every processed event and whenever a behavior yields; the service writes only changes                                                                  | —                                                                        | —                                                                |
 
+**A step** is one write of several changes (`{ kind: "step", changes }`): what happened at the connector and the
+status it leads to. The record takes them together, then the listeners of each change run in order.
+
 **Three scopes of a status write** (the wire depends on them): `local` (a bare `connector.status = …`: only
 the connector's own `statusChange` listeners), `event` (also `ChargePointEvents.connectorStatusChange`; the
 offline teardown), `full` (also the connection-timeout timer and the StatusNotification;

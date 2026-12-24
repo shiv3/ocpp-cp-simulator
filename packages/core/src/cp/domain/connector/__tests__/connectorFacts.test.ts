@@ -5,6 +5,7 @@ import { connectorViewOf } from "../connectorFacts";
 import {
   initialConnectorRecord,
   reduceConnectorRecord,
+  type ConnectorChange,
   type ConnectorRecord,
   type ConnectorWrite,
 } from "../ConnectorRecord";
@@ -74,7 +75,7 @@ describe("the facts beside a connector's status", () => {
       status(OCPPStatus.Available),
     ];
     const last = writes.map((_, i) => run(writes.slice(0, i + 1)));
-    // The end of the transaction reaches the facts first; the status follows.
+    // The end of the transaction reaches the connector with the status.
     expect(last.map((r) => [String(r.status), projected(r)])).toEqual([
       ["Available", "Available"],
       ["Preparing", "Preparing"],
@@ -83,7 +84,7 @@ describe("the facts beside a connector's status", () => {
       ["SuspendedEV", "SuspendedEV"],
       ["SuspendedEVSE", "SuspendedEVSE"],
       ["Charging", "Charging"],
-      ["Charging", "Finishing"],
+      ["Charging", "Charging"],
       ["Finishing", "Finishing"],
       ["Finishing", "Finishing"],
       ["Available", "Available"],
@@ -137,7 +138,66 @@ describe("the facts beside a connector's status", () => {
     }
   });
 
-  it("show a session again when it, or the next one, says something", () => {
+  it("show the same through every write that is not a status", () => {
+    const others: ConnectorWrite[] = [
+      { kind: "availability", availability: "Inoperative" },
+      { kind: "availability", availability: "Operative" },
+      { kind: "transaction.set", transaction },
+      { kind: "transaction.set", transaction: null },
+      {
+        kind: "transaction.patch",
+        patch: { stopTime: "2026-01-01T01:00:00.000Z" },
+      },
+      { kind: "cable", plugged: true, unshown: true },
+      { kind: "evReady", ready: false },
+      { kind: "energyOffer", suspended: true },
+      { kind: "energyHold", held: true },
+    ];
+    for (const to of STATUSES) {
+      for (const first of others) {
+        for (const second of others) {
+          for (const third of others) {
+            const record = run([status(to), first, second, third]);
+            expect([to, first, second, third, projected(record)]).toEqual([
+              to,
+              first,
+              second,
+              third,
+              to,
+            ]);
+          }
+        }
+      }
+    }
+  });
+
+  it("change with the status in one step", () => {
+    const step = (...changes: ConnectorChange[]): ConnectorWrite => ({
+      kind: "step",
+      changes,
+    });
+    const plugIn = step(
+      { kind: "cable", plugged: true },
+      { kind: "status", status: OCPPStatus.Preparing, scope: "full" },
+    );
+    const plugged = run([status(OCPPStatus.Available), plugIn]);
+    expect(projected(plugged)).toBe("Preparing");
+    expect(plugged.facts).toMatchObject({
+      cable: "plugged",
+      freedWithCable: false,
+    });
+    const left = reduceConnectorRecord(
+      plugged,
+      step(
+        { kind: "cable", plugged: false },
+        { kind: "status", status: OCPPStatus.Available, scope: "full" },
+      ),
+    );
+    expect(projected(left)).toBe("Available");
+    expect(left.facts).toMatchObject({ cable: "unplugged", occupied: false });
+  });
+
+  it("show a session again with the next status that does not deny it", () => {
     const hidden: ConnectorWrite[] = [
       { kind: "transaction.set", transaction },
       status(OCPPStatus.Available),
@@ -146,9 +206,14 @@ describe("the facts beside a connector's status", () => {
     expect(
       run([...hidden, status(OCPPStatus.Charging)]).facts.sessionHidden,
     ).toBe(false);
+    // Opened on a free connector, it shows with the status that follows.
+    const opened: ConnectorWrite[] = [
+      status(OCPPStatus.Available),
+      { kind: "transaction.set", transaction },
+    ];
+    expect(run(opened).facts.sessionHidden).toBe(true);
     expect(
-      run([...hidden, { kind: "transaction.set", transaction: null }]).facts
-        .sessionHidden,
+      run([...opened, status(OCPPStatus.Preparing)]).facts.sessionHidden,
     ).toBe(false);
   });
 

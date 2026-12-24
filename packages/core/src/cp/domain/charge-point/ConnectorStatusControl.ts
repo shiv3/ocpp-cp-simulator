@@ -2,7 +2,10 @@ import type { StationTimers } from "../services/StationTimers";
 import { LogType, type Logger } from "../../shared/Logger";
 import type { EventEmitter } from "../../shared/EventEmitter";
 import type { Connector } from "../connector/Connector";
-import type { ConnectorWrite } from "../connector/ConnectorRecord";
+import type {
+  ConnectorChange,
+  ConnectorWrite,
+} from "../connector/ConnectorRecord";
 import type { ChargePointEngine } from "../engine/ChargePointEngine";
 import type {
   Reservation,
@@ -23,6 +26,14 @@ import type { ChargePoint } from "./ChargePoint";
 import type { ChargePointEvents } from "./ChargePointEvents";
 import type { ConnectionTimeouts } from "./ConnectionTimeouts";
 import { toV2ConnectorStatus } from "./runtimeValueKeys";
+
+export interface ConnectorStatusOptions {
+  /** Send the StatusNotification even when the station enforces the OCPP 1.6
+   *  §4.9 transition table and the change is not in it (#618). */
+  readonly allowInvalidTransition?: boolean;
+  /** What happened at the connector together with the status, in one step. */
+  readonly with?: readonly ConnectorChange[];
+}
 
 /** What the connector status control needs from its charge point. */
 export interface ConnectorStatusHost {
@@ -331,7 +342,7 @@ export class ConnectorStatusControl {
   updateConnectorStatus(
     connectorId: number,
     status: OCPPStatus,
-    options: { readonly allowInvalidTransition?: boolean } = {},
+    options: ConnectorStatusOptions = {},
   ): void {
     // Connector 0 represents the charge point main controller (OCPP 1.6J
     // §7.7). It only accepts Available / Unavailable / Faulted; trying to
@@ -395,12 +406,18 @@ export class ConnectorStatusControl {
       type: "connector.write",
       connectorId,
       write: {
-        kind: "status",
-        status,
-        scope: "full",
-        ...(options.allowInvalidTransition
-          ? { allowInvalidTransition: true }
-          : {}),
+        kind: "step",
+        changes: [
+          ...(options.with ?? []),
+          {
+            kind: "status",
+            status,
+            scope: "full",
+            ...(options.allowInvalidTransition
+              ? { allowInvalidTransition: true }
+              : {}),
+          },
+        ],
       },
     });
   }

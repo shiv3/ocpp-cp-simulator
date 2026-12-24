@@ -111,7 +111,7 @@ identical. M2 is the one stage with a declared second copy of a fact.
 | M2    | The engine also writes the facts; the golden wire test compares their 1.6 projection with the stored status          | done    |
 | M3    | Cable, EV readiness and the energy holds move from `Connector` fields to the engine record; the cable is stored (D3) | done    |
 | M4    | The 2.x handler derives `chargingState` from facts                                                                   | done    |
-| M5    | Status is computed from the facts, one status value per step; the three write scopes go away                         | planned |
+| M5    | Status is computed from the facts; the three write scopes go away                                                    | partly  |
 | M6    | Session aggregate: neutral id, version ids in adapter state, the start as a state machine                            | planned |
 | M7    | EVSE records with more than one connector (#628)                                                                     | planned |
 | M8    | The remaining slices, one at a time                                                                                  | planned |
@@ -228,6 +228,31 @@ session is open.
   [OCPP versions and transports](../concepts/ocpp-versions-and-transports.md#ocpp-2x-statusnotification-reports-connectors-only).
 - **`Idle` is not reported everywhere yet.** An event the CSMS triggers, and
   `TxResumed`, say `EVConnected` for a session with no cable in, as before.
+
+### M5: status from the facts
+
+The groundwork comes first, one pull request each, with the status still
+stored. The golden wire test now makes its comparison after every write to a
+connector, not only on every frame: what the facts show and the stored status
+never differ, also not for the listeners that run between two writes.
+
+**Facts and status change together.** The gaps between two writes that M2
+found are closed in two ways:
+
+- **A step.** A write can hold several changes (`{ kind: "step", changes }`,
+  the `with` option of `updateConnectorStatus`): the plug-in and `Preparing`,
+  the unplug and `Available`, a new availability and its status. Nobody sees the
+  record between them; the listeners of each change run after the step, in the
+  order of the changes.
+- **A session shows with the status that follows.** Messages go out between the
+  end of a transaction and `Finishing`, and between its start and `Preparing`,
+  so those are not one step. Opening, closing or detaching a transaction does
+  not change what the connector shows; the next status write does. The same
+  holds for an availability and for a cable whose plug-in changes no status.
+
+**An open session can be hidden** (`sessionHidden`): `Available`, `Finishing`
+and `Reserved` written while a transaction runs show, and the session goes on
+behind them, as before.
 
 ### M9: timers
 

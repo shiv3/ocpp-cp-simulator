@@ -18,7 +18,8 @@ export interface ConnectorFacts {
   readonly cable: CableState;
   /** Whether the EV asks for energy; means something only with a cable in. */
   readonly evReady: boolean;
-  /** The connector was given back although a cable is in it. */
+  /** A cable is in the connector and it does not show: the connector was given
+   *  back all the same, or nothing has followed the plug-in yet. */
   readonly freedWithCable: boolean;
   /** Somebody is at the connector without a cable (a bay sensor, a presented
    *  tag). */
@@ -35,8 +36,9 @@ export interface ConnectorFacts {
   readonly inoperativeOverridden: boolean;
   /** A session is open. */
   readonly inSession: boolean;
-  /** The connector was given a state that denies its open session (free,
-   *  finishing or reserved): the session goes on, the state shows. */
+  /** The open session does not show: the connector was given a state that
+   *  denies it (free, finishing or reserved), or the session has just been
+   *  opened on a connector nobody was at. */
   readonly sessionHidden: boolean;
   /** Apart from the session: energy can flow without one. */
   readonly energyTransfer: EnergyTransfer;

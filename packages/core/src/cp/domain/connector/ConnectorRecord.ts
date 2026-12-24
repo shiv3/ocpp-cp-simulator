@@ -67,8 +67,8 @@ export function initialConnectorRecord(): ConnectorRecord {
  */
 export type StatusScope = "local" | "event" | "full";
 
-/** Every change to a {@link ConnectorRecord}. */
-export type ConnectorWrite =
+/** One change to a {@link ConnectorRecord}. */
+export type ConnectorChange =
   | {
       readonly kind: "status";
       readonly status: OCPPStatus;
@@ -97,7 +97,12 @@ export type ConnectorWrite =
   /** Fields of the connector's transaction change; no-op without one. */
   | { readonly kind: "transaction.patch"; readonly patch: TransactionPatch }
   /** The cable goes in or out at the EV side. */
-  | { readonly kind: "cable"; readonly plugged: boolean }
+  | {
+      readonly kind: "cable";
+      readonly plugged: boolean;
+      /** The connector does not show the cable yet: what follows does. */
+      readonly unshown?: true;
+    }
   /** The EV asks for energy, or stops asking. */
   | { readonly kind: "evReady"; readonly ready: boolean }
   /** The energy offer of the transaction stops, or may start again (#488). */
@@ -116,18 +121,37 @@ export type ConnectorWrite =
       readonly ev?: { readonly plugged: boolean; readonly ready: boolean };
     };
 
+/**
+ * A write: one change, or a `step` of several that belong together (the cable
+ * goes in and the connector is `Preparing`). Nobody sees the record between
+ * the changes of a step; their listeners run after it, in order.
+ */
+export type ConnectorWrite =
+  | ConnectorChange
+  | { readonly kind: "step"; readonly changes: readonly ConnectorChange[] };
+
+export const changesOf = (write: ConnectorWrite): readonly ConnectorChange[] =>
+  write.kind === "step" ? write.changes : [write];
+
 export function reduceConnectorRecord(
   record: ConnectorRecord,
   write: ConnectorWrite,
 ): ConnectorRecord {
+  return changesOf(write).reduce(reduceChange, record);
+}
+
+function reduceChange(
+  record: ConnectorRecord,
+  write: ConnectorChange,
+): ConnectorRecord {
   const next = reduceStored(record, write);
-  const facts = reduceFactsOfWrite(record.facts, write, next);
+  const facts = reduceFactsOfWrite(record, write, next);
   return facts === next.facts ? next : { ...next, facts };
 }
 
 function reduceStored(
   record: ConnectorRecord,
-  write: ConnectorWrite,
+  write: ConnectorChange,
 ): ConnectorRecord {
   switch (write.kind) {
     case "status":

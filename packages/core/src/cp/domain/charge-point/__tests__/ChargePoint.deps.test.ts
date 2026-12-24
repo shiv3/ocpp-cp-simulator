@@ -385,10 +385,11 @@ describe("ChargePoint service factories (#575)", () => {
     const callback = vi.mocked(heartbeat.setHeartbeatCallback).mock
       .calls[0]![0];
     const sendHeartbeat = vi
-      .spyOn(Outbox.prototype, "sendHeartbeat")
-      .mockResolvedValue(undefined as never);
+      .spyOn(Outbox.prototype, "publish")
+      .mockImplementation(() => undefined as never);
     callback();
     expect(sendHeartbeat).toHaveBeenCalledTimes(1);
+    expect(sendHeartbeat).toHaveBeenCalledWith({ kind: "heartbeat" });
     sendHeartbeat.mockRestore();
     cp.disconnect();
   });

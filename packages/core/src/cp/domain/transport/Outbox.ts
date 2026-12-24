@@ -9,19 +9,6 @@ import type { TransactionLifecycleEvent } from "./TransactionLifecycleEvent";
 export class Outbox implements IChargePointMessageHandler {
   constructor(private readonly handler: IChargePointMessageHandler) {}
 
-  sendBootNotification(
-    bootPayload: Parameters<
-      IChargePointMessageHandler["sendBootNotification"]
-    >[0],
-    reason?: Parameters<IChargePointMessageHandler["sendBootNotification"]>[1],
-  ): ReturnType<IChargePointMessageHandler["sendBootNotification"]> {
-    return this.handler.sendBootNotification(bootPayload, reason);
-  }
-
-  sendHeartbeat(): ReturnType<IChargePointMessageHandler["sendHeartbeat"]> {
-    return this.handler.sendHeartbeat();
-  }
-
   sendStatusNotification(
     connectorId: Parameters<
       IChargePointMessageHandler["sendStatusNotification"]

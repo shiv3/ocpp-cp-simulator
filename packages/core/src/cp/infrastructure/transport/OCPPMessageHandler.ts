@@ -322,7 +322,7 @@ export class OCPPMessageHandler {
     );
   }
 
-  public sendBootNotification(bootPayload: BootNotification): void {
+  private _sendBootNotification(bootPayload: BootNotification): void {
     const messageId = this.generateMessageId();
     // bootPayload is already in the correct format (BootNotificationRequest from ts-ocpp)
     this._delivery.sendRequest(
@@ -332,7 +332,7 @@ export class OCPPMessageHandler {
     );
   }
 
-  public sendHeartbeat(): void {
+  private _sendHeartbeat(): void {
     const messageId = this.generateMessageId();
     const payload: HeartbeatRequestV16 = {};
     this._delivery.sendRequest(OCPPAction.Heartbeat, messageId, payload);
@@ -473,6 +473,12 @@ export class OCPPMessageHandler {
         return;
       case "queuedSecurityEventsReleased":
         this._securityEvents.flushQueuedSecurityEvents();
+        return;
+      case "bootNotification":
+        this._sendBootNotification(event.payload);
+        return;
+      case "heartbeat":
+        this._sendHeartbeat();
         return;
       case "meterValues":
         this._transactionMessages.sendMeterValue(

@@ -477,7 +477,7 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
       const station = retrying();
       stop(station);
 
-      station.handler.sendHeartbeat();
+      station.handler.publish({ kind: "heartbeat" });
 
       expect(station.socket.of("Heartbeat")).toHaveLength(1);
       expect(station.socket.of("StopTransaction")).toHaveLength(0);
@@ -554,7 +554,7 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
       const station = retrying();
       const { socket, handler } = station;
       await vi.advanceTimersByTimeAsync(59_000);
-      handler.sendHeartbeat();
+      handler.publish({ kind: "heartbeat" });
       await vi.advanceTimersByTimeAsync(1_000);
       stop(station);
 

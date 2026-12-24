@@ -27,16 +27,6 @@ class FakeMessageHandler implements IChargePointMessageHandler {
     this.calls.push({ method, args: [...args] });
   }
 
-  sendBootNotification(
-    ...args: Parameters<IChargePointMessageHandler["sendBootNotification"]>
-  ): ReturnType<IChargePointMessageHandler["sendBootNotification"]> {
-    this.record("sendBootNotification", args);
-  }
-
-  sendHeartbeat(): ReturnType<IChargePointMessageHandler["sendHeartbeat"]> {
-    this.record("sendHeartbeat", []);
-  }
-
   sendStatusNotification(
     ...args: Parameters<IChargePointMessageHandler["sendStatusNotification"]>
   ): ReturnType<IChargePointMessageHandler["sendStatusNotification"]> {
@@ -180,13 +170,19 @@ describe("Outbox", () => {
       retryAfter: new Date("2026-01-02T05:04:05.000Z"),
     };
 
-    outbox.sendBootNotification(bootPayload);
-    expectCall(handler, "sendBootNotification", [bootPayload, undefined]);
-    outbox.sendBootNotification(bootPayload, "RemoteReset");
-    expectCall(handler, "sendBootNotification", [bootPayload, "RemoteReset"]);
+    const boot = { kind: "bootNotification", payload: bootPayload } as const;
+    outbox.publish(boot);
+    expectCall(handler, "publish", [boot]);
+    const rebootEvent = {
+      kind: "bootNotification",
+      payload: bootPayload,
+      reason: "RemoteReset",
+    } as const;
+    outbox.publish(rebootEvent);
+    expectCall(handler, "publish", [rebootEvent]);
 
-    outbox.sendHeartbeat();
-    expectCall(handler, "sendHeartbeat", []);
+    outbox.publish({ kind: "heartbeat" });
+    expectCall(handler, "publish", [{ kind: "heartbeat" }]);
 
     outbox.sendStatusNotification(1, OCPPStatus.Available, statusOpts);
     expectCall(handler, "sendStatusNotification", [

@@ -25,6 +25,7 @@ import {
   type StationSnapshot,
 } from "../../../station-kernel/snapshot";
 import { connectorsPart } from "../connector/connectorsPart";
+import { outboxPart } from "../transport/outboxPart";
 import type { ChargePoint } from "./ChargePoint";
 import type { StationState } from "../services/StationState";
 import { OCPPStatus } from "../types/OcppTypes";
@@ -274,7 +275,7 @@ export function routeLogEntries(
 export function snapshotOf(
   cp: Pick<
     ChargePoint,
-    "stationDocument" | "ocppVersion" | "connectors" | "engine"
+    "stationDocument" | "ocppVersion" | "connectors" | "engine" | "stationStore"
   >,
   configuration: ConfigurationStore,
   includeSecrets: boolean,
@@ -285,6 +286,7 @@ export function snapshotOf(
     parts: {
       connectors: connectorsPart(cp.connectors.values()),
       engine: { v: 1, data: cp.engine.persistable() },
+      outbox: outboxPart(cp.stationStore.loadOutbox()),
     },
   });
 }

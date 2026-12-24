@@ -33,10 +33,10 @@ const REQUEST = {
 
 /** The security events a station holds for the next Accepted boot. */
 function queuedSecurityEvents(chargePoint: {
-  pendingMessages: { loadAll(): { action: string; payload: string }[] };
+  stationStore: { loadOutbox(): { action: string; payload: string }[] };
 }): { type?: string }[] {
-  return chargePoint.pendingMessages
-    .loadAll()
+  return chargePoint.stationStore
+    .loadOutbox()
     .filter((m) => m.action === "SecurityEventNotification")
     .map((m) => JSON.parse(m.payload) as { type?: string });
 }

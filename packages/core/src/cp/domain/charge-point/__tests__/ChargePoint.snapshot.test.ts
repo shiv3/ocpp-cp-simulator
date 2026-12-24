@@ -92,4 +92,10 @@ describe("the snapshot of a station", () => {
     expect((part?.data as { schema: number }).schema).toBe(1);
     expect(JSON.parse(JSON.stringify(part))).toEqual(part);
   });
+
+  it("has an empty outbox for a station that is not waiting to deliver anything", () => {
+    const cp = makeChargePoint({ connectorCount: 1 });
+    stations.push(cp);
+    expect(cp.snapshot().outbox).toEqual({ v: 1, data: [] });
+  });
 });

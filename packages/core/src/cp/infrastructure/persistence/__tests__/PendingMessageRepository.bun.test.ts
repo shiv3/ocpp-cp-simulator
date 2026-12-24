@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { BunSqliteDatabase } from "../BunSqliteDatabase";
 import { SqlitePendingMessageRepository } from "../SqlitePendingMessageRepository";
 import type { StoredPendingMessage } from "../../../domain/persistence/PendingMessageRepository";
+import { stationStoreWith } from "../../../domain/persistence/noDatabaseRepositories";
 import { PendingMessageQueue } from "../../../domain/transport/PendingMessageQueue";
 import { OCPPAction } from "../../../domain/types/OcppTypes";
 
@@ -120,7 +121,9 @@ describe("SqlitePendingMessageRepository", () => {
     db.run("UPDATE pending_messages SET seq = rowid WHERE seq IS NULL");
 
     const queue = new PendingMessageQueue(
-      new SqlitePendingMessageRepository("cp-legacy", db),
+      stationStoreWith({
+        pendingMessages: new SqlitePendingMessageRepository("cp-legacy", db),
+      }),
       new Set([
         OCPPAction.StartTransaction,
         OCPPAction.StopTransaction,
@@ -139,14 +142,18 @@ describe("SqlitePendingMessageRepository", () => {
     const db = openDb();
     const queued = new Set([OCPPAction.StartTransaction]);
     const first = new PendingMessageQueue(
-      new SqlitePendingMessageRepository("CP-A", db),
+      stationStoreWith({
+        pendingMessages: new SqlitePendingMessageRepository("CP-A", db),
+      }),
       queued,
     );
     first.enqueue({ action: OCPPAction.StartTransaction, payload: { n: 1 } });
     first.enqueue({ action: OCPPAction.StartTransaction, payload: { n: 2 } });
 
     const restarted = new PendingMessageQueue(
-      new SqlitePendingMessageRepository("CP-A", db),
+      stationStoreWith({
+        pendingMessages: new SqlitePendingMessageRepository("CP-A", db),
+      }),
       queued,
     );
     restarted.enqueue({

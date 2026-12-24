@@ -23,12 +23,6 @@ export class Outbox implements IChargePointMessageHandler {
     this.handler.sendChargingState?.(connectorId, stated);
   }
 
-  authorize(
-    ...args: Parameters<IChargePointMessageHandler["authorize"]>
-  ): ReturnType<IChargePointMessageHandler["authorize"]> {
-    return this.handler.authorize(...args);
-  }
-
   sendTransactionEvent(
     event: TransactionLifecycleEvent,
   ): ReturnType<IChargePointMessageHandler["sendTransactionEvent"]> {

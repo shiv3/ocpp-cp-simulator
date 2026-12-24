@@ -1,0 +1,123 @@
+---
+title: Station core re-architecture
+type: analysis
+summary: The plan that moves a station's state into one version-neutral document with OCPP 1.6 and 2.x as projections of it — the problem, the final decisions D1-D8, the target slices with today's owner, and the stages M0-M12 with what each has done.
+sources:
+  - packages/core/src/cp/domain/engine/ChargerState.ts
+  - packages/core/src/cp/domain/connector/ConnectorRecord.ts
+  - packages/core/src/cp/domain/connector/Connector.ts
+  - packages/core/src/cp/domain/charge-point/ChargePoint.ts
+  - packages/core/src/cp/infrastructure/transport/OCPPMessageHandlerV201.ts
+  - "issues #628, #978, #1085"
+related:
+  - ../concepts/station-state.md
+  - ../concepts/charger-engine.md
+  - ../concepts/state-persistence.md
+  - charger-engine-migration.md
+  - ocpp-protocol-stack.md
+updated: 2026-12-24
+---
+
+# Station core re-architecture
+
+This page is the plan and the record of the move from `ChargePoint` and
+`Connector` as the holders of a station's state to one state document, a pure
+reducer over it, and one protocol adapter per OCPP version. What a station
+holds today, slice by slice, is in the
+[Station state inventory](../concepts/station-state.md); the reducer it grows
+out of is the [charger engine](../concepts/charger-engine.md).
+
+## Problem
+
+1. **The model has the shape of OCPP 1.6.** A connector's status is stored as
+   one of the nine 1.6 values. `Preparing`, `Charging`, `SuspendedEV`,
+   `SuspendedEVSE` and `Finishing` fold independent facts (cable,
+   authorization, energy transfer, transaction) into one value, and the 2.x
+   handler unfolds it again with flags.
+2. **A station's state is not one value.** The engine's `ChargerState` holds a
+   part; the rest is in fields of a few dozen classes, each restored on its own
+   or not at all.
+3. **Many writers.** A status can be written with three different scopes and
+   from most layers.
+4. **Timers and listeners have no owner,** so a replaced station can leave a
+   timer behind and no deadline survives a restart.
+
+## Target
+
+- **Document.** Facts only (a cable is plugged, a session is open, energy
+  flows), plain JSON, no OCPP wire value in it.
+- **Kernel.** `step(document, command) → { document, events }`: pure, reads no
+  clock and draws no random number.
+- **Projections.** The 1.6 `ChargePointStatus` and the 2.x `ConnectorStatus`
+  and `chargingState` are functions of the document. They are not stored.
+- **Adapters.** One per version: events to CALLs, answers and inbound CALLs to
+  commands. A version's own state (sequence numbers, CSMS-assigned ids) is the
+  adapter's.
+- **Runtime.** The only code with side effects: sending, storing, timers.
+
+`ChargePoint` and `Connector` stay as facades over it until the last stage.
+
+## Decisions
+
+Final as of 2026-12-24.
+
+| #   | Decision                                                                                                                                                                                       |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | The kernel drops the 1.6 shape. `ChargerState` becomes schema 2, and stored rows are migrated.                                                                                                 |
+| D2  | "Set the status to X" (scenario node, console, control plane) maps to the facts that make X true. Sending an arbitrary status without changing the station stays available as the expert path. |
+| D3  | The cable and the local authorization list become persistent. Everything else keeps today's restart behaviour.                                                                                 |
+| D4  | While an EVSE is in use, OCPP 1.6 reports its other connectors `Unavailable`; OCPP 2.x leaves them `Available`.                                                                                |
+| D5  | Today's 2.x notification cadence stays the default, as a named compatibility option.                                                                                                           |
+| D6  | The code lives in `packages/core/src/station-kernel/`.                                                                                                                                         |
+| D7  | A snapshot is not restored into a station of another OCPP version.                                                                                                                             |
+| D8  | The 2.x device model is the source of truth for settings; the 1.6 configuration keys are a view of it.                                                                                         |
+
+## Target slices
+
+Where each part of the state goes. Whether a slice is stored today, in which
+table and who restores it is the [inventory](../concepts/station-state.md#inventory);
+the last column names its row.
+
+| Slice                             | Holds                                                                                                                                      | Owner today                                                   | Inventory row                                             |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- | --------------------------------------------------------- |
+| `identity`, `policy`              | Boot identity; the rules that differ by version                                                                                            | `BootLifecycle`; `isOcpp2Version` branches                    | Station definition                                        |
+| `registration`                    | Boot phase, heartbeat interval, retry                                                                                                      | `BootStateStore`, `ChargePointHeartbeat`                      | Registration and heartbeat                                |
+| `availability`, `evses[e]`        | Availability at the three levels with the change that waits; cable, EV readiness, presence, finishing, fault; energy holds; meter register | `ConnectorRecord`, `Connector` fields, `ConnectorWiring`      | Connector runtime, Availability, Cable / EV state, Meters |
+| `sessions[id]`                    | Neutral id, EVSE, connector, token, authorization, energy transfer, collected samples                                                      | `TransactionRecord`                                           | Transactions                                              |
+| `reservations[id]`                | Target, token, group, expiry                                                                                                               | `ReservationManager`                                          | Reservations                                              |
+| `profiles`                        | Station, EVSE, session and external limits                                                                                                 | `ChargingProfileStore`, `ConnectorChargingProfiles`           | Charging profiles                                         |
+| `variables`                       | Device model values and monitors; 1.6 keys as a view (D8)                                                                                  | `ConfigurationStore`, `MonitoringStore`, `DeviceModelTargets` | Configuration / overrides, Variable monitors              |
+| `auth`                            | Authorization cache; local list and its version (D3)                                                                                       | `AuthorizationCache`, `LocalAuthListManager`                  | Authorization cache, Local authorization list             |
+| `security`                        | Profile, certificate references, queued security events                                                                                    | `CertificateStore`, `ClientCertificateSwitch`                 | Certificates, Pending CSRs, OCSP responses                |
+| `firmware`, `logs`, `diagnostics` | Status and request id                                                                                                                      | `ChargerState` already                                        | Engine record                                             |
+| `power`, `modem`                  | Power loss; cellular state                                                                                                                 | `PowerLossController`, `CellularModem`                        | Power-loss state, Modem and SIM                           |
+| `timers`                          | Name to deadline                                                                                                                           | platform timers in their classes                              | Timers                                                    |
+| `behaviors`                       | `ctx.state` per behavior                                                                                                                   | `ChargerState` already                                        | Engine record                                             |
+
+Certificates, logs, session history and scenario runs are referenced, not
+copied into the document.
+
+## Stages
+
+One step per pull request. A step that moves a piece of state removes its old
+owner; the wire does not change, and every golden wire fixture stays byte
+identical. M2 is the one stage with a declared second copy of a fact.
+
+| Stage | Content                                                                                                              | Status  |
+| ----- | -------------------------------------------------------------------------------------------------------------------- | ------- |
+| M0    | This page, the inventory, the decisions                                                                              | done    |
+| M1    | Document types, connector machine, the two status projections                                                        | planned |
+| M2    | The engine also writes the facts; the golden wire test compares their 1.6 projection with the stored status          | planned |
+| M3    | Cable, EV readiness and the energy holds move from `Connector` fields to the engine record; the cable is stored (D3) | planned |
+| M4    | The 2.x handler derives `chargingState` from facts                                                                   | planned |
+| M5    | Status is computed from the facts, one status value per step; the three write scopes go away                         | planned |
+| M6    | Session aggregate: neutral id, version ids in adapter state, the start as a state machine                            | planned |
+| M7    | EVSE records with more than one connector (#628)                                                                     | planned |
+| M8    | The remaining slices, one at a time                                                                                  | planned |
+| M9    | Timers become state, one kind at a time                                                                              | planned |
+| M10   | Outbound port takes events, one message family at a time                                                             | planned |
+| M11   | One `StationStore` port; snapshot export and import (#1085)                                                          | planned |
+| M12   | `StationRuntime` in the daemon, the browser and k6                                                                   | planned |
+
+M2 to M4 run in order, as do M5 to M7. M9 and M10 can start after M1, the
+slices of M8 after M3.

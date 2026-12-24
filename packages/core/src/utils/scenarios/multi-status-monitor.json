@@ -21,7 +21,7 @@
       "data": {
         "label": "Wait: Available",
         "targetStatus": "Available",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -47,7 +47,7 @@
       "data": {
         "label": "Wait: Charging",
         "targetStatus": "Charging",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -78,7 +78,7 @@
       "data": {
         "label": "Wait: Faulted",
         "targetStatus": "Faulted",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {

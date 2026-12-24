@@ -52,9 +52,11 @@ export interface AssertionSpec {
   /** Expected status for response_status / idtag_info_status. */
   status?: string;
   /**
-   * Schema 1.14: response_status only. Every status that passes, for an
-   * answer the specification leaves open (a DataTransfer for a vendor id the
-   * CSMS does not know). Give it instead of `status`, not with it.
+   * Schema 1.14: response_status and idtag_info_status. Every status that
+   * passes, for an answer where the specification allows more than one (a
+   * DataTransfer for a vendor id the CSMS does not know; an Authorize of an
+   * invalid token, Invalid or Unknown). Give it instead of `status`, not
+   * with it.
    */
   statuses?: string[];
   /**

@@ -49,7 +49,7 @@
         "label": "Wait for GetLocalListVersion",
         "action": "GetLocalListVersion",
         "hook": "get_local_list_version",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -81,6 +81,7 @@
       "target": "end-1"
     }
   ],
+  "maxDurationSeconds": 330,
   "ocppVersions": ["2.0.1", "2.1"],
   "csmsExpectations": {
     "calls": [

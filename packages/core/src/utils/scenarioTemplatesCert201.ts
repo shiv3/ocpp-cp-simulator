@@ -25,6 +25,8 @@ import cert201TriggerNotImplementedJson from "./scenarios/cert201-trigger-not-im
 import cert201ColdBootJson from "./scenarios/cert201-cold-boot.json";
 import cert201DataTransferJson from "./scenarios/cert201-data-transfer.json";
 import cert201EvSideDisconnectJson from "./scenarios/cert201-ev-side-disconnect.json";
+import cert201MeterValuesJson from "./scenarios/cert201-meter-values.json";
+import cert201NotifyEventJson from "./scenarios/cert201-notify-event.json";
 import cert201RemoteStartJson from "./scenarios/cert201-remote-start.json";
 import cert201RemoteStartRejectedJson from "./scenarios/cert201-remote-start-rejected.json";
 import cert201SetChargingProfileAllEvseJson from "./scenarios/cert201-set-charging-profile-all-evse.json";
@@ -141,6 +143,8 @@ export const cert201BlockDefinitions: ScenarioDefinition[] = [
   cert201ColdBootJson as unknown as ScenarioDefinition,
   cert201DataTransferJson as unknown as ScenarioDefinition,
   cert201EvSideDisconnectJson as unknown as ScenarioDefinition,
+  cert201MeterValuesJson as unknown as ScenarioDefinition,
+  cert201NotifyEventJson as unknown as ScenarioDefinition,
   cert201RemoteStartJson as unknown as ScenarioDefinition,
   cert201RemoteStartRejectedJson as unknown as ScenarioDefinition,
   cert201SetChargingProfileAllEvseJson as unknown as ScenarioDefinition,

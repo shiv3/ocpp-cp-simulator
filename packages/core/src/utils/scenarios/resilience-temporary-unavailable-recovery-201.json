@@ -115,6 +115,7 @@
   ],
   "createdAt": "2026-11-08T00:00:00Z",
   "updatedAt": "2026-11-08T00:00:00Z",
+  "maxDurationSeconds": 1350,
   "ocppVersions": ["2.0.1", "2.1"],
   "csmsExpectations": {
     "calls": [

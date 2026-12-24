@@ -18,7 +18,7 @@
       "id": "trigger-remote",
       "type": "remoteStartTrigger",
       "position": { "x": 400, "y": 150 },
-      "data": { "label": "Wait RemoteStart", "timeout": 0 }
+      "data": { "label": "Wait RemoteStart", "timeout": 300 }
     },
     {
       "id": "transaction-start",

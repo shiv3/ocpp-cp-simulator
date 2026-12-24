@@ -235,4 +235,72 @@ describe("callresult_received (#1169)", () => {
     );
     expect(evaluateAssertions([spec], [])[0].detail).toContain("no sent CALL");
   });
+  describe('occurrence "all"', () => {
+    const call = (n: number): Frame => ({
+      kind: "call",
+      direction: "sent",
+      uniqueId: `t-${n}`,
+      action: "TransactionEvent",
+      payload: {},
+      timestamp: "2026-01-01T00:00:00.000Z",
+      raw: "",
+    });
+    const result = (n: number): Frame => ({
+      kind: "callresult",
+      direction: "received",
+      uniqueId: `t-${n}`,
+      payload: {},
+      timestamp: "2026-01-01T00:00:00.100Z",
+      raw: "",
+    });
+    const failure = (n: number): Frame => ({
+      kind: "callerror",
+      direction: "received",
+      uniqueId: `t-${n}`,
+      errorCode: "InternalError",
+      errorDescription: "no",
+      errorDetails: {},
+      timestamp: "2026-01-01T00:00:00.100Z",
+      raw: "",
+    });
+    const all: AssertionSpec = {
+      id: "every",
+      type: "callresult_received",
+      action: "TransactionEvent",
+      occurrence: "all",
+    };
+    it("passes when every CALL got a CALLRESULT", () => {
+      const r = evaluateAssertions(
+        [all],
+        [call(1), result(1), call(2), result(2)],
+      )[0]!;
+      expect(r.status).toBe("passed");
+      expect(r.frameRefs).toEqual([0, 1, 2, 3]);
+    });
+    it("fails and names the CALL that got a CALLERROR or no answer", () => {
+      const err = evaluateAssertions(
+        [all],
+        [call(1), result(1), call(2), failure(2)],
+      )[0]!;
+      expect(err.status).toBe("failed");
+      expect(err.detail).toContain("CALL 2 of 2");
+      expect(err.detail).toContain("InternalError");
+      const none = evaluateAssertions([all], [call(1), result(1), call(2)])[0]!;
+      expect(none.status).toBe("failed");
+      expect(none.detail).toContain("was not answered");
+    });
+    it("fails when there is no such CALL", () => {
+      const r = evaluateAssertions([all], [])[0]!;
+      expect(r.status).toBe("failed");
+      expect(r.detail).toContain("no sent CALL");
+    });
+    it('still rejects "any"', () => {
+      const r = evaluateAssertions(
+        [{ ...all, occurrence: "any" }],
+        [call(1), result(1)],
+      )[0]!;
+      expect(r.status).toBe("failed");
+      expect(r.detail).toContain('"any" is not supported');
+    });
+  });
 });

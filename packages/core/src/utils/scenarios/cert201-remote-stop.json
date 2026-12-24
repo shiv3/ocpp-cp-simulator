@@ -87,7 +87,7 @@
       "data": {
         "label": "Wait for RemoteStopTransaction",
         "hook": "remote_stop",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -151,7 +151,9 @@
       "target": "end-1"
     }
   ],
+  "maxDurationSeconds": 340,
   "ocppVersions": ["2.0.1", "2.1"],
+  "specRefs": ["C01.FR.07", "E01.FR.12"],
   "csmsExpectations": {
     "tokens": {
       "CERT012": "valid"
@@ -202,6 +204,48 @@
       },
       "description": "TransactionEvent Ended with stoppedReason Remote",
       "occurrence": "any"
+    },
+    {
+      "id": "csms-authorize-accepted",
+      "type": "idtag_info_status",
+      "action": "Authorize",
+      "status": "Accepted",
+      "occurrence": 0,
+      "description": "The CSMS answers the Authorize of the valid token with idTokenInfo.status Accepted (C01.FR.07)"
+    },
+    {
+      "id": "csms-transaction-event-authorized",
+      "type": "idtag_info_status",
+      "action": "TransactionEvent",
+      "status": "Accepted",
+      "occurrence": 0,
+      "description": "The CSMS answers the first TransactionEvent, which carries the idToken, with idTokenInfo.status Accepted for the valid token (E01.FR.12)"
+    },
+    {
+      "id": "csms-transaction-ended-answered",
+      "type": "callresult_received",
+      "action": "TransactionEvent",
+      "occurrence": 1,
+      "description": "The CSMS answers the TransactionEvent that ends the transaction with a CALLRESULT"
+    },
+    {
+      "id": "csms-status-notification-answered",
+      "type": "callresult_received",
+      "action": "StatusNotification",
+      "occurrence": 0,
+      "description": "The CSMS answers the first StatusNotification of the run with a CALLRESULT (G01)"
+    },
+    {
+      "id": "ended-after-request",
+      "type": "message_after",
+      "before": {
+        "action": "RequestStopTransaction",
+        "direction": "received"
+      },
+      "after": {
+        "action": "TransactionEvent"
+      },
+      "description": "A TransactionEvent follows the RequestStopTransaction (as cert16-tc012's stop-after-remote-stop)"
     }
   ]
 }

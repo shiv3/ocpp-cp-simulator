@@ -166,9 +166,17 @@
       "type": "ocpp_absent",
       "action": "StartTransaction",
       "description": "No StartTransaction for a rejected idTag"
+    },
+    {
+      "id": "available-again",
+      "type": "state_transition",
+      "targetStatus": "Available",
+      "description": "Connector back to Available after the refusal (as resilience-authorization-rejected-201)"
     }
   ],
+  "maxDurationSeconds": 120,
   "ocppVersions": ["1.6"],
+  "specRefs": ["1.6:4.1"],
   "csmsExpectations": {
     "calls": [],
     "answers": [

@@ -31,7 +31,7 @@
       "data": {
         "label": "Wait for Charging",
         "targetStatus": "Charging",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -73,7 +73,7 @@
       "data": {
         "label": "Wait for Finishing",
         "targetStatus": "Finishing",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {

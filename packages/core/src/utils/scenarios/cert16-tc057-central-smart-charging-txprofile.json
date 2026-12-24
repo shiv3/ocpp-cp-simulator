@@ -53,7 +53,7 @@
         "label": "Wait for SetChargingProfile (TxProfile)",
         "action": "SetChargingProfile",
         "hook": "set_charging_profile",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -91,7 +91,9 @@
     { "id": "e6", "source": "delay-10", "target": "tx-stop" },
     { "id": "e7", "source": "tx-stop", "target": "end-1" }
   ],
+  "maxDurationSeconds": 340,
   "ocppVersions": ["1.6"],
+  "specRefs": ["1.6:4.1", "1.6:4.8", "1.6:4.10"],
   "csmsExpectations": {
     "tokens": {
       "CERT057": "valid"
@@ -145,6 +147,36 @@
       "action": "SetChargingProfile",
       "status": "Accepted",
       "description": "SetChargingProfile answered Accepted"
+    },
+    {
+      "id": "csms-authorize-accepted",
+      "type": "idtag_info_status",
+      "action": "Authorize",
+      "status": "Accepted",
+      "occurrence": 0,
+      "description": "The CSMS answers the Authorize of the valid token with idTagInfo.status Accepted (OCPP 1.6 4.1)"
+    },
+    {
+      "id": "csms-start-transaction-accepted",
+      "type": "idtag_info_status",
+      "action": "StartTransaction",
+      "status": "Accepted",
+      "occurrence": 0,
+      "description": "The CSMS answers StartTransaction with idTagInfo.status Accepted for the valid token (OCPP 1.6 4.8: the answer includes a transaction id and an authorization status)"
+    },
+    {
+      "id": "csms-stop-transaction-answered",
+      "type": "callresult_received",
+      "action": "StopTransaction",
+      "occurrence": 0,
+      "description": "The CSMS answers StopTransaction with a CALLRESULT (OCPP 1.6 4.10)"
+    },
+    {
+      "id": "csms-status-notification-answered",
+      "type": "callresult_received",
+      "action": "StatusNotification",
+      "occurrence": 0,
+      "description": "The CSMS answers the first StatusNotification of the run with a CALLRESULT (OCPP 1.6 4.9)"
     }
   ]
 }

@@ -33,7 +33,7 @@ categories:
         "type:testing",
       ]
 
-change-template: "- $TITLE (#$NUMBER) @$AUTHOR"
+change-template: "- $CHANGE_TITLE ($CHANGE_REFERENCE) $CHANGE_AUTHORS"
 change-title-escapes: '\<*_&'
 
 # Next version is inferred from the labels on the PRs since the last release.

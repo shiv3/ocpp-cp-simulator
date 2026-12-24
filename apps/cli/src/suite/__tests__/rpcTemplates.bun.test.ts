@@ -245,7 +245,9 @@ describe.each(VERSIONS)("invalid payload ($version)", ({ version, suffix }) => {
     expect(result.outcome).toBe("WARN");
   }, 60_000);
 
-  it("the other spelling of the occurrence code is a warning here; the response validation (#1167) still names it as wrong for the dialect", async () => {
+  // SCNT-12: the other version's spelling is not a code of this dialect, so
+  // the template fails it too, as the response validation does.
+  it("the other spelling of the occurrence code fails, and the response validation (#1167) names it as wrong for the dialect", async () => {
     const other =
       version === "1.6"
         ? "OccurrenceConstraintViolation"
@@ -253,7 +255,7 @@ describe.each(VERSIONS)("invalid payload ($version)", ({ version, suffix }) => {
     const { result } = await run(callError(other));
     expect(badAssertion(result)).toMatchObject({
       status: "failed",
-      severity: "warning",
+      severity: "failure",
     });
     const dialect = result.assertions.find(
       (a) => a.id === "csms-response-schema",

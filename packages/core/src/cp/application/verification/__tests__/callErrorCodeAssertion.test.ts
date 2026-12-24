@@ -178,11 +178,12 @@ describe("evaluateCallResultReceived", () => {
     raw: "",
   });
 
-  it.each(["any", "all"] as const)('refuses occurrence "%s"', (occurrence) => {
-    const r = evaluateCallResultReceived({ ...spec, occurrence }, []);
+  // "all" is supported: ScenarioAssertions.callErrorCode.test.ts covers it.
+  it('refuses occurrence "any"', () => {
+    const r = evaluateCallResultReceived({ ...spec, occurrence: "any" }, []);
     expect(r.status).toBe("failed");
     expect(r.detail).toBe(
-      `occurrence "${occurrence}" is not supported by callresult_received`,
+      'occurrence "any" is not supported by callresult_received',
     );
   });
 

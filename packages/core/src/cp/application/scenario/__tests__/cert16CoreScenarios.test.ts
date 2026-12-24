@@ -66,8 +66,9 @@ describe("cert16 Core certification scenarios with csmsCallTrigger and responseO
       // Simulate the CSMS issuing Reset.req
       cp.notifyIncomingCall("Reset", { type: "Hard" });
 
-      // Execution should complete after the Reset is received
-      await timeout(execution, 3000);
+      // Execution completes once the Reset is received and the template's 5 s
+      // wait for the reboot (its BootNotification is judged) has passed
+      await timeout(execution, 8000);
     } finally {
       executor.stop();
       await timeout(
@@ -75,7 +76,7 @@ describe("cert16 Core certification scenarios with csmsCallTrigger and responseO
         500,
       ).catch(() => undefined);
     }
-  });
+  }, 15_000);
 
   it("TC_026 Remote Start — Rejected: arms override, parks on trigger, override clears after completion", async () => {
     const template = getTemplateById("cert16-tc026-remote-start-rejected");

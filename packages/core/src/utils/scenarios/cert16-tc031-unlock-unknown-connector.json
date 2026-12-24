@@ -22,7 +22,7 @@
         "label": "Wait for UnlockConnector (unknown id)",
         "action": "UnlockConnector",
         "hook": "unlock_connector",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -36,6 +36,7 @@
     { "id": "e1", "source": "start-1", "target": "trigger-unlock" },
     { "id": "e3", "source": "trigger-unlock", "target": "end-1" }
   ],
+  "maxDurationSeconds": 330,
   "ocppVersions": ["1.6"],
   "csmsExpectations": {
     "calls": [

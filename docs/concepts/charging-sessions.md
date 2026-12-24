@@ -190,7 +190,8 @@ There is one history per process, shared by every charge point:
   [`charging_sessions`](state-persistence.md#tables) table (schema v17). The
   history survives restarts.
 - **Daemon without `--state-db`:** a bounded in-memory store, which outlives a
-  `cp.update` rebuild but not the process.
+  `cp.update` rebuild but not the process. With no database a rebuild starts
+  clean, so its open sessions end `interrupted`.
 - **Browser (Local mode):** the browser's sql.js database, persisted to
   IndexedDB like the other tables.
 
@@ -212,8 +213,14 @@ connector runtime has been restored:
   `meterStopWh`, `energyWh` and `durationMs` left `null`.
 
 So after a daemon restart with `--state-db`, an in-flight transaction resumes
-with its session; a `cp.update` (which drops the in-memory transaction) or a
-browser reload (which restores none) leaves it `interrupted`.
+with its session. A `cp.update` reads the connector rows back the same way
+when the new station is the one they were written for: with `--state-db`, and
+the same CSMS (`wsUrl`, `supervisionUrls`, SOAP `centralSystemUrl`, compared
+as parsed URLs), connector count, topology (the EVSE grouping, compared by meaning; `connectorType` alone may change) and OCPP version. Credentials, TLS and
+vendor may change. A `cp.update` that changes any of those, or runs
+without `--state-db`, starts clean and leaves the session `interrupted`: the
+transaction id is the old CSMS's, and a different station shape cannot read
+the old rows. A browser reload restores none and leaves it `interrupted`.
 
 ## Reading it
 

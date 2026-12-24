@@ -535,7 +535,7 @@ JSON. `reconnect-after-reboot` needs a CSMS that accepts the station at once: a 
 The codes are spelled as each version spells them: 1.6 `FormationViolation` and `OccurenceConstraintViolation` (OCPP-J 1.6 Table 7,
 kept by errata 5.1 and 5.2), 2.0.1 `FormatViolation` and `OccurrenceConstraintViolation` (Part 4 Table 8); they match
 `packages/ocpp-rpc/src/dialects.ts`. (Part 2 writes `OccurenceConstraintViolation` in B06.FR.16, B08.FR.17 and N06.FR.06; Table 8 has the
-double r.) Each version therefore also lists the other spelling of the occurrence code as a warning.
+double r.) The other version's spelling of the occurrence code fails: it is not a code of the dialect, and the check of the CSMS's answers (#1167) names it so.
 
 The templates provoke a lost connection on purpose (the CSMS may close the socket, the reboot template closes it itself). `suite run`
 allows that for a template that declares it with a `connectionTrigger` node (`expectsDisconnect`) and keeps failing every other template on

@@ -332,10 +332,12 @@
           }
         },
         {
-          "description": "statuses is only meaningful for response_status (v1.14), and is given instead of status, not with it.",
+          "description": "statuses is only meaningful for response_status and idtag_info_status (v1.14), and is given instead of status, not with it.",
           "if": { "required": ["statuses"] },
           "then": {
-            "properties": { "type": { "const": "response_status" } },
+            "properties": {
+              "type": { "enum": ["response_status", "idtag_info_status"] }
+            },
             "not": { "required": ["status"] }
           }
         },
@@ -378,7 +380,7 @@
           "type": "array",
           "items": { "type": "string", "minLength": 1 },
           "minItems": 1,
-          "description": "v1.14. response_status only: every status that passes, for an answer the specification leaves open (a DataTransfer for a vendor id the CSMS does not know). Instead of status, not with it; a CALLERROR, no answer or a status not in the list fails."
+          "description": "v1.14. response_status and idtag_info_status: every status that passes, for an answer where the specification allows more than one (an Authorize of an invalid token answered Invalid or Unknown). Instead of status, not with it; a CALLERROR, no answer or a status not in the list fails."
         },
         "occurrence": {
           "description": "Nth (0-indexed) occurrence of the action. payload_match also takes \"any\" (v1.12): any CALL of the action may match, and \"all\" (v1.14): every CALL of the action must match. response_time takes \"any\" and \"all\" (v1.14): any, or every, CALL of the action answered within maxMs.",

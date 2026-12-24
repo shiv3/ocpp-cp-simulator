@@ -9,13 +9,9 @@
 
 export type CableState = "unplugged" | "plugged";
 
-/** What the energy path of an open session does. */
+/** What the energy path of a connector does. */
 export type EnergyTransfer =
   "idle" | "charging" | "suspendedEV" | "suspendedEVSE";
-
-export interface SessionFacts {
-  readonly energyTransfer: EnergyTransfer;
-}
 
 /** What is true at one connector. */
 export interface ConnectorFacts {
@@ -23,12 +19,20 @@ export interface ConnectorFacts {
   /** Somebody is at the connector without a cable (a bay sensor, a presented
    *  tag). */
   readonly occupied: boolean;
-  /** A session ended here and the connector has not been left yet. */
+  /** A session or a presence ended here and the connector has not been left
+   *  yet. */
   readonly finishing: boolean;
   readonly faulted: boolean;
   readonly reserved: boolean;
-  /** The open session, or null. */
-  readonly session: SessionFacts | null;
+  /** The station does not offer the connector, whatever its availability: it
+   *  has not booted yet, lost its CSMS while idle, or is resetting the EVSE. */
+  readonly withdrawn: boolean;
+  /** The connector was put into use although it is Inoperative. */
+  readonly inoperativeOverridden: boolean;
+  /** A session is open. */
+  readonly inSession: boolean;
+  /** Apart from the session: energy can flow without one. */
+  readonly energyTransfer: EnergyTransfer;
 }
 
 export function initialConnectorFacts(): ConnectorFacts {
@@ -38,6 +42,9 @@ export function initialConnectorFacts(): ConnectorFacts {
     finishing: false,
     faulted: false,
     reserved: false,
-    session: null,
+    withdrawn: true,
+    inoperativeOverridden: false,
+    inSession: false,
+    energyTransfer: "idle",
   };
 }

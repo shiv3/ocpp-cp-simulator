@@ -14,12 +14,16 @@ import {
   type Status201,
 } from "../projections";
 
-const view = (over: Partial<ConnectorView> = {}): ConnectorView => ({
+/** An offered connector with nothing going on. */
+const offered: ConnectorFacts = {
   ...initialConnectorFacts(),
+  withdrawn: false,
+};
+const view = (over: Partial<ConnectorView> = {}): ConnectorView => ({
+  ...offered,
   operative: true,
   ...over,
 });
-const session = (energyTransfer: "idle" | "charging") => ({ energyTransfer });
 
 describe("connector phase and its projections", () => {
   const rows: Array<
@@ -59,17 +63,45 @@ describe("connector phase and its projections", () => {
     ],
     [
       "inoperative during a session",
-      { operative: false, session: session("charging") },
-      "inSession",
+      { operative: false, inSession: true, energyTransfer: "charging" },
+      "inUse",
       "Charging",
       "Occupied",
     ],
     [
       "a fault during a session",
-      { faulted: true, session: session("charging") },
+      { faulted: true, inSession: true, energyTransfer: "charging" },
       "faulted",
       "Faulted",
       "Faulted",
+    ],
+    [
+      "withdrawn, with a cable and a reservation",
+      { withdrawn: true, cable: "plugged", reserved: true },
+      "unavailable",
+      "Unavailable",
+      "Unavailable",
+    ],
+    [
+      "withdrawn during a session",
+      { withdrawn: true, inSession: true, energyTransfer: "charging" },
+      "unavailable",
+      "Unavailable",
+      "Unavailable",
+    ],
+    [
+      "energy without a session",
+      { energyTransfer: "charging" },
+      "inUse",
+      "Charging",
+      "Occupied",
+    ],
+    [
+      "in use although inoperative",
+      { operative: false, inoperativeOverridden: true, occupied: true },
+      "occupied",
+      "Preparing",
+      "Occupied",
     ],
   ];
   it.each(rows)("%s", (_name, over, phase, s16, s201) => {
@@ -84,7 +116,7 @@ describe("connector phase and its projections", () => {
     ["suspendedEV", "SuspendedEV"],
     ["suspendedEVSE", "SuspendedEVSE"],
   ] as const)("a session with energy %s is %s on 1.6", (energyTransfer, s) => {
-    const v = view({ cable: "plugged", session: { energyTransfer } });
+    const v = view({ inSession: true, energyTransfer });
     expect(project16Status(v)).toBe(s);
     expect(project201Status(v)).toBe("Occupied");
   });
@@ -93,10 +125,10 @@ describe("connector phase and its projections", () => {
 describe("reduceConnectorFacts", () => {
   const run = (
     inputs: readonly ConnectorInput[],
-    from: ConnectorFacts = initialConnectorFacts(),
+    from: ConnectorFacts = offered,
   ) => inputs.reduce(reduceConnectorFacts, from);
   const statuses = (inputs: readonly ConnectorInput[]) => {
-    let facts = initialConnectorFacts();
+    let facts = offered;
     return inputs.map((input) => {
       facts = reduceConnectorFacts(facts, input);
       return project16Status({ ...facts, operative: true });
@@ -143,7 +175,7 @@ describe("reduceConnectorFacts", () => {
       { type: "startSession" },
     ]);
     expect(facts.finishing).toBe(false);
-    expect(facts.session).toEqual({ energyTransfer: "idle" });
+    expect(facts.inSession).toBe(true);
   });
 
   it("keeps a session through an unplug", () => {
@@ -153,18 +185,15 @@ describe("reduceConnectorFacts", () => {
       { type: "unplug" },
     ]);
     expect(facts.cable).toBe("unplugged");
-    expect(facts.session).not.toBeNull();
+    expect(facts.inSession).toBe(true);
   });
 
   it("does not change on an input that means nothing now", () => {
-    const idle = initialConnectorFacts();
-    expect(
-      reduceConnectorFacts(idle, { type: "setEnergyTransfer", to: "charging" }),
-    ).toBe(idle);
-    expect(reduceConnectorFacts(idle, { type: "endSession" })).toBe(idle);
+    expect(reduceConnectorFacts(offered, { type: "endSession" })).toBe(offered);
     const open = run([{ type: "startSession" }]);
     expect(reduceConnectorFacts(open, { type: "vacate" })).toBe(open);
     expect(reduceConnectorFacts(open, { type: "startSession" })).toBe(open);
+    expect(reduceConnectorFacts(open, { type: "finish" })).toBe(open);
   });
 
   it("ends a presence, a finished session and the cable with a vacate", () => {
@@ -176,7 +205,7 @@ describe("reduceConnectorFacts", () => {
         { type: "endSession" },
         { type: "vacate" },
       ]),
-    ).toEqual(initialConnectorFacts());
+    ).toEqual(offered);
   });
 
   it("holds a reservation until it ends", () => {
@@ -187,6 +216,18 @@ describe("reduceConnectorFacts", () => {
         { type: "endReservation" },
       ]),
     ).toEqual(["Reserved", "Reserved", "Preparing"]);
+  });
+
+  it("shows what was there before when the station offers it again", () => {
+    expect(
+      statuses([{ type: "plugIn" }, { type: "withdraw" }, { type: "offer" }]),
+    ).toEqual(["Preparing", "Unavailable", "Preparing"]);
+  });
+
+  it("finishes a presence that timed out, until the next one", () => {
+    expect(
+      statuses([{ type: "occupy" }, { type: "finish" }, { type: "occupy" }]),
+    ).toEqual(["Preparing", "Finishing", "Preparing"]);
   });
 
   it("stays plain JSON", () => {

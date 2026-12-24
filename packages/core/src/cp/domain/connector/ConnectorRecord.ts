@@ -8,6 +8,11 @@ import {
   type TransactionPatch,
   type TransactionRecord,
 } from "./TransactionRecord";
+import {
+  initialConnectorFacts,
+  type ConnectorFacts,
+} from "../../../station-kernel/document";
+import { reduceFactsOfWrite } from "./connectorFacts";
 
 /**
  * What the charger engine owns about one connector
@@ -29,6 +34,9 @@ export interface ConnectorRecord {
    * (`cleanTransaction` stamps `stopTime` without detaching). Plain JSON.
    */
   readonly transaction: TransactionRecord | null;
+  /** What is true at the connector, version-neutral: a shadow of `status`
+   *  until the status is computed from it (docs/analyses/station-core.md). */
+  readonly facts: ConnectorFacts;
 }
 
 export function initialConnectorRecord(): ConnectorRecord {
@@ -40,6 +48,7 @@ export function initialConnectorRecord(): ConnectorRecord {
     errorInfo: null,
     vendorErrorCode: null,
     transaction: null,
+    facts: initialConnectorFacts(),
   };
 }
 
@@ -96,6 +105,15 @@ export type ConnectorWrite =
     };
 
 export function reduceConnectorRecord(
+  record: ConnectorRecord,
+  write: ConnectorWrite,
+): ConnectorRecord {
+  const next = reduceStored(record, write);
+  const facts = reduceFactsOfWrite(record.facts, write, next);
+  return facts === next.facts ? next : { ...next, facts };
+}
+
+function reduceStored(
   record: ConnectorRecord,
   write: ConnectorWrite,
 ): ConnectorRecord {

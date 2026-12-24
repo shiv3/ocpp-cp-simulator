@@ -17,7 +17,7 @@ export type Status16 =
 export type Status201 =
   "Available" | "Occupied" | "Reserved" | "Unavailable" | "Faulted";
 
-const SESSION_STATUS_16: Readonly<Record<EnergyTransfer, Status16>> = {
+const IN_USE_16: Readonly<Record<EnergyTransfer, Status16>> = {
   // The session is open and no energy has been offered yet.
   idle: "Preparing",
   charging: "Charging",
@@ -29,8 +29,8 @@ export function project16Status(view: ConnectorView): Status16 {
   switch (connectorPhaseOf(view)) {
     case "faulted":
       return "Faulted";
-    case "inSession":
-      return SESSION_STATUS_16[view.session?.energyTransfer ?? "idle"];
+    case "inUse":
+      return IN_USE_16[view.energyTransfer];
     case "unavailable":
       return "Unavailable";
     case "reserved":
@@ -52,7 +52,7 @@ export function project201Status(view: ConnectorView): Status201 {
       return "Unavailable";
     case "reserved":
       return "Reserved";
-    case "inSession":
+    case "inUse":
     case "finishing":
     case "occupied":
       return "Occupied";

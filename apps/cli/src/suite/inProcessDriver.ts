@@ -99,12 +99,17 @@ export function createInProcessDriver(
   const state: RunState = { connectedOnce: false };
   return {
     async listTemplates() {
-      return scenarioTemplates.map(toTemplateInfo);
+      return bundledTemplateInfos();
     },
     async open() {
       return openStationWithRetry(options, extras, state);
     },
   };
+}
+
+/** The bundled templates as the runner sees them (also `suite list`). */
+export function bundledTemplateInfos(): TemplateInfo[] {
+  return scenarioTemplates.map(toTemplateInfo);
 }
 
 function toTemplateInfo(t: (typeof scenarioTemplates)[number]): TemplateInfo {

@@ -4,6 +4,7 @@ type: entity
 summary: The scenario JSON files shipped inside the package — six general-purpose flows, six `dataflow-*` showcases of the schema 1.7 data-flow features and the 1.10 loop edge, six `resilience-*` failure / recovery scenarios, 32 OCPP 2.0.1 / 2.1 variants of the core flows, the CP-side certification-style cases and the resilience scenarios, the 47 `cert16-*` OCPP 1.6 certification test-case templates and the OCTT strictness probe — plus eight opt-in `rpc-*` RPC robustness templates, and how template instances behave.
 sources:
   - packages/core/src/utils/scenarioTemplates.ts
+  - packages/core/src/utils/scenarioTemplatesCert201.ts
   - packages/core/src/utils/scenarios/*.json
   - packages/core/src/cp/application/verification/callErrorCodeAssertion.ts
   - packages/core/src/utils/scenarios/README.md
@@ -186,6 +187,23 @@ legal in OCPP 1.6 but known to break OCTT certification runs — see
 The [steve-verify](../sources/steve-verify-readme.md) harness drives all 47
 `cert16-*` templates against a real SteVe CSMS.
 
+## Hook-driven CSMS test cases: SetChargingProfile variants
+
+**Issue #1324.** Five more OCPP 2.0.1 Part 6 CSMS test cases of block K on the existing `set_charging_profile` hook
+name. Each asks only that the CSMS sends the calls; the profiles are what our hook asks for, so nothing is cited. Each
+TxDefaultProfile on EVSE 1 uses a stack level of its own (a CSMS keeps the profiles of earlier templates and may refuse a
+second one with the same purpose, EVSE and stack level). The
+TxProfile one starts a transaction first and fills `<transactionId>` with its id. The NotSupported one arms a
+`responseOverride` (`mode: callError`, `errorCode: NotSupported`), as a charge point without smart charging would answer.
+
+| Template id                                  | Hook(s)                        | Comparable Part 6 case | What happens                                                                   |
+| -------------------------------------------- | ------------------------------ | ---------------------- | ------------------------------------------------------------------------------ |
+| `cert201-set-charging-profile-all-evse`      | `set_charging_profile`         | TC_K_10_CSMS           | a `TxDefaultProfile` with `evseId` 0, `Accepted`                               |
+| `cert201-set-charging-profile-recurring`     | `set_charging_profile`         | TC_K_19_CSMS           | a `Recurring` `Daily` `TxDefaultProfile` on EVSE 1, `Accepted`                 |
+| `cert201-set-charging-profile-tx-running`    | `set_charging_profile`         | TC_K_60_CSMS           | a `TxProfile` with the running transaction's id, `Accepted`                    |
+| `cert201-set-charging-profile-multiple`      | `set_charging_profile` (twice) | TC_K_70_CSMS           | a `TxDefaultProfile` on EVSE 1, then a `ChargingStationMaxProfile`, `Accepted` |
+| `cert201-set-charging-profile-not-supported` | `set_charging_profile`         | TC_K_15_CSMS           | a `TxDefaultProfile`, answered with a CALLERROR `NotSupported`                 |
+
 ## Hook names
 
 **Issue #1166.** Every node of the `cert16-*` and `cert201-*` templates that waits for a call only the CSMS can cause carries a `hook`: the `csmsCallTrigger`, `remoteStartTrigger`, `remoteStopTrigger` and `reservationTrigger` nodes (`HOOKED_NODE_TYPES`). The `csmsCallTrigger` nodes of the `cert16-*` and `cert201-*` templates carry a `hook`: the name of what makes the CSMS send the call. Without a hook runner the field changes nothing (the node waits, as before), so no run, golden fixture, template id or TCK contract test differs. The suite's driver can supply a runner that maps each name to a command of the operator's profile; a template whose hook is not in the profile is SKIP with the missing name (`scenarioNeeds` lists them).
@@ -198,25 +216,106 @@ The [steve-verify](../sources/steve-verify-readme.md) harness drives all 47
 | `reset_on_idle`, `reset_immediate`                     |                                       | `Reset` OnIdle / Immediate            | `cert201-reset-onidle`, `cert201-reset-immediate`                                                                |
 | `get_configuration`                                    | `GetConfiguration`                    |                                       | tc019 (both)                                                                                                     |
 | `change_configuration`                                 | `ChangeConfiguration`                 |                                       | tc021                                                                                                            |
-| `get_variables`, `set_variables`                       |                                       | `GetVariables`, `SetVariables`        | none yet (reserved for 2.x configuration templates)                                                              |
+| `get_variables`, `set_variables`                       |                                       | `GetVariables`, `SetVariables`        | `cert201-get-variables-*`, `cert201-set-variables-*`                                                             |
 | `trigger_status_notification`                          | `TriggerMessage` (StatusNotification) | `TriggerMessage` (StatusNotification) | tc054, `cert201-trigger-message`                                                                                 |
 | `trigger_message`                                      | `TriggerMessage` (answered Rejected)  | `TriggerMessage` (answered Rejected)  | tc055, `cert201-trigger-message-rejected`                                                                        |
 | `unlock_connector`                                     | `UnlockConnector`                     | `UnlockConnector`                     | tc017, tc018, tc031, `cert201-unlock-ongoing-transaction`                                                        |
 | `clear_cache`                                          | `ClearCache`                          | `ClearCache`                          | tc061, `cert201-clear-cache`                                                                                     |
 | `reserve_now`                                          | `ReserveNow`                          | `ReserveNow`                          | `cert16-reservation-basic`, tc048-1..4, tc051, `cert201-cancel-reservation`, `cert201-reserve-now-*`             |
 | `cancel_reservation`                                   | `CancelReservation`                   | `CancelReservation`                   | tc051, tc052, `cert201-cancel-reservation*`                                                                      |
-| `send_local_list`                                      | `SendLocalList`                       |                                       | tc043-1, -3, -4                                                                                                  |
-| `send_local_list_full`, `send_local_list_differential` | `SendLocalList` Full / Differential   |                                       | tc043-5 (two nodes)                                                                                              |
-| `get_local_list_version`                               | `GetLocalListVersion`                 |                                       | tc042-1, tc042-2                                                                                                 |
-| `update_firmware`                                      | `UpdateFirmware`                      |                                       | tc044-1..3                                                                                                       |
+| `send_local_list`                                      | `SendLocalList`                       | `SendLocalList`                       | tc043-1, -3, -4                                                                                                  |
+| `send_local_list_full`, `send_local_list_differential` | `SendLocalList` Full / Differential   | `SendLocalList` Full / Differential   | tc043-5 (two nodes)                                                                                              |
+| `get_local_list_version`                               | `GetLocalListVersion`                 | `GetLocalListVersion`                 | tc042-1, tc042-2                                                                                                 |
+| `update_firmware`                                      | `UpdateFirmware`                      | `UpdateFirmware`                      | tc044-1..3                                                                                                       |
 | `get_diagnostics`                                      | `GetDiagnostics`                      |                                       | tc045-1                                                                                                          |
-| `set_charging_profile`                                 | `SetChargingProfile`                  |                                       | tc056, tc057, tc066, tc067                                                                                       |
-| `clear_charging_profile`                               | `ClearChargingProfile`                |                                       | tc067                                                                                                            |
-| `get_composite_schedule`                               | `GetCompositeSchedule`                |                                       | tc066                                                                                                            |
+| `set_charging_profile`                                 | `SetChargingProfile`                  | `SetChargingProfile`                  | tc056, tc057, tc066, tc067                                                                                       |
+| `clear_charging_profile`                               | `ClearChargingProfile`                | `ClearChargingProfile`                | tc067                                                                                                            |
+| `get_composite_schedule`                               | `GetCompositeSchedule`                | `GetCompositeSchedule`                | tc066                                                                                                            |
 
 A `statusTrigger` waits for a connector status, not for a call. In `cert16-tc051` and `cert201-cancel-reservation` its `Available` follows the `CancelReservation` call that the `cancel_reservation` hook causes, so it needs no hook of its own; `templateHooks.test.ts` checks that every bundled template with a `statusTrigger` has a hooked node before it. With a hook, a `reservationTrigger` ignores a reservation that already stands (only a new one counts), and a `remoteStartTrigger` / `remoteStopTrigger` is event-driven, so a call that arrived before the wait was armed never satisfies it.
 
 One name per action (plus the variant the template distinguishes: Soft / Hard, OnIdle / Immediate, Full / Differential, the answer the station is armed to give to a TriggerMessage). A hook that starts a transaction needs `OCPP_ID_TOKEN`, which is empty until a transaction runs: a profile supplies the token itself (for example from `id_tokens.valid`). The `cert16-*` and `cert201-*` templates keep their literals (`idTag`, payload conditions) as they are, since replacing one by a `profile` reference would change a run without a profile. Where a `$from: "profile.…"` would help later (the tag a `ReserveNow` or `RemoteStartTransaction` hook sends, the key a `GetConfiguration` asks for) is a follow-up, not part of this change.
+
+### Payload contracts of the hook names
+
+The names below serve the CSMS-initiated calls of the OCPP 2.0.1 Part 6 CSMS test cases (168 of the 251 start with a
+call the CSMS under test must send). They are documented ahead of the templates that will use them, so a profile can
+name them without a warning. `update_firmware`, `set_charging_profile`, `clear_charging_profile` and
+`get_composite_schedule` from the table above also name the 2.x call. The same data is in
+`packages/suite/src/hookContracts.ts` (`HOOK_CONTRACTS`); a test checks that each bundled `csmsCallTrigger` with a hook
+waits for the call its contract names, on every OCPP version of the template.
+
+**The contract.** A hook makes the CSMS send `OCPP_CALL_ACTION` with `OCPP_CALL_PAYLOAD`, the template's own example
+of the call (its `csmsExpectations.calls[]` entry) with placeholders resolved (`<transactionId>`, `<now+Ns>`,
+`<uploadUrl>`, `<firmwareUrl>`; a `connectorId` / `evseId` of 1 follows the profile). The **template chooses** the
+fields listed under that heading: the CSMS sends them as the example gives them, because later steps or assertions of
+the template depend on them. The **CSMS chooses** the fields under its heading (an id it generates, data only it holds);
+the template does not depend on their value, at most on the station echoing it. `a | b` means one of them. A field
+in neither column is optional and left to the CSMS. A template whose hook is not under `hooks` (and with no `default`)
+is SKIP naming it, as for the names above; a template naming a hook that is in neither table is SKIP whatever the
+profile has.
+
+| Hook                           | OCPP 1.6 call        | OCPP 2.0.1 / 2.1 call        | Template chooses                                                                                                                              | CSMS chooses                                                     | Note                                                                                        |
+| ------------------------------ | -------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `update_firmware` (2.x)        |                      | `UpdateFirmware`             | `firmware.location`, `firmware.retrieveDateTime`, `firmware.installDateTime`, `retries`, `retryInterval`                                      | `requestId`, `firmware.signingCertificate`, `firmware.signature` | `firmware.location` usually `<firmwareUrl>`                                                 |
+| `set_charging_profile` (2.x)   |                      | `SetChargingProfile`         | `evseId`, `chargingProfile`                                                                                                                   |                                                                  | a TxProfile's `chargingProfile.transactionId` is `<transactionId>`                          |
+| `clear_charging_profile` (2.x) |                      | `ClearChargingProfile`       | `chargingProfileId` \| `chargingProfileCriteria`                                                                                              |                                                                  |                                                                                             |
+| `get_composite_schedule` (2.x) |                      | `GetCompositeSchedule`       | `evseId`, `duration`, `chargingRateUnit`                                                                                                      |                                                                  |                                                                                             |
+| `set_display_message`          |                      | `SetDisplayMessage`          | `message.id`, `message.priority`, `message.state`, `message.message`, `message.startDateTime`, `message.endDateTime`, `message.transactionId` |                                                                  | `message.transactionId` is `<transactionId>` for a message bound to the running transaction |
+| `change_availability`          | `ChangeAvailability` | `ChangeAvailability`         | 1.6: `connectorId`, `type`; 2.x: `operationalStatus`, `evse`                                                                                  |                                                                  | 2.x without `evse`: the whole station                                                       |
+| `get_charging_profiles`        |                      | `GetChargingProfiles`        | `evseId`, `chargingProfile` (the criteria)                                                                                                    | `requestId`                                                      |                                                                                             |
+| `customer_information`         |                      | `CustomerInformation`        | `report`, `clear`, `idToken` \| `customerIdentifier` \| `customerCertificate`                                                                 | `requestId`                                                      |                                                                                             |
+| `get_display_messages`         |                      | `GetDisplayMessages`         | `id`, `priority`, `state`                                                                                                                     | `requestId`                                                      |                                                                                             |
+| `install_certificate`          |                      | `InstallCertificate`         | `certificateType`                                                                                                                             | `certificate`                                                    | a PEM certificate the CSMS holds; its content is not judged                                 |
+| `get_transaction_status`       |                      | `GetTransactionStatus`       | `transactionId`                                                                                                                               |                                                                  | `<transactionId>`, or absent to ask about queued messages in general                        |
+| `get_monitoring_report`        |                      | `GetMonitoringReport`        | `monitoringCriteria`, `componentVariable`                                                                                                     | `requestId`                                                      |                                                                                             |
+| `publish_firmware`             |                      | `PublishFirmware`            | `location`, `checksum`, `retries`, `retryInterval`                                                                                            | `requestId`                                                      | `location` usually `<firmwareUrl>`                                                          |
+| `get_log`                      |                      | `GetLog`                     | `logType`, `log.remoteLocation`, `log.oldestTimestamp`, `log.latestTimestamp`, `retries`, `retryInterval`                                     | `requestId`                                                      | `log.remoteLocation` usually `<uploadUrl>`                                                  |
+| `unpublish_firmware`           |                      | `UnpublishFirmware`          | `checksum`                                                                                                                                    |                                                                  |                                                                                             |
+| `set_network_profile`          |                      | `SetNetworkProfile`          | `configurationSlot`, `connectionData`                                                                                                         |                                                                  | the CSMS may put the URL it serves into `connectionData.ocppCsmsUrl`                        |
+| `reset_evse`                   |                      | `Reset` with `evseId`        | `type`, `evseId`                                                                                                                              |                                                                  |                                                                                             |
+| `get_base_report`              |                      | `GetBaseReport`              | `reportBase`                                                                                                                                  | `requestId`                                                      |                                                                                             |
+| `set_variable_monitoring`      |                      | `SetVariableMonitoring`      | `setMonitoringData`                                                                                                                           |                                                                  |                                                                                             |
+| `set_monitoring_level`         |                      | `SetMonitoringLevel`         | `severity`                                                                                                                                    |                                                                  |                                                                                             |
+| `get_installed_certificates`   |                      | `GetInstalledCertificateIds` | `certificateType`                                                                                                                             |                                                                  |                                                                                             |
+| `delete_certificate`           |                      | `DeleteCertificate`          |                                                                                                                                               | `certificateHashData`                                            | of a certificate the station reported in a GetInstalledCertificateIds answer                |
+| `clear_variable_monitoring`    |                      | `ClearVariableMonitoring`    |                                                                                                                                               | `id`                                                             | ids of monitors the station reported                                                        |
+| `clear_display_message`        |                      | `ClearDisplayMessage`        | `id`                                                                                                                                          |                                                                  |                                                                                             |
+| `set_monitoring_base`          |                      | `SetMonitoringBase`          | `monitoringBase`                                                                                                                              |                                                                  |                                                                                             |
+| `get_report`                   |                      | `GetReport`                  | `componentCriteria`, `componentVariable`                                                                                                      | `requestId`                                                      |                                                                                             |
+| `data_transfer`                | `DataTransfer`       | `DataTransfer`               | `vendorId`, `messageId`, `data`                                                                                                               |                                                                  |                                                                                             |
+
+The 1.6 security extension calls (`GetLog`, `InstallCertificate`, `DeleteCertificate`, `GetInstalledCertificateIds`) are
+not given 1.6 names here; the names above serve 2.x until a 1.6 template needs them.
+
+## Hook-driven CSMS test cases
+
+**Issue #1324.** Templates for the OCPP 2.0.1 Part 6 CSMS test cases that begin with a call only the CSMS can send, driven by
+hook names of the table above. The hook makes the CSMS send the call (the payload is the template's own `csmsExpectations`
+example, so one `default` hook command serves them all, as in `e2e/suite/profile.yaml`), the station answers, and the run
+judges what the CSMS does with the message the station sends next: a `callresult_received` assertion, together with the
+always-on response schema check. The call itself and the station's answer are asserted too, but they test the simulator,
+so they are not cited (see [Specification coverage](#specification-coverage)). A profile that maps a hook name to a command of
+its own must send the call `$OCPP_CALL_ACTION` / `$OCPP_CALL_PAYLOAD` name: `trigger_message` now stands for several
+requested messages.
+
+| Template id                              | Hook              | Comparable Part 6 case | The CSMS must                                                                                    | `specRefs` |
+| ---------------------------------------- | ----------------- | ---------------------- | ------------------------------------------------------------------------------------------------ | ---------- |
+| `cert201-trigger-meter-values-evse`      | `trigger_message` | TC_F_11_CSMS           | answer the MeterValues the station sends for EVSE 1                                              | none       |
+| `cert201-trigger-meter-values-all`       | `trigger_message` | TC_F_12_CSMS           | answer the MeterValues the station sends for every EVSE                                          | none       |
+| `cert201-trigger-transaction-event-evse` | `trigger_message` | TC_F_13_CSMS           | answer the TransactionEvent Updated (triggerReason Trigger) of the running transaction on EVSE 1 | none       |
+| `cert201-trigger-transaction-event-all`  | `trigger_message` | TC_F_14_CSMS           | answer the same event, triggered without an EVSE                                                 | none       |
+| `cert201-trigger-log-status`             | `trigger_message` | TC_F_15_CSMS           | answer LogStatusNotification Idle                                                                | none       |
+| `cert201-trigger-firmware-status`        | `trigger_message` | TC_F_18_CSMS           | answer FirmwareStatusNotification Idle                                                           | none       |
+| `cert201-trigger-heartbeat`              | `trigger_message` | TC_F_20_CSMS           | answer the Heartbeat (with `currentTime`, schema check)                                          | none       |
+| `cert201-reset-no-transaction-onidle`    | `reset_on_idle`   | TC_B_20_CSMS           | answer the BootNotification after the reboot; `Accepted` is a warning-severity check             | none       |
+
+Why no `specRefs`: the answers to MeterValues and TransactionEvent (J01.FR.18, J02.FR.19), to a Heartbeat (G02.FR.03) and
+to a BootNotification (B01.FR.02) are each cited by one other template already, and a requirement is cited in one place
+only; LogStatusNotification and FirmwareStatusNotification have no CSMS-side requirement in the list. The reset template
+accepts any boot status as a pass (B02 and B03 let the CSMS answer `Pending` or `Rejected`) and warns on anything but
+`Accepted`, which the test case expects of a station it already accepted. The transaction templates use the token
+`CERT-TRG01` with role `valid`.
 
 ## OCPP 2.0.1 / 2.1 variants
 
@@ -270,6 +369,29 @@ relying on a pre-registered tag per outcome. Each template is run by
 with several answers, asserting the branch taken, and is validated with
 `validateScenarioGraph` (no findings).
 
+## Hook-driven CSMS test cases: firmware outcomes
+
+**Issue #1324.** OCPP 2.0.1 Part 6 CSMS test cases of block L (and TC_K_44), driven by the existing `update_firmware`
+and `get_composite_schedule` hook names. Each firmware template starts with a `useBehavior` node that sets
+`default.firmware` (`train: true`, `stepMs: 1000`, and `failAt` or `reboot` where the case needs it), so the station
+walks the 2.x status train to the outcome of the case. They judge the CSMS: it must answer every
+`FirmwareStatusNotification`, and the `SecurityEventNotification` where one follows, with a CALLRESULT that passes the
+response schema check. After `Installed` with a reboot the CSMS must answer the BootNotification; that it answers
+`Accepted` (the case's validation) is a warning, since a CSMS may answer `Pending` to any boot. The dates and the
+signing certificate are what our hook asks for, so L01.FR.11 and L01.FR.15 are not cited. TC_L_04 (RevokedCertificate)
+is not built: the station has no revocation check to report it.
+
+| Template id                                           | Hook(s)                  | Comparable Part 6 case | What happens                                                                                     |
+| ----------------------------------------------------- | ------------------------ | ---------------------- | ------------------------------------------------------------------------------------------------ |
+| `cert201-update-firmware-install-scheduled`           | `update_firmware`        | TC_L_02_CSMS           | `installDateTime` 5 s ahead: ..., `InstallScheduled`, `Installing`, `Installed`, then a boot     |
+| `cert201-update-firmware-download-scheduled`          | `update_firmware`        | TC_L_03_CSMS           | `retrieveDateTime` 3 s ahead: `DownloadScheduled`, `Downloading`, ..., `Installed`, then a boot  |
+| `cert201-update-firmware-invalid-certificate`         | `update_firmware`        | TC_L_05_CSMS           | answered `InvalidCertificate`; an `InvalidFirmwareSigningCertificate` security event follows     |
+| `cert201-update-firmware-invalid-signature`           | `update_firmware`        | TC_L_06_CSMS           | `Downloading`, `Downloaded`, `InvalidSignature` and an `InvalidFirmwareSignature` security event |
+| `cert201-update-firmware-download-failed`             | `update_firmware`        | TC_L_07_CSMS           | `Downloading`, `DownloadFailed`                                                                  |
+| `cert201-update-firmware-install-verification-failed` | `update_firmware`        | TC_L_08_CSMS           | `Downloading`, `Downloaded`, `Installing`, `InstallVerificationFailed`                           |
+| `cert201-update-firmware-installation-failed`         | `update_firmware`        | TC_L_09_CSMS           | `Downloading`, `Downloaded`, `Installing`, `InstallationFailed`                                  |
+| `cert201-get-composite-schedule-station`              | `get_composite_schedule` | TC_K_44_CSMS           | the composite schedule of the whole station (`evseId` 0) for 300 s in A, `Accepted`              |
+
 ## `remote-start-timeout-fallback` (timeout edge, schema 1.8)
 
 Waits 30 s for a `RemoteStartTransaction`. On the answer it starts a session with
@@ -279,6 +401,27 @@ case. Its golden frames pin the event path; the timeout path is covered by
 `ScenarioExecutor.timeoutEdges.test.ts`
 (see [Scenario format](../concepts/scenario-format.md)).
 
+## Hook-driven CSMS test cases: charging profiles and a replaced update
+
+**Issue #1324.** More OCPP 2.0.1 Part 6 CSMS test cases of blocks K and L on the existing `set_charging_profile`,
+`clear_charging_profile` and `update_firmware` hook names. The charging-profile ones ask only that the CSMS sends the
+calls: the profiles and criteria are what our hook asks for, and the station's answer (`Unknown` when nothing matches)
+is the station's duty, so nothing is cited. Each uses a stack level of its own (a CSMS keeps the profiles of earlier
+templates and may refuse a second one with the same purpose, EVSE and stack level), and the clear criteria use stack
+levels from 1, the minimum of `ClearChargingProfileType.stackLevel`. The firmware one judges the CSMS: it must answer
+every `FirmwareStatusNotification` of both requests with a CALLRESULT that passes the response schema check. Its
+`useBehavior` node sets `default.firmware` `train: true` and `stepMs: 3000`, and a 1 s delay after the first request
+lets it report `Downloading`, so the second request arrives while the first downloads and is answered `AcceptedCanceled` (L01.FR.24). TC_K_02 (a TxProfile with no transaction) is not built:
+a TxProfile carries the `transactionId` it applies to, and the case has none to give.
+
+| Template id                                  | Hook(s)                                          | Comparable Part 6 case | What happens                                                                     |
+| -------------------------------------------- | ------------------------------------------------ | ---------------------- | -------------------------------------------------------------------------------- |
+| `cert201-set-charging-profile-station-max`   | `set_charging_profile`                           | TC_K_03_CSMS           | an absolute `ChargingStationMaxProfile` for `evseId` 0, `Accepted`               |
+| `cert201-set-charging-profile-replace`       | `set_charging_profile` (twice)                   | TC_K_04_CSMS           | profile 204 with 8 A, then the same id and stack level with 6 A, both `Accepted` |
+| `cert201-clear-charging-profile-by-criteria` | `set_charging_profile`, `clear_charging_profile` | TC_K_06_CSMS           | profile 206 cleared by EVSE, purpose and stack level 2, `Accepted`               |
+| `cert201-clear-charging-profile-unknown`     | `clear_charging_profile`                         | TC_K_08_CSMS           | stack level 3 with no profile installed, `Unknown`                               |
+| `cert201-update-firmware-accepted-canceled`  | `update_firmware` (twice)                        | TC_L_10_CSMS           | request 202 replaces 201 while it downloads; 202 walks to `Installed`            |
+
 ## `parallel-heartbeat-session` (parallel / join, schema 1.9)
 
 A `parallel` node runs a three-Heartbeat branch next to a `RemoteStartTransaction` session
@@ -286,6 +429,24 @@ A `parallel` node runs a three-Heartbeat branch next to a `RemoteStartTransactio
 ends. Not a certification case. Its golden frames pin one run (the fake CSMS answers the
 heartbeats and sends the remote start); see
 [Scenario format](../concepts/scenario-format.md) for `parallel` / `join`.
+
+## Hook-driven CSMS test cases: smart charging and firmware
+
+**Issue #1324.** OCPP 2.0.1 Part 6 CSMS test cases of blocks K and L, driven by existing hook names (the 2.x column of
+[Hook names](#hook-names)). The smart-charging ones ask only that the CSMS sends the calls; the profile, the id and the
+schedule request are what our own hook asks for, so K01.FR.31, K10.FR.02 and K08.FR.01 are not cited. The firmware one
+also judges the CSMS: it must answer each of the four `FirmwareStatusNotification`s the station sends with a CALLRESULT
+that passes the response schema check. L01.FR.11 (the CSMS includes the signing certificate) is about the call our hook
+dictates and is not cited either; the example has no `signingCertificate`, so the simulated update runs without a
+manufacturer root certificate. The 2.x firmware status train is opt-in, so the template starts with a `useBehavior`
+node that sets `default.firmware` `train: true` and `stepMs: 1000`.
+
+| Template id                               | Hook(s)                                          | Comparable Part 6 case | What happens                                                                      |
+| ----------------------------------------- | ------------------------------------------------ | ---------------------- | --------------------------------------------------------------------------------- |
+| `cert201-set-charging-profile-tx-default` | `set_charging_profile`                           | TC_K_01_CSMS           | a `TxDefaultProfile` (id 201, 10 A) for EVSE 1, answered `Accepted`               |
+| `cert201-clear-charging-profile-by-id`    | `set_charging_profile`, `clear_charging_profile` | TC_K_05_CSMS           | the profile installed first is cleared by `chargingProfileId` only, `Accepted`    |
+| `cert201-get-composite-schedule-evse`     | `get_composite_schedule`                         | TC_K_43_CSMS           | the composite schedule of EVSE 1 for 300 s in A, `Accepted`                       |
+| `cert201-update-firmware-installed`       | `update_firmware`                                | TC_L_01_CSMS           | `Downloading`, `Downloaded`, `Installing`, `Installed`, each answered by the CSMS |
 
 ## Resilience templates (`resilience-*`)
 
@@ -320,6 +481,28 @@ through `packages/core/src/test/goldenWire/resilienceTemplates.bun.test.ts`
 (each template against the fake CSMS, with the injection the table names,
 passing, and failing on an empty transcript) next to the usual per-template
 golden frames.
+
+## Hook-driven CSMS test cases: the call only
+
+**Issue #1324.** Templates for OCPP 2.0.1 Part 6 CSMS test cases that ask only that the CSMS sends a call: the station
+answers, and no message follows that the CSMS must answer. A hook of the table in [Hook names](#hook-names) makes the CSMS
+send the call (the payload is the template's own `csmsExpectations` example, so one `default` hook command serves them,
+as in `e2e/suite/profile.yaml`). The run fails when the call never comes. What the call carries is what our own hook
+asked for, so these templates test the simulator's side of the exchange and cite no requirement.
+
+| Template id                                  | Hook                     | Comparable Part 6 case | The station answers                                                   |
+| -------------------------------------------- | ------------------------ | ---------------------- | --------------------------------------------------------------------- |
+| `cert201-get-variables-single`               | `get_variables`          | TC_B_06_CSMS           | the value of `OCPPCommCtrlr.OfflineThreshold`                         |
+| `cert201-get-variables-multiple`             | `get_variables`          | TC_B_07_CSMS           | the values of `OfflineThreshold` and `AuthCtrlr.AuthorizeRemoteStart` |
+| `cert201-set-variables-single`               | `set_variables`          | TC_B_09_CSMS           | `Accepted` for `OfflineThreshold` = `123`                             |
+| `cert201-set-variables-multiple`             | `set_variables`          | TC_B_10_CSMS           | `Accepted` for both, `AuthorizeRemoteStart` = `false`                 |
+| `cert201-clear-authorization-cache-rejected` | `clear_cache`            | TC_C_38_CSMS           | `Rejected` (armed with a `responseOverride`)                          |
+| `cert201-get-local-list-version-listed`      | `get_local_list_version` | TC_D_08_CSMS           | `versionNumber` 3 (armed)                                             |
+| `cert201-get-local-list-version-empty`       | `get_local_list_version` | TC_D_09_CSMS           | `versionNumber` 0 (armed)                                             |
+| `cert201-trigger-not-implemented`            | `trigger_message`        | TC_F_27_CSMS           | `NotImplemented` (armed)                                              |
+
+The ids do not contain an existing id (`--select` matches a substring), so a selection that names an existing template
+still runs only that one.
 
 ## RPC robustness templates (`rpc-*`)
 
@@ -359,6 +542,67 @@ allows that for a template that declares it with a `connectionTrigger` node (`ex
 a lost connection. The CSMS answers are still [validated](../concepts/scenario-format.md#assertions--verdicts) (#1167); a CALLRESULT to a
 call with no known response schema is not judged.
 
+<!-- station-csms-checks:start -->
+
+## Station-initiated CSMS checks
+
+**Issue #1213.** Templates that play the charging station of a station-initiated CSMS test case of OCPP 2.0.1 Part 6 (and the
+OCPP 1.6 sections a CSMS can be judged on without a hook). Each sends what the case describes through `ocppCall` nodes and is judged
+only on the CSMS's answers: a `callresult_received` assertion per judged message (a CALLERROR or no answer fails) together with the
+suite's always-on check of the answer against its response schema (an empty response for NotifyEvent, a date-time for `currentTime`).
+The test cases ask nothing more of the CSMS than to answer, so no field of an answer is asserted and a CSMS that conforms passes. They
+need no hook and no CSMS action, belong to the default set like the other `cert201-*` / `cert16-*` templates, and leave the
+station's own state alone (`applyResponse` is off). A transaction that starts by authorization carries the token `TCCHEAP0001` with the role
+`valid` (`csmsExpectations.tokens`): a profile replaces it by its own valid token, without one the literal stays, and either way whatever
+`idTokenInfo` the CSMS answers passes.
+
+- The messages carry literal timestamps (in the past) and literal transaction ids, since a scenario cannot make up a unique id: a second run
+  against the same CSMS reuses them. A template that opens a transaction ends it (a TransactionEvent `Ended`, or StopTransaction), and one that
+  reports the connector occupied reports it available again; those clean-up messages are not judged.
+- The comparable Part 6 case is named here only; the ids carry no test-case number (as for the other `cert201-*` ids) and `specRefs`
+  cite requirements, not test cases. Where the requirements of a use case bind only the station (K12, K13), the template cites none.
+- `stationCsmsChecks.bun.test.ts` runs each template against a scripted CSMS: it passes when every message is answered and fails when one
+  judged message is answered with a CALLERROR.
+
+| Template                                                | Comparable Part 6 case (2.0.1) or section (1.6) | Sends (in order)                                                                                                                                                                                                                                                                                                                           | `specRefs`                            |
+| ------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------- |
+| `cert201-lock-failure-event`                            | TC_G_20                                         | NotifyEvent (lock failure)                                                                                                                                                                                                                                                                                                                 | `G05.FR.03`                           |
+| `cert201-alert-event-hardwired-monitor`                 | TC_N_21                                         | NotifyEvent (HardWiredMonitor)                                                                                                                                                                                                                                                                                                             | `N07.FR.03`                           |
+| `cert201-alert-event-write-only`                        | TC_N_48                                         | NotifyEvent (empty actualValue)                                                                                                                                                                                                                                                                                                            | `N07.FR.03`                           |
+| `cert201-alert-event-cleared`                           | TC_N_49                                         | NotifyEvent (cleared)                                                                                                                                                                                                                                                                                                                      | `N07.FR.03`                           |
+| `cert201-external-limit-set`                            | TC_K_48                                         | NotifyChargingLimit (EMS)                                                                                                                                                                                                                                                                                                                  | none                                  |
+| `cert201-external-limit-cleared`                        | TC_K_50                                         | ClearedChargingLimit (EMS)                                                                                                                                                                                                                                                                                                                 | none                                  |
+| `cert201-external-limit-cleared-transaction`            | TC_K_51                                         | TransactionEvent Started; TransactionEvent Updated (Charging); ClearedChargingLimit (EMS); TransactionEvent Updated (ChargingRateChanged); TransactionEvent Ended (clean-up), not judged                                                                                                                                                   | `J02.FR.19`                           |
+| `cert201-custom-data`                                   | TC_P_03                                         | StatusNotification (customData); TransactionEvent (customData); TransactionEvent Ended (clean-up), not judged; StatusNotification Available (clean-up), not judged                                                                                                                                                                         | `J02.FR.19`                           |
+| `cert201-transaction-start-ev-detected`                 | TC_E_12                                         | TransactionEvent Started (EVDetected); TransactionEvent Ended (clean-up), not judged                                                                                                                                                                                                                                                       | `J02.FR.19`                           |
+| `cert201-transaction-stop-ev-connect-timeout`           | TC_E_39                                         | TransactionEvent Started (Authorized); TransactionEvent Ended (EVConnectTimeout, Timeout)                                                                                                                                                                                                                                                  | `J02.FR.19`                           |
+| `cert201-transaction-stop-ev-departed`                  | TC_E_19                                         | TransactionEvent Started (EVDetected); TransactionEvent Updated (EVCommunicationLost); TransactionEvent Ended (EVDeparted, Local)                                                                                                                                                                                                          | `J02.FR.19`                           |
+| `cert201-transaction-stop-energy-transfer-ended`        | TC_E_08                                         | TransactionEvent Started (CablePluggedIn); TransactionEvent Updated (Charging); TransactionEvent Updated (StopAuthorized); TransactionEvent Ended (ChargingStateChanged, Local)                                                                                                                                                            | `J02.FR.19`                           |
+| `cert201-transaction-stop-suspended-ev`                 | TC_E_22                                         | TransactionEvent Started (CablePluggedIn); TransactionEvent Updated (Charging); TransactionEvent Ended (ChargingStateChanged, StoppedByEV)                                                                                                                                                                                                 | `J02.FR.19`                           |
+| `cert201-transaction-stop-local-authorized`             | TC_E_07                                         | TransactionEvent Started (CablePluggedIn); TransactionEvent Updated (Charging); TransactionEvent Ended (StopAuthorized, Local)                                                                                                                                                                                                             | `J02.FR.19`                           |
+| `cert201-transaction-start-ev-not-ready`                | TC_E_38                                         | TransactionEvent Started (Authorized); TransactionEvent Updated (CablePluggedIn); TransactionEvent Updated (SuspendedEV); TransactionEvent Ended (clean-up), not judged                                                                                                                                                                    | `J02.FR.19`                           |
+| `cert201-transaction-seqno-restart`                     | TC_E_53                                         | TransactionEvent Started (CablePluggedIn); TransactionEvent Updated (Charging); TransactionEvent Ended (EVCommunicationLost, EVDisconnected); TransactionEvent Started (CablePluggedIn); TransactionEvent Updated (Charging); TransactionEvent Ended (EVCommunicationLost, EVDisconnected)                                                 | `J02.FR.19`                           |
+| `cert201-transaction-ev-side-disconnect-suspend`        | TC_E_26                                         | TransactionEvent Started (CablePluggedIn); TransactionEvent Updated (Charging); TransactionEvent Updated (EVCommunicationLost); StatusNotification Available; NotifyEvent AvailabilityState Available; TransactionEvent Updated (CablePluggedIn); TransactionEvent Updated (Charging again); TransactionEvent Ended (clean-up), not judged | `J02.FR.19`                           |
+| `cert201-clock-aligned-values-transaction`              | TC_J_02                                         | TransactionEvent Started (CablePluggedIn); TransactionEvent Updated (Charging); MeterValues (EVSE 0, Sample.Clock); NotifyEvent (Periodic, FiscalMetering); TransactionEvent Updated (MeterValueClock); TransactionEvent Ended (clean-up), not judged                                                                                      | `J01.FR.18`, `J02.FR.19`, `N08.FR.02` |
+| `cert201-clock-aligned-values-ended`                    | TC_J_03                                         | TransactionEvent Started (CablePluggedIn); TransactionEvent Updated (Charging); TransactionEvent Ended (with meter values)                                                                                                                                                                                                                 | `J02.FR.19`                           |
+| `cert201-clock-aligned-values-signed`                   | TC_J_04                                         | TransactionEvent Started (CablePluggedIn); TransactionEvent Updated (Charging); TransactionEvent Ended (with meter values)                                                                                                                                                                                                                 | `J02.FR.19`                           |
+| `cert201-transaction-begin-meter-value`                 | TC_J_07                                         | TransactionEvent Started (CablePluggedIn); TransactionEvent Ended (clean-up), not judged                                                                                                                                                                                                                                                   | `J02.FR.19`                           |
+| `cert201-transaction-begin-evse-unknown`                | TC_J_08                                         | TransactionEvent Started (Authorized, no EVSE); TransactionEvent Updated (CablePluggedIn, Transaction.Begin); TransactionEvent Updated (Charging); TransactionEvent Ended (clean-up), not judged                                                                                                                                           | `J02.FR.19`                           |
+| `cert201-sampled-values-updated`                        | TC_J_09                                         | TransactionEvent Started (CablePluggedIn); TransactionEvent Updated (Charging); TransactionEvent Updated (MeterValuePeriodic 1); TransactionEvent Updated (MeterValuePeriodic 2); TransactionEvent Updated (MeterValuePeriodic 3); TransactionEvent Ended (clean-up), not judged                                                           | `J02.FR.19`                           |
+| `cert201-sampled-values-ended`                          | TC_J_10                                         | TransactionEvent Started (CablePluggedIn); TransactionEvent Updated (Charging); TransactionEvent Ended (with meter values)                                                                                                                                                                                                                 | `J02.FR.19`                           |
+| `cert201-sampled-values-signed`                         | TC_J_11                                         | TransactionEvent Started (CablePluggedIn); TransactionEvent Updated (Charging); TransactionEvent Ended (with meter values)                                                                                                                                                                                                                 | `J02.FR.19`                           |
+| `cert16-diagnostics-status-notification`                | 1.6 section 4.4                                 | DiagnosticsStatusNotification (UploadFailed)                                                                                                                                                                                                                                                                                               | `1.6:4.4`                             |
+| `cert16-firmware-status-notification`                   | 1.6 section 4.5                                 | FirmwareStatusNotification (DownloadFailed)                                                                                                                                                                                                                                                                                                | `1.6:4.5`                             |
+| `cert16-transaction-delivered-late`                     | 1.6 sections 3.7, 4.10                          | StartTransaction (in the past); StopTransaction (in the past)                                                                                                                                                                                                                                                                              | `1.6:3.7`, `1.6:4.10`                 |
+| `cert16-time-notation`                                  | 1.6 section 3.15                                | StatusNotification (timestamp +09:00, fractional); MeterValues (timestamp -05:30, fractional); Heartbeat                                                                                                                                                                                                                                   | `1.6:3.15`                            |
+| `cert201-transaction-start-power-path-closed`           | TC_E_01                                         | Authorize (valid token); StatusNotification Occupied; NotifyEvent AvailabilityState Occupied; TransactionEvent Started (ChargingStateChanged, SuspendedEVSE); TransactionEvent Updated (Charging); TransactionEvent Ended (clean-up), not judged; StatusNotification Available (clean-up), not judged                                      | `C01.FR.07`, `J02.FR.19`              |
+| `cert201-transaction-start-energy-transfer`             | TC_E_02                                         | Authorize (valid token); StatusNotification Occupied; NotifyEvent AvailabilityState Occupied; TransactionEvent Started (ChargingStateChanged, Charging); TransactionEvent Ended (clean-up), not judged; StatusNotification Available (clean-up), not judged                                                                                | `C01.FR.07`, `J02.FR.19`              |
+| `cert201-transaction-start-data-signed`                 | TC_E_11                                         | Authorize (valid token); StatusNotification Occupied; NotifyEvent AvailabilityState Occupied; TransactionEvent Started (SignedDataReceived); TransactionEvent Updated (Charging); TransactionEvent Ended (clean-up), not judged; StatusNotification Available (clean-up), not judged                                                       | `C01.FR.07`, `J02.FR.19`              |
+| `cert201-transaction-stop-ev-side-deauthorized`         | TC_E_17                                         | TransactionEvent Started (CablePluggedIn); TransactionEvent Updated (Charging); TransactionEvent Updated (SuspendedEV); TransactionEvent Ended (EVCommunicationLost, EVDisconnected)                                                                                                                                                       | `J02.FR.19`                           |
+| `cert201-transaction-stop-ev-disconnected-station-side` | TC_E_14                                         | TransactionEvent Started (CablePluggedIn); TransactionEvent Updated (Charging); TransactionEvent Updated (StopAuthorized); StatusNotification Available; NotifyEvent AvailabilityState Available; TransactionEvent Ended (EVCommunicationLost, EVDisconnected)                                                                             | `J02.FR.19`                           |
+
+<!-- station-csms-checks:end -->
+
 ## Specification coverage
 
 A template may list `specRefs`: ids of specification requirements (`"B01.FR.02"` for OCPP 2.0.1, the functional requirement ids of Part 2;
@@ -395,10 +639,10 @@ table, an unknown id, a duplicate or a bad citation.
 
 | Block     | CSMS-side, wire-testable | Covered | Left out: station only | Left out: not wire-testable |
 | --------- | -----------------------: | ------: | ---------------------: | --------------------------: |
-| 1.6:3     |                        3 |       0 |                     20 |                           0 |
-| 1.6:4     |                        9 |       5 |                      2 |                           0 |
+| 1.6:3     |                        3 |       2 |                     20 |                           0 |
+| 1.6:4     |                        9 |       8 |                      2 |                           0 |
 | 1.6:5     |                       21 |       0 |                      0 |                           2 |
-| **Total** |                   **33** |   **5** |                 **22** |                       **2** |
+| **Total** |                   **33** |  **10** |                 **22** |                       **2** |
 
 **OCPP 2.0.1** (1300 requirement ids)
 
@@ -410,17 +654,17 @@ table, an unknown id, a duplicate or a bad citation.
 | D         |                        5 |       0 |                     14 |                           0 |
 | E         |                        6 |       0 |                    155 |                           0 |
 | F         |                       12 |       0 |                     77 |                           5 |
-| G         |                        2 |       1 |                     35 |                           1 |
+| G         |                        2 |       2 |                     35 |                           1 |
 | H         |                        0 |       0 |                     37 |                           0 |
 | I         |                        5 |       0 |                     10 |                           4 |
-| J         |                        2 |       0 |                     39 |                           0 |
+| J         |                        2 |       2 |                     39 |                           0 |
 | K         |                       45 |       0 |                    123 |                           7 |
 | L         |                        1 |       0 |                     62 |                           3 |
 | M         |                        7 |       0 |                     29 |                           1 |
-| N         |                       13 |       0 |                    100 |                           3 |
+| N         |                       13 |       2 |                    100 |                           3 |
 | O         |                        3 |       0 |                     50 |                           1 |
 | P         |                        4 |       1 |                      4 |                           7 |
-| **Total** |                  **189** |   **4** |               **1034** |                      **77** |
+| **Total** |                  **189** |   **9** |               **1034** |                      **77** |
 
 **OCPP 1.6J** (16 sections)
 
@@ -444,6 +688,30 @@ table, an unknown id, a duplicate or a bad citation.
 | **Total** |                   **20** |   **3** |                  **0** |                       **1** |
 
 <!-- spec-coverage:end -->
+
+## Hook-driven CSMS test cases: local list and reservations
+
+**Issue #1324.** OCPP 2.0.1 Part 6 CSMS test cases of blocks D and H, driven by existing hook names (the 2.x column of
+[Hook names](#hook-names)). The `SendLocalList` ones ask only that the CSMS sends the list, so they test the simulator's
+side and fail only when the call never comes. The reservation ones also judge the CSMS: it must answer, with a CALLRESULT
+that passes the response schema check, the `StatusNotification` `Reserved` the station sends after accepting and, where
+the reservation ends, the `ReservationStatusUpdate`. No CSMS-side requirement of block H is in the requirement list, so
+none of them cites one. The reservation token is `CERT-RES02` with role `valid`.
+
+| Template id                                   | Hook                           | Comparable Part 6 case | What happens                                                                                     |
+| --------------------------------------------- | ------------------------------ | ---------------------- | ------------------------------------------------------------------------------------------------ |
+| `cert201-send-local-list-full-entries`        | `send_local_list_full`         | TC_D_01_CSMS           | a Full list with one entry, answered `Accepted`                                                  |
+| `cert201-send-local-list-differential-update` | `send_local_list_differential` | TC_D_02_CSMS           | a Differential list adding an entry, `Accepted`                                                  |
+| `cert201-send-local-list-differential-remove` | `send_local_list_differential` | TC_D_03_CSMS           | a Differential list whose entry has no `idTokenInfo` (a removal), `Accepted`                     |
+| `cert201-send-local-list-full-empty`          | `send_local_list_full`         | TC_D_04_CSMS           | a Full list without `localAuthorizationList` (the schema allows no empty array), `Accepted`      |
+| `cert201-reservation-expired`                 | `reserve_now`                  | TC_H_07_CSMS           | a reservation of EVSE 1 that expires after 4 s: `ReservationStatusUpdate` `Expired`, `Available` |
+| `cert201-reservation-removed-faulted`         | `reserve_now`                  | TC_H_20_CSMS           | the reserved connector becomes `Faulted`: `ReservationStatusUpdate` `Removed` (H01.FR.16)        |
+
+The `GetLocalListVersion` that a CSMS may send before the list (TC_D_01) is answered by the station and not required.
+
+TC_H_08, TC_H_14 and TC_H_15 (a reservation without `evseId`, or by connector type) have no template: the station answers
+them `Rejected` unless `ReservationCtrlr.NonEvseSpecific` is true (H01.FR.18, H01.FR.19), that variable is `ReadOnly`
+and `false` by default, and a template cannot set the station's own configuration yet.
 
 ## Template instances
 

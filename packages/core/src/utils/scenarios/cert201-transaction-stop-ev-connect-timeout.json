@@ -1,0 +1,148 @@
+{
+  "id": "cert201-transaction-stop-ev-connect-timeout",
+  "name": "OCPP 2.x CP: Transaction Ended After the EV Connection Timeout",
+  "description": "CP-side flow for OCPP 2.0.1 / 2.1: a transaction started by authorization ends because no EV was connected in time (TransactionEvent Ended, triggerReason EVConnectTimeout, stoppedReason Timeout); the CSMS must answer each TransactionEvent.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "tx-started",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "TransactionEvent Started (Authorized)",
+        "action": "TransactionEvent",
+        "payload": {
+          "eventType": "Started",
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "triggerReason": "Authorized",
+          "seqNo": 0,
+          "transactionInfo": {
+            "transactionId": "tc-e39-tx-1",
+            "chargingState": "Idle"
+          },
+          "evse": {
+            "id": 1,
+            "connectorId": 1
+          },
+          "idToken": {
+            "idToken": "TCCHEAP0001",
+            "type": "ISO14443"
+          }
+        }
+      }
+    },
+    {
+      "id": "tx-ended",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "TransactionEvent Ended (EVConnectTimeout, Timeout)",
+        "action": "TransactionEvent",
+        "payload": {
+          "eventType": "Ended",
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "triggerReason": "EVConnectTimeout",
+          "seqNo": 1,
+          "transactionInfo": {
+            "transactionId": "tc-e39-tx-1",
+            "stoppedReason": "Timeout"
+          }
+        }
+      }
+    },
+    {
+      "id": "delay-1",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "Wait 1s",
+        "delaySeconds": 1
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 450
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "tx-started"
+    },
+    {
+      "id": "e2",
+      "source": "tx-started",
+      "target": "tx-ended"
+    },
+    {
+      "id": "e3",
+      "source": "tx-ended",
+      "target": "delay-1"
+    },
+    {
+      "id": "e4",
+      "source": "delay-1",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["2.0.1", "2.1"],
+  "specRefs": ["J02.FR.19"],
+  "csmsExpectations": {
+    "tokens": {
+      "TCCHEAP0001": "valid"
+    },
+    "calls": [],
+    "note": "No CSMS call; the charge point sends its own TransactionEvents with a literal transaction id (a repeated run on the same CSMS reuses it), and the CSMS must answer each with a TransactionEventResponse (J02.FR.19). The Started event carries the profile's valid token (role valid); whatever idTokenInfo the CSMS answers passes."
+  },
+  "assertions": [
+    {
+      "id": "tx-started-answered",
+      "type": "callresult_received",
+      "action": "TransactionEvent",
+      "occurrence": 0,
+      "description": "The Started TransactionEvent (triggerReason Authorized) is answered with a CALLRESULT"
+    },
+    {
+      "id": "tx-ended-answered",
+      "type": "callresult_received",
+      "action": "TransactionEvent",
+      "occurrence": 1,
+      "description": "The Ended TransactionEvent (triggerReason EVConnectTimeout, stoppedReason Timeout) is answered with a CALLRESULT"
+    }
+  ]
+}

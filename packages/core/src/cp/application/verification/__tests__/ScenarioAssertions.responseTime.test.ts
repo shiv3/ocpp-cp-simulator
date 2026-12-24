@@ -326,7 +326,9 @@ describe("response_time on a virtual-clock transcript", () => {
   });
 
   describe('occurrence "all" on other assertion types', () => {
-    it.each(["ocpp_sent", "ocpp_received", "payload_match"] as const)(
+    // payload_match takes "all" since schema 1.14 (every CALL must match);
+    // payloadMatchAssertion.test.ts covers it.
+    it.each(["ocpp_sent", "ocpp_received", "response_status"] as const)(
       "%s fails with a clear reason instead of checking the first CALL",
       (type) => {
         const result = evaluateAssertions(

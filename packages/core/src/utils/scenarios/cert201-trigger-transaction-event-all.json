@@ -1,0 +1,211 @@
+{
+  "id": "cert201-trigger-transaction-event-all",
+  "name": "OCPP 2.x CP: Trigger Message — TransactionEvent (all EVSEs)",
+  "description": "During a transaction the CSMS triggers TransactionEvent without an EVSE (comparable to TC_F_14_CSMS): the charge point answers Accepted and sends an Updated event with triggerReason Trigger for the running transaction, which the CSMS must answer.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "plug-in",
+      "type": "connectorPlug",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "Plug In",
+        "action": "plugin"
+      }
+    },
+    {
+      "id": "tx-start",
+      "type": "transaction",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "Start Transaction",
+        "action": "start",
+        "tagId": "CERT-TRG01"
+      }
+    },
+    {
+      "id": "delay-charging",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "Charging",
+        "delaySeconds": 1
+      }
+    },
+    {
+      "id": "trigger-message",
+      "type": "csmsCallTrigger",
+      "position": {
+        "x": 400,
+        "y": 450
+      },
+      "data": {
+        "label": "Wait for TriggerMessage",
+        "action": "TriggerMessage",
+        "hook": "trigger_message",
+        "timeout": 0
+      }
+    },
+    {
+      "id": "delay-cp-sends",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 550
+      },
+      "data": {
+        "label": "CP sends the requested message",
+        "delaySeconds": 2
+      }
+    },
+    {
+      "id": "tx-stop",
+      "type": "transaction",
+      "position": {
+        "x": 400,
+        "y": 650
+      },
+      "data": {
+        "label": "Stop Transaction",
+        "action": "stop"
+      }
+    },
+    {
+      "id": "plug-out",
+      "type": "connectorPlug",
+      "position": {
+        "x": 400,
+        "y": 750
+      },
+      "data": {
+        "label": "Plug Out",
+        "action": "plugout"
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 850
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "plug-in"
+    },
+    {
+      "id": "e2",
+      "source": "plug-in",
+      "target": "tx-start"
+    },
+    {
+      "id": "e3",
+      "source": "tx-start",
+      "target": "delay-charging"
+    },
+    {
+      "id": "e4",
+      "source": "delay-charging",
+      "target": "trigger-message"
+    },
+    {
+      "id": "e5",
+      "source": "trigger-message",
+      "target": "delay-cp-sends"
+    },
+    {
+      "id": "e6",
+      "source": "delay-cp-sends",
+      "target": "tx-stop"
+    },
+    {
+      "id": "e7",
+      "source": "tx-stop",
+      "target": "plug-out"
+    },
+    {
+      "id": "e8",
+      "source": "plug-out",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["2.0.1", "2.1"],
+  "csmsExpectations": {
+    "tokens": {
+      "CERT-TRG01": "valid"
+    },
+    "calls": [
+      {
+        "action": "TriggerMessage",
+        "node": "trigger-message",
+        "example": {
+          "requestedMessage": "TransactionEvent"
+        },
+        "expectedStatus": "Accepted",
+        "note": "Sent while a transaction runs: the charge point answers Accepted and sends a TransactionEvent Updated with triggerReason Trigger; the CSMS must answer it."
+      }
+    ],
+    "note": "The token CERT-TRG01 must be authorized (the default answer)."
+  },
+  "assertions": [
+    {
+      "id": "trigger-accepted",
+      "type": "response_status",
+      "action": "TriggerMessage",
+      "status": "Accepted",
+      "description": "TriggerMessage answered Accepted"
+    },
+    {
+      "id": "triggered-event",
+      "type": "payload_match",
+      "action": "TransactionEvent",
+      "payload": {
+        "eventType": "Updated",
+        "triggerReason": "Trigger"
+      },
+      "occurrence": "any",
+      "description": "TransactionEvent Updated with triggerReason Trigger sent"
+    },
+    {
+      "id": "transaction-event-answered",
+      "type": "callresult_received",
+      "action": "TransactionEvent",
+      "occurrence": 1,
+      "description": "The CSMS answers the triggered TransactionEvent with a CALLRESULT"
+    }
+  ]
+}

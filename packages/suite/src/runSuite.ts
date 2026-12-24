@@ -7,20 +7,37 @@ import {
   type SuiteValidationMode,
   type TemplateInfo,
 } from "./driver";
+import {
+  entriesFor,
+  failingAssertionIds,
+  judge,
+  staleDeviationReason,
+  type Deviation,
+  type DeviationNote,
+  type StaleDeviation,
+} from "./deviations";
 import { awaitRegistration, type GateOptions } from "./gate";
 import { isNotPassed, outcomeOf, type Outcome } from "./outcome";
 import { scrubUrlCredentials } from "./redact";
-import { selectTemplates, unmatchedFilters } from "./select";
+import { selectTemplates, unmatchedFilters, versionLabel } from "./select";
+
+/**
+ * The outcome of a template in a run: the four of `outcomeOf`, and KNOWN for a
+ * template that ended as the known-deviations ledger lists it.
+ */
+export type ResultOutcome = Outcome | "KNOWN";
 
 /** The record of one template in a suite run. */
 export interface TemplateResult {
   readonly templateId: string;
-  readonly outcome: Outcome;
-  /** Why FAIL / WARN / SKIP; absent on PASS. */
+  readonly outcome: ResultOutcome;
+  /** Why FAIL / WARN / SKIP / KNOWN; absent on PASS. */
   readonly reason?: string;
   readonly durationMs: number;
   /** Specification requirement ids the template checks; absent when none. */
   readonly specRefs?: readonly string[];
+  /** KNOWN only: the ledger entry; `expected` is the outcome the template really had. */
+  readonly deviation?: DeviationNote;
   /** The run record; absent for a template that never ran (SKIP before run). */
   readonly run?: RunResult;
 }
@@ -30,6 +47,8 @@ export interface SuiteSummary {
   readonly fail: number;
   readonly warn: number;
   readonly skip: number;
+  /** Only in a run given a ledger: templates that ended as the ledger lists. */
+  readonly known?: number;
 }
 
 export interface SuiteResult {
@@ -43,6 +62,10 @@ export interface SuiteResult {
   readonly setupError?: string;
   /** `--fail-on-skip`: a skipped template makes the exit status 1. */
   readonly failOnSkip?: boolean;
+  /** Only in a run given a ledger: listed deviations whose template now passes. */
+  readonly staleDeviations?: readonly StaleDeviation[];
+  /** `--fail-on-stale-deviation`: a stale deviation makes the exit status 1. */
+  readonly failOnStaleDeviation?: boolean;
 }
 
 /** Why `--fail-on-skip` made the exit status 1, or undefined when it did not. */
@@ -65,6 +88,8 @@ export interface RunSuiteOptions {
   readonly csms: string;
   readonly select?: readonly string[];
   readonly tags?: readonly string[];
+  /** `--exclude`: drop templates matching any value (rules of `select`). */
+  readonly exclude?: readonly string[];
   /** Cap per template, milliseconds. Default 120 000. */
   readonly templateTimeoutMs?: number;
   /** How long closing a station may take, milliseconds. Default 10 000. */
@@ -82,6 +107,14 @@ export interface RunSuiteOptions {
   readonly validateResponses?: SuiteValidationMode;
   /** `--fail-on-skip` (#1166): a skipped template makes the exit status 1. */
   readonly failOnSkip?: boolean;
+  /**
+   * The known-deviations ledger (`--deviations`). A template that ends as its
+   * entry lists becomes KNOWN and does not fail the run; entries of another
+   * OCPP version, or of a template this run did not select, are ignored.
+   */
+  readonly deviations?: readonly Deviation[];
+  /** `--fail-on-stale-deviation`: a listed template that now passes exits 1. */
+  readonly failOnStaleDeviation?: boolean;
   /** Called after each template, for progress output. */
   readonly onResult?: (result: TemplateResult) => void;
 }
@@ -94,17 +127,27 @@ const DRIVER_GRACE_MS = 5_000;
 export function exitCodeOf(result: SuiteResult): 0 | 1 | 2 {
   if (result.setupError !== undefined || result.results.length === 0) return 2;
   if (result.summary.fail > 0) return 1;
-  return failOnSkipReason(result) === undefined ? 0 : 1;
+  if (failOnSkipReason(result) !== undefined) return 1;
+  return staleDeviationReason(
+    result.staleDeviations,
+    result.failOnStaleDeviation,
+  ) === undefined
+    ? 0
+    : 1;
 }
 
-function summarize(results: readonly TemplateResult[]): SuiteSummary {
-  const count = (o: Outcome): number =>
+function summarize(
+  results: readonly TemplateResult[],
+  withKnown: boolean,
+): SuiteSummary {
+  const count = (o: ResultOutcome): number =>
     results.filter((r) => r.outcome === o).length;
   return {
     pass: count("PASS"),
     fail: count("FAIL"),
     warn: count("WARN"),
     skip: count("SKIP"),
+    ...(withKnown ? { known: count("KNOWN") } : {}),
   };
 }
 
@@ -141,21 +184,56 @@ function withCap<T>(
 export async function runSuite(options: RunSuiteOptions): Promise<SuiteResult> {
   const results: TemplateResult[] = [];
   const csms = scrubUrlCredentials(options.csms);
+  const ledger =
+    options.deviations === undefined
+      ? undefined
+      : entriesFor(options.deviations, versionLabel(options.version));
+  const stale: StaleDeviation[] = [];
   const finish = (setupError?: string): SuiteResult => ({
     version: options.version,
     csms,
-    summary: summarize(results),
+    summary: summarize(results, ledger !== undefined),
     results,
     ...(setupError === undefined ? {} : { setupError }),
     ...(options.failOnSkip === true ? { failOnSkip: true } : {}),
+    ...(ledger === undefined ? {} : { staleDeviations: stale }),
+    ...(ledger !== undefined && options.failOnStaleDeviation === true
+      ? { failOnStaleDeviation: true }
+      : {}),
   });
+  /** Holds a result against the ledger: KNOWN, stale (noted) or a failure that says so. */
+  const judged = (r: TemplateResult): TemplateResult => {
+    if (r.outcome === "KNOWN") return r;
+    const j = judge(
+      r.outcome,
+      ledger?.get(r.templateId),
+      failingAssertionIds(r.run?.assertions ?? []),
+    );
+    switch (j.kind) {
+      case "known":
+        return { ...r, outcome: "KNOWN", deviation: j.note };
+      case "stale":
+        stale.push(j.stale);
+        return r;
+      case "mismatch":
+        return {
+          ...r,
+          reason: `${r.reason ?? r.outcome} (the ledger lists ${j.expected} for it, not ${r.outcome})`,
+        };
+      case "assertionMismatch":
+        return { ...r, reason: `${r.reason ?? r.outcome} (${j.message})` };
+      default:
+        return r;
+    }
+  };
   const specRefsById = new Map<string, readonly string[]>();
   const record = (raw: TemplateResult): void => {
     const refs = specRefsById.get(raw.templateId);
-    const result =
+    const withRefs =
       refs === undefined || refs.length === 0
         ? raw
         : { ...raw, specRefs: refs };
+    const result = ledger === undefined ? withRefs : judged(withRefs);
     results.push(result);
     options.onResult?.(result);
   };
@@ -285,7 +363,12 @@ export async function runSuite(options: RunSuiteOptions): Promise<SuiteResult> {
     }
     if (first !== undefined) return finish(first);
   }
-  if (results.every((r) => r.outcome === "SKIP")) {
+  if (
+    results.every(
+      (r) =>
+        (r.outcome === "KNOWN" ? r.deviation?.expected : r.outcome) === "SKIP",
+    )
+  ) {
     return finish(
       "no template was evaluated: every selected template was skipped",
     );

@@ -1,0 +1,115 @@
+{
+  "id": "cert201-alert-event-hardwired-monitor",
+  "name": "OCPP 2.x CP: HardWiredMonitor Alert Answered",
+  "description": "CP-side flow for OCPP 2.0.1 / 2.1: the charge point sends an alert NotifyEvent raised by a HardWiredMonitor, and the CSMS must answer it with an empty NotifyEventResponse.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "notify-hardwired",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "NotifyEvent (HardWiredMonitor)",
+        "action": "NotifyEvent",
+        "payload": {
+          "generatedAt": "2026-01-01T00:00:00.000Z",
+          "seqNo": 0,
+          "eventData": [
+            {
+              "eventId": 1,
+              "timestamp": "2026-01-01T00:00:00.000Z",
+              "trigger": "Alerting",
+              "actualValue": "260",
+              "eventNotificationType": "HardWiredMonitor",
+              "component": {
+                "name": "EVSE",
+                "evse": {
+                  "id": 1
+                }
+              },
+              "variable": {
+                "name": "ACVoltage"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "delay-1",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "Wait 1s",
+        "delaySeconds": 1
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "notify-hardwired"
+    },
+    {
+      "id": "e2",
+      "source": "notify-hardwired",
+      "target": "delay-1"
+    },
+    {
+      "id": "e3",
+      "source": "delay-1",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["2.0.1", "2.1"],
+  "specRefs": ["N07.FR.03"],
+  "csmsExpectations": {
+    "calls": [],
+    "note": "No CSMS call; the CSMS must answer the NotifyEvent with an empty NotifyEventResponse (N07.FR.03)."
+  },
+  "assertions": [
+    {
+      "id": "notify-hardwired-answered",
+      "type": "callresult_received",
+      "action": "NotifyEvent",
+      "occurrence": 0,
+      "description": "The HardWiredMonitor alert is answered with a CALLRESULT"
+    }
+  ]
+}

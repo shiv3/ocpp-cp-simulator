@@ -1,0 +1,348 @@
+{
+  "id": "cert201-transaction-ev-side-disconnect-suspend",
+  "name": "OCPP 2.x CP: EV-Side Disconnect Suspends the Transaction",
+  "description": "CP-side flow for OCPP 2.0.1 / 2.1: the cable is pulled at the EV side and the transaction stays open (TransactionEvent Updated, triggerReason EVCommunicationLost, chargingState Idle; the connector reported Available), then the EV is plugged in again and charging resumes; the CSMS must answer each message.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "tx-started",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "TransactionEvent Started (CablePluggedIn)",
+        "action": "TransactionEvent",
+        "payload": {
+          "eventType": "Started",
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "triggerReason": "CablePluggedIn",
+          "seqNo": 0,
+          "transactionInfo": {
+            "transactionId": "tc-e26-tx-1",
+            "chargingState": "EVConnected"
+          },
+          "evse": {
+            "id": 1,
+            "connectorId": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "tx-charging",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "TransactionEvent Updated (Charging)",
+        "action": "TransactionEvent",
+        "payload": {
+          "eventType": "Updated",
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "triggerReason": "ChargingStateChanged",
+          "seqNo": 1,
+          "transactionInfo": {
+            "transactionId": "tc-e26-tx-1",
+            "chargingState": "Charging"
+          }
+        }
+      }
+    },
+    {
+      "id": "tx-ev-lost",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "TransactionEvent Updated (EVCommunicationLost)",
+        "action": "TransactionEvent",
+        "payload": {
+          "eventType": "Updated",
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "triggerReason": "EVCommunicationLost",
+          "seqNo": 2,
+          "transactionInfo": {
+            "transactionId": "tc-e26-tx-1",
+            "chargingState": "Idle"
+          }
+        }
+      }
+    },
+    {
+      "id": "status-available",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 450
+      },
+      "data": {
+        "label": "StatusNotification Available",
+        "action": "StatusNotification",
+        "payload": {
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "connectorStatus": "Available",
+          "evseId": 1,
+          "connectorId": 1
+        }
+      }
+    },
+    {
+      "id": "event-available",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 550
+      },
+      "data": {
+        "label": "NotifyEvent AvailabilityState Available",
+        "action": "NotifyEvent",
+        "payload": {
+          "generatedAt": "2026-01-01T00:00:00.000Z",
+          "seqNo": 0,
+          "eventData": [
+            {
+              "eventId": 1,
+              "timestamp": "2026-01-01T00:00:00.000Z",
+              "trigger": "Delta",
+              "actualValue": "Available",
+              "eventNotificationType": "HardWiredNotification",
+              "component": {
+                "name": "Connector",
+                "evse": {
+                  "id": 1,
+                  "connectorId": 1
+                }
+              },
+              "variable": {
+                "name": "AvailabilityState"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tx-replugged",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 650
+      },
+      "data": {
+        "label": "TransactionEvent Updated (CablePluggedIn)",
+        "action": "TransactionEvent",
+        "payload": {
+          "eventType": "Updated",
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "triggerReason": "CablePluggedIn",
+          "seqNo": 3,
+          "transactionInfo": {
+            "transactionId": "tc-e26-tx-1",
+            "chargingState": "EVConnected"
+          }
+        }
+      }
+    },
+    {
+      "id": "tx-resumed",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 750
+      },
+      "data": {
+        "label": "TransactionEvent Updated (Charging again)",
+        "action": "TransactionEvent",
+        "payload": {
+          "eventType": "Updated",
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "triggerReason": "ChargingStateChanged",
+          "seqNo": 4,
+          "transactionInfo": {
+            "transactionId": "tc-e26-tx-1",
+            "chargingState": "Charging"
+          }
+        }
+      }
+    },
+    {
+      "id": "tx-ended",
+      "type": "ocppCall",
+      "position": {
+        "x": 400,
+        "y": 850
+      },
+      "data": {
+        "label": "TransactionEvent Ended (clean-up)",
+        "action": "TransactionEvent",
+        "payload": {
+          "eventType": "Ended",
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "triggerReason": "StopAuthorized",
+          "seqNo": 5,
+          "transactionInfo": {
+            "transactionId": "tc-e26-tx-1",
+            "stoppedReason": "Local",
+            "chargingState": "EVConnected"
+          }
+        }
+      }
+    },
+    {
+      "id": "delay-1",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 950
+      },
+      "data": {
+        "label": "Wait 1s",
+        "delaySeconds": 1
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 1050
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "tx-started"
+    },
+    {
+      "id": "e2",
+      "source": "tx-started",
+      "target": "tx-charging"
+    },
+    {
+      "id": "e3",
+      "source": "tx-charging",
+      "target": "tx-ev-lost"
+    },
+    {
+      "id": "e4",
+      "source": "tx-ev-lost",
+      "target": "status-available"
+    },
+    {
+      "id": "e5",
+      "source": "status-available",
+      "target": "event-available"
+    },
+    {
+      "id": "e6",
+      "source": "event-available",
+      "target": "tx-replugged"
+    },
+    {
+      "id": "e7",
+      "source": "tx-replugged",
+      "target": "tx-resumed"
+    },
+    {
+      "id": "e8",
+      "source": "tx-resumed",
+      "target": "tx-ended"
+    },
+    {
+      "id": "e9",
+      "source": "tx-ended",
+      "target": "delay-1"
+    },
+    {
+      "id": "e10",
+      "source": "delay-1",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["2.0.1", "2.1"],
+  "specRefs": ["J02.FR.19"],
+  "csmsExpectations": {
+    "calls": [],
+    "note": "No CSMS call; the charge point sends its own TransactionEvents with a literal transaction id (a repeated run on the same CSMS reuses it), and the CSMS must answer each with a TransactionEventResponse (J02.FR.19)."
+  },
+  "assertions": [
+    {
+      "id": "tx-started-answered",
+      "type": "callresult_received",
+      "action": "TransactionEvent",
+      "occurrence": 0,
+      "description": "The Started TransactionEvent (triggerReason CablePluggedIn) is answered with a CALLRESULT"
+    },
+    {
+      "id": "tx-charging-answered",
+      "type": "callresult_received",
+      "action": "TransactionEvent",
+      "occurrence": 1,
+      "description": "The Updated TransactionEvent (Charging) is answered with a CALLRESULT"
+    },
+    {
+      "id": "tx-ev-lost-answered",
+      "type": "callresult_received",
+      "action": "TransactionEvent",
+      "occurrence": 2,
+      "description": "The Updated TransactionEvent (EVCommunicationLost, Idle) is answered with a CALLRESULT"
+    },
+    {
+      "id": "status-available-answered",
+      "type": "callresult_received",
+      "action": "StatusNotification",
+      "occurrence": 0,
+      "description": "The StatusNotification Available is answered with a CALLRESULT"
+    },
+    {
+      "id": "event-available-answered",
+      "type": "callresult_received",
+      "action": "NotifyEvent",
+      "occurrence": 0,
+      "description": "The NotifyEvent reporting AvailabilityState Available is answered with a CALLRESULT"
+    },
+    {
+      "id": "tx-replugged-answered",
+      "type": "callresult_received",
+      "action": "TransactionEvent",
+      "occurrence": 3,
+      "description": "The Updated TransactionEvent (CablePluggedIn) is answered with a CALLRESULT"
+    },
+    {
+      "id": "tx-resumed-answered",
+      "type": "callresult_received",
+      "action": "TransactionEvent",
+      "occurrence": 4,
+      "description": "The Updated TransactionEvent (Charging again) is answered with a CALLRESULT"
+    }
+  ]
+}

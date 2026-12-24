@@ -1,0 +1,117 @@
+{
+  "id": "cert201-set-charging-profile-tx-default",
+  "name": "OCPP 2.x CP: Set Charging Profile — TxDefaultProfile on one EVSE",
+  "description": "The CSMS installs a TxDefaultProfile on EVSE 1 (comparable to TC_K_01_CSMS); the charge point accepts it.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "trigger-set-charging-profile",
+      "type": "csmsCallTrigger",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "Wait for SetChargingProfile",
+        "action": "SetChargingProfile",
+        "hook": "set_charging_profile",
+        "timeout": 0
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "trigger-set-charging-profile"
+    },
+    {
+      "id": "e2",
+      "source": "trigger-set-charging-profile",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["2.0.1", "2.1"],
+  "csmsExpectations": {
+    "calls": [
+      {
+        "action": "SetChargingProfile",
+        "node": "trigger-set-charging-profile",
+        "example": {
+          "evseId": 1,
+          "chargingProfile": {
+            "id": 201,
+            "stackLevel": 0,
+            "chargingProfilePurpose": "TxDefaultProfile",
+            "chargingProfileKind": "Absolute",
+            "chargingSchedule": [
+              {
+                "id": 201,
+                "startSchedule": "<now+0s>",
+                "chargingRateUnit": "A",
+                "chargingSchedulePeriod": [
+                  {
+                    "startPeriod": 0,
+                    "limit": 10
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "expectedStatus": "Accepted"
+      }
+    ]
+  },
+  "assertions": [
+    {
+      "id": "set-charging-profile-tx-default",
+      "type": "payload_match",
+      "action": "SetChargingProfile",
+      "direction": "received",
+      "payload": {
+        "evseId": 1,
+        "chargingProfile": {
+          "chargingProfilePurpose": "TxDefaultProfile"
+        }
+      },
+      "description": "SetChargingProfile carries a TxDefaultProfile for EVSE 1"
+    },
+    {
+      "id": "set-charging-profile-accepted",
+      "type": "response_status",
+      "action": "SetChargingProfile",
+      "status": "Accepted",
+      "description": "SetChargingProfile answered Accepted"
+    }
+  ]
+}

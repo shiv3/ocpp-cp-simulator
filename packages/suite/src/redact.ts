@@ -217,6 +217,17 @@ function redactRun(run: RunResult, redact: Redactor): RunResult {
   };
 }
 
+function redactNote<T extends { reason: string; link?: string }>(
+  note: T,
+  redact: Redactor,
+): T {
+  return {
+    ...note,
+    reason: redact(note.reason),
+    ...(note.link === undefined ? {} : { link: redact(note.link) }),
+  };
+}
+
 /** One template result with the redactor applied to its free text only. */
 export function redactTemplateResult(
   result: TemplateResult,
@@ -226,6 +237,9 @@ export function redactTemplateResult(
   return {
     ...result,
     ...(reason === undefined ? {} : { reason }),
+    ...(result.deviation === undefined
+      ? {}
+      : { deviation: redactNote(result.deviation, redact) }),
     ...(result.run ? { run: redactRun(result.run, redact) } : {}),
   };
 }
@@ -248,6 +262,13 @@ export function redactResult(
     ...result,
     csms: redact(result.csms),
     results: result.results.map((r) => redactTemplateResult(r, redact)),
+    ...(result.staleDeviations === undefined
+      ? {}
+      : {
+          staleDeviations: result.staleDeviations.map((d) =>
+            redactNote(d, redact),
+          ),
+        }),
     ...(setupError === undefined ? {} : { setupError }),
   };
 }

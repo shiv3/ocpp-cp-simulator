@@ -14,7 +14,9 @@ VALUES
   ('A0B1C2D3', 'ISO14443', 'Accepted', false, false, 1, now(), now()),
   ('A0B1C2D4', 'ISO14443', 'Invalid',  false, false, 1, now(), now()),
   ('A0B1C2D5', 'ISO14443', 'Expired',  false, false, 1, now(), now()),
-  ('A0B1C2D6', 'ISO14443', 'Blocked',  false, false, 1, now(), now())
+  ('A0B1C2D6', 'ISO14443', 'Blocked',  false, false, 1, now(), now()),
+  ('A0B1C2E1', 'ISO14443', 'Accepted', false, false, 1, now(), now()),
+  ('A0B1C2E2', 'ISO14443', 'Accepted', false, false, 1, now(), now())
 ON CONFLICT ("idToken", "idTokenType", "tenantId") DO UPDATE
   SET "status" = EXCLUDED."status", "concurrentTransaction" = EXCLUDED."concurrentTransaction", "updatedAt" = now();
 

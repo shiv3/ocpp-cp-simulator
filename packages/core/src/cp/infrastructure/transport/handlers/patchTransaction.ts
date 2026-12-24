@@ -50,13 +50,14 @@ export function takeSeqNo(
   ) {
     connector.noteTransactionEvent(event);
   } else {
-    Object.assign(transaction, {
+    const fields: Partial<Transaction> = {
       cpNextSeqNo: seqNo + 1,
       ...(event.transactionId && { cpTransactionId: event.transactionId }),
       ...(event.chargingState && {
         cpLastTransactionEventChargingState: event.chargingState,
       }),
-    });
+    };
+    Object.assign(transaction, fields);
   }
   return seqNo;
 }

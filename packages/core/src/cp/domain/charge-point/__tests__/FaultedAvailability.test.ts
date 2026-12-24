@@ -81,4 +81,14 @@ describe("ChangeAvailability on a Faulted connector", () => {
       expect(reports(published)).toEqual([[OCPPStatus.Unavailable, "NoError"]]);
     });
   }
+
+  it("shows a forced status as asked", async () => {
+    const { cp } = await faultedStation("OCPP-1.6J");
+    const connector = cp.getConnector(1)!;
+    connector.availability = "Inoperative";
+    cp.updateConnectorStatus(1, OCPPStatus.Preparing, {
+      allowInvalidTransition: true,
+    });
+    expect(connector.status).toBe(OCPPStatus.Preparing);
+  });
 });

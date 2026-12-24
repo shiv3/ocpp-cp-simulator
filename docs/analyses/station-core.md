@@ -253,6 +253,7 @@ document with the store in M11.
 | `localAuthList`      | `localAuthList.ts`      | `LocalAuthListManager`                              | `local_auth_list` (new, schema v35)     |
 | `authorizationCache` | `authorizationCache.ts` | `AuthorizationCache`                                | `authorization_cache` (rows, as before) |
 | `chargingProfiles`   | `chargingProfiles.ts`   | `ChargingProfileStore`, `ConnectorChargingProfiles` | not stored (as before)                  |
+| `reservations`       | `reservations.ts`       | `ReservationManager`                                | not stored (as before)                  |
 
 **Authorization cache.** The entries (by the folded identifier, each with the
 spelling last received and its insertion and update times) are the
@@ -275,6 +276,16 @@ station layer and hands out `layer(connectorId)`, the same window onto one
 connector's list, which `ConnectorChargingProfiles` uses (the only change in
 `Connector.ts` is the connector id it passes). The events and the browser's own
 saving of profiles are unchanged; a restart still loses them, as before.
+
+**Reservations.** The list of active reservations, in the order they were made,
+with the instants as epoch milliseconds (the window turns them into the `Date`s
+its callers use). Storing in place of the same id, dropping, the lapsed ones at
+a time, whether a session of a tag may use one (`reservationAdmits`) and whether
+a new one is refused (a repeated id, a connector that has one, an expiry in the
+past; with the log line the window writes for each) are pure functions in the
+kernel. The expiry deadlines stay in the `timers` slice, armed by the window in
+the order the manager always did. Not stored, as before: a reservation survives
+a connection loss (the outage path puts it back) and a restart loses it.
 
 **Local authorization list (D3).** The one intended behaviour change of the
 stage: the list and its version are restored by core, in every host that has a

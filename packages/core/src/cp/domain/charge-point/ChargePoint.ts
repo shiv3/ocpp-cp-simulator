@@ -594,6 +594,7 @@ export class ChargePoint {
         ),
       this._clock,
       this._timers,
+      this._stationState,
     );
     // #452: the policy is read on every decision, so ChangeConfiguration
     // applies at once. `_configuration` is assigned further down; nothing

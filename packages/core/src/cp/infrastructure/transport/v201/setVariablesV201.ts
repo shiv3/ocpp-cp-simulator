@@ -125,6 +125,8 @@ export function handleSetVariablesV201(
       data.component,
       data.variable,
       context.evseExists,
+      undefined,
+      context.ocppVersion,
     );
     if (resolved.status !== "Found") {
       return { attributeStatus: resolved.status, ...echo };

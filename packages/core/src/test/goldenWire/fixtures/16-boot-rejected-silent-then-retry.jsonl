@@ -9,4 +9,4 @@
 {"d":"CP>","k":"call","id":"id-6","a":"StatusNotification","p":{"connectorId":1,"errorCode":"NoError","status":"Available"}}
 {"d":"CSMS>","k":"result","id":"id-6","p":{}}
 {"d":"CSMS>","k":"call","id":"id-7","a":"GetConfiguration","p":{"key":["HeartbeatInterval"]}}
-{"d":"CP>","k":"result","id":"id-7","p":{"configurationKey":[{"key":"HeartbeatInterval","readonly":false,"value":"300"}]}}
+{"d":"CP>","k":"result","id":"id-7","p":{"configurationKey":[{"key":"HeartbeatInterval","readonly":false,"value":"3600"}]}}

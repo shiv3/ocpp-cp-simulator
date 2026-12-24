@@ -18,6 +18,29 @@ const MEASURANDS_V21 = enumOf(
   (schemas.v21 as Record<string, unknown>).meterValuesRequestV21,
 );
 
+type MeterValuesV16Schema = {
+  properties?: {
+    meterValue?: {
+      items?: {
+        properties?: {
+          sampledValue?: {
+            items?: { properties?: { measurand?: { enum?: string[] } } };
+          };
+        };
+      };
+    };
+  };
+};
+
+/** The 1.6 `Measurand` values (§7.31), from the vendored MeterValues schema. */
+export const MEASURANDS_V16: ReadonlySet<string> = new Set(
+  (
+    (schemas.v16 as Record<string, unknown>)
+      .meterValuesRequestV16 as MeterValuesV16Schema
+  ).properties?.meterValue?.items?.properties?.sampledValue?.items?.properties
+    ?.measurand?.enum ?? [],
+);
+
 /**
  * The values of `MeasurandEnumType` of a 2.x station's version (Part 3 JSON
  * schemas). It has no `Temperature` or `RPM`: those are 1.6 measurands (#714).

@@ -15,6 +15,7 @@ import { LogType } from "../../../shared/Logger";
 import { startRefusalByReservation } from "../../../domain/reservation/reservationModel";
 import { reservationAdmits } from "../../../domain/reservation/Reservation";
 import { nowDate, startsInProgress } from "./transactionStop";
+import { installRemoteStartProfile } from "./remoteStartProfile";
 
 /**
  * Whether `tagId` is a stranger to a reservation that concerns `connectorId`
@@ -35,6 +36,89 @@ export function mayMatchThroughParent(
         r.parentIdTag !== undefined &&
         !reservationAdmits(r, tagId),
     );
+}
+
+/**
+ * Whether `tagId` is a master pass token: its group, as the start request
+ * names it or as the station knows it (Local Authorization List,
+ * Authorization Cache, the last Authorize answer), is
+ * `AuthCtrlr.MasterPassGroupId`. Such a token "SHALL NOT be allowed to start
+ * a transaction" (2.0.1 C12.FR.09, C16.FR.03); 2.x only, unset means none.
+ */
+function isMasterPassToken(
+  cp: ChargePoint,
+  tagId: string,
+  groupIdToken: string | undefined,
+): boolean {
+  if (!isOcpp2Version(cp.ocppVersion)) return false;
+  const masterPass = cp.configuration.getString("MasterPassGroupId");
+  if (!masterPass) return false;
+  return (groupIdToken ?? cp.knownParentIdOf(tagId)) === masterPass;
+}
+
+/**
+ * A master pass token was presented: it starts nothing (C12.FR.09,
+ * C16.FR.03) and, the station having no Master Pass UI, it stops every
+ * ongoing transaction (C16.FR.02, as E07) with `stoppedReason` MasterPass
+ * (C16.FR.08) and `triggerReason` StopAuthorized. With a `TxStopPoint`
+ * without `Authorized` the stop ends the authorization only and the
+ * transaction ends at its stop point (E06, C16 remark).
+ */
+function refuseMasterPass(
+  cp: ChargePoint,
+  tagId: string,
+  connectorId: number,
+): StartTransactionOutcome {
+  cp.logger.warn(
+    `${tagId} is a master pass token (group MasterPassGroupId); refusing the transaction start on connector ${connectorId} (OCPP 2.0.1 C12.FR.09)`,
+    LogType.TRANSACTION,
+  );
+  const running = [...cp.connectors.values()].filter(
+    (connector) => connector.hasRunningTransaction,
+  );
+  if (running.length > 0) {
+    cp.logger.info(
+      `Master pass ${tagId}: stopping the ongoing transaction(s) on connector(s) ${running.map((c) => c.id).join(", ")} (OCPP 2.0.1 C16.FR.02/08)`,
+      LogType.TRANSACTION,
+    );
+  }
+  for (const connector of running) {
+    cp.stopTransaction(connector, undefined, {
+      triggerReason: "StopAuthorized",
+      stoppedReason: "MasterPass",
+    });
+  }
+  return { started: false };
+}
+
+/**
+ * A token presented at a connector whose transaction runs (2.x, a master
+ * pass configured): authorize it, and when it is a master pass stop the
+ * ongoing transactions (C16 step 2-4b). Any other answer leaves the running
+ * transaction alone, as a duplicate start always did.
+ */
+async function presentedAtBusyConnector(
+  cp: ChargePoint,
+  tagId: string,
+  connectorId: number,
+  options: StartTransactionOptions,
+): Promise<StartTransactionOutcome | null> {
+  if (
+    !isOcpp2Version(cp.ocppVersion) ||
+    !cp.configuration.getString("MasterPassGroupId") ||
+    options.triggerReason === "RemoteStart" ||
+    options.idTokenType === "NoAuthorization"
+  ) {
+    return null;
+  }
+  const status = await cp.authorizeAndWait(
+    tagId,
+    undefined,
+    options.idTokenType,
+  );
+  if (status !== "Accepted") return null;
+  if (!isMasterPassToken(cp, tagId, options.groupIdToken)) return null;
+  return refuseMasterPass(cp, tagId, connectorId);
 }
 
 export async function startTransaction(
@@ -60,6 +144,13 @@ export async function startTransaction(
     ) {
       return authorizeAwaitingTransaction(cp, connector, tagId, options);
     }
+    const masterPass = await presentedAtBusyConnector(
+      cp,
+      tagId,
+      connectorId,
+      options,
+    );
+    if (masterPass) return masterPass;
     // Only a NOT-yet-stopped transaction blocks a new start. A closed one
     // still attached (cleanTransaction sets stopTime without detaching; a
     // snapshot persisted before #491 restores one) must NOT block a retry.
@@ -99,6 +190,12 @@ export async function startTransaction(
         cp.events.emit("authorizeDenied", { connectorId, tagId, status });
         return { started: false, denialStatus: status };
       }
+    }
+    if (
+      options.triggerReason !== "RemoteStart" &&
+      isMasterPassToken(cp, tagId, options.groupIdToken)
+    ) {
+      return refuseMasterPass(cp, tagId, connectorId);
     }
     logger.info(
       `TxStartPoint is EVConnected: ${tagId} is authorized; the transaction on connector ${connectorId} starts at the plug-in`,
@@ -144,6 +241,9 @@ export async function startTransaction(
       cp.events.emit("authorizeDenied", { connectorId, tagId, status });
       return { started: false, denialStatus: status };
     }
+  }
+  if (isLocalStart && isMasterPassToken(cp, tagId, options.groupIdToken)) {
+    return refuseMasterPass(cp, tagId, connectorId);
   }
 
   // A reservation holds its connector for its own tag (1.6 §5.13: the station
@@ -246,6 +346,9 @@ export async function startTransaction(
 
   const cablePluggedBefore = evConnection !== "disconnected";
   connector.beginTransaction(transaction);
+  // 1.6 §5.11: the profile of the RemoteStartTransaction.req that led here
+  // applies to this transaction, from its first sample on.
+  if (!ocpp2) installRemoteStartProfile(cp, connector, tagId);
   // 2.x idToken-first (E03): a transaction started before the cable is in does
   // not put one there. The plug-in that follows is a cable event of its own
   // (Updated CablePluggedIn / EVConnected) and stops EVConnectionTimeOut.
@@ -355,6 +458,10 @@ async function authorizeAwaitingTransaction(
       });
       return { started: false, denialStatus: status };
     }
+  }
+  if (!remote && isMasterPassToken(cp, tagId, options.groupIdToken)) {
+    // The transaction the cable started keeps waiting for an idToken.
+    return refuseMasterPass(cp, tagId, connector.id);
   }
   // The wait for the Authorize may have outlived the transaction.
   const live = connector.transaction;

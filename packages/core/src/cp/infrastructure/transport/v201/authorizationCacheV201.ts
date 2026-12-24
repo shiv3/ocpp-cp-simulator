@@ -47,7 +47,10 @@ export function cacheableIdToken(
  * #452: feed the CSMS's idTokenInfo on `idToken` to the Authorization
  * Cache (C10.FR.04 AuthorizeResponse, C10.FR.05 TransactionEventResponse).
  * Only real answers come here: the "Invalid" synthesized from a CALLERROR
- * is not a verdict and is never cached.
+ * is not a verdict and is never cached. The verdict for a `Central` token
+ * is not stored in the cache ("SHALL NOT store the information in its
+ * Authorization Cache", 2.0.1 C03.FR.02 / C05.FR.02); the group it names is
+ * still remembered for reservations and the master pass.
  */
 export function recordIdTokenInfo(
   chargePoint: Pick<ChargePoint, "recordAuthorizationResult">,
@@ -59,5 +62,6 @@ export function recordIdTokenInfo(
   chargePoint.recordAuthorizationResult(
     key,
     authorizationResultFromIdTokenInfo(idTokenInfo),
+    idToken?.type === "Central" ? { cache: false } : undefined,
   );
 }

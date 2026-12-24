@@ -1,4 +1,5 @@
 import type { VehicleBehaviorDriver } from "./VehicleBehaviorDriver";
+import type { ConnectorWiring } from "./ConnectorWiring";
 import type {
   DiagnosticsStatus,
   FirmwareStatus,
@@ -97,7 +98,6 @@ import {
   type BootNotification,
   type BootReason,
   type ChargePointStatus,
-  type OCPPAvailability,
 } from "../types/OcppTypes";
 import { isSoapVersion } from "../types/OcppVersion";
 import { DeviceModelTargets } from "./DeviceModelTargets";
@@ -112,10 +112,8 @@ import {
 } from "../connector/MeterValueBuilder";
 import { ReservationManager } from "../reservation/Reservation";
 import { LocalAuthListManager } from "../auth/LocalAuthList";
-import type {
-  CsmsAuthorizationResult,
-  StationAuthorization,
-} from "../auth/StationAuthorization";
+import type { StationAuthorization } from "../auth/StationAuthorization";
+import type { AuthorizationFlow } from "./AuthorizationFlow";
 import {
   ChargingProfileStore,
   type ApplyChargingProfileOptions,
@@ -730,15 +728,14 @@ export class ChargePoint {
   }
 
   /** Snapshot every connector's and the CP's `availability` flag so §5.2
-   *  "Unavailable persists across reboots" holds (ChangeAvailability).
-   *  @see ConnectorWiring.persistAvailability */
+   *  "Unavailable persists across reboots" holds (ChangeAvailability). */
   persistAvailability(): void {
     this._parts.connectorWiring.persistAvailability();
   }
 
-  /** @see ConnectorWiring.persistAvailabilityAs (the firmware hold, #1069) */
-  persistAvailabilityAs(id: number, as: OCPPAvailability | null): void {
-    this._parts.connectorWiring.persistAvailabilityAs(id, as);
+  /** The availability bookkeeping: station hold (G04 Note 1), firmware hold. */
+  get connectorWiring(): ConnectorWiring {
+    return this._parts.connectorWiring;
   }
 
   get status(): ChargePointStatus {
@@ -941,10 +938,9 @@ export class ChargePoint {
    *  report a conflict with the Local Authorization List (#744).
    *  @see AuthorizationFlow.recordAuthorizationResult */
   recordAuthorizationResult(
-    idToken: string,
-    result: CsmsAuthorizationResult,
+    ...args: Parameters<AuthorizationFlow["recordAuthorizationResult"]>
   ): void {
-    this._parts.authorizationFlow.recordAuthorizationResult(idToken, result);
+    this._parts.authorizationFlow.recordAuthorizationResult(...args);
   }
 
   /** ClearCache (1.6 §5.4): empty the Authorization Cache. Returns whether

@@ -75,6 +75,11 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])("%s GetBaseReport", (ocppVersion) => {
       if (def.component === "SimulatorCtrlr") continue;
       const id = (evse?: number) =>
         `${def.component}${evse ? `/${evse}` : ""}.${def.variable}${def.instance ? `[${def.instance}]` : ""}`;
+      // A 2.1-only variable (AuthCtrlr.SupportedIdTokenTypes) is not on 2.0.1.
+      if (def.ocpp21Only === true && ocppVersion !== "OCPP-2.1") {
+        expect(ids).not.toContain(id());
+        continue;
+      }
       if (DEVICE_MODEL.isEvseScoped(def.component)) {
         expect(ids).toContain(id(1));
         expect(ids).toContain(id(2));

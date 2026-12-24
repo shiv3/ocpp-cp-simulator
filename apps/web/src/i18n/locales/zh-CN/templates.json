@@ -86,7 +86,7 @@
   "templates.cert16-tc057-central-smart-charging-txprofile.name": "Cert 1.6 SmartCharging: TC_057 中央智能充电 — TxProfile",
   "templates.cert16-tc057-central-smart-charging-txprofile.description": "充电会话带有进行中的交易;CSMS 针对连接器 1 上正在运行的交易发送带 TxProfile 的 SetChargingProfile。CP 验证并存储该配置文件并应用计划,然后场景停止交易并返回 Available。",
   "templates.cert16-tc059-remote-start-with-profile.name": "Cert 1.6 SmartCharging: TC_059 带充电配置文件的远程启动",
-  "templates.cert16-tc059-remote-start-with-profile.description": "CSMS 发送附带 ChargingProfile 的 RemoteStartTransaction。CP 接受请求并启动交易(依据 §5.11,不支持智能充电的 CP 可以忽略该配置文件),但不存储也不应用所附带的配置文件。",
+  "templates.cert16-tc059-remote-start-with-profile.description": "CSMS 发送附带 ChargingProfile 的 RemoteStartTransaction。CP 接受请求,启动交易并对该交易使用此 TxProfile(§5.11,勘误 3.42);交易结束时删除该配置文件。",
   "templates.cert16-tc061-clear-cache.name": "Cert 1.6 Core: TC_061 清除授权缓存",
   "templates.cert16-tc061-clear-cache.description": "CSMS 发送 ClearCache。CP 清空其授权缓存 (§5.4) 并确认 Accepted,即使 AuthorizationCacheEnabled 为 false 时也是如此。",
   "templates.cert16-tc064-data-transfer.name": "Cert 1.6 Core: TC_064 向中央系统传输数据 (Data Transfer)",

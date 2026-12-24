@@ -166,6 +166,9 @@ export class DeviceModelPublisher {
   private publishDeviceModelConstants(): void {
     for (const def of DEVICE_MODEL.variables) {
       if (def.constant !== true) continue;
+      if (def.ocpp21Only === true && this.host.ocppVersion() !== OCPP_2_1) {
+        continue;
+      }
       if (typeof def.default === "string") {
         this.host.configuration().defineRuntimeKey(def.valueKey, def.default);
       } else if (typeof def.default === "number") {
@@ -176,6 +179,11 @@ export class DeviceModelPublisher {
             def.default,
             def.min === undefined ? undefined : { min: def.min },
           );
+      } else if (typeof def.default === "boolean") {
+        // Rendered like a boolean configuration value ("true" / "false").
+        this.host
+          .configuration()
+          .defineRuntimeKey(def.valueKey, String(def.default));
       }
     }
   }

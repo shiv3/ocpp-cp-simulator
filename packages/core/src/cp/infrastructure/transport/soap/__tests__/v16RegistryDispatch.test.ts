@@ -506,7 +506,10 @@ describe("inbound request validation (#285)", () => {
     getConfiguration: () => [],
     setConfiguration: () => "Accepted",
     // GetDiagnostics reads the opt-in bundle switch (#925).
-    configuration: { getBoolean: () => undefined },
+    configuration: {
+      getBoolean: () => undefined,
+      smartChargingSupported: () => false,
+    },
     connectors: new Map(),
     getConnector: () => undefined,
     status: "Available",

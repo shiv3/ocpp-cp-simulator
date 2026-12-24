@@ -176,11 +176,16 @@ describe("OCPPSoapServer reports the answer to an inbound call (#396)", () => {
       "CP",
       callXml("Reset", "uuid:reset-ok", { type: "Soft" }),
     );
+    // The HTTP layer writes the reply once handleRequest resolves;
+    // the reboot must not have started by then.
+    order.push("reply");
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(res.status).toBe(200);
     expect(order).toEqual([
       "received:Reset:uuid:reset-ok",
       "completed:Reset:uuid:reset-ok:CallResult",
+      "reply",
       "reset",
     ]);
   });
@@ -203,12 +208,14 @@ describe("OCPPSoapServer reports the answer to an inbound call (#396)", () => {
         OCPP16_DIALECT,
       ),
     );
+    order.push("reply");
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(res.status).toBe(200);
     expect(order).toEqual([
       "received:TriggerMessage:uuid:trigger",
       "completed:TriggerMessage:uuid:trigger:CallResult",
+      "reply",
       "effect",
     ]);
   });

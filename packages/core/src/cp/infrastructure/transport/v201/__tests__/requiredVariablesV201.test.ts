@@ -27,6 +27,8 @@ const REQUIRED: ReadonlyArray<[string, string]> = [
   ["ClockCtrlr", "TimeSource"],
   ["LocalAuthListCtrlr", "Entries"],
   ["SecurityCtrlr", "BasicAuthPassword"],
+  // 2.1 Part 2 §2.3.9; 2.1 only (`ocpp21Only`).
+  ["AuthCtrlr", "SupportedIdTokenTypes"],
 ];
 
 /** Required by the spec, declined with the reason. */
@@ -59,7 +61,12 @@ const store = (version = "OCPP-2.0.1") => {
   return s;
 };
 
-const get = (s: ConfigurationStore, component: string, variable: string) =>
+const get = (
+  s: ConfigurationStore,
+  component: string,
+  variable: string,
+  ocppVersion?: string,
+) =>
   handleGetVariablesV201(
     {
       getVariableData: [
@@ -67,6 +74,7 @@ const get = (s: ConfigurationStore, component: string, variable: string) =>
       ],
     },
     s,
+    { ocppVersion },
   ).getVariableResult[0];
 
 describe("required device-model variables (#704)", () => {
@@ -84,11 +92,13 @@ describe("required device-model variables (#704)", () => {
   });
 
   it("answers GetVariables for each, in the report, with the right mutability", () => {
-    const s = store();
-    const report = buildBaseReportData(s);
     for (const [c, v] of REQUIRED) {
       const def = DEVICE_MODEL.find(c, v);
-      const res = get(s, c, v);
+      // A 2.1-only variable is not on a 2.0.1 station.
+      const version = def?.ocpp21Only ? "OCPP-2.1" : "OCPP-2.0.1";
+      const s = store(version);
+      const report = buildBaseReportData(s);
+      const res = get(s, c, v, version);
       if (def?.mutability === "WriteOnly") {
         expect(res.attributeStatus, `${c}.${v}`).toBe("Rejected");
       } else {

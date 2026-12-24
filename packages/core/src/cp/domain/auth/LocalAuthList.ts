@@ -9,13 +9,31 @@ import { idTokenKey } from "./idTokenKey";
  * was valid but is apparently expired due to passage of time MUST also be
  * rejected" (1.6 §3.5.4; issue #452). Optional fields are only present
  * when the CSMS sent them.
+ *
+ * 2.x entries map onto the same shape: `cacheExpiryDateTime` is
+ * `expiryDate` (C13.FR.05/06), `groupIdToken.idToken` is `parentIdTag`
+ * (H03.FR.04/07), and the status is kept as sent (D01.FR.15/16), the 2.x
+ * values included.
  */
 export interface LocalAuthorizationEntry {
-  status: "Accepted" | "Blocked" | "Expired" | "Invalid" | "ConcurrentTx";
+  status: LocalAuthorizationStatus;
   /** ISO 8601 date-time, as received. */
   expiryDate?: string;
   parentIdTag?: string;
 }
+
+/** 1.6 AuthorizationStatus, plus the 2.x AuthorizationStatusEnumType values. */
+export type LocalAuthorizationStatus =
+  | "Accepted"
+  | "Blocked"
+  | "Expired"
+  | "Invalid"
+  | "ConcurrentTx"
+  | "NoCredit"
+  | "NotAllowedTypeEVSE"
+  | "NotAtThisLocation"
+  | "NotAtThisTime"
+  | "Unknown";
 
 export type SendLocalListItem = {
   idTag: string;

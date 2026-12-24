@@ -1,20 +1,18 @@
-export const REDACTED_VALUE = "[redacted]";
+import {
+  REDACTED_VALUE,
+  SENSITIVE_KEY_NAMES,
+  endsWithSensitiveKeyName,
+  isSensitiveKeyName,
+  normalizeKeyName,
+} from "./sensitiveKeyNames";
+import { redactXmlText } from "./xmlRedaction";
 
-const SENSITIVE_KEY_NAMES = new Set([
-  "apikey",
-  // 2.0.1 / 2.1 SetNetworkProfile `connectionData.apn.apnPassword` (#401).
-  "apnpassword",
-  "authorizationkey",
-  // 2.1 SetNetworkProfile `connectionData.basicAuthPassword` (#401), and the
-  // 2.0.1 `BasicAuthPassword` variable (#396).
-  "basicauthpassword",
-  "password",
-  "privatekey",
-  // 2.0.1 / 2.1 SetNetworkProfile `connectionData.apn.simPin`, an integer
-  // (#401).
-  "simpin",
-  "tlskey",
-]);
+export {
+  REDACTED_VALUE,
+  endsWithSensitiveKeyName,
+  isSensitiveKeyName,
+  normalizeKeyName,
+};
 
 /**
  * The name the text redactor matches in `name: value` / `name=value`: one
@@ -27,8 +25,7 @@ const SENSITIVE_KEY_NAMES = new Set([
  * The escapable form also takes an escaped closing quote, in JSON logged
  * inside a string (`\"password\":`, #531). The assignment names and the
  * opening-line guard use it; the multi-line and PEM guards keep the plain
- * form: there it would end a value early and leave its later lines
- * readable.
+ * form: there it would end a value early and leave its later lines readable.
  */
 const SENSITIVE_NAME_VARIANTS = [...SENSITIVE_KEY_NAMES]
   .map((name) => name.split("").join("[-_]*"))
@@ -392,21 +389,6 @@ type Replacement = {
   value: string;
 };
 
-/** `AuthorizationKey`, `authorization_key` and `authorization-key` alike. */
-export function normalizeKeyName(key: string): string {
-  return key.replace(/[-_]/g, "").toLowerCase();
-}
-
-export function isSensitiveKeyName(key: string): boolean {
-  return SENSITIVE_KEY_NAMES.has(normalizeKeyName(key));
-}
-
-/** The text redactor's name rule: `apiPassword` as well as `password`. */
-function endsWithSensitiveKeyName(key: string): boolean {
-  const normalized = normalizeKeyName(key);
-  return [...SENSITIVE_KEY_NAMES].some((name) => normalized.endsWith(name));
-}
-
 /**
  * OCPP 2.0.1 variables whose `attributeValue` is a secret (#396): the key
  * names above. The structured and the text redactors both use this rule
@@ -444,7 +426,7 @@ const URL_SECRET_QUERY =
   /([?&](?:ocpp_ws_secret|password|passwd|secret|token|access_token|api[-_]?key|auth(?:orization)?[-_]?key)=)([^&#\s"'<>]+)/gi;
 
 export function redactSensitiveText(text: string): string {
-  return redactAssignments(redactOcppKeyValueText(text))
+  return redactAssignments(redactXmlText(redactOcppKeyValueText(text)))
     .replace(URL_USERINFO, `$1:${REDACTED_VALUE}@`)
     .replace(URL_SECRET_QUERY, `$1${REDACTED_VALUE}`)
     .replace(BEARER_TOKEN, `$1${REDACTED_VALUE}`);

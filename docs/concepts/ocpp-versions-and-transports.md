@@ -41,7 +41,7 @@ related:
   - operational-timeline.md
   - expert-ocpp-calls.md
   - variable-monitoring.md
-updated: 2026-12-21
+updated: 2026-12-24
 ---
 
 # OCPP versions and transports
@@ -790,6 +790,13 @@ shown on the timeline as unanswered. When the retry BootNotification is due the
 station answers again. Pending and Accepted answer as usual. There is no
 opt-out.
 
+An `Accepted` answer with `interval > 0` sets the heartbeat interval, and on
+OCPP-J / -S 1.6 also the `HeartbeatInterval` key (§4.2, §9.1.10), so a
+`GetConfiguration` reports the interval in use rather than the default `300`.
+It is a runtime value: nothing is persisted, and the next accepted boot sets it
+again. A `Pending` or `Rejected` interval is the retry wait and leaves the key
+alone, as does `interval: 0`.
+
 Transaction MeterValues are queued, not dropped (#1050). §3.7: "When offline,
 the Charge Point MUST queue any transaction-related messages", periodic and
 clock-aligned MeterValues.req among them; §4.2 only bars _sending_ while the boot
@@ -956,6 +963,8 @@ On OCPP 2.0.1 / 2.1 every sample in `MeterValues` and in a `TransactionEvent`'s 
 ## Measurand lists on 2.x
 
 `SampledDataCtrlr.TxUpdatedMeasurands` and `AlignedDataCtrlr.Measurands` are MemberLists over `MeasurandEnumType`. On OCPP 2.0.1 / 2.1 `SetVariables` checks every member against the enum of the station's version (the vendored Part 3 schema): a member outside it (`Temperature` and `RPM` are 1.6 measurands, `Foo` is nothing) answers `attributeStatus: Rejected` with `attributeStatusInfo.reasonCode: InvalidValue` (B05.FR.07) and keeps the previous list. An empty list is valid. The same list still reaches the station by other routes (persisted state, scenarios, `a sample override), so the 2.x handler also drops measurands outside the enum before it builds a sample and logs a warning: a schema-invalid `MeterValues`or`TransactionEvent` `meterValue`is never sent (#714). OCPP 1.6 is unchanged:`ChangeConfiguration`still accepts`Temperature`and`RPM`. Code: `transport/v201/measurandEnum.ts`, `setVariablesV201.ts`.
+
+On OCPP 1.6 `ChangeConfiguration` checks the measurand lists (`MeterValuesSampledData`, `MeterValuesAlignedData`, `StopTxnSampledData`, `StopTxnAlignedData`) against the 1.6 `Measurand` enum, which has `Temperature` and `RPM`: a list with anything else, a phase-qualified entry such as `Voltage.L1` included (the station reports every phase it measures for a configured measurand, §3.14.3), answers `Rejected` and keeps the previous list (§3.16.4). So does a list longer than its `<key>MaxLength` key (default 8; `ConnectorPhaseRotation` 1), and a `ConnectorPhaseRotation` entry that is not one of `NotApplicable`, `Unknown`, `RST`, `RTS`, `SRT`, `STR`, `TRS`, `TSR`, optionally prefixed with a connector index (`1.RST`, §9.1.7). Integer keys take decimal digits only, with an optional sign and surrounding spaces ignored: `""`, `0x10`, `1e3` and `1.0` are `Rejected` (2.x `SetVariables` already checks the same way). A negative `HeartbeatInterval`, `ConnectionTimeOut`, `MeterValueSampleInterval`, `TransactionMessageAttempts`, `TransactionMessageRetryInterval`, `ResetRetries`, `MinimumStatusDuration` or `MaxEnergyOnInvalidId` is `Rejected`, and `LightIntensity` takes 0..100. Code: `domain/charge-point/configurationValuesV16.ts`, `configurationValueParsing.ts`.
 
 ## OCPP 2.x StatusNotification reports connectors only
 
@@ -1475,6 +1484,9 @@ Validation runs after the [inbound gate](call-precedence.md): an inbound policy,
 
 - **Replacement.** A profile replaces the installed one with the same `chargingProfileId`, or with the same `stackLevel` and `chargingProfilePurpose`, in the same scope (the connector's profiles, or the station store for `connectorId` 0). The `charging_profile_applied` timeline event reports `replaced: true` only when the **same id** was updated; a profile displaced by the same-slot rule is named in `replacedIds` (and in the summary: "… applied …, replacing profile 1"), see [Operational timeline](operational-timeline.md#smart-charging-profiles). OCPP 2.x keeps replacing by id only.
 - **TxProfile preconditions.** A `TxProfile` for a connector without a **running** transaction (one whose `stopTime` is still unset; a closed transaction that is still attached does not count) answers `Rejected`, and so does one whose `transactionId` is not the id of the connector's active transaction. A `TxProfile` without `transactionId` binds to the active transaction. Other purposes need no transaction.
+- **Schedule checks.** The first `chargingSchedulePeriod` must start at `0` (errata 3.45 / 3.70) and every later `startPeriod` must be greater than the one before (§7.14: a `startPeriod` "also defines the stop time of the previous period"); a schedule may not have more periods than `ChargingScheduleMaxPeriods` (§9.4.3, default 24), and its `chargingRateUnit` must be listed in `ChargingScheduleAllowedChargingRateUnit` (`Current` = A, `Power` = W, §9.4.2). Each failure answers `Rejected` and installs nothing.
+- **Installed-profile limit.** A profile that would bring the profiles installed on the station store and all connectors together above `MaxChargingProfilesInstalled` (§9.4.5, default 16) answers `Rejected`; the profiles it replaces (same id, or same stackLevel and purpose in its scope) do not count. `ChargeProfileMaxStackLevel`, `ChargingScheduleMaxPeriods` and `MaxChargingProfilesInstalled` are read from the live configuration, so a value an operator or a scenario set applies.
+- **Unknown connector.** A `connectorId` that names no connector of the station (or is negative) answers the CALLERROR `PropertyConstraintViolation` (errata 3.39), not `Rejected`. On 1.6-S the refusal becomes the generic SOAP Fault of the dispatcher, not the `Sender` / `ProtocolError` Fault the errata names.
 - **Smart Charging disabled.** When the configuration key `SupportedFeatureProfiles` no longer lists `SmartCharging`, `SetChargingProfile`, `ClearChargingProfile` and `GetCompositeSchedule` are all answered with the CALLERROR `NotSupported` (OCPP-J 1.6 §4.2.3) rather than a `Rejected` / `Unknown` status. On **1.6-S** there is no CALLERROR: the SOAP server turns the same refusal into a generic SOAP Fault, `Dispatch error for SetChargingProfile: SmartCharging is not supported` (likewise for the other two operations). The key is read-only for a CSMS, so this is a station setting; the default list includes `SmartCharging`.
 
 ## Inbound CALL validation on OCPP 2.0.1 / 2.1

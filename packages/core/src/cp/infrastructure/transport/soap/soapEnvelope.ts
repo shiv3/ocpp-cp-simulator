@@ -1,5 +1,4 @@
-import { XMLParser } from "fast-xml-parser";
-
+import { parseSoapXml } from "./soapXmlParser";
 import {
   OCPP15_DIALECT,
   OCPP15_SOAP_NAMESPACES,
@@ -128,14 +127,6 @@ export const SOAP_OPERATION_METADATA =
   OCPP15_DIALECT.operationMetadata as Readonly<
     Record<SoapOperation, SoapOperationMetadata>
   >;
-
-const SOAP_XML_PARSER = new XMLParser({
-  ignoreAttributes: false,
-  parseAttributeValue: false,
-  parseTagValue: false,
-  processEntities: false,
-  trimValues: true,
-});
 
 const FORBIDDEN_XML_DECLARATION_PATTERN = /<!\s*(?:DOCTYPE|ENTITY)\b/i;
 
@@ -749,7 +740,7 @@ export function parseSoapEnvelope(
     throw new Error("SOAP XML containing DOCTYPE or ENTITY is not supported");
   }
 
-  const parsed = SOAP_XML_PARSER.parse(xml) as unknown;
+  const parsed = parseSoapXml(xml);
   const document = requireRecord(parsed, "document");
   const [envelopeKey, envelopeValue] = requireElement(document, "Envelope");
   const envelope = requireRecord(envelopeValue, "Envelope");
@@ -848,7 +839,7 @@ export function parseSoapFaultEnvelope(xml: string): ParsedSoapFault | null {
     throw new Error("SOAP XML containing DOCTYPE or ENTITY is not supported");
   }
 
-  const parsed = SOAP_XML_PARSER.parse(xml) as unknown;
+  const parsed = parseSoapXml(xml);
   const document = requireRecord(parsed, "document");
   const [envelopeKey, envelopeValue] = requireElement(document, "Envelope");
   const envelope = requireRecord(envelopeValue, "Envelope");

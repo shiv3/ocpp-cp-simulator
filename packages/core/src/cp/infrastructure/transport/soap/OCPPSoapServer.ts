@@ -245,7 +245,11 @@ export class OCPPSoapServer {
           outcome: "CallResult",
         });
       }
-      afterResponse?.();
+      // The caller writes this Response only after handleRequest
+      // resolves, which takes further microtask turns. Running the effect
+      // here (or in a microtask) would start a Reset before the Accepted reply
+      // is handed to the HTTP server, so defer it to the next macrotask.
+      if (afterResponse) setTimeout(afterResponse, 0);
       return new Response(responseXml, {
         status: 200,
         headers: {

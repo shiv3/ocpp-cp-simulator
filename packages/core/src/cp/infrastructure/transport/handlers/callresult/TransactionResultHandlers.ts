@@ -209,9 +209,13 @@ export class StopTransactionResultHandler implements CallResultHandler<StopTrans
       // StopTransaction.req send time, and/or a scenario's own explicit
       // `statusChange` node may have done so since — both happen before
       // this CALLRESULT can possibly arrive. Only re-drive (and re-notify)
-      // if the connector genuinely hasn't reached Available yet.
+      // if the connector genuinely hasn't reached Available yet. A connector
+      // the stop left Inoperative (a Scheduled ChangeAvailability applied at
+      // the stop, §5.2) stays Unavailable: its StatusNotification must match
+      // the availability the Central System set (§4.9).
       if (
         connector.autoResetToAvailable &&
+        connector.availability === "Operative" &&
         connector.status !== OCPPStatus.Available
       ) {
         context.chargePoint.updateConnectorStatus(

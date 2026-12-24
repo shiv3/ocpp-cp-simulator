@@ -140,4 +140,39 @@ export const evseCases: GoldenCase[] = [
     },
     station,
   ),
+  // A profile of EVSE 1 holds on its second connector, and is reported once.
+  c201(
+    "evse-charging-profile",
+    async (rig) => {
+      await settle(rig);
+      rig.plugIn(2);
+      await rig.startLocal("TAG-2", 2);
+      await settle(rig);
+      await rig.csms.call("SetChargingProfile", {
+        evseId: 1,
+        chargingProfile: {
+          id: 1,
+          stackLevel: 0,
+          chargingProfilePurpose: "TxDefaultProfile",
+          chargingProfileKind: "Relative",
+          chargingSchedule: [
+            {
+              id: 1,
+              chargingRateUnit: "W",
+              chargingSchedulePeriod: [{ startPeriod: 0, limit: 0 }],
+            },
+          ],
+        },
+      });
+      await settle(rig);
+      await rig.csms.call("GetChargingProfiles", {
+        requestId: 1,
+        chargingProfile: {},
+      });
+      await settle(rig);
+      await rig.csms.call("ClearChargingProfile", { chargingProfileId: 1 });
+      await settle(rig);
+    },
+    station,
+  ),
 ];

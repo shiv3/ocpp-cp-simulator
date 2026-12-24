@@ -182,11 +182,7 @@ export function completeConstruction(
     publishFeatureAvailability(
       configuration,
       options.isActionDisabled ?? (() => false),
-      () =>
-        [...ctx.connectors().values()].reduce(
-          (sum, connector) => sum + connector.chargingProfiles.length,
-          ctx.stationProfiles().all().length,
-        ),
+      () => ctx.stationProfiles().installed(),
     );
     parts.deviceModel.wireVariableMonitoring();
     parts.configWiring.wireCertificateEntries();

@@ -998,6 +998,11 @@ export class Connector {
     return this.profiles.chargingProfiles;
   }
 
+  /** The profiles of the EVSE changed through another of its connectors. */
+  chargingProfilesChanged(): void {
+    this.profiles.emitProfileChanges();
+  }
+
   /** See {@link ConnectorChargingProfiles.getActiveChargingProfile}. */
   getActiveChargingProfile(
     now: Date = this.nowDate(),

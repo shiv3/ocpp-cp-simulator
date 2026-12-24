@@ -19,6 +19,11 @@ import type {
   Connector,
 } from "../../../domain/connector/Connector";
 import {
+  connectorsOfEvse,
+  oneOfEachEvse,
+  speakerOf,
+} from "../../../domain/topology/evseConnectors";
+import {
   buildCompositeWattsSchedule,
   compositeLimitInUnit,
 } from "../../../domain/connector/ChargingScheduleResolver";
@@ -86,25 +91,18 @@ function domainProfileToV201(
  * the station topology (#628). The 2.x profiles name an EVSE (K01); the
  * domain keeps them on connectors.
  */
-function evseConnectors(ctx: V201InboundContext, evseId: number): Connector[] {
-  const connectors: Connector[] = [];
-  for (const id of ctx.chargePoint.topology.connectorsOf(evseId)) {
-    const connector = ctx.chargePoint.getConnector(id);
-    if (connector) connectors.push(connector);
-  }
-  return connectors;
-}
+const evseConnectors = (ctx: V201InboundContext, evseId: number) =>
+  connectorsOfEvse(ctx.chargePoint, evseId);
 
 /**
- * The domain connector that holds the profiles of EVSE `evseId`: the
- * station (0) for EVSE 0, else the EVSE's first connector, which on the 1:1
- * station is its only one. An EVSE the topology does not know keeps its id,
- * so the domain refuses it as an unknown connector as before. EVSE-level
- * profile sets come with multi-connector EVSEs (#628).
+ * The domain connector through which the profiles of EVSE `evseId` are read and
+ * changed: the station (0) for EVSE 0, else the connector in use, or the first
+ * (the connectors of an EVSE share its profiles, #628). An EVSE the topology
+ * does not know keeps its id, so the domain refuses it as an unknown connector.
  */
 function profileHolderId(ctx: V201InboundContext, evseId: number): number {
   if (evseId === 0) return 0;
-  return ctx.chargePoint.topology.connectorsOf(evseId)[0] ?? evseId;
+  return speakerOf(evseConnectors(ctx, evseId))?.id ?? evseId;
 }
 
 /** The 2.x evseId of the profiles held by domain connector `connectorId`. */
@@ -355,7 +353,7 @@ function getCandidateProfiles(
     profiles.push(...ctx.chargePoint.stationProfiles.all());
   }
   if (evseId === undefined) {
-    for (const connector of ctx.chargePoint.connectors.values()) {
+    for (const connector of oneOfEachEvse(ctx.chargePoint)) {
       profiles.push(...connector.chargingProfiles);
     }
   } else if (evseId > 0) {

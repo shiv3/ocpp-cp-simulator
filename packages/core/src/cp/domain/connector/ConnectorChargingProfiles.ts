@@ -182,7 +182,7 @@ export class ConnectorChargingProfiles {
   /**
    * Emit events when charging profiles change
    */
-  private emitProfileChanges(): void {
+  emitProfileChanges(): void {
     this.host.emitChargingProfilesChange({
       profiles: this.chargingProfiles,
     });

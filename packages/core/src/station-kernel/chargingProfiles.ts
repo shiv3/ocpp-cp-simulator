@@ -43,7 +43,8 @@ export interface ChargingProfileValue {
 export interface ChargingProfilesState {
   /** Profiles for `connectorId` 0. */
   readonly station?: readonly ChargingProfileValue[];
-  /** A connector's own profiles, by its id. */
+  /** A connector's own profiles, by its id; on 2.x those of its EVSE, by the id
+   *  of its first connector. */
   readonly connectors?: Readonly<
     Record<string, readonly ChargingProfileValue[]>
   >;
@@ -81,6 +82,15 @@ export function profilesOf(
     ? connectors[layer]
     : NONE;
 }
+
+/** The number of profiles in all layers. */
+export const countProfiles = (
+  state: ChargingProfilesState | undefined,
+): number =>
+  Object.values(state?.connectors ?? {}).reduce(
+    (sum, profiles) => sum + profiles.length,
+    state?.station?.length ?? 0,
+  );
 
 /** `state` with the list of `layer` replaced; absent when no layer holds a
  *  profile. */

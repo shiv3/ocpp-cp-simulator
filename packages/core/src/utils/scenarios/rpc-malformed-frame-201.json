@@ -9,6 +9,7 @@
   },
   "defaultExecutionMode": "oneshot",
   "enabled": true,
+  "maxDurationSeconds": 120,
   "ocppVersions": ["2.0.1"],
   "tags": ["rpc"],
   "specRefs": ["2.0.1J:4.2.3", "2.0.1J:4.3"],

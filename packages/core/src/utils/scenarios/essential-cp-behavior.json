@@ -43,7 +43,7 @@
       "id": "trigger-remote-start",
       "type": "remoteStartTrigger",
       "position": { "x": 400, "y": 450 },
-      "data": { "label": "Wait for RemoteStartTransaction", "timeout": 0 }
+      "data": { "label": "Wait for RemoteStartTransaction", "timeout": 300 }
     },
     {
       "id": "tx-start",
@@ -74,7 +74,7 @@
       "id": "trigger-remote-stop",
       "type": "remoteStopTrigger",
       "position": { "x": 400, "y": 750 },
-      "data": { "label": "Wait for RemoteStopTransaction", "timeout": 0 }
+      "data": { "label": "Wait for RemoteStopTransaction", "timeout": 300 }
     },
     {
       "id": "tx-stop",
@@ -107,6 +107,7 @@
     { "id": "e9", "source": "tx-stop", "target": "plug-out" },
     { "id": "e10", "source": "plug-out", "target": "end-1" }
   ],
+  "maxDurationSeconds": 940,
   "ocppVersions": ["1.6"],
   "specRefs": ["1.6:5.11", "1.6:5.12"],
   "csmsExpectations": {

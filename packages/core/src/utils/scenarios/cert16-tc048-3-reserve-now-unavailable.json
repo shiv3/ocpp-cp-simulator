@@ -38,7 +38,7 @@
         "label": "Wait for ReserveNow (will be Unavailable)",
         "action": "ReserveNow",
         "hook": "reserve_now",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -73,6 +73,7 @@
     },
     { "id": "e5", "source": "status-available", "target": "end-1" }
   ],
+  "maxDurationSeconds": 330,
   "ocppVersions": ["1.6"],
   "specRefs": ["1.6:5.13"],
   "csmsExpectations": {

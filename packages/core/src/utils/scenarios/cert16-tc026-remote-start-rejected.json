@@ -32,7 +32,7 @@
         "label": "Wait for RemoteStartTransaction (will be Rejected)",
         "action": "RemoteStartTransaction",
         "hook": "remote_start",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -57,6 +57,7 @@
     { "id": "e4", "source": "trigger-remote-start", "target": "delay-verify" },
     { "id": "e5", "source": "delay-verify", "target": "end-1" }
   ],
+  "maxDurationSeconds": 340,
   "ocppVersions": ["1.6"],
   "specRefs": ["1.6:5.11"],
   "csmsExpectations": {

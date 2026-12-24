@@ -22,7 +22,7 @@
         "label": "Wait for CancelReservation (will be Rejected by core)",
         "action": "CancelReservation",
         "hook": "cancel_reservation",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -36,6 +36,7 @@
     { "id": "e1", "source": "start-1", "target": "trigger-cancel-reservation" },
     { "id": "e3", "source": "trigger-cancel-reservation", "target": "end-1" }
   ],
+  "maxDurationSeconds": 330,
   "ocppVersions": ["1.6"],
   "specRefs": ["1.6:5.1"],
   "csmsExpectations": {

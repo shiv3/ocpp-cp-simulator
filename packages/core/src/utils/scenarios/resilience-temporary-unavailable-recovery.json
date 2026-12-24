@@ -150,6 +150,7 @@
       "description": "ChangeAvailability Operative answered Accepted (as the -201 twin)"
     }
   ],
+  "maxDurationSeconds": 1350,
   "ocppVersions": ["1.6"],
   "specRefs": ["1.6:5.2"],
   "csmsExpectations": {

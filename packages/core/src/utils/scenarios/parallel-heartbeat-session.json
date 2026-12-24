@@ -105,7 +105,7 @@
       },
       "data": {
         "label": "Wait for RemoteStartTransaction",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -225,6 +225,7 @@
       "target": "end-1"
     }
   ],
+  "maxDurationSeconds": 370,
   "ocppVersions": ["1.6"],
   "specRefs": ["1.6:5.11"],
   "csmsExpectations": {

@@ -63,7 +63,7 @@
         "label": "Wait for RemoteStopTransaction (will be Rejected)",
         "action": "RemoteStopTransaction",
         "hook": "remote_stop",
-        "timeout": 0
+        "timeout": 300
       }
     },
     {
@@ -102,6 +102,7 @@
     { "id": "e7", "source": "delay-continue", "target": "tx-stop" },
     { "id": "e8", "source": "tx-stop", "target": "end-1" }
   ],
+  "maxDurationSeconds": 340,
   "ocppVersions": ["1.6"],
   "specRefs": ["1.6:5.12", "1.6:4.1", "1.6:4.8", "1.6:4.10"],
   "csmsExpectations": {

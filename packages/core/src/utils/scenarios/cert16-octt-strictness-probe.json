@@ -115,6 +115,7 @@
       "description": "Valid per OCPP, but GetDiagnostics has been observed to break OCTT certification scenarios"
     }
   ],
+  "maxDurationSeconds": 120,
   "ocppVersions": ["1.6"],
   "csmsExpectations": {
     "calls": [

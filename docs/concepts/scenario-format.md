@@ -1,5 +1,5 @@
 ---
-title: Scenario file format (v1.14)
+title: Scenario file format (v1.16)
 type: concept
 summary: The node-graph JSON format for scripted charge-point behavior — 34 node types, edges, triggers, EV settings, assertions with a two-axis verdict, `useBehavior` params and disable, the 1.6 decision and notify nodes with the read-only `$from` roots, the 1.8 timeout edges, the 1.9 parallel and join nodes, the 1.10 loop edges, the 1.11 `statusChange` `allowInvalidTransition`, the 1.12 `ocppVersions` / `csmsExpectations` template metadata, the 1.13 `maxDurationSeconds` bound, and the limits of the format — as exported by the editor and accepted by the CLI, daemon and MCP; JSON Schema is the source of truth.
 sources:
@@ -59,7 +59,7 @@ related:
 updated: 2026-12-24
 ---
 
-# Scenario File Format (v1.14)
+# Scenario File Format (v1.16)
 
 A **node-graph JSON file** describing a scripted charge-point behavior: a
 directed graph of typed nodes (status changes, transactions, meter values,
@@ -77,7 +77,7 @@ that schema, not a replacement for it.
 
 ## Status & scope
 
-- **Version `1.14`** (`schemaVersion`). Files stamped `1.0` to `1.13` remain valid — 1.x
+- **Version `1.16`** (`schemaVersion`). Files stamped `1.0` to `1.15` remain valid — 1.x
   is purely additive (see [Versioning](#versioning)).
 - Covers the full 34-node discriminated union the scenario engine supports
   (see [Node types](#node-types) below).
@@ -139,7 +139,7 @@ written for.
 
 | Field                   | Type                                                                            | Required | Notes                                                                                                                                                                                                                                                                                                                                                                            |
 | ----------------------- | ------------------------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `schemaVersion`         | string                                                                          | No       | e.g. `"1.14"` (current); `"1.13"`, `"1.12"`, `"1.11"`, `"1.10"`, `"1.9"`, `"1.8"`, `"1.7"`, `"1.6"`, `"1.5"`, `"1.4"`, `"1.3"`, `"1.2"`, `"1.1"` and `"1.0"` remain valid — additive. Absent on files predating issue #214 — still valid.                                                                                                                                        |
+| `schemaVersion`         | string                                                                          | No       | e.g. `"1.16"` (current); `"1.15"`, `"1.14"`, `"1.13"`, `"1.12"`, `"1.11"`, `"1.10"`, `"1.9"`, `"1.8"`, `"1.7"`, `"1.6"`, `"1.5"`, `"1.4"`, `"1.3"`, `"1.2"`, `"1.1"` and `"1.0"` remain valid — additive. Absent on files predating issue #214 — still valid.                                                                                                                    |
 | `id`                    | string                                                                          | Yes      | Stable scenario identifier.                                                                                                                                                                                                                                                                                                                                                      |
 | `templateId`            | string                                                                          | No       | Set automatically when a built-in template is instantiated; absent on hand-authored scenarios. See [Template instances](#template-instances).                                                                                                                                                                                                                                    |
 | `libraryId`             | string                                                                          | No       | Set by the web console on a connector's copy of a [Library](../entities/web-console.md#scenario-library) scenario: that scenario's `id` (v1.4). Absent on Library entries and on scenarios loaded by hand.                                                                                                                                                                       |
@@ -176,7 +176,7 @@ written for.
 ```
 
 Every node has `id` (string), `type` (the discriminator — a closed
-enum of the 34 values below), `position` (`{ x: number, y: number }`), and
+enum of the 40 values below), `position` (`{ x: number, y: number }`), and
 `data` (an object requiring at least `label: string`; the rest of `data`'s
 shape depends on `type`).
 
@@ -218,6 +218,12 @@ shape depends on `type`).
 | `setState`           | `key`, `value`                                                               | 1.6. See [note](#the-schema-16-nodes).                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `parallel`           | —                                                                            | Runs every outgoing edge as its own branch. 1.9. See [note](#parallel-and-join-schema-19).                                                                                                                                                                                                                                                                                                                                               |
 | `join`               | —                                                                            | `mode` (`"all"` (default) \| `"any"`). 1.9. See [note](#parallel-and-join-schema-19).                                                                                                                                                                                                                                                                                                                                                    |
+| `evReady`            | `ready` (boolean)                                                            | The EV is ready or not ready (`ev_ready`). 1.16. See [note](#station-verb-nodes-schema-116).                                                                                                                                                                                                                                                                                                                                             |
+| `presentToken`       | `tagId`                                                                      | `idTokenType`. Authorize.req for the token (`authorize`). 1.16. See [note](#station-verb-nodes-schema-116).                                                                                                                                                                                                                                                                                                                              |
+| `powerCycle`         | `restoreAfterMs`                                                             | `transactions`, `txResumptionTimeoutSeconds`. Power loss with a timed restore (`power.loss`). 1.16. See [note](#station-verb-nodes-schema-116).                                                                                                                                                                                                                                                                                          |
+| `networkFault`       | `action` (`"trigger"`), `ruleId`                                             | Fire a `manual-disconnect` rule of the station's network simulation (`network_sim.disconnect.trigger`). 1.16. See [note](#station-verb-nodes-schema-116).                                                                                                                                                                                                                                                                                |
+| `modem`              | `command`                                                                    | `sim`, `networkInterface`, `reporting`. One modem command (`modem.command`). 1.16. See [note](#station-verb-nodes-schema-116).                                                                                                                                                                                                                                                                                                           |
+| `setVehicle`         | `settings`                                                                   | Vehicle settings merged for the run (`set_ev_settings`). 1.16. See [note](#station-verb-nodes-schema-116).                                                                                                                                                                                                                                                                                                                               |
 
 A trigger's `timeout` is in seconds; `0` or absent waits forever. A `delay` needs `delaySeconds`. A negative or non-numeric `timeout`, or a missing, negative or non-numeric `delaySeconds`, fails the node (the run ends in `error`) instead of silently meaning "forever" or "no delay".
 
@@ -465,7 +471,7 @@ behavior?](../analyses/scenario-or-behavior.md).
 
 **The scenario editor.** The browser Scenario Editor authors all of schema 1.5 and 1.6 (the 1.6 nodes of [this section](#the-schema-16-nodes) included): a `csmsCallTrigger` form
 with `behavior` (`observe` / `replace`) and `onBusy`, a `callResponse` node and a `useBehavior` node (with its
-mode and a params form), and it exports `schemaVersion: "1.14"`. A `switch` `value`, a `notify` `requestId` and a
+mode and a params form), and it exports `schemaVersion: "1.16"`. A `switch` `value`, a `notify` `requestId` and a
 `setState` `value` are edited as a typed constant or **Read from…** a `$from` root and path (the inspector's value
 field, [web console](../entities/web-console.md#the-switch-and-choice-inspectors)); in an `ocppCall` / `callResponse`
 payload a `$from` is typed in the payload JSON. The `useBehavior` id is free text.
@@ -532,6 +538,34 @@ The k6 export runs the same engine, so a plug-out behaves as above there too.
   connection starts with a BootNotification, on 1.6 and on 2.x. It returns at once, once the reconnect is under way; follow it
   with a `connectionTrigger` for `connected` and a `statusTrigger` for `Available` (the boot was accepted). Under `suite run`
   a template with a `connectionTrigger` is allowed to lose its connection; every other template still fails on one.
+
+### Station-verb nodes (schema 1.16)
+
+Six nodes that each run **one control-plane operation the station already has**, so a scenario can cause the physical
+or link event it tests instead of describing it for an operator. They add no station behaviour: what the operation does
+on the [control plane](control-plane.md) is what the node does, its data is checked with that operation's own parameter
+schema (a schema warning on load, a run failure when the node is reached), and a host that does not offer the operation
+fails the run naming the node type. None of them waits longer than its operation: each returns at once.
+
+| Node           | Operation                                                                      | Notes                                                                                                                                                                                                                              |
+| -------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `evReady`      | `ev_ready` on the scenario's connector                                         | `ready: false` during a running transaction suspends it (`SuspendedEV`), `true` resumes it. Without a plugged-in cable the run fails.                                                                                              |
+| `presentToken` | `authorize`                                                                    | Authorize.req for `tagId` (`idTokenType` on 2.x, default `ISO14443`); the answer is handled as for a token an operator presents. It does not start or stop a transaction by itself.                                                |
+| `powerCycle`   | `power.loss` with `restoreAfterMs` ([power loss](power-loss.md))               | The socket vanishes with the transactions kept; power returns after `restoreAfterMs` of the station clock, with `transactions` / `txResumptionTimeoutSeconds` as `power.restore` takes them. Follow it with a `connectionTrigger`. |
+| `networkFault` | `network_sim.disconnect.trigger` ([network simulation](network-simulation.md)) | Fires the `manual-disconnect` rule `ruleId`; `sim_disabled` or `rule_not_manual` fails the run. `action` has one value, `trigger`.                                                                                                 |
+| `modem`        | `modem.command` ([cellular modem](cellular-modem.md))                          | `command` and its `sim`, `networkInterface` or `reporting`. A station without a modem model, or a refused transition, fails the run with its code (`no_modem_model`, …).                                                           |
+| `setVehicle`   | `set_ev_settings`, the way the top-level `evSettings` applies                  | `settings` is merged onto the connector's EV settings and released with them when the run ends.                                                                                                                                    |
+
+- **To take the station offline for a while**: configure a `manual-disconnect` rule with the `reconnectDelayMs` you
+  need in the station's network simulation, `trigger` it, then wait with a `connectionTrigger` for `disconnected` and
+  one for `connected`. Applying or clearing rules from the scenario is not in 1.16: it needs the station to hold a
+  run's layer apart from the operator's configuration, which it does not today.
+- **`powerCycle`** fails on OCPP-S (`unsupported_transport`) and while the power is already off (`already_powered_off`).
+  The run goes on while the station is without power; its frames wait for the reboot like the station's own.
+- **`presentToken`** is the control plane's `authorize`, nothing more: presenting a token to stop a running transaction,
+  or as the second step of a start, is not modelled (the station does not do it on the control plane either).
+- The web editor shows these steps with a label field only; their settings are written in the scenario JSON and kept
+  when the step is edited.
 
 ### `connectionTrigger` notes
 
@@ -1031,6 +1065,8 @@ and names a CALLERROR with another id that arrived meanwhile. The result's sever
 (`WARN` in `suite run`) while a wrong code fails the run. `occurrence` is the Nth outcome of that node.
 `idtag_info_status` reads `idTagInfo.status` (1.6) or `idTokenInfo.status` (2.x), and `state_transition` reads
 the `status` (1.6) or `connectorStatus` (2.x) of the StatusNotification, so those two assertions hold on either version.
+Three more types (v1.15) look past the frames: `station_state`, `message_interval` and `recovery_time`; see
+[Station state, message intervals and recovery time](#station-state-message-intervals-and-recovery-time-schema-115).
 
 **Connector scope.** Assertions read every frame of the station, whichever connector it is about. `ocpp_sent`, `ocpp_received`,
 `ocpp_absent` and `state_transition` take an optional `connectorId` and/or `evseId` (2.x): only a CALL whose payload names that connector
@@ -1073,6 +1109,81 @@ Each entry in the report's `assertions` array also carries `frameRefs` (#240): t
 ```
 
 A scenario with no `assertions` produces a `SKIPPED` verdict and runs exactly as before, unless the run errored or was blocked (for example stopped while parked on a wait): then the overall verdict is `BLOCKED`, so the error is not hidden behind `SKIPPED`. The two axes stay `SKIPPED`.
+
+### Station state, message intervals and recovery time (schema 1.15)
+
+The other assertion types read OCPP frames only. These three judge what the station did: the power it
+delivered under a CSMS limit, the spacing of its periodic messages, and how fast it was back after a fault. All three are
+optional and change nothing for a scenario that does not use them.
+
+**Clock and time base.** Every time is read in the time base of the transcript (the times `response_time` reads): the
+station clock on a virtual clock, the wall clock otherwise. Durations in a spec and in a result are station-clock
+milliseconds: on a `--time-scale` run a measured difference is multiplied by the scale, so `maxMs: 60000` means 60 s of
+station time also at `--time-scale 60`. Measured durations are rounded to whole milliseconds; a bound itself passes.
+
+**`station_state`** judges one quantity of the connector the scenario is bound to.
+
+- `quantity`: Required. `acceptedW` (what the battery takes), `offeredW` (what the EVSE offers), `currentA`, `offeredCurrentA` (line currents), `scheduleLimitW` (the CSMS schedule limit, `null` when uncapped), `boundW` (the tighter of that limit and the charger cap, `null` when neither), `soc` (percent, `null` before the first tick), `activePhases`, `status` (the station's connector status, in the 1.6 names `Available`, `Preparing`, `Charging`, ... on every version), `limitedBy` (`schedule`, `charger`, `vehicle`, `suspended`, `none`), `energyWh` (the energy register). The numbers are the operating point's own values, as `$from connector.power.*` reads them, not the rounded MeterValues.
+- `equals`: The value must be this. A number compares within `tolerance` when one is given, else exactly; a string or `null` compares exactly.
+- `tolerance`: `{ "abs": n }` and/or `{ "pct": p }` around a numeric `equals`; the larger slack applies (`pct` is a percent of the absolute value of `equals`).
+- `min`, `max`: Inclusive bounds; the value must be a number (`null` never passes). At least one of `equals`, `min`, `max` is required; all given ones must hold.
+- `anchor`: Where time starts: `{ "action": "SetChargingProfile", "direction": "received", "occurrence": 0 }` (the capture time of that CALL; `direction` defaults to `sent`, `occurrence` to 0) or `{ "event": "power_restored" }` (see the events below). Absent: the start of the run.
+- `afterMs`: Station-clock ms from the anchor to the instant (window `at`) or to the start of the window. Default 0.
+- `window`: `at` (default): the value at that instant. `holds`: the value at the start of the window and every sample up to `durationMs` later pass. `reaches`: some value from the start of the window up to `durationMs` later passes; the result's `measuredMs` is the time it took.
+- `durationMs`: Required for `holds` and `reaches`, not allowed for `at`.
+
+What is sampled, and when: a run whose assertions include `station_state` samples the connector when it starts, on every
+connector event that can change a sampled quantity (status, transaction, energy register tick, SoC, schedule limit,
+charging profiles, EV settings, availability), every 1000 ms of station clock, and when it ends. The samples form a step
+function: the value at a time is the latest sample taken at or before it. A run keeps at most 100 000 samples; past the
+cap it stops sampling and treats the rest of the run like time after its end. Runs without a `station_state` assertion
+take no samples and arm no timer.
+
+A window the run did not cover is never a pass. When the instant, or the end of a `holds` window, lies after the end of
+the run, the assertion fails with a detail that starts with `not evaluated:`; a `reaches` window that is still open
+when the run ends fails the same way unless the value already passed. A value that breaks a `holds` bound inside the
+part the run did cover fails as such. A missing anchor fails (`anchor not found: ...`), and so does a run that took no
+samples (a runner that records none, such as the k6 export, which judges frames only).
+
+```json
+{
+  "id": "limit-applied",
+  "type": "station_state",
+  "quantity": "acceptedW",
+  "anchor": { "action": "SetChargingProfile", "direction": "received" },
+  "window": "reaches",
+  "durationMs": 2000,
+  "max": 3700
+}
+```
+
+**`message_interval`** takes `action`, `direction` (default `sent`), `minMs` and/or `maxMs`, `minCount` (default 2, at
+least 2) and an optional `payload` that selects the CALLs that count, with the subset rule of `payload_match` (for example
+`{ "eventType": "Updated", "triggerReason": "MeterValuePeriodic" }` on a TransactionEvent). It passes when at least
+`minCount` such CALLs are in the transcript and every spacing between two consecutive ones lies within
+[`minMs`, `maxMs`]. The spacing is measured over the whole run: a run with two transactions also measures the gap
+between them, so narrow the CALLs with `payload` or keep such a run to one transaction. `measuredMs` is the widest
+spacing on a pass and the offending one on a failure.
+
+**`recovery_time`** takes `event`, `action`, `direction` (default `sent`), `maxMs` (required) and `minMs`. For each
+`event` of the run, or only the `occurrence`-th one, it measures the time to the first CALL of `action` captured at or
+after the event and before the next event of the same kind; every judged event must have one within the bounds. The
+events are `connected` (every connection, the first included), `reconnected` (a connection after a disconnect seen in
+this run), `disconnected`, `power_lost` and `power_restored`. No such event, or no such CALL before the next event or the
+end of the run, fails. "After" is capture order: the station logs its first messages on a new socket (BootNotification)
+before it announces the connection, so for `connected` and `reconnected` the frames captured since the preceding
+`disconnected` belong to the new connection, and such a message counts as 0 ms. `measuredMs` is the slowest recovery.
+Events are recorded only for runs whose assertions include `station_state`, `message_interval` or `recovery_time` (the
+runtime is told so when the run starts); a runner that records none, such as the k6 export, which judges frames only,
+fails `station_state` and `recovery_time` with a detail that starts with `not evaluated:` and measures
+`message_interval` without a time scale.
+
+Malformed specs (no `action`, an unknown `quantity` or `event`, `min` above `max`, a `tolerance` without a numeric
+`equals`, a missing `durationMs`, a `minCount` below 2, ...) are flagged by the JSON Schema where it can express them,
+logged as a warning when the run starts, and fail the assertion with the reason when it is judged. Each result of these
+three types carries `evidence`, a line with the measured value and the bound, on a pass as on a failure, for example
+`4 sent MeterValues CALL(s), spacing 10000 to 10500 ms; expected [9000, 11000] ms` or
+`acceptedW = 3680 reached 500 ms after +0.000 s from received SetChargingProfile #0; expected <= 3700 within 2000 ms`.
 
 ### CSMS answers are checked (#1167)
 
@@ -2218,10 +2329,18 @@ is a behavior.
 cover. Schema 1.8 adds [timeout edges](#timeout-edges-schema-18): a wait's other outcome, not a new verb or value. Schema 1.9 adds
 [`parallel` and `join`](#parallel-and-join-schema-19): sequencing, as Start's fan-out already was, with no shared variables or
 event handlers between branches (the run's `setState` state was already shared). Schema 1.10 adds
-[loop edges](#loop-edges-schema-110): the exit a loop lacked, not a new verb or value. The parity of scenario nodes and `ctx` members is kept in
+[loop edges](#loop-edges-schema-110): the exit a loop lacked, not a new verb or value. Schema 1.16 adds the
+[station-verb nodes](#station-verb-nodes-schema-116): operations the station already has on the control plane, which a
+scenario could only describe for an operator before (a maintainer decision is open on whether this case meets the rule). The parity of scenario nodes and `ctx` members is kept in
 [Scenario or behavior?](../analyses/scenario-or-behavior.md#node--ctx-parity).
 
 ## Changelog
+
+- **v1.16**: Six node types, `evReady`, `presentToken`, `powerCycle`, `networkFault`, `modem` and `setVehicle`, each one
+  control-plane operation the station already has ([Station-verb nodes](#station-verb-nodes-schema-116)). The graph
+  validator reports `newerConstruct` for them in a file that declares an older version. Purely additive — a file
+  without them means what it always meant, and `1.15` and older files remain valid.
+- **v1.15**: Three assertion types read more than frames: `station_state` (`quantity`, `equals`, `tolerance`, `min`, `max`, `anchor`, `afterMs`, `window`, `durationMs`), `message_interval` (`minMs`, `maxMs`, `minCount`, `payload`) and `recovery_time` (`event`, `minMs`, `maxMs`); their results carry `evidence`. Purely additive — absent means what it always meant, and `1.14` and older files remain valid.
 
 - **v1.14**: A `csmsCallTrigger` may carry `hook` (#1166; a hint without a hook runner), and `$from` gains the read-only root `profile`. A scenario may carry `tags` (an array of strings, for selecting scenarios; the runtime ignores them) and `specRefs` (specification requirement ids, #1170; the runtime ignores them), and the
   template catalogue reports them. An assertion may be of type `response_time` (`action`, `maxMs`, `occurrence` an index, `"any"` or `"all"`): the CSMS

@@ -30,6 +30,15 @@ import {
   type AutoMeterValueConfig,
 } from "@ocpp-cp-simulator/core/cp/domain/connector/MeterValueCurve";
 import type { OCPPStatus } from "@ocpp-cp-simulator/core/cp/domain/types/OcppTypes";
+import {
+  isVehicleBehaviorPresetId,
+  type VehicleBehaviorPresetId,
+} from "@ocpp-cp-simulator/core/cp/domain/connector/vehicleBehaviorPresets";
+import {
+  BEHAVIOR_OPTIONS,
+  behaviorValue,
+  CUSTOM_BEHAVIOR,
+} from "./connectorBehaviorOptions";
 import { useSocMeterSync } from "@/data/hooks/useSocMeterSync";
 import { useVehicleProfiles } from "@/data/hooks/useVehicleProfiles";
 import { useDataContext } from "@/data/providers/DataProvider";
@@ -152,6 +161,15 @@ const ConfigBody: React.FC<BodyProps> = ({
   const [vehicleNotes, setVehicleNotes] =
     useState<VehicleChoiceNotesState | null>(null);
 
+  // #835: the charging behavior, as a preset id ("" = none). `null` until the
+  // select is touched, so a behavior set elsewhere (a policy, a preset with
+  // overrides) is kept as it is.
+  const [behaviorPick, setBehaviorPick] = useState<
+    VehicleBehaviorPresetId | "" | null
+  >(null);
+  const behaviorShown =
+    behaviorPick ?? behaviorValue(evSettings.vehicleBehavior);
+
   const typedEv: EVSettings = {
     ...evSettings,
     modelName,
@@ -161,15 +179,20 @@ const ConfigBody: React.FC<BodyProps> = ({
     targetSoc: parse(targetSoc) ?? evSettings.targetSoc,
   };
   // What Save sends, and what the connector will hold.
-  const evPatch: EVSettingsPatch = vehiclePick
-    ? {
-        ...typedEv,
-        ...vehiclePick.patch,
-        modelName: typedEv.modelName,
-        batteryCapacityKwh: typedEv.batteryCapacityKwh,
-        maxChargingPowerKw: typedEv.maxChargingPowerKw,
-      }
-    : typedEv;
+  const evPatch: EVSettingsPatch = {
+    ...(vehiclePick
+      ? {
+          ...typedEv,
+          ...vehiclePick.patch,
+          modelName: typedEv.modelName,
+          batteryCapacityKwh: typedEv.batteryCapacityKwh,
+          maxChargingPowerKw: typedEv.maxChargingPowerKw,
+        }
+      : typedEv),
+    ...(behaviorPick !== null && {
+      vehicleBehavior: behaviorPick === "" ? null : { preset: behaviorPick },
+    }),
+  };
   const draftEv = withoutNulls(evPatch) as EVSettings;
   const capKw = draftEv.maxChargingPowerKw > 0 ? draftEv.maxChargingPowerKw : 1;
 
@@ -553,6 +576,36 @@ const ConfigBody: React.FC<BodyProps> = ({
                 />
               </Field>
             </div>
+            <Field label={t("cpPanels.config.behavior")} wide>
+              <select
+                aria-label={t("cpPanels.config.behavior")}
+                value={behaviorShown}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  if (value === CUSTOM_BEHAVIOR) return;
+                  setBehaviorPick(
+                    isVehicleBehaviorPresetId(value) ? value : "",
+                  );
+                  setEvDirty(true);
+                }}
+                className={FILTER_SELECT_CLASS}
+              >
+                <option value="">{t("cpPanels.config.behaviorNone")}</option>
+                {BEHAVIOR_OPTIONS.map(([id, label]) => (
+                  <option key={id} value={id}>
+                    {t(label)}
+                  </option>
+                ))}
+                {behaviorShown === CUSTOM_BEHAVIOR && (
+                  <option value={CUSTOM_BEHAVIOR} disabled>
+                    {t("cpPanels.config.behaviorCustom")}
+                  </option>
+                )}
+              </select>
+            </Field>
+            <p className="-mt-1 text-[12px] text-cx-muted">
+              {t("cpPanels.config.behaviorHint")}
+            </p>
             <Switch
               label={t("cpPanels.config.syncLabel")}
               checked={syncShown}

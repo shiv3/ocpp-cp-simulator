@@ -184,3 +184,21 @@ export async function requireChargePointSnapshot(
   if (!snapshot) throw new RpcFailure("not_found", "");
   return snapshot;
 }
+
+/**
+ * Refuse to change a blueprint that a `--blueprint` file provides (#331): the
+ * file wins at every start, so a stored copy would be dead the next time the
+ * daemon runs, and a delete would not outlast a restart.
+ */
+export function refuseProvidedBlueprint(
+  blueprints: { isProvided(id: string): boolean },
+  id: string,
+  verb: "replaced" | "deleted",
+): void {
+  if (!blueprints.isProvided(id)) return;
+  throw new RpcFailure(
+    "invalid_params",
+    `"${id}" comes from a --blueprint file and cannot be ${verb}` +
+      (verb === "replaced" ? "; choose another id" : ""),
+  );
+}

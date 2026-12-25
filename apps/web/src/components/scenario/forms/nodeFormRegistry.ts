@@ -18,6 +18,7 @@ import NotifyForm from "./NotifyForm";
 import SetStateForm from "./SetStateForm";
 import SwitchForm from "./SwitchForm";
 import EndForm from "./EndForm";
+import JsonOnlyForm from "./JsonOnlyForm";
 import JoinForm from "./JoinForm";
 import InboundPolicyForm from "./InboundPolicyForm";
 import MeterValueForm from "./MeterValueForm";
@@ -78,6 +79,8 @@ import {
   dataTransferFormToNodeData,
   meterValueFormToNodeData,
   meterValueNodeDataToForm,
+  passthroughNodeDataToForm,
+  passthroughFormToNodeData,
 } from "./nodeForm/core";
 import {
   ocppCallNodeDataToForm,
@@ -322,6 +325,44 @@ export const NODE_FORM_REGISTRY = {
     Component: JoinForm,
     nodeDataToForm: joinNodeDataToForm,
     formToNodeData: joinFormToNodeData,
+  },
+  // Schema 1.16: the station verbs have no form yet (their settings are
+  // edited in the scenario JSON); the editor keeps every field.
+  [ScenarioNodeType.EV_READY]: {
+    title: "scenarioEditor.node.evReady",
+    Component: JsonOnlyForm,
+    nodeDataToForm: passthroughNodeDataToForm,
+    formToNodeData: passthroughFormToNodeData,
+  },
+  [ScenarioNodeType.PRESENT_TOKEN]: {
+    title: "scenarioEditor.node.presentToken",
+    Component: JsonOnlyForm,
+    nodeDataToForm: passthroughNodeDataToForm,
+    formToNodeData: passthroughFormToNodeData,
+  },
+  [ScenarioNodeType.POWER_CYCLE]: {
+    title: "scenarioEditor.node.powerCycle",
+    Component: JsonOnlyForm,
+    nodeDataToForm: passthroughNodeDataToForm,
+    formToNodeData: passthroughFormToNodeData,
+  },
+  [ScenarioNodeType.NETWORK_FAULT]: {
+    title: "scenarioEditor.node.networkFault",
+    Component: JsonOnlyForm,
+    nodeDataToForm: passthroughNodeDataToForm,
+    formToNodeData: passthroughFormToNodeData,
+  },
+  [ScenarioNodeType.MODEM]: {
+    title: "scenarioEditor.node.modem",
+    Component: JsonOnlyForm,
+    nodeDataToForm: passthroughNodeDataToForm,
+    formToNodeData: passthroughFormToNodeData,
+  },
+  [ScenarioNodeType.SET_VEHICLE]: {
+    title: "scenarioEditor.node.setVehicle",
+    Component: JsonOnlyForm,
+    nodeDataToForm: passthroughNodeDataToForm,
+    formToNodeData: passthroughFormToNodeData,
   },
 } satisfies Record<AnyScenarioNodeType, NodeFormEntry>;
 

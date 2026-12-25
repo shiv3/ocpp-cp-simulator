@@ -5,6 +5,7 @@ import type { ScenarioRunRepository } from "./ScenarioRunRepository";
 import { clockOf } from "../../shared/clock";
 import { rngOf } from "../../shared/rng";
 import type {
+  AssertionSpec,
   ScenarioDefinition,
   ScenarioWaitIntervention,
 } from "../scenario/ScenarioTypes";
@@ -24,6 +25,27 @@ import {
 } from "./csmsResponseValidation";
 import { transactionIdsOf } from "./ocpp";
 import { TranscriptBuffer } from "./TranscriptBuffer";
+import { StationObserver, needsStationSamples } from "./stationObservations";
+import { stationStateProblem } from "./stationStateAssertion";
+import {
+  messageIntervalProblem,
+  recoveryTimeProblem,
+} from "./intervalAssertions";
+
+/** Schema 1.15: the problem of an observation assertion, checked when the
+ *  run starts so a malformed one is reported before the run, not only after. */
+function observationAssertionProblem(spec: AssertionSpec): string | null {
+  switch (spec.type) {
+    case "station_state":
+      return stationStateProblem(spec);
+    case "message_interval":
+      return messageIntervalProblem(spec);
+    case "recovery_time":
+      return recoveryTimeProblem(spec);
+    default:
+      return null;
+  }
+}
 
 /**
  * #394: builds and records the report of every scenario run of one charge
@@ -105,6 +127,8 @@ interface OpenRun {
   readonly responseValidation: ResponseValidationMode;
   /** The definition the run executes, as it was at `begin`. */
   readonly definition: ScenarioDefinition | undefined;
+  /** Schema 1.15: station events and samples; only when an assertion reads them. */
+  readonly observer: StationObserver | null;
 }
 
 export class ScenarioRunRecorder {
@@ -140,16 +164,42 @@ export class ScenarioRunRecorder {
       validateResponses?: ResponseValidationMode;
       /** The definition this run executes. Its assertions, name and
        *  strictness are judged at `finalize` even when the installed
-       *  definition was edited or replaced while the run was live. */
+       *  definition was edited or replaced while the run was live. Its
+       *  `station_state`, `message_interval` and `recovery_time` assertions
+       *  (schema 1.15) make the run record station events, samples and the
+       *  time scale; malformed ones are logged now. */
       definition?: ScenarioDefinition;
     },
   ): void {
     this.discard(scenarioId, connector.id);
+    const specs = options?.definition?.assertions ?? [];
+    for (const spec of specs) {
+      const problem = observationAssertionProblem(spec);
+      if (problem) {
+        this.deps.chargePoint.logger.warn(
+          `Scenario ${scenarioId}: assertion ${spec.id} will fail: ${problem}`,
+          LogType.SCENARIO,
+        );
+      }
+    }
     const transcript = new TranscriptBuffer(
       this.deps.chargePoint.logger,
       clockOf(this.deps.chargePoint),
     );
     transcript.start();
+    const observer = specs.some(
+      (s) =>
+        s.type === "station_state" ||
+        s.type === "message_interval" ||
+        s.type === "recovery_time",
+    )
+      ? new StationObserver(
+          this.deps.chargePoint,
+          () => transcript.frames.length,
+          connector,
+          needsStationSamples(specs),
+        )
+      : null;
     this.open.set(openKey(connector.id, scenarioId), {
       transcript,
       startedAt: new Date(this.now()).toISOString(),
@@ -158,7 +208,9 @@ export class ScenarioRunRecorder {
       interventions: [],
       responseValidation: options?.validateResponses ?? "report",
       definition: options?.definition,
+      observer,
     });
+    observer?.start();
   }
 
   isOpen(scenarioId: string, connectorId: number): boolean {
@@ -194,12 +246,16 @@ export class ScenarioRunRecorder {
     const run = this.open.get(key);
     if (!run) return;
     run.transcript.stop();
+    run.observer?.stop();
     this.open.delete(key);
   }
 
   /** Stop every open capture; no report is written. */
   dispose(): void {
-    for (const run of this.open.values()) run.transcript.stop();
+    for (const run of this.open.values()) {
+      run.transcript.stop();
+      run.observer?.stop();
+    }
     this.open.clear();
   }
 
@@ -216,6 +272,7 @@ export class ScenarioRunRecorder {
     const run = this.open.get(key);
     if (!run) return null;
     run.transcript.stop();
+    const observations = run.observer?.finish();
     this.open.delete(key);
     // Judge what ran, not what is installed now.
     const definition = run.definition ?? finish.definition;
@@ -227,6 +284,7 @@ export class ScenarioRunRecorder {
       definition?.assertions ?? [],
       run.transcript.frames,
       run.transcript.rawFrameOutcomes,
+      observations,
     );
     // #1167: judge the CSMS's answers from the frames already captured.
     const responseValidation = this.judgeResponses(

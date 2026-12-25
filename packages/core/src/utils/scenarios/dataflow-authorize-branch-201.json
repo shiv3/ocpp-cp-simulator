@@ -54,7 +54,7 @@
         "payload": {
           "idToken": {
             "idToken": "DEMO-TAG-1",
-            "type": "ISO14443"
+            "type": "Local"
           }
         }
       }

@@ -43,7 +43,7 @@
           },
           "idToken": {
             "idToken": "TCCHEAP0001",
-            "type": "ISO14443"
+            "type": "Local"
           }
         }
       }

@@ -150,7 +150,7 @@
         "example": {
           "idToken": {
             "idToken": "CERT011",
-            "type": "ISO14443"
+            "type": "Local"
           },
           "remoteStartId": 1,
           "evseId": 1

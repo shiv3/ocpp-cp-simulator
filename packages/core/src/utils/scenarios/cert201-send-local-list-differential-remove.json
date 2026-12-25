@@ -77,7 +77,7 @@
             {
               "idToken": {
                 "idToken": "LOCAL-201-2",
-                "type": "ISO14443"
+                "type": "Local"
               }
             }
           ]

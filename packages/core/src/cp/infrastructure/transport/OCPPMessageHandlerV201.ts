@@ -35,10 +35,7 @@ import { OCPPMessageType } from "../../domain/types/OcppTypes";
 import type { BootGateStatus } from "../../application/state/machines/BootGate";
 import { BootGateV201 } from "./v201/bootGateV201";
 import type { OCPPStatus } from "../../domain/types/OcppTypes";
-import {
-  DEFAULT_ID_TOKEN_TYPE,
-  type IdTokenTypeName,
-} from "../../domain/connector/Transaction";
+import { type IdTokenTypeName } from "../../domain/connector/Transaction";
 import type { ChargePoint } from "../../domain/charge-point/ChargePoint";
 import { toV2ConnectorStatus } from "../../domain/charge-point/runtimeValueKeys";
 import { clockOf } from "../../shared/clock";
@@ -492,7 +489,7 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
 
   private _authorize(
     tagId: string,
-    idTokenType: IdTokenTypeName = DEFAULT_ID_TOKEN_TYPE,
+    idTokenType?: IdTokenTypeName,
     outcome?: AuthorizeSendOutcome,
   ): void {
     if (idTokenType === "NoAuthorization") {

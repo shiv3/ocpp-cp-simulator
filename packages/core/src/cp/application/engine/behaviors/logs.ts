@@ -100,7 +100,7 @@ export function logsBehavior(cp: ChargePoint): Behavior {
     if (logType !== "DiagnosticsLog" && !securityLog) {
       return reject(
         "UnsupportedParam",
-        `logType ${logType} is not supported; only DiagnosticsLog`,
+        `logType ${logType} is not supported; only DiagnosticsLog and SecurityLog`,
       );
     }
     const verdict = checkUploadUrl(

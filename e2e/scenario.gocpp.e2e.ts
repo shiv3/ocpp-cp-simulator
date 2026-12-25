@@ -215,22 +215,14 @@ describe("scenario-driven gocpp e2e", () => {
   );
 
   test(
-    "configSet scenario updates HeartbeatInterval observable via GetVariables",
+    "configSet scenario's change is put back when the run ends (GetVariables sees the value from before the run)",
     async () => {
       const version: OcppVersion = "OCPP-2.0.1";
       const csms = getCsms(version);
       const cpId = "cp201-scenario-config-set";
       const cp = makeChargePoint(cpId, version, csms);
 
-      try {
-        await connectBootReady(cp, cpId, csms, version);
-
-        const result = await runScenario(cp, makeConfigSetScenario(), {
-          timeoutMs: 20_000,
-        });
-        expect(result.completed).toBe(true);
-        expect(result.errored).toBe(false);
-
+      const heartbeatInterval = async (): Promise<unknown> => {
         const commandResult = assertCommandResult(
           await csms.command({
             cpId,
@@ -247,13 +239,27 @@ describe("scenario-driven gocpp e2e", () => {
           commandResult.getVariableResult,
           "getVariableResult",
         );
-
         expect(first).toMatchObject({
           attributeStatus: "Accepted",
           component: { name: "OCPPCommCtrlr" },
           variable: { name: "HeartbeatInterval" },
-          attributeValue: HEARTBEAT_INTERVAL_VALUE,
         });
+        return (first as { attributeValue?: unknown }).attributeValue;
+      };
+
+      try {
+        await connectBootReady(cp, cpId, csms, version);
+        const before = await heartbeatInterval();
+        expect(before).not.toBe(HEARTBEAT_INTERVAL_VALUE);
+
+        const result = await runScenario(cp, makeConfigSetScenario(), {
+          timeoutMs: 20_000,
+        });
+        expect(result.completed).toBe(true);
+        expect(result.errored).toBe(false);
+
+        // A run puts back the configuration it changed (#1483): the value the CSMS reads is the one from before the run.
+        expect(await heartbeatInterval()).toBe(before);
       } finally {
         await cp.disconnect();
       }

@@ -7,9 +7,9 @@ describe("DEFAULT_ACTIONS", () => {
     const actions = describeDefaultBehaviors().flatMap((b) => b.actions);
     expect([...DEFAULT_ACTIONS].sort()).toEqual([...actions].sort());
   });
-  it("names nine behaviors, each with a default. id", () => {
+  it("names ten behaviors, each with a default. id", () => {
     const list = describeDefaultBehaviors();
-    expect(list).toHaveLength(9);
+    expect(list).toHaveLength(10);
     for (const b of list) expect(b.id.startsWith("default.")).toBe(true);
   });
 });

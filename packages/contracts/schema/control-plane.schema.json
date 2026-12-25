@@ -13311,6 +13311,30 @@
             "sim"
           ],
           "additionalProperties": false
+        },
+        "displayMessages": {
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "displayed": {
+                "type": "boolean"
+              },
+              "message": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "displayed",
+              "message"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [

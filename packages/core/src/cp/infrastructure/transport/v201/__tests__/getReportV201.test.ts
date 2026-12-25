@@ -147,9 +147,9 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       });
 
       it("leaves out only the components whose Available is false (B08.FR.08)", () => {
-        // The station shows no tariff, cost or display message; every other
-        // component is available or has no Available variable.
-        const unavailable = ["TariffCostCtrlr", "DisplayMessageCtrlr"];
+        // The station shows no tariff or cost; every other component is
+        // available or has no Available variable.
+        const unavailable = ["TariffCostCtrlr"];
         const all = report(undefined).rows;
         expect(components(all)).toEqual(
           new Set([...components(all), ...unavailable]),

@@ -73,6 +73,10 @@ export class RepositoryStationStore implements StationStore {
     return this.repositories.connectorSettings.loadAvailability(connectorId);
   }
 
+  resetAvailabilityInForce(): void {
+    this.repositories.connectorSettings.resetAvailabilityInForce();
+  }
+
   loadEvseAvailability(connectorId: number): OCPPAvailability | null {
     return this.repositories.connectorSettings.loadEvseAvailability(
       connectorId,

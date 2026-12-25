@@ -19,6 +19,19 @@ export class SqliteConnectorSettingsRepository implements ConnectorSettingsRepos
     this.save("availability", connectorId, availability);
   }
 
+  // One statement, so a stop halfway leaves either all of it or nothing.
+  resetAvailabilityInForce(): void {
+    this.database.run(
+      "UPDATE connector_settings SET availability_in_force = NULL, " +
+        "availability = CASE WHEN connector_id > 0 " +
+        "AND availability = 'Inoperative' THEN 'Operative' " +
+        "ELSE availability END " +
+        "WHERE cp_id = (SELECT cp_id FROM connector_settings " +
+        "WHERE cp_id = ? AND connector_id = 0 AND availability_in_force = 1)",
+      [this.chargePointId],
+    );
+  }
+
   loadEvseAvailability(connectorId: number): OCPPAvailability | null {
     return this.load("evse_availability", connectorId);
   }
@@ -46,7 +59,8 @@ export class SqliteConnectorSettingsRepository implements ConnectorSettingsRepos
     this.database.run(
       `INSERT INTO connector_settings (cp_id, connector_id, ${column}) ` +
         "VALUES (?, ?, ?) " +
-        `ON CONFLICT (cp_id, connector_id) DO UPDATE SET ${column} = excluded.${column}`,
+        `ON CONFLICT (cp_id, connector_id) DO UPDATE SET ${column} = excluded.${column}, ` +
+        "availability_in_force = NULL",
       [this.chargePointId, connectorId, availability],
     );
   }

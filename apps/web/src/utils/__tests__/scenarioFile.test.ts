@@ -257,9 +257,9 @@ describe("withScenarioSchemaVersion", () => {
 
   it("keeps a newer schemaVersion and raises an older one", () => {
     expect(
-      withScenarioSchemaVersion(createValidScenario({ schemaVersion: "1.15" }))
+      withScenarioSchemaVersion(createValidScenario({ schemaVersion: "1.17" }))
         .schemaVersion,
-    ).toBe("1.15");
+    ).toBe("1.17");
     expect(
       withScenarioSchemaVersion(createValidScenario({ schemaVersion: "2.0" }))
         .schemaVersion,
@@ -282,9 +282,9 @@ describe("withScenarioSchemaVersion", () => {
     // root "response" and `$match` switch cases, v1.8 timeout edges, v1.9 the
     // parallel and join nodes, v1.10 loop bounds, v1.11 statusChange
     // allowInvalidTransition (#618), v1.12 ocppVersions / csmsExpectations, v1.13 maxDurationSeconds, v1.14 response_time / withinMs,
-    // v1.15 the station-verb nodes (evReady, presentToken, powerCycle,
+    // v1.16 the station-verb nodes (evReady, presentToken, powerCycle,
     // networkFault, modem, setVehicle).
-    expect(SCENARIO_SCHEMA_VERSION).toBe("1.15");
+    expect(SCENARIO_SCHEMA_VERSION).toBe("1.16");
   });
 
   it("produces a scenario that still validates against packages/core/schema/scenario.schema.json", () => {

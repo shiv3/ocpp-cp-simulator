@@ -240,7 +240,7 @@ export const CONNECTION_RULES: ConnectionRuleTable = {
   // the join then runs once and leaves by its first edge. Reached by any
   // other branch it is a plain step.
   [ScenarioFlowNodeType.JOIN]: { out: "next", call: noCall },
-  // Schema 1.15: station verbs. Each runs one control-plane operation and
+  // Schema 1.16: station verbs. Each runs one control-plane operation and
   // goes on at once; what follows it (the reconnect after a power cycle or a
   // triggered disconnect) is a connectionTrigger's to wait for.
   [ScenarioNodeType.EV_READY]: step,

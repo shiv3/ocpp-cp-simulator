@@ -311,8 +311,8 @@ never causes a disconnect itself. Combine it with a `manual-disconnect` rule
 and `network_sim.disconnect.trigger` to script "drop, wait, reconnect"
 sequences (see [Scenario format → connectionTrigger](scenario-format.md#connectiontrigger-notes)).
 
-Since schema 1.15 a scenario can fire such a rule itself with the
-[`networkFault` node](scenario-format.md#station-verb-nodes-schema-115)
+Since schema 1.16 a scenario can fire such a rule itself with the
+[`networkFault` node](scenario-format.md#station-verb-nodes-schema-116)
 (`action: "trigger"`); the rules are still configured here.
 
 ## Documented limitations

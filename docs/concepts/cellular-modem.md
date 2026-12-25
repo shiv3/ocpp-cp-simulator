@@ -96,8 +96,8 @@ The MCP tools are `modem_get` and `modem_command`
 ([MCP endpoint](../entities/mcp-endpoint.md)). The commands work without
 recreating the charge point, and change nothing on the OCPP connection by
 themselves. `replace_sim` creates a new `simId`. A scenario runs the same
-commands with the [`modem` node](scenario-format.md#station-verb-nodes-schema-115)
-(schema 1.15); a refused command fails the run with its code.
+commands with the [`modem` node](scenario-format.md#station-verb-nodes-schema-116)
+(schema 1.16); a refused command fails the run with its code.
 
 ## Link state (#930)
 

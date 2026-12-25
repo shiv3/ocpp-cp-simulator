@@ -394,11 +394,11 @@ export interface ScenarioExecutorCallbacks {
   onPowerCycle?: (
     options: PowerLossOptions & { restoreAfterMs: number },
   ) => void;
-  /** Schema 1.15 `networkFault` `trigger`: `network_sim.disconnect.trigger`. */
+  /** Schema 1.16 `networkFault` `trigger`: `network_sim.disconnect.trigger`. */
   onTriggerNetworkFault?: (
     ruleId: string,
   ) => { ok: true } | { ok: false; error: string };
-  /** Schema 1.15 `modem`: `modem.command`. */
+  /** Schema 1.16 `modem`: `modem.command`. */
   onModemCommand?: (
     command: ModemCommandInput,
   ) => { ok: true } | { ok: false; error: string };

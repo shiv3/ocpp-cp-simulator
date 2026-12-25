@@ -116,7 +116,7 @@ export enum ScenarioNodeType {
   CHOICE = "choice",
   /** Store a JSON value in the run's state, read back through `$from`. */
   SET_STATE = "setState",
-  // Schema 1.15: station verbs. Each wraps one control-plane operation the
+  // Schema 1.16: station verbs. Each wraps one control-plane operation the
   // station already has (`ev_ready`, `authorize`, `power.loss`, the network
   // simulation, `modem.command`, `set_ev_settings`), so a scenario can cause
   // the physical or link event it tests instead of describing it for an

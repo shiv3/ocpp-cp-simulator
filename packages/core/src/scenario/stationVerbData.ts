@@ -1,5 +1,5 @@
 /**
- * Schema 1.15: the data checks of the station-verb nodes (`evReady`,
+ * Schema 1.16: the data checks of the station-verb nodes (`evReady`,
  * `presentToken`, `powerCycle`, `networkFault`, `modem`, `setVehicle`).
  *
  * Each node wraps one control-plane operation, so its data is checked with

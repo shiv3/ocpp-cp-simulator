@@ -1,5 +1,5 @@
 /**
- * Schema 1.15: the data of the station-verb nodes, each one control-plane
+ * Schema 1.16: the data of the station-verb nodes, each one control-plane
  * operation the station already has (see nodes/stationVerbs.ts).
  */
 import type { IdTokenTypeName } from "../../../domain/connector/Transaction";
@@ -8,7 +8,7 @@ import type { ModemCommandInput } from "../../../domain/modem/modemCommands";
 import type { BaseNodeData } from "./nodeData";
 
 /**
- * EV Ready Node Data (schema 1.15) — the control plane's `ev_ready`: the EV
+ * EV Ready Node Data (schema 1.16) — the control plane's `ev_ready`: the EV
  * asks for energy (`ready: true`) or stops asking. With a running transaction
  * "not ready" suspends it (SuspendedEV) and "ready" resumes it. Needs a
  * plugged-in cable; the run fails otherwise.
@@ -18,7 +18,7 @@ export type EvReadyNodeData = BaseNodeData & {
 };
 
 /**
- * Present Token Node Data (schema 1.15) — the control plane's `authorize`: the
+ * Present Token Node Data (schema 1.16) — the control plane's `authorize`: the
  * station sends Authorize.req for `tagId` and handles the answer as it does
  * for a token presented by an operator. It does not start or stop a
  * transaction by itself.
@@ -30,7 +30,7 @@ export type PresentTokenNodeData = BaseNodeData & {
 };
 
 /**
- * Power Cycle Node Data (schema 1.15) — the control plane's `power.loss` with
+ * Power Cycle Node Data (schema 1.16) — the control plane's `power.loss` with
  * `restoreAfterMs`: the socket vanishes with the transactions kept, and power
  * returns after `restoreAfterMs` of the station clock. The node returns once
  * the power is off; follow it with a `connectionTrigger` for `connected`.
@@ -45,7 +45,7 @@ export type PowerCycleNodeData = BaseNodeData & {
 };
 
 /**
- * Network Fault Node Data (schema 1.15) — the control plane's
+ * Network Fault Node Data (schema 1.16) — the control plane's
  * `network_sim.disconnect.trigger`: fire the `manual-disconnect` rule `ruleId`
  * of the station's network simulation. `action` has one value today; it is
  * there so that applying and clearing a layer of rules can be added later.
@@ -57,7 +57,7 @@ export type NetworkFaultNodeData = BaseNodeData & {
 };
 
 /**
- * Modem Node Data (schema 1.15) — the control plane's `modem.command`: one
+ * Modem Node Data (schema 1.16) — the control plane's `modem.command`: one
  * lifecycle command on the cellular modem (insert, remove or replace the SIM,
  * suspend or activate the subscription, the network interface, the
  * reporting policy). A refused command fails the run with its code.
@@ -65,7 +65,7 @@ export type NetworkFaultNodeData = BaseNodeData & {
 export type ModemNodeData = BaseNodeData & ModemCommandInput;
 
 /**
- * Set Vehicle Node Data (schema 1.15) — the control plane's `set_ev_settings`
+ * Set Vehicle Node Data (schema 1.16) — the control plane's `set_ev_settings`
  * from inside the run: `settings` is merged onto the connector's EV settings
  * exactly like the scenario's top-level `evSettings`, and released with them
  * when the run ends.

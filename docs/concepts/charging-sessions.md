@@ -308,8 +308,8 @@ Rules:
   Operative, a reservation that ends, the firmware hold, an accepted boot) shows
   `Preparing` (2.x `Occupied`) instead of `Available` (1.6 §4.9; 2.0.1 G01,
   H03.FR.10). After a boot a connector with a cable in that a reservation
-  still holds stays `Reserved`; without a cable the boot reports `Available`. A plug-in on an
-  idle `Available` connector always reports `Preparing`.
+  still holds stays `Reserved`; without a cable the boot reports `Available`.
+  A plug-in on an idle `Available` connector always reports `Preparing`.
 - The cable is **persisted** by the daemon with a state DB
   (`connector_runtime.cable_plugged`, schema v34) and a restart or reconnect
   invents no cable transition: the restored connector has the cable it had, also

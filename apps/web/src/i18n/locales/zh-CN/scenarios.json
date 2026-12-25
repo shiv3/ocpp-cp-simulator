@@ -246,6 +246,7 @@
   "scenarios.stepHelp.ocppCall": "专家用：按充电桩的 OCPP 版本发送任意调用，载荷由你编写，然后等待应答。CALLERROR 会被记录且运行继续；被充电桩拒绝的调用会使运行失败。",
   "scenarios.stepHelp.rawFrame": "高级：把一帧 WebSocket 文本原样发出（例如被截断的消息或未知的动作），并记录 CSMS 的反应：响应、关闭连接或无响应。该节点本身不会让运行失败，结果由 CALLERROR 错误码断言判断。该断言在此编辑器中没有表单：请在场景 JSON 的 \"assertions\" 中以 type \"callerror_code\" 编写。",
   "scenarios.stepHelp.stationReboot": "关闭 WebSocket，并像充电桩本地复位后那样重新连接；新连接以 BootNotification 开始。之后请接一个“连接触发器”等待 connected。",
+  "scenarios.stepHelp.externalLimit": "像站点能源管理系统那样，在充电桩上设置或清除外部电气限值（electrical.limit.set 的租约）。在 OCPP 2.x 且 SmartChargingCtrlr.ExternalControlSignalsEnabled 为 true 时，充电桩通过 NotifyChargingLimit 和 ClearedChargingLimit 上报。字段：action（set 或 clear）、source、maxPowerW 或 maxCurrentA、ttlMs、limitSource（EMS、SO、Other）、gridCritical；请在场景 JSON 中编辑。",
   "scenarios.stepHelp.callResponse": "对本分支持有的 CSMS 调用（在设为替换的“CSMS 调用触发”之后）作出应答：结果、错误、不应答，或简单的 Accepted / Rejected。",
   "scenarios.stepHelp.notification": "用你给出的载荷发送 Heartbeat 或 StatusNotification。其他消息请使用“OCPP 调用”。",
   "scenarios.stepHelp.notify": "发送固件、签名固件、日志或诊断状态通知，状态取自该通知的状态列表，然后不等待 CSMS 直接继续。",

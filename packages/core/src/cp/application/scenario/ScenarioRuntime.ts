@@ -20,6 +20,7 @@ import { rngOf } from "../../shared/rng";
 import { whenWireQuiet } from "../verification/wireQuiet";
 import { waitForRemoteStart, waitForRemoteStop } from "./remoteTriggerWaits";
 import { waitForCsmsCall, waitForCsmsCallReplacing } from "./csmsCallWaits";
+import { applyExternalLimitNode } from "./externalLimitNode";
 import type { ScenarioHooks } from "./ScenarioHooks";
 import {
   waitForStatus,
@@ -549,6 +550,8 @@ export const createScenarioExecutorCallbacks = (
     onSendOcppSend: (request) => chargePoint.sendOcppSend(request),
     onSendRawFrame: (request) => chargePoint.sendRawFrame(request),
     onRebootStation: () => chargePoint.reset("LocalReset"),
+    onExternalLimit: (data) =>
+      applyExternalLimitNode(chargePoint, connector, data),
     onNotify: (kind, status, requestId) => {
       const engineKind =
         kind === "firmwareStatus"

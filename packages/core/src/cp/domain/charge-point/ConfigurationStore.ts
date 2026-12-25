@@ -107,8 +107,7 @@ export class ConfigurationStore {
   private readonly store: StationStore;
   private readonly defs = new Map<string, ConfigurationValue>();
   private readonly listeners = new Set<ConfigurationChangeListener>();
-  /** Keys published by `defineRuntimeKey` / `defineRuntimeIntegerKey`: values
-   *  of the station (constants, a live clock, per-EVSE state), not settings. */
+  /** Keys published by `defineRuntimeKey` / `defineRuntimeIntegerKey`. */
   readonly runtimeKeys = new Set<string>();
   /** Runtime string keys read live from a supplier (`defineLiveKey`). */
   private readonly liveKeys = new Map<string, () => string>();

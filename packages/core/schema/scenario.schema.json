@@ -647,7 +647,8 @@
             "choice",
             "setState",
             "parallel",
-            "join"
+            "join",
+            "externalLimit"
           ]
         },
         "position": { "$ref": "#/$defs/position" },
@@ -1247,6 +1248,35 @@
                     "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
                   },
                   "value": {}
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "externalLimit" } } },
+          "then": {
+            "properties": {
+              "data": {
+                "$comment": "#931. Sets or clears an external electrical limit on the station, as electrical.limit.set / .clear do (a site energy system's cap with a lease). On OCPP 2.x with SmartChargingCtrlr.ExternalControlSignalsEnabled the station reports it (NotifyChargingLimit, ClearedChargingLimit, K11-K13). A refused request fails the run. set needs source and maxPowerW or maxCurrentA; clear without source clears every source of the connector.",
+                "required": ["action"],
+                "properties": {
+                  "action": { "enum": ["set", "clear"] },
+                  "connectorId": { "type": "integer", "minimum": 1 },
+                  "source": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9._-]{1,64}$"
+                  },
+                  "maxPowerW": { "type": "number", "minimum": 0 },
+                  "maxCurrentA": { "type": "number", "minimum": 0 },
+                  "side": { "enum": ["grid", "vehicle"] },
+                  "ttlMs": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 86400000
+                  },
+                  "limitSource": { "enum": ["EMS", "SO", "Other"] },
+                  "gridCritical": { "type": "boolean" }
                 }
               }
             }

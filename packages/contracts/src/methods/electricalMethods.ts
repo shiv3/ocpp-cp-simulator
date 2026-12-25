@@ -61,6 +61,8 @@ export const electricalLimitSchema = z
       .strict()
       .optional(),
     fallback: z.literal(true).optional(),
+    limitSource: z.enum(["EMS", "SO", "Other"]).optional(),
+    gridCritical: z.boolean().optional(),
   })
   .strict();
 
@@ -169,6 +171,16 @@ export const ELECTRICAL_METHODS = {
         .describe(
           "Fallback cap once the lease runs out, held until cleared; absent: the limit falls away",
         ),
+      limitSource: z
+        .enum(["EMS", "SO", "Other"])
+        .optional()
+        .describe(
+          "OCPP 2.x chargingLimitSource of the limit (default EMS; never CSO); reported while SmartChargingCtrlr.ExternalControlSignalsEnabled is true",
+        ),
+      gridCritical: z
+        .boolean()
+        .optional()
+        .describe("OCPP 2.x isGridCritical of the reported limit"),
     }),
     result: limitResult,
   },

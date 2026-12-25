@@ -12,6 +12,7 @@
   "scenarioNodes.title.ocppCall": "Appel OCPP (expert)",
   "scenarioNodes.title.rawFrame": "Trame brute (expert)",
   "scenarioNodes.title.stationReboot": "Redémarrer la borne",
+  "scenarioNodes.title.externalLimit": "Limite externe",
   "scenarioNodes.title.remoteStartTrigger": "Déclencheur de démarrage à distance",
   "scenarioNodes.title.remoteStopTrigger": "Déclencheur d’arrêt à distance",
   "scenarioNodes.title.reservationTrigger": "Déclencheur de réservation",

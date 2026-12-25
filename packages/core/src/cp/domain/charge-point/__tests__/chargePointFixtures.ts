@@ -1,4 +1,5 @@
 import type { ChargePoint } from "../ChargePoint";
+import type { ChargerCapabilities } from "../ChargerCapabilities";
 import { createChargePoint } from "../../../infrastructure/charge-point/createChargePoint";
 import { DefaultBootNotification } from "../../types/OcppTypes";
 import type { Database, SqlParam, SqlRow } from "../../persistence/Database";
@@ -9,11 +10,13 @@ export function makeChargePoint({
   ocppVersion = "OCPP-1.6J",
   database = null,
   connectorCount = 1,
+  chargerCapabilities,
 }: {
   id?: string;
   ocppVersion?: string;
   database?: Database | null;
   connectorCount?: number;
+  chargerCapabilities?: ChargerCapabilities;
 } = {}): ChargePoint {
   return createChargePoint(
     id,
@@ -26,7 +29,7 @@ export function makeChargePoint({
     {},
     [],
     ocppVersion,
-    {},
+    chargerCapabilities ? { chargerCapabilities } : {},
   );
 }
 

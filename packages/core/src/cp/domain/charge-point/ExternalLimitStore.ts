@@ -42,6 +42,20 @@ export const MAX_TTL_MS = 24 * 60 * 60 * 1000;
 export const MAX_SOURCES_PER_CONNECTOR = 8;
 const SOURCE_PATTERN = /^[a-z0-9._-]{1,64}$/;
 
+/**
+ * What kind of external system set a limit, as OCPP 2.x reports it
+ * (`ChargingLimitSourceEnumType` without `CSO`: an external limit is never
+ * the operator's, K11.FR.05, K12.FR.04). Only the 2.x reporting reads it.
+ */
+export type ExternalLimitKind = "EMS" | "SO" | "Other";
+export const EXTERNAL_LIMIT_KINDS: readonly ExternalLimitKind[] = [
+  "EMS",
+  "SO",
+  "Other",
+];
+/** The kind of a limit set without `limitSource`. */
+export const DEFAULT_LIMIT_KIND: ExternalLimitKind = "EMS";
+
 export interface ExternalLimitRequest {
   connectorId: number;
   source: string;
@@ -57,6 +71,10 @@ export interface ExternalLimitRequest {
   /** The cap that holds once the lease runs out, until cleared; absent: the
    *  limit falls away. Same side as the limit. */
   onExpiry?: ExternalLimitFallback;
+  /** Default {@link DEFAULT_LIMIT_KIND}. */
+  limitSource?: ExternalLimitKind;
+  /** The limit protects the grid (2.x `isGridCritical`). */
+  gridCritical?: boolean;
 }
 
 /** A fallback cap (`onExpiry`): at least one of the two. */
@@ -86,6 +104,9 @@ export interface ExternalLimitLease {
   onExpiry?: ExternalLimitFallback;
   /** `true` once the lease ran out and its `onExpiry` cap holds. */
   fallback?: true;
+  /** Absent: {@link DEFAULT_LIMIT_KIND}. */
+  limitSource?: ExternalLimitKind;
+  gridCritical?: boolean;
 }
 
 export type ExternalLimitErrorCode = "invalid_params" | "not_found";
@@ -125,6 +146,12 @@ function fallbackOf(
     setAt: now,
     validUntil: null,
     fallback: true,
+    ...(lease.limitSource !== undefined
+      ? { limitSource: lease.limitSource }
+      : {}),
+    ...(lease.gridCritical !== undefined
+      ? { gridCritical: lease.gridCritical }
+      : {}),
   };
 }
 
@@ -171,6 +198,19 @@ export class ExternalLimitStore {
     if (side !== "grid" && side !== "vehicle") {
       throw invalid('side must be "grid" or "vehicle"');
     }
+    const { limitSource } = request;
+    if (
+      limitSource !== undefined &&
+      !EXTERNAL_LIMIT_KINDS.includes(limitSource)
+    ) {
+      throw invalid(
+        "limitSource must be EMS, SO or Other (an external limit is never CSO)",
+      );
+    }
+    const { gridCritical } = request;
+    if (gridCritical !== undefined && typeof gridCritical !== "boolean") {
+      throw invalid("gridCritical must be a boolean");
+    }
     if (
       !leaseOf(this.leases, connectorId, source) &&
       leasesOfConnector(this.leases, connectorId).length >=
@@ -190,6 +230,8 @@ export class ExternalLimitStore {
       setAt: now,
       validUntil: leaseEnd(request, now),
       ...(onExpiry ? { onExpiry } : {}),
+      ...(limitSource !== undefined ? { limitSource } : {}),
+      ...(gridCritical !== undefined ? { gridCritical } : {}),
     };
     this.store(lease);
     this.notify(connectorId, "set");
@@ -422,6 +464,30 @@ export interface ExternalLimitStation {
 }
 
 const stores = new WeakMap<ExternalLimitStation, ExternalLimitStore>();
+/** Waiting {@link whenExternalLimits} callbacks of a station without a store. */
+const waiting = new WeakMap<
+  ExternalLimitStation,
+  ((store: ExternalLimitStore) => void)[]
+>();
+
+/**
+ * Run `callback` with the station's store once it exists: now if it does,
+ * else when the first limit creates it. A protocol layer attaches its
+ * reporting this way without creating a store on a station nobody limits.
+ */
+export function whenExternalLimits(
+  station: ExternalLimitStation,
+  callback: (store: ExternalLimitStore) => void,
+): void {
+  const existing = stores.get(station);
+  if (existing) {
+    callback(existing);
+    return;
+  }
+  const list = waiting.get(station) ?? [];
+  list.push(callback);
+  waiting.set(station, list);
+}
 
 /**
  * The external limit store of a station, created on first use on the
@@ -443,6 +509,9 @@ export function externalLimitsOf(
     setExternalLimitProvider(connector, () => store.term(id));
   }
   stores.set(station, store);
+  const callbacks = waiting.get(station) ?? [];
+  waiting.delete(station);
+  for (const callback of callbacks) callback(store);
   return store;
 }
 

@@ -2144,5 +2144,26 @@
     "ocppVersions": [
       "1.6"
     ]
+  },
+  "tariff-final-cost-201": {
+    "assertions": [
+      "started",
+      "ended"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "tariff-running-cost-201": {
+    "assertions": [
+      "authorize-accepted",
+      "updated",
+      "ended"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
   }
 }

@@ -2,6 +2,7 @@
 
 export * from "./schemas";
 export * from "./validators";
+export type * from "./actions";
 export type { AuthorizeRequestV16 } from "./types/authorize-request";
 export type { AuthorizeResponseV16 } from "./types/authorize-response";
 export type { BootNotificationRequestV16 } from "./types/boot-notification-request";

@@ -1,0 +1,163 @@
+// Which side initiates each OCPP action (#1074). The OCA JSON schemas name the
+// request and response of an action but not who sends the request, so the
+// typed clients take it from here. `scripts/generate-ocpp.ts` refuses to run
+// when an action has a schema and no entry, or an entry and no schema.
+//
+//   station: sent by the Charging Station (Charge Point), answered by the CSMS
+//   csms:    sent by the CSMS (Central System), answered by the station
+//   both:    either side may send it (DataTransfer)
+//
+// Sources: OCPP 1.6 §4 "Operations Initiated by Charge Point" and §5
+// "Operations Initiated by Central System", plus the 1.6 security extension
+// for its certificate, log and signed-firmware messages; OCPP 2.0.1 and 2.1
+// Part 2, the "sent by ... to ..." line of each message's field definition and
+// the use cases that send it. PublishFirmware goes from the CSMS to a Local
+// Controller, which plays the station role on that link.
+
+export type ActionInitiator = "station" | "csms" | "both";
+
+const v16: Record<string, ActionInitiator> = {
+  Authorize: "station",
+  BootNotification: "station",
+  CancelReservation: "csms",
+  CertificateSigned: "csms",
+  ChangeAvailability: "csms",
+  ChangeConfiguration: "csms",
+  ClearCache: "csms",
+  ClearChargingProfile: "csms",
+  DataTransfer: "both",
+  DeleteCertificate: "csms",
+  DiagnosticsStatusNotification: "station",
+  ExtendedTriggerMessage: "csms",
+  FirmwareStatusNotification: "station",
+  GetCompositeSchedule: "csms",
+  GetConfiguration: "csms",
+  GetDiagnostics: "csms",
+  GetInstalledCertificateIds: "csms",
+  GetLocalListVersion: "csms",
+  GetLog: "csms",
+  Heartbeat: "station",
+  InstallCertificate: "csms",
+  LogStatusNotification: "station",
+  MeterValues: "station",
+  RemoteStartTransaction: "csms",
+  RemoteStopTransaction: "csms",
+  ReserveNow: "csms",
+  Reset: "csms",
+  SecurityEventNotification: "station",
+  SendLocalList: "csms",
+  SetChargingProfile: "csms",
+  SignCertificate: "station",
+  SignedFirmwareStatusNotification: "station",
+  SignedUpdateFirmware: "csms",
+  StartTransaction: "station",
+  StatusNotification: "station",
+  StopTransaction: "station",
+  TriggerMessage: "csms",
+  UnlockConnector: "csms",
+  UpdateFirmware: "csms",
+};
+
+const v201: Record<string, ActionInitiator> = {
+  Authorize: "station",
+  BootNotification: "station",
+  CancelReservation: "csms",
+  CertificateSigned: "csms",
+  ChangeAvailability: "csms",
+  ClearCache: "csms",
+  ClearChargingProfile: "csms",
+  ClearDisplayMessage: "csms",
+  ClearVariableMonitoring: "csms",
+  ClearedChargingLimit: "station",
+  CostUpdated: "csms",
+  CustomerInformation: "csms",
+  DataTransfer: "both",
+  DeleteCertificate: "csms",
+  FirmwareStatusNotification: "station",
+  Get15118EVCertificate: "station",
+  GetBaseReport: "csms",
+  GetCertificateStatus: "station",
+  GetChargingProfiles: "csms",
+  GetCompositeSchedule: "csms",
+  GetDisplayMessages: "csms",
+  GetInstalledCertificateIds: "csms",
+  GetLocalListVersion: "csms",
+  GetLog: "csms",
+  GetMonitoringReport: "csms",
+  GetReport: "csms",
+  GetTransactionStatus: "csms",
+  GetVariables: "csms",
+  Heartbeat: "station",
+  InstallCertificate: "csms",
+  LogStatusNotification: "station",
+  MeterValues: "station",
+  NotifyChargingLimit: "station",
+  NotifyCustomerInformation: "station",
+  NotifyDisplayMessages: "station",
+  NotifyEVChargingNeeds: "station",
+  NotifyEVChargingSchedule: "station",
+  NotifyEvent: "station",
+  NotifyMonitoringReport: "station",
+  NotifyReport: "station",
+  PublishFirmware: "csms",
+  PublishFirmwareStatusNotification: "station",
+  ReportChargingProfiles: "station",
+  RequestStartTransaction: "csms",
+  RequestStopTransaction: "csms",
+  ReservationStatusUpdate: "station",
+  ReserveNow: "csms",
+  Reset: "csms",
+  SecurityEventNotification: "station",
+  SendLocalList: "csms",
+  SetChargingProfile: "csms",
+  SetDisplayMessage: "csms",
+  SetMonitoringBase: "csms",
+  SetMonitoringLevel: "csms",
+  SetNetworkProfile: "csms",
+  SetVariableMonitoring: "csms",
+  SetVariables: "csms",
+  SignCertificate: "station",
+  StatusNotification: "station",
+  TransactionEvent: "station",
+  TriggerMessage: "csms",
+  UnlockConnector: "csms",
+  UnpublishFirmware: "csms",
+  UpdateFirmware: "csms",
+};
+
+const v21: Record<string, ActionInitiator> = {
+  ...v201,
+  AFRRSignal: "csms",
+  AdjustPeriodicEventStream: "csms",
+  BatterySwap: "station",
+  ChangeTransactionTariff: "csms",
+  ClearDERControl: "csms",
+  ClearTariffs: "csms",
+  ClosePeriodicEventStream: "station",
+  GetCertificateChainStatus: "station",
+  GetDERControl: "csms",
+  GetPeriodicEventStream: "csms",
+  GetTariffs: "csms",
+  NotifyAllowedEnergyTransfer: "csms",
+  NotifyDERAlarm: "station",
+  NotifyDERStartStop: "station",
+  // The one 2.1 SEND (Part 4 §4.2.4): a request schema and no response.
+  NotifyPeriodicEventStream: "station",
+  NotifyPriorityCharging: "station",
+  NotifySettlement: "station",
+  NotifyWebPaymentStarted: "csms",
+  OpenPeriodicEventStream: "station",
+  PullDynamicScheduleUpdate: "station",
+  ReportDERControl: "station",
+  RequestBatterySwap: "csms",
+  SetDERControl: "csms",
+  SetDefaultTariff: "csms",
+  UpdateDynamicSchedule: "csms",
+  UsePriorityCharging: "csms",
+  VatNumberValidation: "station",
+};
+
+export const actionInitiators: Record<
+  "v16" | "v201" | "v21",
+  Record<string, ActionInitiator>
+> = { v16, v201, v21 };

@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.14",
   "id": "cert201-authorize-expired",
   "name": "OCPP 2.x CP: Authorize Outcome (Expired)",
   "description": "CP-side flow for OCPP 2.0.1 / 2.1: Authorize Outcome (Expired). The graph of cert16-tc023-2-authorize-expired with 2.x payloads, CSMS expectations and assertions.",

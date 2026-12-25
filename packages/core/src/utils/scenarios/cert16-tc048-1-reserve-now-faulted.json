@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.14",
   "id": "cert16-tc048-1-reserve-now-faulted",
   "name": "Cert 1.6 Reservation: TC_048_1 Reserve Now — Faulted",
   "description": "Connector set to Faulted with errorCode InternalError; CSMS sends ReserveNow; CP responds with Faulted status via pre-armed response override; reset to Available.",

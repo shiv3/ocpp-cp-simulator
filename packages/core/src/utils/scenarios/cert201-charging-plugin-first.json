@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.14",
   "id": "cert201-charging-plugin-first",
   "name": "OCPP 2.x CP: Charging Session (Plug-In First)",
   "description": "CP-side flow for OCPP 2.0.1 / 2.1: Charging Session (Plug-In First). The graph of cert16-tc003-charging-plugin-first with 2.x payloads, CSMS expectations and assertions.",

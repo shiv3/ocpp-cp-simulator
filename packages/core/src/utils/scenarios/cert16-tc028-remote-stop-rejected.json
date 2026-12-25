@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.14",
   "id": "cert16-tc028-remote-stop-rejected",
   "name": "Cert 1.6 Core: TC_028 Remote Stop — Rejected",
   "description": "Plug-in → Preparing → StartTransaction → Charging with auto-meter; CSMS sends RemoteStopTransaction.req; CP responds with Rejected status; charging continues; Local stop after delay.",

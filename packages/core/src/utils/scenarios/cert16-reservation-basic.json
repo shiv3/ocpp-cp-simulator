@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.14",
   "id": "cert16-reservation-basic",
   "name": "Cert 1.6 Core: Reservation (Basic)",
   "description": "Parks waiting for ReserveNow.req (the CP core emits StatusNotification(Reserved) on Accepted); once the reserved idTag is presented, StatusNotification(Preparing) → StartTransaction.req (carries the reservationId) → StatusNotification(Charging) with bounded MeterValues.req → StopTransaction.req → StatusNotification(Finishing) → StatusNotification(Available).",

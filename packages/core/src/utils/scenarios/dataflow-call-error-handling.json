@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.14",
   "id": "dataflow-call-error-handling",
   "name": "Data flow: Handle a CALLERROR (DataTransfer probe)",
   "description": "Sends a DataTransfer probe (vendorId org.example.dataflow, messageId probe) and branches on response.kind. A CALLRESULT is sorted by response.payload.status (Accepted, or a $match in UnknownVendorId / UnknownMessageId, or Rejected). A CALLERROR is sorted by response.errorCode: a $match in NotImplemented / NotSupported, a $match endsWith Violation, a $match startsWith Internal, anything else. Each outcome reports itself with its own DataTransfer messageId (ok, unknown, rejected, unsupported, malformed, internal, other-error), so the branch taken shows in the message log. Version-agnostic; a CSMS that answers the unknown vendor with a CALLERROR drives the error side.",

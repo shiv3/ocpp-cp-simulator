@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.14",
   "id": "full-charging-cycle-201",
   "name": "Full Charging Cycle (OCPP 2.0.1 / 2.1)",
   "description": "Complete charging cycle with AutoMeterValue. OCPP 2.0.1 / 2.1 variant of Full Charging Cycle.",

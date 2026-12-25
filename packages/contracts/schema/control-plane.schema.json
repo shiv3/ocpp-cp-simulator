@@ -2581,6 +2581,18 @@
                 }
               },
               "additionalProperties": false
+            },
+            "externalLimits": {
+              "description": "OCPP 2.x: the station can report external electrical limits (SmartChargingCtrlr.ExternalControlSignalsEnabled, NotifyChargingLimitWithSchedules, LimitChangeSignificance); absent: those variables are not published and nothing is reported",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
+            "displayMessages": {
+              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
             }
           },
           "required": [
@@ -3646,6 +3658,18 @@
                       "maxLength": 255
                     }
                   },
+                  "additionalProperties": false
+                },
+                "externalLimits": {
+                  "description": "OCPP 2.x: the station can report external electrical limits (SmartChargingCtrlr.ExternalControlSignalsEnabled, NotifyChargingLimitWithSchedules, LimitChangeSignificance); absent: those variables are not published and nothing is reported",
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                },
+                "displayMessages": {
+                  "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+                  "type": "object",
+                  "properties": {},
                   "additionalProperties": false
                 }
               },
@@ -4850,6 +4874,18 @@
                                   "maxLength": 255
                                 }
                               },
+                              "additionalProperties": false
+                            },
+                            "externalLimits": {
+                              "description": "OCPP 2.x: the station can report external electrical limits (SmartChargingCtrlr.ExternalControlSignalsEnabled, NotifyChargingLimitWithSchedules, LimitChangeSignificance); absent: those variables are not published and nothing is reported",
+                              "type": "object",
+                              "properties": {},
+                              "additionalProperties": false
+                            },
+                            "displayMessages": {
+                              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+                              "type": "object",
+                              "properties": {},
                               "additionalProperties": false
                             }
                           },
@@ -7984,6 +8020,18 @@
                 }
               },
               "additionalProperties": false
+            },
+            "externalLimits": {
+              "description": "OCPP 2.x: the station can report external electrical limits (SmartChargingCtrlr.ExternalControlSignalsEnabled, NotifyChargingLimitWithSchedules, LimitChangeSignificance); absent: those variables are not published and nothing is reported",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
+            "displayMessages": {
+              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
             }
           },
           "required": [
@@ -9098,6 +9146,18 @@
                   "maxLength": 255
                 }
               },
+              "additionalProperties": false
+            },
+            "externalLimits": {
+              "description": "OCPP 2.x: the station can report external electrical limits (SmartChargingCtrlr.ExternalControlSignalsEnabled, NotifyChargingLimitWithSchedules, LimitChangeSignificance); absent: those variables are not published and nothing is reported",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
+            "displayMessages": {
+              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+              "type": "object",
+              "properties": {},
               "additionalProperties": false
             }
           },
@@ -10277,6 +10337,18 @@
                   "maxLength": 255
                 }
               },
+              "additionalProperties": false
+            },
+            "externalLimits": {
+              "description": "OCPP 2.x: the station can report external electrical limits (SmartChargingCtrlr.ExternalControlSignalsEnabled, NotifyChargingLimitWithSchedules, LimitChangeSignificance); absent: those variables are not published and nothing is reported",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
+            "displayMessages": {
+              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+              "type": "object",
+              "properties": {},
               "additionalProperties": false
             }
           },
@@ -11746,6 +11818,19 @@
               "maximum": 100000
             }
           }
+        },
+        "limitSource": {
+          "description": "OCPP 2.x chargingLimitSource of the limit (default EMS; never CSO); reported while SmartChargingCtrlr.ExternalControlSignalsEnabled is true",
+          "type": "string",
+          "enum": [
+            "EMS",
+            "SO",
+            "Other"
+          ]
+        },
+        "gridCritical": {
+          "description": "OCPP 2.x isGridCritical of the reported limit",
+          "type": "boolean"
         }
       },
       "required": [
@@ -12634,6 +12719,18 @@
                 }
               },
               "additionalProperties": false
+            },
+            "externalLimits": {
+              "description": "OCPP 2.x: the station can report external electrical limits (SmartChargingCtrlr.ExternalControlSignalsEnabled, NotifyChargingLimitWithSchedules, LimitChangeSignificance); absent: those variables are not published and nothing is reported",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
+            "displayMessages": {
+              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
             }
           },
           "required": [
@@ -13516,6 +13613,18 @@
                 }
               },
               "additionalProperties": false
+            },
+            "externalLimits": {
+              "description": "OCPP 2.x: the station can report external electrical limits (SmartChargingCtrlr.ExternalControlSignalsEnabled, NotifyChargingLimitWithSchedules, LimitChangeSignificance); absent: those variables are not published and nothing is reported",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
+            "displayMessages": {
+              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
             }
           },
           "required": [
@@ -13932,6 +14041,17 @@
                         "fallback": {
                           "type": "boolean",
                           "const": true
+                        },
+                        "limitSource": {
+                          "type": "string",
+                          "enum": [
+                            "EMS",
+                            "SO",
+                            "Other"
+                          ]
+                        },
+                        "gridCritical": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -15295,6 +15415,18 @@
                     }
                   },
                   "additionalProperties": false
+                },
+                "externalLimits": {
+                  "description": "OCPP 2.x: the station can report external electrical limits (SmartChargingCtrlr.ExternalControlSignalsEnabled, NotifyChargingLimitWithSchedules, LimitChangeSignificance); absent: those variables are not published and nothing is reported",
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                },
+                "displayMessages": {
+                  "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -16503,6 +16635,18 @@
                                   "maxLength": 255
                                 }
                               },
+                              "additionalProperties": false
+                            },
+                            "externalLimits": {
+                              "description": "OCPP 2.x: the station can report external electrical limits (SmartChargingCtrlr.ExternalControlSignalsEnabled, NotifyChargingLimitWithSchedules, LimitChangeSignificance); absent: those variables are not published and nothing is reported",
+                              "type": "object",
+                              "properties": {},
+                              "additionalProperties": false
+                            },
+                            "displayMessages": {
+                              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+                              "type": "object",
+                              "properties": {},
                               "additionalProperties": false
                             }
                           },
@@ -20583,6 +20727,17 @@
             "fallback": {
               "type": "boolean",
               "const": true
+            },
+            "limitSource": {
+              "type": "string",
+              "enum": [
+                "EMS",
+                "SO",
+                "Other"
+              ]
+            },
+            "gridCritical": {
+              "type": "boolean"
             }
           },
           "required": [
@@ -20758,6 +20913,17 @@
               "fallback": {
                 "type": "boolean",
                 "const": true
+              },
+              "limitSource": {
+                "type": "string",
+                "enum": [
+                  "EMS",
+                  "SO",
+                  "Other"
+                ]
+              },
+              "gridCritical": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -20997,6 +21163,17 @@
                     "fallback": {
                       "type": "boolean",
                       "const": true
+                    },
+                    "limitSource": {
+                      "type": "string",
+                      "enum": [
+                        "EMS",
+                        "SO",
+                        "Other"
+                      ]
+                    },
+                    "gridCritical": {
+                      "type": "boolean"
                     }
                   },
                   "required": [

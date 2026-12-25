@@ -120,6 +120,15 @@ export class TransactionMessagesV201 {
     this.ctx.send(action, messageId, payload);
   }
 
+  /** A station-initiated CALL with a fresh message id (#931: the external
+   *  limit reports, `externalLimitsV201.ts`). */
+  public sendStationCall(
+    action: V201Action,
+    payload: V201RequestPayload,
+  ): void {
+    this.send(action, this.generateMessageId(), payload);
+  }
+
   private sendTransactionEventCall(
     connectorId: number,
     payload: TransactionEventRequestV201,

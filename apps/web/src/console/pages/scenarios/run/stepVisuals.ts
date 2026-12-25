@@ -104,6 +104,7 @@ const TYPE_ICON: Partial<Record<string, TileIcon>> = {
   ocppCall: SendHorizontal,
   rawFrame: FileWarning,
   stationReboot: Power,
+  externalLimit: Gauge,
   callResponse: Reply,
   notification: MessageSquare,
   notify: Megaphone,

@@ -24,6 +24,10 @@ export interface ExternalLimitLeaseValue {
     readonly maxCurrentA?: number;
   };
   readonly fallback?: true;
+  /** The 2.x `chargingLimitSource` of the limit; absent: EMS. */
+  readonly limitSource?: "EMS" | "SO" | "Other";
+  /** The limit protects the grid (2.x `isGridCritical`). */
+  readonly gridCritical?: boolean;
 }
 
 export interface ExternalLimitsState {

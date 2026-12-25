@@ -21,6 +21,7 @@ export const FEATURE_CTRLR_KEYS = {
   chargingProfileEntries: "ChargingProfileEntries",
   tariffAvailable: "TariffCostCtrlrAvailableTariff",
   costAvailable: "TariffCostCtrlrAvailableCost",
+  displayAvailable: "DisplayMessageCtrlrAvailable",
 } as const;
 
 /** `ChargingScheduleType.chargingSchedulePeriod` maxItems of the 2.0.1 and
@@ -96,6 +97,15 @@ export const FEATURE_CTRLR_VARIABLES: readonly DeviceModelVariableDef[] = [
     instance: "Cost",
     dataType: "boolean",
   }),
+  // §2.12.2: false unless the station enables block O
+  // (`chargerCapabilities.displayMessages`); SetDisplayMessage answers
+  // Rejected then.
+  runtime(
+    "DisplayMessageCtrlr",
+    "Available",
+    FEATURE_CTRLR_KEYS.displayAvailable,
+    { dataType: "boolean", default: "false" },
+  ),
 ];
 
 /**

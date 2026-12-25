@@ -12,6 +12,7 @@
   "scenarioNodes.title.ocppCall": "OCPP呼び出し (上級)",
   "scenarioNodes.title.rawFrame": "生フレーム (上級者向け)",
   "scenarioNodes.title.stationReboot": "ステーションを再起動",
+  "scenarioNodes.title.externalLimit": "外部制限",
   "scenarioNodes.title.remoteStartTrigger": "リモート開始トリガー",
   "scenarioNodes.title.remoteStopTrigger": "リモート停止トリガー",
   "scenarioNodes.title.reservationTrigger": "予約トリガー",

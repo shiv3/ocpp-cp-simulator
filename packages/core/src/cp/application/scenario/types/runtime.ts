@@ -13,6 +13,7 @@ import type {
 } from "../../../domain/types/OcppCall";
 import type {
   CallResponseSpec,
+  ExternalLimitNodeData,
   NotifyKind,
   RemoteStartDetails,
   ScenarioNodeType,
@@ -381,6 +382,9 @@ export interface ScenarioExecutorCallbacks {
   onSendRawFrame?: (request: RawFrameRequest) => Promise<RawFrameOutcome>;
   /** #1169: reboot the station (close the socket, reconnect, boot again). */
   onRebootStation?: () => void;
+  /** #931: set or clear an external electrical limit (`externalLimit`
+   *  node); throws when the limit store refuses the request. */
+  onExternalLimit?: (data: ExternalLimitNodeData) => void;
   /** #1096: send an OCPP 2.1 SEND (message type 6); resolves once written,
    *  rejects when refused. */
   onSendOcppSend?: (request: OcppSendRequest) => Promise<OcppSendOutcome>;

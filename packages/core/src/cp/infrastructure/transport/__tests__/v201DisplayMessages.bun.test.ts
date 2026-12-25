@@ -7,6 +7,9 @@ import {
   type OcppFrame,
 } from "./mockCsms";
 
+/** The station has a display (`chargerCapabilities.displayMessages`). */
+const WITH_DISPLAY = { connectors: [], displayMessages: {} };
+
 function call(
   csms: MockCsms,
   messageId: string,
@@ -30,6 +33,7 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"] as const)(
         csms,
         `CP-DISPLAY-${version}`,
         version,
+        WITH_DISPLAY,
       );
       try {
         // O03.FR.06: nothing configured yet.
@@ -98,6 +102,7 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"] as const)(
         csms,
         `CP-DISPLAY-CTRLR-${version}`,
         version,
+        WITH_DISPLAY,
       );
       const ctrlr = (name: string) => ({
         component: { name: "DisplayMessageCtrlr" },

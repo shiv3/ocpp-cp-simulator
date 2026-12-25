@@ -2,6 +2,7 @@ import type {
   CallResponseNodeData,
   ConfigSetNodeData,
   DataTransferNodeData,
+  ExternalLimitNodeData,
   OcppCallNodeData,
   RawFrameNodeData,
   StatusNotificationNodeData,
@@ -270,6 +271,31 @@ export async function executeRawFrame(
         code: typeof u.code === "string" ? u.code : String(u.code),
       })),
     }),
+    "info",
+  );
+}
+/** #931: set or clear an external electrical limit on the station. */
+export function executeExternalLimit(
+  ctx: NodeRunContext,
+  data: ExternalLimitNodeData,
+): void {
+  if (!ctx.callbacks.onExternalLimit) {
+    throw new Error("externalLimit: this station takes no external limits");
+  }
+  if (data.action !== "set" && data.action !== "clear") {
+    throw new Error('externalLimit: action must be "set" or "clear"');
+  }
+  ctx.callbacks.onExternalLimit(data);
+  const cap = [
+    data.maxPowerW !== undefined ? `${data.maxPowerW} W` : "",
+    data.maxCurrentA !== undefined ? `${data.maxCurrentA} A` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+  ctx.callbacks.log?.(
+    data.action === "set"
+      ? `External limit ${data.source ?? ""}: ${cap}`
+      : `External limit cleared (${data.source ?? "every source"})`,
     "info",
   );
 }

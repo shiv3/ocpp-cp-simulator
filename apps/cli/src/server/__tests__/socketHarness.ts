@@ -27,6 +27,7 @@ import {
   type SocketIoAttachment,
 } from "../socketServer";
 import { tcpPort } from "@ocpp-cp-simulator/core/test/bunServe";
+import type { Principal } from "../authz";
 
 export interface TestServerOptions {
   readonly host?: string;
@@ -40,6 +41,8 @@ export interface TestServerOptions {
     readonly password: string;
   } | null;
   readonly insecureTlsKeyPerms?: boolean;
+  /** #979: the principal callers act as; absent → today's full-access one. */
+  readonly principal?: Principal;
   /** The wait of an opt-in `stopTransactions` on `cp.delete` / `disconnect`
    *  (`--shutdown-wait-ms`). Default 5000. */
   readonly stopTransactionsWaitMs?: number;
@@ -154,6 +157,7 @@ export async function startTestServer(
       ? { fleetTemplates: options.fleetTemplates }
       : {}),
     webConsoleBasicAuth: options.webConsoleBasicAuth ?? null,
+    ...(options.principal ? { principal: options.principal } : {}),
     requestShutdown: () => {
       lifecycle?.requestShutdown();
     },

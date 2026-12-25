@@ -15,6 +15,7 @@ import {
   isSocketIoPath,
 } from "./socketServer";
 import { createMcpHandler } from "./mcp/mcpServer";
+import { principalForAuthMode } from "./authz";
 import { RegistryChargePointService } from "./RegistryChargePointService";
 import { openSqliteDatabase } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/openSqliteDatabase";
 import type { Database } from "@ocpp-cp-simulator/core/cp/domain/persistence/Database";
@@ -462,6 +463,9 @@ export async function startServer(
     chargePointService,
     fileReload,
     cpBulkWaitMs: opts.cpBulkWaitMs,
+    // #979: `POST /mcp` sits behind the same gate as socket.io, so its calls
+    // act as the same principal.
+    principal: principalForAuthMode(opts.webConsoleBasicAuth),
   });
   const mcpHandler = createMcpHandler(runtimeDeps);
 

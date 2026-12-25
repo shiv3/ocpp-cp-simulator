@@ -15,6 +15,7 @@
 
 import type { AvailabilityState } from "./availability";
 import type { AuthorizationCacheState } from "./authorizationCache";
+import type { DisplayMessagesState } from "./displayMessages";
 import type { ChargingProfilesState } from "./chargingProfiles";
 import type { ModemState } from "./modem";
 import type { MonitoringState } from "./monitoring";
@@ -51,6 +52,8 @@ export interface StationSlices {
   readonly power?: PowerState;
   /** What the station knows of its BootNotification (`registration.ts`). */
   readonly registration?: RegistrationState;
+  /** The OCPP 2.x display messages (`displayMessages.ts`). */
+  readonly displayMessages?: DisplayMessagesState;
   /** The local authorization list and its version (`localAuthList.ts`). */
   readonly localAuthList?: LocalAuthListState;
 }

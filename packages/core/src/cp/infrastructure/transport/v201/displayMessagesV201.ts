@@ -12,11 +12,17 @@ import type {
   SetDisplayMessageResponseV201,
 } from "@ocpp-cp-simulator/ocpp/index";
 import type { DisplayMessage } from "../../../domain/display/DisplayMessageStore";
+import {
+  isValidClearDisplayMessageRequestV201,
+  isValidGetDisplayMessagesRequestV201,
+  isValidSetDisplayMessageRequestV201,
+} from "@ocpp-cp-simulator/ocpp/validation/v201/index";
 import { LogType } from "../../../shared/Logger";
 import { splitIntoParts } from "./reportParts";
 import type {
   V201HandlerResult,
   V201InboundContext,
+  V201InboundHandler,
 } from "./inboundRegistryV201";
 
 /**
@@ -120,3 +126,30 @@ export function handleClearDisplayMessageV201(
     } satisfies ClearDisplayMessageResponseV201,
   };
 }
+
+/** The three calls of block O, for the registry of either version. */
+export const DISPLAY_MESSAGE_ENTRIES_V201: ReadonlyArray<
+  readonly [string, V201InboundHandler]
+> = [
+  [
+    "SetDisplayMessage",
+    {
+      validate: isValidSetDisplayMessageRequestV201,
+      handle: handleSetDisplayMessageV201,
+    },
+  ],
+  [
+    "GetDisplayMessages",
+    {
+      validate: isValidGetDisplayMessagesRequestV201,
+      handle: handleGetDisplayMessagesV201,
+    },
+  ],
+  [
+    "ClearDisplayMessage",
+    {
+      validate: isValidClearDisplayMessageRequestV201,
+      handle: handleClearDisplayMessageV201,
+    },
+  ],
+];

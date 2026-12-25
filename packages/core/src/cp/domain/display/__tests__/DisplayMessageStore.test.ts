@@ -9,6 +9,8 @@ import {
   type DisplayMessageCapabilities,
   type DisplayMessageChange,
 } from "../DisplayMessageStore";
+import { StationState } from "../../services/StationState";
+import { StationTimers } from "../../services/StationTimers";
 
 const START = Date.UTC(2030, 0, 1);
 
@@ -25,7 +27,13 @@ function setup(overrides: Partial<DisplayMessageCapabilities> = {}) {
     knowsDisplay: (d) => d.name === "Display" && d.instance === undefined,
     ...overrides,
   };
-  const store = new DisplayMessageStore(caps, clock);
+  const station = new StationState();
+  const store = new DisplayMessageStore(
+    caps,
+    clock,
+    station,
+    new StationTimers(clock, station),
+  );
   const changes: DisplayMessageChange[] = [];
   store.onChange((c) => changes.push(c));
   return { clock, store, transactions, changes };
@@ -227,10 +235,7 @@ describe("DisplayMessageStore queries and removal", () => {
 
   it("restores stored messages without events and drops the expired ones (O01.FR.10)", () => {
     const { store, changes } = setup();
-    store.restore([
-      msg(1),
-      msg(2, { endDateTime: iso(START - 1) }),
-    ]);
+    store.restore([msg(1), msg(2, { endDateTime: iso(START - 1) })]);
     expect(store.list().map((m) => m.id)).toEqual([1]);
     expect(changes.filter((c) => c.kind === "set")).toEqual([]);
   });

@@ -36,6 +36,7 @@ import { ClientCertificateSwitch } from "./ClientCertificateSwitch";
 import type { ClockAlignedMeterScheduler } from "./ClockAlignedMeterScheduler";
 import { ConfigurationWiring } from "./ConfigurationWiring";
 import type { ConfigurationStore } from "./ConfigurationStore";
+import { DisplayMessagesPart } from "./DisplayMessagesPart";
 import { IdentityRename } from "./IdentityRename";
 import { ConnectionTimeouts } from "./ConnectionTimeouts";
 import { ConnectorStatusControl } from "./ConnectorStatusControl";
@@ -114,6 +115,7 @@ export interface ChargePointCollaborators {
   readonly connectionTimeouts: ConnectionTimeouts;
   readonly connectorWiring: ConnectorWiring;
   readonly deviceModel: DeviceModelPublisher;
+  readonly displayMessages: DisplayMessagesPart;
   readonly identityRename: IdentityRename;
   readonly messaging: StationMessaging;
   readonly notifications: StationNotifications;
@@ -189,6 +191,7 @@ export function createCollaborators(
       }),
     ),
     deviceModel: new DeviceModelPublisher(ctx),
+    displayMessages: new DisplayMessagesPart(ctx),
     identityRename: new IdentityRename(inheritCtx(ctx, { id: () => cp.id })),
     messaging: new StationMessaging(inheritCtx(ctx, { chargePoint: cp })),
     notifications: new StationNotifications(ctx),

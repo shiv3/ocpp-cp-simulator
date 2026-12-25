@@ -1,8 +1,23 @@
 // OCPP 2.x display messages (functional block O, O01-O06): the messages a
 // CSMS configured with SetDisplayMessage, as the station keeps them. Pure
 // domain: the OCPP handlers translate requests into these calls.
-import type { SimClock, TimerHandle } from "../../shared/clock";
-import { realClock, unrefTimerHandle } from "../../shared/clock";
+import type { SimClock } from "../../shared/clock";
+import {
+  displayMessageList,
+  normalizeDisplayMessages,
+  putDisplayMessage,
+  removeDisplayMessage,
+  type DisplayComponent,
+  type DisplayMessage,
+  type DisplayMessageContent,
+} from "../../../station-kernel/displayMessages";
+import type { StationState } from "../services/StationState";
+import type { StationTimers } from "../services/StationTimers";
+
+export type { DisplayComponent, DisplayMessage, DisplayMessageContent };
+
+/** The name of the deadline of the earliest `endDateTime`. */
+const EXPIRY_TIMER = "displayExpiry";
 
 /** `MessagePriorityEnumType` (2.0.1 and 2.1). */
 export const MESSAGE_PRIORITIES = [
@@ -33,40 +48,6 @@ export const MESSAGE_STATES_V21 = [
  * (`DisplayMessageCtrlr.DisplayMessages` maxLimit, O01.FR.11).
  */
 export const DEFAULT_MAX_DISPLAY_MESSAGES = 10;
-
-/** `MessageContentType`. */
-export interface DisplayMessageContent {
-  readonly format: string;
-  readonly language?: string;
-  readonly content: string;
-  readonly [extra: string]: unknown;
-}
-
-/** `ComponentType` of `MessageInfoType.display`. */
-export interface DisplayComponent {
-  readonly name: string;
-  readonly instance?: string;
-  readonly evse?: { readonly id: number; readonly connectorId?: number };
-  readonly [extra: string]: unknown;
-}
-
-/**
- * `MessageInfoType` as the CSMS sent it. It is kept whole (2.1
- * `messageExtra`, `customData` included), so a NotifyDisplayMessages of the
- * same version reports exactly what was set.
- */
-export interface DisplayMessage {
-  readonly id: number;
-  readonly priority: string;
-  readonly state?: string;
-  readonly startDateTime?: string;
-  readonly endDateTime?: string;
-  readonly transactionId?: string;
-  readonly display?: DisplayComponent;
-  readonly message: DisplayMessageContent;
-  readonly messageExtra?: readonly DisplayMessageContent[];
-  readonly [extra: string]: unknown;
-}
 
 /** `DisplayMessageStatusEnumType` values the store answers. */
 export type SetDisplayMessageStatus =
@@ -151,16 +132,44 @@ function contentsOf(message: DisplayMessage): DisplayMessageContent[] {
  *   (O01.FR.06, O02.FR.06).
  */
 export class DisplayMessageStore {
-  private readonly messages = new Map<number, DisplayMessage>();
   private readonly listeners: Array<(change: DisplayMessageChange) => void> =
     [];
-  private expiryTimer: TimerHandle | undefined;
   private disposed = false;
 
   constructor(
     private readonly capabilities: DisplayMessageCapabilities,
-    private readonly clock: SimClock = realClock,
-  ) {}
+    private readonly clock: SimClock,
+    private readonly station: StationState,
+    private readonly timers: StationTimers,
+  ) {
+    timers.register(EXPIRY_TIMER, () => {
+      this.purgeExpired();
+      this.armExpiry();
+    });
+  }
+
+  /** The stored messages, by increasing id. */
+  private get messages(): readonly DisplayMessage[] {
+    return displayMessageList(this.station.get("displayMessages"));
+  }
+
+  private put(message: DisplayMessage): void {
+    this.station.put(
+      "displayMessages",
+      normalizeDisplayMessages(
+        putDisplayMessage(this.station.get("displayMessages"), message),
+      ),
+    );
+  }
+
+  private drop(id: number): void {
+    this.station.put(
+      "displayMessages",
+      normalizeDisplayMessages(
+        removeDisplayMessage(this.station.get("displayMessages"), id),
+      ),
+    );
+  }
 
   /** SetDisplayMessage (O01, O02, O06). */
   set(message: DisplayMessage): SetDisplayMessageOutcome {
@@ -212,15 +221,15 @@ export class DisplayMessageStore {
         reason: `the station has no display ${message.display.name}`,
       };
     }
-    const replaced = this.messages.get(message.id);
+    const replaced = this.messages.find((m) => m.id === message.id);
     const displaced =
       message.priority === "AlwaysFront"
-        ? [...this.messages.values()].filter(
+        ? this.messages.filter(
             (m) => m.priority === "AlwaysFront" && m.id !== message.id,
           )
         : [];
     // O01.FR.11 / O02.FR.11: the total after handling this request.
-    const total = this.messages.size + (replaced ? 0 : 1) - displaced.length;
+    const total = this.messages.length + (replaced ? 0 : 1) - displaced.length;
     if (total > caps.maxMessages()) {
       return {
         status: "Rejected",
@@ -229,7 +238,7 @@ export class DisplayMessageStore {
     }
     for (const old of displaced) this.remove(old, "displaced");
     const stored = structuredClone(message);
-    this.messages.set(stored.id, stored);
+    this.put(stored);
     this.emit({ kind: "set", message: stored });
     this.armExpiry();
     return {
@@ -242,7 +251,7 @@ export class DisplayMessageStore {
   /** ClearDisplayMessage (O05): whether a message with this id existed. */
   clear(id: number): boolean {
     this.purgeExpired();
-    const message = this.messages.get(id);
+    const message = this.messages.find((m) => m.id === id);
     if (!message) return false;
     this.remove(message, "cleared");
     this.armExpiry();
@@ -252,13 +261,13 @@ export class DisplayMessageStore {
   /** The stored messages by increasing id. */
   list(): DisplayMessage[] {
     this.purgeExpired();
-    return [...this.messages.values()].sort((a, b) => a.id - b.id);
+    return [...this.messages];
   }
 
   /** Number of stored messages (`DisplayMessageCtrlr.DisplayMessages`). */
   get size(): number {
     this.purgeExpired();
-    return this.messages.size;
+    return this.messages.length;
   }
 
   /**
@@ -291,7 +300,7 @@ export class DisplayMessageStore {
    * ongoing. Called on every transaction change of the station.
    */
   pruneTransactions(): void {
-    for (const message of [...this.messages.values()]) {
+    for (const message of [...this.messages]) {
       if (
         message.transactionId !== undefined &&
         !this.capabilities.knowsTransaction(message.transactionId)
@@ -308,7 +317,7 @@ export class DisplayMessageStore {
    */
   restore(messages: readonly DisplayMessage[]): void {
     for (const message of messages) {
-      this.messages.set(message.id, structuredClone(message));
+      this.put(structuredClone(message));
     }
     this.purgeExpired();
     this.armExpiry();
@@ -325,16 +334,13 @@ export class DisplayMessageStore {
   /** Stop the expiry timer for good. */
   dispose(): void {
     this.disposed = true;
-    if (this.expiryTimer !== undefined) {
-      this.clock.clearTimeout(this.expiryTimer);
-      this.expiryTimer = undefined;
-    }
+    this.timers.cancel(EXPIRY_TIMER);
   }
 
   /** O01.FR.07, O02.FR.07: drop every message whose `endDateTime` passed. */
   private purgeExpired(): void {
     const now = this.clock.now();
-    for (const message of [...this.messages.values()]) {
+    for (const message of [...this.messages]) {
       const end = timeOf(message.endDateTime);
       if (end !== undefined && end <= now) this.remove(message, "expired");
     }
@@ -344,19 +350,16 @@ export class DisplayMessageStore {
     message: DisplayMessage,
     cause: "cleared" | "expired" | "transactionEnded" | "displaced",
   ): void {
-    this.messages.delete(message.id);
+    this.drop(message.id);
     this.emit({ kind: "removed", message, cause });
   }
 
-  /** One timer, at the earliest `endDateTime`, so a message goes on time. */
+  /** One deadline, at the earliest `endDateTime`, so a message goes on time. */
   private armExpiry(): void {
-    if (this.expiryTimer !== undefined) {
-      this.clock.clearTimeout(this.expiryTimer);
-      this.expiryTimer = undefined;
-    }
+    this.timers.cancel(EXPIRY_TIMER);
     if (this.disposed) return;
     let earliest: number | undefined;
-    for (const message of this.messages.values()) {
+    for (const message of this.messages) {
       const end = timeOf(message.endDateTime);
       if (end !== undefined && (earliest === undefined || end < earliest)) {
         earliest = end;
@@ -368,12 +371,7 @@ export class DisplayMessageStore {
       MAX_TIMER_DELAY_MS,
       Math.max(1, earliest - this.clock.now()),
     );
-    this.expiryTimer = this.clock.setTimeout(() => {
-      this.expiryTimer = undefined;
-      this.purgeExpired();
-      this.armExpiry();
-    }, delay);
-    unrefTimerHandle(this.expiryTimer);
+    this.timers.arm(EXPIRY_TIMER, delay, { unref: true });
   }
 
   private emit(change: DisplayMessageChange): void {

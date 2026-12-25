@@ -37,7 +37,6 @@ import {
   isValidChangeAvailabilityRequestV201,
   isValidClearCacheRequestV201,
   isValidClearChargingProfileRequestV201,
-  isValidClearDisplayMessageRequestV201,
   isValidClearVariableMonitoringRequestV201,
   isValidCostUpdatedRequestV201,
   isValidCustomerInformationRequestV201,
@@ -46,7 +45,6 @@ import {
   isValidGetBaseReportRequestV201,
   isValidGetChargingProfilesRequestV201,
   isValidGetCompositeScheduleRequestV201,
-  isValidGetDisplayMessagesRequestV201,
   isValidGetInstalledCertificateIdsRequestV201,
   isValidGetLocalListVersionRequestV201,
   isValidGetLogRequestV201,
@@ -62,7 +60,6 @@ import {
   isValidResetRequestV201,
   isValidSendLocalListRequestV201,
   isValidSetChargingProfileRequestV201,
-  isValidSetDisplayMessageRequestV201,
   isValidSetMonitoringBaseRequestV201,
   isValidSetMonitoringLevelRequestV201,
   isValidSetNetworkProfileRequestV201,
@@ -139,11 +136,7 @@ import {
   handleSetChargingProfileV201,
 } from "./smartChargingV201";
 import { handleCustomerInformationV201 } from "./customerInformationV201";
-import {
-  handleClearDisplayMessageV201,
-  handleGetDisplayMessagesV201,
-  handleSetDisplayMessageV201,
-} from "./displayMessagesV201";
+import { DISPLAY_MESSAGE_ENTRIES_V201 } from "./displayMessagesV201";
 
 export type V201Action =
   | "BootNotification"
@@ -673,27 +666,7 @@ export function buildV201InboundRegistry(): V201InboundRegistry {
         handle: handleGetLogAckV201,
       },
     ],
-    [
-      "SetDisplayMessage",
-      {
-        validate: isValidSetDisplayMessageRequestV201,
-        handle: handleSetDisplayMessageV201,
-      },
-    ],
-    [
-      "GetDisplayMessages",
-      {
-        validate: isValidGetDisplayMessagesRequestV201,
-        handle: handleGetDisplayMessagesV201,
-      },
-    ],
-    [
-      "ClearDisplayMessage",
-      {
-        validate: isValidClearDisplayMessageRequestV201,
-        handle: handleClearDisplayMessageV201,
-      },
-    ],
+    ...DISPLAY_MESSAGE_ENTRIES_V201,
     [
       "CustomerInformation",
       {

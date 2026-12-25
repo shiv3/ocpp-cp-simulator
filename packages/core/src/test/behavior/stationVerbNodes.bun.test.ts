@@ -77,9 +77,7 @@ describe("evReady", () => {
 
   test("refuses data the control plane refuses", async () => {
     run = await runBehavior({ version: "1.6" });
-    const end = await runToEnd(run, [
-      step("evReady", "bad", { ready: "yes" }),
-    ]);
+    const end = await runToEnd(run, [step("evReady", "bad", { ready: "yes" })]);
     expect(end.state).toBe("error");
     expect(end.error).toContain("evReady: ready:");
   });

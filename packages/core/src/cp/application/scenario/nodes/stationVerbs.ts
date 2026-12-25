@@ -127,7 +127,7 @@ export function executeModem(ctx: NodeRunContext, data: ModemNodeData): void {
       ...(data.reporting === undefined ? {} : { reporting: data.reporting }),
     });
   } catch (err) {
-    throw new Error(`modem ${data.command}: ${reason(err)}`);
+    throw new Error(`modem ${data.command}: ${reason(err)}`, { cause: err });
   }
   if (!result.ok) throw new Error(`modem ${data.command}: ${result.error}`);
   ctx.callbacks.log?.(`Modem: ${data.command}`, "info");

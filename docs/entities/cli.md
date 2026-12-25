@@ -1424,6 +1424,16 @@ vehicle into a vehicle profile file (#458). It reads saved API answers
 offline, or fetches them with the key from `OED_API_KEY` / `OED_API_KEY_FILE`.
 Without both picks it lists the candidates and exits 2.
 
+### blueprint import-oecs
+
+`ocpp-cp-sim blueprint import-oecs <file> [--ocpp-version <v>] [--id <id>] [--name <name>] [--uri <uri>] [--output <file>] [--json]`
+converts one OECS charger model document (2.0.0 or 2.1.0) into a blueprint
+JSON (#331). The provenance holds the SHA-256 of the file, and the report
+lists the document parts the blueprint does not carry. It reads local files
+only. Exit 1 on refusal, with the JSON Pointer of each problem and, for an
+ambiguous OCPP version, the candidates. Mapping rules:
+[OECS as a charger model source](../analyses/oecs-as-a-charger-model-source.md#the-importer-first-slice).
+
 ### export-k6
 
 Export a scenario, behavior code or both as a runnable [k6](https://k6.io) load-test bundle (#1126):

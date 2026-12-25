@@ -141,6 +141,19 @@ async function main(): Promise<void> {
     process.exit(await runVehicleImport(parsed.args));
   }
 
+  // `blueprint import-oecs` (#331): one OECS charger model to a blueprint
+  // file; no charge point, no server, no network.
+  if (process.argv[2] === "blueprint") {
+    const { parseOecsImportArgs, runOecsImport } =
+      await import("./blueprintImport/oecsImportCommand");
+    const parsed = parseOecsImportArgs(process.argv.slice(3));
+    if (!parsed.ok) {
+      process.stderr.write(`${parsed.message}\n`);
+      process.exit(1);
+    }
+    process.exit(runOecsImport(parsed.args));
+  }
+
   // `suite run` (#1164): the bundled templates against one CSMS, one outcome
   // per template, exit 0 / 1 / 2.
   if (process.argv[2] === "suite") {

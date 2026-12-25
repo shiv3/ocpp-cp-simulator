@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "cert201-set-charging-profile-replace",
   "name": "OCPP 2.x CP: Set Charging Profile — replace by id",
   "description": "The CSMS installs a TxDefaultProfile with a limit of 8 A and then replaces it, same id and stack level, with 6 A (comparable to TC_K_04_CSMS); the charge point accepts both.",

@@ -7,7 +7,13 @@
  * against the whole published schema and is deliberately advisory (issue #214:
  * no file written before that schema existed should ever fail to load). This
  * check is a hard gate only for what the runtime cannot work without: an
- * object with a non-empty string `id` and `nodes` / `edges` arrays.
+ * object with a non-empty string `id` and `nodes` / `edges` arrays, and no
+ * node whose `type` this runtime does not know (the executor would skip such a
+ * node, so a typo or a node from a newer format could let a run pass with a
+ * step missing). A declared `schemaVersion` of another major, or of a newer
+ * minor together with an edge kind or top-level field this runtime does not
+ * know, is refused too (`schemaVersionRefusal`); a newer minor that uses only
+ * known constructs loads with an `info` diagnostic.
  *
  * Why it has to be a gate: `loadScenario` keyed its runtime map on
  * `definition.id` and returned it unchecked. A definition with no `id` was
@@ -30,8 +36,17 @@
 
 import { SCENARIO_ID_MAX } from "@ocpp-cp-simulator/contracts/limits";
 
-import type { ScenarioDefinition } from "../cp/application/scenario/types/graph";
+import {
+  SCENARIO_SCHEMA_VERSION,
+  type ScenarioDefinition,
+} from "../cp/application/scenario/types/graph";
 import type { Diagnostic } from "./diagnostic";
+import {
+  describeUnknownNodeType,
+  isNewerMinor,
+  schemaVersionRefusal,
+  unknownNodeTypes,
+} from "./knownConstructs";
 
 /** Fields without which nothing can load, in the order they are reported. */
 const REQUIRED_FIELDS = ["id", "nodes", "edges"] as const;
@@ -56,7 +71,10 @@ export type LoadDiagnosticCode =
   | "invalidTargetType"
   /** The `id` cannot be addressed over the control plane (blank once
    *  trimmed, or too long; `data.message`): the daemon refuses it. */
-  | "idNotAddressable";
+  | "idNotAddressable"
+  /** `schemaVersion` is a newer minor than this runtime's, but the file uses
+   *  only constructs this runtime knows: it loads (`data.was`, `data.runtime`). */
+  | "newerSchemaVersion";
 
 /** The `warning`s the browser loads as written and the daemon refuses, in
  *  the order the daemon always reported them. */
@@ -136,6 +154,19 @@ export function checkLoadableScenario(value: unknown): LoadableScenarioCheck {
       }
     }
   }
+  if (Array.isArray(def.nodes)) {
+    errors.push(...unknownNodeTypes(def.nodes).map(describeUnknownNodeType));
+  }
+  const versionRefusal = schemaVersionRefusal(def);
+  if (versionRefusal) {
+    errors.push(versionRefusal);
+  } else if (isNewerMinor(def.schemaVersion)) {
+    diagnostics.push({
+      code: "newerSchemaVersion",
+      severity: "info",
+      data: { was: def.schemaVersion, runtime: SCENARIO_SCHEMA_VERSION },
+    });
+  }
 
   const nameMissing = def.name === undefined || def.name === null;
   if (!nameMissing && typeof def.name !== "string") {
@@ -207,6 +238,8 @@ export function describeLoadDiagnostic(diagnostic: LoadDiagnostic): string {
     case "invalidTargetType":
     case "idNotAddressable":
       return String(diagnostic.data?.message);
+    case "newerSchemaVersion":
+      return `scenario declares schemaVersion ${JSON.stringify(was)}, newer than this simulator (${String(diagnostic.data?.runtime)}); it uses only constructs this simulator knows, so it loads`;
   }
 }
 

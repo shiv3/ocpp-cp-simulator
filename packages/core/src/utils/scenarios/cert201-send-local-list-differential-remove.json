@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "cert201-send-local-list-differential-remove",
   "name": "OCPP 2.x CP: Send Local List — Differential remove",
   "description": "The CSMS sends a differential local authorization list whose entry has no idTokenInfo, which removes it (comparable to TC_D_03_CSMS); the charge point accepts it.",

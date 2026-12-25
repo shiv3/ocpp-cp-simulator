@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "full-charging-cycle",
   "name": "Full Charging Cycle",
   "description": "Complete charging cycle with AutoMeterValue",

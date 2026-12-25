@@ -35,12 +35,13 @@ describe("JSON Lines optional CP-command parameters", () => {
 
   it("start_transaction and authorize still need a tagId", async () => {
     const service = { startTransaction: vi.fn(), authorize: vi.fn() };
-    for (const command of ["start_transaction", "authorize"]) {
+    // Only the keys each method declares: an undeclared one is refused first.
+    for (const [command, params] of [
+      ["start_transaction", { connector: 1 }],
+      ["authorize", {}],
+    ] as const) {
       await expect(
-        handleJsonCommand(facadeTarget(service), {
-          command,
-          params: { connector: 1 },
-        }),
+        handleJsonCommand(facadeTarget(service), { command, params }),
       ).rejects.toThrow(/tagId/);
     }
     expect(service.startTransaction).not.toHaveBeenCalled();

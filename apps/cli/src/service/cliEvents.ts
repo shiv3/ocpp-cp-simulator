@@ -13,6 +13,7 @@ import type {
 } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioTypes";
 import type { StateHistoryEntry } from "@ocpp-cp-simulator/core/cp/domain/services/StateSnapshot";
 import type { TimelineEntry } from "@ocpp-cp-simulator/core/cp/application/services/OperationalTimeline";
+import type { ElectricalLimitEventData } from "./electricalLimits";
 
 export type CLIEvent =
   | { readonly event: "connected"; readonly data: Record<string, never> }
@@ -131,6 +132,12 @@ export type CLIEvent =
         readonly nodeId: string;
         readonly runId: string;
       };
+    }
+  | {
+      // #931: an external electrical limit change moved a connector's
+      // effective external cap or bound (set, renew, clear or expiry).
+      readonly event: "electrical_limit";
+      readonly data: ElectricalLimitEventData;
     }
   | {
       // #448: an entry was added to the charge point's operational timeline.

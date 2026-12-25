@@ -16,6 +16,7 @@ import { CP_COMMAND_METHODS } from "./methods/cpCommandMethods";
 import { SCENARIO_METHODS } from "./methods/scenarioMethods";
 import { NETWORK_POWER_METHODS } from "./methods/networkPowerMethods";
 import { DAEMON_METHODS } from "./methods/daemonMethods";
+import { ELECTRICAL_METHODS } from "./methods/electricalMethods";
 
 // Re-exports: every schema and type that used to be defined in this file.
 export {
@@ -92,6 +93,8 @@ export const METHODS = {
   // #458: saved vehicle profiles, and the catalog an import reads through the
   // daemon so the API key stays server-side.
   ...VEHICLE_METHODS,
+  // #931: external electrical limits with leases.
+  ...ELECTRICAL_METHODS,
 } satisfies Record<string, { params: z.ZodTypeAny; result: z.ZodTypeAny }>;
 
 /** The explicit (non-jsonMode) op ids — routed to dedicated server handlers. */
@@ -164,4 +167,8 @@ export const EXPLICIT_METHODS = [
   "vehicle_catalog.search_models",
   "vehicle_catalog.list_variants",
   "vehicle_catalog.get_variant",
+  "electrical.limit.set",
+  "electrical.limit.renew",
+  "electrical.limit.clear",
+  "electrical.limit.get",
 ] as const;

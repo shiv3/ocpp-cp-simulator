@@ -22,6 +22,7 @@ import type {
   ModemWire,
 } from "@ocpp-cp-simulator/contracts/events";
 import type { JsonObject } from "@ocpp-cp-simulator/contracts/behavior";
+import type { ElectricalLimitSnapshotWire } from "@ocpp-cp-simulator/contracts/methods/electricalMethods";
 
 export interface SoapTunnelConfig {
   readonly provider: "ngrok";
@@ -463,6 +464,8 @@ export interface ConnectorStatus {
     "disconnected" | "connected-ready" | "connected-not-ready";
   /** OCPP 2.x block I: the tariff and cost the CSMS sent; absent if none. */
   readonly tariffCost?: TariffCostView;
+  /** External electrical limits (#931); only while one is active. */
+  readonly electricalLimit?: ElectricalLimitSnapshotWire;
 }
 
 export interface ChargePointStatus {

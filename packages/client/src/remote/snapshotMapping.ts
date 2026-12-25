@@ -66,6 +66,7 @@ export function toConnectorSnapshot(
     transactionBatteryCapacityKwh: c.transactionBatteryCapacityKwh ?? null,
     evConnection: c.evConnection,
     ...(c.tariffCost ? { tariffCost: c.tariffCost } : {}),
+    ...(c.electricalLimit ? { electricalLimit: c.electricalLimit } : {}),
   };
 }
 

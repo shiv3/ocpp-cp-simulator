@@ -98,6 +98,9 @@ function connectorSnapshotToWire(
     transactionBatteryCapacityKwh: connector.transactionBatteryCapacityKwh,
     evConnection: connector.evConnection,
     ...(connector.tariffCost ? { tariffCost: connector.tariffCost } : {}),
+    ...(connector.electricalLimit
+      ? { electricalLimit: connector.electricalLimit }
+      : {}),
   };
 }
 

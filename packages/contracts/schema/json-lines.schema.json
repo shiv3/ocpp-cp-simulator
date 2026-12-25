@@ -1,0 +1,56 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/shiv3/ocpp-cp-simulator/packages/contracts/schema/json-lines.schema.json",
+  "title": "ocpp-cp-sim --json: JSON Lines stdin/stdout frames",
+  "description": "One line on stdin is a request, one line on stdout is a response or an event. Contract version 1 (docs/concepts/contract-stability.md). Consumers must ignore members they do not know; the schemas therefore leave additionalProperties open.",
+  "x-contractVersion": 1,
+  "oneOf": [
+    { "$ref": "#/definitions/request" },
+    { "$ref": "#/definitions/responseOk" },
+    { "$ref": "#/definitions/responseError" },
+    { "$ref": "#/definitions/event" }
+  ],
+  "definitions": {
+    "request": {
+      "description": "A command line on stdin. `command` is a CP-scoped control-plane method name (docs/concepts/control-plane.md); the shape of `params` per command is pinned by packages/contracts/src/__tests__/tckContract.methods.test.ts.",
+      "type": "object",
+      "required": ["command"],
+      "properties": {
+        "id": { "type": "string" },
+        "command": { "type": "string", "minLength": 1 },
+        "params": { "type": "object" }
+      }
+    },
+    "responseOk": {
+      "description": "`data` is absent, not null, for a command without a result (pinned per command by tck.jsonLines.golden.bun.test.ts); a command that looks something up (`get_scenario`) answers `data: null` for no match, so the schema allows any value.",
+      "type": "object",
+      "required": ["id", "ok"],
+      "properties": {
+        "id": { "type": ["string", "null"] },
+        "ok": { "const": true },
+        "data": {},
+        "event": false
+      }
+    },
+    "responseError": {
+      "type": "object",
+      "required": ["id", "ok", "error"],
+      "properties": {
+        "id": { "type": ["string", "null"] },
+        "ok": { "const": false },
+        "error": { "type": "string" }
+      }
+    },
+    "event": {
+      "description": "An asynchronous event; it has no `ok` member. `event` is a snake_case name such as `boot_notification`, `connector_status` or `scenario_started`.",
+      "type": "object",
+      "required": ["event", "data", "timestamp"],
+      "properties": {
+        "event": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+        "data": {},
+        "timestamp": { "type": "string", "format": "date-time" },
+        "ok": false
+      }
+    }
+  }
+}

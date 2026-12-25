@@ -305,8 +305,10 @@ Rules:
   (#871).
 - The cable goes with the EV: the auto-reset to `Available` after a stop clears it,
   and whatever frees a connector with a cable in (ChangeAvailability back to
-  Operative, a reservation that ends, the firmware hold) shows `Preparing` (2.x
-  `Occupied`) instead of `Available` (1.6 §4.9; 2.0.1 G01, H03.FR.10). A plug-in on an
+  Operative, a reservation that ends, the firmware hold, an accepted boot) shows
+  `Preparing` (2.x `Occupied`) instead of `Available` (1.6 §4.9; 2.0.1 G01,
+  H03.FR.10). After a boot a connector that a reservation still holds stays
+  `Reserved`. A plug-in on an
   idle `Available` connector always reports `Preparing`.
 - The cable is **persisted** by the daemon with a state DB
   (`connector_runtime.cable_plugged`, schema v34) and a restart or reconnect

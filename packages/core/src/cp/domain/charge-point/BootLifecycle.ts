@@ -110,6 +110,8 @@ export interface BootLifecycleHost {
     | "connectors"
     | "error"
     | "isOnline"
+    | "reservationManager"
+    | "statusWhenFree"
     | "engine"
     | "startHeartbeat"
     | "status"
@@ -400,7 +402,7 @@ export class BootLifecycle {
     const ending = this.host.power().connectorsEndedByPowerRecovery();
     this.host.chargePoint.connectors.forEach((connector) => {
       if (ending.has(connector.id)) return;
-      // Reset to Available only when this is a fresh post-boot state —
+      // Reset to its free status only when this is a fresh post-boot state —
       // i.e. autoReset is enabled AND no transaction is in flight. A
       // connector that was restored from `connector_runtime` with an
       // active transaction must keep its persisted status (typically
@@ -415,11 +417,19 @@ export class BootLifecycle {
         connector.autoResetToAvailable &&
         !connector.hasRunningTransaction
       ) {
-        this.host.chargePoint.updateConnectorStatus(
-          connector.id,
-          OCPPStatus.Available,
-        );
-        return;
+        // With a cable in it is not Available: Preparing (1.6 §4.9 A2, 2.x
+        // Occupied), or still Reserved while a reservation holds it.
+        const free = this.host.chargePoint.statusWhenFree(connector.id);
+        const reserved =
+          free !== OCPPStatus.Available &&
+          connector.status === OCPPStatus.Reserved &&
+          this.host.chargePoint.reservationManager.hasReservationOn(
+            connector.id,
+          );
+        if (!reserved) {
+          this.host.chargePoint.updateConnectorStatus(connector.id, free);
+          return;
+        }
       }
       this.host.chargePoint.reportConnectorStatus(connector.id);
     });

@@ -334,8 +334,10 @@ leaves it out), no component has `Active`, `Available` or `Problem`, so `Active`
 Both handlers answer from the entry (#606). Every element of a request gets a
 result (B05.FR.01, B06.FR.01); a result that is not `Accepted` carries
 `attributeStatusInfo.reasonCode` where the appendices define one (2.0.1 and 2.1
-Part 2 Appendices §5, same codes in both editions). The first matching row
-wins, in this order:
+Part 2 Appendices §5, same codes in both editions). Every `SetVariables`
+result, whatever its status, repeats the requested `attributeType`, or says
+`Actual` when the request named none (B05.FR.03, B05.FR.12). The first matching
+row wins, in this order:
 
 | Request                                                                                                               | `attributeStatus`                      | `reasonCode`          | Clause                             |
 | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | --------------------- | ---------------------------------- |

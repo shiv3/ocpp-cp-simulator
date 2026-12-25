@@ -148,7 +148,15 @@ export class RepositoryStationStore implements StationStore {
         return;
       case "displayMessages":
         if ("save" in change) r.displayMessages.save(change.save);
-        else r.displayMessages.delete(change.delete);
+        else if ("delete" in change) r.displayMessages.delete(change.delete);
+        else {
+          for (const old of r.displayMessages.load()) {
+            r.displayMessages.delete(old.id);
+          }
+          for (const message of change.replaceAll) {
+            r.displayMessages.save(message);
+          }
+        }
         return;
       case "monitoring":
         if ("save" in change) r.variableMonitors.save(change.save);

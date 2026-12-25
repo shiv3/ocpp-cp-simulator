@@ -3,6 +3,9 @@ import { describe, expect, it } from "bun:test";
 
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import { makeChargePoint } from "../../../domain/charge-point/__tests__/chargePointFixtures";
+import { noDatabaseRepositories } from "../../../domain/persistence/noDatabaseRepositories";
+import { RepositoryStationStore } from "../../../domain/persistence/RepositoryStationStore";
+import { restoreSnapshot } from "../../../domain/persistence/restoreSnapshot";
 import { Logger } from "../../../shared/Logger";
 import {
   handleGetDisplayMessagesV201,
@@ -86,6 +89,35 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
     });
   },
 );
+
+describe("display messages in a snapshot", () => {
+  it("are in the station document, restore into another database, and leave no timer behind", () => {
+    const first = makeChargePoint({
+      id: "cp-snap",
+      ocppVersion: "OCPP-2.0.1",
+      database: BunSqliteDatabase.open(":memory:"),
+    });
+    const end = new Date(Date.now() + 60_000).toISOString();
+    first.displayMessages.set(info(1, { endDateTime: end }));
+    const snapshot = first.snapshot();
+    expect(snapshot.station.displayMessages).toEqual([
+      info(1, { endDateTime: end }),
+    ]);
+    expect(snapshot.station.timers).toBeDefined();
+    first.dispose();
+    expect(first.stationDocument.timers).toBeUndefined();
+
+    const db = BunSqliteDatabase.open(":memory:");
+    const repository = new SqliteDisplayMessageRepository("cp-snap", db);
+    repository.save(info(9));
+    const store = new RepositoryStationStore(
+      { ...noDatabaseRepositories(), displayMessages: repository },
+      "cp-snap",
+    );
+    restoreSnapshot(store, snapshot, "OCPP-2.0.1");
+    expect(repository.load()).toEqual([info(1, { endDateTime: end })]);
+  });
+});
 
 describe("SqliteDisplayMessageRepository", () => {
   it("skips an unreadable row", () => {

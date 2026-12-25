@@ -89,6 +89,11 @@ export type StationChange =
   /** One OCPP 2.x display message stored or removed (O01.FR.10). */
   | { readonly slice: "displayMessages"; readonly save: DisplayMessage }
   | { readonly slice: "displayMessages"; readonly delete: number }
+  /** The stored messages become exactly these (a snapshot restore). */
+  | {
+      readonly slice: "displayMessages";
+      readonly replaceAll: readonly DisplayMessage[];
+    }
   | { readonly slice: "monitoring"; readonly save: VariableMonitor }
   | { readonly slice: "monitoring"; readonly delete: number }
   | { readonly slice: "monitoring"; readonly base: MonitoringBase }

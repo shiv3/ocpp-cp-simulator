@@ -221,9 +221,8 @@ export class OCPPSoapServer {
               OCPPErrorCodeV16.PropertyConstraintViolation;
           throw new OCPPSoapFaultError(
             `Dispatch error for ${envelope.operation}: ${errorMessage(dispatchErr)}`,
-            ...(sender
-              ? ([400, "Sender"] as const)
-              : ([500, "Receiver"] as const)),
+            sender ? 400 : 500,
+            sender ? "Sender" : "Receiver",
           );
         }
       } else {

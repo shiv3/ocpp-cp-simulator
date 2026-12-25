@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "cert201-trigger-transaction-event-all",
   "name": "OCPP 2.x CP: Trigger Message — TransactionEvent (all EVSEs)",
   "description": "During a transaction the CSMS triggers TransactionEvent without an EVSE (comparable to TC_F_14_CSMS): the charge point answers Accepted and sends an Updated event with triggerReason Trigger for the running transaction, which the CSMS must answer.",

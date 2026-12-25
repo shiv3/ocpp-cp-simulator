@@ -22,6 +22,7 @@ import { scenarioInstanceId } from "../scenarioInstanceId";
 import type { ScenarioRunRecorder } from "@ocpp-cp-simulator/core/cp/application/verification/ScenarioRunRecorder";
 import {
   assertLoadableScenario,
+  checkLoadableScenario,
   validateLoadableScenario,
 } from "@ocpp-cp-simulator/core/scenario/loadableScenario";
 import type { CLIChargePointService } from "../service";
@@ -318,6 +319,18 @@ export function restoreScenariosFromDatabase(
     for (const def of defs) {
       // Skip already-loaded scenarios so calling this twice is a no-op.
       if (host.scenarios.has(def.id)) continue;
+      // A stored definition the load gate now refuses (a node type this
+      // runtime does not know, a newer file format) is not loaded: running it
+      // would skip steps. It stays in the database untouched and the daemon
+      // starts; the operator is told which scenario and why.
+      const check = checkLoadableScenario(def);
+      if (check.errors.length > 0) {
+        process.stderr.write(
+          `[CLI] stored scenario ${String(def.id)} on ${host.chargePoint.id} ` +
+            `connector ${connectorId} was not loaded: ${check.errors.join("; ")}\n`,
+        );
+        continue;
+      }
       host.scenarios.set(def.id, { definition: def, connectorId });
       total += 1;
     }

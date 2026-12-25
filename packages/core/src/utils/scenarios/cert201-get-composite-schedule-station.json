@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "cert201-get-composite-schedule-station",
   "name": "OCPP 2.x CP: Get Composite Schedule — whole charging station",
   "description": "The CSMS asks for the composite schedule of the whole charging station (evseId 0) over 300 s (comparable to TC_K_44_CSMS); the charge point answers Accepted with a schedule.",

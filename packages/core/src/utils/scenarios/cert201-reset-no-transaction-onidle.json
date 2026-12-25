@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "cert201-reset-no-transaction-onidle",
   "name": "OCPP 2.x CP: Reset (OnIdle, no transaction)",
   "description": "The CSMS resets an idle charge point with type OnIdle (comparable to TC_B_20_CSMS): the charge point answers Accepted, reboots and sends BootNotification, which the CSMS must answer; Accepted is expected (any other status only warns).",

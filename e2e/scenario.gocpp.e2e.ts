@@ -215,22 +215,14 @@ describe("scenario-driven gocpp e2e", () => {
   );
 
   test(
-    "configSet scenario updates HeartbeatInterval observable via GetVariables",
+    "configSet scenario changes HeartbeatInterval for the run only (GetVariables sees it during the run, the old value after)",
     async () => {
       const version: OcppVersion = "OCPP-2.0.1";
       const csms = getCsms(version);
       const cpId = "cp201-scenario-config-set";
       const cp = makeChargePoint(cpId, version, csms);
 
-      try {
-        await connectBootReady(cp, cpId, csms, version);
-
-        const result = await runScenario(cp, makeConfigSetScenario(), {
-          timeoutMs: 20_000,
-        });
-        expect(result.completed).toBe(true);
-        expect(result.errored).toBe(false);
-
+      const heartbeatInterval = async (): Promise<unknown> => {
         const commandResult = assertCommandResult(
           await csms.command({
             cpId,
@@ -247,13 +239,37 @@ describe("scenario-driven gocpp e2e", () => {
           commandResult.getVariableResult,
           "getVariableResult",
         );
-
         expect(first).toMatchObject({
           attributeStatus: "Accepted",
           component: { name: "OCPPCommCtrlr" },
           variable: { name: "HeartbeatInterval" },
-          attributeValue: HEARTBEAT_INTERVAL_VALUE,
         });
+        return (first as { attributeValue?: unknown }).attributeValue;
+      };
+
+      try {
+        await connectBootReady(cp, cpId, csms, version);
+        const before = await heartbeatInterval();
+        expect(before).not.toBe(HEARTBEAT_INTERVAL_VALUE);
+
+        let duringRun: unknown;
+        const result = await runScenario(cp, makeConfigSetScenario(), {
+          timeoutMs: 20_000,
+          // The run is parked on its last wait: the configSet node has run,
+          // the run has not ended.
+          onParkStart: async () => {
+            duringRun = await heartbeatInterval();
+            assertCommandResult(await sendRemoteStart(csms, cpId, version));
+          },
+        });
+        expect(result.completed).toBe(true);
+        expect(result.errored).toBe(false);
+
+        // The change is in force while the run goes on, and only then: a run
+        // puts back the configuration it changed (#1483), so the value the
+        // CSMS reads afterwards is the one from before the run.
+        expect(duringRun).toBe(HEARTBEAT_INTERVAL_VALUE);
+        expect(await heartbeatInterval()).toBe(before);
       } finally {
         await cp.disconnect();
       }

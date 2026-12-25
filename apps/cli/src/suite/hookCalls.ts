@@ -1,3 +1,4 @@
+import { fillIdTokenTypes } from "@ocpp-cp-simulator/contracts/transactionVocabulary";
 import type {
   ScenarioHookContext,
   ScenarioHooks,
@@ -97,6 +98,7 @@ export function createCallHooks(params: {
         connectorId: context.connectorId,
         evseId: profile.evse_id ?? context.evseId,
         tokens,
+        complete: fillIdTokenTypes,
         now: (params.now ?? Date.now)(),
       });
       const call = refused

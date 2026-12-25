@@ -89,21 +89,16 @@ function change16(cp: ChargePoint, req: ChangeAvailability16Request) {
 
   const { levels } = cp.connectorWiring;
   if (req.connectorId === 0) {
-    // §5.2: if any connector has an active transaction we have to defer,
-    // even for the CP-wide form.
-    const busy = [...cp.connectors.values()].filter((c) => c.transaction);
-    for (const connector of busy) schedule(cp, connector, target);
-    if (busy.length > 0) return { response: { status: "Scheduled" } };
-
-    levels.change({
-      level: "all",
-      connectorIds: [...cp.connectors.keys()],
-      to: target,
-    });
-    cp.updateConnectorStatus(0, statusOf(cp, target, 0));
-    for (const connector of cp.connectors.values()) putInForce(cp, connector);
-    cp.persistAvailability();
-    return { response: { status: "Accepted" } };
+    // §5.2: "the status change applies to the Charge Point and all
+    // Connectors". An idle connector changes now; one with a transaction, and
+    // the charge point itself, wait for the transaction to end (`Scheduled`).
+    const { waiting, apply } = groupChange(
+      cp,
+      { level: "all", connectorIds: [...cp.connectors.keys()], to: target },
+      [...cp.connectors.values()],
+    );
+    apply();
+    return { response: { status: waiting ? "Scheduled" : "Accepted" } };
   }
 
   const connector = cp.getConnector(req.connectorId);
@@ -112,14 +107,36 @@ function change16(cp: ChargePoint, req: ChangeAvailability16Request) {
     // the closest match.
     return { response: { status: "Rejected" } };
   }
-  if (connector.transaction) {
+  // §5.2: a request for the state the connector is already in is Accepted,
+  // also during a transaction, and drops a pending opposite change; only a
+  // real change waits.
+  if (connector.transaction && connector.availability !== target) {
     schedule(cp, connector, target);
     return { response: { status: "Scheduled" } };
   }
   levels.change({ level: "connector", connectorId: connector.id, to: target });
-  putInForce(cp, connector);
+  if (connector.transaction) {
+    connector.scheduledAvailability = null;
+    withdrawStation(cp);
+  } else {
+    putInForce(cp, connector);
+  }
   cp.persistAvailability();
   return { response: { status: "Accepted" } };
+}
+
+/**
+ * A station set Inoperative as a whole while a transaction ran goes Unavailable
+ * itself once no transaction holds the change back any more (1.6 §5.2, 2.0.1
+ * G04.FR.06).
+ */
+export function withdrawStation(cp: ChargePoint): void {
+  if (
+    cp.status !== OCPPStatus.Unavailable &&
+    cp.connectorWiring.levels.stationWithdrawn(cp.connectors.values())
+  ) {
+    cp.updateConnectorStatus(0, OCPPStatus.Unavailable);
+  }
 }
 
 /** A connector's own change waits for the end of its transaction. */
@@ -212,43 +229,59 @@ function change2(cp: ChargePoint, req: ChangeAvailability2Request) {
 
 /**
  * OCPP 2.x: the station, or an EVSE with several connectors, becomes Operative
- * or Inoperative (G03, G04). The connectors keep their own availability (G04
- * Note 1), so one that was set Inoperative before stays Unavailable when the
- * level above is Operative again (G04.FR.08).
- *
- * G03.FR.03 / G04.FR.04: a request for the state they are already in is
- * Accepted; Scheduled applies only to a change that is really pending
- * (G03.FR.05, G04.FR.06). A busy connector already in the target state just
- * drops an opposite schedule.
+ * or Inoperative (G03, G04).
  */
 function changeGroup(
   cp: ChargePoint,
   change: AvailabilityChange,
   members: readonly Connector[],
 ) {
+  const { waiting, apply } = groupChange(cp, change, members);
+  return {
+    response: { status: waiting ? "Scheduled" : "Accepted" },
+    after: async () => apply(),
+  };
+}
+
+/**
+ * A change of a level above the connectors: whether it has to wait at a busy
+ * connector, and making it. On 2.x the connectors keep their own availability
+ * (G04 Note 1), so one that was set Inoperative before stays Unavailable when
+ * the level above is Operative again (G04.FR.08); on 1.6 the change is every
+ * connector's own (§5.2, level `all`).
+ *
+ * 1.6 §5.2, G03.FR.03, G04.FR.04: a request for the state they are already in
+ * is Accepted; Scheduled applies only to a change that is really pending
+ * (G03.FR.05, G04.FR.06). A busy connector already in the target state just
+ * drops an opposite schedule.
+ */
+function groupChange(
+  cp: ChargePoint,
+  change: AvailabilityChange,
+  members: readonly Connector[],
+): { readonly waiting: boolean; readonly apply: () => void } {
   const { levels } = cp.connectorWiring;
   const waiting = members.some(
     (c) => c.transaction && c.availability !== levels.effective(c.id, change),
   );
-  return {
-    response: { status: waiting ? "Scheduled" : "Accepted" },
-    after: async () => {
-      if (change.level === "station" && !waiting) {
-        cp.updateConnectorStatus(0, statusOf(cp, change.to, 0));
+  const apply = () => {
+    // Only going out of service waits for the sessions.
+    if (change.level !== "evse" && (!waiting || change.to === "Operative")) {
+      cp.updateConnectorStatus(0, statusOf(cp, change.to, 0));
+    }
+    levels.change(change);
+    for (const connector of members) {
+      const next = levels.effective(connector.id);
+      if (connector.transaction) {
+        // G04.FR.07 / G04.FR.08 and TC_G_14_CS: only the busy EVSEs wait.
+        connector.scheduledAvailability =
+          connector.availability === next ? null : next;
+      } else {
+        // Every idle connector reports its state, as before.
+        putInForce(cp, connector);
       }
-      levels.change(change);
-      for (const connector of members) {
-        const next = levels.effective(connector.id);
-        if (connector.transaction) {
-          // G04.FR.07 / G04.FR.08 and TC_G_14_CS: only the busy EVSEs wait.
-          connector.scheduledAvailability =
-            connector.availability === next ? null : next;
-        } else {
-          // Every idle connector reports its state, as before.
-          putInForce(cp, connector);
-        }
-      }
-      cp.persistAvailability();
-    },
+    }
+    cp.persistAvailability();
   };
+  return { waiting, apply };
 }

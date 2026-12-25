@@ -6,6 +6,7 @@
 // trace like any other recorded session.
 import { afterEach, describe, expect, test } from "bun:test";
 import type { ChargePoint } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
+import { OCPPStatus } from "@ocpp-cp-simulator/core/cp/domain/types/OcppTypes";
 import type { BehaviorRun } from "@ocpp-cp-simulator/core/test/behavior/runBehavior";
 import { checkTraceInvariants } from "@ocpp-cp-simulator/trace/invariants/checkTraceInvariants";
 import {
@@ -153,6 +154,26 @@ describe("bundled scenarios satisfy the trace invariants (#1227)", () => {
     expect(powers[powers.length - 1]).toBeLessThan(powers[0] * 0.95);
   }, 60_000);
 
+  test("AC 11 kW three-phase on OCPP 2.0.1: an Updated at every TxUpdatedInterval (E02.FR.10)", async () => {
+    session = await recordTemplate("full-charging-cycle-201", {
+      version: "2.0.1",
+      runMs: 320_000,
+      beforeConnect: ac11,
+      transportOptions: charger(11_000),
+      setup: sampling201,
+      drive: async (run) => {
+        await run.advanceInSteps(1000, 1000);
+        run.cp.updateConnectorStatus(1, OCPPStatus.Charging);
+      },
+    });
+    const result = checkTraceInvariants(session.records, {
+      batteryCapacityWh: CAPACITY_WH,
+      maxPowerW: 11_000,
+    });
+    expect(violations(result)).toEqual([]);
+    expectChecked(result, ["energy.integral", "meter.timestamps"]);
+  }, 60_000);
+
   test("a TxProfile lowers the limit mid-session and a clear lifts it", async () => {
     session = await recordTemplate("full-charging-cycle", {
       version: "1.6",
@@ -243,9 +264,9 @@ describe("known violations (#1227): checked without the failing invariant", () =
   );
 
   test(
-    "OCPP 2.0.1: no TransactionEvent(Updated) at TxUpdatedInterval",
+    "OCPP 2.0.1: a scenario start leaves the connector Preparing, so the samples read 0 W while the register moves",
     () =>
-      known("full-charging-cycle-201", "meter.timestamps", {
+      known("full-charging-cycle-201", "energy.integral", {
         version: "2.0.1",
         runMs: 320_000,
         beforeConnect: ac11,

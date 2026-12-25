@@ -8,6 +8,7 @@ import type {
   UnlockOutcomeNodeData,
   UseBehaviorNodeData,
 } from "../ScenarioTypes";
+import { fillIdTokenTypes } from "@ocpp-cp-simulator/contracts/transactionVocabulary";
 import { wallMsBetween } from "../../../shared/clock";
 import { resolveFrom } from "../resolveFrom";
 import { jsonProblem } from "../../behavior/paramsSchema";
@@ -116,11 +117,13 @@ export async function executeOcppCall(
       );
     }
   }
-  const payload = resolveFrom(
+  const authored = resolveFrom(
     data.payload,
     ctx.fromScope(flow),
     `ocppCall(${action})`,
   ) as Record<string, unknown>;
+  // A payload that skips the schema check is sent as written, faults included.
+  const payload = skipValidation ? authored : fillIdTokenTypes(authored);
   if (data.messageType === "send") {
     // #1096: an OCPP 2.1 SEND is never answered; written is all there is.
     if (!ctx.callbacks.onSendOcppSend) {

@@ -423,6 +423,7 @@ document with the store in M11.
 | `power`              | `power.ts`              | `PowerLossController`                               | not stored (as before)                              |
 | `modem`              | `modem.ts`              | `CellularModem`                                     | `kv` row `modem:<cpId>` (as before)                 |
 | `monitoring`         | `monitoring.ts`         | `MonitoringStore`                                   | `variable_monitors` rows (as before)                |
+| `displayMessages`    | `displayMessages.ts`    | `DisplayMessageStore`                               | `display_messages` rows (new, schema v40)           |
 | `variables`          | `variables.ts`          | `DeviceModelTargets`, `ConfigurationStore`          | not stored (as before)                              |
 
 **StationStore (M11).** The one port a station's state is read through when it

@@ -1,3 +1,4 @@
+import { assertTlsTrustExclusive } from "../registry/tlsTrustInit";
 import type { JsonObject } from "@ocpp-cp-simulator/contracts/behavior";
 import {
   ARRAY_MAX_ITEMS,
@@ -52,6 +53,7 @@ export async function createOneCp(
   deps: RuntimeSocketIoDeps,
   params: Params<"cp.create">,
 ): Promise<string> {
+  assertTlsTrustExclusive(params);
   const init = parseCreateInput(deps, params);
   if (isSoapVersion(init.ocppVersion) && init.soapCallbackUrl) {
     const suffixWarning = soapCallbackUrlSuffixWarning(init.soapCallbackUrl);
@@ -635,6 +637,7 @@ export async function updateCp(
 ): Promise<{ cpId: string }> {
   const existing = deps.registry.get(params.cpId);
   if (!existing) throw new RpcFailure("not_found", "");
+  assertTlsTrustExclusive(params);
   const init = parseCreateInput(deps, mergeUpdateParams(params, existing));
   await runFacadeOperation(() =>
     deps.chargePointService.updateChargePoint(
@@ -769,6 +772,7 @@ function mergeUpdateParams(
   preserveWhenMissing(merged, "topology", init.topology);
   preserveWhenMissing(merged, "modem", init.modem);
   preserveWhenMissing(merged, "tlsCaPath", init.tlsCaPath);
+  preserveWhenMissing(merged, "tlsTrust", init.tlsTrust);
   preserveWhenMissing(merged, "tlsCertPath", init.tlsCertPath);
   preserveWhenMissing(merged, "tlsKeyPath", init.tlsKeyPath);
   preserveWhenMissing(merged, "tls", init.tls);

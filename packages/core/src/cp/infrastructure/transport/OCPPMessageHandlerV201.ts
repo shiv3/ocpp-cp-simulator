@@ -51,6 +51,7 @@ import type {
 import { DataTransferHandler } from "./handlers";
 import { v201StatusEvse } from "./v201/topologyWireV201";
 import { TransactionMessagesV201 } from "./v201/transactionMessagesV201";
+import { watchExternalLimitsV201 } from "./v201/externalLimitsV201";
 import { CertificateSigningV201 } from "./v201/certificateSigningV201";
 import { StatusReportsV201 } from "./v201/statusReportsV201";
 import {
@@ -184,6 +185,7 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
       sendTransactionEventCall: (connectorId, payload) =>
         this._transactionEvents.sendTransactionEventCall(connectorId, payload),
     });
+    watchExternalLimitsV201(chargePoint, logger, this._transactionMessages);
     this._pendingQueue = new PendingMessageQueue(
       chargePoint.stationStore,
       QUEUED_ON_OCPP2,

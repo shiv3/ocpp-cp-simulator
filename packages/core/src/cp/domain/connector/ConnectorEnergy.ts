@@ -157,16 +157,47 @@ export class ConnectorEnergy {
   /** Integrate the export power since the previous tick. Called at the start
    *  of every register tick; a no-op without a discharge term. */
   integrateExport(): void {
-    if (!this.host.meterRealism()?.export) return;
+    const realism = this.host.meterRealism();
+    if (!realism?.export && !realism?.bidirectional) return;
     const now = this.host.now();
     const point = this.host.operatingPoint();
     if (this.host.exportTickedAt() !== null && point.exportW > 0) {
-      this.host.setExportWh(
-        this.host.exportWh() +
-          (point.exportW * (now - this.host.exportTickedAt()!)) / 3_600_000,
-      );
+      const movedWh =
+        (point.exportW * (now - this.host.exportTickedAt()!)) / 3_600_000;
+      this.host.setExportWh(this.host.exportWh() + movedWh);
+      // A discharge setpoint takes the energy out of the vehicle's battery
+      // (#1159); the forced export of #615 never moved the SoC and still
+      // does not.
+      if (!realism.export) this.discharge(movedWh);
     }
     this.host.setExportTickedAt(now);
+  }
+
+  /** Energy a discharge setpoint took out of the battery in the session
+   *  `dischargedKey` names (#1159), in Wh. */
+  private dischargedWh = 0;
+  private dischargedKey = "none";
+
+  private sessionKey(): string {
+    return String(this.host.transaction()?.startTime?.getTime() ?? "none");
+  }
+
+  /** What this session discharged so far, in Wh; 0 for a new session. */
+  private sessionDischargedWh(): number {
+    return this.dischargedKey === this.sessionKey() ? this.dischargedWh : 0;
+  }
+
+  /** Book `wh` discharged and let the SoC follow when it is derived from the
+   *  meter (the same switch as on the import side). */
+  private discharge(wh: number): void {
+    this.dischargedWh = this.sessionDischargedWh() + wh;
+    this.dischargedKey = this.sessionKey();
+    if (!this.host.socMeterSyncEnabled()) return;
+    const derived = this.socFromMeterValue(this.host.meterValueWh());
+    if (derived !== null && this.host.socPercent() !== derived) {
+      this.host.setSocPercent(derived);
+      this.host.emit("socChange", { soc: derived });
+    }
   }
 
   /**
@@ -213,7 +244,10 @@ export class ConnectorEnergy {
 
     const initial = this.host.sessionIntent().initialSoc ?? 0;
     const meterStart = this.host.transaction()?.meterStart ?? 0;
-    const deliveredKWh = Math.max(0, meterValueWh - meterStart) / 1000;
+    // Net of what a discharge setpoint took back out (#1159; 0 otherwise).
+    const deliveredKWh =
+      (Math.max(0, meterValueWh - meterStart) - this.sessionDischargedWh()) /
+      1000;
     const derived = initial + (deliveredKWh / capacity) * 100;
     return Math.min(100, Math.max(0, derived));
   }
@@ -311,7 +345,8 @@ export class ConnectorEnergy {
     if (capacity <= 0) return null;
     const initial = this.host.sessionIntent().initialSoc ?? 0;
     const meterStart = this.host.transaction()?.meterStart ?? 0;
-    const deliveredKWh = ((soc - initial) / 100) * capacity;
+    const deliveredKWh =
+      ((soc - initial) / 100) * capacity + this.sessionDischargedWh() / 1000;
     if (deliveredKWh <= 0) return meterStart;
     return Math.round(meterStart + deliveredKWh * 1000);
   }

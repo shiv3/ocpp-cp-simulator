@@ -22,6 +22,7 @@ import { rngOf } from "../../shared/rng";
 import { whenWireQuiet } from "../verification/wireQuiet";
 import { waitForRemoteStart, waitForRemoteStop } from "./remoteTriggerWaits";
 import { waitForCsmsCall, waitForCsmsCallReplacing } from "./csmsCallWaits";
+import { applyExternalLimitNode } from "./externalLimitNode";
 import type { ScenarioHooks } from "./ScenarioHooks";
 import { runModemCommand } from "../../domain/modem/modemCommands";
 import {
@@ -605,6 +606,8 @@ export const createScenarioExecutorCallbacks = (
     onSendOcppSend: (request) => chargePoint.sendOcppSend(request),
     onSendRawFrame: (request) => chargePoint.sendRawFrame(request),
     onRebootStation: () => chargePoint.reset("LocalReset"),
+    onExternalLimit: (data) =>
+      applyExternalLimitNode(chargePoint, connector, data),
     // Schema 1.16: the station verbs, each the control-plane operation of
     // the same name on this run's connector.
     onSetEvReady: (ready) => chargePoint.evSetReady(connector.id, ready),

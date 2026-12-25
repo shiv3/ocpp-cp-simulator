@@ -65,6 +65,7 @@ export function snapshotToWireStatus(
     networkSim: snapshot.networkSim,
     config: snapshot.config,
     modem: snapshot.modem,
+    displayMessages: snapshot.displayMessages,
   });
 }
 
@@ -96,6 +97,10 @@ function connectorSnapshotToWire(
     transactionTagId: connector.transactionTagId,
     transactionBatteryCapacityKwh: connector.transactionBatteryCapacityKwh,
     evConnection: connector.evConnection,
+    ...(connector.tariffCost ? { tariffCost: connector.tariffCost } : {}),
+    ...(connector.electricalLimit
+      ? { electricalLimit: connector.electricalLimit }
+      : {}),
     ...(connector.vehicle && { vehicle: connector.vehicle }),
   };
 }

@@ -65,6 +65,8 @@ export function toConnectorSnapshot(
     transactionTagId: c.transactionTagId ?? null,
     transactionBatteryCapacityKwh: c.transactionBatteryCapacityKwh ?? null,
     evConnection: c.evConnection,
+    ...(c.tariffCost ? { tariffCost: c.tariffCost } : {}),
+    ...(c.electricalLimit ? { electricalLimit: c.electricalLimit } : {}),
     ...(c.vehicle && { vehicle: c.vehicle }),
   };
 }
@@ -83,6 +85,7 @@ export function toChargePointSnapshot(s: StatusWire): ChargePointSnapshot {
       : undefined,
     networkSim: s.networkSim ?? null,
     ...(s.modem ? { modem: s.modem } : {}),
+    ...(s.displayMessages ? { displayMessages: s.displayMessages } : {}),
     config: s.config ? toSnapshotConfig(s.config) : undefined,
   };
 }
@@ -118,6 +121,7 @@ export function toSnapshotConfig(
     chargerCapabilities: config.chargerCapabilities,
     ...(config.topology === undefined ? {} : { topology: config.topology }),
     tlsCaPath: config.tlsCaPath,
+    ...(config.tlsTrust === undefined ? {} : { tlsTrust: config.tlsTrust }),
     tlsCertPath: config.tlsCertPath,
     tlsKeyPath: config.tlsKeyPath,
     bootNotification: config.bootNotification ?? null,

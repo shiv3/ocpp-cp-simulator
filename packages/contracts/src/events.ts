@@ -8,6 +8,7 @@
 // `eventToWire` still defensively deep-strips sensitive keys such as
 // `password` and `AuthorizationKey` as a belt-and-suspenders guard.
 
+import { electricalLimitSnapshotSchema } from "./methods/electricalMethods";
 import { z } from "zod";
 import { normalizeKeyName, redactSensitiveValue } from "./redaction";
 import { OBJ_MAX_BYTES, STR_256, STR_64K, boundedObject } from "./limits";
@@ -20,6 +21,8 @@ import {
   type ReadonlyStationTopology,
 } from "./stationTopology";
 import { labelsSchema, type Labels } from "./labels";
+import { tlsTrustSchema, type TlsTrustWire } from "./tlsRoot";
+import { tariffCostViewSchema } from "./tariffCost";
 import type { OcppSecurityProfile } from "./securityProfile";
 import {
   transportConfigSchema,
@@ -109,6 +112,8 @@ interface FullCpConfig {
   /** Reconnect policy and WebSocket client options (#609, #611). */
   transport?: TransportConfigWire;
   tlsCaPath?: string;
+  /** #1144: registry roots this charge point trusts instead of the defaults. */
+  tlsTrust?: TlsTrustWire;
   tlsCertPath?: string;
   tlsKeyPath?: string;
   bootNotification: FullBootNotification | null;
@@ -181,6 +186,7 @@ export function redactCp(config: FullCpConfig): WireCpConfig {
       ? { transport: redactTransport(config.transport) }
       : {}),
     tlsCaPath: config.tlsCaPath,
+    ...(config.tlsTrust ? { tlsTrust: config.tlsTrust } : {}),
     tlsCertPath: config.tlsCertPath,
     tlsKeyPath: config.tlsKeyPath,
     bootNotification: config.bootNotification ?? null,
@@ -205,6 +211,9 @@ export function redactCp(config: FullCpConfig): WireCpConfig {
               ? { dcEfficiency: c.dcEfficiency }
               : {}),
             ...(c.meter ? { meter: structuredClone(c.meter) } : {}),
+            ...(c.bidirectional
+              ? { bidirectional: structuredClone(c.bidirectional) }
+              : {}),
           })),
           ...(config.chargerCapabilities.mainMeter
             ? {
@@ -275,6 +284,7 @@ export const wireCpConfigSchema = z
       .optional(),
     transport: transportConfigSchema.optional(),
     tlsCaPath: STR_64K.optional(),
+    tlsTrust: tlsTrustSchema.optional(),
     tlsCertPath: STR_64K.optional(),
     tlsKeyPath: STR_64K.optional(),
     bootNotification: bootNotificationWireSchema,
@@ -435,6 +445,10 @@ export const connectorStatusWireSchema = z
     evConnection: z
       .enum(["disconnected", "connected-ready", "connected-not-ready"])
       .optional(),
+    // 2.x block I: absent when the CSMS sent no tariff or cost.
+    tariffCost: tariffCostViewSchema.optional(),
+    // #931: only while an external electrical limit is active.
+    electricalLimit: electricalLimitSnapshotSchema.optional(),
     // #835: absent without a vehicle behavior (and from an older daemon).
     vehicle: vehicleStatusWireSchema.optional(),
   })
@@ -496,6 +510,19 @@ export const modemWireSchema = z
   .strict();
 export type ModemWire = z.infer<typeof modemWireSchema>;
 
+/**
+ * One OCPP 2.x display message the station stores (O01-O06): the
+ * `MessageInfoType` as the CSMS set it, and whether it is on the display
+ * now (after its `startDateTime`, O01.FR.06).
+ */
+export const displayMessageWireSchema = z
+  .object({
+    displayed: z.boolean(),
+    message: z.record(z.string(), z.unknown()),
+  })
+  .strict();
+export type DisplayMessageWire = z.infer<typeof displayMessageWireSchema>;
+
 export const statusWireSchema = z
   .object({
     id: STR_64K,
@@ -520,6 +547,8 @@ export const statusWireSchema = z
     config: wireCpConfigSchema.optional(),
     /** #928: absent when the station has no modem model. */
     modem: modemWireSchema.optional(),
+    /** OCPP 2.x: the stored display messages; absent when there are none. */
+    displayMessages: z.array(displayMessageWireSchema).max(1_000).optional(),
   })
   .strict();
 export type StatusWire = z.infer<typeof statusWireSchema>;
@@ -536,6 +565,7 @@ interface FullStatus {
   networkSim?: { enabled: boolean; manualRuleIds: string[] } | null;
   config?: FullCpConfig;
   modem?: ModemWire;
+  displayMessages?: DisplayMessageWire[];
 }
 
 /** Map `service.getStatus()` → wire status with the embedded config redacted. */
@@ -549,6 +579,9 @@ export function statusToWire(status: FullStatus): StatusWire {
     networkSim: status.networkSim,
     config: status.config ? redactCp(status.config) : undefined,
     ...(status.modem ? { modem: status.modem } : {}),
+    ...(status.displayMessages?.length
+      ? { displayMessages: status.displayMessages }
+      : {}),
   };
 }
 

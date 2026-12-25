@@ -80,9 +80,12 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])("%s GetBaseReport", (ocppVersion) => {
         expect(ids).not.toContain(id());
         continue;
       }
-      // This station's topology declares no connector types.
+      // This station's topology declares no connector types and it has no
+      // TariffCostCtrlr capability.
       if (def.optional === true) {
-        expect(ids).not.toContain(id(1));
+        expect(ids).not.toContain(
+          DEVICE_MODEL.isEvseScoped(def.component) ? id(1) : id(),
+        );
         continue;
       }
       if (DEVICE_MODEL.isEvseScoped(def.component)) {

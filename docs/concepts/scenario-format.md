@@ -1,7 +1,7 @@
 ---
-title: Scenario file format (v1.16)
+title: Scenario file format (v1.17)
 type: concept
-summary: The node-graph JSON format for scripted charge-point behavior — 34 node types, edges, triggers, EV settings, assertions with a two-axis verdict, `useBehavior` params and disable, the 1.6 decision and notify nodes with the read-only `$from` roots, the 1.8 timeout edges, the 1.9 parallel and join nodes, the 1.10 loop edges, the 1.11 `statusChange` `allowInvalidTransition`, the 1.12 `ocppVersions` / `csmsExpectations` template metadata, the 1.13 `maxDurationSeconds` bound, and the limits of the format — as exported by the editor and accepted by the CLI, daemon and MCP; JSON Schema is the source of truth.
+summary: The node-graph JSON format for scripted charge-point behavior — 35 node types, edges, triggers, EV settings, assertions with a two-axis verdict, `useBehavior` params and disable, the 1.6 decision and notify nodes with the read-only `$from` roots, the 1.8 timeout edges, the 1.9 parallel and join nodes, the 1.10 loop edges, the 1.11 `statusChange` `allowInvalidTransition`, the 1.12 `ocppVersions` / `csmsExpectations` template metadata, the 1.13 `maxDurationSeconds` bound, and the limits of the format — as exported by the editor and accepted by the CLI, daemon and MCP; JSON Schema is the source of truth.
 sources:
   - packages/core/schema/scenario.schema.json
   - packages/core/src/cp/application/verification/csmsResponseValidation.ts
@@ -59,7 +59,7 @@ related:
 updated: 2026-12-24
 ---
 
-# Scenario File Format (v1.16)
+# Scenario File Format (v1.17)
 
 A **node-graph JSON file** describing a scripted charge-point behavior: a
 directed graph of typed nodes (status changes, transactions, meter values,
@@ -77,7 +77,7 @@ that schema, not a replacement for it.
 
 ## Status & scope
 
-- **Version `1.16`** (`schemaVersion`). Files stamped `1.0` to `1.15` remain valid — 1.x
+- **Version `1.17`** (`schemaVersion`). Files stamped `1.0` to `1.16` remain valid — 1.x
   is purely additive (see [Versioning](#versioning)).
 - Covers the full 34-node discriminated union the scenario engine supports
   (see [Node types](#node-types) below).
@@ -139,7 +139,7 @@ written for.
 
 | Field                   | Type                                                                            | Required | Notes                                                                                                                                                                                                                                                                                                                                                                            |
 | ----------------------- | ------------------------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `schemaVersion`         | string                                                                          | No       | e.g. `"1.16"` (current); `"1.15"`, `"1.14"`, `"1.13"`, `"1.12"`, `"1.11"`, `"1.10"`, `"1.9"`, `"1.8"`, `"1.7"`, `"1.6"`, `"1.5"`, `"1.4"`, `"1.3"`, `"1.2"`, `"1.1"` and `"1.0"` remain valid — additive. Absent on files predating issue #214 — still valid.                                                                                                                    |
+| `schemaVersion`         | string                                                                          | No       | e.g. `"1.17"` (current); `"1.16"`, `"1.15"`, `"1.14"`, `"1.13"`, `"1.12"`, `"1.11"`, `"1.10"`, `"1.9"`, `"1.8"`, `"1.7"`, `"1.6"`, `"1.5"`, `"1.4"`, `"1.3"`, `"1.2"`, `"1.1"` and `"1.0"` remain valid — additive. Absent on files predating issue #214 — still valid.                                                                                                          |
 | `id`                    | string                                                                          | Yes      | Stable scenario identifier.                                                                                                                                                                                                                                                                                                                                                      |
 | `templateId`            | string                                                                          | No       | Set automatically when a built-in template is instantiated; absent on hand-authored scenarios. See [Template instances](#template-instances).                                                                                                                                                                                                                                    |
 | `libraryId`             | string                                                                          | No       | Set by the web console on a connector's copy of a [Library](../entities/web-console.md#scenario-library) scenario: that scenario's `id` (v1.4). Absent on Library entries and on scenarios loaded by hand.                                                                                                                                                                       |
@@ -185,6 +185,7 @@ shape depends on `type`).
 | `type`               | Required `data` fields (beyond `label`)                                      | Notable optional fields                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | -------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `statusChange`       | `status`                                                                     | `allowInvalidTransition` (1.11, #618): send the StatusNotification even when the charge point's capability profile enforces the OCPP 1.6 §4.9 table; see [Status transitions](call-precedence.md#status-transitions-statustransitions).                                                                                                                                                                                                  |
+| `externalLimit`      | `action` (`"set"` \| `"clear"`)                                              | `connectorId`, `source` (required for `set`), `maxPowerW`, `maxCurrentA`, `side`, `ttlMs`, `limitSource`, `gridCritical`. #931, 1.17. See [note](#externallimit-notes).                                                                                                                                                                                                                                                                  |
 | `transaction`        | `action` (`"start"` \| `"stop"`)                                             | `tagId`, `batteryCapacityKwh`, `initialSoc`, `stopReason`, `idTokenType` (#599, 2.x `IdToken.type` of a start; default `ISO14443` for a hexadecimal `tagId` and `Local` for any other (#1198), or the type of the remote start the scenario waited for; the node's value wins), `ifNoTransaction` (stop: see [below](#steps-that-cannot-do-what-they-say))                                                                               |
 | `meterValue`         | `value`, `sendMessage`                                                       | `autoIncrement`, `outputKw`, `maxChargeKwh`, `incrementInterval`, `incrementAmount`, `stopMode`, `maxTime`, `maxValue`, `useCurve`, `curvePoints`, `autoCalculateInterval`, `ifNoTransaction` (see [below](#steps-that-cannot-do-what-they-say))                                                                                                                                                                                         |
 | `delay`              | `delaySeconds`                                                               | `until`, `jitterSeconds` (1.6). See [note](#delay-until-and-seeded-jitter).                                                                                                                                                                                                                                                                                                                                                              |
@@ -749,6 +750,17 @@ Every control is recorded in the run report's `interventions` array, in
 order: `{ kind, nodeId, at, seconds? }` (`at` in epoch ms, `seconds` for an
 extension). It is informational — the verdict still comes from the
 assertions alone, so a continued run can `PASS`.
+
+### `externalLimit` notes
+
+**Issue #931.** Sets (`action: "set"`) or clears (`action: "clear"`) an external electrical limit on the station: the
+lease `electrical.limit.set` / `.clear` write ([External electrical limits](control-plane.md#external-electrical-limits-931)),
+on the scenario's connector unless `connectorId` names another. `set` needs `source` and `maxPowerW` or `maxCurrentA`;
+`ttlMs` defaults to 60 000. `clear` without `source` removes every source's limit on the connector. A request the
+limit store refuses fails the run. The node returns at once. On OCPP 2.x, with
+`SmartChargingCtrlr.ExternalControlSignalsEnabled` set (for example by a `configSet` step before it; the variable exists on a station with `chargerCapabilities.externalLimits`), the station
+reports the limit: `NotifyChargingLimit`, `ClearedChargingLimit` and, during a transaction, `TransactionEvent`
+`ChargingRateChanged` (K11-K13). The schema version is not raised by this node yet (see the PR of #931).
 
 ## Edge shape
 
@@ -1401,6 +1413,11 @@ nodes; absent keeps the historical behavior.
 | `powerFactor`   | cos φ, AC only. Range `(0, 1]`; default 1.                                         |
 | `attribution`   | Credit for imported data (#458); informational, changes nothing at run time.       |
 
+`evSettings.bidirectional` (`{ maxDischargePowerKw, minSocPercent? }`, #1159)
+lets the vehicle give energy back under an OCPP 2.1 discharge setpoint, on a
+bidirectional connector; absent, the vehicle only charges
+([Bidirectional charging](bidirectional-charging.md)).
+
 The console can fill these fields from a saved
 [vehicle profile](vehicle-profiles.md) (#458). The values are copied in, so the
 scenario refers to no profile and runs without the catalog it came from; the
@@ -2023,7 +2040,7 @@ same as before.
 | `params` | JSON object       | Keys of the behavior's params (`behavior.list` reports the schema and defaults per behavior; the [defaults page](../entities/default-behaviors.md#params) lists the built-in ones). JSON values only. |
 
 `behaviorId` may name a loaded behavior or a built-in `default.*` one (`default.firmware`, `default.logs`,
-`default.signedFirmware`, `default.reset`, `default.unlock`): `{ "behaviorId": "default.firmware", "params": {
+`default.signedFirmware`, `default.reset`, `default.unlock`, `default.lifecycle`): `{ "behaviorId": "default.firmware", "params": {
 "stepMs": 30000, "failAt": "InstallationFailed" } }` is the whole feature for a firmware test.
 
 - **Merge.** The behavior sees its declared `defaults`, then the keys its station's selection set (`--behavior-params`,
@@ -2074,6 +2091,11 @@ optional: a 1.5 file means what it meant. In the order the issue lists them:
 | `delay` `until`, `jitterSeconds`                 | See [below](#delay-until-and-seeded-jitter).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `choice`                                         | A seeded, weighted pick among `options` (at least two; `weight` above 0, default 1). The branch goes on along the edge whose `sourceHandle` is `option-<n>`. The draw comes from the scenario's seeded stream, so the same seed gives the same pick; a missing edge ends the branch.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `setState`                                       | Stores a JSON `value` (a whole value may be a `$from`) under `key` (letters, digits and underscores, not starting with a digit). The state is the run's: shared by its parallel branches, fresh at every start, **not persisted** (a run resumed after a daemon restart starts with an empty state).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+
+On OCPP 2.x the `connector` root also reads `tariffCost`, the
+[tariff and cost](tariff-and-cost.md) the CSMS sent for the connector's
+transaction (`connector.tariffCost.finalCost.amount`); absent when it sent
+none, so a `switch` sees it as missing.
 
 ```json
 {

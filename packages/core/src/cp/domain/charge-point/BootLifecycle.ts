@@ -31,6 +31,7 @@ import type { ReconnectPolicy } from "../../shared/ReconnectPolicy";
 import type { Connector } from "../connector/Connector";
 import type { ConnectorWrite } from "../connector/ConnectorRecord";
 import { cancelPendingStarts } from "./pendingStarts";
+import { lifecycleDelayMs } from "./lifecycleTimings";
 
 /** B02.FR.07 / B03.FR.05: the wait the station picks itself when a
  *  non-Accepted answer carries interval 0. */
@@ -306,7 +307,23 @@ export class BootLifecycle {
     // §4.7/§4.8/§4.10 + errata 3.18: flush queued transaction-related
     // messages now that the boot gate is open. Run via queueMicrotask so
     // any post-boot StatusNotification fan-out goes first.
-    queueMicrotask(() => this.host.outbox().flushPendingQueue());
+    // #1153: `queueResumeDelayMs` of `default.lifecycle` (0 by default) holds
+    // the flush back; a close or power loss in between leaves the queue for the
+    // next Accepted boot.
+    const resumeMs = lifecycleDelayMs(
+      this.host.chargePoint.engine,
+      "queueResumeDelayMs",
+    );
+    if (resumeMs > 0) {
+      const timers = this.host.timers();
+      timers.register("queueResume", () => {
+        if (!this.host.state.bootAccepted) return;
+        this.host.outbox().flushPendingQueue();
+      });
+      timers.arm("queueResume", resumeMs);
+    } else {
+      queueMicrotask(() => this.host.outbox().flushPendingQueue());
+    }
     // After the post-boot status fan-out, and with the gate already open.
     queueMicrotask(() => this.host.chargePoint.engine.bootAccepted());
   }

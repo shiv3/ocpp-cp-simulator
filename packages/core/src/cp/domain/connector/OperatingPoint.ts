@@ -6,12 +6,18 @@ import {
   resolveSocForCurve,
 } from "./ChargingCurve";
 import type { EVSettings } from "./EVSettings";
+import { externalCapWOf, type ExternalTerm } from "./ExternalLimit";
 import {
   rampFactor,
   secondBucket,
   seededUnit,
   type MeterRealism,
 } from "./MeterRealism";
+import {
+  vehicleBidirectionalOf,
+  type ResolvedV2x,
+  type V2xOperationMode,
+} from "../v2x/V2xSchedule";
 
 /**
  * The physical state of one connector at one instant, resolved once.
@@ -31,9 +37,13 @@ export interface OperatingPoint {
   /** The charger's delivery cap for this connector in watts (hardware, not
    *  the CSMS), `Infinity` when none is declared (#327). */
   chargerCapW: number;
-  /** The tightest limit the report is bounded by: the schedule limit and the
-   *  charger cap, `Infinity` when neither exists. Samples round against this,
-   *  never past it. */
+  /** The external cap (#931) in watts on the vehicle side, `Infinity` when
+   *  no external limit is active. Grid-side limits are already multiplied by
+   *  {@link conversionEfficiency}. */
+  externalCapW: number;
+  /** The tightest limit the report is bounded by: the schedule limit, the
+   *  charger cap and the external cap, `Infinity` when none exists. Samples
+   *  round against this, never past it. */
   boundW: number;
   /** Phases in use: the wiring (1 for DC) narrowed by the profile. */
   activePhases: number;
@@ -81,7 +91,8 @@ export interface OperatingPoint {
    * `"schedule"` when the profile cap is below what the vehicle would take,
    * `"vehicle"` when the vehicle's ceiling or curve is the tightest known
    * term, `"charger"` when the charger cap is below the schedule limit and
-   * the vehicle's ceiling, `"none"` when nothing is known to bind.
+   * the vehicle's ceiling, `"external"` when an external limit (#931) is
+   * below all of those, `"none"` when nothing is known to bind.
    */
   limitedBy: OperatingPointLimit;
   /**
@@ -108,6 +119,16 @@ export interface OperatingPoint {
   exportW: number;
   /** Line current for {@link exportW}. */
   exportCurrentA: number;
+  /** The V2X setpoint in force in watts (2.1 block Q, #1159): negative for
+   *  discharging. `null` without a V2X schedule period or in a mode without
+   *  a setpoint. */
+  setpointW: number | null;
+  /** The operation mode of the active V2X period, `null` without one. */
+  operationMode: V2xOperationMode | null;
+  /** What the active V2X period asks the vehicle to give back, in watts,
+   *  whatever the status and the SoC; 0 unless the connector and the vehicle
+   *  are both bidirectional. Above 0, a zero import cap is not a pause. */
+  dischargeRequestW: number;
   /** Independent per-phase quantities (#615); `null` unless configured and
    *  all three phases are in use. */
   phaseDetail: PhaseDetail | null;
@@ -137,7 +158,7 @@ export interface MeterTerm {
 }
 
 export type OperatingPointLimit =
-  "schedule" | "charger" | "vehicle" | "suspended" | "none";
+  "schedule" | "charger" | "vehicle" | "external" | "suspended" | "none";
 
 /** The CSMS allocation, resolved from one instant. */
 export interface ScheduleTerm {
@@ -145,6 +166,8 @@ export interface ScheduleTerm {
   scheduleLimitW: number;
   /** Wiring narrowed by the profile's `numberPhases`; never 0. */
   activePhases: number;
+  /** The V2X side of the active period (#1159); absent on a classic one. */
+  v2x?: ResolvedV2x;
 }
 
 /**
@@ -160,6 +183,9 @@ export interface VehicleTerm {
   /** Voltage, phases, current type and cos φ the currents are derived with;
    *  `{}` for a connector that declares no electrical model. */
   electrical: Partial<EVSettings>;
+  /** The vehicle's discharge side (#1159): its ceiling in watts and the SoC
+   *  at or under which it stops. Absent for a vehicle that only charges. */
+  discharge?: { maxW: number; minSocPercent: number };
 }
 
 /** The session the vehicle is charging for (see {@link SessionIntent}). */
@@ -262,16 +288,21 @@ export interface OperatingPointInputs {
   /** The vehicle's demand (#835); absent for a vehicle without a behavior,
    *  which asks for all it can take. */
   demand?: DemandTerm;
+  /** External electrical limits (#931), leases already applied; absent or
+   *  empty for none, which leaves every output as it was without the term. */
+  external?: ExternalTerm;
 }
 
 /** The vehicle term for the connector's resolved EV settings (`undefined`:
  *  none yet, i.e. unknown ceiling and no electrical model). */
 export function vehicleTermOf(settings: EVSettings | undefined): VehicleTerm {
   const maxKw = settings?.maxChargingPowerKw ?? 0;
+  const discharge = vehicleBidirectionalOf(settings);
   return {
     maxW: maxKw > 0 ? maxKw * 1000 : Infinity,
     curve: settings?.chargingCurve,
     electrical: settings ?? {},
+    ...(discharge && { discharge }),
   };
 }
 
@@ -289,10 +320,21 @@ export function resolveOperatingPoint(
     charger.stationShareW ?? Infinity,
   );
   const demandW = inputs.demand?.requestedW ?? Infinity;
-  // The one narrowing of the CSMS allocation by the hardware: every term
-  // below (acceptance, offer, register bound, report bound) reads it, so a
-  // cap cannot bind one and not another.
-  const boundW = Math.min(scheduleLimitW, chargerCapW);
+  const conversionEfficiency = conversionEfficiencyOf(
+    vehicle.electrical.currentType,
+    charger.conversionEfficiency,
+  );
+  // An outside controller's cap (#931), on the vehicle side.
+  const externalCapW = externalCapWOf(
+    inputs.external,
+    vehicle.electrical,
+    activePhases,
+    conversionEfficiency,
+  );
+  // The one narrowing of the CSMS allocation by the hardware and by an
+  // external limit: every term below (acceptance, offer, register bound,
+  // report bound) reads it, so a cap cannot bind one and not another.
+  const boundW = Math.min(scheduleLimitW, chargerCapW, externalCapW);
   const { maxW: evMaxW, curve } = vehicle;
   const realism = meter.realism;
   const seed = realism?.seed ?? 0;
@@ -338,7 +380,13 @@ export function resolveOperatingPoint(
       : 1;
   const deliveryFactor = ramp * draw(2, realism?.fluctuation?.powerPct);
   const exportConfigW = realism?.export?.powerW ?? 0;
-  const exporting = inputs.charging && exportConfigW > 0;
+  // A discharge setpoint (2.1 block Q, #1159) moves power only when the
+  // hardware and the vehicle are both bidirectional, and the vehicle only
+  // above its SoC floor. The import side needs no gate here: the period's
+  // import cap is already zero (`importLimitOf`).
+  const setpointExportW = setpointExportWOf(inputs);
+  const exporting =
+    inputs.charging && (exportConfigW > 0 || setpointExportW > 0);
   const curveSoc = resolveSocForCurve(
     inputs.soc,
     session.initialSoc,
@@ -376,7 +424,11 @@ export function resolveOperatingPoint(
     deliveryFactor === 1
       ? Math.min(baseAcceptedW, lineBoundW)
       : Math.min(baseAcceptedW * deliveryFactor, ceilingW);
-  const exportW = exporting ? Math.min(exportConfigW, chargerCapW, evMaxW) : 0;
+  const exportW = !exporting
+    ? 0
+    : exportConfigW > 0
+      ? Math.min(exportConfigW, chargerCapW, evMaxW)
+      : setpointExportW;
   // The curve describes battery acceptance, not EVSE capability: a 100 kW
   // charger still offers 100 kW to a nearly full battery (#301).
   const offeredW = fault.offering
@@ -413,15 +465,11 @@ export function resolveOperatingPoint(
   // Jitter of the current as a meter reads it, on top of the load (#614).
   const currentFactor = draw(3, realism?.fluctuation?.currentPct);
 
-  const conversionEfficiency = conversionEfficiencyOf(
-    vehicle.electrical.currentType,
-    charger.conversionEfficiency,
-  );
-
   return {
     at,
     scheduleLimitW,
     chargerCapW,
+    externalCapW,
     boundW,
     activePhases,
     acceptedW,
@@ -442,6 +490,9 @@ export function resolveOperatingPoint(
     inputW: acceptedW / conversionEfficiency,
     exportW,
     exportCurrentA: currentAmpsFor(exportW, electrical, activePhases),
+    setpointW: schedule.v2x?.setpointW ?? null,
+    operationMode: schedule.v2x?.operationMode ?? null,
+    dischargeRequestW: dischargeRequestWOf(inputs),
     phaseDetail: phaseDetailOf(
       realism,
       electrical,
@@ -456,6 +507,7 @@ export function resolveOperatingPoint(
       fault.energyOfferSuspended,
       scheduleLimitW,
       chargerCapW,
+      externalCapW,
       withDemand(
         effectiveChargingPowerW({
           evMaxW,
@@ -470,6 +522,29 @@ export function resolveOperatingPoint(
   };
 }
 
+/**
+ * The power a discharge setpoint takes out of the vehicle now, in watts: the
+ * schedule's request, capped by the EVSE's and the vehicle's discharge
+ * ceilings; 0 unless both are bidirectional, and 0 once the vehicle is at or
+ * under its SoC floor. An unknown SoC does not hold the discharge back.
+ */
+function setpointExportWOf(inputs: OperatingPointInputs): number {
+  const requestW = dischargeRequestWOf(inputs);
+  const hardware = inputs.meter.realism?.bidirectional;
+  const vehicle = inputs.vehicle.discharge;
+  if (requestW <= 0 || !hardware || !vehicle) return 0;
+  const soc = inputs.soc ?? inputs.session.initialSoc ?? null;
+  if (soc !== null && soc <= vehicle.minSocPercent) return 0;
+  return Math.min(requestW, hardware.maxDischargePowerW, vehicle.maxW);
+}
+
+/** The schedule's discharge request, 0 unless both sides can discharge. */
+function dischargeRequestWOf(inputs: OperatingPointInputs): number {
+  return inputs.meter.realism?.bidirectional && inputs.vehicle.discharge
+    ? (inputs.schedule.v2x?.dischargeRequestW ?? 0)
+    : 0;
+}
+
 /** What binds the offer, for diagnostics. Evaluated whatever the status, as
  *  "what would bind if it were charging". `vehicleW` is 0 when the vehicle's
  *  ceiling is unknown, which counts as no vehicle limit. */
@@ -477,14 +552,22 @@ function limitedByOf(
   suspended: boolean,
   scheduleLimitW: number,
   chargerCapW: number,
+  externalCapW: number,
   vehicleW: number,
   evMaxW: number,
 ): OperatingPointLimit {
   if (suspended) return "suspended";
-  const capW = Math.min(scheduleLimitW, chargerCapW);
-  // Equal limits are attributed to the CSMS allocation: it is the term a
-  // user can change at run time.
-  const capBy = chargerCapW < scheduleLimitW ? "charger" : "schedule";
+  const internalCapW = Math.min(scheduleLimitW, chargerCapW);
+  const capW = Math.min(internalCapW, externalCapW);
+  // Equal limits are attributed to the CSMS allocation, then to the
+  // hardware: an external limit is named only when it is strictly tighter,
+  // so a station without one reads exactly as before (#931).
+  const capBy: OperatingPointLimit =
+    externalCapW < internalCapW
+      ? "external"
+      : chargerCapW < scheduleLimitW
+        ? "charger"
+        : "schedule";
   if (Number.isFinite(evMaxW)) return capW < vehicleW ? capBy : "vehicle";
   return Number.isFinite(capW) ? capBy : "none";
 }

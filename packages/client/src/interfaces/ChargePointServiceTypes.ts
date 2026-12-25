@@ -1,5 +1,7 @@
 import type { EvConnectionState } from "@ocpp-cp-simulator/core/cp/domain/connector/EvConnection";
+import type { TariffCostView } from "@ocpp-cp-simulator/contracts/tariffCost";
 import type { TransportConfigWire } from "@ocpp-cp-simulator/contracts/transportConfig";
+import type { ElectricalLimitSnapshotWire } from "@ocpp-cp-simulator/contracts/methods/electricalMethods";
 import type { AutoMeterValueConfig } from "@ocpp-cp-simulator/core/cp/domain/connector/MeterValueCurve";
 import type { ActiveChargingProfile } from "@ocpp-cp-simulator/core/cp/domain/connector/Connector";
 import type { EVSettings } from "@ocpp-cp-simulator/core/cp/domain/connector/EVSettings";
@@ -27,8 +29,10 @@ import type {
   IdTagTypes,
 } from "@ocpp-cp-simulator/core/cp/domain/auth/IdTagPool";
 import type { Labels } from "@ocpp-cp-simulator/contracts/labels";
+import type { TlsTrustWire } from "@ocpp-cp-simulator/contracts/tlsRoot";
 import type { ModemConfig } from "@ocpp-cp-simulator/core/cp/domain/modem/CellularModem";
 import type {
+  DisplayMessageWire,
   ModemWire,
   VehicleStatusWire,
 } from "@ocpp-cp-simulator/contracts/events";
@@ -54,6 +58,11 @@ export interface ConnectorSnapshot {
   transactionBatteryCapacityKwh: number | null;
   /** The EV and cable state (#453). Absent from a daemon that predates it. */
   evConnection?: EvConnectionState;
+  /** OCPP 2.x block I: the tariff and cost the CSMS sent; absent if none. */
+  tariffCost?: TariffCostView;
+  /** External electrical limits and what binds the connector (#931); only
+   *  while a limit is active, and only from a daemon. */
+  electricalLimit?: ElectricalLimitSnapshotWire;
   /** What the vehicle behavior wants (#835); absent without one. */
   vehicle?: VehicleStatusWire;
 }
@@ -74,6 +83,9 @@ export interface ChargePointSnapshot {
   /** Cellular modem and SIM, identifiers masked (#928); absent when the
    *  station has no modem model. */
   modem?: ModemWire;
+  /** OCPP 2.x display messages the station stores (O01-O06); absent when
+   *  there are none. */
+  displayMessages?: DisplayMessageWire[];
   /** Init the CP was constructed with — exposed in Remote mode so the web
    *  console can prefill the "Edit CP" modal. Undefined in Local mode
    *  (the browser already owns the config) and on older daemons that
@@ -119,6 +131,8 @@ export interface ChargePointSnapshot {
     /** How the connectors group into EVSEs (#628). */
     topology?: ReadonlyStationTopology;
     tlsCaPath?: string;
+    /** #1144: registry roots trusted instead of the defaults. */
+    tlsTrust?: TlsTrustWire;
     tlsCertPath?: string;
     tlsKeyPath?: string;
     bootNotification: {
@@ -210,6 +224,9 @@ export interface CreateChargePointParams {
   modem?: ModemConfig;
   tls?: OcppTlsOptions;
   tlsCaPath?: string;
+  /** #1144: TLS trust from the shared root registry; omitted on an update
+   *  keeps the current choice. */
+  tlsTrust?: TlsTrustWire;
   tlsCertPath?: string;
   tlsKeyPath?: string;
   bootNotification?: {

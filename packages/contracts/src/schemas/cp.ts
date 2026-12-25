@@ -14,6 +14,7 @@ import {
 import { labelsSchema } from "../labels";
 import { ID_TOKEN_TYPE_VALUES } from "../transactionVocabulary";
 import { modemConfigSchema } from "../modem";
+import { tlsTrustSchema } from "../tlsRoot";
 import { transportConfigSchema } from "../transportConfig";
 import {
   CONNECTION_PROBE_DEFAULT_TIMEOUT_MS,
@@ -194,6 +195,11 @@ export const cpParamsBaseSchema = z.object({
   tlsCaPath: STR_64K.optional().describe(
     "Path to a PEM CA bundle verifying the CSMS certificate. Omit to use the system trust store; passing one REPLACES the default roots",
   ),
+  tlsTrust: tlsTrustSchema
+    .optional()
+    .describe(
+      'TLS trust anchors from the shared registry (tls_root.import) instead of a file: { mode: "default" } is the runtime\'s own roots (what omitting it does); { mode: "custom-only", rootFingerprints: [...] } verifies the CSMS against exactly those roots, with no fallback to the defaults. Not combinable with tlsCaPath or tls.ca (invalid_params); an unknown fingerprint or an empty custom-only list is invalid_params. cp.update without it keeps the current choice; send { mode: "default" } to go back. Bun and Node only',
+    ),
   tlsCertPath: STR_64K.optional().describe(
     "Path to the PEM client certificate for security profile 3 mutual TLS",
   ),

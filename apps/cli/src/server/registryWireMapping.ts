@@ -34,6 +34,9 @@ export function toChargePointSnapshot(
     heartbeat: status.heartbeat,
     networkSim: status.networkSim,
     ...(status.modem ? { modem: status.modem } : {}),
+    ...(status.displayMessages
+      ? { displayMessages: status.displayMessages }
+      : {}),
     config: status.config
       ? {
           wsUrl: status.config.wsUrl,
@@ -67,6 +70,20 @@ export function toChargePointSnapshot(
             ? { topology: status.config.topology }
             : {}),
           tlsCaPath: status.config.tlsCaPath,
+          ...(status.config.tlsTrust
+            ? {
+                tlsTrust: {
+                  mode: status.config.tlsTrust.mode,
+                  ...(status.config.tlsTrust.rootFingerprints
+                    ? {
+                        rootFingerprints: [
+                          ...status.config.tlsTrust.rootFingerprints,
+                        ],
+                      }
+                    : {}),
+                },
+              }
+            : {}),
           tlsCertPath: status.config.tlsCertPath,
           tlsKeyPath: status.config.tlsKeyPath,
           bootNotification: status.config.bootNotification,
@@ -107,6 +124,10 @@ export function toConnectorSnapshot(
     transactionTagId: connector.transactionTagId,
     transactionBatteryCapacityKwh: connector.transactionBatteryCapacityKwh,
     evConnection: connector.evConnection,
+    ...(connector.tariffCost ? { tariffCost: connector.tariffCost } : {}),
+    ...(connector.electricalLimit
+      ? { electricalLimit: connector.electricalLimit }
+      : {}),
     ...(connector.vehicle && { vehicle: connector.vehicle }),
   };
 }

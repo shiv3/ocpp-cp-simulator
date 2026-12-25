@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.16",
+  "schemaVersion": "1.17",
   "id": "cert16-tc019-get-configuration-key",
   "name": "Cert 1.6 Core: TC_019_2 Retrieve Specific Configuration Key",
   "description": "CSMS sends GetConfiguration requesting a specific key (e.g., HeartbeatInterval). CP retrieves and returns the requested configuration value.",

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.16",
+  "schemaVersion": "1.17",
   "id": "cert201-cold-boot",
   "name": "OCPP 2.x CP: Cold Boot",
   "description": "CP-side flow for OCPP 2.0.1 / 2.1: Cold Boot. The graph of cert16-tc001-cold-boot with 2.x payloads, CSMS expectations and assertions.",

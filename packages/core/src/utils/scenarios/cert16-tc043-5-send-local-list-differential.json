@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.16",
+  "schemaVersion": "1.17",
   "id": "cert16-tc043-5-send-local-list-differential",
   "name": "Cert 1.6 LocalList: TC_043_5 Send Local List — Differential Update",
   "description": "Local list enabled; CSMS sends SendLocalList with Full, then Differential updateType; CP processes both and updates the list version.",

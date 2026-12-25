@@ -376,5 +376,9 @@
   "templates.cert201-transaction-stop-ev-side-deauthorized.name": "OCPP 2.x CP: EV側の切断によるトランザクション終了",
   "templates.cert201-transaction-stop-ev-side-deauthorized.description": "OCPP 2.0.1 / 2.1のCP側フロー: 電力供給が中断した状態でEV側のケーブルが抜かれ、充電ポイントがトランザクションを終了します（TransactionEvent Ended、triggerReasonはEVCommunicationLost、chargingStateはIdle、stoppedReasonはEVDisconnected）。CSMSは各TransactionEventに応答しなければなりません。",
   "templates.cert201-transaction-stop-ev-disconnected-station-side.name": "OCPP 2.x CP: 充電ポイント側でケーブルを抜いたときのトランザクション終了",
-  "templates.cert201-transaction-stop-ev-disconnected-station-side.description": "OCPP 2.0.1 / 2.1のCP側フロー: 停止が認可された後、充電ポイント側でケーブルが抜かれます。充電ポイントはコネクタをAvailableと通知し（StatusNotification、NotifyEventのAvailabilityState）、トランザクションを終了します（TransactionEvent Ended、triggerReasonはEVCommunicationLost、stoppedReasonはEVDisconnected）。CSMSは各メッセージに応答しなければなりません。"
+  "templates.cert201-transaction-stop-ev-disconnected-station-side.description": "OCPP 2.0.1 / 2.1のCP側フロー: 停止が認可された後、充電ポイント側でケーブルが抜かれます。充電ポイントはコネクタをAvailableと通知し（StatusNotification、NotifyEventのAvailabilityState）、トランザクションを終了します（TransactionEvent Ended、triggerReasonはEVCommunicationLost、stoppedReasonはEVDisconnected）。CSMSは各メッセージに応答しなければなりません。",
+  "templates.tariff-running-cost-201.name": "料金とコスト (2.0.1): 充電中の途中料金",
+  "templates.tariff-running-cost-201.description": "取引 (認証が先、その後プラグインと充電) を実行し、停止前に CSMS が途中料金を報告したことを確認します。CostUpdatedRequest か TransactionEventResponse の totalCost のどちらでも構いません (I02.FR.01)。ステーションは CostUpdated に空の CostUpdatedResponse で応答し、料金をコネクターに保持します (tariffCost.runningCost)。コネクターに途中料金がなければ不合格です。TC_I_01_CSMS の流れです。トークンに料金設定のある CSMS が必要です。オプトイン: タグ tariff、既定のスイートには含まれません。",
+  "templates.tariff-final-cost-201.name": "料金とコスト (2.0.1): 充電後の最終料金",
+  "templates.tariff-final-cost-201.description": "短い取引を実行し、CSMS が Ended の TransactionEvent に totalCost で応答したことを確認します (I03.FR.02、無料の取引は 0.00、I03.FR.04)。ステーションは停止後もそれをコネクターに保持します (tariffCost.finalCost)。応答に totalCost がなければ不合格です。TC_I_02_CSMS の流れです。トークンに電力量料金のある CSMS が必要です。オプトイン: タグ tariff、既定のスイートには含まれません。"
 }

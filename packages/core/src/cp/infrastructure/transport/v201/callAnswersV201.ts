@@ -189,6 +189,12 @@ export class CallAnswersV201 {
         authorizeRequest.idToken,
         authorizeResult.idTokenInfo,
       );
+      // I01.FR.03: the tariff the token's transaction starts with. A test
+      // stand-in may have no display.
+      this._chargePoint.tariffCost?.noteAuthorize(
+        authorizeRequest.idToken.idToken,
+        authorizeResult.idTokenInfo?.personalMessage,
+      );
       if (status !== undefined) {
         this._logger.info(
           `[v2.0.1] Authorize response: ${status}`,

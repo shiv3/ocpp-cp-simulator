@@ -5,10 +5,18 @@ import {
   type MeterRealism,
 } from "../connector/MeterRealism";
 import {
+  bidirectionalCapabilityProblem,
+  type BidirectionalCapability,
+} from "../v2x/V2xSchedule";
+import {
   dcEfficiencyProblem,
   powerSharingProblem,
   type PowerSharingConfig,
 } from "./PowerSharing";
+import {
+  tariffCostCapabilityProblem,
+  type TariffCostCapability,
+} from "./tariffCostKeys";
 
 /**
  * What the charger hardware can deliver (#327): the charger side of
@@ -29,6 +37,24 @@ export interface ChargerCapabilities {
   /** The station's power budget and how it is divided between connectors
    *  (#608). Opt-in: absent means connectors are never clamped to a sum. */
   readonly powerSharing?: PowerSharingConfig;
+  /** OCPP 2.x block I: the station shows tariff and cost and publishes
+   *  TariffCostCtrlr. Opt-in: absent means no TariffCostCtrlr variable. */
+  readonly tariffCost?: TariffCostCapability;
+  /** OCPP 2.x block O: the station has a display and stores display
+   *  messages (DisplayMessageCtrlr). Opt-in: absent means SetDisplayMessage
+   *  is Rejected and DisplayMessageCtrlr.Available is false. */
+  readonly displayMessages?: Readonly<Record<string, never>>;
+  /** OCPP 2.x: the station reports external electrical limits (K11-K13) and
+   *  publishes the SmartChargingCtrlr variables that switch it. Opt-in:
+   *  absent means no such variable and no report. */
+  readonly externalLimits?: Readonly<Record<string, never>>;
+  /** Daemon-hosted OCPP 1.6J: the station has the vendor keys that move it
+   *  to another central system (#569). Opt-in: absent means none of them. */
+  readonly csmsUrlChange?: Readonly<Record<string, never>>;
+  /** OCPP 2.x: the station fails over between its stored network profiles
+   *  (B09, B10). Opt-in: absent means no such variable and the station
+   *  connects to its own URL. */
+  readonly networkFailover?: Readonly<Record<string, never>>;
 }
 
 export interface ConnectorCapability {
@@ -45,15 +71,25 @@ export interface ConnectorCapability {
   /** Opt-in meter realism of this connector (#614-#616). Absent keeps the
    *  constant, historical MeterValues. */
   readonly meter?: MeterRealism;
+  /** The connector can discharge a vehicle (V2X, OCPP 2.1 block Q, #1159).
+   *  Opt-in: absent means a charger that only charges, which refuses every
+   *  V2X charging profile and DER control as before. */
+  readonly bidirectional?: BidirectionalCapability;
 }
 
-/** The meter realism of `connectorId`, `undefined` when none. */
+/** The meter realism of `connectorId`, `undefined` when none. A connector's
+ *  `bidirectional` capability rides in it (#1159): a bidirectional connector
+ *  has a meter record even without a `meter` object. */
 export function meterRealismFor(
   capabilities: ChargerCapabilities | undefined,
   connectorId: number,
 ): MeterRealism | undefined {
-  return capabilities?.connectors.find((c) => c.connectorId === connectorId)
-    ?.meter;
+  const entry = capabilities?.connectors.find(
+    (c) => c.connectorId === connectorId,
+  );
+  return entry?.bidirectional
+    ? { ...entry.meter, bidirectional: entry.bidirectional }
+    : entry?.meter;
 }
 
 /** The DC conversion efficiency of `connectorId`, `undefined` when none. */
@@ -109,6 +145,11 @@ export function chargerCapabilitiesProblem(value: unknown): string | null {
     }
     const { connectorId, maxDeliveryPowerW, meter, dcEfficiency } =
       entry as Record<string, unknown>;
+    const bidirectional = (entry as Record<string, unknown>).bidirectional;
+    if (bidirectional !== undefined) {
+      const problem = bidirectionalCapabilityProblem(bidirectional);
+      if (problem) return `chargerCapabilities ${problem}`;
+    }
     if (
       typeof connectorId !== "number" ||
       !Number.isInteger(connectorId) ||
@@ -140,6 +181,28 @@ export function chargerCapabilitiesProblem(value: unknown): string | null {
   if (powerSharing !== undefined) {
     const problem = powerSharingProblem(powerSharing);
     if (problem) return `chargerCapabilities ${problem}`;
+  }
+  const tariffCost = (value as { tariffCost?: unknown }).tariffCost;
+  if (tariffCost !== undefined) {
+    const problem = tariffCostCapabilityProblem(tariffCost);
+    if (problem) return `chargerCapabilities ${problem}`;
+  }
+  for (const name of [
+    "displayMessages",
+    "externalLimits",
+    "csmsUrlChange",
+    "networkFailover",
+  ] as const) {
+    const option = (value as Record<string, unknown>)[name];
+    if (
+      option !== undefined &&
+      (typeof option !== "object" ||
+        option === null ||
+        Array.isArray(option) ||
+        Object.keys(option).length > 0)
+    ) {
+      return `chargerCapabilities ${name} must be an empty object`;
+    }
   }
   const mainMeter = (value as { mainMeter?: unknown }).mainMeter;
   if (mainMeter !== undefined) {

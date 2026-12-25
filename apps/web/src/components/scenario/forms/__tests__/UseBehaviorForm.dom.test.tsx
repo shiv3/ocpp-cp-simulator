@@ -68,6 +68,7 @@ describe("UseBehaviorForm params (#654)", () => {
     const withParams = describeDefaultBehaviors().filter((b) => b.params);
     expect(withParams.map((b) => b.id).sort()).toEqual([
       "default.firmware",
+      "default.lifecycle",
       "default.logs",
       "default.reset",
       "default.signedFirmware",

@@ -191,6 +191,7 @@ export function buildSampledValues(
       exportCurrentA: point.exportCurrentA,
       intervalImportWh: interval.importWh,
       intervalExportWh: interval.exportWh,
+      setpointW: realism?.bidirectional ? point.setpointW : undefined,
     });
     if (sample) samples.push(sample);
     if (phaseDetail && measurand === "Voltage") {
@@ -352,6 +353,9 @@ interface MeasurandInputs {
   exportCurrentA: number;
   intervalImportWh: number;
   intervalExportWh: number;
+  /** The V2X setpoint in watts on a bidirectional connector (#1159): `null`
+   *  when no setpoint is in force, absent on any other connector. */
+  setpointW?: number | null;
 }
 
 /**
@@ -489,6 +493,20 @@ function buildSingleSample(
         measurand,
         unit: "A",
       };
+    case "Power.Active.Setpoint":
+    case "Power.Active.Residual": {
+      // 2.1 MeasurandEnumType: the two power measurands that are signed, the
+      // setpoint negative for discharging. Real on a bidirectional connector
+      // only (#1159); elsewhere the zero of an unmodelled measurand.
+      if (inputs.setpointW === undefined) {
+        return { value: "0", context, measurand };
+      }
+      const watts =
+        measurand === "Power.Active.Setpoint"
+          ? (inputs.setpointW ?? 0)
+          : powerResidualW(inputs.setpointW, inputs.powerW, inputs.exportW);
+      return { value: watts.toFixed(0), context, measurand, unit: "W" };
+    }
     case "Energy.Reactive.Import.Register":
     case "Energy.Reactive.Import.Interval":
     case "Energy.Reactive.Export.Register":
@@ -502,6 +520,21 @@ function buildSingleSample(
       // Spec-unknown measurand. Emit a Raw zero so the request stays valid.
       return { value: "0", context, measurand };
   }
+}
+
+/**
+ * `Power.Active.Residual` as 2.1 block Q defines it ("Residual" under the
+ * operation modes): no setpoint 0; setpoint 0 `import + export`; a charging
+ * setpoint `import - setpoint`; a discharging one `export + setpoint`.
+ */
+function powerResidualW(
+  setpointW: number | null,
+  importW: number,
+  exportW: number,
+): number {
+  if (setpointW === null) return 0;
+  if (setpointW === 0) return importW + exportW;
+  return setpointW > 0 ? importW - setpointW : exportW + setpointW;
 }
 
 /**

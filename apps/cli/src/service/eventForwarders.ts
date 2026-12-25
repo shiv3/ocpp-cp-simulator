@@ -1,5 +1,8 @@
 import { OCPPStatus } from "@ocpp-cp-simulator/core/cp/domain/types/OcppTypes";
-import { redactSensitiveValue } from "@ocpp-cp-simulator/core/cp/shared/redaction";
+import {
+  REDACTED_VALUE,
+  redactSensitiveValue,
+} from "@ocpp-cp-simulator/core/cp/shared/redaction";
 import type { ForwarderHost } from "./forwarderHost";
 import { attachConnectorEventForwarders } from "./connectorEventForwarders";
 
@@ -161,6 +164,20 @@ export function attachEventForwarders(host: ForwarderHost): void {
   );
 
   host.unsubscribes.push(
+    host.chargePoint.events.on("tariffCostChange", (data) => {
+      host.emit({ event: "tariff_cost", data });
+      // The running transaction carries its view (transaction_json).
+      const connector =
+        data.connectorId === null
+          ? undefined
+          : host.chargePoint.connectors.get(data.connectorId);
+      if (connector?.transaction) {
+        host.persistConnectorRuntime(connector, connector.id);
+      }
+    }),
+  );
+
+  host.unsubscribes.push(
     host.chargePoint.events.on(
       "connectorMeterValueChange",
       ({ connectorId, meterValue }) => {
@@ -191,6 +208,26 @@ export function attachEventForwarders(host: ForwarderHost): void {
       host.emit({
         event: "log",
         data: { level, type, message },
+      });
+    }),
+  );
+
+  // A configuration key changed value. Runtime values (constants, the live
+  // clock, per-EVSE state) are not configuration and stay silent.
+  host.unsubscribes.push(
+    host.chargePoint.configuration.onChange((key, value) => {
+      const store = host.chargePoint.configuration;
+      if (store.runtimeKeys.has(key)) return;
+      host.emit({
+        event: "config_changed",
+        data: {
+          key,
+          value: store.isWriteOnly(key)
+            ? REDACTED_VALUE
+            : Array.isArray(value)
+              ? value.join(",")
+              : String(value),
+        },
       });
     }),
   );

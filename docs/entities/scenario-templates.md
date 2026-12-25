@@ -1,7 +1,7 @@
 ---
 title: Built-in scenario templates
 type: entity
-summary: The scenario JSON files shipped inside the package — six general-purpose flows, six `dataflow-*` showcases of the schema 1.7 data-flow features and the 1.10 loop edge, six `resilience-*` failure / recovery scenarios, 32 OCPP 2.0.1 / 2.1 variants of the core flows, the CP-side certification-style cases and the resilience scenarios, the 47 `cert16-*` OCPP 1.6 certification test-case templates and the OCTT strictness probe — plus eight opt-in `rpc-*` RPC robustness templates, and how template instances behave.
+summary: The scenario JSON files shipped inside the package — six general-purpose flows, six `dataflow-*` showcases of the schema 1.7 data-flow features and the 1.10 loop edge, six `resilience-*` failure / recovery scenarios, 32 OCPP 2.0.1 / 2.1 variants of the core flows, the CP-side certification-style cases and the resilience scenarios, the 47 `cert16-*` OCPP 1.6 certification test-case templates and the OCTT strictness probe — plus eight opt-in `rpc-*` RPC robustness templates and two opt-in `tariff-*` cost templates, and how template instances behave.
 sources:
   - packages/core/src/utils/scenarioTemplates.ts
   - packages/core/src/utils/scenarioTemplatesCert201.ts
@@ -27,7 +27,7 @@ related:
   - ../sources/cert16-templates-readme.md
   - ../sources/steve-verify-readme.md
   - cli.md
-updated: 2026-12-21
+updated: 2026-12-24
 ---
 
 # Built-in scenario templates
@@ -640,6 +640,19 @@ station's own state alone (`applyResponse` is off). A transaction that starts by
 
 <!-- station-csms-checks:end -->
 
+## Tariff and cost templates (`tariff-*`)
+
+Two OCPP 2.0.1 / 2.1 templates that check how the **CSMS** reports cost (block I), tagged `tariff` and left out of the
+default set: `suite run --tag tariff --ocpp-version OCPP-2.0.1` runs them. They need a CSMS that holds a tariff for the token
+(the `valid` role of the profile) and no hook. The station keeps what the CSMS sent on the connector
+([Tariff and cost](../concepts/tariff-and-cost.md)), and a `switch` on `{ "$from": "connector.tariffCost…" }` with the single case
+`{ "$match": { "exists": true } }` judges it: a missing value fails the run.
+
+| Template id               | Flow of        | Fails when                                                                                                                                   | `specRefs`  |
+| ------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| `tariff-running-cost-201` | `TC_I_01_CSMS` | after two periodic meter values the connector has no running cost (neither a CostUpdated nor a `totalCost` in an answer to an Updated event) | `I02.FR.01` |
+| `tariff-final-cost-201`   | `TC_I_02_CSMS` | the answer to the Ended event has no `totalCost` (`0` for a free transaction passes)                                                         | `I03.FR.02` |
+
 ## Specification coverage
 
 A template may list `specRefs`: ids of specification requirements (`"B01.FR.02"` for OCPP 2.0.1, the functional requirement ids of Part 2;
@@ -694,7 +707,7 @@ table, an unknown id, a duplicate or a bad citation.
 | F         |                       12 |       0 |                     77 |                           5 |
 | G         |                        2 |       2 |                     35 |                           1 |
 | H         |                        0 |       0 |                     37 |                           0 |
-| I         |                        5 |       0 |                     10 |                           4 |
+| I         |                        5 |       2 |                     10 |                           4 |
 | J         |                        2 |       2 |                     39 |                           0 |
 | K         |                       45 |       0 |                    123 |                           7 |
 | L         |                        1 |       0 |                     62 |                           3 |
@@ -702,7 +715,7 @@ table, an unknown id, a duplicate or a bad citation.
 | N         |                       13 |       2 |                    100 |                           3 |
 | O         |                        3 |       0 |                     50 |                           1 |
 | P         |                        4 |       1 |                      4 |                           7 |
-| **Total** |                  **189** |  **12** |               **1034** |                      **77** |
+| **Total** |                  **189** |  **14** |               **1034** |                      **77** |
 
 **OCPP 1.6J** (16 sections)
 

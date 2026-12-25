@@ -11,6 +11,7 @@ import { SqliteLocalAuthListRepository } from "./SqliteLocalAuthListRepository";
 import { SqliteModemRepository } from "./SqliteModemRepository";
 import { SqlitePendingMessageRepository } from "./SqlitePendingMessageRepository";
 import { SqliteVariableMonitorRepository } from "./SqliteVariableMonitorRepository";
+import { SqliteDisplayMessageRepository } from "./SqliteDisplayMessageRepository";
 
 /** The repositories of charge point `cpId` (#878): its rows on `database`,
  *  or no-op stores without one (state kept in memory only). */
@@ -30,5 +31,6 @@ export function createChargePointRepositories(
     modem: new SqliteModemRepository(cpId, database),
     pendingMessages: new SqlitePendingMessageRepository(cpId, database),
     variableMonitors: new SqliteVariableMonitorRepository(cpId, database),
+    displayMessages: new SqliteDisplayMessageRepository(cpId, database),
   };
 }

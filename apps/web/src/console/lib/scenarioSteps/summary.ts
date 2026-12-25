@@ -8,6 +8,7 @@ import {
   type DataTransferNodeData,
   type ChoiceNodeData,
   type DelayNodeData,
+  type ExternalLimitNodeData,
   type NotifyNodeData,
   type SetStateNodeData,
   type SwitchNodeData,
@@ -150,6 +151,17 @@ export function stepSummary(node: ScenarioNode): string {
     case ScenarioNodeType.CONFIG_SET: {
       const d = node.data as ConfigSetNodeData;
       return `${d.key} = ${d.value}`;
+    }
+    case ScenarioNodeType.EXTERNAL_LIMIT: {
+      const d = node.data as ExternalLimitNodeData;
+      if (d.action === "clear") return `clear ${d.source ?? "all"}`;
+      const cap = [
+        d.maxPowerW !== undefined ? `${d.maxPowerW} W` : "",
+        d.maxCurrentA !== undefined ? `${d.maxCurrentA} A` : "",
+      ]
+        .filter(Boolean)
+        .join(" / ");
+      return `${d.source ?? ""} ${cap}`.trim();
     }
     case ScenarioNodeType.DATA_TRANSFER: {
       const d = node.data as DataTransferNodeData;

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.16",
+  "schemaVersion": "1.17",
   "id": "cert16-tc043-1-send-local-list-not-supported",
   "name": "Cert 1.6 LocalList: TC_043_1 Send Local List — NotSupported",
   "description": "Local list disabled via configuration; CSMS sends SendLocalList; CP returns NotSupported status.",

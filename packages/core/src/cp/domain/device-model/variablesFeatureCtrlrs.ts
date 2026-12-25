@@ -19,6 +19,9 @@ export const FEATURE_CTRLR_KEYS = {
   reservationAvailable: "ReservationCtrlrAvailable",
   reservationEnabled: "ReservationCtrlrEnabled",
   chargingProfileEntries: "ChargingProfileEntries",
+  tariffAvailable: "TariffCostCtrlrAvailableTariff",
+  costAvailable: "TariffCostCtrlrAvailableCost",
+  displayAvailable: "DisplayMessageCtrlrAvailable",
 } as const;
 
 /** `ChargingScheduleType.chargingSchedulePeriod` maxItems of the 2.0.1 and
@@ -84,26 +87,25 @@ export const FEATURE_CTRLR_VARIABLES: readonly DeviceModelVariableDef[] = [
       dataType: "boolean",
     },
   ),
-  // §2.10.1/§2.10.4: the station has no display, shows no tariff and no
-  // running cost (CostUpdated is acknowledged only).
-  runtime("TariffCostCtrlr", "Available", "TariffCostCtrlrAvailableTariff", {
+  // §2.10.1/§2.10.4: false unless the station enables block I
+  // (`chargerCapabilities.tariffCost`); CostUpdated is acknowledged either way.
+  runtime("TariffCostCtrlr", "Available", FEATURE_CTRLR_KEYS.tariffAvailable, {
     instance: "Tariff",
     dataType: "boolean",
-    default: "false",
-    constant: true,
   }),
-  runtime("TariffCostCtrlr", "Available", "TariffCostCtrlrAvailableCost", {
+  runtime("TariffCostCtrlr", "Available", FEATURE_CTRLR_KEYS.costAvailable, {
     instance: "Cost",
     dataType: "boolean",
-    default: "false",
-    constant: true,
   }),
-  // §2.12.2: no display; SetDisplayMessage answers Rejected.
-  runtime("DisplayMessageCtrlr", "Available", "DisplayMessageCtrlrAvailable", {
-    dataType: "boolean",
-    default: "false",
-    constant: true,
-  }),
+  // §2.12.2: false unless the station enables block O
+  // (`chargerCapabilities.displayMessages`); SetDisplayMessage answers
+  // Rejected then.
+  runtime(
+    "DisplayMessageCtrlr",
+    "Available",
+    FEATURE_CTRLR_KEYS.displayAvailable,
+    { dataType: "boolean", default: "false" },
+  ),
 ];
 
 /**

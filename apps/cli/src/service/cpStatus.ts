@@ -1,10 +1,21 @@
 import type { ChargePoint } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
+import type { TariffCostView } from "@ocpp-cp-simulator/contracts/tariffCost";
 import { vehicleStatusOf } from "@ocpp-cp-simulator/core/cp/domain/connector/vehicleStatus";
 import type {
   ChargePointInitOptions,
   ChargePointStatus,
   ConnectorStatus,
 } from "../types";
+import { electricalLimitSnapshotOf } from "./electricalLimits";
+
+/** `electricalLimit` (#931) only while the connector has an active one. */
+function electricalLimitFields(
+  chargePoint: ChargePoint,
+  connectorId: number,
+): Pick<ConnectorStatus, "electricalLimit"> {
+  const snapshot = electricalLimitSnapshotOf(chargePoint, connectorId);
+  return snapshot ? { electricalLimit: snapshot } : {};
+}
 
 /** What the status / credential-change functions need from `CLIChargePointService`. */
 export interface CpStatusHost {
@@ -12,7 +23,26 @@ export interface CpStatusHost {
   init: ChargePointInitOptions;
 }
 
+/** The stored 2.x display messages as the status reports them. */
+function displayMessagesOf(chargePoint: ChargePoint) {
+  // A test double may lack the store; 1.6 stations never fill it.
+  return (chargePoint.displayMessages?.views() ?? []).map((view) => ({
+    displayed: view.displayed,
+    message: { ...view.message },
+  }));
+}
+
+/** The connector's block I view as an optional member (absent if none). */
+function tariffCostOf(
+  chargePoint: ChargePoint,
+  connectorId: number,
+): { tariffCost?: TariffCostView } {
+  const view = chargePoint.tariffCost?.view(connectorId) ?? null;
+  return view === null ? {} : { tariffCost: view };
+}
+
 export function getStatus(host: CpStatusHost): ChargePointStatus {
+  const displayMessages = displayMessagesOf(host.chargePoint);
   const connectors: ConnectorStatus[] = [];
   host.chargePoint.connectors.forEach((connector) => {
     const tx = connector.transaction;
@@ -41,6 +71,8 @@ export function getStatus(host: CpStatusHost): ChargePointStatus {
       transactionTagId: tx?.tagId ?? null,
       transactionBatteryCapacityKwh: tx?.batteryCapacityKwh ?? null,
       evConnection: connector.evConnection,
+      ...tariffCostOf(host.chargePoint, connector.id),
+      ...electricalLimitFields(host.chargePoint, connector.id),
       ...(vehicle && { vehicle }),
     });
   });
@@ -60,6 +92,7 @@ export function getStatus(host: CpStatusHost): ChargePointStatus {
     ...(host.chargePoint.modemState()
       ? { modem: host.chargePoint.modemState()! }
       : {}),
+    ...(displayMessages.length > 0 ? { displayMessages } : {}),
     config: {
       wsUrl: host.init.wsUrl,
       connectors: host.init.connectors,
@@ -83,6 +116,7 @@ export function getStatus(host: CpStatusHost): ChargePointStatus {
       chargerCapabilities: host.init.chargerCapabilities,
       ...(host.init.topology ? { topology: host.init.topology } : {}),
       tlsCaPath: host.init.tlsCaPath,
+      tlsTrust: host.init.tlsTrust,
       tlsCertPath: host.init.tlsCertPath,
       tlsKeyPath: host.init.tlsKeyPath,
       bootNotification: host.init.bootNotification ?? null,

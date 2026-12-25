@@ -10,11 +10,15 @@ import type {
 import type { ScenarioMode } from "@ocpp-cp-simulator/contracts/scenario";
 import type { Transaction } from "./Transaction";
 import type { EVSettings } from "./EVSettings";
+import type { V2xPeriodTerm } from "../v2x/V2xSchedule";
 
 export interface ChargingSchedulePeriod {
   startPeriod: number;
   limit: number;
   numberPhases?: number;
+  /** The 2.1 V2X fields of the period (#1159); absent on a classic period.
+   *  `limit` is then the import cap derived from them. */
+  v2x?: V2xPeriodTerm;
 }
 
 /**
@@ -67,6 +71,9 @@ export interface ActiveChargingProfile {
   duration?: number;
   /** `chargingSchedule.minChargingRate`, kept so the profile round-trips. */
   minChargingRate?: number;
+  /** A 2.1 `Dynamic` profile (K28, #1159): one period that the CSMS updates.
+   *  It is stored as an Absolute schedule that starts at `updateTime`. */
+  dynamic?: { updateTime: string; updateInterval?: number };
   chargingSchedulePeriods: ChargingSchedulePeriod[];
 }
 

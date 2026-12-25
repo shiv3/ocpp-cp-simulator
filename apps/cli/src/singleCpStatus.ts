@@ -36,6 +36,7 @@ export function snapshotToCliStatus(
       transactionBatteryCapacityKwh: connector.transactionBatteryCapacityKwh,
       evConnection: connector.evConnection,
       ...(connector.vehicle && { vehicle: connector.vehicle }),
+      ...(connector.tariffCost ? { tariffCost: connector.tariffCost } : {}),
     })),
     heartbeat: snapshot.heartbeat,
     config: snapshot.config

@@ -129,6 +129,7 @@ import {
   type NetworkProfileVerdict,
 } from "../security/networkProfiles";
 import { MonitoringStore } from "../monitoring/MonitoringStore";
+import type { DisplayMessageStore } from "../display/DisplayMessageStore";
 import { DEFAULT_MONITOR_CATALOG } from "../monitoring/monitorCatalog";
 import type { MonitorEvaluation } from "../monitoring/MonitorEvaluation";
 import type { OcmfMeter } from "../connector/SignedMeterData";
@@ -220,11 +221,9 @@ export class ChargePoint {
   private readonly _stationState = new StationState();
   /** The deadlines of every timer of this station, and what arms them. */
   readonly timers: StationTimers;
-  /** #609 */
   private readonly _reconnectPolicy: ReconnectPolicy;
 
-  /** The resolved reconnect policy (#609); also read by the default 2.x
-   *  `RetryBackOff*` variables. */
+  /** The resolved reconnect policy (#609), read by the 2.x `RetryBackOff*`. */
   get reconnectPolicy(): ReconnectPolicy {
     return this._reconnectPolicy;
   }
@@ -239,8 +238,7 @@ export class ChargePoint {
   private readonly _engine: ChargePointEngine;
   /** #575: the default transaction behavior, see `deps.transactions`. */
   private readonly _transactions: ChargePointTransactions;
-  /** #628: how the connectors group into EVSEs; every 2.x EVSE reference
-   *  is mapped through it. Fixed at construction. */
+  /** #628: how the connectors group into EVSEs, fixed at construction. */
   private readonly _topology: StationTopology;
   /** #393: level C expert sends; null on SOAP. */
   private readonly _rawFrames: RawFrameSink | null;
@@ -295,8 +293,10 @@ export class ChargePoint {
       this.writeConnector(connectorId, write),
   };
   private readonly _parts = createCollaborators(this, this._ctx);
-  /** #924: renaming this charge point through `ChargePointIdentity`. */
-  readonly identityRename = this._parts.identityRename;
+  readonly identityRename = this._parts.identityRename; // #924 rename
+  readonly tariffCost = this._parts.tariffCost; // block I (TariffCostDisplay)
+  readonly csmsUrlChange = this._parts.csmsUrlChange; // #569 SimCsmsUrl
+  readonly faults = this._parts.faults; // #1154 hardware faults
   // @ts-expect-error TS6133: tests read and replace the boot data by cast
   private get _bootNotification(): BootNotification {
     return this._parts.boot.bootNotification;
@@ -353,9 +353,8 @@ export class ChargePoint {
   private readonly _configuration: ConfigurationStore;
 
   private _autoMeterValueSetting: AutoMeterValueSetting | null;
-  // Network simulation summary: { enabled, manualRuleIds } when a config has
-  // been applied via setNetworkSimConfig, null for SOAP CPs or when no config
-  // has been applied yet.
+  // Network simulation summary { enabled, manualRuleIds } once a config was
+  // applied via setNetworkSimConfig; null for SOAP CPs or before that.
   private readonly _cellular = new CellularLinkController({
     logger: this._logger,
     events: this._events,
@@ -533,9 +532,8 @@ export class ChargePoint {
       wireSocket(this._webSocket, {
         wsClientOptions,
         reconnectPolicy: this._reconnectPolicy,
-        // Seeded even without `simulation.seed` (no CLI flag or `cp.create`
-        // field sets one): by the charge point id, so the same id draws the
-        // same jitter on every run, like the SupervisionUrlPool's hash (#609).
+        // Seeded even without `simulation.seed`: by the charge point id, so
+        // the same id draws the same jitter on every run (#609).
         reconnectRng: () =>
           simulation.seed === undefined
             ? new RngStreams(this._id).stream(this._id, "reconnect")
@@ -629,7 +627,7 @@ export class ChargePoint {
       securityProfile,
       authorizationKey,
       cpoName,
-      powerSharing: transportOptions.chargerCapabilities?.powerSharing,
+      chargerCapabilities: transportOptions.chargerCapabilities,
       webSocketPingIntervalSeconds: wsClientOptions.pingIntervalSeconds,
       isActionDisabled: (action) => this.isActionDisabled(action),
     });
@@ -926,6 +924,10 @@ export class ChargePoint {
     return this._monitoring;
   }
 
+  get displayMessages(): DisplayMessageStore {
+    return this._parts.displayMessages.store;
+  }
+
   /** The device-model variables with a Target attribute (2.1, #538). */
   get deviceModelTargets(): DeviceModelTargets {
     return this._deviceModelTargets;
@@ -992,9 +994,8 @@ export class ChargePoint {
   }
 
   /**
-   * Install a profile on the station store (`connectorId` 0) or on its
-   * connector and emit `chargingProfileApplied`; `false` when the connector
-   * does not exist (#469).
+   * Install a profile on the station store (`connectorId` 0) or a connector
+   * and emit `chargingProfileApplied`; `false` for an unknown one (#469).
    */
   applyChargingProfile(
     profile: ActiveChargingProfile,
@@ -1195,8 +1196,7 @@ export class ChargePoint {
 
   /**
    * Arm a response override of any mode for the next `times` CALLs of
-   * `action` (default 1), or until cleared with `persistent`. Replaces an
-   * override armed for the same action.
+   * `action` (default 1) or until cleared; replaces one armed for the action.
    */
   armResponse(
     action: string,
@@ -1286,8 +1286,7 @@ export class ChargePoint {
 
   /**
    * Send a StatusNotification.req with explicit errorCode/info/vendorErrorCode,
-   * without mutating the connector's status; connector 0 takes only
-   * Available / Unavailable / Faulted (§7.7).
+   * leaving the connector's status; connector 0: Available/Unavailable/Faulted.
    */
   sendStatusNotificationRaw(
     connectorId: number,
@@ -1541,6 +1540,11 @@ export class ChargePoint {
     this._parts.outage.dispose();
   }
 
+  /** #1153: reboot after the `default.lifecycle` gap. */
+  rebootAfterGap(reboot: () => void): void {
+    this._parts.resetOnIdle.rebootAfterGap(reboot);
+  }
+
   applyRemoteReset(
     type: ChargePointResetType,
     source: ChargePointResetSource = "ocpp-call",
@@ -1605,20 +1609,17 @@ export class ChargePoint {
     );
   }
 
-  /** #597: record a Reset OnIdle answered `Scheduled`.
-   *  @see ResetOnIdle.scheduleResetOnIdle */
+  /** #597: record a Reset OnIdle answered `Scheduled`. */
   scheduleResetOnIdle(evseId?: number): void {
     this._parts.resetOnIdle.scheduleResetOnIdle(evseId);
   }
 
-  /** #597: drop every pending Reset OnIdle.
-   *  @see ResetOnIdle.cancelPendingResetsOnIdle */
+  /** #597: drop every pending Reset OnIdle. */
   cancelPendingResetsOnIdle(evseId?: number): void {
     this._parts.resetOnIdle.cancelPendingResetsOnIdle(evseId);
   }
 
-  /** #597: boot again once a pending reset has no busy target left.
-   *  @see ResetOnIdle.runPendingResetOnIdle */
+  /** #597: boot again once a pending reset has no busy target left. */
   runPendingResetOnIdle(): void {
     this._parts.resetOnIdle.runPendingResetOnIdle();
   }

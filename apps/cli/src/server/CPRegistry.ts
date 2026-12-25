@@ -31,6 +31,8 @@ import {
   wireIdentityRename,
   type IdentityRenameContext,
 } from "./registry/identityRename";
+import { CsmsUrlChanges, type UpdateOptions } from "./registry/csmsUrlChange";
+import { reattachScenarios } from "./registry/reattachScenarios";
 import {
   notifyInitChange,
   notifyRegistryMembership,
@@ -51,6 +53,8 @@ import {
 import { keepsOpenState, readBackOpenState } from "./registry/openState";
 import { assertNewCpId } from "./registry/newCpId";
 import { restoreFromDatabase, type RestoreContext } from "./registry/restore";
+import { tlsRootReferences } from "./registry/tlsTrustInit";
+import { TlsRootRepository } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/TlsRootRepository";
 import { labelsColumn, preserveOmittedInit } from "./registry/rowMapping";
 
 /**
@@ -99,40 +103,35 @@ export class CPRegistry {
   private readonly services = new Map<string, CLIChargePointService>();
   private readonly unsubscribes = new Map<string, () => void>();
   private readonly registrySinks = new Set<RegistryMembershipSink>();
-  /** #314: fired whenever the set of live charge points, or the init options
-   *  behind one, changes. `--watch` uses it to keep its watched-file set in
-   *  step without every mutation path having to know the watcher exists. */
+  /** #314: fired when the live charge points, or the init behind one,
+   *  change; `--watch` keeps its watched files in step with it. */
   private readonly initChangeSinks = new Set<() => void>();
-  /** #314: fan-in of every live service's `onSessionSettled`, so a fleet-wide
-   *  listener subscribes once instead of tracking memberships. */
+  /** #314: fan-in of every live service's `onSessionSettled`. */
   private readonly runSettledSinks = new Set<SessionSettledSink>();
   private networkSimManager: NetworkSimManager | null = null;
-  /** #388: one run history for the whole daemon, so `scenario.runs.list` can
-   *  span charge points without `--state-db` too. */
+  /** #388: one run history for the daemon, spanning charge points. */
   readonly scenarioRuns: ScenarioRunRepository;
-  /** #447: one session history for the whole daemon, so it outlives a
-   *  `cp.update` rebuild without `--state-db` too. */
+  /** #447: one session history for the daemon; outlives a `cp.update`. */
   readonly chargingSessions: ChargingSessionRepository;
   /** #495: one scenario-definition store for the whole daemon, read by the
-   *  RPC layer and written by every charge point, so a definition saved over
-   *  RPC (the Library included) or loaded by a charge point is there to read
-   *  back without `--state-db` too. */
+   *  RPC layer and written by every charge point, so a saved or loaded
+   *  definition reads back without `--state-db` too. */
   readonly scenarioDefinitions: ScenarioRepository;
   /** The loaded behaviors; a charge point selects from it by id. */
   readonly library: BehaviorLibrary;
   /**
    * The `behaviors` column of a restored row whose in-memory selection is
    * smaller than what is stored (an id this run did not load, a behavior the
-   * station cannot run). A rebuild that does not name a selection writes this
-   * back, so a run with fewer files does not shrink the stored selection.
+   * station cannot run). A rebuild that names no selection writes it back.
    */
   private readonly storedSelection = new Map<string, string | null>();
-  /**
-   * The raw `behavior_params` column of the same rows, kept and written back
-   * under the same rule as {@link storedSelection}: the params of a behavior
-   * this run did not load are not lost with the selection that names it.
-   */
+  /** The raw `behavior_params` column of the same rows, written back under
+   *  the rule of {@link storedSelection}. */
   private readonly storedParams = new Map<string, string | null>();
+
+  /** #1143: one TLS root registry per daemon, with and without `--state-db`. */
+  readonly tlsRoots: TlsRootRepository;
+  private readonly csmsUrl: CsmsUrlChanges;
 
   constructor(
     private readonly bus: EventBus,
@@ -140,11 +139,8 @@ export class CPRegistry {
      *  create. `null` keeps everything in-memory (no `--state-db`). */
     private readonly database: Database | null = null,
     readonly options: CPRegistryOptions = {},
-    /**
-     * Optional so every existing caller keeps working; when present, a
-     * restored charge point resumes the background traffic it was configured
-     * with (#300).
-     */
+    /** Optional; a restored charge point resumes its background traffic
+     *  (#300). */
     private readonly connectorSettingsRepository?: {
       loadAutoTrafficConfig(
         cpId: string,
@@ -162,6 +158,14 @@ export class CPRegistry {
     this.scenarioRuns = createScenarioRunRepository(database);
     this.chargingSessions = createChargingSessionRepository(database);
     this.scenarioDefinitions = createScenarioRepository(database);
+    this.tlsRoots = new TlsRootRepository(database);
+    this.csmsUrl = new CsmsUrlChanges(database, this.services, (i, o) =>
+      this.update(i, o),
+    );
+  }
+
+  tlsRootReferences(fingerprint: string): string[] {
+    return tlsRootReferences(this.services, fingerprint);
   }
 
   /** `state.reset` without `--state-db`: drop the in-memory definitions,
@@ -225,7 +229,10 @@ export class CPRegistry {
   restoreFromDatabase(opts: { connect?: boolean } = {}): string[] {
     // #924: a restart is a reboot, so pending identities apply first.
     applyPendingIdentitiesFromDatabase(this.identityRenameContext());
-    return restoreFromDatabase(this.restoreContext(), opts);
+    // #569: and so do pending CSMS URLs.
+    return this.csmsUrl.restore(() =>
+      restoreFromDatabase(this.restoreContext(), opts),
+    );
   }
 
   restoreContext(): RestoreContext {
@@ -239,6 +246,7 @@ export class CPRegistry {
       storedSelection: this.storedSelection,
       storedParams: this.storedParams,
       options: this.options,
+      tlsRoots: this.tlsRoots,
       connectorSettingsRepository: this.connectorSettingsRepository,
       get networkSimManager() {
         return registry.networkSimManager;
@@ -528,7 +536,10 @@ export class CPRegistry {
    * OCPP version it reads the open state back as a restart does (see
    * {@link keepsOpenState}). The caller follows up with `svc.connect()`.
    */
-  update(init: ChargePointInitOptions): CLIChargePointService {
+  update(
+    init: ChargePointInitOptions,
+    options?: UpdateOptions,
+  ): CLIChargePointService {
     const existing = this.services.get(init.cpId);
     if (!existing) {
       throw new Error(`cpId not found: ${init.cpId}`);
@@ -571,6 +582,7 @@ export class CPRegistry {
       svc = this.instantiate(preparedInit, {
         engineState,
         readBack: keepsOpenState(this.database, previousInit, preparedInit),
+        configurationOverrides: options?.configurationOverrides,
       });
     } catch (error) {
       // The new configuration cannot run: put the old station back, not gone.
@@ -587,17 +599,11 @@ export class CPRegistry {
       const back = this.instantiate(previousInit, {
         engineState,
         readBack: true,
+        configurationOverrides: options?.configurationOverrides,
       });
       // Everything the success path restores: the old station comes back whole.
       this.networkSimManager?.onCpCreated(previousInit.cpId);
-      back.restoreScenariosFromDatabase();
-      for (const { connectorId, definition } of scenarioSnapshot) {
-        try {
-          back.loadScenario(connectorId, definition);
-        } catch {
-          // It loaded before; the original error is the one to report.
-        }
-      }
+      reattachScenarios(back, scenarioSnapshot);
       throw error;
     }
     if (!keepStored) {
@@ -613,17 +619,7 @@ export class CPRegistry {
     // Re-attach scenarios that the previous instance had loaded so the
     // re-created service picks up the same set without the operator
     // having to reload them.
-    svc.restoreScenariosFromDatabase();
-    for (const { connectorId, definition } of scenarioSnapshot) {
-      try {
-        svc.loadScenario(connectorId, definition);
-      } catch (err) {
-        console.warn(
-          `[CPRegistry] Failed to re-attach scenario ${definition.id} to ${preparedInit.cpId}/connector ${connectorId} during update:`,
-          err,
-        );
-      }
-    }
+    reattachScenarios(svc, scenarioSnapshot, preparedInit.cpId);
     // #314: `instantiate` already pinged, but that was *before* the scenarios
     // came back, so a subscriber that inspects them (the `--watch` drain) saw a
     // charge point with none. Ping again now the rebuild is actually complete;
@@ -688,6 +684,7 @@ export class CPRegistry {
       unsubCredentials();
       unsubFirmware();
     });
+    this.csmsUrl.wire(svc, init.cpId);
     wireIdentityRename(
       () => this.identityRenameContext(),
       svc,
@@ -724,7 +721,7 @@ export class CPRegistry {
   }
 
   private prepareInit(init: ChargePointInitOptions): ChargePointInitOptions {
-    return prepareInit({ library: this.library, options: this.options }, init);
+    return prepareInit(this, init);
   }
 
   /**

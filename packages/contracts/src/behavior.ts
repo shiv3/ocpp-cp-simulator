@@ -16,6 +16,8 @@
  * or `for await`.
  */
 
+import type { TariffCostView } from "./tariffCost";
+
 /** What a behavior needs from the station that runs it. */
 export type BehaviorCapability =
   "ocpp1.6" | "ocpp2.x" | "physical" | "raw-frames";
@@ -330,10 +332,17 @@ export interface ConnectorSnapshot {
     readonly offeredW: number;
     /** State of charge in percent, `null` before the first synced tick. */
     readonly soc: number | null;
-    /** What binds the offer: `schedule`, `charger`, `vehicle`, `suspended` or `none`. */
+    /** What binds the offer: `schedule`, `charger`, `vehicle`, `external`
+     *  (an external electrical limit, #931), `suspended` or `none`. */
     readonly limitedBy:
-      "schedule" | "charger" | "vehicle" | "suspended" | "none";
+      "schedule" | "charger" | "vehicle" | "external" | "suspended" | "none";
   };
+  /**
+   * OCPP 2.x block I: the tariff text and cost the CSMS sent for the
+   * connector's transaction, running or last ended. Absent when there is
+   * none (and on 1.6).
+   */
+  readonly tariffCost?: TariffCostView;
 }
 
 /** A read-only view of the station. */

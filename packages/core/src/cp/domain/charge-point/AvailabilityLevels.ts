@@ -4,6 +4,7 @@ import {
   type AvailabilityChange,
   type AvailabilityState,
 } from "../../../station-kernel/availability";
+import type { Connector } from "../connector/Connector";
 import type { ConnectorRuntimeSnapshot } from "../persistence/ConnectorRuntimeRepository";
 import type { StationStore } from "../persistence/StationStore";
 import type { StationState } from "../services/StationState";
@@ -36,6 +37,28 @@ export class AvailabilityLevels {
 
   get station(): OCPPAvailability {
     return this.state?.station ? "Inoperative" : "Operative";
+  }
+
+  /**
+   * Whether the station as a whole is out of service now. One that was set
+   * Inoperative still serves while a transaction the change was `Scheduled`
+   * behind runs (1.6 §5.2, 2.0.1 G04.FR.06).
+   */
+  stationWithdrawn(
+    connectors: Iterable<
+      Pick<Connector, "hasRunningTransaction" | "scheduledAvailability">
+    >,
+  ): boolean {
+    if (this.station === "Operative") return false;
+    for (const connector of connectors) {
+      if (
+        connector.hasRunningTransaction &&
+        connector.scheduledAvailability === "Inoperative"
+      ) {
+        return false;
+      }
+    }
+    return true;
   }
 
   change(change: AvailabilityChange): void {
@@ -72,16 +95,17 @@ export class AvailabilityLevels {
   }
 
   /**
-   * The stored connector as the levels have it. On 2.x builds up to v0.10.1 let
-   * an EVSE that was set Operative serve on an Inoperative station: it is out
-   * of service now, or when its session ends.
+   * The stored connector as the levels have it. The levels are stored when a
+   * request sets them, the connector when it changes: one whose session the
+   * station's Inoperative waits for may have been stored before the request. On
+   * 2.x builds up to v0.10.1 let an EVSE that was set Operative serve on an
+   * Inoperative station: it is out of service now, or when its session ends.
    */
   underLevels(
     connectorId: number,
     stored: ConnectorRuntimeSnapshot,
   ): ConnectorRuntimeSnapshot {
     if (
-      !this.hasLevels ||
       stored.availability === "Inoperative" ||
       stored.scheduledAvailability !== null ||
       this.effective(connectorId) === "Operative"
@@ -91,6 +115,7 @@ export class AvailabilityLevels {
     if (stored.transaction && !stored.transaction.stopTime) {
       return { ...stored, scheduledAvailability: "Inoperative" };
     }
+    if (!this.hasLevels) return stored;
     const faulted = stored.status === OCPPStatus.Faulted;
     return {
       ...stored,

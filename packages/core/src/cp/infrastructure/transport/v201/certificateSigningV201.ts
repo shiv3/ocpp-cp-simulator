@@ -6,6 +6,7 @@ import type {
 } from "@ocpp-cp-simulator/ocpp/index";
 import type { Logger } from "../../../shared/Logger";
 import { LogType } from "../../../shared/Logger";
+import type { BootGate } from "../../../application/state/machines/BootGate";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import { clockOf, unrefTimerHandle } from "../../../shared/clock";
 import type { SimClock, TimerHandle } from "../../../shared/clock";
@@ -50,6 +51,7 @@ export interface CertificateSigningContext {
   >;
   readonly logger: Logger;
   generateMessageId(): string;
+  readonly captureTriggerScope: BootGate["captureScope"];
   send(
     action: V201Action,
     messageId: string,
@@ -223,6 +225,7 @@ export class CertificateSigningV201 {
    * request carries a `requestId` (A02.FR.24, #720).
    */
   public async sendSignCertificate(csr?: string): Promise<void> {
+    const asCalled = this.ctx.captureTriggerScope();
     const store = this._chargePoint.certificateStore;
     let payloadCsr: string;
     if (csr) {
@@ -243,9 +246,11 @@ export class CertificateSigningV201 {
     } else {
       payloadCsr = await this.generateCsr("ChargingStationCertificate");
     }
-    this.sendSignCertificateRequest("ChargingStationCertificate", {
-      csr: payloadCsr,
-    });
+    asCalled(() =>
+      this.sendSignCertificateRequest("ChargingStationCertificate", {
+        csr: payloadCsr,
+      }),
+    );
   }
 
   /**
@@ -254,13 +259,16 @@ export class CertificateSigningV201 {
    * certificateType (A02.FR.03/13).
    */
   private async requestSignature(use: SignedCertificateUse): Promise<void> {
+    const asCalled = this.ctx.captureTriggerScope();
     const csr = await this.generateCsr(use);
-    this.sendSignCertificateRequest(use, {
-      csr,
-      // The 2.1 enum is a superset of the 2.0.1 one.
-      certificateType: (this.certificateMapping().signedUseTo(use) ??
-        "ChargingStationCertificate") as SignCertificateRequestV201["certificateType"],
-    });
+    asCalled(() =>
+      this.sendSignCertificateRequest(use, {
+        csr,
+        // The 2.1 enum is a superset of the 2.0.1 one.
+        certificateType: (this.certificateMapping().signedUseTo(use) ??
+          "ChargingStationCertificate") as SignCertificateRequestV201["certificateType"],
+      }),
+    );
   }
 
   private async generateCsr(use: SignedCertificateUse): Promise<string> {

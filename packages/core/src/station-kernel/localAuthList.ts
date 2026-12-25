@@ -59,6 +59,12 @@ export interface LocalAuthListLimits {
   readonly localAuthListMaxLength: number;
   /** Most entries one update may carry (`SendLocalListMaxLength`). */
   readonly sendLocalListMaxLength: number;
+  /**
+   * Lowest version a Full update may carry; 0 when absent. 1.6 reports 0 for
+   * an empty list (§5.10), so an empty one may have it. 2.x says 0 means "no
+   * list installed" and wants more than 0 (D01.FR.18): 1.
+   */
+  readonly lowestFullVersion?: 0 | 1;
 }
 
 /** What an update did: the list to keep, or why it stays as it was. */
@@ -101,8 +107,13 @@ export function localListEntry(
 
 /**
  * §9.2 Full update: the new list completely replaces the existing one, and the
- * supplied version is taken as it is (the spec lets it move either way).
- * Entries without `idTagInfo` are not part of the result.
+ * supplied version may move either way. Entries without `idTagInfo` are not
+ * part of the result.
+ *
+ * Failed, with the list left as it was, when GetLocalListVersion would then
+ * contradict the list: a version below the lowest one (-1 says "not
+ * supported" on 1.6), or entries under version 0 (1.6 §5.10 and errata 3.52,
+ * 2.x D01.FR.18).
  */
 export function applyFullUpdate(
   listVersion: number,
@@ -127,6 +138,16 @@ export function applyFullUpdate(
     if (item.idTagInfo) {
       entries[tokenKey(item.idTag)] = toEntry(item.idTagInfo);
     }
+  }
+  const size = Object.keys(entries).length;
+  if (
+    listVersion < (limits.lowestFullVersion ?? 0) ||
+    (listVersion === 0 && size > 0)
+  ) {
+    return {
+      status: "Failed",
+      reason: `SendLocalList Full rejected: GetLocalListVersion cannot report version ${listVersion} for a list of ${size} entries`,
+    };
   }
   return { status: "Accepted", next: { version: listVersion, entries } };
 }

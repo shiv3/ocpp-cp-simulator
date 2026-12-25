@@ -234,11 +234,19 @@
       "description": "The CSMS answers the first TransactionEvent, which carries the idToken, with idTokenInfo.status Accepted for the valid token (E01.FR.12)"
     },
     {
+      "id": "ended",
+      "type": "payload_match",
+      "action": "TransactionEvent",
+      "payload": { "eventType": "Ended" },
+      "description": "TransactionEvent Ended sent",
+      "occurrence": "any"
+    },
+    {
       "id": "csms-transaction-ended-answered",
       "type": "callresult_received",
       "action": "TransactionEvent",
-      "occurrence": 1,
-      "description": "The CSMS answers the TransactionEvent that ends the transaction with a CALLRESULT"
+      "occurrence": "all",
+      "description": "Every TransactionEvent is answered with a CALLRESULT, the one that ends the transaction among them"
     },
     {
       "id": "csms-status-notification-answered",

@@ -1,3 +1,4 @@
+import { fillIdTokenTypes } from "@ocpp-cp-simulator/contracts/transactionVocabulary";
 import type {
   AssertionType,
   CsmsExpectations,
@@ -173,7 +174,17 @@ export function summarizeTemplate(
     description: t.description,
     targetType: t.targetType,
     ocppVersions: t.ocppVersions,
-    ...(t.csmsExpectations ? { csmsExpectations: t.csmsExpectations } : {}),
+    // The example payloads as they go on the wire, the token types filled in.
+    ...(t.csmsExpectations
+      ? {
+          csmsExpectations: {
+            ...t.csmsExpectations,
+            ...(t.csmsExpectations.calls
+              ? { calls: fillIdTokenTypes(t.csmsExpectations.calls) }
+              : {}),
+          },
+        }
+      : {}),
     ...(t.tags ? { tags: t.tags } : {}),
     ...(t.specRefs ? { specRefs: t.specRefs } : {}),
     assertions: t.assertions,

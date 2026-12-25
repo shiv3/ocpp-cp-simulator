@@ -413,10 +413,14 @@ function unwrapHandlerResult(raw: unknown): OCPP15SoapInboundResult {
 }
 
 /**
- * Response transformation for OCPP 1.2 (narrow enum mapping).
+ * Response transformation for OCPP 1.2 and 1.5 (narrow enum mapping).
  *
- * OCPP 1.6 handlers return 1.6 response enums; some do not exist in 1.2.
- * This function maps 1.6 responses to 1.2-valid enum values.
+ * OCPP 1.6 handlers return 1.6 response enums; some do not exist before 1.6.
+ * This function maps 1.6 responses to values of the older enums. The two that
+ * differ, UnlockStatus and ConfigurationStatus, are the same in 1.2 and 1.5
+ * (#1580). The operations 1.5 adds need no mapping: its ReservationStatus,
+ * CancelReservationStatus, DataTransferStatus and UpdateStatus (SendLocalList)
+ * hold every value the 1.6 handlers answer.
  *
  * 1.2 response enum sets (verbatim from the OCPP 1.2 ChargePointService WSDL
  * XSD, steve-community/ocpp-jaxb chargepointservice.wsdl):
@@ -433,11 +437,10 @@ function unwrapHandlerResult(raw: unknown): OCPP15SoapInboundResult {
  * - GetDiagnosticsResponse (fileName?) / UpdateFirmwareResponse (empty):
  *   no status field, no mapping.
  */
-export function transformResponseForOcpp12(
+export function transformResponseBefore16(
   operation: SoapOperation,
   response: SoapPayload,
 ): SoapPayload {
-  // Only transform responses that carry 1.6-only enum values.
   if (operation === "UnlockConnector") {
     const status = (response as Record<string, unknown>).status as string;
     if (status === "Unlocked") {
@@ -452,6 +455,6 @@ export function transformResponseForOcpp12(
       return { ...response, status: "Accepted" };
     }
   }
-  // All other operations: every 1.6 handler output token is already 1.2-valid.
+  // All other operations: every 1.6 handler output token is already valid.
   return response;
 }

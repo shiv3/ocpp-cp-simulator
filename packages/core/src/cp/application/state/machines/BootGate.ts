@@ -77,6 +77,19 @@ export class BootGate {
     }
   }
 
+  /** True inside a {@link runTriggered} scope. */
+  get triggered(): boolean {
+    return this._triggered > 0;
+  }
+
+  /**
+   * The scope this is called in, for a CALL sent after an `await`: what runs
+   * through the returned function is as triggered as the caller was.
+   */
+  captureScope(): <T>(fn: () => T) => T {
+    return this.triggered ? (fn) => this.runTriggered(fn) : (fn) => fn();
+  }
+
   /**
    * Check whether an outgoing CALL with the given action is allowed.
    *
@@ -97,7 +110,7 @@ export class BootGate {
       case "Pending":
         // In Pending, only BootNotification is allowed (checked above), plus
         // what a TriggerMessage asked for (§4.2).
-        return this._triggered > 0;
+        return this.triggered;
       case "Rejected":
         // In Rejected, check if retryAfter has elapsed.
         return currentTime >= this._status.retryAfter;

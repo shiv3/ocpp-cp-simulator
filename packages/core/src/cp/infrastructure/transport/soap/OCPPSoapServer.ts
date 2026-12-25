@@ -28,7 +28,7 @@ import {
   coerceAndSchemaForOperation,
   dispatchSoapCallViaV16Registry,
   SoapRequestValidationError,
-  transformResponseForOcpp12,
+  transformResponseBefore16,
 } from "./v16RegistryDispatch";
 import { HandlerCallError } from "../handlers/HandlerCallError";
 import { OCPPErrorCodeV16 } from "@ocpp-cp-simulator/ocpp/index";
@@ -183,8 +183,8 @@ export class OCPPSoapServer {
         this.target.logger
       ) {
         notifyIncomingCall();
-        // Dispatch through the shared v16 registry. 1.2 narrows a few enum
-        // tokens afterwards; 1.5 shares 1.6's enums so needs no transform.
+        // Dispatch through the shared v16 registry. 1.2 and 1.5 narrow a few
+        // enum tokens afterwards.
         try {
           const dispatched = await dispatchSoapCallViaV16Registry({
             operation: envelope.operation,
@@ -196,9 +196,8 @@ export class OCPPSoapServer {
           responsePayload = dispatched.payload;
           afterResponse = dispatched.afterResponse;
 
-          // Transform response for 1.2 (narrow enum mapping)
-          if (isV12Supported) {
-            responsePayload = transformResponseForOcpp12(
+          if (!isV16Supported) {
+            responsePayload = transformResponseBefore16(
               envelope.operation,
               responsePayload,
             );

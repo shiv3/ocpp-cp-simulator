@@ -4,6 +4,7 @@ import { OCPPSoapServer } from "../OCPPSoapServer";
 import type { OCPPSoapServerTarget } from "../OCPPSoapServer";
 import { buildSoapEnvelope, type SoapPayload } from "../soapEnvelope";
 import {
+  OCPP12_DIALECT,
   OCPP15_DIALECT,
   OCPP16_DIALECT,
   type SoapDialect,
@@ -268,6 +269,58 @@ describe("OCPPSoapServer reports the answer to an inbound call (#396)", () => {
       "completed:TriggerMessage:uuid:trigger-bad:CallError:Sender",
     ]);
   });
+
+  // The 1.5 ChargePointService WSDL has UnlockStatus Accepted | Rejected and
+  // ConfigurationStatus Accepted | Rejected | NotSupported, as 1.2 has.
+  it.each([
+    ["1.2", OCPP12_DIALECT, "Accepted", "Accepted"],
+    ["1.5", OCPP15_DIALECT, "Accepted", "Accepted"],
+    ["1.6", OCPP16_DIALECT, "Unlocked", "RebootRequired"],
+  ])(
+    "answers UnlockConnector and ChangeConfiguration with a status OCPP %s has (#1580)",
+    async (_version, dialect, unlock, configuration) => {
+      const chargePoint = createChargePoint(
+        "CP",
+        DefaultBootNotification,
+        1,
+        "ws://stub",
+        null,
+        null,
+      );
+      vi.spyOn(chargePoint.configuration, "applyChange").mockReturnValue(
+        "RebootRequired",
+      );
+      const server = new OCPPSoapServer(
+        {
+          cpId: "CP",
+          applyRemoteReset: vi.fn(),
+          isRegisteredSoapChargePoint: () => true,
+          chargePoint,
+          logger: new Logger(LogLevel.ERROR),
+        },
+        undefined,
+        dialect,
+      );
+      const statusOf = async (operation: SoapOperation, payload: SoapPayload) =>
+        /status>([^<]+)</.exec(
+          await (
+            await server.handleRequest(
+              "CP",
+              callXml(operation, `uuid:${operation}`, payload, dialect),
+            )
+          ).text(),
+        )?.[1];
+      expect(await statusOf("UnlockConnector", { connectorId: 1 })).toBe(
+        unlock,
+      );
+      expect(
+        await statusOf("ChangeConfiguration", {
+          key: "HeartbeatInterval",
+          value: "60",
+        }),
+      ).toBe(configuration);
+    },
+  );
 
   it("keeps an unknown connectorId of SetChargingProfile a Sender Fault (errata 3.39)", async () => {
     const chargePoint = createChargePoint(

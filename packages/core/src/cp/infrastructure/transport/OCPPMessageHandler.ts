@@ -513,6 +513,9 @@ export class OCPPMessageHandler {
 
   /** Generate or forward a CSR for the charge point certificate signing flow. */
   public async sendSignCertificate(csr?: string): Promise<void> {
+    // The CALL leaves after an await: keep the trigger that asked for it, so a
+    // Pending boot does not hold it back (§4.2).
+    const asCalled = this._bootGate.captureScope();
     const cpoName = this._chargePoint.configuration.getString("CpoName") ?? "";
     const quirks = this._chargePoint.certificateQuirks;
 
@@ -546,7 +549,13 @@ export class OCPPMessageHandler {
 
     const messageId = this.generateMessageId();
     const payload: SignCertificateRequestV16 = { csr: payloadCsr };
-    this._delivery.sendRequest(OCPPAction.SignCertificate, messageId, payload);
+    asCalled(() =>
+      this._delivery.sendRequest(
+        OCPPAction.SignCertificate,
+        messageId,
+        payload,
+      ),
+    );
   }
 
   public highestQueuedNotifyEventId(): number {

@@ -208,7 +208,7 @@ export function handleSetVariablesV201(
       }
       if (type === "Target") targets.set(v16Key, value);
       else targets.setLimit(v16Key, type, value);
-      return { attributeStatus: "Accepted", attributeType: type, ...echo }; // B05.FR.03
+      return { attributeStatus: "Accepted", ...echo }; // B05.FR.03
     }
     if (type !== undefined && type !== "Actual") {
       return { attributeStatus: "NotSupportedAttributeType", ...echo };
@@ -237,7 +237,7 @@ export function handleSetVariablesV201(
     switch (change) {
       case "Accepted":
       case "RebootRequired":
-        return { attributeStatus: change, attributeType: "Actual", ...echo };
+        return { attributeStatus: change, ...echo };
       case "NotSupported":
         return rejected(
           statusInfo(

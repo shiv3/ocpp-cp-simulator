@@ -8,11 +8,14 @@ sources:
   - packages/core/src/cp/infrastructure/transport/v201/displayMessagesV201.ts
   - packages/core/src/cp/infrastructure/transport/v201/reportParts.ts
   - apps/cli/src/service/cpStatus.ts
+  - packages/core/src/cp/domain/persistence/DisplayMessageRepository.ts
+  - packages/core/src/cp/infrastructure/persistence/SqliteDisplayMessageRepository.ts (`display_messages` table)
   - packages/contracts/src/events.ts
   - OCPP 2.0.1 Part 2 §O01–O06, §2.12; OCPP 2.1 Part 2 §O01–O06, §2.13
 related:
   - ocpp-versions-and-transports.md
   - variable-monitoring.md
+  - state-persistence.md
 updated: 2026-12-24
 ---
 
@@ -78,6 +81,16 @@ is `Unknown` and nothing is sent (O03.FR.06, O04.FR.02, FR.07).
 
 `Accepted` when a message with that id was stored, which is removed; `Unknown`
 otherwise (O05.FR.01, FR.02).
+
+## Persistence
+
+With a state database (`--state-db`) the messages of a 2.x station survive a
+restart (O01.FR.10, O02.FR.10): one row per message in the
+`display_messages` table ([State persistence](state-persistence.md), schema
+v40). A message whose `endDateTime` passed while the station was off is
+dropped when it starts. A message bound to a transaction that did not come
+back with the restart goes before the next `SetDisplayMessage`,
+`GetDisplayMessages` or `ClearDisplayMessage` is answered (O02.FR.02).
 
 ## Seeing the messages
 

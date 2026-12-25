@@ -4,6 +4,7 @@ import type { ChargePointRepositories } from "./ChargePointRepositories";
 import { InMemoryConfigurationOverrideRepository } from "./ConfigurationOverrideRepository";
 import { NoopConnectorRuntimeRepository } from "./ConnectorRuntimeRepository";
 import { NoopConnectorSettingsRepository } from "./ConnectorSettingsRepository";
+import { NoopDisplayMessageRepository } from "./DisplayMessageRepository";
 import { NoopEngineStateRepository } from "./EngineStateRepository";
 import { NoopLocalAuthListRepository } from "./LocalAuthListRepository";
 import { NoopModemRepository } from "./ModemRepository";
@@ -22,6 +23,7 @@ export function noDatabaseRepositories(): ChargePointRepositories {
     configuration: new InMemoryConfigurationOverrideRepository(),
     connectorRuntime: new NoopConnectorRuntimeRepository(),
     connectorSettings: new NoopConnectorSettingsRepository(),
+    displayMessages: new NoopDisplayMessageRepository(),
     engineState: new NoopEngineStateRepository(),
     localAuthList: new NoopLocalAuthListRepository(),
     modem: new NoopModemRepository(),

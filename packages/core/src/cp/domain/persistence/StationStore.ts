@@ -1,3 +1,4 @@
+import type { DisplayMessage } from "../../../station-kernel/displayMessages";
 import type { LocalAuthListState } from "../../../station-kernel/localAuthList";
 import type { MonitoringBase } from "../monitoring/MonitoringStore";
 import type { VariableMonitor } from "../monitoring/VariableMonitor";
@@ -85,6 +86,9 @@ export type StationChange =
       /** Its EVSE's, when the EVSE has other connectors too. */
       readonly evseAvailability?: OCPPAvailability;
     }
+  /** One OCPP 2.x display message stored or removed (O01.FR.10). */
+  | { readonly slice: "displayMessages"; readonly save: DisplayMessage }
+  | { readonly slice: "displayMessages"; readonly delete: number }
   | { readonly slice: "monitoring"; readonly save: VariableMonitor }
   | { readonly slice: "monitoring"; readonly delete: number }
   | { readonly slice: "monitoring"; readonly base: MonitoringBase }
@@ -103,6 +107,9 @@ export interface StationStore {
   /** Everything {@link StoredStation} holds; a slice that cannot be read is
    *  reported (console) and comes back empty. */
   load(): StoredStation;
+  /** The display messages of an OCPP 2.x station, by increasing id; a failure
+   *  is reported and none comes back. */
+  loadDisplayMessages(): DisplayMessage[];
   /** The monitors of an OCPP 2.x station; a failure throws. */
   loadMonitoring(): StoredMonitoring;
   /** One stored configuration row, or null (a failure is reported). */

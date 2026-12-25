@@ -1,3 +1,4 @@
+import type { DisplayMessage } from "../../../station-kernel/displayMessages";
 import type { ChargePointRepositories } from "./ChargePointRepositories";
 import type { ConnectorRuntimeSnapshot } from "./ConnectorRuntimeRepository";
 import type { StoredPendingMessage } from "./PendingMessageRepository";
@@ -39,6 +40,14 @@ export class RepositoryStationStore implements StationStore {
       modem: attempt("Failed to load the modem:", () => r.modem.load(), null),
       configuration: this.overrides(),
     };
+  }
+
+  loadDisplayMessages(): DisplayMessage[] {
+    return attempt(
+      "Failed to load the display messages:",
+      () => this.repositories.displayMessages.load(),
+      [],
+    );
   }
 
   loadMonitoring(): StoredMonitoring {
@@ -136,6 +145,10 @@ export class RepositoryStationStore implements StationStore {
         return;
       case "configuration":
         r.configuration.save(change.key, change.value);
+        return;
+      case "displayMessages":
+        if ("save" in change) r.displayMessages.save(change.save);
+        else r.displayMessages.delete(change.delete);
         return;
       case "monitoring":
         if ("save" in change) r.variableMonitors.save(change.save);

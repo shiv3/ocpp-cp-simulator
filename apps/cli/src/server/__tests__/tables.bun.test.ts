@@ -104,6 +104,10 @@ function populate(db: BunSqliteDatabase, cpIds: readonly string[]): void {
       "INSERT INTO certificates (cp_id, seq, kind, certificate_use, body, installed_at) VALUES (?, 1, 'root', 'CsmsRootCertificate', '{}', ?)",
       [cp, t],
     );
+    db.run(
+      "INSERT INTO display_messages (cp_id, message_id, message) VALUES (?, 1, '{}')",
+      [cp],
+    );
   }
   db.run("INSERT OR REPLACE INTO kv (key, value) VALUES ('pref', '1')");
   db.run(

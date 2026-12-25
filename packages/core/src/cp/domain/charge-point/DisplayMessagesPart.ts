@@ -11,6 +11,7 @@ import type { StationContext } from "./ChargePointCollaborators";
  */
 export class DisplayMessagesPart {
   private created: DisplayMessageStore | undefined;
+  private restored = false;
 
   constructor(private readonly ctx: StationContext) {}
 
@@ -32,5 +33,28 @@ export class DisplayMessagesPart {
     }
     this.created = store;
     return store;
+  }
+
+  /**
+   * OCPP 2.x with a state database (O01.FR.10): from now on each change is
+   * written through the station store, and what is stored comes back. An
+   * expired message is dropped (and deleted) on the way in. The messages of a
+   * transaction that did not come back go at the first CSMS call that reads
+   * them, as the connectors are restored after this runs.
+   */
+  restore(): void {
+    if (this.restored) return;
+    this.restored = true;
+    const store = this.store;
+    const station = this.ctx.store();
+    // Listening first: an expired stored message is deleted on restore.
+    store.onChange((change) =>
+      station.changed(
+        change.kind === "set"
+          ? { slice: "displayMessages", save: change.message }
+          : { slice: "displayMessages", delete: change.message.id },
+      ),
+    );
+    store.restore(station.loadDisplayMessages());
   }
 }

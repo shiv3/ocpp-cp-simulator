@@ -13,6 +13,7 @@ import { migration0036ConnectorFacts } from "./0036-connector-facts";
 import { migration0037StationTopology } from "./0037-station-topology";
 import { migration0038EvseAvailability } from "./0038-evse-availability";
 import { migration0039AvailabilityInForce } from "./0039-availability-in-force";
+import { migration0040DisplayMessages } from "./0040-display-messages";
 
 /**
  * Forward migrations 26 and later, one file per version.
@@ -56,6 +57,7 @@ export const MIGRATIONS: readonly Migration[] = [
   migration0037StationTopology,
   migration0038EvseAvailability,
   migration0039AvailabilityInForce,
+  migration0040DisplayMessages,
 ];
 
 /** Problems with a migration list; empty when it is well formed. */

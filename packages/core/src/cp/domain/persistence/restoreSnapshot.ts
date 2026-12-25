@@ -191,6 +191,12 @@ export function applyRestore(store: StationStore, plan: RestorePlan): void {
   )) {
     store.changed({ slice: "authorizationCache", upsert: entry });
   }
+  for (const old of store.loadDisplayMessages()) {
+    store.changed({ slice: "displayMessages", delete: old.id });
+  }
+  for (const message of station.displayMessages ?? []) {
+    store.changed({ slice: "displayMessages", save: message });
+  }
   if (station.modem) {
     store.changed({
       slice: "modem",

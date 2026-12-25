@@ -55,6 +55,21 @@ function acceptOnlyLog(cp: ChargePoint, action: string, connectorId: number) {
 }
 
 /**
+ * 1.6 §4.2: "While in pending state, the following Central System initiated
+ * messages are not allowed: RemoteStartTransaction.req and
+ * RemoteStopTransaction.req". The station answers them Rejected, whatever it
+ * could do otherwise. (A Rejected station never gets here: the inbound gate
+ * keeps it from acting on any request.)
+ */
+function rejectedWhilePending(cp: ChargePoint, what: string) {
+  cp.logger.warn(
+    `${what}Transaction rejected: the BootNotification is Pending`,
+    LogType.OCPP,
+  );
+  return { response: { status: "Rejected" } } as const;
+}
+
+/**
  * The default behavior of a transaction (docs/concepts/charger-engine.md,
  * "Charger engine"): starting and stopping one, and the four remote
  * actions of both OCPP versions, written once. The adapters only translate.
@@ -89,6 +104,7 @@ export function transactionBehavior(cp: ChargePoint): Behavior {
             connectorId?: number;
             chargingProfile?: RemoteStartChargingProfileV16;
           };
+          if (cp.bootPending) return rejectedWhilePending(cp, "RemoteStart");
           // §5.11: a station without Smart Charging ignores the profile; one
           // with it uses the profile for the transaction, so it must be one
           // the transaction can take (TxProfile, no transactionId).
@@ -142,6 +158,7 @@ export function transactionBehavior(cp: ChargePoint): Behavior {
         mode: "replace",
         handle: (request) => {
           const { transactionId } = request as { transactionId: number };
+          if (cp.bootPending) return rejectedWhilePending(cp, "RemoteStop");
           // #491, #527: a transaction whose StartTransaction.req was answered
           // with a CALLERROR runs on the `0` placeholder the CSMS never
           // issued; a request naming it is not about this transaction, and

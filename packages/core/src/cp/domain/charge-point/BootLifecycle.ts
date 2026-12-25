@@ -37,6 +37,7 @@ import { cancelPendingStarts } from "./pendingStarts";
  *  the charge point keeps the fields and exposes them here. */
 export interface BootState {
   bootAccepted: boolean;
+  bootPending: boolean;
   bootReason: BootReason;
   bootedWith: string | null;
   bootSentFingerprint: string | null;
@@ -67,6 +68,13 @@ export class BootStateStore implements BootState {
   }
   set bootAccepted(value: boolean) {
     this.set({ accepted: value });
+  }
+  /** Whether the CSMS's latest BootNotification answer was `Pending`. */
+  get bootPending(): boolean {
+    return this.facts().pending;
+  }
+  set bootPending(value: boolean) {
+    this.set({ pending: value });
   }
   /** Reason of the next BootNotification (2.x B01.FR.09); see
    *  {@link ChargePoint.boot}. */
@@ -325,6 +333,7 @@ export class BootLifecycle {
       result.status === "Accepted" || result.status === "Pending"
         ? result.status
         : "Rejected";
+    this.host.state.bootPending = status === "Pending";
     const interval =
       typeof result.interval === "number" && result.interval > 0
         ? result.interval

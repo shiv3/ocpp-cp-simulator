@@ -2446,6 +2446,12 @@
                 }
               },
               "additionalProperties": false
+            },
+            "displayMessages": {
+              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
             }
           },
           "required": [
@@ -3464,6 +3470,12 @@
                       "additionalProperties": false
                     }
                   },
+                  "additionalProperties": false
+                },
+                "displayMessages": {
+                  "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+                  "type": "object",
+                  "properties": {},
                   "additionalProperties": false
                 }
               },
@@ -4621,6 +4633,12 @@
                                   "additionalProperties": false
                                 }
                               },
+                              "additionalProperties": false
+                            },
+                            "displayMessages": {
+                              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+                              "type": "object",
+                              "properties": {},
                               "additionalProperties": false
                             }
                           },
@@ -7708,6 +7726,12 @@
                 }
               },
               "additionalProperties": false
+            },
+            "displayMessages": {
+              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
             }
           },
           "required": [
@@ -8743,6 +8767,12 @@
                   "additionalProperties": false
                 }
               },
+              "additionalProperties": false
+            },
+            "displayMessages": {
+              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+              "type": "object",
+              "properties": {},
               "additionalProperties": false
             }
           },
@@ -9875,6 +9905,12 @@
                   "additionalProperties": false
                 }
               },
+              "additionalProperties": false
+            },
+            "displayMessages": {
+              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+              "type": "object",
+              "properties": {},
               "additionalProperties": false
             }
           },
@@ -12021,6 +12057,12 @@
                 }
               },
               "additionalProperties": false
+            },
+            "displayMessages": {
+              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
             }
           },
           "required": [
@@ -12856,6 +12898,12 @@
                   "additionalProperties": false
                 }
               },
+              "additionalProperties": false
+            },
+            "displayMessages": {
+              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+              "type": "object",
+              "properties": {},
               "additionalProperties": false
             }
           },
@@ -14344,6 +14392,12 @@
                     }
                   },
                   "additionalProperties": false
+                },
+                "displayMessages": {
+                  "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -15505,6 +15559,12 @@
                                   "additionalProperties": false
                                 }
                               },
+                              "additionalProperties": false
+                            },
+                            "displayMessages": {
+                              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+                              "type": "object",
+                              "properties": {},
                               "additionalProperties": false
                             }
                           },

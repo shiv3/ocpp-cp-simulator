@@ -1,4 +1,7 @@
-import { publishFeatureAvailability } from "../device-model/variablesFeatureCtrlrs";
+import {
+  FEATURE_CTRLR_KEYS,
+  publishFeatureAvailability,
+} from "../device-model/variablesFeatureCtrlrs";
 import type { EventEmitter } from "../../shared/EventEmitter";
 import type { Logger } from "../../shared/Logger";
 import type { ReconnectPolicy } from "../../shared/ReconnectPolicy";
@@ -34,7 +37,8 @@ import type {
   ChargePointCollaborators,
   StationContext,
 } from "./ChargePointCollaborators";
-import type { PowerSharingConfig } from "./PowerSharing";
+import type { ChargerCapabilities } from "./ChargerCapabilities";
+import { defineDisplayMessageKeys } from "./displayMessageKeys";
 import type { ConfigurationStore } from "./ConfigurationStore";
 import type { ChargePointSimulationOptions } from "./ChargePointTypes";
 import type { Connector } from "../connector/Connector";
@@ -128,7 +132,7 @@ export function completeConstruction(
     readonly securityProfile: number | undefined;
     readonly authorizationKey: string | undefined;
     readonly cpoName: string | undefined;
-    readonly powerSharing: PowerSharingConfig | undefined;
+    readonly chargerCapabilities: ChargerCapabilities | undefined;
     /** #1093: the initial `WebSocketPingInterval`. */
     readonly webSocketPingIntervalSeconds?: number;
     /** #618: whether the capability profile disables an inbound action. */
@@ -159,8 +163,17 @@ export function completeConstruction(
     );
   }
   parts.configWiring.wireConfigurationListeners();
-  parts.configWiring.wirePowerSharing(options.powerSharing);
+  parts.configWiring.wirePowerSharing(
+    options.chargerCapabilities?.powerSharing,
+  );
   const ocpp2 = isOcpp2Version(ctx.ocppVersion());
+  // Block O: DisplayMessageCtrlr, opt-in; before the monitors are restored.
+  const displayMessages = ocpp2
+    ? options.chargerCapabilities?.displayMessages
+    : undefined;
+  if (displayMessages) {
+    defineDisplayMessageKeys(configuration, ctx.ocppVersion());
+  }
   if (ocpp2) {
     // 2.x: only the BasicAuthPassword (AuthorizationKey) guard; the
     // SecurityProfile prerequisites are the 1.6 ChangeConfiguration's (#704).
@@ -178,13 +191,18 @@ export function completeConstruction(
     ctx.setStatus(OCPPStatus.Unavailable);
   }
   if (ocpp2) {
-    parts.displayMessages.start(); // O01.FR.10, DisplayMessageCtrlr
     // Before the monitors start, so they see the values.
     publishFeatureAvailability(
       configuration,
       options.isActionDisabled ?? (() => false),
       () => ctx.stationProfiles().installed(),
     );
+    // Block O is available when the station enables it (O01-O06).
+    configuration.defineRuntimeKey(
+      FEATURE_CTRLR_KEYS.displayAvailable,
+      String(displayMessages !== undefined),
+    );
+    if (displayMessages) parts.displayMessages.start(); // O01.FR.10
     parts.deviceModel.wireVariableMonitoring();
     parts.configWiring.wireCertificateEntries();
     parts.configWiring.wireClockAndLocalList();

@@ -29,6 +29,10 @@ export interface ChargerCapabilities {
   /** The station's power budget and how it is divided between connectors
    *  (#608). Opt-in: absent means connectors are never clamped to a sum. */
   readonly powerSharing?: PowerSharingConfig;
+  /** OCPP 2.x block O: the station has a display and stores display
+   *  messages (DisplayMessageCtrlr). Opt-in: absent means SetDisplayMessage
+   *  is Rejected and DisplayMessageCtrlr.Available is false. */
+  readonly displayMessages?: Readonly<Record<string, never>>;
 }
 
 export interface ConnectorCapability {
@@ -140,6 +144,17 @@ export function chargerCapabilitiesProblem(value: unknown): string | null {
   if (powerSharing !== undefined) {
     const problem = powerSharingProblem(powerSharing);
     if (problem) return `chargerCapabilities ${problem}`;
+  }
+  const displayMessages = (value as { displayMessages?: unknown })
+    .displayMessages;
+  if (
+    displayMessages !== undefined &&
+    (typeof displayMessages !== "object" ||
+      displayMessages === null ||
+      Array.isArray(displayMessages) ||
+      Object.keys(displayMessages).length > 0)
+  ) {
+    return "chargerCapabilities displayMessages must be an empty object";
   }
   const mainMeter = (value as { mainMeter?: unknown }).mainMeter;
   if (mainMeter !== undefined) {

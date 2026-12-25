@@ -39,6 +39,10 @@ import {
   parseValue,
 } from "./configurationValueParsing";
 import { ACCESS_KEYS, ACCESS_KEY_NAMES } from "./configurationAccessKeys";
+import {
+  isWriteOnlyConfigurationKey,
+  redactConfigurationValue,
+} from "./configurationRedaction";
 
 /**
  * Status returned from a ChangeConfiguration.req attempt. Mirrors
@@ -766,7 +770,6 @@ export class ConfigurationStore {
     value: number,
     bounds: { readonly min?: number; readonly max?: number } = {},
   ): boolean {
-    if (this.defs.has(name)) return false;
     const key: IntegerConfigurationKey = {
       name,
       required: false,
@@ -775,7 +778,15 @@ export class ConfigurationStore {
       ...(bounds.min !== undefined && { min: bounds.min }),
       ...(bounds.max !== undefined && { max: bounds.max }),
     };
-    this.defs.set(name, { key, value });
+    return this.defineKey({ key, value });
+  }
+
+  /** Add `entry` (stored override applied) unless a key has its name: a key of
+   *  a feature a station enables, such as TariffCostCtrlr. */
+  defineKey(entry: ConfigurationValue): boolean {
+    const name = entry.key.name;
+    if (this.defs.has(name)) return false;
+    this.defs.set(name, entry);
     try {
       const stored = this.store.override(name);
       if (stored !== null) this.applyStoredOverride(name, stored);
@@ -800,22 +811,10 @@ export class ConfigurationStore {
   }
 }
 
-export function isWriteOnlyConfigurationKey(
-  key: ConfigurationKey | string,
-): boolean {
-  if (typeof key === "string") return key === "AuthorizationKey";
-  return key.writeonly === true || key.name === "AuthorizationKey";
-}
-
-export function redactConfigurationValue(
-  entry: ConfigurationValue,
-): ConfigurationValue {
-  if (!isWriteOnlyConfigurationKey(entry.key)) return entry;
-  return {
-    key: entry.key,
-    value: "",
-  } as ConfigurationValue;
-}
+export {
+  isWriteOnlyConfigurationKey,
+  redactConfigurationValue,
+} from "./configurationRedaction";
 
 // Re-export commonly-used types so importers don't need two import sites.
 // `ConfigurationKeys` is a runtime object so it goes through `export`; the

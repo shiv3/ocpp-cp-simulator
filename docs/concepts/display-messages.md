@@ -28,6 +28,16 @@ An OCPP 2.0.1 or 2.1 station keeps the messages a CSMS configures with
 stores the messages, answers for them, reports them, and knows which of them
 would be on the display now. 1.6 has no such feature.
 
+## Opt-in: `chargerCapabilities.displayMessages`
+
+A station has a display only when its charger capabilities say so
+(`"chargerCapabilities": {"connectors": [], "displayMessages": {}}` in the
+`cp.create` parameters or a blueprint's `params`).
+Without it the station behaves as a station without a display: `SetDisplayMessage`
+is `Rejected`, `GetDisplayMessages` and `ClearDisplayMessage` answer `Unknown`,
+`DisplayMessageCtrlr.Available` is `false` and the other variables of the
+table below do not exist. Nothing is stored and nothing is reported.
+
 ## What a message is
 
 A message is the request's `MessageInfoType`, kept whole: `id`, `priority`,
@@ -61,9 +71,11 @@ set, which is removed (O01.FR.16, O02.FR.18).
 
 ## DisplayMessageCtrlr variables
 
+The variables other than `Available` exist only with the capability.
+
 | Variable              | Value                                                                     |
 | --------------------- | ------------------------------------------------------------------------- |
-| `Available`           | `true`, ReadOnly                                                          |
+| `Available`           | `true`, ReadOnly (`false` without the capability)                         |
 | `Enabled`             | `true`, ReadWrite; while `false` every `SetDisplayMessage` is `Rejected`  |
 | `DisplayMessages`     | the number of stored messages; `maxLimit` 10, the most the station stores |
 | `SupportedFormats`    | `ASCII,HTML,URI,UTF8` (2.1: and `QRCODE`), ReadOnly; read by every set    |

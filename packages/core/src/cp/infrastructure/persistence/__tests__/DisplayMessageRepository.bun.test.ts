@@ -14,6 +14,9 @@ import {
 import { BunSqliteDatabase } from "../BunSqliteDatabase";
 import { SqliteDisplayMessageRepository } from "../SqliteDisplayMessageRepository";
 
+/** The station has a display (`chargerCapabilities.displayMessages`). */
+const WITH_DISPLAY = { connectors: [], displayMessages: {} };
+
 const ctx = (chargePoint: ChargePoint) => ({
   chargePoint,
   logger: new Logger(),
@@ -34,7 +37,12 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
     it("keeps set and replaced messages, forgets cleared and expired ones (O01.FR.10)", () => {
       const db = BunSqliteDatabase.open(":memory:");
       const id = `CP-DISPLAY-RESTART-${ocppVersion}`;
-      const first = makeChargePoint({ id, ocppVersion, database: db });
+      const first = makeChargePoint({
+        id,
+        ocppVersion,
+        database: db,
+        chargerCapabilities: WITH_DISPLAY,
+      });
       first.displayMessages.set(info(1));
       first.displayMessages.set(info(2));
       first.displayMessages.set(info(1, { priority: "InFront" }));
@@ -55,7 +63,12 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
         ],
       );
 
-      const second = makeChargePoint({ id, ocppVersion, database: db });
+      const second = makeChargePoint({
+        id,
+        ocppVersion,
+        database: db,
+        chargerCapabilities: WITH_DISPLAY,
+      });
       try {
         expect(second.displayMessages.list()).toEqual([
           info(1, { priority: "InFront" }),
@@ -75,7 +88,12 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       new SqliteDisplayMessageRepository(id, db).save(
         info(5, { transactionId: "tx-gone" }),
       );
-      const cp = makeChargePoint({ id, ocppVersion, database: db });
+      const cp = makeChargePoint({
+        id,
+        ocppVersion,
+        database: db,
+        chargerCapabilities: WITH_DISPLAY,
+      });
       try {
         const get = handleGetDisplayMessagesV201({ requestId: 1 }, ctx(cp));
         expect(get.response).toEqual({ status: "Unknown" });
@@ -96,6 +114,7 @@ describe("display messages in a snapshot", () => {
       id: "cp-snap",
       ocppVersion: "OCPP-2.0.1",
       database: BunSqliteDatabase.open(":memory:"),
+      chargerCapabilities: WITH_DISPLAY,
     });
     const end = new Date(Date.now() + 60_000).toISOString();
     first.displayMessages.set(info(1, { endDateTime: end }));

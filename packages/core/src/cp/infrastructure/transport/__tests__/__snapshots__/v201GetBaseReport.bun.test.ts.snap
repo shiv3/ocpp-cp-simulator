@@ -1564,92 +1564,12 @@ exports[`OCPP 2.0.1 GetBaseReport answers Accepted and sends one NotifyReport wi
             {
               "mutability": "ReadOnly",
               "type": "Actual",
-              "value": "true",
+              "value": "false",
             },
           ],
           "variableCharacteristics": {
             "dataType": "boolean",
             "supportsMonitoring": true,
-          },
-        },
-        {
-          "component": {
-            "name": "DisplayMessageCtrlr",
-          },
-          "variable": {
-            "name": "Enabled",
-          },
-          "variableAttribute": [
-            {
-              "mutability": "ReadWrite",
-              "type": "Actual",
-              "value": "true",
-            },
-          ],
-          "variableCharacteristics": {
-            "dataType": "boolean",
-            "supportsMonitoring": true,
-          },
-        },
-        {
-          "component": {
-            "name": "DisplayMessageCtrlr",
-          },
-          "variable": {
-            "name": "DisplayMessages",
-          },
-          "variableAttribute": [
-            {
-              "mutability": "ReadOnly",
-              "type": "Actual",
-              "value": "0",
-            },
-          ],
-          "variableCharacteristics": {
-            "dataType": "integer",
-            "maxLimit": 10,
-            "minLimit": 0,
-            "supportsMonitoring": true,
-          },
-        },
-        {
-          "component": {
-            "name": "DisplayMessageCtrlr",
-          },
-          "variable": {
-            "name": "SupportedFormats",
-          },
-          "variableAttribute": [
-            {
-              "mutability": "ReadOnly",
-              "type": "Actual",
-              "value": "ASCII,HTML,URI,UTF8",
-            },
-          ],
-          "variableCharacteristics": {
-            "dataType": "MemberList",
-            "supportsMonitoring": true,
-            "valuesList": "ASCII,HTML,URI,UTF8,QRCODE",
-          },
-        },
-        {
-          "component": {
-            "name": "DisplayMessageCtrlr",
-          },
-          "variable": {
-            "name": "SupportedPriorities",
-          },
-          "variableAttribute": [
-            {
-              "mutability": "ReadOnly",
-              "type": "Actual",
-              "value": "AlwaysFront,InFront,NormalCycle",
-            },
-          ],
-          "variableCharacteristics": {
-            "dataType": "MemberList",
-            "supportsMonitoring": true,
-            "valuesList": "AlwaysFront,InFront,NormalCycle",
           },
         },
         {

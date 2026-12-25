@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.16",
+  "schemaVersion": "1.17",
   "id": "resilience-connector-fault-recovery-201",
   "name": "Resilience: Connector Fault Recovery (OCPP 2.0.1 / 2.1)",
   "description": "Self-contained. Reports a Faulted connector, holds it for 3 s, clears it with Available, and passes when both StatusNotifications were sent in that order. OCPP 2.0.1 / 2.1 variant (connectorStatus payload checks).",

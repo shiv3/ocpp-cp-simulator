@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.16",
+  "schemaVersion": "1.17",
   "id": "cert16-tc023-2-authorize-expired",
   "name": "Cert 1.6 Core: TC_023.2 Authorize Outcome (Expired)",
   "description": "Operator ensures idTag CERT023-EXP is registered on the CSMS with an expiry_date in the past. Plug in; CP sends Authorize.req before starting a transaction (issue #181); CSMS responds Expired; CP does not send StartTransaction.req and the scenario continues to plug-out.",

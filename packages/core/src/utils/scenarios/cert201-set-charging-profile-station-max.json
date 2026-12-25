@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.16",
+  "schemaVersion": "1.17",
   "id": "cert201-set-charging-profile-station-max",
   "name": "OCPP 2.x CP: Set Charging Profile — ChargingStationMaxProfile",
   "description": "The CSMS installs an absolute ChargingStationMaxProfile on the whole station, evseId 0 (comparable to TC_K_03_CSMS); the charge point accepts it.",

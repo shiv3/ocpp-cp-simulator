@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.16",
+  "schemaVersion": "1.17",
   "id": "cert16-tc051-cancel-reservation",
   "name": "Cert 1.6 Reservation: TC_051 Cancel Reservation",
   "description": "Connector Available; CSMS sends ReserveNow (connector transitions Reserved internally); scenario waits for the reservation, then for CancelReservation.req from the CSMS; CP core flips Reserved → Available; statusTrigger confirms.",

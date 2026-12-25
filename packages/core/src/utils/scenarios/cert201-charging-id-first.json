@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.16",
+  "schemaVersion": "1.17",
   "id": "cert201-charging-id-first",
   "name": "OCPP 2.x CP: Charging Session (Identification First)",
   "description": "CP-side flow for OCPP 2.0.1 / 2.1: Charging Session (Identification First). The graph of cert16-tc004-charging-id-first with 2.x payloads, CSMS expectations and assertions.",

@@ -1033,7 +1033,8 @@
       "csms-authorize-accepted",
       "csms-transaction-event-authorized",
       "csms-transaction-ended-answered",
-      "csms-status-notification-answered"
+      "csms-status-notification-answered",
+      "ended"
     ],
     "ocppVersions": [
       "2.0.1",
@@ -1642,7 +1643,8 @@
       "csms-authorize-accepted",
       "csms-transaction-event-authorized",
       "csms-transaction-ended-answered",
-      "csms-status-notification-answered"
+      "csms-status-notification-answered",
+      "ended"
     ],
     "ocppVersions": [
       "2.0.1",

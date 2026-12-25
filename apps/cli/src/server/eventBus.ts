@@ -3,15 +3,33 @@ import type { CLIEvent } from "../service";
 export interface EventEnvelope {
   readonly cpId: string;
   readonly evt: CLIEvent;
+  /**
+   * Per charge point, 1 for the first event published for `cpId` and one more
+   * for each later one. Present only when the bus was built with
+   * `{ seq: true }` (`--event-seq`); otherwise the envelope is `{ cpId, evt }`
+   * exactly as before.
+   */
+  readonly seq?: number;
 }
 
 export type EventSink = (env: EventEnvelope) => void;
 
 export class EventBus {
   private readonly sinks = new Map<string, Set<EventSink>>();
+  private readonly seqByCp = new Map<string, number>();
+  private readonly stampSeq: boolean;
+
+  constructor(options: { readonly seq?: boolean } = {}) {
+    this.stampSeq = options.seq === true;
+  }
 
   publish(cpId: string, evt: CLIEvent): void {
-    const env: EventEnvelope = { cpId, evt };
+    let env: EventEnvelope = { cpId, evt };
+    if (this.stampSeq) {
+      const seq = (this.seqByCp.get(cpId) ?? 0) + 1;
+      this.seqByCp.set(cpId, seq);
+      env = { cpId, evt, seq };
+    }
     this.deliver(cpId, env);
     this.deliver("*", env);
   }

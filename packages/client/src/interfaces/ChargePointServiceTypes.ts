@@ -28,7 +28,10 @@ import type {
 } from "@ocpp-cp-simulator/core/cp/domain/auth/IdTagPool";
 import type { Labels } from "@ocpp-cp-simulator/contracts/labels";
 import type { ModemConfig } from "@ocpp-cp-simulator/core/cp/domain/modem/CellularModem";
-import type { ModemWire } from "@ocpp-cp-simulator/contracts/events";
+import type {
+  ModemWire,
+  VehicleStatusWire,
+} from "@ocpp-cp-simulator/contracts/events";
 import type { ReadonlyChargerCapabilities } from "@ocpp-cp-simulator/contracts/chargerCapabilities";
 import type { ReadonlyStationTopology } from "@ocpp-cp-simulator/contracts/stationTopology";
 
@@ -51,6 +54,8 @@ export interface ConnectorSnapshot {
   transactionBatteryCapacityKwh: number | null;
   /** The EV and cable state (#453). Absent from a daemon that predates it. */
   evConnection?: EvConnectionState;
+  /** What the vehicle behavior wants (#835); absent without one. */
+  vehicle?: VehicleStatusWire;
 }
 
 export interface ChargePointSnapshot {

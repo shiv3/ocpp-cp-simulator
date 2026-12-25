@@ -262,6 +262,61 @@ A `csmsCallTrigger` may name a `hook` ([Scenario format](scenario-format.md#csms
 - The runner inherits the caller's environment and passes the run's values (charge point id, connector, EVSE, id token, transaction id) only as environment variables, never inside the command string; the simulator's own secrets are not put in it.
 - The commands themselves come from the profile file the operator passes to the CLI on its own command line; the bind gate and Basic Auth are not involved.
 
+## Authorization seam (#979)
+
+Past the gates above, every control-plane call is authorized against a
+**principal**: the identity the caller acts as. Today there is exactly one per
+daemon and it holds every permission, so nothing above changes:
+
+| Authentication mode                         | Principal          | Permissions                                        |
+| ------------------------------------------- | ------------------ | -------------------------------------------------- |
+| No Basic Auth (loopback, `--unsafe-remote`) | `local`            | all                                                |
+| `--web-console-basic-auth-*`                | `basic:<username>` | all, or the `--web-console-basic-auth-role` preset |
+
+The check runs in one place per entry point, and refuses when there is no
+principal or no entry (fail-closed):
+
+- **RPC**: the Socket.IO `rpc` event and `runRpc`, which every MCP tool and
+  `call_method` go through. A refused call answers `unauthorized`.
+- **Method with a param rule**: `cp.snapshot.export` needs `cp:read`, and also
+  `secrets:manage` when `includeSecrets` is set, because the file then carries
+  the station's credentials; `cp.snapshot.import` needs `secrets:manage` for
+  the same reason. A call judged without its params is refused as if the rule
+  applied.
+- **Event subscription**: `events.subscribe`, in both the named-event and the
+  `rpc` form, checks the scope before it checks that the scope exists, so a
+  refused caller learns nothing about which charge points exist. The `"*"`
+  room needs its own permission (`events:all`), separate from per-charge-point
+  reads (`cp:read`).
+- **HTTP**: `GET /metrics` needs `metrics:read` unless `--metrics-no-auth`
+  exempts it. The health path and the static console carry no control-plane
+  data; the SOAP callback is OCPP-side; `/mcp` is checked per call.
+
+The table of which permission each RPC method, subscription scope and HTTP
+route needs is `packages/contracts/src/controlPlaneAccess.ts`. It is typed over
+every method in the contracts and a test fails when a method or scope has no
+entry. The role presets there (viewer, operator, editor, admin) are
+provisional. The one way to narrow a principal today is
+`--web-console-basic-auth-role <viewer|operator|editor|admin>` (default
+`admin`): the shared Basic Auth credential then acts as that preset over
+Socket.IO, MCP and `/metrics` alike, for example to hand out a read-only
+console. It is one role for everyone who knows the credential; per-user
+identities need bearer tokens, a later step.
+
+| Preset     | Permissions                                                                                                                 |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `viewer`   | `cp:read`, `scenario:read`, `logs:read`, `config:read`                                                                      |
+| `operator` | viewer + `cp:operate`, `scenario:execute`                                                                                   |
+| `editor`   | operator + `cp:write`, `scenario:write`, `config:write`                                                                     |
+| `admin`    | every permission, including `secrets:manage`, `behavior:code`, `server:manage`, `events:all`, `metrics:read`, `logs:manage` |
+
+A narrowed console still works for reading: it subscribes to `registry`,
+`config`, `scenario-definitions` and per-charge-point rooms, not to `"*"`.
+The CLI's `--events` without `--cp-id` subscribes to `"*"` and needs `admin`.
+
+The JSON-Lines CLI (`--json`) is not covered: it drives a charge point in its
+own process over stdin, with the rights of whoever started it.
+
 ## Roadmap
 
 Bearer-token auth or mTLS can be added at the HTTP/socket boundary without

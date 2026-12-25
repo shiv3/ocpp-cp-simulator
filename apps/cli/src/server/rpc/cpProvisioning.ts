@@ -30,7 +30,7 @@ import { fleetTemplateNetworkSimulationError } from "../fleetTemplateFiles";
 import { parseCreateBody } from "../httpServer";
 import { soapCallbackUrlSuffixWarning } from "../../soapCallbackUrl";
 import type { RuntimeSocketIoDeps } from "../socketServer";
-import { runFacadeOperation } from "./facadeErrors";
+import { refuseProvidedBlueprint, runFacadeOperation } from "./facadeErrors";
 export { soapCallbackRouteCpId, stripUndefined };
 import { soapCallbackRouteCpId, stripUndefined } from "./provisioningHelpers";
 import {
@@ -107,6 +107,7 @@ export function saveBlueprint(
       `"${blueprint.id}" is a built-in blueprint and cannot be replaced; choose another id`,
     );
   }
+  refuseProvidedBlueprint(deps.blueprints, blueprint.id, "replaced");
   // Checked before the write: the list result carries the built-ins too, so an
   // unbounded store would make `blueprint.list` fail validation for everyone
   // rather than refuse the one save that crossed the line.
@@ -134,6 +135,7 @@ export function deleteBlueprint(
       `"${id}" is a built-in blueprint and cannot be deleted`,
     );
   }
+  refuseProvidedBlueprint(deps.blueprints, id, "deleted");
   // `not_found` rather than a silent success: a delete that reports ok for an
   // id that was never there hides a typo until the instantiate fails.
   if (!deps.blueprints.delete(id)) throw new RpcFailure("not_found", "");

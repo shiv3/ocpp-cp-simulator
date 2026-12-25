@@ -33,6 +33,12 @@ import {
   type StatusTriggerNodeData,
   type TransactionNodeData,
   type UnlockOutcomeNodeData,
+  type EvReadyNodeData,
+  type PresentTokenNodeData,
+  type PowerCycleNodeData,
+  type NetworkFaultNodeData,
+  type ModemNodeData,
+  type SetVehicleNodeData,
 } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioTypes";
 import { OCPPStatus } from "@ocpp-cp-simulator/core/cp/domain/types/OcppTypes";
 
@@ -384,6 +390,65 @@ export function createDefaultNode(type: AnyScenarioNodeType): ScenarioNode {
         type,
         position,
         data: { label: "End" },
+      };
+    // Schema 1.16: the station verbs (settings edited in the JSON for now).
+    case ScenarioNodeType.EV_READY:
+      return {
+        id,
+        type,
+        position,
+        data: { label: "EV not ready", ready: false } satisfies EvReadyNodeData,
+      };
+    case ScenarioNodeType.PRESENT_TOKEN:
+      return {
+        id,
+        type,
+        position,
+        data: {
+          label: "Present an id token",
+          tagId: "TAG-1",
+        } satisfies PresentTokenNodeData,
+      };
+    case ScenarioNodeType.POWER_CYCLE:
+      return {
+        id,
+        type,
+        position,
+        data: {
+          label: "Power cycle",
+          restoreAfterMs: 5000,
+        } satisfies PowerCycleNodeData,
+      };
+    case ScenarioNodeType.NETWORK_FAULT:
+      return {
+        id,
+        type,
+        position,
+        data: {
+          label: "Fire a manual disconnect",
+          action: "trigger",
+          ruleId: "disconnect",
+        } satisfies NetworkFaultNodeData,
+      };
+    case ScenarioNodeType.MODEM:
+      return {
+        id,
+        type,
+        position,
+        data: {
+          label: "Suspend the SIM subscription",
+          command: "suspend_subscription",
+        } satisfies ModemNodeData,
+      };
+    case ScenarioNodeType.SET_VEHICLE:
+      return {
+        id,
+        type,
+        position,
+        data: {
+          label: "Set the vehicle",
+          settings: { maxChargingPowerKw: 11 },
+        } satisfies SetVehicleNodeData,
       };
     default: {
       const exhaustiveCheck: never = type;

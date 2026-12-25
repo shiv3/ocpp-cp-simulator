@@ -12,7 +12,8 @@
  * A handful of rules the schema states in prose but Draft 2020-12 cannot
  * express are checked here alongside Ajv and reported in the same
  * `<instancePath> <message>` shape, so that every caller gets them for free:
- * currently just the auto-meter curve's non-decreasing ordinates (#332).
+ * the auto-meter curve's non-decreasing ordinates (#332) and, schema 1.16,
+ * the data of the station-verb nodes (`stationVerbData.ts`).
  *
  * An opt-in `strict` option (ARCH-11) additionally reports `data` keys the
  * schema does not declare for the node's type. No caller sets it yet.
@@ -27,6 +28,7 @@ import Ajv2020 from "ajv/dist/2020";
 import type { ValidateFunction } from "ajv";
 import scenarioSchema from "../../schema/scenario.schema.json";
 import { normalizeCurvePoints } from "../cp/domain/connector/MeterValueCurve";
+import { stationVerbSchemaErrors } from "./stationVerbData";
 
 export interface ScenarioSchemaValidationResult {
   valid: boolean;
@@ -70,7 +72,13 @@ export function validateScenarioSchema(
 ): ScenarioSchemaValidationResult {
   const validate = getValidator();
   const valid = validate(value) === true;
-  const curveErrors = descendingCurveErrors(value);
+  // The auto-meter curve's ordinates and, schema 1.16, the station-verb
+  // nodes' data (checked with the schemas of the control-plane operations
+  // they wrap).
+  const curveErrors = [
+    ...descendingCurveErrors(value),
+    ...stationVerbSchemaErrors(value),
+  ];
   const strictErrors = options.strict ? unknownNodeDataFieldErrors(value) : [];
   if (valid && curveErrors.length === 0 && strictErrors.length === 0) {
     return { valid: true, errors: [] };

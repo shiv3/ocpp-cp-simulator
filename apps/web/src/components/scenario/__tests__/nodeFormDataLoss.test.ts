@@ -35,6 +35,12 @@ import {
   type TransactionNodeData,
   type UnlockOutcomeNodeData,
   type UseBehaviorNodeData,
+  type EvReadyNodeData,
+  type PresentTokenNodeData,
+  type PowerCycleNodeData,
+  type NetworkFaultNodeData,
+  type ModemNodeData,
+  type SetVehicleNodeData,
 } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioTypes";
 import { NODE_FORM_REGISTRY } from "../forms/nodeFormRegistry";
 
@@ -267,6 +273,38 @@ const FULL: Record<ScenarioNodeType | ScenarioFlowNodeType, ScenarioNodeData> =
       ...base,
       mode: "any",
     } satisfies Required<JoinNodeData>,
+    // Schema 1.16: no form yet; every field passes through.
+    [ScenarioNodeType.EV_READY]: {
+      ...base,
+      ready: false,
+    } satisfies Required<EvReadyNodeData>,
+    [ScenarioNodeType.PRESENT_TOKEN]: {
+      ...base,
+      tagId: "TAG-1",
+      idTokenType: "KeyCode",
+    } satisfies Required<PresentTokenNodeData>,
+    [ScenarioNodeType.POWER_CYCLE]: {
+      ...base,
+      restoreAfterMs: 2000,
+      transactions: "end",
+      txResumptionTimeoutSeconds: 60,
+    } satisfies Required<PowerCycleNodeData>,
+    [ScenarioNodeType.NETWORK_FAULT]: {
+      ...base,
+      action: "trigger",
+      ruleId: "cut",
+    } satisfies Required<NetworkFaultNodeData>,
+    [ScenarioNodeType.MODEM]: {
+      ...base,
+      command: "replace_sim",
+      sim: { iccid: "8981100000000000001", subscription: "active" },
+      networkInterface: "cellular",
+      reporting: "iccid",
+    } satisfies Required<ModemNodeData>,
+    [ScenarioNodeType.SET_VEHICLE]: {
+      ...base,
+      settings: { maxChargingPowerKw: 7.4, targetSoc: 80 },
+    } satisfies Required<SetVehicleNodeData>,
   };
 
 describe("node forms keep every field of a node on open and save", () => {

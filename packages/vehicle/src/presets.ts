@@ -38,6 +38,9 @@ export const VEHICLE_BEHAVIOR_PRESETS = {
       ],
     },
   },
+  /** Waits, then charges just in time to meet the session's objective by
+   *  its departure (the intent's `departureAt` or `departureAfterMs`). */
+  "departure-planned": { policy: { type: "departure-planned" } },
 } as const satisfies Record<string, VehicleBehaviorSpec>;
 
 export type VehicleBehaviorPresetId = keyof typeof VEHICLE_BEHAVIOR_PRESETS;

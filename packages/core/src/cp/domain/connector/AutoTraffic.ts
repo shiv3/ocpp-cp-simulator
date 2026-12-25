@@ -1,5 +1,9 @@
 import { cyrb128, draw, xoshiro128ss } from "../../shared/SeededRng";
 import type { IdTagDistribution } from "../auth/IdTagPool";
+import {
+  vehicleBehaviorConfigProblem,
+  type VehicleBehaviorConfig,
+} from "@ocpp-cp-simulator/vehicle/config";
 import type { EVSettingsPatch } from "./EVSettings";
 import { vehicleSettingsPatch, type VehicleSettings } from "./VehicleSettings";
 
@@ -77,6 +81,15 @@ export interface AutoTrafficConfig {
    * draws of every other field are unchanged.
    */
   vehiclePool?: AutoTrafficVehicle[];
+  /**
+   * The vehicle behavior every session of this traffic follows (#835): a
+   * preset or a policy, as in `EVSettings.vehicleBehavior`. A pool vehicle's
+   * own {@link AutoTrafficVehicle.vehicleBehavior} wins. Each session is a new
+   * vehicle: the behavior's clock starts at the session's start. Absent (and
+   * absent on the drawn vehicle), the traffic leaves the connector's behavior
+   * alone, as before.
+   */
+  vehicleBehavior?: VehicleBehaviorConfig;
 }
 
 /**
@@ -94,6 +107,9 @@ export interface AutoTrafficVehicle {
   profileId?: string;
   /** The vehicle itself, the vehicle part of `EVSettings`. */
   vehicle: AutoTrafficVehicleSettings;
+  /** How this vehicle charges (#835); wins over the traffic's
+   *  {@link AutoTrafficConfig.vehicleBehavior}. */
+  vehicleBehavior?: VehicleBehaviorConfig;
 }
 
 /** The vehicle slice of EV settings; the one definition is {@link VehicleSettings}. */
@@ -114,6 +130,33 @@ export function autoTrafficVehiclePatch(
   entry: AutoTrafficVehicle,
 ): EVSettingsPatch {
   return vehicleSettingsPatch(entry.vehicle);
+}
+
+/** The behavior a session of this traffic follows: the drawn vehicle's,
+ *  else the traffic's, else none (#835). */
+export function autoTrafficSessionBehavior(
+  config: Pick<AutoTrafficConfig, "vehicleBehavior">,
+  entry: AutoTrafficVehicle | undefined,
+): VehicleBehaviorConfig | undefined {
+  return entry?.vehicleBehavior ?? config.vehicleBehavior;
+}
+
+/**
+ * The EV settings patch one session applies before its start, or `null` when
+ * it applies none (no pool vehicle and no behavior: the connector is left as
+ * it is, the historical traffic). The drawn vehicle replaces the previous one
+ * whole ({@link autoTrafficVehiclePatch}); the behavior is set alongside it.
+ */
+export function autoTrafficSessionPatch(
+  config: Pick<AutoTrafficConfig, "vehicleBehavior">,
+  entry: AutoTrafficVehicle | undefined,
+): EVSettingsPatch | null {
+  const behavior = autoTrafficSessionBehavior(config, entry);
+  if (!entry && !behavior) return null;
+  return {
+    ...(entry && autoTrafficVehiclePatch(entry)),
+    ...(behavior && { vehicleBehavior: behavior }),
+  };
 }
 
 /**
@@ -483,6 +526,10 @@ export function validateAutoTrafficConfig(
   }
   const poolProblem = validateVehiclePool(config.vehiclePool);
   if (poolProblem) return poolProblem;
+  if (config.vehicleBehavior !== undefined) {
+    const problem = vehicleBehaviorConfigProblem(config.vehicleBehavior);
+    if (problem) return `vehicleBehavior: ${problem}`;
+  }
   if (
     config.cpIndex !== undefined &&
     (!Number.isInteger(config.cpIndex) || config.cpIndex < 0)
@@ -550,6 +597,11 @@ function validateVehiclePool(pool: unknown): string | null {
           return `${at}.vehicle.chargingCurve points need socPercent 0-100 and powerFraction 0-1`;
         }
       }
+    }
+    const behavior = (entry as Partial<AutoTrafficVehicle>).vehicleBehavior;
+    if (behavior !== undefined) {
+      const problem = vehicleBehaviorConfigProblem(behavior);
+      if (problem) return `${at}.vehicleBehavior: ${problem}`;
     }
   }
   return null;

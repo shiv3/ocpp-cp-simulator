@@ -7,6 +7,15 @@ import type {
   TransactionStopTriggerReason,
 } from "../../../domain/connector/Transaction";
 import type { OcppCallRequest } from "../../../domain/types/OcppCall";
+import type {
+  EvReadyNodeData,
+  ModemNodeData,
+  NetworkFaultNodeData,
+  PowerCycleNodeData,
+  PresentTokenNodeData,
+  SetVehicleNodeData,
+} from "./stationVerbNodeData";
+export * from "./stationVerbNodeData";
 /**
  * Scenario execution mode
  */
@@ -107,6 +116,23 @@ export enum ScenarioNodeType {
   CHOICE = "choice",
   /** Store a JSON value in the run's state, read back through `$from`. */
   SET_STATE = "setState",
+  // Schema 1.16: station verbs. Each wraps one control-plane operation the
+  // station already has (`ev_ready`, `authorize`, `power.loss`, the network
+  // simulation, `modem.command`, `set_ev_settings`), so a scenario can cause
+  // the physical or link event it tests instead of describing it for an
+  // operator. No new station behaviour.
+  /** The EV is ready or not ready for energy (`ev_ready`). */
+  EV_READY = "evReady",
+  /** An id token is presented at the reader: Authorize.req (`authorize`). */
+  PRESENT_TOKEN = "presentToken",
+  /** The power goes and returns after an outage (`power.loss` with `restoreAfterMs`). */
+  POWER_CYCLE = "powerCycle",
+  /** Apply or clear a network simulation layer for the run, or fire one of its rules. */
+  NETWORK_FAULT = "networkFault",
+  /** One lifecycle command on the cellular modem (`modem.command`). */
+  MODEM = "modem",
+  /** Merge vehicle settings onto the connector for the run (`set_ev_settings`). */
+  SET_VEHICLE = "setVehicle",
 }
 
 /**
@@ -738,4 +764,10 @@ export type ScenarioNodeData =
   | JoinNodeData
   | StartNodeData
   | ConnectionTriggerNodeData
+  | EvReadyNodeData
+  | PresentTokenNodeData
+  | PowerCycleNodeData
+  | NetworkFaultNodeData
+  | ModemNodeData
+  | SetVehicleNodeData
   | BaseNodeData;

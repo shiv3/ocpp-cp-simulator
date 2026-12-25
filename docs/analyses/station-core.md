@@ -411,20 +411,21 @@ changed exactly as before, keeping no copy of its own. `StationTimers` is the
 window of the `timers` slice (M9). The charger engine's `ChargerState` joins the
 document with the store in M11.
 
-| Slice                | Kernel file             | Window                                              | Stored in                                           |
-| -------------------- | ----------------------- | --------------------------------------------------- | --------------------------------------------------- |
-| `timers`             | `timers.ts`             | `StationTimers`                                     | not stored yet (M11)                                |
-| `localAuthList`      | `localAuthList.ts`      | `LocalAuthListManager`                              | `local_auth_list` (new, schema v35)                 |
-| `authorizationCache` | `authorizationCache.ts` | `AuthorizationCache`                                | `authorization_cache` (rows, as before)             |
-| `chargingProfiles`   | `chargingProfiles.ts`   | `ChargingProfileStore`, `ConnectorChargingProfiles` | not stored (as before)                              |
-| `availability`       | `availability.ts`       | `AvailabilityLevels`                                | `connector_settings` (EVSE: new column, schema v38) |
-| `reservations`       | `reservations.ts`       | `ReservationManager`                                | not stored (as before)                              |
-| `registration`       | `registration.ts`       | `BootStateStore`                                    | not stored (as before)                              |
-| `power`              | `power.ts`              | `PowerLossController`                               | not stored (as before)                              |
-| `modem`              | `modem.ts`              | `CellularModem`                                     | `kv` row `modem:<cpId>` (as before)                 |
-| `monitoring`         | `monitoring.ts`         | `MonitoringStore`                                   | `variable_monitors` rows (as before)                |
-| `displayMessages`    | `displayMessages.ts`    | `DisplayMessageStore`                               | `display_messages` rows (new, schema v40)           |
-| `variables`          | `variables.ts`          | `DeviceModelTargets`, `ConfigurationStore`          | not stored (as before)                              |
+| Slice                | Kernel file             | Window                                              | Stored in                                              |
+| -------------------- | ----------------------- | --------------------------------------------------- | ------------------------------------------------------ |
+| `timers`             | `timers.ts`             | `StationTimers`                                     | not stored yet (M11)                                   |
+| `localAuthList`      | `localAuthList.ts`      | `LocalAuthListManager`                              | `local_auth_list` (new, schema v35)                    |
+| `authorizationCache` | `authorizationCache.ts` | `AuthorizationCache`                                | `authorization_cache` (rows, as before)                |
+| `chargingProfiles`   | `chargingProfiles.ts`   | `ChargingProfileStore`, `ConnectorChargingProfiles` | not stored (as before)                                 |
+| `availability`       | `availability.ts`       | `AvailabilityLevels`                                | `connector_settings` (EVSE: new column, schema v38)    |
+| `reservations`       | `reservations.ts`       | `ReservationManager`                                | not stored (as before)                                 |
+| `registration`       | `registration.ts`       | `BootStateStore`                                    | not stored (as before)                                 |
+| `power`              | `power.ts`              | `PowerLossController`                               | not stored (as before)                                 |
+| `modem`              | `modem.ts`              | `CellularModem`                                     | `kv` row `modem:<cpId>` (as before)                    |
+| `monitoring`         | `monitoring.ts`         | `MonitoringStore`                                   | `variable_monitors` rows (as before)                   |
+| `displayMessages`    | `displayMessages.ts`    | `DisplayMessageStore`                               | `display_messages` rows (new, schema v40)              |
+| `tariffCost`         | `tariffCost.ts`         | `TariffCostDisplay`                                 | not stored (the running view rides in the transaction) |
+| `variables`          | `variables.ts`          | `DeviceModelTargets`, `ConfigurationStore`          | not stored (as before)                                 |
 
 **StationStore (M11).** The one port a station's state is read through when it
 starts and written through when a slice changes (`domain/persistence/

@@ -55,7 +55,7 @@ const contextsOf = (event: TransactionEventRequestV201) =>
     m.sampledValue.map((s) => [s.measurand, s.context]),
   );
 
-const BEGIN_AND_END = [
+const BEGIN_AND_END: ReturnType<typeof contextsOf> = [
   ["Energy.Active.Import.Register", "Transaction.Begin"],
   ["Energy.Active.Import.Register", "Transaction.End"],
 ];

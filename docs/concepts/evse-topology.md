@@ -109,8 +109,8 @@ their own, and a connector is `Available` only when all three are `Operative`
 
 OCPP 1.6 has no such levels: connector 0 is "the Charge Point and all Connectors"
 (§5.2), and the latest request for a connector counts. One that is set `Operative`
-while the station is `Inoperative` comes back at once. So does an EVSE of a 2.x
-station without a `topology`.
+while the station is `Inoperative` comes back at once. A 2.x station has the three
+levels with and without a `topology`.
 
 ## Requests that name an EVSE
 
@@ -175,8 +175,8 @@ On OCPP 1.6 a profile is of the connector it names.
 A [snapshot file](state-persistence.md) of a station whose EVSEs have several
 connectors names the connectors of each EVSE (`"topology": { "evses": [[1, 2], [3]] }`)
 and can only be imported into a station with the same grouping. The three levels of
-availability come back as they were. The file of a station with one connector per
-EVSE is as before.
+availability come back as they were, on 2.x also those of a station with one
+connector per EVSE; its file is as before.
 
 ## State of the work
 

@@ -99,11 +99,13 @@ export class StationRuntime {
    */
   readBackConnectors(): Map<number, ConnectorRuntimeSnapshot> {
     const restored = new Map<number, ConnectorRuntimeSnapshot>();
-    const { stationStore } = this.chargePoint;
+    const { stationStore, connectorWiring } = this.chargePoint;
     for (const [id, connector] of this.chargePoint.connectors) {
       const stored = stationStore.loadConnector(id);
       if (!stored) continue;
-      connector.restoreRuntimeSnapshot(stored);
+      connector.restoreRuntimeSnapshot(
+        connectorWiring.levels.underLevels(id, stored),
+      );
       restored.set(id, stored);
     }
     return restored;

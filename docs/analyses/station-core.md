@@ -370,10 +370,12 @@ that puts them together is `effectiveAvailability` (`station-kernel/
 availability.ts`). What is in force at a connector is its record's `availability`,
 which follows once no transaction holds it back; a scheduled change of the
 connector itself waits in the slice. `latestRequestWins` is the only
-difference between the kinds of station: with it a request that names a connector
+difference between the versions: with it a request that names a connector
 counts although the station is Inoperative. It is true on 1.6, which has no levels
-(§5.2), and on a 2.x station without a topology, where it waits for a decision. The
-slice replaces the hold that `ConnectorWiring` kept beside the connectors.
+(§5.2). The slice replaces the hold that `ConnectorWiring` kept beside the connectors.
+Older builds let it be true on a 2.x station without a topology too; a connector
+stored in service under an Inoperative station is read back as out of service
+(`AvailabilityLevels.underLevels`).
 
 **What an EVSE has once** (a reservation, its charging profiles) is stored under
 one connector of it, `evseHolderOf` (`domain/topology/evseConnectors.ts`), and
@@ -389,7 +391,6 @@ of the stored message and is not computed again.
 - The meter register belongs to a connector, not to its EVSE.
 - GetCompositeSchedule counts a Relative profile from the request. Whether it
   should count from the start of the transaction waits for a decision.
-- A 2.x station without a topology keeps `latestRequestWins`, see above.
 - The web console has no editor for the topology.
 
 ### M8: slices

@@ -124,6 +124,19 @@ async function main(): Promise<void> {
     process.exit(runTraceCheck(parsed.args));
   }
 
+  // `vehicle import` (#458): one catalog vehicle to a profile file, offline
+  // or fetched; no charge point, no server.
+  if (process.argv[2] === "vehicle") {
+    const { parseVehicleImportArgs, runVehicleImport } =
+      await import("./vehicleImport/vehicleImportCommand");
+    const parsed = parseVehicleImportArgs(process.argv.slice(3));
+    if (!parsed.ok) {
+      process.stderr.write(`${parsed.message}\n`);
+      process.exit(1);
+    }
+    process.exit(await runVehicleImport(parsed.args));
+  }
+
   // `suite run` (#1164): the bundled templates against one CSMS, one outcome
   // per template, exit 0 / 1 / 2.
   if (process.argv[2] === "suite") {

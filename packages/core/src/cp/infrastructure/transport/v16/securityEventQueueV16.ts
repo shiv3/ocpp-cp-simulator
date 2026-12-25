@@ -20,7 +20,7 @@ import type { SerialCallQueueV16 } from "./serialCallQueueV16";
 /** What the security events need from the 1.6 handler. */
 export interface SecurityEventQueueV16Context {
   /** The charge point object itself, for `clockOf`. */
-  readonly chargePoint: Pick<ChargePoint, "clock">;
+  readonly chargePoint: Pick<ChargePoint, "clock" | "diagnostics">;
   readonly webSocket: Pick<OCPPWebSocket, "isConnected">;
   readonly logger: Logger;
   readonly bootGate: Pick<BootGate, "isCallAllowed">;
@@ -85,15 +85,20 @@ export class SecurityEventQueueV16 {
     this.queueSecurityEventPayload(this.securityEventPayload(type, techInfo));
   }
 
+  /** The payload of an event the station raises; the event goes to the
+   *  security log first (whitepaper / 2.0.1 A04.FR.04). */
   private securityEventPayload(
     type: string,
     techInfo?: string,
   ): SecurityEventNotificationRequestV16 {
-    return {
+    const payload = {
       type,
       timestamp: new Date(this.clock.now()).toISOString(),
       ...(techInfo !== undefined ? { techInfo } : {}),
     };
+    // A stand-in charge point (a test double) may have no diagnostics.
+    this._chargePoint.diagnostics?.securityLog.record(payload);
+    return payload;
   }
 
   private queueSecurityEventPayload(

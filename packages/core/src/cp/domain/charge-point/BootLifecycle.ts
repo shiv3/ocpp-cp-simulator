@@ -13,6 +13,7 @@ import { StationState } from "../services/StationState";
 import { OCPPStatus } from "../types/OcppTypes";
 import type { BootReason } from "../types/OcppTypes";
 import { bootNotificationFor } from "../modem/bootIdentifiers";
+import { isOcpp2Version } from "../types/OcppVersion";
 import type { BootNotification } from "../types/OcppTypes";
 import type { CellularLinkController } from "./CellularLinkController";
 import type { ChargePoint } from "./ChargePoint";
@@ -31,11 +32,16 @@ import type { Connector } from "../connector/Connector";
 import type { ConnectorWrite } from "../connector/ConnectorRecord";
 import { cancelPendingStarts } from "./pendingStarts";
 
+/** B02.FR.07 / B03.FR.05: the wait the station picks itself when a
+ *  non-Accepted answer carries interval 0. */
+const FALLBACK_RETRY_SECONDS = 60;
+
 /** The boot facts the charge point shares with the boot lifecycle: they are
  *  also read and written by `boot()`, the socket open and the teardown, so
  *  the charge point keeps the fields and exposes them here. */
 export interface BootState {
   bootAccepted: boolean;
+  bootPending: boolean;
   bootReason: BootReason;
   bootedWith: string | null;
   bootSentFingerprint: string | null;
@@ -66,6 +72,13 @@ export class BootStateStore implements BootState {
   }
   set bootAccepted(value: boolean) {
     this.set({ accepted: value });
+  }
+  /** Whether the CSMS's latest BootNotification answer was `Pending`. */
+  get bootPending(): boolean {
+    return this.facts().pending;
+  }
+  set bootPending(value: boolean) {
+    this.set({ pending: value });
   }
   /** Reason of the next BootNotification (2.x B01.FR.09); see
    *  {@link ChargePoint.boot}. */
@@ -152,9 +165,9 @@ export interface BootLifecycleHost {
 export class BootLifecycle {
   /** #609: automatic BootNotification re-sends since the last Accepted. */
   bootRetries = 0;
-  /** Names the next `bootRetry` deadline; the handler is registered on first
-   *  use (the charge point builds its timers after its collaborators). */
-  private bootRetrySeq = 0;
+  /** The handler of the `bootRetry` deadline, the one automatic re-send armed
+   *  by the last Rejected (or 2.x Pending) answer, is registered on first use
+   *  (the charge point builds its timers after its collaborators). */
   private bootRetryRegistered = false;
   /** #734: the device has (re)started and has not reported it yet. */
   startupEventPending = true;
@@ -214,6 +227,8 @@ export class BootLifecycle {
    */
   sendBootNotification(reason?: BootReason): void {
     this.host.assertPowered();
+    // This boot supersedes an automatic re-send still waiting (#1390).
+    this.host.timers().cancel("bootRetry");
     if (reason) this.host.state.bootReason = reason;
     // A boot with a reason of its own is a restart; one the CSMS triggered
     // only repeats the message.
@@ -223,6 +238,7 @@ export class BootLifecycle {
         this.host.writeConnector,
       );
     }
+    this.reportResetOrReboot(reason);
     // A boot asked for while the socket is down (a Reset, a retry timer) is
     // lost on the wire: the next open must send it (#702).
     if (!this.host.chargePoint.isOnline())
@@ -240,6 +256,26 @@ export class BootLifecycle {
       reason: this.host.state.bootReason,
     });
     this.host.chargePoint.error = "";
+  }
+
+  /**
+   * OCPP 2.x: a reset the CSMS asked for (B11 RemoteReset, B12 a Reset
+   * OnIdle that came due) is the critical security event ResetOrReboot
+   * (Part 2 Appendices), queued and sent after the reboot's Accepted boot.
+   * On security profile 0 nothing is reported, as on 1.6 (#734), where
+   * `ResetOnIdle` raises it.
+   */
+  private reportResetOrReboot(reason?: BootReason): void {
+    if (reason !== "RemoteReset" && reason !== "ScheduledReset") return;
+    if (!isOcpp2Version(this.host.ocppVersion())) return;
+    if ((this.host.configuration().getInteger("SecurityProfile") ?? 0) < 1) {
+      return;
+    }
+    this.host.outbox().publish({
+      kind: "securityEventQueued",
+      type: "ResetOrReboot",
+      techInfo: reason,
+    });
   }
 
   /** Boot-notification gate accessors used by BootNotificationResultHandler. */
@@ -275,9 +311,14 @@ export class BootLifecycle {
     queueMicrotask(() => this.host.chargePoint.engine.bootAccepted());
   }
 
-  markBootPending(): void {
+  /**
+   * `retryAfterSeconds` (2.x only, #1390): B02.FR.08 sends BootNotification
+   * again once the interval has passed; 1.6 waits for the CSMS.
+   */
+  markBootPending(retryAfterSeconds?: number): void {
     this.host.state.bootAccepted = false;
     this.host.outbox().setBootStatus({ status: "Pending" });
+    if (retryAfterSeconds !== undefined) this.armBootRetry(retryAfterSeconds);
   }
 
   markBootRejected(retryAfterSeconds: number): void {
@@ -286,6 +327,10 @@ export class BootLifecycle {
       status: "Rejected",
       retryAfter: new Date(this.host.clock().now() + retryAfterSeconds * 1000),
     });
+    this.armBootRetry(retryAfterSeconds);
+  }
+
+  private armBootRetry(retryAfterSeconds: number): void {
     // #609: `bootRetryLimit` caps the automatic re-sends (-1: no cap).
     const limit = this.host.reconnectPolicy().bootRetryLimit;
     if (limit >= 0 && this.bootRetries >= limit) {
@@ -295,20 +340,18 @@ export class BootLifecycle {
           `Giving up BootNotification after ${this.bootRetries} retr${this.bootRetries === 1 ? "y" : "ies"} (reconnect.bootRetryLimit=${limit})`,
           LogType.OCPP,
         );
-      // Reported once `bootNotificationResult` (Rejected), its cause, is out.
+      // Reported once `bootNotificationResult`, its cause, is out.
       this._bootGaveUp = this.bootRetries;
       return;
     }
     this.bootRetries++;
     // Re-send BootNotification.req once the interval elapses (§4.2).
-    // One deadline per re-send, so two pending ones both fire as two timers
-    // did; the owner drops them with the station.
     const timers = this.host.timers();
     if (!this.bootRetryRegistered) {
       this.bootRetryRegistered = true;
       timers.register("bootRetry", () => this.host.chargePoint.boot());
     }
-    timers.arm(`bootRetry:${this.bootRetrySeq++}`, retryAfterSeconds * 1000);
+    timers.arm("bootRetry", retryAfterSeconds * 1000);
   }
 
   /**
@@ -320,10 +363,12 @@ export class BootLifecycle {
    */
   onBootNotificationResult(result: BootNotificationResult): void {
     this.host.state.bootUnanswered = false;
+    this.host.timers().cancel("bootRetry");
     const status: RegistrationStatus =
       result.status === "Accepted" || result.status === "Pending"
         ? result.status
         : "Rejected";
+    this.host.state.bootPending = status === "Pending";
     const interval =
       typeof result.interval === "number" && result.interval > 0
         ? result.interval
@@ -346,13 +391,20 @@ export class BootLifecycle {
             }`,
             LogType.OCPP,
           );
-        // Spec: stay quiet but keep the WebSocket open. No retry timer here;
-        // CSMS can move us to Accepted/Rejected via subsequent flow.
-        this.markBootPending();
+        // Stay quiet but keep the WebSocket open. 1.6: no retry timer, the
+        // CSMS moves the station on. 2.x B02.FR.07/08: BootNotification
+        // again after the interval, or after the Rejected fallback when 0.
+        this.markBootPending(
+          isOcpp2Version(this.host.ocppVersion())
+            ? interval > 0
+              ? interval
+              : FALLBACK_RETRY_SECONDS
+            : undefined,
+        );
         break;
       case "Rejected": {
         this.host.state.bootedWith = null;
-        const wait = interval > 0 ? interval : 60;
+        const wait = interval > 0 ? interval : FALLBACK_RETRY_SECONDS;
         this.host
           .logger()
           .error(
@@ -389,9 +441,12 @@ export class BootLifecycle {
   private applyBootAccepted(interval: number): void {
     // Send connector 0 (charge point level) status first
     // A station set Inoperative as a whole stays so across the reboot (1.6
-    // §5.2, 2.0.1 G03.FR.08): it is Available only when its availability says so.
+    // §4.9, §5.2, 2.0.1 G03.FR.08): it is Available only when its availability
+    // says so.
     const stationStatus =
-      this.host.chargePoint.connectorWiring.levels.station === "Inoperative"
+      this.host.chargePoint.connectorWiring.levels.stationWithdrawn(
+        this.host.connectors().values(),
+      )
         ? OCPPStatus.Unavailable
         : OCPPStatus.Available;
     this.host.chargePoint.updateConnectorStatus(0, stationStatus);
@@ -458,7 +513,13 @@ export class BootLifecycle {
           LogType.HEARTBEAT,
         );
     } else {
-      this.host.chargePoint.stopHeartbeat();
+      // 2.x B01.FR.04 adjusts the heartbeat only for interval > 0 (#1424):
+      // interval 0 keeps the configured HeartbeatInterval. 1.6 stops it.
+      const configured = isOcpp2Version(this.host.ocppVersion())
+        ? (this.host.configuration().getInteger("HeartbeatInterval") ?? 0)
+        : 0;
+      if (configured > 0) this.host.chargePoint.startHeartbeat(configured);
+      else this.host.chargePoint.stopHeartbeat();
     }
 
     this.host.clockAligned().enable();

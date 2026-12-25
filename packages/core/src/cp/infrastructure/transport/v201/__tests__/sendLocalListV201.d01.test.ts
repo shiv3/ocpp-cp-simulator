@@ -33,6 +33,8 @@ function build(itemsPerMessage = 100) {
         localAuthListMaxLength: () => 1000,
         // LocalAuthListCtrlr.ItemsPerMessage maps onto this key.
         sendLocalListMaxLength: () => itemsPerMessage,
+        // LocalAuthListCtrlr.BytesPerMessage: its default.
+        getInteger: () => undefined,
       },
       localAuthListManager: manager,
     },

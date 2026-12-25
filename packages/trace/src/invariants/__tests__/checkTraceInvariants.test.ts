@@ -467,6 +467,191 @@ describe("checkTraceInvariants", () => {
     });
   });
 
+  describe("the begin reading TransactionEvent(Ended) repeats (2.0.1 E06.FR.11)", () => {
+    type Entry = readonly [
+      seconds: number,
+      context: string,
+      value: number,
+      unit?: "Wh" | "kWh",
+    ];
+    const meterValue = (entries: readonly Entry[]) =>
+      entries.map(([s, context, value, unit = "Wh"]) => ({
+        timestamp: at(s),
+        sampledValue: [{ value, context, unitOfMeasure: { unit } }],
+      }));
+    /** Started at 0 with 1000 Wh, Updated at 60 and 120, Ended at 120. */
+    const session = (
+      ended: readonly Entry[],
+      started: readonly Entry[] = [[0, "Transaction.Begin", 1, "kWh"]],
+      updated: readonly Entry[] = [
+        [60, "Sample.Periodic", 1100],
+        [120, "Sample.Periodic", 1200],
+      ],
+    ) => {
+      const b = new TraceBuilder("2.0.1");
+      let seqNo = 0;
+      const send = (eventType: string, s: number, entries: readonly Entry[]) =>
+        b.cp("TransactionEvent", {
+          eventType,
+          timestamp: at(s),
+          triggerReason: "Authorized",
+          seqNo: seqNo++,
+          transactionInfo: { transactionId: "tx-1" },
+          evse: { id: 1, connectorId: 1 },
+          ...(entries.length > 0 ? { meterValue: meterValue(entries) } : {}),
+        });
+      send("Started", 0, started);
+      for (const u of updated) send("Updated", u[0], [u]);
+      send("Ended", 120, ended);
+      return b;
+    };
+    const messages = (b: TraceBuilder, id: InvariantId) =>
+      checkTraceInvariants(
+        b.records,
+        only(id, { sampleIntervalS: 60 }),
+      ).violations.map((v) => v.message);
+    const END: Entry = [120, "Transaction.End", 1.2, "kWh"];
+
+    it("is accepted, in Wh as in kWh", () => {
+      const b = session([[0, "Transaction.Begin", 1000], END]);
+      expect(messages(b, "meter.timestamps")).toEqual([]);
+      expect(messages(b, "energy.monotonic")).toEqual([]);
+      expect(checkTraceInvariants(b.records).violations).toEqual([]);
+    });
+
+    it("stands at the start also in a trace without timestamps", () => {
+      const b = session([[0, "Transaction.Begin", 1000], END]);
+      const masked = JSON.parse(
+        JSON.stringify(b.records).replaceAll(
+          /"timestamp":"[^"]*"/g,
+          '"timestamp":"<ts>"',
+        ),
+      ) as typeof b.records;
+      expect(checkTraceInvariants(masked).violations).toEqual([]);
+    });
+
+    it("must not be later than a reading already reported", () => {
+      expect(
+        messages(
+          session([[30, "Transaction.Begin", 1000], END]),
+          "meter.timestamps",
+        ),
+      ).toEqual([
+        expect.stringContaining("is later than a sample already reported"),
+      ]);
+    });
+
+    it("must come before the end reading in its message", () => {
+      expect(
+        messages(
+          session([END, [0, "Transaction.Begin", 1000]]),
+          "meter.timestamps",
+        ),
+      ).toEqual([expect.stringContaining("reported after")]);
+      // Also when nothing was reported before Ended.
+      expect(
+        messages(
+          session(
+            [
+              [90, "Transaction.Begin", 1000],
+              [80, "Transaction.End", 1000],
+            ],
+            [],
+            [],
+          ),
+          "meter.timestamps",
+        ),
+      ).toContainEqual(expect.stringContaining("reported after"));
+    });
+
+    it("must have the register already reported for the begin, higher or lower", () => {
+      for (const value of [1002, 998]) {
+        expect(
+          messages(
+            session(
+              [[0, "Transaction.Begin", value], END],
+              [[0, "Transaction.Begin", 1000]],
+            ),
+            "energy.monotonic",
+          ),
+        ).toContainEqual(
+          expect.stringContaining(
+            `at the transaction begin was reported as 1000 Wh and in Ended as ${value} Wh`,
+          ),
+        );
+      }
+    });
+
+    it("leaves any other late sample a violation", () => {
+      // A late sample of another context in Ended, and a begin reading that
+      // an Updated event repeats.
+      expect(
+        messages(
+          session([[30, "Sample.Clock", 1050], END]),
+          "meter.timestamps",
+        ),
+      ).toEqual([expect.stringContaining("reported after")]);
+      expect(
+        messages(
+          session([END], undefined, [
+            [60, "Sample.Periodic", 1100],
+            [0, "Transaction.Begin", 1000],
+            [120, "Sample.Periodic", 1200],
+          ]),
+          "meter.timestamps",
+        ),
+      ).toContainEqual(expect.stringContaining("reported after"));
+    });
+
+    it("is not excused when other readings share its meter value", () => {
+      const b = session([[0, "Transaction.Begin", 1000], END]);
+      const ended = b.records.at(-2)!.payload as {
+        meterValue: { sampledValue: unknown[] }[];
+      };
+      ended.meterValue[0]!.sampledValue.push({
+        value: 230,
+        measurand: "Voltage",
+        context: "Sample.Periodic",
+        unitOfMeasure: { unit: "V" },
+      });
+      expect(messages(b, "meter.timestamps")).toContainEqual(
+        expect.stringContaining("reported after"),
+      );
+    });
+
+    it("is held to the limit in force at the start, not at the end", () => {
+      const b = session([[0, "Transaction.Begin", 1000], END]);
+      const ended = b.records.at(-2)!.payload as {
+        meterValue: { sampledValue: unknown[] }[];
+      };
+      ended.meterValue[0]!.sampledValue.push({
+        value: 11_000,
+        measurand: "Power.Active.Import",
+        context: "Transaction.Begin",
+        unitOfMeasure: { unit: "W" },
+      });
+      // Accepted after the first Updated; no record or sample time to go by.
+      const limit = new TraceBuilder("2.0.1").csms("SetChargingProfile", {
+        evseId: 1,
+        chargingProfile: {
+          id: 1,
+          stackLevel: 0,
+          chargingProfilePurpose: "TxDefaultProfile",
+          chargingProfileKind: "Relative",
+          chargingSchedule: [
+            {
+              id: 1,
+              chargingRateUnit: "W",
+              chargingSchedulePeriod: [{ startPeriod: 0, limit: 7000 }],
+            },
+          ],
+        },
+      });
+      b.records.splice(4, 0, ...limit.records);
+      expect(messages(b, "limit.power")).toEqual([]);
+    });
+  });
+
   describe("transaction.order", () => {
     it("flags 1.6 MeterValues after StopTransaction and a second stop", () => {
       const b = new TraceBuilder()

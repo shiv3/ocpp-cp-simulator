@@ -153,7 +153,7 @@ shape depends on `type`).
 | `type`               | Required `data` fields (beyond `label`)                                      | Notable optional fields                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | -------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `statusChange`       | `status`                                                                     | `allowInvalidTransition` (1.11, #618): send the StatusNotification even when the charge point's capability profile enforces the OCPP 1.6 §4.9 table; see [Status transitions](call-precedence.md#status-transitions-statustransitions).                                                                                                                                                                                                  |
-| `transaction`        | `action` (`"start"` \| `"stop"`)                                             | `tagId`, `batteryCapacityKwh`, `initialSoc`, `stopReason`, `idTokenType` (#599, 2.x `IdToken.type` of a start; default `ISO14443`, or the type of the remote start the scenario waited for; the node's value wins), `ifNoTransaction` (stop: see [below](#steps-that-cannot-do-what-they-say))                                                                                                                                           |
+| `transaction`        | `action` (`"start"` \| `"stop"`)                                             | `tagId`, `batteryCapacityKwh`, `initialSoc`, `stopReason`, `idTokenType` (#599, 2.x `IdToken.type` of a start; default `ISO14443` for a hexadecimal `tagId` and `Local` for any other (#1198), or the type of the remote start the scenario waited for; the node's value wins), `ifNoTransaction` (stop: see [below](#steps-that-cannot-do-what-they-say))                                                                               |
 | `meterValue`         | `value`, `sendMessage`                                                       | `autoIncrement`, `outputKw`, `maxChargeKwh`, `incrementInterval`, `incrementAmount`, `stopMode`, `maxTime`, `maxValue`, `useCurve`, `curvePoints`, `autoCalculateInterval`, `ifNoTransaction` (see [below](#steps-that-cannot-do-what-they-say))                                                                                                                                                                                         |
 | `delay`              | `delaySeconds`                                                               | `until`, `jitterSeconds` (1.6). See [note](#delay-until-and-seeded-jitter).                                                                                                                                                                                                                                                                                                                                                              |
 | `notification`       | `messageType`, `payload`                                                     | Heartbeat, or StatusNotification with `payload.status`; any other type fails the run (use `ocppCall`)                                                                                                                                                                                                                                                                                                                                    |
@@ -631,6 +631,10 @@ any station-initiated CALL of the station's OCPP-J version (`action`), with
   anything is sent. No answer within 25 s still fails the run as before.
 - Stopping the run while the call waits for its answer ends the run at once;
   the answer, or the call's failure, is then ignored.
+- An OCPP 2.x IdToken in the `payload` without a `type` (`"idToken": { "idToken": "TAG-1" }`) is sent with the type of
+  its token: `ISO14443` for a hexadecimal one, `Local` otherwise, as in a `transaction` node without `idTokenType`. So a
+  token that the suite's profile replaces keeps a fitting type. A `type` that is there is sent as written, and with
+  `skipValidation` nothing is filled in.
 - The action is checked when the node runs, not by the schema: the same file
   can target 1.6 and 2.x stations only if the action exists on both.
 - A `payload` that is not a JSON object (an array, `null`, a number, or text
@@ -1096,7 +1100,10 @@ take its intended path. A CSMS test harness, an operator or an MCP client reads 
 - `simulatorSteps` — charge-point-side steps outside the CSMS that a status-triggered scenario waits for, as control-plane
   commands (`ev_plug_in`, `start_transaction`, …).
 - Example payloads may hold the placeholders `<transactionId>` (the id of the running transaction), `<now+Ns>` (an ISO-8601 time N
-  seconds ahead), `<uploadUrl>` and `<firmwareUrl>` (a URL the operator hosts). Everything else is literal.
+  seconds ahead), `<uploadUrl>` and `<firmwareUrl>` (a URL the operator hosts). An OCPP 2.x IdToken without a `type` gets
+  the type of its token (`ISO14443` when hexadecimal, else `Local`), after a profile has replaced the token; the bundled
+  templates leave it out for that reason, and the template catalogue lists the examples with it. Everything else is
+  literal.
 
 The built-in templates all declare it, and `templateExpectations.bun.test.ts` drives each one from its declaration alone:
 the run must end with every assertion passed. [`list_scenario_templates`](control-plane.md#cp-command-methods) returns it

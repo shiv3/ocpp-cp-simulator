@@ -202,7 +202,7 @@ describe("scenario-driven gocpp e2e", () => {
 
         expect(payloadOf(started)).toMatchObject({
           eventType: "Started",
-          idToken: { idToken: "AUTO-TAG", type: "ISO14443" },
+          idToken: { idToken: "AUTO-TAG", type: "Local" },
           evse: { id: 1, connectorId: 1 },
         });
         expect(started.seq).toBeLessThan(meter.seq);
@@ -905,9 +905,10 @@ async function assertRemoteSession2x(
   expect(payloadOf(ended)).toMatchObject({
     eventType: "Ended",
     triggerReason: "RemoteStop",
-    idToken: { idToken: REMOTE_TAG, type: "ISO14443" },
     transactionInfo: { transactionId, stoppedReason: "Remote" },
   });
+  // No token stopped it, so Ended names none (Part 2 TransactionEventRequest.idToken).
+  expect(payloadOf(ended)).not.toHaveProperty("idToken");
 }
 
 function assertNoTransactionStartBefore(

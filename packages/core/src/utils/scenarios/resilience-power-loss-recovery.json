@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "resilience-power-loss-recovery",
   "name": "Resilience: Power Loss Recovery",
   "description": "Operator-driven, uses the power-loss primitive (#455). Plugs in and starts a session; then trigger power.loss (the transaction survives it) and power.restore (or power.loss with restoreAfterMs). Passes when the charge point booted again after the loss and reported its connector status. What happens to the transaction depends on the recovery chosen (resume, or end with PowerLoss; docs/concepts/charging-sessions.md), so the verdict does not depend on it.",

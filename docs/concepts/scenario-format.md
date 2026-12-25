@@ -83,10 +83,23 @@ that schema, not a replacement for it.
   (see [Node types](#node-types) below).
 - **Validation against this schema is advisory in this version**: the
   simulator warns (`console.warn` in the browser, stderr / server log on the
-  CLI and daemon) on a mismatch but **never refuses to load a file**. This
-  keeps every scenario file written before this schema existed — none of
-  which carry `schemaVersion` or `createdAt`/`updatedAt` — working exactly
-  as before.
+  CLI and daemon) on a mismatch but **never refuses to load a file** for a
+  schema mismatch alone. This keeps every scenario file written before this
+  schema existed — none of which carry `schemaVersion` or
+  `createdAt`/`updatedAt` — working exactly as before.
+- **One exception: an unknown node `type` refuses the load.** A node whose
+  `type` is present but not one of the node types this simulator runs is a
+  load error that names the node and its type, on every load path (CLI `--scenario`,
+  `load_scenario`, `run_scenario_file`, templates, `--watch`, the web
+  console's import), for example:
+  `scenario node "call-1" has unknown type "ocppcall"`. In a `suite run` the
+  template is a FAIL with that reason.
+  Before, such a node was skipped with a warning, so a typo or a node from a
+  newer version of the format could let a run pass with a step missing. A
+  node without a `type` (a legacy START / END marked by its label only) still
+  loads. A file of another major `schemaVersion`, or of a newer minor that uses
+  an edge kind or a top-level field this simulator does not know, is refused
+  too ([Reading a file of another version](#reading-a-file-of-another-version)).
 
 ## Versioning
 
@@ -102,6 +115,25 @@ Mirrors the [OCPP trace format](./trace-format.md#versioning)'s rules:
   **major** version.
 - A published version is immutable: any change that alters what a
   conformant file must look like is a new version, not an edit.
+
+### Reading a file of another version
+
+Ignoring unknown fields is safe for annotations, not for constructs that
+change the flow or the verdict (a loop or timeout edge, a run bound). So a
+simulator checks the declared `schemaVersion` against its own (currently
+`1.16`) when it loads a file:
+
+| Declared version                                                            | Result                                                                                                                                     |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| absent, not `major.minor`, or this version or older                         | Loads; unknown fields and edge kinds are ignored as above.                                                                                 |
+| newer minor, only constructs this simulator knows                           | Loads, with an info note (`scenario declares schemaVersion "1.17", newer than this simulator (1.16); …`).                                  |
+| newer minor, and an edge `kind` or a top-level field this one does not know | Refused: `scenario schemaVersion "1.17" is newer than this simulator (1.16) and uses what it does not know: edge "e2" has unknown kind …`. |
+| another major (`"2.0"`, `"0.9"`)                                            | Refused: `scenario schemaVersion "2.0" is format version 2.x; this simulator reads 1.x (up to 1.16)`.                                      |
+
+An unknown node `type` is refused whatever the version ([Status &
+scope](#status--scope)). Unknown fields inside a node's `data` or an edge's
+`loop` are not checked. The shipped templates declare the version they are
+written for.
 
 ## Top-level fields
 
@@ -168,8 +200,8 @@ shape depends on `type`).
 | `start`              | —                                                                            | `triggerOn` (`"connect"` \| `"status"`), `targetStatus`                                                                                                                                                                                                                                                                                                                                                                                  |
 | `end`                | —                                                                            |                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `statusNotification` | `status`                                                                     | `errorCode`, `info`, `vendorErrorCode`, `vendorId`, `connectorId`                                                                                                                                                                                                                                                                                                                                                                        |
-| `unlockOutcome`      | `outcome` (`"Unlocked"` \| `"UnlockFailed"` \| `"NotSupported"`)             |                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `configSet`          | `key`, `value`                                                               |                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `unlockOutcome`      | `outcome` (`"Unlocked"` \| `"UnlockFailed"` \| `"NotSupported"`)             | Put back when the run ends (the value before the run's first `unlockOutcome`), unless it was changed in the meantime.                                                                                                                                                                                                                                                                                                                    |
+| `configSet`          | `key`, `value`                                                               | Put back when the run ends: each key the run set gets its value from before the run, unless somebody else changed it in the meantime (a CSMS `ChangeConfiguration`, `SetVariables`); a write the station refused is not put back.                                                                                                                                                                                                        |
 | `dataTransfer`       | `vendorId`                                                                   | `messageId`, `data`                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `csmsCallTrigger`    | `action`                                                                     | `timeout`, `payload`, `behavior`, `onBusy`, `hook` (v1.14; also on `remoteStartTrigger`, `remoteStopTrigger` and `reservationTrigger`), `connectorId`, `evseId` ([connector scope](#csmscalltrigger-payload-condition)). See [payload condition](#csmscalltrigger-payload-condition), [replace](#csmscalltrigger-replace-callresponse-from-and-usebehavior-schema-15) and [hook](#csmscalltrigger-hook-and-the-profile-root-schema-114). |
 | `responseOverride`   | `action`                                                                     | `status` (needed by the default `mode`), `mode`, `errorCode`, `errorDescription`, `errorDetails`, `payload`, `frame`, `delayMs`, `times`, `persistent`. See [note](#responseoverride-notes) below.                                                                                                                                                                                                                                       |
@@ -919,7 +951,9 @@ may turn them into a hard failure: they are diagnostics at most. Frozen by
 change the two together.
 
 - An unknown node type: a `console.warn` ("Unknown node type: …"), then on
-  along its first edge like any step.
+  along its first edge like any step. This is the executor's own behaviour on
+  a graph it is handed in memory; a file or RPC load refuses such a node
+  before it reaches the executor ([Status & scope](#status--scope)).
 - An edge to a missing node: skipped, the next edge is tried; when every edge
   of a node points at a missing node the branch ends with a `console.warn`.
 - An edge out of `end`: never followed.
@@ -1086,7 +1120,7 @@ Each entry in the report's `assertions` array also carries `frameRefs` (#240): t
 }
 ```
 
-A scenario with no `assertions` produces a `SKIPPED` verdict and runs exactly as before.
+A scenario with no `assertions` produces a `SKIPPED` verdict and runs exactly as before, unless the run errored or was blocked (for example stopped while parked on a wait): then the overall verdict is `BLOCKED`, so the error is not hidden behind `SKIPPED`. The two axes stay `SKIPPED`.
 
 ### Station state, message intervals and recovery time (schema 1.15)
 

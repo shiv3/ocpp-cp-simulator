@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "dataflow-authorize-branch-16",
   "name": "Data flow: Authorize, then branch on the answer (OCPP 1.6)",
   "description": "Plugs in, sends Authorize for DEMO-TAG-1 and branches on response.payload.idTagInfo.status with a switch. Accepted starts a short session and stops it; Blocked, Invalid or Expired (one case, a $match in) and every other status unplug without starting. Shows $from root response and $match in; the one template covers what the three cert16-tc023 variants fake with three files, whatever the CSMS answers. Needs a CSMS that knows DEMO-TAG-1; OCPP 1.6 payloads.",

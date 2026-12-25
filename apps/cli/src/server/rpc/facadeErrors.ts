@@ -20,6 +20,7 @@ import {
   BehaviorParamsError,
 } from "../../behavior/BehaviorLibrary";
 import type { RegistryChargePointService } from "../RegistryChargePointService";
+import { InvalidCpIdError } from "../registry/newCpId";
 
 /**
  * Where a request is aimed. `cpIdInParams` is read off the raw params because
@@ -76,7 +77,10 @@ export function classifyFacadeError(err: unknown): RpcFailure | null {
   // A scenario that cannot run as written, refused before it started: the
   // message names what is wrong with the definition. Before
   // the text matches below, since it holds the scenario's own id.
-  if (err instanceof ScenarioNotRunnableError) {
+  if (
+    err instanceof ScenarioNotRunnableError ||
+    err instanceof InvalidCpIdError
+  ) {
     return new RpcFailure("invalid_params", err.message);
   }
   if (!(err instanceof Error)) return null;

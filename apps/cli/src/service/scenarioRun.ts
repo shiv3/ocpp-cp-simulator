@@ -595,6 +595,7 @@ export function runScenario(
       null,
       false,
       executor.getContext().endedBy,
+      executor.getContext().endedWhileWaitingOn,
     );
     // Last, deliberately: #314's held-reload drain calls loadScenario, which
     // can auto-start a fresh run of the same scenario. Announcing the settle
@@ -768,9 +769,11 @@ export function finalizeScenarioRun(
   timeout: { nodeId: string; expectation?: unknown } | null,
   stopped = false,
   endedBy?: "maxDuration",
+  endedWhileWaitingOn?: readonly string[],
 ): void {
   host.recorder.finalize({
     ...(endedBy ? { endedBy } : {}),
+    ...(endedWhileWaitingOn?.length ? { endedWhileWaitingOn } : {}),
     scenarioId,
     connectorId,
     runId,

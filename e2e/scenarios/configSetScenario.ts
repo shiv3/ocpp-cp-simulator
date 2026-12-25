@@ -35,6 +35,14 @@ export function makeConfigSetScenario(): ScenarioDefinition {
         },
       },
       {
+        // Keeps the run open after the setting was changed, so the test reads
+        // it while the run is still going (released by a RemoteStart).
+        id: "hold-open",
+        type: ScenarioNodeType.REMOTE_START_TRIGGER,
+        position: POSITION,
+        data: { label: "Wait RemoteStart", timeout: 0 },
+      },
+      {
         id: "end",
         type: ScenarioNodeType.END,
         position: POSITION,
@@ -47,7 +55,12 @@ export function makeConfigSetScenario(): ScenarioDefinition {
         source: "start",
         target: "config-set-heartbeat",
       },
-      { id: "e-config-set-end", source: "config-set-heartbeat", target: "end" },
+      {
+        id: "e-config-set-hold",
+        source: "config-set-heartbeat",
+        target: "hold-open",
+      },
+      { id: "e-hold-end", source: "hold-open", target: "end" },
     ],
   } satisfies ScenarioDefinition;
 }

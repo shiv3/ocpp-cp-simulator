@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import { CLIChargePointService } from "../service";
 import { BunSqliteDatabase } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/BunSqliteDatabase";
+import { SqliteScenarioRepository } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/SqliteScenarioRepository";
 import type { Database } from "@ocpp-cp-simulator/core/cp/domain/persistence/Database";
 import { testCpInit } from "./testCpInit";
 
@@ -108,6 +109,42 @@ describe("template instantiation is idempotent per (template, connector)", () =>
     const restarted = newService(db);
     expect(restarted.restoreScenariosFromDatabase()).toBe(1);
     expect(idsOn(restarted, 1)).toEqual([kept]);
+  });
+
+  it("a stored scenario with a node type this runtime does not know is reported and not loaded; the restart goes on", () => {
+    const db = BunSqliteDatabase.open(":memory:");
+    const service = newService(db);
+    const kept = service.loadScenarioTemplate(TEMPLATE, 1);
+    // What an older build, or a hand edit, left in the state database.
+    const stored = { ...service.getScenario(1, kept)! };
+    stored.id = "from-an-older-build";
+    stored.nodes = [
+      ...stored.nodes,
+      { id: "odd-1", type: "ocppcall", label: "typo" } as never,
+    ];
+    new SqliteScenarioRepository(db).save(CP_ID, 1, stored);
+
+    const restarted = newService(db);
+    const written: string[] = [];
+    const realWrite = process.stderr.write.bind(process.stderr);
+    process.stderr.write = ((chunk: string | Uint8Array) => {
+      written.push(String(chunk));
+      return true;
+    }) as typeof process.stderr.write;
+    let restored: number;
+    try {
+      restored = restarted.restoreScenariosFromDatabase();
+    } finally {
+      process.stderr.write = realWrite;
+    }
+    expect(restored).toBe(1);
+    expect(idsOn(restarted, 1)).toEqual([kept]);
+    expect(written.join("")).toContain("from-an-older-build");
+    expect(written.join("")).toContain('unknown type "ocppcall"');
+    // Not deleted: the row stays for the operator to fix.
+    expect(
+      new SqliteScenarioRepository(db).listByConnector(CP_ID, 1),
+    ).toHaveLength(2);
   });
 
   it("replaces the instances older builds minted for this template on this connector when loading it at runtime", () => {

@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "cert16-tc021-change-configuration",
   "name": "Cert 1.6 Core: TC_021 Change Configuration",
   "description": "CSMS sends ChangeConfiguration to update a configuration key (e.g., MeterValueSampleInterval). The CP answers per its configuration store — Accepted, Rejected, RebootRequired, or NotSupported depending on the key — and the operator can verify the change was applied via GetConfiguration.",

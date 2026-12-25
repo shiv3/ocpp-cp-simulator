@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "cert201-set-charging-profile-tx-running",
   "name": "OCPP 2.x CP: Set Charging Profile — TxProfile for the running transaction",
   "description": "While a transaction runs on EVSE 1, the CSMS sends a TxProfile with that transaction's id (comparable to TC_K_60_CSMS); the charge point accepts it.",

@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "cert16-tc064-data-transfer",
   "name": "Cert 1.6 Core: TC_064 Data Transfer to Central System",
   "description": "CP sends DataTransfer.req (§4.3) with vendorId com.example.cert16 and test payload. The CSMS must not accept the made-up vendor id (UnknownVendorId, UnknownMessageId or Rejected).",

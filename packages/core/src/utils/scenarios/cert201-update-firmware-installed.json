@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "cert201-update-firmware-installed",
   "name": "OCPP 2.x CP: Update Firmware — installed",
   "description": "The CSMS asks the charge point to update its firmware (comparable to TC_L_01_CSMS): the charge point accepts and reports Downloading, Downloaded, Installing and Installed, each of which the CSMS must answer.",

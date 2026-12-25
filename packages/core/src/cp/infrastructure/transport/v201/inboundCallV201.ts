@@ -11,6 +11,7 @@ import { CallExchange } from "../inbound/CallExchange";
 import type { InboundCallGate } from "../inbound/InboundCallGate";
 import type { GenerationToken, ResponseEffectQueue } from "../network-sim";
 import type { CertificateSigningV201 } from "./certificateSigningV201";
+import type { BootGateV201 } from "./bootGateV201";
 import type {
   V201Action,
   V201HandlerResult,
@@ -18,11 +19,19 @@ import type {
   V201InboundRegistry,
   V201RequestPayload,
 } from "./inboundRegistryV201";
+import { recordInvalidMessage } from "../codec/invalidMessageEvent";
 
 /** True for a promise or any other thenable a handler may return. */
 function isThenable<T>(value: T | PromiseLike<T>): value is PromiseLike<T> {
   return typeof (value as { then?: unknown } | null)?.then === "function";
 }
+
+/** B02.FR.02: CSMS requests whose follow-up CALLs pass a Pending boot. */
+const TRIGGERING_ACTIONS: ReadonlySet<string> = new Set([
+  "TriggerMessage",
+  "GetBaseReport",
+  "GetReport",
+]);
 
 /** What the handler itself keeps for the inbound CALLs. */
 export interface InboundCallsV201Host {
@@ -33,7 +42,8 @@ export interface InboundCallsV201Host {
   ): void;
   generateMessageId(): string;
   hasTransactionEventsToDeliver(transactionId?: string): boolean;
-  bootAccepted(): boolean;
+  /** The answer to the last BootNotification (#1338). */
+  readonly bootGate: Pick<BootGateV201, "status" | "runTriggered">;
 }
 
 export interface InboundCallsV201Context {
@@ -96,6 +106,7 @@ export class InboundCallsV201 {
           payload,
           this._chargePoint.ocppVersion,
         );
+        recordInvalidMessage(this._chargePoint, action, violation.errorCode);
         exchange.replyError(violation.errorCode, violation.description);
         return;
       }
@@ -108,7 +119,7 @@ export class InboundCallsV201 {
         hasTransactionEventsToDeliver: (id) =>
           this._host.hasTransactionEventsToDeliver(id),
         certificateSigning: this._certificates.certificateSigning,
-        bootAccepted: () => this._host.bootAccepted(),
+        bootAccepted: () => this._host.bootGate.status.status === "Accepted",
       };
       const fail = (error: unknown): void => {
         // The exchange refuses an answer on a connection that changed (and
@@ -140,8 +151,14 @@ export class InboundCallsV201 {
           exchange.replyError(callError.code, callError.description);
           return;
         }
+        // B02.FR.02: what these requests ask for may be sent while the boot
+        // is Pending.
+        const effect =
+          afterResult && TRIGGERING_ACTIONS.has(action)
+            ? () => this._host.bootGate.runTriggered(afterResult)
+            : afterResult;
         exchange.reply(response, {
-          ...(afterResult ? { effect: afterResult } : {}),
+          ...(effect ? { effect } : {}),
         });
       };
       let handled: ReturnType<typeof entry.handle>;

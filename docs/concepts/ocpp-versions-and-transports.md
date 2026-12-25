@@ -123,7 +123,7 @@ existed**: 1 s, doubling to 30 s, forever, no jitter.
 | `baseDelayMs`    | `1000`        | Wait before the first attempt.                                                                                                                                                                                                                                                                                  |
 | `maxDelayMs`     | `30000`       | Cap of the exponential wait; must be ≥ `baseDelayMs`.                                                                                                                                                                                                                                                           |
 | `jitterMs`       | `0`           | A random extra wait in `[0, jitterMs]`, drawn from the charge point's seeded `reconnect` stream: the same seed replays the same waits. Without a simulation seed (the CLI and `cp.create` set none) the stream is seeded by the charge point id, so the same id replays the same waits. No draw happens at `0`. |
-| `bootRetryLimit` | `-1`          | Automatic BootNotification re-sends after a `Rejected` answer (§4.2) before stopping; `-1` unlimited. An `Accepted` answer or a new connection restores the budget. Applies to SOAP too.                                                                                                                        |
+| `bootRetryLimit` | `-1`          | Automatic BootNotification re-sends after a `Rejected` answer (§4.2), and on 2.x after a `Pending` one (B02.FR.08), before stopping; `-1` unlimited. An `Accepted` answer or a new connection restores the budget. Applies to SOAP too.                                                                         |
 
 An invalid value is refused when the charge point is created (a typo does not
 silently leave the default in place). The delay a network-simulation
@@ -136,7 +136,15 @@ silently leave the default in place). The delay a network-simulation
 On 2.x this is an opt-in deviation: OCPP 2.0.1 Part 4 §5.4 says the station keeps reconnecting, and the default (`-1`, unlimited) does. The charge point then stays offline until an explicit `connect`, which starts
 with a fresh budget; so does every new connection: the BootNotification budget
 is restored when a socket opens, not only on an `Accepted` answer. The
-`gave_up` entry of a BootNotification follows the `Rejected` answer that caused it.
+`gave_up` entry of a BootNotification follows the `Rejected` (or 2.x `Pending`) answer that caused it.
+
+**Re-send after Pending** (#1390): on 2.0.1 and 2.1 a `Pending` answer arms the
+same automatic re-send as `Rejected` (B02.FR.08): BootNotification again after
+`interval` seconds, never earlier (B02.FR.04), and after 60 s when `interval` is
+`0` (B02.FR.07, the fallback `Rejected` uses). A newer answer, or any other
+BootNotification sent first (a `TriggerMessage(BootNotification)`, a manual
+boot), replaces the waiting re-send. On 1.6 a `Pending` station still waits
+for the CSMS (§4.2 names the interval only as a minimum wait).
 
 **OCPP 2.0.1 / 2.1 (Part 4 §5.4 "Reconnecting").** A 2.x charge point reads three
 `OCPPCommCtrlr` variables, ReadWrite and persisted like the others, and they
@@ -676,6 +684,11 @@ MeterValues.req of a transaction) that follow a message being resent:
   replayed before it for the same connector, so the order and the id
   survive a restart. The same holds when the resend falls due behind a closed
   boot gate.
+- A StartTransaction.req, StopTransaction.req or MeterValues.req of a
+  transaction raised while the boot gate is closed (the BootNotification
+  answered `Pending` or `Rejected`, or not answered yet; §4.2.1 allows such
+  transactions) goes to the offline queue the same way and is replayed after
+  the next accepted boot (#1050, #1377). Other CALLs are suppressed.
 - Held messages are kept in memory, like the resend itself: a process that
   ends without closing the socket loses them.
 - Known gap: a resend that fails to be written (`write_failed`) on a live link
@@ -806,6 +819,36 @@ suppressed, and is replayed once the boot is `Accepted`, ahead of any newer samp
 (§3.7: new transaction-related messages wait for the queue). A MeterValues.req
 without a transaction stays suppressed (informational, §4.7), and so do
 StartTransaction.req and StopTransaction.req.
+
+## OCPP 2.x boot gate (B02, B03)
+
+On 2.0.1 and 2.1 the handler gates by the last BootNotification answer too
+(#1338), with the 2.x rules:
+
+- **Pending** (B02.FR.02): only `BootNotification` and the CALLs that follow
+  an accepted `TriggerMessage`, `GetBaseReport` or `GetReport` (the CALLs its
+  answer sends synchronously) go out. A heartbeat, a status change or an
+  `Authorize` is suppressed (`Suppressing … blocked by the boot gate`).
+  `RequestStartTransaction` and `RequestStopTransaction` are answered
+  `Rejected` (B02.FR.05).
+- **Rejected** (B03.FR.02, B03.FR.07): only `BootNotification` goes out, also
+  once the retry interval has passed. Every CSMS CALL is answered with
+  CALLERROR `SecurityError` (B03.FR.08), after the scenario `csmsCallTrigger`
+  announcement and before inbound policies, overrides and rules.
+- A `TransactionEvent` held back by the gate goes to the E11 queue (B02.FR.03)
+  and is replayed after the next `Accepted` boot, with `offline: true` as every
+  replay. A critical `SecurityEventNotification` is queued the same way; other
+  CALLs are dropped, and an expert call is refused with `boot_gate`.
+- Before the first answer nothing is held back yet, and a reboot keeps the
+  previous answer until the new one arrives (B01.FR.08 asks for more; not
+  implemented).
+
+The SignCertificate of a `TriggerMessage(SignChargingStationCertificate)`
+goes out too, although its key pair takes a moment to generate; a resend of
+it (A02.FR.17) is not triggered and waits for a new trigger. Code:
+`transport/OCPPMessageHandlerV201.ts` (`isCallAllowed`),
+`transport/v201/callPipelineV201.ts`, `transport/v201/inboundCallV201.ts`,
+`application/engine/behaviors/transaction.ts`.
 
 A scenario `config.set` node writes through the same guard as a CSMS
 ChangeConfiguration (`applyChange` without `bypassGuard`): a refusal is only
@@ -1096,6 +1139,17 @@ setting of the shared config, so it applies to every browser charge point.
 | Transaction running        | `TransactionEvent(Updated)`, `MeterValuePeriodic` | `MeterValues`        |
 | No transaction             | `MeterValues`                                     | `MeterValues`        |
 
+**The interval is `SampledDataCtrlr.TxUpdatedInterval`** (configuration key
+`MeterValueSampleInterval`, default 60 s): while a 2.x transaction runs, the
+station takes one sample at every interval from the transaction's start and
+sends it as above (2.0.1 E02.FR.10, J02.FR.11), whatever drives the register.
+At `0` no periodic sample goes out. A `SetVariables` of the interval re-arms
+the running transactions from the change. A running auto-meter curve or
+increment fallback then only moves the register, as on 1.x (#722); a scenario
+meter node with `sendMessage` keeps sending at its own interval. Before this,
+2.x sent periodic samples only at the auto-meter or scenario node interval
+and none at all without one.
+
 With the option on (the default), the Updated event shares the transaction's `seqNo` and
 goes through the [transaction message retries](#transaction-message-retries-ocpp-2x);
 its sampled values carry `context` `Sample.Periodic`, and a sample with no
@@ -1110,10 +1164,16 @@ and `(Ended)` carries `context` `Transaction.Begin` / `Transaction.End`.
 ## Transaction-end meter data (#607)
 
 What a billing CSMS reads from the start and end of a transaction. **Every
-list below is empty by default and then the messages are byte-for-byte what
-they were**: 2.x `Started` / `Ended` carry the register alone and 1.6
-`StopTransaction` has no `transactionData` (unless signing adds the OCMF
-entries, #315). All samples are formatted by the one MeterValues builder from
+list below is empty by default except the 2.x `TxEndedMeasurands`, which lists
+the register** (#1047): 2.x `Started` carries the register alone, 2.x `Ended`
+carries the `Transaction.Begin` and `Transaction.End` register readings
+(`TxEndedInterval` `0`, E06.FR.11), and 1.6 `StopTransaction` has no
+`transactionData` (unless signing adds the OCMF entries, #315). **The register
+is in `Ended` only because the list names it**: with `TxEndedMeasurands` emptied
+the `Ended` event carries no sampled measurand (Part 2 J-2.7.7, "When left
+empty, no sampled measurands SHALL be put into the TransactionEventRequest
+(eventType = Ended)"), and `meterValue` is left out unless clock-aligned or
+other history entries exist. All samples are formatted by the one MeterValues builder from
 one operating point per sample, so a sample describes one instant (#327).
 
 | Setting (1.x key / 2.x variable)                                                      | Effect when non-empty                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -1495,8 +1555,8 @@ Validation runs after the [inbound gate](call-precedence.md): an inbound policy,
 - **TxProfile preconditions.** A `TxProfile` for a connector without a **running** transaction (one whose `stopTime` is still unset; a closed transaction that is still attached does not count) answers `Rejected`, and so does one whose `transactionId` is not the id of the connector's active transaction. A `TxProfile` without `transactionId` binds to the active transaction. Other purposes need no transaction.
 - **Schedule checks.** The first `chargingSchedulePeriod` must start at `0` (errata 3.45 / 3.70) and every later `startPeriod` must be greater than the one before (§7.14: a `startPeriod` "also defines the stop time of the previous period"); a schedule may not have more periods than `ChargingScheduleMaxPeriods` (§9.4.3, default 24), and its `chargingRateUnit` must be listed in `ChargingScheduleAllowedChargingRateUnit` (`Current` = A, `Power` = W, §9.4.2). Each failure answers `Rejected` and installs nothing.
 - **Installed-profile limit.** A profile that would bring the profiles installed on the station store and all connectors together above `MaxChargingProfilesInstalled` (§9.4.5, default 16) answers `Rejected`; the profiles it replaces (same id, or same stackLevel and purpose in its scope) do not count. `ChargeProfileMaxStackLevel`, `ChargingScheduleMaxPeriods` and `MaxChargingProfilesInstalled` are read from the live configuration, so a value an operator or a scenario set applies.
-- **Unknown connector.** A `connectorId` that names no connector of the station (or is negative) answers the CALLERROR `PropertyConstraintViolation` (errata 3.39), not `Rejected`. On 1.6-S the refusal becomes the generic SOAP Fault of the dispatcher, not the `Sender` / `ProtocolError` Fault the errata names.
-- **Smart Charging disabled.** When the configuration key `SupportedFeatureProfiles` no longer lists `SmartCharging`, `SetChargingProfile`, `ClearChargingProfile` and `GetCompositeSchedule` are all answered with the CALLERROR `NotSupported` (OCPP-J 1.6 §4.2.3) rather than a `Rejected` / `Unknown` status. On **1.6-S** there is no CALLERROR: the SOAP server turns the same refusal into a generic SOAP Fault, `Dispatch error for SetChargingProfile: SmartCharging is not supported` (likewise for the other two operations). The key is read-only for a CSMS, so this is a station setting; the default list includes `SmartCharging`.
+- **Unknown connector.** A `connectorId` that names no connector of the station (or is negative) answers the CALLERROR `PropertyConstraintViolation` (errata 3.39), not `Rejected`. On 1.6-S the refusal is a `Sender` Fault with HTTP status 400; it does not carry the `ProtocolError` subcode the errata names.
+- **Smart Charging disabled.** When the configuration key `SupportedFeatureProfiles` no longer lists `SmartCharging`, `SetChargingProfile`, `ClearChargingProfile` and `GetCompositeSchedule` are all answered with the CALLERROR `NotSupported` (OCPP-J 1.6 §4.2.3) rather than a `Rejected` / `Unknown` status. On **1.6-S** there is no CALLERROR: the SOAP server turns the same refusal into a SOAP Fault with code `Receiver` and HTTP status 500, `Dispatch error for SetChargingProfile: SmartCharging is not supported` (likewise for the other two operations). Any failure while processing a request that passed parsing, identity and schema checks is a `Receiver` Fault (SOAP 1.2 Part 1 §5.4.6); those checks and a refusal that blames the request (an unknown connector, above) answer `Sender` / 400. The key is read-only for a CSMS, so this is a station setting; the default list includes `SmartCharging`.
 
 ## Inbound CALL validation on OCPP 2.0.1 / 2.1
 

@@ -329,7 +329,7 @@ exports[`OCPP 2.0.1 GetBaseReport answers Accepted and sends one NotifyReport wi
             {
               "mutability": "ReadWrite",
               "type": "Actual",
-              "value": "",
+              "value": "Energy.Active.Import.Register",
             },
           ],
           "variableCharacteristics": {
@@ -944,7 +944,47 @@ exports[`OCPP 2.0.1 GetBaseReport answers Accepted and sends one NotifyReport wi
           ],
           "variableCharacteristics": {
             "dataType": "integer",
+            "maxLimit": 1000,
             "minLimit": 0,
+            "supportsMonitoring": true,
+          },
+        },
+        {
+          "component": {
+            "name": "LocalAuthListCtrlr",
+          },
+          "variable": {
+            "name": "Available",
+          },
+          "variableAttribute": [
+            {
+              "mutability": "ReadOnly",
+              "type": "Actual",
+              "value": "true",
+            },
+          ],
+          "variableCharacteristics": {
+            "dataType": "boolean",
+            "supportsMonitoring": true,
+          },
+        },
+        {
+          "component": {
+            "name": "LocalAuthListCtrlr",
+          },
+          "variable": {
+            "name": "BytesPerMessage",
+          },
+          "variableAttribute": [
+            {
+              "mutability": "ReadOnly",
+              "type": "Actual",
+              "value": "65536",
+            },
+          ],
+          "variableCharacteristics": {
+            "dataType": "integer",
+            "minLimit": 1,
             "supportsMonitoring": true,
           },
         },
@@ -1640,6 +1680,28 @@ exports[`OCPP 2.0.1 GetBaseReport answers Accepted and sends one NotifyReport wi
             "dataType": "OptionList",
             "supportsMonitoring": true,
             "valuesList": "Available,Occupied,Reserved,Unavailable,Faulted",
+          },
+        },
+        {
+          "component": {
+            "evse": {
+              "id": 1,
+            },
+            "name": "EVSE",
+          },
+          "variable": {
+            "name": "AllowReset",
+          },
+          "variableAttribute": [
+            {
+              "mutability": "ReadOnly",
+              "type": "Actual",
+              "value": "true",
+            },
+          ],
+          "variableCharacteristics": {
+            "dataType": "boolean",
+            "supportsMonitoring": true,
           },
         },
       ],

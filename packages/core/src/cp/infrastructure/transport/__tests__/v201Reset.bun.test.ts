@@ -730,6 +730,9 @@ describe("OCPP 2.0.1 Reset", () => {
 
       expect(ended.transactionInfo.stoppedReason).toBe("ImmediateReset");
       expect(ended.triggerReason).toBe("ResetCommand");
+      // Part 2 TransactionEventRequest.idToken: not present when a
+      // ResetRequest ends the transaction.
+      expect(ended.idToken).toBeUndefined();
       expect(csms.received.indexOf(endedFrame)).toBeGreaterThan(resultIndex);
       expect(csms.received.indexOf(boot)).toBeGreaterThan(
         csms.received.indexOf(endedFrame),

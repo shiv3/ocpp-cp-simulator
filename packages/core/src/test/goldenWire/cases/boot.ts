@@ -70,6 +70,78 @@ export const bootCases: GoldenCase[] = [
       },
     },
   ),
+  // OCPP 2.0.1 B02.FR.02: while Pending only what a TriggerMessage,
+  // GetBaseReport or GetReport asks for may be sent; the untriggered
+  // Heartbeat stays suppressed. B02.FR.05: RequestStartTransaction Rejected.
+  c201(
+    "boot-pending-triggered-messages",
+    async (rig) => {
+      await settle(rig);
+      rig.cp.sendHeartbeat();
+      await settle(rig);
+      for (const requestedMessage of [
+        "StatusNotification",
+        "Heartbeat",
+        "MeterValues",
+      ]) {
+        await rig.csms.call("TriggerMessage", {
+          requestedMessage,
+          ...(requestedMessage === "Heartbeat"
+            ? {}
+            : { evse: { id: 1, connectorId: 1 } }),
+        });
+        await settle(rig);
+      }
+      await rig.csms.call("RequestStartTransaction", {
+        remoteStartId: 1,
+        evseId: 1,
+        idToken: { idToken: "TAG1", type: "ISO14443" },
+      });
+      await settle(rig);
+    },
+    {
+      responders: {
+        BootNotification: () => ({
+          result: {
+            status: "Pending",
+            currentTime: "2030-01-01T00:00:00.000Z",
+            interval: 3600,
+          },
+        }),
+      },
+    },
+  ),
+  // OCPP 2.0.1 B03.FR.08: while Rejected every CSMS CALL is answered with
+  // CALLERROR SecurityError, and B03.FR.02 nothing but BootNotification goes
+  // out (the Heartbeat stays suppressed).
+  c201(
+    "boot-rejected-security-error",
+    async (rig) => {
+      await settle(rig);
+      rig.cp.sendHeartbeat();
+      await settle(rig);
+      rig.csms.callNoWait("GetVariables", {
+        getVariableData: [
+          {
+            component: { name: "OCPPCommCtrlr" },
+            variable: { name: "HeartbeatInterval" },
+          },
+        ],
+      });
+      await settle(rig);
+    },
+    {
+      responders: {
+        BootNotification: () => ({
+          result: {
+            status: "Rejected",
+            currentTime: "2030-01-01T00:00:00.000Z",
+            interval: 3600,
+          },
+        }),
+      },
+    },
+  ),
   ...both(
     "boot-rejected-then-retry",
     async (rig) => {

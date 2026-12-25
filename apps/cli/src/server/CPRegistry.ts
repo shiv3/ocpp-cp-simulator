@@ -50,6 +50,7 @@ import {
 } from "./registry/persistence";
 import { keepsOpenState, readBackOpenState } from "./registry/openState";
 import { restoreFromDatabase, type RestoreContext } from "./registry/restore";
+import { tlsRootReferences } from "./registry/tlsTrustInit";
 import { TlsRootRepository } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/TlsRootRepository";
 import { labelsColumn, preserveOmittedInit } from "./registry/rowMapping";
 
@@ -99,12 +100,10 @@ export class CPRegistry {
   private readonly services = new Map<string, CLIChargePointService>();
   private readonly unsubscribes = new Map<string, () => void>();
   private readonly registrySinks = new Set<RegistryMembershipSink>();
-  /** #314: fired whenever the set of live charge points, or the init options
-   *  behind one, changes. `--watch` uses it to keep its watched-file set in
-   *  step without every mutation path having to know the watcher exists. */
+  /** #314: fired when the live charge points, or the init behind one,
+   *  change; `--watch` keeps its watched files in step with it. */
   private readonly initChangeSinks = new Set<() => void>();
-  /** #314: fan-in of every live service's `onSessionSettled`, so a fleet-wide
-   *  listener subscribes once instead of tracking memberships. */
+  /** #314: fan-in of every live service's `onSessionSettled`. */
   private readonly runSettledSinks = new Set<SessionSettledSink>();
   private networkSimManager: NetworkSimManager | null = null;
   /** #388: one run history for the daemon, spanning charge points. */
@@ -136,11 +135,8 @@ export class CPRegistry {
      *  create. `null` keeps everything in-memory (no `--state-db`). */
     private readonly database: Database | null = null,
     readonly options: CPRegistryOptions = {},
-    /**
-     * Optional so every existing caller keeps working; when present, a
-     * restored charge point resumes the background traffic it was configured
-     * with (#300).
-     */
+    /** Optional; a restored charge point resumes its background traffic
+     *  (#300). */
     private readonly connectorSettingsRepository?: {
       loadAutoTrafficConfig(
         cpId: string,
@@ -159,6 +155,10 @@ export class CPRegistry {
     this.chargingSessions = createChargingSessionRepository(database);
     this.scenarioDefinitions = createScenarioRepository(database);
     this.tlsRoots = new TlsRootRepository(database);
+  }
+
+  tlsRootReferences(fingerprint: string): string[] {
+    return tlsRootReferences(this.services, fingerprint);
   }
 
   /** `state.reset` without `--state-db`: drop the in-memory definitions,
@@ -236,6 +236,7 @@ export class CPRegistry {
       storedSelection: this.storedSelection,
       storedParams: this.storedParams,
       options: this.options,
+      tlsRoots: this.tlsRoots,
       connectorSettingsRepository: this.connectorSettingsRepository,
       get networkSimManager() {
         return registry.networkSimManager;
@@ -723,7 +724,7 @@ export class CPRegistry {
   }
 
   private prepareInit(init: ChargePointInitOptions): ChargePointInitOptions {
-    return prepareInit({ library: this.library, options: this.options }, init);
+    return prepareInit(this, init);
   }
 
   /**

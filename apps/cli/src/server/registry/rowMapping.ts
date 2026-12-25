@@ -50,6 +50,7 @@ export interface ChargePointRow {
   authorization_key: string | null;
   cpo_name: string | null;
   tls_ca_path: string | null;
+  tls_trust: string | null;
   tls_cert_path: string | null;
   tls_key_path: string | null;
   basic_auth: string | null;
@@ -321,6 +322,7 @@ export function preserveOmittedInit(
         ? existing.tls
         : mergeTlsOptions(existing.tls, next.tls),
     tlsCaPath: next.tlsCaPath ?? existing.tlsCaPath,
+    tlsTrust: next.tlsTrust ?? existing.tlsTrust,
     tlsCertPath: next.tlsCertPath ?? existing.tlsCertPath,
     tlsKeyPath: next.tlsKeyPath ?? existing.tlsKeyPath,
     labels: next.labels ?? existing.labels,

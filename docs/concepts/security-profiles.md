@@ -116,6 +116,50 @@ Certificate verification is on whenever TLS is in play; nothing here turns it
 off. `rejectUnauthorized: false` exists only as an explicit per-connection
 override and logs a warning when used.
 
+### Per-charge-point TLS trust (#1144)
+
+`--tls-ca` and `tlsCaPath` read a PEM file on the daemon's disk. A daemon that
+hosts several charge points can instead give **each charge point its own trust
+anchors**, chosen from the shared [TLS root
+registry](control-plane.md#tls-root-registry-1143) (`tls_root.import`):
+
+```json
+{
+  "cpId": "CP-A",
+  "wsUrl": "wss://csms.example/ocpp",
+  "securityProfile": 2,
+  "authorizationKey": "0123456789abcdef",
+  "tlsTrust": {
+    "mode": "custom-only",
+    "rootFingerprints": ["<sha-256 of root A>"]
+  }
+}
+```
+
+- **`default`** (what omitting `tlsTrust` means): the runtime's own roots,
+  plus whatever the process environment adds (`NODE_EXTRA_CA_CERTS`, and on
+  Bun `SSL_CERT_FILE`). Nothing changes for an existing charge point.
+- **`custom-only`**: the listed roots **replace** the defaults for this charge
+  point only. There is no fallback: a CSMS chain anchored elsewhere is
+  refused at the TLS handshake, including when the process environment would
+  trust it. One root, several roots, and the unrelated-root case were
+  measured on Bun and Node ([spike](../analyses/per-charge-point-tls-trust.md)).
+- Refused as `invalid_params`: `custom-only` with no roots, a fingerprint that
+  is not in the registry, `default` with roots, and `tlsTrust` together with
+  `tlsCaPath` or `tls.ca` in one request (no silent merge). Hostname
+  verification is never touched.
+- `cp.update` without `tlsTrust` keeps the choice; `{ "mode": "default" }`
+  takes it back. An update rebuilds the charge point (its socket closes) and
+  it dials again with the new trust when `autoConnect: true` is sent, as for
+  any other update. A restart restores the choice from the state database.
+- `cp.probe` takes the same `tlsTrust`, so a check answers for the station the
+  request describes. Profile 3's client certificate and key are independent
+  of this choice (`tlsCertPath` / `tlsKeyPath`, or inline `tls`).
+- Browser Local mode cannot do this (the browser's own trust store always
+  applies), and neither does the single-charge-point CLI, which has no
+  registry: use `--tls-ca` there.
+- A root cannot be deleted from the registry while a charge point selects it.
+
 ### The CSMS gets a vote
 
 Profiles 2/3 settle what the **station** does. They cannot settle what the

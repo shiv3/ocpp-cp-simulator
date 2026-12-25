@@ -21,6 +21,7 @@ import {
   type ReadonlyStationTopology,
 } from "./stationTopology";
 import { labelsSchema, type Labels } from "./labels";
+import { tlsTrustSchema, type TlsTrustWire } from "./tlsRoot";
 import { tariffCostViewSchema } from "./tariffCost";
 import type { OcppSecurityProfile } from "./securityProfile";
 import {
@@ -111,6 +112,8 @@ interface FullCpConfig {
   /** Reconnect policy and WebSocket client options (#609, #611). */
   transport?: TransportConfigWire;
   tlsCaPath?: string;
+  /** #1144: registry roots this charge point trusts instead of the defaults. */
+  tlsTrust?: TlsTrustWire;
   tlsCertPath?: string;
   tlsKeyPath?: string;
   bootNotification: FullBootNotification | null;
@@ -183,6 +186,7 @@ export function redactCp(config: FullCpConfig): WireCpConfig {
       ? { transport: redactTransport(config.transport) }
       : {}),
     tlsCaPath: config.tlsCaPath,
+    ...(config.tlsTrust ? { tlsTrust: config.tlsTrust } : {}),
     tlsCertPath: config.tlsCertPath,
     tlsKeyPath: config.tlsKeyPath,
     bootNotification: config.bootNotification ?? null,
@@ -277,6 +281,7 @@ export const wireCpConfigSchema = z
       .optional(),
     transport: transportConfigSchema.optional(),
     tlsCaPath: STR_64K.optional(),
+    tlsTrust: tlsTrustSchema.optional(),
     tlsCertPath: STR_64K.optional(),
     tlsKeyPath: STR_64K.optional(),
     bootNotification: bootNotificationWireSchema,

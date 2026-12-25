@@ -19,6 +19,15 @@ export const tlsRootFingerprintSchema = z
   .string()
   .regex(/^[0-9a-f]{64}$/, "fingerprint must be 64 lower-case hex characters");
 
+/** A charge point's trust choice (#1144); see `resolveTlsTrustCa`. */
+export const tlsTrustSchema = z
+  .object({
+    mode: z.enum(["default", "custom-only"]),
+    rootFingerprints: z.array(tlsRootFingerprintSchema).max(64).optional(),
+  })
+  .strict();
+export type TlsTrustWire = z.infer<typeof tlsTrustSchema>;
+
 export const tlsRootSchema = z.object({
   fingerprint: tlsRootFingerprintSchema,
   subject: STR_64K,

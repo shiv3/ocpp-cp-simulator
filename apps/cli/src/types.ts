@@ -17,6 +17,7 @@ import type {
   IdTagTypes,
 } from "@ocpp-cp-simulator/core/cp/domain/auth/IdTagPool";
 import type { Labels } from "@ocpp-cp-simulator/contracts/labels";
+import type { TlsTrustConfig } from "@ocpp-cp-simulator/core/cp/domain/security/tlsTrust";
 import type {
   DisplayMessageWire,
   ModemWire,
@@ -400,6 +401,8 @@ export interface ChargePointInitOptions {
   readonly txUpdatedMeterValues?: boolean;
   readonly tls?: OcppTlsOptions;
   readonly tlsCaPath?: string;
+  /** Registry roots this charge point trusts instead of the defaults (#1144). */
+  readonly tlsTrust?: TlsTrustConfig;
   readonly tlsCertPath?: string;
   readonly tlsKeyPath?: string;
   /**
@@ -521,6 +524,7 @@ export interface ChargePointStatus {
     /** How the connectors group into EVSEs (#628). */
     readonly topology?: StationTopologyConfig;
     readonly tlsCaPath?: string;
+    readonly tlsTrust?: TlsTrustConfig;
     readonly tlsCertPath?: string;
     readonly tlsKeyPath?: string;
     readonly ocppVersion?: string;

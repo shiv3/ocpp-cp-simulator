@@ -15,6 +15,7 @@ import { migration0038EvseAvailability } from "./0038-evse-availability";
 import { migration0039AvailabilityInForce } from "./0039-availability-in-force";
 import { migration0040DisplayMessages } from "./0040-display-messages";
 import { migration0041TlsRoots } from "./0041-tls-roots";
+import { migration0042TlsTrust } from "./0042-tls-trust";
 
 /**
  * Forward migrations 26 and later, one file per version.
@@ -60,6 +61,7 @@ export const MIGRATIONS: readonly Migration[] = [
   migration0039AvailabilityInForce,
   migration0040DisplayMessages,
   migration0041TlsRoots,
+  migration0042TlsTrust,
 ];
 
 /** Problems with a migration list; empty when it is well formed. */

@@ -10,6 +10,8 @@ import { isSoapVersion } from "@ocpp-cp-simulator/core/cp/domain/types/OcppVersi
 import type { BehaviorLibrary } from "../../behavior/BehaviorLibrary";
 import type { NetworkSimManager } from "../NetworkSimManager";
 import { restoreTlsFromPaths } from "./tlsPaths";
+import { withTlsTrust, type TlsRootLookup } from "./tlsTrustInit";
+import { parseStoredTlsTrust } from "@ocpp-cp-simulator/core/cp/domain/security/tlsTrust";
 import {
   parsePersistedSecurityProfile,
   restoreBehaviorParams,
@@ -32,6 +34,8 @@ export interface RestoreContext {
   readonly storedSelection: Map<string, string | null>;
   readonly storedParams: Map<string, string | null>;
   readonly options: { readonly allowInsecureTlsKeyPerms?: boolean };
+  /** The shared TLS root registry (#1143), for `tlsTrust` (#1144). */
+  readonly tlsRoots: TlsRootLookup;
   readonly connectorSettingsRepository?: {
     loadAutoTrafficConfig(
       cpId: string,
@@ -60,7 +64,7 @@ export function restoreFromDatabase(
       "connectors, vendor, model, ocpp_version, " +
       "central_system_url, soap_callback_url, soap_path, " +
       "security_profile, authorization_key, cpo_name, " +
-      "tls_ca_path, tls_cert_path, tls_key_path, " +
+      "tls_ca_path, tls_trust, tls_cert_path, tls_key_path, " +
       "basic_auth, boot_notif, created_at, labels, behaviors, behavior_params, tx_updated_meter_values, " +
       "inbound_validation, capability_profile, charger_capabilities, topology, " +
       "transport_options, reservation_authorize_id_tag, " +
@@ -86,6 +90,7 @@ export function restoreFromDatabase(
       ctx.library,
       row.ocpp_version ?? "OCPP-1.6J",
     );
+    const tlsTrust = parseStoredTlsTrust(row.tls_trust);
     const init: ChargePointInitOptions = {
       cpId: row.cp_id,
       wsUrl: row.ws_url,
@@ -125,6 +130,7 @@ export function restoreFromDatabase(
       cpoName: row.cpo_name ?? undefined,
       tls: restoreTlsFromPaths(ctx.options, row, securityProfile),
       tlsCaPath: row.tls_ca_path ?? undefined,
+      ...(tlsTrust ? { tlsTrust } : {}),
       tlsCertPath: row.tls_cert_path ?? undefined,
       tlsKeyPath: row.tls_key_path ?? undefined,
       basicAuth: safeJsonParse<ChargePointInitOptions["basicAuth"]>(
@@ -194,10 +200,25 @@ export function restoreFromDatabase(
       );
       continue;
     }
+    // #1144: the roots a charge point trusts are read back from the registry.
+    // A row naming a root that is gone (edited by hand: `tls_root.delete`
+    // refuses a referenced root) is skipped, not trusted with fewer roots;
+    // it stays in the table.
+    let runnable: ChargePointInitOptions;
+    try {
+      runnable = withTlsTrust(init, ctx.tlsRoots);
+    } catch (error) {
+      console.warn(
+        `[CPRegistry] Skipping restore of charge point "${row.cp_id}": ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      continue;
+    }
     // Use the internal create path WITHOUT re-inserting into the DB —
     // these rows already exist.
     try {
-      const svc = ctx.instantiate(init, { reconcileSessions: false });
+      const svc = ctx.instantiate(runnable, { reconcileSessions: false });
       if (restored_behaviors.column !== undefined) {
         ctx.storedSelection.set(row.cp_id, restored_behaviors.column);
         ctx.storedParams.set(row.cp_id, row.behavior_params ?? null);

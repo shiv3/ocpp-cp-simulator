@@ -1938,6 +1938,31 @@
           "type": "string",
           "maxLength": 65536
         },
+        "tlsTrust": {
+          "description": "TLS trust anchors from the shared registry (tls_root.import) instead of a file: { mode: \"default\" } is the runtime's own roots (what omitting it does); { mode: \"custom-only\", rootFingerprints: [...] } verifies the CSMS against exactly those roots, with no fallback to the defaults. Not combinable with tlsCaPath or tls.ca (invalid_params); an unknown fingerprint or an empty custom-only list is invalid_params. cp.update without it keeps the current choice; send { mode: \"default\" } to go back. Bun and Node only",
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "default",
+                "custom-only"
+              ]
+            },
+            "rootFingerprints": {
+              "maxItems": 64,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "additionalProperties": false
+        },
         "tlsCertPath": {
           "description": "Path to the PEM client certificate for security profile 3 mutual TLS",
           "type": "string",
@@ -2978,6 +3003,31 @@
               "description": "Path to a PEM CA bundle verifying the CSMS certificate. Omit to use the system trust store; passing one REPLACES the default roots",
               "type": "string",
               "maxLength": 65536
+            },
+            "tlsTrust": {
+              "description": "TLS trust anchors from the shared registry (tls_root.import) instead of a file: { mode: \"default\" } is the runtime's own roots (what omitting it does); { mode: \"custom-only\", rootFingerprints: [...] } verifies the CSMS against exactly those roots, with no fallback to the defaults. Not combinable with tlsCaPath or tls.ca (invalid_params); an unknown fingerprint or an empty custom-only list is invalid_params. cp.update without it keeps the current choice; send { mode: \"default\" } to go back. Bun and Node only",
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "default",
+                    "custom-only"
+                  ]
+                },
+                "rootFingerprints": {
+                  "maxItems": 64,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                }
+              },
+              "required": [
+                "mode"
+              ],
+              "additionalProperties": false
             },
             "tlsCertPath": {
               "description": "Path to the PEM client certificate for security profile 3 mutual TLS",
@@ -4172,6 +4222,31 @@
                           "description": "Path to a PEM CA bundle verifying the CSMS certificate. Omit to use the system trust store; passing one REPLACES the default roots",
                           "type": "string",
                           "maxLength": 65536
+                        },
+                        "tlsTrust": {
+                          "description": "TLS trust anchors from the shared registry (tls_root.import) instead of a file: { mode: \"default\" } is the runtime's own roots (what omitting it does); { mode: \"custom-only\", rootFingerprints: [...] } verifies the CSMS against exactly those roots, with no fallback to the defaults. Not combinable with tlsCaPath or tls.ca (invalid_params); an unknown fingerprint or an empty custom-only list is invalid_params. cp.update without it keeps the current choice; send { mode: \"default\" } to go back. Bun and Node only",
+                          "type": "object",
+                          "properties": {
+                            "mode": {
+                              "type": "string",
+                              "enum": [
+                                "default",
+                                "custom-only"
+                              ]
+                            },
+                            "rootFingerprints": {
+                              "maxItems": 64,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{64}$"
+                              }
+                            }
+                          },
+                          "required": [
+                            "mode"
+                          ],
+                          "additionalProperties": false
                         },
                         "tlsCertPath": {
                           "description": "Path to the PEM client certificate for security profile 3 mutual TLS",
@@ -7266,6 +7341,31 @@
           "type": "string",
           "maxLength": 65536
         },
+        "tlsTrust": {
+          "description": "TLS trust anchors from the shared registry (tls_root.import) instead of a file: { mode: \"default\" } is the runtime's own roots (what omitting it does); { mode: \"custom-only\", rootFingerprints: [...] } verifies the CSMS against exactly those roots, with no fallback to the defaults. Not combinable with tlsCaPath or tls.ca (invalid_params); an unknown fingerprint or an empty custom-only list is invalid_params. cp.update without it keeps the current choice; send { mode: \"default\" } to go back. Bun and Node only",
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "default",
+                "custom-only"
+              ]
+            },
+            "rootFingerprints": {
+              "maxItems": 64,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "additionalProperties": false
+        },
         "tlsCertPath": {
           "description": "Path to the PEM client certificate for security profile 3 mutual TLS",
           "type": "string",
@@ -8355,6 +8455,31 @@
           "description": "Path to a PEM CA bundle verifying the CSMS certificate. Omit to use the system trust store; passing one REPLACES the default roots",
           "type": "string",
           "maxLength": 65536
+        },
+        "tlsTrust": {
+          "description": "TLS trust anchors from the shared registry (tls_root.import) instead of a file: { mode: \"default\" } is the runtime's own roots (what omitting it does); { mode: \"custom-only\", rootFingerprints: [...] } verifies the CSMS against exactly those roots, with no fallback to the defaults. Not combinable with tlsCaPath or tls.ca (invalid_params); an unknown fingerprint or an empty custom-only list is invalid_params. cp.update without it keeps the current choice; send { mode: \"default\" } to go back. Bun and Node only",
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "default",
+                "custom-only"
+              ]
+            },
+            "rootFingerprints": {
+              "maxItems": 64,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "additionalProperties": false
         },
         "tlsCertPath": {
           "description": "Path to the PEM client certificate for security profile 3 mutual TLS",
@@ -9509,6 +9634,31 @@
           "description": "Path to a PEM CA bundle verifying the CSMS certificate. Omit to use the system trust store; passing one REPLACES the default roots",
           "type": "string",
           "maxLength": 65536
+        },
+        "tlsTrust": {
+          "description": "TLS trust anchors from the shared registry (tls_root.import) instead of a file: { mode: \"default\" } is the runtime's own roots (what omitting it does); { mode: \"custom-only\", rootFingerprints: [...] } verifies the CSMS against exactly those roots, with no fallback to the defaults. Not combinable with tlsCaPath or tls.ca (invalid_params); an unknown fingerprint or an empty custom-only list is invalid_params. cp.update without it keeps the current choice; send { mode: \"default\" } to go back. Bun and Node only",
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "default",
+                "custom-only"
+              ]
+            },
+            "rootFingerprints": {
+              "maxItems": 64,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "additionalProperties": false
         },
         "tlsCertPath": {
           "description": "Path to the PEM client certificate for security profile 3 mutual TLS",
@@ -11967,6 +12117,30 @@
           "type": "string",
           "maxLength": 65536
         },
+        "tlsTrust": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "default",
+                "custom-only"
+              ]
+            },
+            "rootFingerprints": {
+              "maxItems": 64,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "additionalProperties": false
+        },
         "tlsCertPath": {
           "type": "string",
           "maxLength": 65536
@@ -12824,6 +12998,30 @@
         "tlsCaPath": {
           "type": "string",
           "maxLength": 65536
+        },
+        "tlsTrust": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "default",
+                "custom-only"
+              ]
+            },
+            "rootFingerprints": {
+              "maxItems": 64,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "additionalProperties": false
         },
         "tlsCertPath": {
           "type": "string",
@@ -14453,6 +14651,31 @@
               "type": "string",
               "maxLength": 65536
             },
+            "tlsTrust": {
+              "description": "TLS trust anchors from the shared registry (tls_root.import) instead of a file: { mode: \"default\" } is the runtime's own roots (what omitting it does); { mode: \"custom-only\", rootFingerprints: [...] } verifies the CSMS against exactly those roots, with no fallback to the defaults. Not combinable with tlsCaPath or tls.ca (invalid_params); an unknown fingerprint or an empty custom-only list is invalid_params. cp.update without it keeps the current choice; send { mode: \"default\" } to go back. Bun and Node only",
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "default",
+                    "custom-only"
+                  ]
+                },
+                "rootFingerprints": {
+                  "maxItems": 64,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                }
+              },
+              "required": [
+                "mode"
+              ],
+              "additionalProperties": false
+            },
             "tlsCertPath": {
               "description": "Path to the PEM client certificate for security profile 3 mutual TLS",
               "type": "string",
@@ -15651,6 +15874,31 @@
                           "description": "Path to a PEM CA bundle verifying the CSMS certificate. Omit to use the system trust store; passing one REPLACES the default roots",
                           "type": "string",
                           "maxLength": 65536
+                        },
+                        "tlsTrust": {
+                          "description": "TLS trust anchors from the shared registry (tls_root.import) instead of a file: { mode: \"default\" } is the runtime's own roots (what omitting it does); { mode: \"custom-only\", rootFingerprints: [...] } verifies the CSMS against exactly those roots, with no fallback to the defaults. Not combinable with tlsCaPath or tls.ca (invalid_params); an unknown fingerprint or an empty custom-only list is invalid_params. cp.update without it keeps the current choice; send { mode: \"default\" } to go back. Bun and Node only",
+                          "type": "object",
+                          "properties": {
+                            "mode": {
+                              "type": "string",
+                              "enum": [
+                                "default",
+                                "custom-only"
+                              ]
+                            },
+                            "rootFingerprints": {
+                              "maxItems": 64,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{64}$"
+                              }
+                            }
+                          },
+                          "required": [
+                            "mode"
+                          ],
+                          "additionalProperties": false
                         },
                         "tlsCertPath": {
                           "description": "Path to the PEM client certificate for security profile 3 mutual TLS",

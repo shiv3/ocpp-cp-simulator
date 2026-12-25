@@ -29,6 +29,7 @@ import type {
   IdTagTypes,
 } from "@ocpp-cp-simulator/core/cp/domain/auth/IdTagPool";
 import type { Labels } from "@ocpp-cp-simulator/contracts/labels";
+import type { TlsTrustWire } from "@ocpp-cp-simulator/contracts/tlsRoot";
 import type { ModemConfig } from "@ocpp-cp-simulator/core/cp/domain/modem/CellularModem";
 import type {
   DisplayMessageWire,
@@ -127,6 +128,8 @@ export interface ChargePointSnapshot {
     /** How the connectors group into EVSEs (#628). */
     topology?: ReadonlyStationTopology;
     tlsCaPath?: string;
+    /** #1144: registry roots trusted instead of the defaults. */
+    tlsTrust?: TlsTrustWire;
     tlsCertPath?: string;
     tlsKeyPath?: string;
     bootNotification: {
@@ -218,6 +221,9 @@ export interface CreateChargePointParams {
   modem?: ModemConfig;
   tls?: OcppTlsOptions;
   tlsCaPath?: string;
+  /** #1144: TLS trust from the shared root registry; omitted on an update
+   *  keeps the current choice. */
+  tlsTrust?: TlsTrustWire;
   tlsCertPath?: string;
   tlsKeyPath?: string;
   bootNotification?: {

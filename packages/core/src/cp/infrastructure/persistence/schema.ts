@@ -210,7 +210,10 @@ CREATE TABLE IF NOT EXISTS charge_points (
   empty_meter_values INTEGER,
   -- #628: a JSON object, how the connectors group into EVSEs; NULL is one
   -- connector per EVSE.
-  topology TEXT
+  topology TEXT,
+  -- #1144: JSON { mode, rootFingerprints } choosing TLS trust anchors from
+  -- \`tls_roots\`; NULL (a row older than the column) is the runtime's own roots.
+  tls_trust TEXT
 );
 
 -- Per-CP UI / operator state. Currently holds the "desired connected"

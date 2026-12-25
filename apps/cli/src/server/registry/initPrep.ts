@@ -13,6 +13,7 @@ import { buildSoapCallbackUrl } from "../../soapCallbackUrl";
 import { DEFAULT_SOAP_PATH } from "../../soapPath";
 import type { ChargePointInitOptions } from "../../types";
 import { mergeTlsOptions } from "./rowMapping";
+import { withTlsTrust, type TlsRootLookup } from "./tlsTrustInit";
 import { readTlsFromPaths } from "./tlsPaths";
 
 interface SoapOptions {
@@ -24,6 +25,8 @@ interface SoapOptions {
 export interface PrepareContext {
   readonly library: BehaviorLibrary;
   readonly options: { readonly allowInsecureTlsKeyPerms?: boolean };
+  /** The shared TLS root registry (#1143), for `tlsTrust` (#1144). */
+  readonly tlsRoots: TlsRootLookup;
 }
 
 export function checkFit(
@@ -98,11 +101,14 @@ export function prepareInit(
       "securityProfile 3 requires client certificate and key TLS material.",
     );
   }
-  const tlsFromPaths = readTlsFromInitPaths(ctx.options, init);
-  if (!tlsFromPaths) return init;
+  const trusted = withTlsTrust(init, ctx.tlsRoots);
+  const tlsFromPaths = readTlsFromInitPaths(ctx.options, trusted);
+  if (!tlsFromPaths) return trusted;
   return {
-    ...init,
-    tls: init.tls ? mergeTlsOptions(init.tls, tlsFromPaths) : tlsFromPaths,
+    ...trusted,
+    tls: trusted.tls
+      ? mergeTlsOptions(trusted.tls, tlsFromPaths)
+      : tlsFromPaths,
   };
 }
 

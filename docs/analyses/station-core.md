@@ -425,6 +425,7 @@ document with the store in M11.
 | `monitoring`         | `monitoring.ts`         | `MonitoringStore`                                   | `variable_monitors` rows (as before)                   |
 | `displayMessages`    | `displayMessages.ts`    | `DisplayMessageStore`                               | `display_messages` rows (new, schema v40)              |
 | `tariffCost`         | `tariffCost.ts`         | `TariffCostDisplay`                                 | not stored (the running view rides in the transaction) |
+| `externalLimits`     | `externalLimits.ts`     | `ExternalLimitStore`                                | not stored (a lease does not outlive its holder)       |
 | `variables`          | `variables.ts`          | `DeviceModelTargets`, `ConfigurationStore`          | not stored (as before)                                 |
 
 **StationStore (M11).** The one port a station's state is read through when it

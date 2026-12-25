@@ -1478,6 +1478,61 @@
       "result": {
         "$ref": "#/definitions/vehicle_catalog.get_variant.result"
       }
+    },
+    {
+      "method": "electrical.limit.set",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/electrical.limit.set.params"
+      },
+      "result": {
+        "$ref": "#/definitions/electrical.limit.set.result"
+      }
+    },
+    {
+      "method": "electrical.limit.renew",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/electrical.limit.renew.params"
+      },
+      "result": {
+        "$ref": "#/definitions/electrical.limit.renew.result"
+      }
+    },
+    {
+      "method": "electrical.limit.clear",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/electrical.limit.clear.params"
+      },
+      "result": {
+        "$ref": "#/definitions/electrical.limit.clear.result"
+      }
+    },
+    {
+      "method": "electrical.limit.get",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/electrical.limit.get.params"
+      },
+      "result": {
+        "$ref": "#/definitions/electrical.limit.get.result"
+      }
+    },
+    {
+      "method": "electrical.snapshot",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/electrical.snapshot.params"
+      },
+      "result": {
+        "$ref": "#/definitions/electrical.snapshot.result"
+      }
     }
   ],
   "definitions": {
@@ -2443,6 +2498,28 @@
                     "valueA"
                   ],
                   "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            },
+            "tariffCost": {
+              "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+              "type": "object",
+              "properties": {
+                "currency": {
+                  "description": "ISO 4217 currency code (Currency); default EUR",
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                },
+                "tariffFallbackMessage": {
+                  "description": "Shown when no driver-specific tariff is known (I04)",
+                  "type": "string",
+                  "maxLength": 255
+                },
+                "totalCostFallbackMessage": {
+                  "description": "Shown when a transaction ends offline (I05)",
+                  "type": "string",
+                  "maxLength": 255
                 }
               },
               "additionalProperties": false
@@ -3462,6 +3539,28 @@
                         "valueA"
                       ],
                       "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "tariffCost": {
+                  "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+                  "type": "object",
+                  "properties": {
+                    "currency": {
+                      "description": "ISO 4217 currency code (Currency); default EUR",
+                      "type": "string",
+                      "pattern": "^[A-Z]{3}$"
+                    },
+                    "tariffFallbackMessage": {
+                      "description": "Shown when no driver-specific tariff is known (I04)",
+                      "type": "string",
+                      "maxLength": 255
+                    },
+                    "totalCostFallbackMessage": {
+                      "description": "Shown when a transaction ends offline (I05)",
+                      "type": "string",
+                      "maxLength": 255
                     }
                   },
                   "additionalProperties": false
@@ -4619,6 +4718,28 @@
                                     "valueA"
                                   ],
                                   "additionalProperties": false
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "tariffCost": {
+                              "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "description": "ISO 4217 currency code (Currency); default EUR",
+                                  "type": "string",
+                                  "pattern": "^[A-Z]{3}$"
+                                },
+                                "tariffFallbackMessage": {
+                                  "description": "Shown when no driver-specific tariff is known (I04)",
+                                  "type": "string",
+                                  "maxLength": 255
+                                },
+                                "totalCostFallbackMessage": {
+                                  "description": "Shown when a transaction ends offline (I05)",
+                                  "type": "string",
+                                  "maxLength": 255
                                 }
                               },
                               "additionalProperties": false
@@ -7708,6 +7829,28 @@
                 }
               },
               "additionalProperties": false
+            },
+            "tariffCost": {
+              "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+              "type": "object",
+              "properties": {
+                "currency": {
+                  "description": "ISO 4217 currency code (Currency); default EUR",
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                },
+                "tariffFallbackMessage": {
+                  "description": "Shown when no driver-specific tariff is known (I04)",
+                  "type": "string",
+                  "maxLength": 255
+                },
+                "totalCostFallbackMessage": {
+                  "description": "Shown when a transaction ends offline (I05)",
+                  "type": "string",
+                  "maxLength": 255
+                }
+              },
+              "additionalProperties": false
             }
           },
           "required": [
@@ -8741,6 +8884,28 @@
                     "valueA"
                   ],
                   "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            },
+            "tariffCost": {
+              "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+              "type": "object",
+              "properties": {
+                "currency": {
+                  "description": "ISO 4217 currency code (Currency); default EUR",
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                },
+                "tariffFallbackMessage": {
+                  "description": "Shown when no driver-specific tariff is known (I04)",
+                  "type": "string",
+                  "maxLength": 255
+                },
+                "totalCostFallbackMessage": {
+                  "description": "Shown when a transaction ends offline (I05)",
+                  "type": "string",
+                  "maxLength": 255
                 }
               },
               "additionalProperties": false
@@ -9873,6 +10038,28 @@
                     "valueA"
                   ],
                   "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            },
+            "tariffCost": {
+              "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+              "type": "object",
+              "properties": {
+                "currency": {
+                  "description": "ISO 4217 currency code (Currency); default EUR",
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                },
+                "tariffFallbackMessage": {
+                  "description": "Shown when no driver-specific tariff is known (I04)",
+                  "type": "string",
+                  "maxLength": 255
+                },
+                "totalCostFallbackMessage": {
+                  "description": "Shown when a transaction ends offline (I05)",
+                  "type": "string",
+                  "maxLength": 255
                 }
               },
               "additionalProperties": false
@@ -11280,6 +11467,171 @@
         "variantId"
       ]
     },
+    "electrical.limit.set.params": {
+      "type": "object",
+      "properties": {
+        "cpId": {
+          "type": "string",
+          "maxLength": 65536
+        },
+        "connectorId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^[a-z0-9._-]{1,64}$",
+          "description": "Owner of the limit, [a-z0-9._-]{1,64}; a source edits only its own limit"
+        },
+        "maxPowerW": {
+          "description": "Power cap in W on `side`",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000000
+        },
+        "maxCurrentA": {
+          "description": "Current cap in A, converted with the connector's voltage, phases and power factor (DC: the output current)",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "side": {
+          "description": "grid (default): the AC input, DC conversion losses included; vehicle: the connector output",
+          "type": "string",
+          "enum": [
+            "grid",
+            "vehicle"
+          ]
+        },
+        "ttlMs": {
+          "description": "Lease length from now in ms; default 60000",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400000
+        },
+        "validUntil": {
+          "description": "Lease end in simulation-clock epoch ms; not with ttlMs",
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "onExpiry": {
+          "description": "Fallback cap once the lease runs out, held until cleared; absent: the limit falls away",
+          "type": "object",
+          "properties": {
+            "maxPowerW": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000000
+            },
+            "maxCurrentA": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100000
+            }
+          }
+        }
+      },
+      "required": [
+        "cpId",
+        "connectorId",
+        "source"
+      ]
+    },
+    "electrical.limit.renew.params": {
+      "type": "object",
+      "properties": {
+        "cpId": {
+          "type": "string",
+          "maxLength": 65536
+        },
+        "connectorId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^[a-z0-9._-]{1,64}$",
+          "description": "Owner of the limit, [a-z0-9._-]{1,64}; a source edits only its own limit"
+        },
+        "ttlMs": {
+          "description": "Lease length from now in ms; default 60000",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400000
+        },
+        "validUntil": {
+          "description": "Lease end in simulation-clock epoch ms; not with ttlMs",
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "cpId",
+        "connectorId",
+        "source"
+      ]
+    },
+    "electrical.limit.clear.params": {
+      "type": "object",
+      "properties": {
+        "cpId": {
+          "type": "string",
+          "maxLength": 65536
+        },
+        "connectorId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "source": {
+          "description": "Absent: clear every source's limit on the connector",
+          "type": "string",
+          "pattern": "^[a-z0-9._-]{1,64}$"
+        }
+      },
+      "required": [
+        "cpId",
+        "connectorId"
+      ]
+    },
+    "electrical.limit.get.params": {
+      "type": "object",
+      "properties": {
+        "cpId": {
+          "type": "string",
+          "maxLength": 65536
+        },
+        "connectorId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        }
+      },
+      "required": [
+        "cpId"
+      ]
+    },
+    "electrical.snapshot.params": {
+      "type": "object",
+      "properties": {
+        "cpId": {
+          "type": "string",
+          "maxLength": 65536
+        },
+        "connectorId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        }
+      },
+      "required": [
+        "cpId"
+      ]
+    },
     "output.CpListItem": {
       "type": "object",
       "properties": {
@@ -12018,6 +12370,28 @@
                     "valueA"
                   ],
                   "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            },
+            "tariffCost": {
+              "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+              "type": "object",
+              "properties": {
+                "currency": {
+                  "description": "ISO 4217 currency code (Currency); default EUR",
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                },
+                "tariffFallbackMessage": {
+                  "description": "Shown when no driver-specific tariff is known (I04)",
+                  "type": "string",
+                  "maxLength": 255
+                },
+                "totalCostFallbackMessage": {
+                  "description": "Shown when a transaction ends offline (I05)",
+                  "type": "string",
+                  "maxLength": 255
                 }
               },
               "additionalProperties": false
@@ -12857,6 +13231,28 @@
                 }
               },
               "additionalProperties": false
+            },
+            "tariffCost": {
+              "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+              "type": "object",
+              "properties": {
+                "currency": {
+                  "description": "ISO 4217 currency code (Currency); default EUR",
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                },
+                "tariffFallbackMessage": {
+                  "description": "Shown when no driver-specific tariff is known (I04)",
+                  "type": "string",
+                  "maxLength": 255
+                },
+                "totalCostFallbackMessage": {
+                  "description": "Shown when a transaction ends offline (I05)",
+                  "type": "string",
+                  "maxLength": 255
+                }
+              },
+              "additionalProperties": false
             }
           },
           "required": [
@@ -13048,6 +13444,251 @@
                   "connected-ready",
                   "connected-not-ready"
                 ]
+              },
+              "tariffCost": {
+                "type": "object",
+                "properties": {
+                  "transactionId": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "tariff": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "format": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "language": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "content": {
+                            "type": "string",
+                            "maxLength": 4096
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "Authorize",
+                              "TransactionEvent",
+                              "UpdatedPersonalMessage",
+                              "TariffFallbackMessage"
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "maxLength": 64
+                          }
+                        },
+                        "required": [
+                          "format",
+                          "content",
+                          "source",
+                          "at"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "runningCost": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "amount": {
+                            "type": "number"
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "CostUpdated",
+                              "TransactionEvent"
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "currency": {
+                            "type": "string",
+                            "maxLength": 3
+                          }
+                        },
+                        "required": [
+                          "amount",
+                          "source",
+                          "at"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "finalCost": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "amount": {
+                            "type": "number"
+                          },
+                          "at": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "stoppedOffline": {
+                            "type": "boolean"
+                          },
+                          "currency": {
+                            "type": "string",
+                            "maxLength": 3
+                          }
+                        },
+                        "required": [
+                          "amount",
+                          "at",
+                          "stoppedOffline"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "totalCostFallback": {
+                    "type": "object",
+                    "properties": {
+                      "content": {
+                        "type": "string",
+                        "maxLength": 255
+                      },
+                      "at": {
+                        "type": "string",
+                        "maxLength": 64
+                      }
+                    },
+                    "required": [
+                      "content",
+                      "at"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "transactionId",
+                  "tariff",
+                  "runningCost",
+                  "finalCost"
+                ],
+                "additionalProperties": false
+              },
+              "electricalLimit": {
+                "type": "object",
+                "properties": {
+                  "externalCapW": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "boundW": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "limitedBy": {
+                    "type": "string",
+                    "enum": [
+                      "schedule",
+                      "charger",
+                      "vehicle",
+                      "external",
+                      "suspended",
+                      "none"
+                    ]
+                  },
+                  "limits": {
+                    "maxItems": 8,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "connectorId": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "source": {
+                          "type": "string",
+                          "maxLength": 65536
+                        },
+                        "maxPowerW": {
+                          "type": "number"
+                        },
+                        "maxCurrentA": {
+                          "type": "number"
+                        },
+                        "side": {
+                          "type": "string",
+                          "enum": [
+                            "grid",
+                            "vehicle"
+                          ]
+                        },
+                        "setAt": {
+                          "type": "number"
+                        },
+                        "validUntil": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "onExpiry": {
+                          "type": "object",
+                          "properties": {
+                            "maxPowerW": {
+                              "type": "number"
+                            },
+                            "maxCurrentA": {
+                              "type": "number"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "fallback": {
+                          "type": "boolean",
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "connectorId",
+                        "source",
+                        "side",
+                        "setAt",
+                        "validUntil"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "externalCapW",
+                  "boundW",
+                  "limitedBy",
+                  "limits"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -13311,6 +13952,30 @@
             "sim"
           ],
           "additionalProperties": false
+        },
+        "displayMessages": {
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "displayed": {
+                "type": "boolean"
+              },
+              "message": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "displayed",
+              "message"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [
@@ -14317,6 +14982,28 @@
                         "valueA"
                       ],
                       "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "tariffCost": {
+                  "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+                  "type": "object",
+                  "properties": {
+                    "currency": {
+                      "description": "ISO 4217 currency code (Currency); default EUR",
+                      "type": "string",
+                      "pattern": "^[A-Z]{3}$"
+                    },
+                    "tariffFallbackMessage": {
+                      "description": "Shown when no driver-specific tariff is known (I04)",
+                      "type": "string",
+                      "maxLength": 255
+                    },
+                    "totalCostFallbackMessage": {
+                      "description": "Shown when a transaction ends offline (I05)",
+                      "type": "string",
+                      "maxLength": 255
                     }
                   },
                   "additionalProperties": false
@@ -15479,6 +16166,28 @@
                                     "valueA"
                                   ],
                                   "additionalProperties": false
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "tariffCost": {
+                              "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "description": "ISO 4217 currency code (Currency); default EUR",
+                                  "type": "string",
+                                  "pattern": "^[A-Z]{3}$"
+                                },
+                                "tariffFallbackMessage": {
+                                  "description": "Shown when no driver-specific tariff is known (I04)",
+                                  "type": "string",
+                                  "maxLength": 255
+                                },
+                                "totalCostFallbackMessage": {
+                                  "description": "Shown when a transaction ends offline (I05)",
+                                  "type": "string",
+                                  "maxLength": 255
                                 }
                               },
                               "additionalProperties": false
@@ -17940,6 +18649,152 @@
                   "interrupted",
                   "failed"
                 ]
+              },
+              "tariffCost": {
+                "type": "object",
+                "properties": {
+                  "transactionId": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "tariff": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "format": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "language": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "content": {
+                            "type": "string",
+                            "maxLength": 4096
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "Authorize",
+                              "TransactionEvent",
+                              "UpdatedPersonalMessage",
+                              "TariffFallbackMessage"
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "maxLength": 64
+                          }
+                        },
+                        "required": [
+                          "format",
+                          "content",
+                          "source",
+                          "at"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "runningCost": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "amount": {
+                            "type": "number"
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "CostUpdated",
+                              "TransactionEvent"
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "currency": {
+                            "type": "string",
+                            "maxLength": 3
+                          }
+                        },
+                        "required": [
+                          "amount",
+                          "source",
+                          "at"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "finalCost": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "amount": {
+                            "type": "number"
+                          },
+                          "at": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "stoppedOffline": {
+                            "type": "boolean"
+                          },
+                          "currency": {
+                            "type": "string",
+                            "maxLength": 3
+                          }
+                        },
+                        "required": [
+                          "amount",
+                          "at",
+                          "stoppedOffline"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "totalCostFallback": {
+                    "type": "object",
+                    "properties": {
+                      "content": {
+                        "type": "string",
+                        "maxLength": 255
+                      },
+                      "at": {
+                        "type": "string",
+                        "maxLength": 64
+                      }
+                    },
+                    "required": [
+                      "content",
+                      "at"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "transactionId",
+                  "tariff",
+                  "runningCost",
+                  "finalCost"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -19229,6 +20084,515 @@
         "datasetVersion",
         "sourceRecords",
         "curves"
+      ],
+      "additionalProperties": false
+    },
+    "electrical.limit.set.result": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "object",
+          "properties": {
+            "connectorId": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "source": {
+              "type": "string",
+              "maxLength": 65536
+            },
+            "maxPowerW": {
+              "type": "number"
+            },
+            "maxCurrentA": {
+              "type": "number"
+            },
+            "side": {
+              "type": "string",
+              "enum": [
+                "grid",
+                "vehicle"
+              ]
+            },
+            "setAt": {
+              "type": "number"
+            },
+            "validUntil": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "onExpiry": {
+              "type": "object",
+              "properties": {
+                "maxPowerW": {
+                  "type": "number"
+                },
+                "maxCurrentA": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": false
+            },
+            "fallback": {
+              "type": "boolean",
+              "const": true
+            }
+          },
+          "required": [
+            "connectorId",
+            "source",
+            "side",
+            "setAt",
+            "validUntil"
+          ],
+          "additionalProperties": false
+        },
+        "effective": {
+          "type": "object",
+          "properties": {
+            "connectorId": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "externalCapW": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "boundW": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "limitedBy": {
+              "type": "string",
+              "enum": [
+                "schedule",
+                "charger",
+                "vehicle",
+                "external",
+                "suspended",
+                "none"
+              ]
+            }
+          },
+          "required": [
+            "connectorId",
+            "externalCapW",
+            "boundW",
+            "limitedBy"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "limit",
+        "effective"
+      ],
+      "additionalProperties": false
+    },
+    "electrical.limit.renew.result": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/electrical.limit.set.result"
+        }
+      ]
+    },
+    "electrical.limit.clear.result": {
+      "type": "object",
+      "properties": {
+        "cleared": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "effective": {
+          "type": "object",
+          "properties": {
+            "connectorId": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "externalCapW": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "boundW": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "limitedBy": {
+              "type": "string",
+              "enum": [
+                "schedule",
+                "charger",
+                "vehicle",
+                "external",
+                "suspended",
+                "none"
+              ]
+            }
+          },
+          "required": [
+            "connectorId",
+            "externalCapW",
+            "boundW",
+            "limitedBy"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "cleared",
+        "effective"
+      ],
+      "additionalProperties": false
+    },
+    "electrical.limit.get.result": {
+      "type": "object",
+      "properties": {
+        "limits": {
+          "maxItems": 8000,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "connectorId": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "source": {
+                "type": "string",
+                "maxLength": 65536
+              },
+              "maxPowerW": {
+                "type": "number"
+              },
+              "maxCurrentA": {
+                "type": "number"
+              },
+              "side": {
+                "type": "string",
+                "enum": [
+                  "grid",
+                  "vehicle"
+                ]
+              },
+              "setAt": {
+                "type": "number"
+              },
+              "validUntil": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "onExpiry": {
+                "type": "object",
+                "properties": {
+                  "maxPowerW": {
+                    "type": "number"
+                  },
+                  "maxCurrentA": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "fallback": {
+                "type": "boolean",
+                "const": true
+              }
+            },
+            "required": [
+              "connectorId",
+              "source",
+              "side",
+              "setAt",
+              "validUntil"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "connectors": {
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "connectorId": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "externalCapW": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "boundW": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "limitedBy": {
+                "type": "string",
+                "enum": [
+                  "schedule",
+                  "charger",
+                  "vehicle",
+                  "external",
+                  "suspended",
+                  "none"
+                ]
+              }
+            },
+            "required": [
+              "connectorId",
+              "externalCapW",
+              "boundW",
+              "limitedBy"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "limits",
+        "connectors"
+      ],
+      "additionalProperties": false
+    },
+    "electrical.snapshot.result": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "number",
+          "const": 1
+        },
+        "cpId": {
+          "type": "string",
+          "maxLength": 65536
+        },
+        "at": {
+          "type": "number"
+        },
+        "connectors": {
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "connectorId": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "ocppStatus": {
+                "type": "string",
+                "maxLength": 65536
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "disconnected",
+                  "connected",
+                  "ready",
+                  "charging",
+                  "suspended"
+                ]
+              },
+              "requestedW": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "offeredW": {
+                "type": "number"
+              },
+              "deliveredW": {
+                "type": "number"
+              },
+              "gridInputW": {
+                "type": "number"
+              },
+              "currentA": {
+                "type": "number"
+              },
+              "offeredCurrentA": {
+                "type": "number"
+              },
+              "voltageV": {
+                "type": "number"
+              },
+              "phases": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "soc": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "energyImportWh": {
+                "type": "number"
+              },
+              "bounds": {
+                "type": "object",
+                "properties": {
+                  "scheduleW": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "chargerW": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "externalW": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "vehicleW": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "scheduleW",
+                  "chargerW",
+                  "externalW",
+                  "vehicleW"
+                ],
+                "additionalProperties": false
+              },
+              "limitedBy": {
+                "type": "string",
+                "enum": [
+                  "schedule",
+                  "charger",
+                  "vehicle",
+                  "external",
+                  "suspended",
+                  "none"
+                ]
+              },
+              "limits": {
+                "maxItems": 8,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "connectorId": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "source": {
+                      "type": "string",
+                      "maxLength": 65536
+                    },
+                    "maxPowerW": {
+                      "type": "number"
+                    },
+                    "maxCurrentA": {
+                      "type": "number"
+                    },
+                    "side": {
+                      "type": "string",
+                      "enum": [
+                        "grid",
+                        "vehicle"
+                      ]
+                    },
+                    "setAt": {
+                      "type": "number"
+                    },
+                    "validUntil": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "onExpiry": {
+                      "type": "object",
+                      "properties": {
+                        "maxPowerW": {
+                          "type": "number"
+                        },
+                        "maxCurrentA": {
+                          "type": "number"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "fallback": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "connectorId",
+                    "source",
+                    "side",
+                    "setAt",
+                    "validUntil"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "connectorId",
+              "ocppStatus",
+              "state",
+              "requestedW",
+              "offeredW",
+              "deliveredW",
+              "gridInputW",
+              "currentA",
+              "offeredCurrentA",
+              "voltageV",
+              "phases",
+              "soc",
+              "energyImportWh",
+              "bounds",
+              "limitedBy",
+              "limits"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "version",
+        "cpId",
+        "at",
+        "connectors"
       ],
       "additionalProperties": false
     }

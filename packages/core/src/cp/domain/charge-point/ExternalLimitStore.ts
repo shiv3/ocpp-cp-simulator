@@ -1,8 +1,13 @@
+import { type SimClock } from "../../shared/clock";
 import {
-  unrefTimerHandle,
-  type SimClock,
-  type TimerHandle,
-} from "../../shared/clock";
+  leaseOf,
+  leasedConnectors,
+  leasesOfConnector,
+  putLease,
+  removeLease,
+  type ExternalLimitLeaseValue,
+} from "../../../station-kernel/externalLimits";
+import { timersOf, type StationTimers } from "../services/StationTimers";
 import {
   setExternalLimitProvider,
   type ExternalLimitSide,
@@ -103,11 +108,7 @@ export type ExternalLimitListener = (
   reason: ExternalLimitChangeReason,
 ) => void;
 
-interface Entry {
-  lease: ExternalLimitLease;
-  /** `null` for a fallback cap, which has no lease to run out. */
-  timer: TimerHandle | null;
-}
+const TIMER_KIND = "externalLimit";
 
 /** The fallback lease a lease with `onExpiry` turns into at `now`. */
 function fallbackOf(
@@ -139,14 +140,21 @@ function currentOf(
 }
 
 export class ExternalLimitStore {
-  /** connectorId -> source -> entry. */
-  private readonly entries = new Map<number, Map<string, Entry>>();
   private readonly listeners = new Set<ExternalLimitListener>();
 
+  /** The leases live in the `externalLimits` slice of the station's state
+   *  and each lease's expiry is a timer of `timers`. */
   constructor(
     private readonly clock: SimClock,
+    private readonly timers: StationTimers,
     private readonly hasConnector: (connectorId: number) => boolean,
-  ) {}
+  ) {
+    timers.register(TIMER_KIND, (key) => this.expire(key));
+  }
+
+  private get leases() {
+    return this.timers.station.get("externalLimits");
+  }
 
   /** Set (or replace) the limit of `source` on a connector. */
   set(request: ExternalLimitRequest): ExternalLimitLease {
@@ -163,10 +171,10 @@ export class ExternalLimitStore {
     if (side !== "grid" && side !== "vehicle") {
       throw invalid('side must be "grid" or "vehicle"');
     }
-    const perConnector = this.entries.get(connectorId);
     if (
-      !perConnector?.has(source) &&
-      (perConnector?.size ?? 0) >= MAX_SOURCES_PER_CONNECTOR
+      !leaseOf(this.leases, connectorId, source) &&
+      leasesOfConnector(this.leases, connectorId).length >=
+        MAX_SOURCES_PER_CONNECTOR
     ) {
       throw invalid(
         `at most ${MAX_SOURCES_PER_CONNECTOR} sources per connector`,
@@ -195,7 +203,7 @@ export class ExternalLimitStore {
     request: ExternalLimitLeaseRequest = {},
   ): ExternalLimitLease {
     this.checkTarget(connectorId, source);
-    const entry = this.entries.get(connectorId)?.get(source);
+    const entry = leaseOf(this.leases, connectorId, source);
     if (!entry) {
       throw new ExternalLimitError(
         "not_found",
@@ -203,14 +211,14 @@ export class ExternalLimitStore {
       );
     }
     const now = this.clock.now();
-    const { validUntil } = entry.lease;
+    const { validUntil } = entry;
     if (validUntil === null || validUntil <= now) {
       throw invalid(
         `the lease of source ${source} on connector ${connectorId} ran out; set the limit again`,
       );
     }
     const lease: ExternalLimitLease = {
-      ...entry.lease,
+      ...entry,
       setAt: now,
       validUntil: leaseEnd(request, now),
     };
@@ -225,12 +233,10 @@ export class ExternalLimitStore {
   clear(connectorId: number, source?: string): number {
     if (source !== undefined) this.checkTarget(connectorId, source);
     else this.checkConnector(connectorId);
-    const perConnector = this.entries.get(connectorId);
-    if (!perConnector) return 0;
     const sources =
       source === undefined
-        ? [...perConnector.keys()]
-        : perConnector.has(source)
+        ? leasesOfConnector(this.leases, connectorId).map((l) => l.source)
+        : leaseOf(this.leases, connectorId, source)
           ? [source]
           : [];
     for (const s of sources) this.drop(connectorId, s);
@@ -244,14 +250,10 @@ export class ExternalLimitStore {
     const now = this.clock.now();
     const out: ExternalLimitLease[] = [];
     const ids =
-      connectorId === undefined
-        ? [...this.entries.keys()].sort((a, b) => a - b)
-        : [connectorId];
+      connectorId === undefined ? leasedConnectors(this.leases) : [connectorId];
     for (const id of ids) {
-      const perConnector = this.entries.get(id);
-      if (!perConnector) continue;
-      for (const s of [...perConnector.keys()].sort()) {
-        const lease = currentOf(perConnector.get(s)!.lease, now);
+      for (const stored of leasesOfConnector(this.leases, id)) {
+        const lease = currentOf(stored, now);
         if (lease) out.push({ ...lease });
       }
     }
@@ -261,12 +263,12 @@ export class ExternalLimitStore {
   /** The resolver's term for a connector; `undefined` with no active limit,
    *  so a connector without limits resolves exactly as before. */
   term(connectorId: number): ExternalTerm | undefined {
-    const perConnector = this.entries.get(connectorId);
-    if (!perConnector || perConnector.size === 0) return undefined;
+    const stored = leasesOfConnector(this.leases, connectorId);
+    if (stored.length === 0) return undefined;
     const now = this.clock.now();
     const limits: ExternalLimitValue[] = [];
-    for (const entry of perConnector.values()) {
-      const lease = currentOf(entry.lease, now);
+    for (const entry of stored) {
+      const lease = currentOf(entry, now);
       if (!lease) continue;
       limits.push({
         maxPowerW: lease.maxPowerW,
@@ -286,51 +288,42 @@ export class ExternalLimitStore {
 
   /** Drop every limit and timer, silently (station teardown). */
   dispose(): void {
-    for (const perConnector of this.entries.values()) {
-      for (const { timer } of perConnector.values()) {
-        if (timer) this.clock.clearTimeout(timer);
-      }
-    }
-    this.entries.clear();
+    this.timers.cancelKind(TIMER_KIND);
+    this.timers.station.put("externalLimits", undefined);
     this.listeners.clear();
   }
 
-  private store(lease: ExternalLimitLease): void {
-    const { connectorId, source } = lease;
-    let perConnector = this.entries.get(connectorId);
-    if (!perConnector) {
-      perConnector = new Map();
-      this.entries.set(connectorId, perConnector);
-    }
-    const previous = perConnector.get(source);
-    if (previous?.timer) this.clock.clearTimeout(previous.timer);
-    const { validUntil } = lease;
+  private store(lease: ExternalLimitLeaseValue): void {
+    const { connectorId, source, validUntil } = lease;
+    const name = timerName(connectorId, source);
+    this.timers.station.put("externalLimits", putLease(this.leases, lease));
     if (validUntil === null) {
-      perConnector.set(source, { lease, timer: null });
+      this.timers.cancel(name);
       return;
     }
-    const timer = this.clock.setTimeout(
-      () => {
-        if (this.entries.get(connectorId)?.get(source)?.lease !== lease) {
-          return;
-        }
-        if (lease.onExpiry) this.store(fallbackOf(lease, validUntil));
-        else this.drop(connectorId, source);
-        this.notify(connectorId, "expire");
-      },
-      Math.max(0, validUntil - this.clock.now()),
-    );
-    unrefTimerHandle(timer);
-    perConnector.set(source, { lease, timer });
+    this.timers.arm(name, Math.max(0, validUntil - this.clock.now()), {
+      unref: true,
+    });
   }
 
   private drop(connectorId: number, source: string): void {
-    const perConnector = this.entries.get(connectorId);
-    const entry = perConnector?.get(source);
-    if (!perConnector || !entry) return;
-    if (entry.timer) this.clock.clearTimeout(entry.timer);
-    perConnector.delete(source);
-    if (perConnector.size === 0) this.entries.delete(connectorId);
+    this.timers.cancel(timerName(connectorId, source));
+    this.timers.station.put(
+      "externalLimits",
+      removeLease(this.leases, connectorId, source),
+    );
+  }
+
+  /** The lease of `<connectorId>:<source>` ran out. */
+  private expire(key: string): void {
+    const i = key.indexOf(":");
+    const connectorId = Number(key.slice(0, i));
+    const source = key.slice(i + 1);
+    const lease = leaseOf(this.leases, connectorId, source);
+    if (!lease || lease.validUntil === null) return;
+    if (lease.onExpiry) this.store(fallbackOf(lease, lease.validUntil));
+    else this.drop(connectorId, source);
+    this.notify(connectorId, "expire");
   }
 
   private notify(connectorId: number, reason: ExternalLimitChangeReason): void {
@@ -353,6 +346,10 @@ export class ExternalLimitStore {
       throw invalid("source must match [a-z0-9._-]{1,64}");
     }
   }
+}
+
+function timerName(connectorId: number, source: string): string {
+  return `${TIMER_KIND}:${connectorId}:${source}`;
 }
 
 function invalid(message: string): ExternalLimitError {
@@ -419,6 +416,8 @@ function leaseEnd(request: ExternalLimitLeaseRequest, now: number): number {
 /** What {@link externalLimitsOf} needs of a station. */
 export interface ExternalLimitStation {
   readonly clock: SimClock;
+  /** The station's timers; a stand-in without gets its own. */
+  readonly timers?: StationTimers;
   readonly connectors: ReadonlyMap<number, object>;
 }
 
@@ -437,7 +436,7 @@ export function externalLimitsOf(
   const existing = stores.get(station);
   if (existing) return existing;
   const connectors = new Map(station.connectors);
-  const store = new ExternalLimitStore(station.clock, (id) =>
+  const store = new ExternalLimitStore(station.clock, timersOf(station), (id) =>
     connectors.has(id),
   );
   for (const [id, connector] of connectors) {

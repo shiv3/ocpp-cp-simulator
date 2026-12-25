@@ -108,11 +108,7 @@ import {
 } from "./rpc/cpRpcs";
 import { probeCp } from "./rpc/cpProbe";
 import { exportCpSnapshot, importCpSnapshot } from "./rpc/cpSnapshot";
-import {
-  modemCommandRpc,
-  powerLossRpc,
-  powerRestoreRpc,
-} from "./rpc/networkPowerRpcs";
+import { modemPowerRpc } from "./rpc/networkPowerRpcs";
 import type { CPRegistry } from "./CPRegistry";
 import type { EventBus } from "./eventBus";
 import { getGlobalMetricsRecorder } from "./metrics/MetricsRecorder";
@@ -583,15 +579,10 @@ export async function dispatchRpcCore(
     case "network_sim.disconnect.trigger":
       return triggerNetworkSimDisconnect(deps, call.params);
     case "modem.get":
-      return runFacadeOperation(() =>
-        deps.chargePointService.getModem(call.params.cpId),
-      );
     case "modem.command":
-      return modemCommandRpc(deps, call.params);
     case "power.loss":
-      return powerLossRpc(deps, call.params);
     case "power.restore":
-      return powerRestoreRpc(deps, call.params);
+      return modemPowerRpc(deps, call);
     case "electrical.limit.set":
     case "electrical.limit.renew":
     case "electrical.limit.clear":

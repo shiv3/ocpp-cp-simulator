@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { VirtualClock } from "../../../shared/clock";
+import { StationTimers } from "../../services/StationTimers";
 import {
   DEFAULT_TTL_MS,
   ExternalLimitError,
@@ -17,10 +18,13 @@ const START = Date.UTC(2030, 0, 1);
 
 function makeStore(connectors = [1, 2]) {
   const clock = new VirtualClock({ start: START });
-  const store = new ExternalLimitStore(clock, (id) => connectors.includes(id));
+  const timers = new StationTimers(clock);
+  const store = new ExternalLimitStore(clock, timers, (id) =>
+    connectors.includes(id),
+  );
   const changes: Array<[number, ExternalLimitChangeReason]> = [];
   store.onChange((id, reason) => changes.push([id, reason]));
-  return { clock, store, changes };
+  return { clock, store, changes, timers };
 }
 
 function codeOf(fn: () => unknown): string | undefined {
@@ -34,6 +38,18 @@ function codeOf(fn: () => unknown): string | undefined {
 }
 
 describe("ExternalLimitStore (#931)", () => {
+  it("leases are station state and their expiry a station timer", () => {
+    const { store, timers } = makeStore();
+    store.set({ connectorId: 1, source: "ems", maxPowerW: 1000, ttlMs: 5000 });
+    expect(timers.armed()).toEqual(["externalLimit:1:ems"]);
+    expect(Object.keys(timers.station.get("externalLimits")!.leases)).toEqual([
+      "1:ems",
+    ]);
+    store.dispose();
+    expect(timers.armed()).toEqual([]);
+    expect(timers.station.get("externalLimits")).toBeUndefined();
+  });
+
   it("a connector without limits has no term", () => {
     const { store } = makeStore();
     expect(store.term(1)).toBeUndefined();

@@ -37,7 +37,9 @@ export class StationTimers {
 
   constructor(
     private readonly clock: SimClock,
-    private readonly station: StationState = new StationState(),
+    /** The state the deadlines live in; owners of other slices that arm timers
+     *  of their own (external limits) reach the same state through it. */
+    readonly station: StationState = new StationState(),
   ) {}
 
   private get state(): TimersState {

@@ -25,6 +25,7 @@ import type { VariablesState } from "./variables";
 import type { ReservationsState } from "./reservations";
 import type { LocalAuthListState } from "./localAuthList";
 import type { TariffCostState } from "./tariffCost";
+import type { ExternalLimitsState } from "./externalLimits";
 import type { TimersState } from "./timers";
 
 /** Every slice there is, by the name it has in the document. */
@@ -57,6 +58,9 @@ export interface StationSlices {
   readonly displayMessages?: DisplayMessagesState;
   /** What the station shows of tariff and cost (`tariffCost.ts`). */
   readonly tariffCost?: TariffCostState;
+  /** The external electrical limits and their leases (`externalLimits.ts`);
+   *  never stored. */
+  readonly externalLimits?: ExternalLimitsState;
   /** The local authorization list and its version (`localAuthList.ts`). */
   readonly localAuthList?: LocalAuthListState;
 }

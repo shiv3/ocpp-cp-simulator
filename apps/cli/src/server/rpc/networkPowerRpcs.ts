@@ -35,3 +35,28 @@ export async function powerRestoreRpc(
     deps.chargePointService.powerRestore(cpId, options),
   );
 }
+
+type ModemPowerCall =
+  | { method: "modem.get"; params: Params<"modem.get"> }
+  | { method: "modem.command"; params: Params<"modem.command"> }
+  | { method: "power.loss"; params: Params<"power.loss"> }
+  | { method: "power.restore"; params: Params<"power.restore"> };
+
+/** One entry for the four per-CP modem and power methods. */
+export async function modemPowerRpc(
+  deps: RuntimeSocketIoDeps,
+  call: ModemPowerCall,
+) {
+  switch (call.method) {
+    case "modem.get":
+      return runFacadeOperation(() =>
+        deps.chargePointService.getModem(call.params.cpId),
+      );
+    case "modem.command":
+      return modemCommandRpc(deps, call.params);
+    case "power.loss":
+      return powerLossRpc(deps, call.params);
+    case "power.restore":
+      return powerRestoreRpc(deps, call.params);
+  }
+}

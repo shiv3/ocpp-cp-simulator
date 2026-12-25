@@ -148,6 +148,8 @@ describe.each([OCPP_2_0_1, OCPP_2_1])(
     it("fires while a transaction runs on a Preparing connector", () => {
       const cp = chargePoint();
       cp.getConnector(1)!.beginTransaction(runningTransaction());
+      // `beginTransaction` records a cable; this transaction has none yet.
+      cp.getConnector(1)!.markEvUnplugged();
       cp.updateConnectorStatus(1, OCPPStatus.Preparing);
 
       vi.advanceTimersByTime(4_999);
@@ -157,11 +159,13 @@ describe.each([OCPP_2_0_1, OCPP_2_1])(
       expectTimedOut(cp);
     });
 
-    it("a timer armed at plug-in still fires once a transaction began", () => {
+    it("a timer armed before the transaction began still fires", () => {
       const cp = chargePoint();
       cp.updateConnectorStatus(1, OCPPStatus.Preparing);
       vi.advanceTimersByTime(2_000);
       cp.getConnector(1)!.beginTransaction(runningTransaction());
+      // `beginTransaction` records a cable; this transaction has none yet.
+      cp.getConnector(1)!.markEvUnplugged();
 
       vi.advanceTimersByTime(3_000);
       expectTimedOut(cp);

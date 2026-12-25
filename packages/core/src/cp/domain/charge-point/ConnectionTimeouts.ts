@@ -2,6 +2,7 @@ import { LogType, type Logger } from "../../shared/Logger";
 import type { StationTimers } from "../services/StationTimers";
 import { OCPPStatus } from "../types/OcppTypes";
 import { isOcpp2Version } from "../types/OcppVersion";
+import type { Connector } from "../connector/Connector";
 import type { ChargePoint } from "./ChargePoint";
 import type { ConfigurationStore } from "./ConfigurationStore";
 
@@ -53,6 +54,16 @@ export class ConnectionTimeouts {
     );
   }
 
+  /** The EV connected and its transaction is authorized: only the energy is
+   *  still to come, and that is not what EVConnectionTimeOut waits for. A
+   *  transaction the cable started keeps waiting for its idToken (#697). */
+  private evConnectedInTime(connector: Connector): boolean {
+    return (
+      connector.evConnection !== "disconnected" &&
+      !connector.transaction?.awaitingAuthorization
+    );
+  }
+
   start(connectorId: number): void {
     this.clear(connectorId);
     const timeoutSec = this.host.configuration()?.connectionTimeOut();
@@ -81,6 +92,7 @@ export class ConnectionTimeouts {
       isOcpp2Version(this.host.ocppVersion()) &&
       connector.hasRunningTransaction
     ) {
+      if (this.evConnectedInTime(connector)) return;
       this.host
         .logger()
         .info(

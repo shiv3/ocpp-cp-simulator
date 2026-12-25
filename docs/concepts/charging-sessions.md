@@ -415,10 +415,11 @@ WebSocket closes ([#488](https://github.com/shiv3/ocpp-cp-simulator/issues/488))
   (2.x `TxCtrlr.EVConnectionTimeOut`, default 60 s; `0` disables it). If the
   connector is still `Preparing` when it fires:
 
-  | Situation              | OCPP 1.6                       | OCPP 2.0.1 / 2.1                                                                                                                                                                         |
-  | ---------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | No transaction started | §4.9 B6: Preparing → Finishing | Preparing → Finishing (StatusNotification `Occupied`)                                                                                                                                    |
-  | Transaction started    | Preparing → Finishing          | E03.FR.05: `Ended`, `triggerReason` `EVConnectTimeout`, `stoppedReason` `Timeout`; then Available while auto-reset is on ([#549](https://github.com/shiv3/ocpp-cp-simulator/issues/549)) |
+  | Situation                     | OCPP 1.6                       | OCPP 2.0.1 / 2.1                                                                                                                                                                         |
+  | ----------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | No transaction started        | §4.9 B6: Preparing → Finishing | Preparing → Finishing (StatusNotification `Occupied`)                                                                                                                                    |
+  | Transaction started           | Preparing → Finishing          | E03.FR.05: `Ended`, `triggerReason` `EVConnectTimeout`, `stoppedReason` `Timeout`; then Available while auto-reset is on ([#549](https://github.com/shiv3/ocpp-cp-simulator/issues/549)) |
+  | Transaction started, cable in | The timer does not apply       | The timer does not apply: the EV connected, however long it waits for energy. A transaction the cable started (`TxStartPoint` `EVConnected`) still ends when no idToken comes            |
 
   On 1.6 an accepted StartTransaction moves the connector to `Charging`, so
   the timer is cleared before it can fire on a started transaction.

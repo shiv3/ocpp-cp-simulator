@@ -96,6 +96,10 @@ Five general-purpose templates have no end of their own that an unattended run c
 `maxDurationSeconds` (schema 1.13) and says in its `csmsExpectations.note` what ends it. The bound is station-clock time
 (it shrinks with [`--time-scale`](cli.md#time-scale)); when it passes the run ends **normally** (state `completed`,
 `endedBy: "maxDuration"`, assertions evaluated), not as a stop.
+A cut that lands while a wait node is still parked is different: the run never saw what it was waiting for, so
+`scenario_status` and the report list that node in `endedWhileWaitingOn` and the verdict is `BLOCKED`, whatever the
+assertions say (an absence passes on a run that never got that far). This holds in the daemon, the browser and the k6
+host. A cut during a delay, a loop or metering keeps the verdict of its assertions.
 
 | Template id                | Ends when                                                                                                       | Bound |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------- | ----- |

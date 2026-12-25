@@ -47,6 +47,7 @@ import { upsertProfile } from "../../../../domain/charge-point/ChargingProfileSt
 import { resumeAfterEvseSuspension } from "../../../../domain/charge-point/resumeAfterEvseSuspension";
 import {
   buildCompositeWattsSchedule,
+  compositeTransactionStart,
   compositeLimitInUnit,
 } from "../../../../domain/connector/ChargingScheduleResolver";
 
@@ -563,6 +564,10 @@ export class GetCompositeScheduleHandler implements CallHandler<
     let txProfile = null as ReturnType<
       Connector["getActiveChargingProfile"]
     > | null;
+    let transactionStart: Date | null = compositeTransactionStart(
+      context.chargePoint.connectors.values(),
+      true,
+    );
     if (connectorId > 0) {
       const connector = context.chargePoint.getConnector(connectorId);
       if (!connector) {
@@ -570,13 +575,14 @@ export class GetCompositeScheduleHandler implements CallHandler<
         return { status: "Rejected" };
       }
       txProfile = connector.getActiveChargingProfile();
+      transactionStart = compositeTransactionStart([connector]);
     }
     const chargePointMaxProfile =
       context.chargePoint.getActiveChargePointMaxProfile();
 
     const anchor = stationNow(context.chargePoint);
     const slices = buildCompositeWattsSchedule(
-      { txProfile, chargePointMaxProfile },
+      { txProfile, chargePointMaxProfile, transactionStart },
       anchor,
       duration,
     );

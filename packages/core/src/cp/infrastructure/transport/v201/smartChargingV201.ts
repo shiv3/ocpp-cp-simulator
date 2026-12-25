@@ -83,8 +83,7 @@ function domainProfileToV201(
         id: profile.chargingProfileId,
         ...(profile.startSchedule &&
           !profile.dynamic && { startSchedule: profile.startSchedule }),
-        ...(profile.duration !== undefined &&
-          profile.dynamic && { duration: profile.duration }),
+        ...(profile.duration !== undefined && { duration: profile.duration }),
         chargingRateUnit: profile.chargingRateUnit,
         chargingSchedulePeriod: profile.chargingSchedulePeriods.map(
           wirePeriodOf,

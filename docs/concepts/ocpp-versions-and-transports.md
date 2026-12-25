@@ -123,7 +123,7 @@ existed**: 1 s, doubling to 30 s, forever, no jitter.
 | `baseDelayMs`    | `1000`        | Wait before the first attempt.                                                                                                                                                                                                                                                                                  |
 | `maxDelayMs`     | `30000`       | Cap of the exponential wait; must be ≥ `baseDelayMs`.                                                                                                                                                                                                                                                           |
 | `jitterMs`       | `0`           | A random extra wait in `[0, jitterMs]`, drawn from the charge point's seeded `reconnect` stream: the same seed replays the same waits. Without a simulation seed (the CLI and `cp.create` set none) the stream is seeded by the charge point id, so the same id replays the same waits. No draw happens at `0`. |
-| `bootRetryLimit` | `-1`          | Automatic BootNotification re-sends after a `Rejected` answer (§4.2) before stopping; `-1` unlimited. An `Accepted` answer or a new connection restores the budget. Applies to SOAP too.                                                                                                                        |
+| `bootRetryLimit` | `-1`          | Automatic BootNotification re-sends after a `Rejected` answer (§4.2), and on 2.x after a `Pending` one (B02.FR.08), before stopping; `-1` unlimited. An `Accepted` answer or a new connection restores the budget. Applies to SOAP too.                                                                         |
 
 An invalid value is refused when the charge point is created (a typo does not
 silently leave the default in place). The delay a network-simulation
@@ -136,7 +136,15 @@ silently leave the default in place). The delay a network-simulation
 On 2.x this is an opt-in deviation: OCPP 2.0.1 Part 4 §5.4 says the station keeps reconnecting, and the default (`-1`, unlimited) does. The charge point then stays offline until an explicit `connect`, which starts
 with a fresh budget; so does every new connection: the BootNotification budget
 is restored when a socket opens, not only on an `Accepted` answer. The
-`gave_up` entry of a BootNotification follows the `Rejected` answer that caused it.
+`gave_up` entry of a BootNotification follows the `Rejected` (or 2.x `Pending`) answer that caused it.
+
+**Re-send after Pending** (#1390): on 2.0.1 and 2.1 a `Pending` answer arms the
+same automatic re-send as `Rejected` (B02.FR.08): BootNotification again after
+`interval` seconds, never earlier (B02.FR.04), and after 60 s when `interval` is
+`0` (B02.FR.07, the fallback `Rejected` uses). A newer answer, or any other
+BootNotification sent first (a `TriggerMessage(BootNotification)`, a manual
+boot), replaces the waiting re-send. On 1.6 a `Pending` station still waits
+for the CSMS (§4.2 names the interval only as a minimum wait).
 
 **OCPP 2.0.1 / 2.1 (Part 4 §5.4 "Reconnecting").** A 2.x charge point reads three
 `OCPPCommCtrlr` variables, ReadWrite and persisted like the others, and they

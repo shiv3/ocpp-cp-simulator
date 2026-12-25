@@ -9,26 +9,38 @@ import {
   MESSAGE_PRIORITIES,
 } from "../display/DisplayMessageStore";
 import { CustomConfigurationKeys } from "./configurationKeysCustom";
+import type { Configuration } from "./Configuration";
 import type { ConfigurationStore } from "./ConfigurationStore";
 
-/** Add the DisplayMessageCtrlr keys to `store` (stored overrides applied):
- *  every priority and every format of the station's version. */
+/** The DisplayMessageCtrlr entries of a station: every priority and every
+ *  format of its version. */
+export function displayMessageConfiguration(
+  ocppVersion: string,
+): Configuration {
+  const keys = CustomConfigurationKeys;
+  return [
+    { key: keys.DisplayMessageEnabled, value: true },
+    {
+      key: keys.DisplayMessageSupportedFormats,
+      value: [
+        ...(ocppVersion === OCPP_2_1
+          ? MESSAGE_FORMATS_V21
+          : MESSAGE_FORMATS_V201),
+      ],
+    },
+    {
+      key: keys.DisplayMessageSupportedPriorities,
+      value: [...MESSAGE_PRIORITIES],
+    },
+  ];
+}
+
+/** Add the DisplayMessageCtrlr keys to `store` (stored overrides applied). */
 export function defineDisplayMessageKeys(
   store: ConfigurationStore,
   ocppVersion: string,
 ): void {
-  const keys = CustomConfigurationKeys;
-  store.defineKey({ key: keys.DisplayMessageEnabled, value: true });
-  store.defineKey({
-    key: keys.DisplayMessageSupportedFormats,
-    value: [
-      ...(ocppVersion === OCPP_2_1
-        ? MESSAGE_FORMATS_V21
-        : MESSAGE_FORMATS_V201),
-    ],
-  });
-  store.defineKey({
-    key: keys.DisplayMessageSupportedPriorities,
-    value: [...MESSAGE_PRIORITIES],
-  });
+  for (const entry of displayMessageConfiguration(ocppVersion)) {
+    store.defineKey(entry);
+  }
 }

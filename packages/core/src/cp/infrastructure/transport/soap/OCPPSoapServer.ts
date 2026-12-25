@@ -30,6 +30,8 @@ import {
   SoapRequestValidationError,
   transformResponseForOcpp12,
 } from "./v16RegistryDispatch";
+import { HandlerCallError } from "../handlers/HandlerCallError";
+import { OCPPErrorCodeV16 } from "@ocpp-cp-simulator/ocpp/index";
 
 export interface OCPPSoapServerTarget {
   readonly cpId: string;
@@ -209,9 +211,20 @@ export class OCPPSoapServer {
           if (dispatchErr instanceof SoapRequestValidationError) {
             throw new OCPPSoapFaultError(errorMessage(dispatchErr));
           }
-          // If dispatch fails, treat as not-implemented
+          // The request passed parsing, identity and schema checks, so any
+          // other failure happened while processing it: a Receiver fault
+          // (SOAP 1.2 Part 1 §5.4.6) with HTTP 500 (Part 2 §7.5.2.2). Only a
+          // handler that blames a value of the request stays Sender (1.6
+          // errata 3.39, an unknown connectorId).
+          const sender =
+            dispatchErr instanceof HandlerCallError &&
+            dispatchErr.errorCode ===
+              OCPPErrorCodeV16.PropertyConstraintViolation;
           throw new OCPPSoapFaultError(
             `Dispatch error for ${envelope.operation}: ${errorMessage(dispatchErr)}`,
+            ...(sender
+              ? ([400, "Sender"] as const)
+              : ([500, "Receiver"] as const)),
           );
         }
       } else {

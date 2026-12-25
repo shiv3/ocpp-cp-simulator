@@ -19,6 +19,7 @@ import type {
   V201InboundRegistry,
   V201RequestPayload,
 } from "./inboundRegistryV201";
+import { recordInvalidMessage } from "../codec/invalidMessageEvent";
 
 /** True for a promise or any other thenable a handler may return. */
 function isThenable<T>(value: T | PromiseLike<T>): value is PromiseLike<T> {
@@ -105,6 +106,7 @@ export class InboundCallsV201 {
           payload,
           this._chargePoint.ocppVersion,
         );
+        recordInvalidMessage(this._chargePoint, action, violation.errorCode);
         exchange.replyError(violation.errorCode, violation.description);
         return;
       }

@@ -238,6 +238,7 @@ export class BootLifecycle {
         this.host.writeConnector,
       );
     }
+    this.reportResetOrReboot(reason);
     // A boot asked for while the socket is down (a Reset, a retry timer) is
     // lost on the wire: the next open must send it (#702).
     if (!this.host.chargePoint.isOnline())
@@ -255,6 +256,26 @@ export class BootLifecycle {
       reason: this.host.state.bootReason,
     });
     this.host.chargePoint.error = "";
+  }
+
+  /**
+   * OCPP 2.x: a reset the CSMS asked for (B11 RemoteReset, B12 a Reset
+   * OnIdle that came due) is the critical security event ResetOrReboot
+   * (Part 2 Appendices), queued and sent after the reboot's Accepted boot.
+   * On security profile 0 nothing is reported, as on 1.6 (#734), where
+   * `ResetOnIdle` raises it.
+   */
+  private reportResetOrReboot(reason?: BootReason): void {
+    if (reason !== "RemoteReset" && reason !== "ScheduledReset") return;
+    if (!isOcpp2Version(this.host.ocppVersion())) return;
+    if ((this.host.configuration().getInteger("SecurityProfile") ?? 0) < 1) {
+      return;
+    }
+    this.host.outbox().publish({
+      kind: "securityEventQueued",
+      type: "ResetOrReboot",
+      techInfo: reason,
+    });
   }
 
   /** Boot-notification gate accessors used by BootNotificationResultHandler. */

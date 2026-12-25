@@ -657,9 +657,14 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
         this._eventQueues.queueNotifyEvent(event.events);
         return;
       case "securityEventQueued":
+        this._eventQueues.queueSecurityEventNotification(
+          event.type,
+          event.techInfo,
+        );
+        return;
       case "queuedSecurityEventsReleased":
-        // 1.6 only: 2.x queues a critical event itself, while offline
-        // (A04.FR.02), and sends it after the next Accepted boot.
+        // 1.6 only: on 2.x the queued events go out with the rest of the
+        // offline queue after the next Accepted boot (A04.FR.02).
         return;
       default:
         this._statusReports.publish(event);

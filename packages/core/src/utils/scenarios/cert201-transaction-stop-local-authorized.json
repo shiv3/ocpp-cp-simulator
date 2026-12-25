@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.14",
   "id": "cert201-transaction-stop-local-authorized",
   "name": "OCPP 2.x CP: Transaction Ended by a Local Stop",
   "description": "CP-side flow for OCPP 2.0.1 / 2.1: the EV driver stops the transaction at the charge point during energy transfer (TransactionEvent Ended, triggerReason StopAuthorized, stoppedReason Local); the CSMS must answer each TransactionEvent.",

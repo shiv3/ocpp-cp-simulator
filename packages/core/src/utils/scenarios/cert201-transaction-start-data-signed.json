@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.14",
   "id": "cert201-transaction-start-data-signed",
   "name": "OCPP 2.x CP: Transaction Started When Signed Meter Data Arrives",
   "description": "CP-side flow for OCPP 2.0.1 / 2.1: the driver is authorized, the EV is plugged in, and the transaction starts when signed meter data is received (TransactionEvent Started, triggerReason SignedDataReceived, a signed Transaction.Begin value), then charging begins; the CSMS must accept the valid token and answer each message.",

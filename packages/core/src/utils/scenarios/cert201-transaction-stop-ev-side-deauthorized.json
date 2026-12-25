@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.14",
   "id": "cert201-transaction-stop-ev-side-deauthorized",
   "name": "OCPP 2.x CP: Transaction Ended by an EV-Side Disconnect",
   "description": "CP-side flow for OCPP 2.0.1 / 2.1: with the energy transfer suspended, the cable is pulled at the EV side and the charge point ends the transaction (TransactionEvent Ended, triggerReason EVCommunicationLost, chargingState Idle, stoppedReason EVDisconnected); the CSMS must answer each TransactionEvent.",

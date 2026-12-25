@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.14",
   "id": "cert201-alert-event-write-only",
   "name": "OCPP 2.x CP: Alert on a Write-Only Variable Answered",
   "description": "CP-side flow for OCPP 2.0.1 / 2.1: the charge point sends an alert NotifyEvent for a write-only variable, so its actualValue is empty, and the CSMS must answer it with an empty NotifyEventResponse.",

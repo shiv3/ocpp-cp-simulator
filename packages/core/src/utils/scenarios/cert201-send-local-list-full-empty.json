@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.14",
   "id": "cert201-send-local-list-full-empty",
   "name": "OCPP 2.x CP: Send Local List — Full, no entries",
   "description": "The CSMS sends a full local authorization list without entries, which empties the list (comparable to TC_D_04_CSMS); the charge point accepts it.",

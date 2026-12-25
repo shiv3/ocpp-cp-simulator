@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.14",
   "id": "cert201-update-firmware-invalid-certificate",
   "name": "OCPP 2.x CP: Update Firmware — invalid signing certificate",
   "description": "The CSMS asks for a firmware update with a signing certificate the charge point cannot verify (comparable to TC_L_05_CSMS): the charge point answers InvalidCertificate and sends an InvalidFirmwareSigningCertificate security event, which the CSMS must answer.",

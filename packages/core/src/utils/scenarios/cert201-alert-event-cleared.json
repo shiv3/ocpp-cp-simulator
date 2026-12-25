@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.14",
   "id": "cert201-alert-event-cleared",
   "name": "OCPP 2.x CP: Cleared Threshold Alert Answered",
   "description": "CP-side flow for OCPP 2.0.1 / 2.1: the charge point sends a NotifyEvent that reports a threshold alert as cleared (cleared true), and the CSMS must answer it with an empty NotifyEventResponse.",

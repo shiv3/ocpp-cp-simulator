@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.14",
   "id": "cert201-update-firmware-install-verification-failed",
   "name": "OCPP 2.x CP: Update Firmware — install verification failed",
   "description": "The CSMS asks for a firmware update and the verification during installation fails (comparable to TC_L_08_CSMS): the charge point reports Downloading, Downloaded, Installing and InstallVerificationFailed, each of which the CSMS must answer.",

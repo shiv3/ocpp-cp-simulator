@@ -1,7 +1,11 @@
+import type { RolePreset } from "@ocpp-cp-simulator/contracts/controlPlaneAccess";
 import type { ChargePointInitOptions, SoapTunnelConfig } from "../types";
 import type { BehaviorLibrary } from "../behavior/BehaviorLibrary";
 import type { Behavior } from "@ocpp-cp-simulator/contracts/behavior";
-import type { FleetTemplate } from "@ocpp-cp-simulator/contracts/index";
+import type {
+  Blueprint,
+  FleetTemplate,
+} from "@ocpp-cp-simulator/contracts/index";
 import type { VehicleCatalogConfig } from "../vehicleCatalogConfig";
 import type { CorsPolicy } from "./httpServer";
 import type { AccessGuardOptions } from "./accessGuard";
@@ -22,6 +26,8 @@ export interface ServerOptions {
   readonly bootstrapCount?: number;
   readonly bootstrapIdPattern?: string;
   /** Templates read from `--fleet-template` files (#445); read-only. */
+  /** Blueprints read from `--blueprint` files (#331); read-only. */
+  readonly blueprints?: readonly Blueprint[];
   readonly fleetTemplates?: readonly FleetTemplate[];
   /**
    * How the fleet starts: concurrency, delay between starts and seeded jitter
@@ -78,6 +84,12 @@ export interface ServerOptions {
    */
   readonly allowBehaviorReload?: boolean;
   readonly allowBehaviorCode?: boolean;
+  /**
+   * `--event-seq`: stamp every cp event with a per-charge-point `seq` (1, 2,
+   * ...) so a client can order events and see a gap. Off: no `seq` key at all.
+   * `server.info.eventSeq` reports it.
+   */
+  readonly eventSeq?: boolean;
   readonly autoConnect: boolean;
   readonly startupScenario: {
     readonly scenario: string | null;
@@ -112,6 +124,8 @@ export interface ServerOptions {
   readonly webConsoleBasicAuth: {
     readonly username: string;
     readonly password: string;
+    /** #979: `--web-console-basic-auth-role`; absent = admin. */
+    readonly role?: RolePreset;
   } | null;
   readonly insecureTlsKeyPerms: boolean;
   /**

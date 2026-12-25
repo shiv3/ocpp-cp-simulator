@@ -288,5 +288,12 @@
   "scenarioEditor.palette.join": "Jonction",
   "scenarioEditor.join.mode": "Continuer quand",
   "scenarioEditor.join.modeAll": "Toutes les branches sont arrivées ou terminées",
-  "scenarioEditor.join.modeAny": "La première branche arrive (annule les autres)"
+  "scenarioEditor.join.modeAny": "La première branche arrive (annule les autres)",
+  "scenarioEditor.node.evReady": "VE prêt / pas prêt",
+  "scenarioEditor.node.presentToken": "Présenter un badge",
+  "scenarioEditor.node.powerCycle": "Coupure de courant",
+  "scenarioEditor.node.networkFault": "Panne réseau",
+  "scenarioEditor.node.modem": "Commande du modem",
+  "scenarioEditor.node.setVehicle": "Définir le véhicule",
+  "scenarioEditor.jsonOnlyConfig": "Cette étape n’a pas encore de formulaire : écrivez ses réglages dans le JSON du scénario. L’éditeur les conserve quand vous changez le libellé."
 }

@@ -33,6 +33,7 @@ import type { ModemConfig } from "@ocpp-cp-simulator/core/cp/domain/modem/Cellul
 import type {
   DisplayMessageWire,
   ModemWire,
+  VehicleStatusWire,
 } from "@ocpp-cp-simulator/contracts/events";
 import type { ReadonlyChargerCapabilities } from "@ocpp-cp-simulator/contracts/chargerCapabilities";
 import type { ReadonlyStationTopology } from "@ocpp-cp-simulator/contracts/stationTopology";
@@ -61,6 +62,8 @@ export interface ConnectorSnapshot {
   /** External electrical limits and what binds the connector (#931); only
    *  while a limit is active, and only from a daemon. */
   electricalLimit?: ElectricalLimitSnapshotWire;
+  /** What the vehicle behavior wants (#835); absent without one. */
+  vehicle?: VehicleStatusWire;
 }
 
 export interface ChargePointSnapshot {

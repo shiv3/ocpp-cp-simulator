@@ -15,6 +15,7 @@ import {
   isSocketIoPath,
 } from "./socketServer";
 import { createMcpHandler } from "./mcp/mcpServer";
+import { principalForAuthMode } from "./authz";
 import { RegistryChargePointService } from "./RegistryChargePointService";
 import { openSqliteDatabase } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/openSqliteDatabase";
 import type { Database } from "@ocpp-cp-simulator/core/cp/domain/persistence/Database";
@@ -25,6 +26,7 @@ import {
   isAccessGuardActive,
 } from "./accessGuard";
 import type { ServerOptions, RunningServer } from "./serverOptions";
+import { BLUEPRINT_SCHEMA_VERSION } from "@ocpp-cp-simulator/contracts/index";
 import {
   expandBootstrap,
   expandExplicitSoapCallbackUrl,
@@ -153,7 +155,16 @@ export async function startServer(
   // One instance for both transports: without --state-db the repository holds
   // blueprints in memory, so a per-transport instance would make a blueprint
   // saved over socket.io `not_found` over MCP, and vice versa.
-  const blueprints = new BlueprintRepository(database);
+  // #331: `--blueprint` files are held by the repository, read-only.
+  const blueprints = new BlueprintRepository(database, opts.blueprints ?? []);
+  // A stored row from a newer build is left out of `blueprint.list` (this
+  // build cannot read it) but kept in the database; say so once rather than
+  // let it disappear without a trace.
+  for (const row of blueprints.newerVersionRows()) {
+    serverLog(
+      `blueprint ${row.id}: schemaVersion ${row.schemaVersion} is newer than this daemon (${BLUEPRINT_SCHEMA_VERSION}); not loaded`,
+    );
+  }
   // #445: the same for fleet templates; `--fleet-template` files are held by
   // the repository, read-only.
   const fleetTemplates = new FleetTemplateRepository(
@@ -170,7 +181,7 @@ export async function startServer(
       })
     : null;
 
-  const bus = new EventBus();
+  const bus = new EventBus({ seq: opts.eventSeq === true });
   // Passed so a restored charge point resumes the background traffic it was
   // configured with (#300); the config lives in `connector_settings`, not the
   // connector row, so it needs its own restore.
@@ -373,7 +384,11 @@ export async function startServer(
       configured: vehicleCatalog?.configured ?? false,
       authenticated: vehicleCatalog?.authenticated ?? false,
     },
+    eventSeq: opts.eventSeq === true,
   });
+  // #979: the one principal every caller that passes the gates acts as
+  // (`--web-console-basic-auth-role` narrows it; default every permission).
+  const principal = principalForAuthMode(opts.webConsoleBasicAuth);
   const socketIo = attachSocketIo({
     registry,
     bus,
@@ -389,6 +404,7 @@ export async function startServer(
     chargePointService,
     fileReload,
     webConsoleBasicAuth: opts.webConsoleBasicAuth,
+    principal,
     cpBulkWaitMs: opts.cpBulkWaitMs,
     requestShutdown: () => {
       lifecycle?.requestShutdown();
@@ -452,6 +468,9 @@ export async function startServer(
     chargePointService,
     fileReload,
     cpBulkWaitMs: opts.cpBulkWaitMs,
+    // #979: `POST /mcp` sits behind the same gate as socket.io, so its calls
+    // act as the same principal.
+    principal,
   });
   const mcpHandler = createMcpHandler(runtimeDeps);
 
@@ -496,6 +515,7 @@ export async function startServer(
     database,
     healthPath: opts.healthPath,
     webConsoleBasicAuth: opts.webConsoleBasicAuth,
+    principal,
     socketIo: socketIoRoute,
     mcp: { handler: mcpHandler },
     metrics: metricsConfig,
@@ -511,6 +531,7 @@ export async function startServer(
         database,
         healthPath: opts.healthPath,
         webConsoleBasicAuth: opts.webConsoleBasicAuth,
+        principal,
         socketIo: socketIoRoute,
         mcp: { handler: mcpHandler },
         metrics: metricsConfig,
@@ -530,7 +551,10 @@ export async function startServer(
     // Visible-on-startup log line so an operator can confirm the gate is on.
     // Credential values are intentionally not logged.
     serverLog(
-      `HTTP Basic Auth: enabled (health path ${opts.healthPath} exempt)`,
+      `HTTP Basic Auth: enabled (health path ${opts.healthPath} exempt` +
+        (opts.webConsoleBasicAuth.role
+          ? `, role ${opts.webConsoleBasicAuth.role})`
+          : ")"),
     );
   }
   serverLog(`Health endpoint: GET ${opts.healthPath}`);

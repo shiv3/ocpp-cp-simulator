@@ -388,10 +388,18 @@ export class TransactionMessagesV201 {
       transaction.stopTime ?? new Date(this.clock.now())
     ).toISOString();
     const seqNo = this.takeSeqNo(connectorId, transaction, {});
+    const triggerReason = endedTriggerReason(transaction);
+    // Part 2 TransactionEventRequest.idToken: "idToken should not be present
+    // in the TransactionEventRequest when a transaction is ended by a
+    // RequestStopTransactionRequest or a ResetRequest".
+    const sendIdToken =
+      transaction.tagId !== "" &&
+      triggerReason !== "RemoteStop" &&
+      triggerReason !== "ResetCommand";
     const payload: TransactionEventRequestV201 = {
       eventType: "Ended",
       timestamp,
-      triggerReason: endedTriggerReason(transaction),
+      triggerReason,
       seqNo,
       transactionInfo: {
         transactionId,
@@ -399,7 +407,7 @@ export class TransactionMessagesV201 {
         // unnamed one is derived from the 1.6-shaped `stopReason`.
         stoppedReason: endedStoppedReason(transaction),
       },
-      ...(transaction.tagId
+      ...(sendIdToken
         ? {
             idToken: this.wireIdToken(
               transaction.tagId,

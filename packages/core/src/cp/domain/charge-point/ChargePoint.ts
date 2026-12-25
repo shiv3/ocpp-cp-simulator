@@ -353,9 +353,8 @@ export class ChargePoint {
   private readonly _configuration: ConfigurationStore;
 
   private _autoMeterValueSetting: AutoMeterValueSetting | null;
-  // Network simulation summary: { enabled, manualRuleIds } when a config has
-  // been applied via setNetworkSimConfig, null for SOAP CPs or when no config
-  // has been applied yet.
+  // Network simulation summary { enabled, manualRuleIds } once a config was
+  // applied via setNetworkSimConfig; null for SOAP CPs or before that.
   private readonly _cellular = new CellularLinkController({
     logger: this._logger,
     events: this._events,
@@ -533,9 +532,8 @@ export class ChargePoint {
       wireSocket(this._webSocket, {
         wsClientOptions,
         reconnectPolicy: this._reconnectPolicy,
-        // Seeded even without `simulation.seed` (no CLI flag or `cp.create`
-        // field sets one): by the charge point id, so the same id draws the
-        // same jitter on every run, like the SupervisionUrlPool's hash (#609).
+        // Seeded even without `simulation.seed`: by the charge point id, so
+        // the same id draws the same jitter on every run (#609).
         reconnectRng: () =>
           simulation.seed === undefined
             ? new RngStreams(this._id).stream(this._id, "reconnect")
@@ -996,9 +994,8 @@ export class ChargePoint {
   }
 
   /**
-   * Install a profile on the station store (`connectorId` 0) or on its
-   * connector and emit `chargingProfileApplied`; `false` when the connector
-   * does not exist (#469).
+   * Install a profile on the station store (`connectorId` 0) or a connector
+   * and emit `chargingProfileApplied`; `false` for an unknown one (#469).
    */
   applyChargingProfile(
     profile: ActiveChargingProfile,
@@ -1199,8 +1196,7 @@ export class ChargePoint {
 
   /**
    * Arm a response override of any mode for the next `times` CALLs of
-   * `action` (default 1), or until cleared with `persistent`. Replaces an
-   * override armed for the same action.
+   * `action` (default 1) or until cleared; replaces one armed for the action.
    */
   armResponse(
     action: string,
@@ -1290,8 +1286,7 @@ export class ChargePoint {
 
   /**
    * Send a StatusNotification.req with explicit errorCode/info/vendorErrorCode,
-   * without mutating the connector's status; connector 0 takes only
-   * Available / Unavailable / Faulted (§7.7).
+   * leaving the connector's status; connector 0: Available/Unavailable/Faulted.
    */
   sendStatusNotificationRaw(
     connectorId: number,

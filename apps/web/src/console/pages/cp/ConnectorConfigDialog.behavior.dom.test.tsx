@@ -173,6 +173,19 @@ describe("ConnectorConfigDialog charging behavior (#835)", () => {
     expect(connector.evSettings.vehicleBehavior).toEqual(policy);
   });
 
+  it("reads a preset the dialog does not offer as Custom and keeps it", async () => {
+    const connector = await setup();
+    connector.applyEvSettingsOverride({
+      vehicleBehavior: { preset: "departure-planned" },
+    });
+    const dialog = await openDialog(connector.evSettings);
+    expect(selectedLabel(dialog)).toBe("Custom (set over the control plane)");
+    await save(dialog);
+    expect(connector.evSettings.vehicleBehavior).toEqual({
+      preset: "departure-planned",
+    });
+  });
+
   it("offers every preset with a label of its own", async () => {
     const connector = await setup();
     const dialog = await openDialog(connector.evSettings);

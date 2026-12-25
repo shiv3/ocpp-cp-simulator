@@ -32,9 +32,13 @@ import {
 import type { OCPPStatus } from "@ocpp-cp-simulator/core/cp/domain/types/OcppTypes";
 import {
   isVehicleBehaviorPresetId,
-  type VehicleBehaviorConfig,
   type VehicleBehaviorPresetId,
 } from "@ocpp-cp-simulator/core/cp/domain/connector/vehicleBehaviorPresets";
+import {
+  BEHAVIOR_OPTIONS,
+  behaviorValue,
+  CUSTOM_BEHAVIOR,
+} from "./connectorBehaviorOptions";
 import { useSocMeterSync } from "@/data/hooks/useSocMeterSync";
 import { useVehicleProfiles } from "@/data/hooks/useVehicleProfiles";
 import { useDataContext } from "@/data/providers/DataProvider";
@@ -765,33 +769,3 @@ const ConnectorConfigDialog: React.FC<ConnectorConfigDialogProps> = ({
 };
 
 export default ConnectorConfigDialog;
-
-/** The select value of a behavior set elsewhere that is not a bare preset. */
-const CUSTOM_BEHAVIOR = "__custom__";
-
-/** The presets the Config dialog offers (#835), with their labels. */
-const BEHAVIOR_OPTIONS: ReadonlyArray<
-  readonly [VehicleBehaviorPresetId, MessageKey]
-> = [
-  ["immediate", "cpPanels.config.behaviorImmediate"],
-  ["target-soc", "cpPanels.config.behaviorTargetSoc"],
-  ["delayed-15min", "cpPanels.config.behaviorDelayed15min"],
-  ["overnight", "cpPanels.config.behaviorOvernight"],
-  ["ev-pause-resume", "cpPanels.config.behaviorEvPauseResume"],
-  ["demand-dip", "cpPanels.config.behaviorDemandDip"],
-];
-
-/** What the behavior select shows for the connector's current behavior: a
- *  bare preset by its id, none as "", anything else as Custom. */
-function behaviorValue(
-  behavior: VehicleBehaviorConfig | undefined,
-): VehicleBehaviorPresetId | "" | typeof CUSTOM_BEHAVIOR {
-  if (!behavior) return "";
-  const bare =
-    behavior.policy === undefined &&
-    behavior.intent === undefined &&
-    behavior.stopWhenDone === undefined;
-  return bare && isVehicleBehaviorPresetId(behavior.preset)
-    ? behavior.preset
-    : CUSTOM_BEHAVIOR;
-}

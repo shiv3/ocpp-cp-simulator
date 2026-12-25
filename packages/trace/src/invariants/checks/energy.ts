@@ -12,6 +12,8 @@ const EXPORT = "Energy.Active.Export.Register";
 
 const RULE_MONOTONIC =
   "A register is cumulative (1.6 §7.31 Measurand Energy.Active.Import.Register: numerical value read from the energy meter; 2.0.1 MeasurandEnumType); within a transaction it never decreases, meterStart <= every sample <= meterStop";
+const RULE_BEGIN =
+  "2.0.1 E06.FR.11: TransactionEvent(Ended) carries the reading taken at the start of the transaction; it is the one already reported with context Transaction.Begin";
 const RULE_INTEGRAL =
   "dE = integral of P dt. For a power that moves monotonically between two samples the integral lies between min(P1,P2)*dt and max(P1,P2)*dt; the band is widened by the relative tolerance and the wire rounding of E and P. A status or charging-state change between the samples lowers the bound to 0";
 const RULE_SOC =
@@ -51,11 +53,48 @@ function eventBetween(
   });
 }
 
+/**
+ * The begin reading that TransactionEvent(Ended) repeats (E06.FR.11) is the
+ * reading of the same instant as the one reported at the start, so its register
+ * is the same.
+ */
+function checkRepeatedBegin(session: Session, report: Report): void {
+  for (const repeat of session.samples) {
+    if (!repeat.repeatsBegin) continue;
+    const first = session.samples.find(
+      (s) =>
+        s.transactionId === repeat.transactionId &&
+        s.ref.index < repeat.ref.index &&
+        s.context === "Transaction.Begin",
+    );
+    if (!first) continue;
+    for (const measurand of [IMPORT, EXPORT]) {
+      const a = total(first.readings, measurand);
+      const b = total(repeat.readings, measurand);
+      if (!a || !b) continue;
+      report.checked("energy.monotonic");
+      const slack = a.rounding + b.rounding;
+      if (Math.abs(b.value - a.value) <= slack) continue;
+      report.add({
+        invariant: "energy.monotonic",
+        message: `${measurand} at the transaction begin was reported as ${fmt(a.value)} Wh and in Ended as ${fmt(b.value)} Wh within transaction ${repeat.transactionId}`,
+        rule: RULE_BEGIN,
+        chargePointId: session.chargePointId,
+        connectorId: repeat.connectorId,
+        transactionId: repeat.transactionId,
+        values: { before: a.value, after: b.value, toleranceWh: slack },
+        records: [first.ref, repeat.ref],
+      });
+    }
+  }
+}
+
 export function checkEnergyMonotonic(
   session: Session,
   seqs: readonly TxSequence[],
   report: Report,
 ): void {
+  checkRepeatedBegin(session, report);
   for (const seq of seqs) {
     for (const measurand of [IMPORT, EXPORT]) {
       let prev: { point: Point; reading: Reading } | undefined;

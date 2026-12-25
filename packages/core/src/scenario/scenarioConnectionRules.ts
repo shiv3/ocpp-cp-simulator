@@ -243,7 +243,8 @@ export const CONNECTION_RULES: ConnectionRuleTable = {
 };
 
 /** The rule of a node type; an unknown type is an ordinary step (the executor
- *  warns "Unknown node type" and follows its first edge). */
+ *  warns "Unknown node type" and follows its first edge). A load refuses such a
+ *  node first (`loadableScenario.ts`), so only an in-memory graph reaches it. */
 export function connectionRule(type: string | undefined): ConnectionRule {
   return type !== undefined && Object.hasOwn(CONNECTION_RULES, type)
     ? (CONNECTION_RULES as Record<string, ConnectionRule>)[type]!

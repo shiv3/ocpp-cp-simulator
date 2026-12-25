@@ -16,6 +16,8 @@
  * or `for await`.
  */
 
+import type { TariffCostView } from "./tariffCost";
+
 /** What a behavior needs from the station that runs it. */
 export type BehaviorCapability =
   "ocpp1.6" | "ocpp2.x" | "physical" | "raw-frames";
@@ -261,6 +263,12 @@ export interface ConnectorSnapshot {
     readonly limitedBy:
       "schedule" | "charger" | "vehicle" | "suspended" | "none";
   };
+  /**
+   * OCPP 2.x block I: the tariff text and cost the CSMS sent for the
+   * connector's transaction, running or last ended. Absent when there is
+   * none (and on 1.6).
+   */
+  readonly tariffCost?: TariffCostView;
 }
 
 /** A read-only view of the station. */

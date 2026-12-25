@@ -53,6 +53,7 @@ import { ScenarioCallOwnership } from "./ScenarioCallOwnership";
 import { StationMessaging } from "./StationMessaging";
 import { StationNotifications } from "./StationNotifications";
 import type { VehicleBehaviorDriver } from "./VehicleBehaviorDriver";
+import { TariffCostDisplay } from "./TariffCostDisplay";
 import type { ChargePointEvents } from "./ChargePointEvents";
 
 /**
@@ -127,6 +128,7 @@ export interface ChargePointCollaborators {
   readonly sampling: MeterSampling;
   readonly scenarioCalls: ScenarioCallOwnership;
   readonly statusControl: ConnectorStatusControl;
+  readonly tariffCost: TariffCostDisplay;
 }
 
 /**
@@ -244,6 +246,7 @@ export function createCollaborators(
         connectionTimeouts: () => c.connectionTimeouts,
       }),
     ),
+    tariffCost: new TariffCostDisplay(ctx),
   };
   return c;
 }

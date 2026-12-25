@@ -1,4 +1,5 @@
 import type { EvConnectionState } from "@ocpp-cp-simulator/core/cp/domain/connector/EvConnection";
+import type { TariffCostView } from "@ocpp-cp-simulator/contracts/tariffCost";
 import type { TransportConfigWire } from "@ocpp-cp-simulator/contracts/transportConfig";
 import type { AutoMeterValueConfig } from "@ocpp-cp-simulator/core/cp/domain/connector/MeterValueCurve";
 import type { ActiveChargingProfile } from "@ocpp-cp-simulator/core/cp/domain/connector/Connector";
@@ -54,6 +55,8 @@ export interface ConnectorSnapshot {
   transactionBatteryCapacityKwh: number | null;
   /** The EV and cable state (#453). Absent from a daemon that predates it. */
   evConnection?: EvConnectionState;
+  /** OCPP 2.x block I: the tariff and cost the CSMS sent; absent if none. */
+  tariffCost?: TariffCostView;
 }
 
 export interface ChargePointSnapshot {

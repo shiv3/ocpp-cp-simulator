@@ -20,6 +20,7 @@ import {
   type ReadonlyStationTopology,
 } from "./stationTopology";
 import { labelsSchema, type Labels } from "./labels";
+import { tariffCostViewSchema } from "./tariffCost";
 import type { OcppSecurityProfile } from "./securityProfile";
 import {
   transportConfigSchema,
@@ -408,6 +409,8 @@ export const connectorStatusWireSchema = z
     evConnection: z
       .enum(["disconnected", "connected-ready", "connected-not-ready"])
       .optional(),
+    // 2.x block I: absent when the CSMS sent no tariff or cost.
+    tariffCost: tariffCostViewSchema.optional(),
   })
   .strict();
 

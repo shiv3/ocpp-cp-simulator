@@ -24,6 +24,7 @@ import type { RegistrationState } from "./registration";
 import type { VariablesState } from "./variables";
 import type { ReservationsState } from "./reservations";
 import type { LocalAuthListState } from "./localAuthList";
+import type { TariffCostState } from "./tariffCost";
 import type { TimersState } from "./timers";
 
 /** Every slice there is, by the name it has in the document. */
@@ -54,6 +55,8 @@ export interface StationSlices {
   readonly registration?: RegistrationState;
   /** The OCPP 2.x display messages (`displayMessages.ts`). */
   readonly displayMessages?: DisplayMessagesState;
+  /** What the station shows of tariff and cost (`tariffCost.ts`). */
+  readonly tariffCost?: TariffCostState;
   /** The local authorization list and its version (`localAuthList.ts`). */
   readonly localAuthList?: LocalAuthListState;
 }

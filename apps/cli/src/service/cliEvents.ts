@@ -55,6 +55,12 @@ export type CLIEvent =
       };
     }
   | {
+      // OCPP 2.x block I: a tariff text or cost the CSMS sent changed what
+      // the station shows (`TariffCostDisplay`).
+      readonly event: "tariff_cost";
+      readonly data: ChargePointEvents["tariffCostChange"];
+    }
+  | {
       readonly event: "transaction_stopped";
       readonly data: {
         readonly connectorId: number;

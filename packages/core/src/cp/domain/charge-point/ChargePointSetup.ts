@@ -189,6 +189,8 @@ export function completeConstruction(
     parts.configWiring.wireCertificateEntries();
     parts.configWiring.wireClockAndLocalList();
     parts.certSwitch.watchClientIdentity();
+    // Block I: follow the transactions the tariff and cost belong to.
+    parts.tariffCost.wire();
   }
   // A persisted override never fires onChange; the scheduler only runs
   // once a boot is Accepted (#454).

@@ -110,6 +110,7 @@ export function toConnectorSnapshot(
     transactionTagId: connector.transactionTagId,
     transactionBatteryCapacityKwh: connector.transactionBatteryCapacityKwh,
     evConnection: connector.evConnection,
+    ...(connector.tariffCost ? { tariffCost: connector.tariffCost } : {}),
   };
 }
 

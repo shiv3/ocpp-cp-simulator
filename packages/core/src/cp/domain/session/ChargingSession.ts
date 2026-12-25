@@ -11,6 +11,7 @@
  */
 
 import { CHARGING_SESSION_OUTCOMES } from "@ocpp-cp-simulator/contracts/chargingSession";
+import type { TariffCostView } from "@ocpp-cp-simulator/contracts/tariffCost";
 
 // Defined in `packages/contracts/src` (#578); re-exported for the existing import sites.
 export { CHARGING_SESSION_OUTCOMES };
@@ -59,6 +60,9 @@ export interface ChargingSession {
   /** The last id status the CSMS answered other than `Accepted`, or null. */
   authorizationStatus: string | null;
   outcome: ChargingSessionOutcome;
+  /** 2.x block I: the tariff text and cost the CSMS sent, final cost
+   *  included once the Ended event is answered. Absent when it sent none. */
+  tariffCost?: TariffCostView;
 }
 
 /** `meterStop − meterStart`, or null when the end is unknown or the register

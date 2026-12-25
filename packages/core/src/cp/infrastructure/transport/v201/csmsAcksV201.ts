@@ -1,5 +1,6 @@
 // Tier-3 schema-valid responses for the remaining CSMS-initiated 2.0.1 messages; honest non-Accepted statuses reflect features the simulator does not yet implement; deep behavior is a later fidelity phase.
 import type {
+  CostUpdatedRequestV201,
   CostUpdatedResponseV201,
   DataTransferResponseV201,
   GetLocalListVersionResponseV201,
@@ -220,6 +221,22 @@ export const handleGetLocalListVersionAckV201 = ((
   };
 }) satisfies V201AckHandler;
 
-export const handleCostUpdatedAckV201 = (() => ({
-  response: {} satisfies CostUpdatedResponseV201,
-})) satisfies V201AckHandler;
+/**
+ * I02: the CSMS's running cost of a transaction. The answer is always the
+ * empty CostUpdatedResponse (I02.FR.02; it has no status), for an unknown
+ * transaction too; the display keeps the cost (I02.FR.03) or reports the
+ * unknown transaction. Without a context (unit tests) only the answer.
+ */
+export const handleCostUpdatedAckV201 = ((
+  payload?: unknown,
+  ctx?: V201InboundContext,
+) => {
+  const request = payload as CostUpdatedRequestV201 | undefined;
+  if (request !== undefined && ctx !== undefined) {
+    ctx.chargePoint.tariffCost?.noteCostUpdated(
+      request.transactionId,
+      request.totalCost,
+    );
+  }
+  return { response: {} satisfies CostUpdatedResponseV201 };
+}) satisfies V201AckHandler;

@@ -1923,6 +1923,11 @@ optional: a 1.5 file means what it meant. In the order the issue lists them:
 | `choice`                                         | A seeded, weighted pick among `options` (at least two; `weight` above 0, default 1). The branch goes on along the edge whose `sourceHandle` is `option-<n>`. The draw comes from the scenario's seeded stream, so the same seed gives the same pick; a missing edge ends the branch.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `setState`                                       | Stores a JSON `value` (a whole value may be a `$from`) under `key` (letters, digits and underscores, not starting with a digit). The state is the run's: shared by its parallel branches, fresh at every start, **not persisted** (a run resumed after a daemon restart starts with an empty state).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
+On OCPP 2.x the `connector` root also reads `tariffCost`, the
+[tariff and cost](tariff-and-cost.md) the CSMS sent for the connector's
+transaction (`connector.tariffCost.finalCost.amount`); absent when it sent
+none, so a `switch` sees it as missing.
+
 ```json
 {
   "nodes": [

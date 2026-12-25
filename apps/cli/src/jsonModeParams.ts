@@ -152,3 +152,19 @@ export function requireObject(
   }
   return val as Record<string, unknown>;
 }
+
+/** `run_scenario_template.maxDurationSeconds`: at most one day, as the RPC
+ *  table bounds it (`scenarioMethods.ts`); the surface parity test pins both. */
+const MAX_DURATION_SECONDS_MAX = 86_400;
+
+export function optionalMaxDurationSeconds(
+  params: Record<string, unknown>,
+): number | undefined {
+  const val = optionalNonNegativeNumber(params, "maxDurationSeconds");
+  if (val !== undefined && val > MAX_DURATION_SECONDS_MAX) {
+    throw new Error(
+      `Invalid parameter: maxDurationSeconds (expected at most ${MAX_DURATION_SECONDS_MAX})`,
+    );
+  }
+  return val;
+}

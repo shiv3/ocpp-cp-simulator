@@ -22,7 +22,7 @@ import {
 import {
   requirePositiveInt,
   requireNonNegativeInt,
-  optionalNonNegativeNumber,
+  optionalMaxDurationSeconds,
   requireNumber,
   optionalString,
   requireString,
@@ -487,10 +487,7 @@ export async function handleJsonCommand(
       // declares them; before, this surface silently dropped `strict`.
       const strict = optionalBoolean(params, "strict");
       const once = optionalBoolean(params, "once");
-      const maxDurationSeconds = optionalNonNegativeNumber(
-        params,
-        "maxDurationSeconds",
-      );
+      const maxDurationSeconds = optionalMaxDurationSeconds(params);
       return ops.runScenarioTemplate(connectorId, templateId, evSettings, {
         ...(strict === undefined ? {} : { strict }),
         ...(once === undefined ? {} : { once }),

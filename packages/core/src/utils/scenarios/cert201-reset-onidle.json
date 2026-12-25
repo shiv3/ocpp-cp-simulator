@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "cert201-reset-onidle",
   "name": "OCPP 2.x CP: Reset (OnIdle)",
   "description": "CP-side flow for OCPP 2.0.1 / 2.1: Reset (OnIdle). The graph of cert16-tc014-soft-reset with 2.x payloads, CSMS expectations and assertions.",

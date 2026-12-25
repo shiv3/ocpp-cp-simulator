@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "cert201-get-local-list-version-listed",
   "name": "OCPP 2.x CP: Get Local List Version",
   "description": "The CSMS asks for the version of the local authorization list and the charge point answers versionNumber 3 (comparable to TC_D_08_CSMS).",

@@ -463,7 +463,7 @@ describe("response validation in suite run (#1167)", () => {
 });
 
 describe("hooks exist only in the process that started suite run (#1166)", () => {
-  it("JSON-Lines run_scenario_template ignores hooks and a profile in its params", async () => {
+  it("JSON-Lines run_scenario_template refuses hooks and a profile in its params, and runs none", async () => {
     const server = csms();
     const dir = tmp();
     const marker = join(dir, "marker");
@@ -475,15 +475,19 @@ describe("hooks exist only in the process that started suite run (#1166)", () =>
     );
     try {
       await handleJsonCommand(runtime, { command: "connect" });
-      await handleJsonCommand(runtime, {
-        command: "run_scenario_template",
-        params: {
-          connector: 1,
-          templateId: "cert16-tc010-remote-start",
-          hooks: { remote_start: `touch ${marker}` },
-          profile: { hooks: { remote_start: `touch ${marker}` } },
-        },
-      });
+      // Params the method does not declare are refused (SPEC-09); before
+      // they were ignored. Either way nothing runs.
+      await expect(
+        handleJsonCommand(runtime, {
+          command: "run_scenario_template",
+          params: {
+            connector: 1,
+            templateId: "cert16-tc010-remote-start",
+            hooks: { remote_start: `touch ${marker}` },
+            profile: { hooks: { remote_start: `touch ${marker}` } },
+          },
+        }),
+      ).rejects.toThrow(/unknown params? .*hooks/);
       await Bun.sleep(1500);
       expect(existsSync(marker)).toBe(false);
       expect(readdirSync(dir)).toEqual([]);

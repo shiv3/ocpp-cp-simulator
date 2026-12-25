@@ -51,3 +51,6 @@ apps/cli/src/exportK6/engine.generated.ts
 
 # Generated control-plane JSON Schema (scripts/control-plane-schema.ts --check compares it byte for byte)
 packages/contracts/schema/control-plane.schema.json
+
+# Contract pins (#346): appended to by a test run, never reformatted
+apps/cli/src/__tests__/tck-contract/templates.pin.json

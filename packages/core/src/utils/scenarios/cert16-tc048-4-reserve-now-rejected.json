@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "cert16-tc048-4-reserve-now-rejected",
   "name": "Cert 1.6 Reservation: TC_048_4 Reserve Now — Rejected",
   "description": "Connector Available; CP configured to not accept reservations; CSMS sends ReserveNow; CP responds with Rejected status via pre-armed response override.",

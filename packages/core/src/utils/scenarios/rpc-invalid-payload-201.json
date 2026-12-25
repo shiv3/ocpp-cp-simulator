@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "rpc-invalid-payload-201",
   "name": "RPC robustness (2.0.1): Invalid payload",
   "description": "Sends an Authorize CALL without its mandatory field (an empty payload) and expects a CALLERROR (OccurrenceConstraintViolation / FormatViolation / ProtocolError); the other violation codes pass with a warning. A CALLRESULT fails (OCPP 2.0.1 Part 4 4.1.7 says the server responds with a CALLERROR, 4.2.3 allows it to drop such a message, so closing or silence only warn). Then checks that the station is still usable: a Heartbeat is answered, after a reconnect if the CSMS closed the socket. Opt-in: tag rpc, not part of the default suite set.",

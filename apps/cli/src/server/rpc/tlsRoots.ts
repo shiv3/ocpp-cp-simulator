@@ -40,7 +40,7 @@ export function toWireRoot(root: StoredTlsRoot, now: Date): TlsRoot {
 
 export function listTlsRoots(deps: RuntimeSocketIoDeps): TlsRoot[] {
   const now = new Date();
-  return deps.tlsRoots.list().map((root) => toWireRoot(root, now));
+  return deps.registry.tlsRoots.list().map((root) => toWireRoot(root, now));
 }
 
 export async function importTlsRoots(
@@ -66,7 +66,7 @@ export async function importTlsRoots(
   }
   // One fingerprint twice in the same call is one root.
   const unique = [...new Map(parsed.map((r) => [r.fingerprint, r])).values()];
-  const repo: TlsRootRepository = deps.tlsRoots;
+  const repo: TlsRootRepository = deps.registry.tlsRoots;
   const fresh = unique.filter((r) => repo.get(r.fingerprint) === null);
   // Checked before any write, so a refused import stores nothing.
   if (repo.count() + fresh.length > TLS_ROOT_MAX_STORED) {
@@ -94,7 +94,8 @@ export function deleteTlsRoot(
   deps: RuntimeSocketIoDeps,
   { fingerprint }: Params<"tls_root.delete">,
 ): { ok: true } {
-  if (!deps.tlsRoots.delete(fingerprint)) throw new RpcFailure("not_found", "");
+  if (!deps.registry.tlsRoots.delete(fingerprint))
+    throw new RpcFailure("not_found", "");
   return { ok: true };
 }
 
@@ -104,4 +105,21 @@ function derBytes(base64: string): Uint8Array {
     throw new TlsRootInputError("malformed DER: invalid base64");
   }
   return Buffer.from(clean, "base64");
+}
+
+type TlsRootCall =
+  | { method: "tls_root.list" }
+  | { method: "tls_root.import"; params: Params<"tls_root.import"> }
+  | { method: "tls_root.delete"; params: Params<"tls_root.delete"> };
+
+/** One entry for the three `tls_root.*` methods. */
+export async function tlsRootRpc(deps: RuntimeSocketIoDeps, call: TlsRootCall) {
+  switch (call.method) {
+    case "tls_root.list":
+      return listTlsRoots(deps);
+    case "tls_root.import":
+      return importTlsRoots(deps, call.params);
+    case "tls_root.delete":
+      return deleteTlsRoot(deps, call.params);
+  }
 }

@@ -107,36 +107,27 @@ export class CPRegistry {
    *  listener subscribes once instead of tracking memberships. */
   private readonly runSettledSinks = new Set<SessionSettledSink>();
   private networkSimManager: NetworkSimManager | null = null;
-  /** #388: one run history for the whole daemon, so `scenario.runs.list` can
-   *  span charge points without `--state-db` too. */
+  /** #388: one run history for the daemon, spanning charge points. */
   readonly scenarioRuns: ScenarioRunRepository;
-  /** #447: one session history for the whole daemon, so it outlives a
-   *  `cp.update` rebuild without `--state-db` too. */
+  /** #447: one session history for the daemon; outlives a `cp.update`. */
   readonly chargingSessions: ChargingSessionRepository;
   /** #495: one scenario-definition store for the whole daemon, read by the
-   *  RPC layer and written by every charge point, so a definition saved over
-   *  RPC (the Library included) or loaded by a charge point is there to read
-   *  back without `--state-db` too. */
+   *  RPC layer and written by every charge point, so a saved or loaded
+   *  definition reads back without `--state-db` too. */
   readonly scenarioDefinitions: ScenarioRepository;
   /** The loaded behaviors; a charge point selects from it by id. */
   readonly library: BehaviorLibrary;
   /**
    * The `behaviors` column of a restored row whose in-memory selection is
    * smaller than what is stored (an id this run did not load, a behavior the
-   * station cannot run). A rebuild that does not name a selection writes this
-   * back, so a run with fewer files does not shrink the stored selection.
+   * station cannot run). A rebuild that names no selection writes it back.
    */
   private readonly storedSelection = new Map<string, string | null>();
-  /**
-   * The raw `behavior_params` column of the same rows, kept and written back
-   * under the same rule as {@link storedSelection}: the params of a behavior
-   * this run did not load are not lost with the selection that names it.
-   */
+  /** The raw `behavior_params` column of the same rows, written back under
+   *  the rule of {@link storedSelection}. */
   private readonly storedParams = new Map<string, string | null>();
 
-  /** The shared TLS root registry (#1143): one instance per daemon, so the
-   *  socket.io and MCP transports and the charge points see the same roots
-   *  with and without `--state-db`. */
+  /** #1143: one TLS root registry per daemon, with and without `--state-db`. */
   readonly tlsRoots: TlsRootRepository;
 
   constructor(

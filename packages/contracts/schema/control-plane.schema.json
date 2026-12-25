@@ -930,6 +930,39 @@
       }
     },
     {
+      "method": "tls_root.list",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/tls_root.list.params"
+      },
+      "result": {
+        "$ref": "#/definitions/tls_root.list.result"
+      }
+    },
+    {
+      "method": "tls_root.import",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/tls_root.import.params"
+      },
+      "result": {
+        "$ref": "#/definitions/tls_root.import.result"
+      }
+    },
+    {
+      "method": "tls_root.delete",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/tls_root.delete.params"
+      },
+      "result": {
+        "$ref": "#/definitions/tls_root.delete.result"
+      }
+    },
+    {
       "method": "cp.create_many",
       "explicit": true,
       "socketOnly": false,
@@ -7926,6 +7959,38 @@
       },
       "required": [
         "id"
+      ]
+    },
+    "tls_root.list.params": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/connect.params"
+        }
+      ]
+    },
+    "tls_root.import.params": {
+      "type": "object",
+      "properties": {
+        "pem": {
+          "type": "string",
+          "maxLength": 262144
+        },
+        "der": {
+          "type": "string",
+          "maxLength": 262144
+        }
+      }
+    },
+    "tls_root.delete.params": {
+      "type": "object",
+      "properties": {
+        "fingerprint": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "fingerprint"
       ]
     },
     "cp.create_many.params": {
@@ -17631,6 +17696,137 @@
       "additionalProperties": false
     },
     "blueprint.delete.result": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "additionalProperties": false
+    },
+    "tls_root.list.result": {
+      "maxItems": 1000,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "fingerprint": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "subject": {
+            "type": "string",
+            "maxLength": 65536
+          },
+          "issuer": {
+            "type": "string",
+            "maxLength": 65536
+          },
+          "notBefore": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "notAfter": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "selfSigned": {
+            "type": "boolean"
+          },
+          "expired": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "fingerprint",
+          "subject",
+          "issuer",
+          "notBefore",
+          "notAfter",
+          "selfSigned",
+          "expired",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "tls_root.import.result": {
+      "type": "object",
+      "properties": {
+        "imported": {
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "fingerprint": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "subject": {
+                "type": "string",
+                "maxLength": 65536
+              },
+              "issuer": {
+                "type": "string",
+                "maxLength": 65536
+              },
+              "notBefore": {
+                "type": "string",
+                "maxLength": 256
+              },
+              "notAfter": {
+                "type": "string",
+                "maxLength": 256
+              },
+              "selfSigned": {
+                "type": "boolean"
+              },
+              "expired": {
+                "type": "boolean"
+              },
+              "createdAt": {
+                "type": "string",
+                "maxLength": 256
+              }
+            },
+            "required": [
+              "fingerprint",
+              "subject",
+              "issuer",
+              "notBefore",
+              "notAfter",
+              "selfSigned",
+              "expired",
+              "createdAt"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "duplicates": {
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      },
+      "required": [
+        "imported",
+        "duplicates"
+      ],
+      "additionalProperties": false
+    },
+    "tls_root.delete.result": {
       "type": "object",
       "properties": {
         "ok": {

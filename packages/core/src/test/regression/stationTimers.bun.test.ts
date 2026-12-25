@@ -169,14 +169,14 @@ describe("station timers", () => {
       ).length;
 
     const a = await start();
-    expect(a.timers.armed()).toContain("bootRetry:0");
+    expect(a.timers.armed()).toContain("bootRetry");
     await a.clock.advanceBy(30_000);
     await a.rig.csms.settle();
     expect(boots(a.rig)).toBe(2);
-    expect(a.timers.armed()).not.toContain("bootRetry:0");
+    expect(a.timers.armed()).not.toContain("bootRetry");
 
     const b = await start();
-    expect(b.timers.armed()).toContain("bootRetry:0");
+    expect(b.timers.armed()).toContain("bootRetry");
     b.rig.cp.dispose();
     expect(b.timers.armed()).toEqual([]);
     expect(b.clock.pending).toBe(0);

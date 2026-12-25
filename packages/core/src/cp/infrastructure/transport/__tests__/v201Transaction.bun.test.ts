@@ -223,7 +223,7 @@ describe("OCPP 2.0.1 transaction events", () => {
       expect(ended.triggerReason).toBe("StopAuthorized");
       expect(ended.idToken).toEqual({
         idToken: "TAG-201",
-        type: "ISO14443",
+        type: "Local",
       });
 
       const seqNos = [started.seqNo, ended.seqNo];

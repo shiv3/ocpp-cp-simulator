@@ -85,7 +85,9 @@
             "idToken": {
               "$from": "call.payload.idToken.idToken"
             },
-            "type": "ISO14443"
+            "type": {
+              "$from": "call.payload.idToken.type"
+            }
           }
         }
       }
@@ -256,7 +258,7 @@
         "action": "RequestStartTransaction",
         "node": "wait",
         "example": {
-          "idToken": { "idToken": "DEMO-TAG-2", "type": "ISO14443" },
+          "idToken": { "idToken": "DEMO-TAG-2" },
           "remoteStartId": 1,
           "evseId": 1
         },

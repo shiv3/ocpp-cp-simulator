@@ -23,7 +23,7 @@ related:
   - ../entities/default-behaviors.md
   - ocpp-versions-and-transports.md
   - charger-engine.md
-updated: 2026-12-06
+updated: 2026-12-24
 ---
 
 # Diagnostics and log upload
@@ -56,8 +56,10 @@ scenario `configSet` node or a persisted override.
 
 With `RealLogUpload` true, for both versions:
 
-1. **Validation first.** `logType` other than `DiagnosticsLog` (the simulator
-   keeps no security log, and a diagnostics file is not relabeled) and a
+1. **Validation first.** `logType` `SecurityLog` uploads the
+   [security log](security-profiles.md#security-log) as
+   `<cpId>-SecurityLog-<requestId>.jsonl` (N01.FR.02), never the diagnostics
+   file. Any other `logType` and a
    destination the check below refuses are answered `Rejected` (2.x adds
    `statusInfo.reasonCode` `UnsupportedParam` or `InvalidURL`). A rejected request
    starts nothing and does not cancel a running upload.
@@ -115,7 +117,8 @@ change.
   param (not visible to the CSMS).
 - **Switch read-only for the CSMS.** Rejected: writable, so a CSMS could turn
   the feature on by itself (the #925 bundle must stay opt-in).
-- **`SecurityLog` is `Rejected`** rather than served the diagnostics file
+- **`SecurityLog` uploads the security log** (N01.FR.02); it was `Rejected`
+  before the station kept one, rather than served the diagnostics file
   (#925 §3).
 - **`UploadFailure`** is the failure status of both versions' `GetLog`
   (`UploadFailed` is the 1.6 `GetDiagnostics` spelling).
@@ -128,10 +131,10 @@ default, so `GetDiagnostics` keeps uploading `diagnostics.txt` (#743) and
 **`DiagnosticBundle`** (default `false`, read-only for the CSMS, like
 `RealLogUpload`) switches it on:
 
-| Request                                | Bundle on                                                                                                                                                                                                                                 |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1.6 `GetDiagnostics`                   | The answer names `diagnostics.zip`; the same multipart `POST` and retry rules as before (#743) carry the ZIP; `DiagnosticsStatusNotification` as before                                                                                   |
-| 1.6 Security Whitepaper / 2.x `GetLog` | `logType` `DiagnosticsLog` with `RealLogUpload` on: the #926 upload path sends `<cpId>-DiagnosticsLog-<requestId>.zip`. `SecurityLog` is still `Rejected`. Without `RealLogUpload` GetLog stays simulated: the bundle needs a real upload |
+| Request                                | Bundle on                                                                                                                                                                                                                                                 |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1.6 `GetDiagnostics`                   | The answer names `diagnostics.zip`; the same multipart `POST` and retry rules as before (#743) carry the ZIP; `DiagnosticsStatusNotification` as before                                                                                                   |
+| 1.6 Security Whitepaper / 2.x `GetLog` | `logType` `DiagnosticsLog` with `RealLogUpload` on: the #926 upload path sends `<cpId>-DiagnosticsLog-<requestId>.zip`. `SecurityLog` uploads the security log (`.jsonl`). Without `RealLogUpload` GetLog stays simulated: the bundle needs a real upload |
 
 The bundle is built **once, when the request arrives**, by one function
 (`buildDiagnosticBundle`) that reads the live station synchronously, so its

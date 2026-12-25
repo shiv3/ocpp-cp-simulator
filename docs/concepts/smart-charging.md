@@ -95,6 +95,12 @@ composite starts, now) and a `chargingSchedule` with `duration`,
 omitted" when a ChargingSchedule is part of a `GetCompositeSchedule.conf`
 (§6.22, §7.13). The 2.x answer is a different message and is not affected.
 
+A `chargingSchedule` carries at least one period (§7.13). When no profile
+limits any part of the requested window, a connector with a configured maximum
+delivery power ([`chargerCapabilities`](control-plane.md)) answers one period with that limit; any
+other connector, and connector 0, answer `Rejected`, because the station has
+no schedule to report.
+
 On every version the periods' `startPeriod` values are whole seconds from
 `scheduleStart` (an `integer` in the schema, 1.6 §7.15, 2.0.1
 `ChargingSchedulePeriodType`). `scheduleStart` is the instant of the request,

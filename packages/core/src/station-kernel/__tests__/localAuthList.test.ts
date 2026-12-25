@@ -84,6 +84,20 @@ describe("local authorization list slice", () => {
     expect(base).toEqual(frozen);
   });
 
+  it("refuses a Full update that GetLocalListVersion could not report", () => {
+    const one = [{ idTag: "A", idTagInfo: accepted }];
+    const v2 = { ...LIMITS, lowestFullVersion: 1 } as const;
+    expect(applyFullUpdate(-1, [], LIMITS).status).toBe("Failed");
+    expect(applyFullUpdate(0, one, LIMITS).status).toBe("Failed");
+    // 1.6: version 0 is the empty list. An entry without idTagInfo is none.
+    expect(applyFullUpdate(0, [{ idTag: "A" }], LIMITS).status).toBe(
+      "Accepted",
+    );
+    // 2.x: version 0 says that no list is installed.
+    expect(applyFullUpdate(0, [], v2).status).toBe("Failed");
+    expect(applyFullUpdate(1, [], v2).status).toBe("Accepted");
+  });
+
   it("refuses an update past its limits or version and says why", () => {
     const base = next(
       applyFullUpdate(

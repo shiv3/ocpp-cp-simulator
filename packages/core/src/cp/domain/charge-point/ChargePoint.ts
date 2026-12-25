@@ -758,6 +758,11 @@ export class ChargePoint {
     return this._parts.bootState.bootAccepted;
   }
 
+  /** Whether that latest answer was `Pending`. */
+  get bootPending(): boolean {
+    return this._parts.bootState.bootPending;
+  }
+
   /** Whether the OCPP WebSocket is open OR mid-handshake.
    *  @see ChargePointSocket.isOpenOrConnecting */
   get isWebSocketConnected(): boolean {

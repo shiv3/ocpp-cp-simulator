@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fillIdTokenTypes } from "@ocpp-cp-simulator/contracts/transactionVocabulary";
 import { scenarioTemplates } from "@ocpp-cp-simulator/core/utils/scenarioTemplates";
 import { requestSchemaKey } from "@ocpp-cp-simulator/core/cp/infrastructure/transport/codec/requestSchemaKey";
 import { schemas, validationErrors } from "@ocpp-cp-simulator/ocpp/index";
@@ -45,6 +46,7 @@ describe("every cert call example is a valid request once resolved (#1166)", () 
             uploadUrl: "http://upload.example/up",
             firmwareUrl: "http://fw.example/fw.bin",
             tokens: new Map(),
+            complete: fillIdTokenTypes,
             now: Date.UTC(2026, 11, 21, 6, 0, 0),
           });
           expect(out.error, `${call.action}: ${out.error}`).toBeUndefined();
@@ -289,8 +291,11 @@ describe("--fail-on-skip on the command line (#1166 review)", () => {
   }, 90_000);
 });
 
-describe("the call follows the profile's connector (#1166 review)", () => {
-  it("connector_id 2 and evse_id 2 reach the payload of the template's call", async () => {
+describe("the call follows the profile", () => {
+  /** The payload of cert201-remote-start's call, as a hook gets it. */
+  const payloadFor = async (
+    profile: Parameters<typeof createCallHooks>[0]["profile"],
+  ): Promise<Record<string, unknown>> => {
     let payload = "";
     const runner = {
       run: async (_n: string, ctx: { call?: { payload?: string } }) => {
@@ -302,7 +307,7 @@ describe("the call follows the profile's connector (#1166 review)", () => {
     const t = scenarioTemplates.find((x) => x.id === "cert201-remote-start")!;
     const hooks = createCallHooks({
       runner,
-      profile: { connector_id: 2, evse_id: 2 },
+      profile,
       templateId: t.id,
       ocppVersion: "OCPP-2.0.1",
     });
@@ -319,6 +324,17 @@ describe("the call follows the profile's connector (#1166 review)", () => {
       } as never,
       new AbortController().signal,
     );
-    expect(JSON.parse(payload).evseId).toBe(2);
+    return JSON.parse(payload) as Record<string, unknown>;
+  };
+
+  it("connector_id 2 and evse_id 2 reach the payload (#1166 review)", async () => {
+    const payload = await payloadFor({ connector_id: 2, evse_id: 2 });
+    expect(payload.evseId).toBe(2);
+  });
+  it("the type of the id token is the one of the profile's token (#1198)", async () => {
+    expect((await payloadFor({})).idToken).toMatchObject({ type: "Local" });
+    expect(
+      (await payloadFor({ id_tokens: { valid: "A0B1C2D3" } })).idToken,
+    ).toEqual({ idToken: "A0B1C2D3", type: "ISO14443" });
   });
 });

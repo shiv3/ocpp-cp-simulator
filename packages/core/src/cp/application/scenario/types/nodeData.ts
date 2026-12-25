@@ -163,7 +163,7 @@ export type TransactionNodeData = BaseNodeData & {
    *  preceding RemoteStopTrigger node still wins. Issue #110. */
   stopReason?: string;
   /** OCPP 2.x `IdToken.type` of the start's Authorize and TransactionEvents
-   *  (#599); `ISO14443` when absent. Ignored on 1.6. Only for start. */
+   *  (#599); `ISO14443` (hexadecimal tag) or `Local` when absent (#1198). Ignored on 1.6. Only for start. */
   idTokenType?: IdTokenTypeName;
   /** Only for stop: what the node does when the connector has no
    *  transaction. "fail": the run fails, the stop did not happen. "skip": the

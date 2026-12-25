@@ -91,7 +91,7 @@ describe("typed id-tag pool entries (NEED-34)", () => {
     );
     expect(sent.map((p) => p.idToken)).toEqual([
       { idToken: "EMAID-1", type: "eMAID" },
-      { idToken: "CARD-1", type: "ISO14443" },
+      { idToken: "CARD-1", type: "Local" },
     ]);
   });
 

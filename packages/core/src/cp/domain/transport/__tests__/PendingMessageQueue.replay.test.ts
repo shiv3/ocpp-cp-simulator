@@ -6,7 +6,10 @@ import type {
 } from "../../persistence/PendingMessageRepository";
 import { stationStoreWith } from "../../persistence/noDatabaseRepositories";
 import { OCPPAction } from "../../types/OcppTypes";
-import { PendingMessageQueue } from "../PendingMessageQueue";
+import {
+  PendingMessageQueue,
+  type PendingMessage,
+} from "../PendingMessageQueue";
 
 class Rows implements PendingMessageRepository {
   rows: StoredPendingMessage[] = [];
@@ -220,6 +223,20 @@ describe("PendingMessageQueue.flush", () => {
     expect(q.all()[0].attempts).toBe(1);
     expect(repo.attemptsUpdates).toEqual([[id, 1]]);
     expect(q.size()).toBe(2);
+  });
+
+  it("ends after one pass when the send queues every message again", () => {
+    // A replay while the socket is down or the boot gate is closed.
+    const q = queue(new Rows());
+    q.enqueue({ action: OCPPAction.StartTransaction, payload: "a" });
+    q.enqueue({ action: OCPPAction.StopTransaction, payload: "b" });
+    const send = vi.fn((m: PendingMessage) => {
+      q.enqueue({ action: m.action, payload: m.payload });
+      return true;
+    });
+    q.flush(send, 3);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(q.all().map((m) => m.payload)).toEqual(["a", "b"]);
   });
 });
 

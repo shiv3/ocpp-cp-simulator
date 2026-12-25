@@ -63,6 +63,12 @@ export function checkVariableValue(
           `expected ${def.dataType === "integer" ? "an integer" : "a decimal number"}`,
         );
       }
+      if (def.writeMin !== undefined && n < def.writeMin) {
+        return statusInfo(
+          REASON.valueOutOfRange,
+          `below the minimum ${def.writeMin}`,
+        );
+      }
       return checkRange(def, n);
     }
     case "boolean": {

@@ -223,18 +223,46 @@ describe("1.6 smart charging on the operational timeline (#469)", () => {
 });
 
 describe("GetCompositeScheduleHandler", () => {
-  it("returns an Accepted+empty composite when no profiles are active", () => {
-    const { ctx } = buildContext();
-    const res = new GetCompositeScheduleHandler().handle(
-      { connectorId: 1, duration: 3600 },
-      ctx,
-    );
-    expect(res.status).toBe("Accepted");
-    // chargingSchedule is in the response shape when Accepted
-    if (res.status === "Accepted") {
-      expect(res.chargingSchedule?.chargingSchedulePeriod).toEqual([]);
-    }
-  });
+  // A ChargingSchedule carries at least one ChargingSchedulePeriod (1.6
+  // §7.13), so there is no accepted answer without one (#1600).
+  it.each([0, 1])(
+    "rejects connector %i when nothing limits it",
+    (connectorId) => {
+      const { ctx } = buildContext();
+      expect(
+        new GetCompositeScheduleHandler().handle(
+          { connectorId, duration: 3600 },
+          ctx,
+        ),
+      ).toEqual({ status: "Rejected" });
+    },
+  );
+
+  it.each([
+    [undefined, "W", 11_000],
+    ["A", "A", 15.9],
+  ] as const)(
+    "reports the connector's own maximum without a profile (unit %s)",
+    (chargingRateUnit, answeredUnit, limit) => {
+      const { ctx, connectors } = buildContext();
+      connectors.get(1)!.setMaxDeliveryPowerW(11_000);
+      const handle = (connectorId: number) =>
+        new GetCompositeScheduleHandler().handle(
+          { connectorId, duration: 60, chargingRateUnit },
+          ctx,
+        );
+      expect(handle(1)).toMatchObject({
+        status: "Accepted",
+        connectorId: 1,
+        chargingSchedule: {
+          duration: 60,
+          chargingRateUnit: answeredUnit,
+          chargingSchedulePeriod: [{ startPeriod: 0, limit }],
+        },
+      });
+      expect(handle(0)).toEqual({ status: "Rejected" });
+    },
+  );
 
   it("returns the min-merge of tx + station max", () => {
     const { ctx, chargePoint, connectors } = buildContext();

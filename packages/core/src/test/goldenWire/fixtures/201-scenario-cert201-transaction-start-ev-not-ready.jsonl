@@ -2,7 +2,7 @@
 {"d":"CSMS>","k":"result","id":"id-1","p":{"status":"Accepted","currentTime":"<ts>","interval":3600}}
 {"d":"CP>","k":"call","id":"id-2","a":"StatusNotification","p":{"timestamp":"<ts>","connectorStatus":"Available","evseId":1,"connectorId":1}}
 {"d":"CSMS>","k":"result","id":"id-2","p":{}}
-{"d":"CP>","k":"call","id":"id-3","a":"TransactionEvent","p":{"eventType":"Started","timestamp":"<ts>","triggerReason":"Authorized","seqNo":0,"transactionInfo":{"transactionId":"tc-e38-tx-1","chargingState":"Idle"},"evse":{"id":1,"connectorId":1},"idToken":{"idToken":"TCCHEAP0001","type":"ISO14443"}}}
+{"d":"CP>","k":"call","id":"id-3","a":"TransactionEvent","p":{"eventType":"Started","timestamp":"<ts>","triggerReason":"Authorized","seqNo":0,"transactionInfo":{"transactionId":"tc-e38-tx-1","chargingState":"Idle"},"evse":{"id":1,"connectorId":1},"idToken":{"idToken":"TCCHEAP0001","type":"Local"}}}
 {"d":"CSMS>","k":"result","id":"id-3","p":{"idTokenInfo":{"status":"Accepted"}}}
 {"d":"CP>","k":"call","id":"id-4","a":"TransactionEvent","p":{"eventType":"Updated","timestamp":"<ts>","triggerReason":"CablePluggedIn","seqNo":1,"transactionInfo":{"transactionId":"tc-e38-tx-1","chargingState":"EVConnected"},"evse":{"id":1,"connectorId":1}}}
 {"d":"CSMS>","k":"result","id":"id-4","p":{}}

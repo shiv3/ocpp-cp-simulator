@@ -190,6 +190,7 @@ export function completeConstruction(
   const networkFailover =
     ocpp2 && options.chargerCapabilities?.networkFailover !== undefined;
   if (networkFailover) defineNetworkFailoverKeys(configuration);
+  if (ocpp2 || ctx.webSocket()) parts.configWiring.wireSecurityLog();
   if (ocpp2) {
     // 2.x: only the BasicAuthPassword (AuthorizationKey) guard; the
     // SecurityProfile prerequisites are the 1.6 ChangeConfiguration's (#704).

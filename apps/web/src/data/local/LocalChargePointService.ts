@@ -228,8 +228,10 @@ import {
 import {
   assertBrowserLocalTlsSupported,
   buildChargePoint,
+  clearStoredRuntime,
   type LocalChargePointDefinition,
 } from "./localBuildChargePoint";
+import { readStoredLogs } from "./localStoredLogs";
 import { loadBehaviorBundleInto } from "./localBehaviorBundle";
 
 export type { LocalChargePointDefinition };
@@ -440,23 +442,7 @@ export class LocalChargePointService implements ChargePointService {
     // out yet.
     const cp = this.chargePoints.get(cpId);
     cp?.flushLogs();
-    const rows = this.database.all<{
-      timestamp: string;
-      level: string;
-      log_type: string;
-      message: string;
-    }>(
-      "SELECT timestamp, level, log_type, message FROM logs " +
-        "WHERE cp_id = ? ORDER BY id ASC",
-      [cpId],
-    );
-    return rows.map((r) => ({
-      timestamp: r.timestamp,
-      level: r.level,
-      type: r.log_type,
-      cpId,
-      message: r.message,
-    }));
+    return readStoredLogs(this.database, cpId);
   }
 
   async loadConfig(): Promise<WireSimulatorConfig | null> {
@@ -1291,7 +1277,12 @@ export class LocalChargePointService implements ChargePointService {
         this.unregisterChargePoint(id);
         // #394: a charge point removed from the configuration takes its run
         // history with it, as on the daemon. A mere release keeps it.
-        if (options.forget) this.scenarioRuns.deleteForChargePoint(id);
+        if (options.forget) {
+          this.scenarioRuns.deleteForChargePoint(id);
+          // Its stored runtime too, so a station added later under the same
+          // id does not find a transaction of the old one.
+          if (this.database) clearStoredRuntime(this.database, id);
+        }
       }
     });
 

@@ -3,6 +3,7 @@ import type { Database } from "@ocpp-cp-simulator/core/cp/domain/persistence/Dat
 import type { ChargePointEvent } from "@ocpp-cp-simulator/client/interfaces/ChargePointService";
 import { ChargingSessionRecorder } from "@ocpp-cp-simulator/core/cp/application/services/ChargingSessionRecorder";
 import type { ChargingSessionRepository } from "@ocpp-cp-simulator/core/cp/domain/persistence/ChargingSessionRepository";
+import { attachConnectorPersistence } from "./localConnectorPersistence";
 import type { LogEntry } from "@ocpp-cp-simulator/core/cp/shared/Logger";
 import type {
   LogLevel,
@@ -25,6 +26,10 @@ export function attachLocalEventForwarders(
   chargePoint: ChargePoint,
 ): Array<() => void> {
   const unsubscribes: Array<() => void> = [];
+  // Without a database nothing is stored, so there is nothing to read back.
+  if (host.database) {
+    unsubscribes.push(...attachConnectorPersistence(chargePoint));
+  }
 
   unsubscribes.push(
     chargePoint.timeline.onRecord((entry) => {
@@ -32,8 +37,9 @@ export function attachLocalEventForwarders(
     }),
   );
 
-  // #447: a browser reload restores no transaction, so the reconcile marks
-  // what the previous page left running interrupted.
+  // #447: a transaction the stored state brought back keeps its session; a
+  // session of the previous page whose transaction is gone is marked
+  // interrupted.
   const sessionRecorder = new ChargingSessionRecorder(
     chargePoint,
     host.chargingSessions,

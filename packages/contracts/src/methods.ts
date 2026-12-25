@@ -62,6 +62,8 @@ export {
 export type { CpBulkResult, CpScenarioRunResult } from "./schemas/cp";
 export {
   blueprintSchema,
+  blueprintSourceSchema,
+  BLUEPRINT_SCHEMA_VERSION,
   FLEET_TEMPLATE_MAX_CPS,
   fleetMemberSchema,
   fleetGroupSchema,
@@ -74,6 +76,7 @@ export {
 } from "./schemas/fleet";
 export type {
   Blueprint,
+  BlueprintSource,
   FleetMember,
   FleetGroup,
   FleetTemplate,
@@ -175,4 +178,5 @@ export const EXPLICIT_METHODS = [
   "electrical.limit.clear",
   "electrical.limit.get",
   "electrical.snapshot",
+  "blueprint.import_oecs",
 ] as const;

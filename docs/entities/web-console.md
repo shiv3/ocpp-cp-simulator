@@ -554,6 +554,13 @@ it. A failed or refused value keeps the dialog open with the reason.
   [resolution notes](../concepts/vehicle-profiles.md#resolution-to-ev-settings). **Battery**
   (kWh), **Max power** (kW), **Initial SoC** and **Target SoC** (%), checked on
   Save (battery and power above 0, SoCs within 0–100), then `setEVSettings`.
+  **Charging behavior** (#835) picks a
+  [vehicle behavior](../concepts/vehicle-behavior.md) preset (**None**,
+  **Immediate**, **Stop asking at the target SoC**, **Start after 15 minutes**,
+  **Overnight**, **Pause 2 min after 5 min**, **Cut to 3.7 kW from minute 5 to
+  10**) as `vehicleBehavior: { preset }`; **None** removes it. A behavior set
+  over the control plane that is not a bare preset reads **Custom** and is
+  kept as it is unless another preset is picked.
   **Sync SoC and meter through the battery capacity** is the simulator-wide
   preference that derives one from the other with the battery capacity and the
   initial SoC; it needs a capacity above 0 kWh. It is read when the dialog

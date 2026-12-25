@@ -95,6 +95,8 @@ function emitCp(io: SocketIoServer, env: BusEventEnvelope): void {
     kind: "cp",
     cpId: env.cpId,
     evt: eventToWire(env.evt),
+    // Only when the daemon runs with --event-seq: without it the key is absent.
+    ...(env.seq === undefined ? {} : { seq: env.seq }),
   });
   io.to(env.cpId).to("*").emit("event", envelope);
 }

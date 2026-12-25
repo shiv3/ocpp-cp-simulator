@@ -141,6 +141,11 @@ export const EXEMPTIONS: readonly Exemption[] = [
     reason: RUN,
   },
   {
+    file: "packages/core/src/cp/application/verification/stationObservations.ts",
+    count: 1,
+    reason: RUN,
+  },
+  {
     file: "packages/core/src/cp/application/verification/wireQuiet.ts",
     count: 2,
     reason: RUN,

@@ -130,4 +130,8 @@ export const SECURITY_AND_EVSE_VARIABLES: readonly DeviceModelVariableDef[] = [
     dataType: "OptionList",
     valuesList: ["none", "passed", "failed", "error", "stopped"],
   }),
+  // B11.FR.10, Part 2 2.13.3: Reset with an evseId resets that EVSE alone.
+  runtime("EVSE", "AllowReset", RUNTIME_VALUE_KEYS.evseAllowReset, {
+    dataType: "boolean",
+  }),
 ];

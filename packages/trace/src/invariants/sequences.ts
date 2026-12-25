@@ -34,7 +34,9 @@ const register = (value: number): Reading[] => [
  * Orders the samples of every transaction. With a timestamp on every sample the
  * order is by time (StopTransaction `transactionData` repeats earlier samples,
  * so wire order would go back in time); otherwise wire order, and of the
- * `transactionData` only the Transaction.End samples are kept.
+ * `transactionData` only the Transaction.End samples are kept. The begin
+ * reading that TransactionEvent(Ended) repeats stands where it was taken, at the
+ * start, in both cases.
  */
 export function transactionSequences(session: Session): TxSequence[] {
   const byTx = new Map<string, Sample[]>();
@@ -66,7 +68,10 @@ export function transactionSequences(session: Session): TxSequence[] {
           (s) =>
             s.source !== "StopTransaction" || s.context === "Transaction.End",
         );
-    points.push(...kept);
+    points.push(
+      ...kept.filter((s) => s.repeatsBegin),
+      ...kept.filter((s) => !s.repeatsBegin),
+    );
     if (tx?.stops[0] && tx.meterStop !== undefined) {
       points.push({
         ref: tx.stops[0],

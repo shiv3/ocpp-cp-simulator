@@ -161,7 +161,7 @@ limit) and the writable switches and fallback texts (#569).
 
 | Variable                                                   | Store key                                 | Mutability | Data type  | Limits                                                 | Default                                           | Persistence |
 | ---------------------------------------------------------- | ----------------------------------------- | ---------- | ---------- | ------------------------------------------------------ | ------------------------------------------------- | ----------- |
-| `OCPPCommCtrlr.HeartbeatInterval`                          | `HeartbeatInterval` (1.6)                 | ReadWrite  | integer    | unit s                                                 | 300                                               | Persistent  |
+| `OCPPCommCtrlr.HeartbeatInterval`                          | `HeartbeatInterval` (1.6)                 | ReadWrite  | integer    | write min 1 (not reported, #1424), unit s              | 300                                               | Persistent  |
 | `OCPPCommCtrlr.WebSocketPingInterval`                      | `WebSocketPingInterval` (1.6)             | ReadWrite  | integer    | min 0, max 2147483, unit s                             | 0                                                 | Persistent  |
 | `OCPPCommCtrlr.ResetRetries`                               | `ResetRetries` (1.6)                      | ReadWrite  | integer    | –                                                      | 1                                                 | Persistent  |
 | `OCPPCommCtrlr.MessageAttempts[TransactionEvent]`          | `TransactionMessageAttempts` (1.6)        | ReadWrite  | integer    | –                                                      | 3                                                 | Persistent  |
@@ -178,7 +178,7 @@ limit) and the writable switches and fallback texts (#569).
 | `SampledDataCtrlr.TxUpdatedMeasurands`                     | `MeterValuesSampledData` (1.6)            | ReadWrite  | MemberList | the measurands of `MeterValueBuilder`                  | Energy.Active.Import.Register,Power.Active.Import | Persistent  |
 | `SampledDataCtrlr.SignReadings`                            | `SampledDataSignReadings` (1.6)           | ReadWrite  | boolean    | –                                                      | false                                             | Persistent  |
 | `SampledDataCtrlr.TxStartedMeasurands`                     | `TxStartedMeasurands`                     | ReadWrite  | MemberList | the measurands of `MeterValueBuilder`                  | (empty)                                           | Persistent  |
-| `SampledDataCtrlr.TxEndedMeasurands`                       | `StopTxnSampledData` (1.6)                | ReadWrite  | MemberList | the measurands of `MeterValueBuilder`                  | (empty)                                           | Persistent  |
+| `SampledDataCtrlr.TxEndedMeasurands`                       | `StopTxnSampledData` (1.6)                | ReadWrite  | MemberList | the measurands of `MeterValueBuilder`                  | Energy.Active.Import.Register                     | Persistent  |
 | `SampledDataCtrlr.TxEndedInterval`                         | `TxEndedInterval`                         | ReadWrite  | integer    | min 0, max 2147483, unit s                             | 0                                                 | Persistent  |
 | `AlignedDataCtrlr.Interval`                                | `ClockAlignedDataInterval` (1.6)          | ReadWrite  | integer    | min 0, max 86400, unit s                               | 0                                                 | Persistent  |
 | `AlignedDataCtrlr.Measurands`                              | `MeterValuesAlignedData` (1.6)            | ReadWrite  | MemberList | the measurands of `MeterValueBuilder`                  | (empty)                                           | Persistent  |
@@ -228,9 +228,12 @@ limit) and the writable switches and fallback texts (#569).
 | `OCPPCommCtrlr.UnlockOnEVSideDisconnect`                   | `UnlockConnectorOnEVSideDisconnect`       | ReadOnly   | boolean    | –                                                      | true                                              | Persistent  |
 | `ClockCtrlr.DateTime`                                      | `ClockDateTime`                           | ReadOnly   | dateTime   | read live from the station clock (ISO 8601)            | runtime                                           | Volatile    |
 | `ClockCtrlr.TimeSource`                                    | `ClockTimeSource`                         | ReadOnly   | OptionList | Heartbeat                                              | Heartbeat                                         | Volatile    |
-| `LocalAuthListCtrlr.Entries`                               | `LocalAuthListEntries`                    | ReadOnly   | integer    | min 0; entries of the local list                       | 0                                                 | Volatile    |
+| `LocalAuthListCtrlr.Entries`                               | `LocalAuthListEntries`                    | ReadOnly   | integer    | min 0, max `LocalAuthListMaxLength`; list entries      | 0                                                 | Volatile    |
+| `LocalAuthListCtrlr.Available`                             | `LocalAuthListAvailable`                  | ReadOnly   | boolean    | –                                                      | true                                              | Volatile    |
+| `LocalAuthListCtrlr.BytesPerMessage`                       | `BytesPerMessageSendLocalList`            | ReadOnly   | integer    | min 1; a bigger SendLocalList is `Failed`              | 65536                                             | Volatile    |
 | `EVSE.Power`                                               | `EVSEPower`                               | ReadOnly   | decimal    | unit W                                                 | runtime                                           | Volatile    |
 | `EVSE.AvailabilityState`                                   | `EVSEAvailabilityState`                   | ReadOnly   | OptionList | one of Available/Occupied/Reserved/Unavailable/Faulted | runtime                                           | Volatile    |
+| `EVSE.AllowReset`                                          | `EVSEAllowReset`                          | ReadOnly   | boolean    | Reset with `evseId` resets that EVSE (B11.FR.10)       | true                                              | Volatile    |
 | `Connector.AvailabilityState`                              | `ConnectorAvailabilityState`              | ReadOnly   | OptionList | one of Available/Occupied/Reserved/Unavailable/Faulted | runtime                                           | Volatile    |
 | `AuthCtrlr.SupportedIdTokenTypes` (2.1 only)               | `AuthSupportedIdTokenTypes`               | ReadOnly   | MemberList | the 11 IdTokenEnumStringType values of 2.1             | all 11                                            | Volatile    |
 | `SmartChargingCtrlr.Available`                             | `SmartChargingCtrlrAvailable`             | ReadOnly   | boolean    | –; false when SetChargingProfile is disabled (#618)    | true                                              | Volatile    |
@@ -277,6 +280,15 @@ answers `UnknownVariable` and leaves it out of its reports.
 The network-profile variables (`NetworkConfigurationPriority`,
 `ActiveNetworkProfile`, `NetworkProfileConnectionAttempts`) are not registered:
 #569.
+
+HeartbeatInterval (#1424): Part 2 §2.1.5 gives it `minLimit > 0`, so a 2.x
+SetVariables of `0` or less is Rejected with `ValueOutOfRange`. The bound is a
+write check only (`writeMin`): the base report does not carry `minLimit` for it,
+so the report stays byte-identical. A 1.6 ChangeConfiguration and operator
+writes are not affected. On 2.x a BootNotification Accepted with `interval: 0`
+keeps the configured interval running (B01.FR.04 adjusts only for
+`interval > 0`); a positive `interval` drives the heartbeat but is not written
+back into the variable.
 
 ## Reports: GetBaseReport and NotifyReport
 
@@ -325,8 +337,10 @@ leaves it out), no component has `Active`, `Available` or `Problem`, so `Active`
 Both handlers answer from the entry (#606). Every element of a request gets a
 result (B05.FR.01, B06.FR.01); a result that is not `Accepted` carries
 `attributeStatusInfo.reasonCode` where the appendices define one (2.0.1 and 2.1
-Part 2 Appendices §5, same codes in both editions). The first matching row
-wins, in this order:
+Part 2 Appendices §5, same codes in both editions). Every `SetVariables`
+result, whatever its status, repeats the requested `attributeType`, or says
+`Actual` when the request named none (B05.FR.03, B05.FR.12). The first matching
+row wins, in this order:
 
 | Request                                                                                                               | `attributeStatus`                      | `reasonCode`          | Clause                             |
 | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | --------------------- | ---------------------------------- |

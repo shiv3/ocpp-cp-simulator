@@ -209,8 +209,8 @@
       "id": "transaction-event-answered",
       "type": "callresult_received",
       "action": "TransactionEvent",
-      "occurrence": 1,
-      "description": "The CSMS answers the triggered TransactionEvent with a CALLRESULT"
+      "occurrence": "all",
+      "description": "Every TransactionEvent is answered with a CALLRESULT, the triggered one among them"
     }
   ]
 }

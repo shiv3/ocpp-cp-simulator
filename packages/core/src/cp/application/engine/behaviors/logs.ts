@@ -94,12 +94,13 @@ export function logsBehavior(cp: ChargePoint): Behavior {
       };
     };
     const logType = req.logType ?? "DiagnosticsLog";
-    // The simulator keeps no security log: a SecurityLog request must not
-    // get the diagnostics file under that label.
-    if (logType !== "DiagnosticsLog") {
+    // N01.FR.02 / 1.6 whitepaper: SecurityLog uploads the security log
+    // (A04.FR.04), never the diagnostics file under that label.
+    const securityLog = logType === "SecurityLog";
+    if (logType !== "DiagnosticsLog" && !securityLog) {
       return reject(
         "UnsupportedParam",
-        `logType ${logType} is not supported; only DiagnosticsLog`,
+        `logType ${logType} is not supported; only DiagnosticsLog and SecurityLog`,
       );
     }
     const verdict = checkUploadUrl(
@@ -128,7 +129,19 @@ export function logsBehavior(cp: ChargePoint): Behavior {
     const bundleMode = cp.configuration.getBoolean("DiagnosticBundle") === true;
     let fileName: string;
     let file: File;
-    if (bundleMode) {
+    if (securityLog) {
+      fileName = `${cp.id}-${logType}-${requestId}.jsonl`.slice(-255);
+      const entries = cp.diagnostics.securityLog.entries(req.log ?? {});
+      file = new File(
+        [cp.diagnostics.securityLog.toJsonLines(req.log ?? {})],
+        fileName,
+        { type: "application/x-ndjson" },
+      );
+      cp.logger.info(
+        `GetLog ${requestId}: uploading ${entries.length} security log entries`,
+        LogType.DIAGNOSTICS,
+      );
+    } else if (bundleMode) {
       fileName = `${cp.id}-${logType}-${requestId}.zip`.slice(-255);
       const bundle = buildDiagnosticBundle(cp, {
         action: "GetLog",

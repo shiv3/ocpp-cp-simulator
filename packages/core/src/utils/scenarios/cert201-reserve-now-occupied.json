@@ -110,8 +110,7 @@
           "id": 7,
           "expiryDateTime": "<now+3600s>",
           "idToken": {
-            "idToken": "CERT-RES01",
-            "type": "ISO14443"
+            "idToken": "CERT-RES01"
           },
           "evseId": 1
         },

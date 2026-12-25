@@ -99,12 +99,20 @@ export function checkLimits(
     if (offeredI && current)
       over("Current.Offered", current, offeredI.value, "A", {});
 
+    // Without times a limit is in force by position: the begin reading in Ended
+    // belongs to the position of Started.
+    const index =
+      (s.repeatsBegin && s.transactionId !== undefined
+        ? session.tx2
+            .get(s.transactionId)
+            ?.events.find((e) => e.eventType === "Started")?.ref.index
+        : undefined) ?? s.ref.index;
     const now = limitsInForce(
       session,
       txs,
       s.connectorId,
       s.transactionId,
-      s.ref.index,
+      index,
       s.time,
     );
     const before =
@@ -115,7 +123,7 @@ export function checkLimits(
             txs,
             s.connectorId,
             s.transactionId,
-            s.ref.index,
+            index,
             shifted(s, graceMs),
           );
     if (now.unknown || before.unknown) {

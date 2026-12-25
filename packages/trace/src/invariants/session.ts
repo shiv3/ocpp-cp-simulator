@@ -18,6 +18,13 @@ export interface Sample {
   readonly readings: readonly Reading[];
   /** Which message carried it. */
   readonly source: "MeterValues" | "StopTransaction" | "TransactionEvent";
+  /**
+   * The begin reading that TransactionEvent(Ended) carries once more (2.0.1
+   * E06.FR.11): every reading of this meter value has the context
+   * Transaction.Begin. It describes the start of the transaction, not the time
+   * it is sent.
+   */
+  readonly repeatsBegin?: true;
 }
 
 export interface StatusReport {
@@ -170,6 +177,7 @@ function samplesOf(
   connectorId: number,
   transactionId: string | undefined,
   source: Sample["source"],
+  ended = false,
 ): Sample[] {
   if (!Array.isArray(meterValue)) return [];
   const out: Sample[] = [];
@@ -186,6 +194,11 @@ function samplesOf(
       context: readings[0]?.context ?? "Sample.Periodic",
       readings,
       source,
+      ...(ended &&
+      readings.length > 0 &&
+      readings.every((r) => r.context === "Transaction.Begin")
+        ? { repeatsBegin: true as const }
+        : {}),
     });
   }
   return out;
@@ -370,7 +383,14 @@ export function buildSession(
         });
       }
       session.samples.push(
-        ...samplesOf(ref, p.meterValue, target, id, "TransactionEvent"),
+        ...samplesOf(
+          ref,
+          p.meterValue,
+          target,
+          id,
+          "TransactionEvent",
+          p.eventType === "Ended",
+        ),
       );
     } else if (isCall(r, "SetChargingProfile", false) && accepted(ref)) {
       const profile =

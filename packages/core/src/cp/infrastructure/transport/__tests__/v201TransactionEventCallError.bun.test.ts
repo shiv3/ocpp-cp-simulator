@@ -201,6 +201,7 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
         expect(answer[2]).toEqual({
           setVariableResult: flat.map((name) => ({
             attributeStatus: "UnknownVariable",
+            attributeType: "Actual",
             component: { name: "OCPPCommCtrlr" },
             variable: { name },
           })),

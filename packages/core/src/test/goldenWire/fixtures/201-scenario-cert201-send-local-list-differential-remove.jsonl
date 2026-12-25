@@ -2,5 +2,5 @@
 {"d":"CSMS>","k":"result","id":"id-1","p":{"status":"Accepted","currentTime":"<ts>","interval":3600}}
 {"d":"CP>","k":"call","id":"id-2","a":"StatusNotification","p":{"timestamp":"<ts>","connectorStatus":"Available","evseId":1,"connectorId":1}}
 {"d":"CSMS>","k":"result","id":"id-2","p":{}}
-{"d":"CSMS>","k":"call","id":"id-3","a":"SendLocalList","p":{"versionNumber":3,"updateType":"Differential","localAuthorizationList":[{"idToken":{"idToken":"LOCAL-201-2","type":"ISO14443"}}]}}
+{"d":"CSMS>","k":"call","id":"id-3","a":"SendLocalList","p":{"versionNumber":3,"updateType":"Differential","localAuthorizationList":[{"idToken":{"idToken":"LOCAL-201-2","type":"Local"}}]}}
 {"d":"CP>","k":"result","id":"id-3","p":{"status":"Accepted"}}

@@ -81,9 +81,8 @@ describe("attributeType of every SetVariableResult (B05.FR.03, B05.FR.12)", () =
     });
   });
 
-  // Known defect: only Accepted results
-  // carry attributeType. B05.FR.12 has no status in its precondition.
-  it.fails.each<[string, Data]>([
+  // B05.FR.12 has no status in its precondition.
+  it.each<[string, Data]>([
     [
       "UnknownComponent",
       {
@@ -109,16 +108,11 @@ describe("attributeType of every SetVariableResult (B05.FR.03, B05.FR.12)", () =
     },
   );
 
-  // Known defect: the NotSupportedAttributeType answer drops the
-  // attributeType the request named.
-  it.fails(
-    "a NotSupportedAttributeType result repeats the requested attributeType (B05.FR.03, B05.FR.06)",
-    () => {
-      const [result] = set(store(), heartbeat("60", "MaxSet"));
-      expect(result).toMatchObject({
-        attributeStatus: "NotSupportedAttributeType",
-        attributeType: "MaxSet",
-      });
-    },
-  );
+  it("a NotSupportedAttributeType result repeats the requested attributeType (B05.FR.03, B05.FR.06)", () => {
+    const [result] = set(store(), heartbeat("60", "MaxSet"));
+    expect(result).toMatchObject({
+      attributeStatus: "NotSupportedAttributeType",
+      attributeType: "MaxSet",
+    });
+  });
 });

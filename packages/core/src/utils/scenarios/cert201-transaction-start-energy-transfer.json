@@ -35,8 +35,7 @@
         "action": "Authorize",
         "payload": {
           "idToken": {
-            "idToken": "TCCHEAP0001",
-            "type": "ISO14443"
+            "idToken": "TCCHEAP0001"
           }
         }
       }
@@ -118,8 +117,7 @@
             "connectorId": 1
           },
           "idToken": {
-            "idToken": "TCCHEAP0001",
-            "type": "ISO14443"
+            "idToken": "TCCHEAP0001"
           }
         }
       }

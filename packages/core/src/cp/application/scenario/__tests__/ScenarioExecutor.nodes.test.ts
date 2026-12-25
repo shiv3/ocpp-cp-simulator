@@ -831,6 +831,39 @@ describe("ocppCall node (#389)", () => {
     );
   });
 
+  it.each([
+    ["TAG-1", false, { idToken: "TAG-1", type: "Local" }],
+    ["A0B1C2D3", false, { idToken: "A0B1C2D3", type: "ISO14443" }],
+    ["A0B1C2D3", true, { idToken: "A0B1C2D3" }],
+  ])(
+    "types the IdToken %s written without a type, skipValidation %s (#1198)",
+    async (token, skipValidation, idToken) => {
+      const onSendOcppCall = vi.fn().mockResolvedValue({
+        kind: "callResult",
+        messageId: "m1",
+        sentFrame: "[]",
+        payload: {},
+      });
+      const executor = new ScenarioExecutor(
+        scenarioWithMiddleNodes("ocpp-call", [
+          node("call", ScenarioNodeType.OCPP_CALL, {
+            label: "OCPP call",
+            action: "Authorize",
+            payload: { idToken: { idToken: token } },
+            skipValidation,
+          }),
+        ]),
+        { onSendOcppCall },
+      );
+
+      await executor.start();
+
+      expect(onSendOcppCall).toHaveBeenCalledWith(
+        expect.objectContaining({ action: "Authorize", payload: { idToken } }),
+      );
+    },
+  );
+
   it("logs a CALLERROR as an answer and carries on", async () => {
     const onSendOcppCall = vi.fn().mockResolvedValue({
       kind: "callError",

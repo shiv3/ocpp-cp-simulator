@@ -41,6 +41,7 @@ import type { ChargerCapabilities } from "./ChargerCapabilities";
 import { defineTariffCostKeys } from "./tariffCostKeys";
 import { defineDisplayMessageKeys } from "./displayMessageKeys";
 import { defineExternalLimitKeys } from "./externalLimitKeys";
+import { defineNetworkFailoverKeys } from "./networkFailoverKeys";
 import type { ConfigurationStore } from "./ConfigurationStore";
 import type { ChargePointSimulationOptions } from "./ChargePointTypes";
 import type { Connector } from "../connector/Connector";
@@ -185,10 +186,15 @@ export function completeConstruction(
   if (ocpp2 && options.chargerCapabilities?.externalLimits) {
     defineExternalLimitKeys(configuration);
   }
+  // B09/B10: failover between the stored network profiles, opt-in.
+  const networkFailover =
+    ocpp2 && options.chargerCapabilities?.networkFailover !== undefined;
+  if (networkFailover) defineNetworkFailoverKeys(configuration);
   if (ocpp2) {
     // 2.x: only the BasicAuthPassword (AuthorizationKey) guard; the
     // SecurityProfile prerequisites are the 1.6 ChangeConfiguration's (#704).
     parts.configWiring.wireAuthorizationKeyGuard();
+    if (networkFailover) parts.configWiring.wireNetworkProfileConfiguration();
   } else if (ctx.webSocket()) {
     parts.configWiring.wireSecurityConfiguration();
   }

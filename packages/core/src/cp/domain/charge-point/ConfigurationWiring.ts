@@ -4,6 +4,13 @@ import type { Connector } from "../connector/Connector";
 import type { LocalAuthListManager } from "../auth/LocalAuthList";
 import type { CertificateStore } from "../security/CertificateStore";
 import {
+  NetworkProfileFailover,
+  networkPriorityProblem,
+  NO_ACTIVE_NETWORK_PROFILE,
+  parseNetworkPriority,
+  usableNetworkProfiles,
+} from "../security/networkProfileFailover";
+import {
   checkNetworkProfile,
   type NetworkConnectionProfile,
   type NetworkProfileStore,
@@ -36,6 +43,9 @@ export interface ConfigurationWiringHost {
   /** Public members are called through it so spies on the charge point
    *  still see them. */
   readonly chargePoint: () => Pick<ChargePoint, "reset">;
+  /** B10.FR.10: the next open sends a BootNotification even though the
+   *  station did not restart. */
+  readonly requireBootOnNextOpen: () => void;
   readonly certificateStore: () => CertificateStore;
   readonly clockAligned: () => ClockAlignedMeterScheduler;
   readonly configuration: () => ConfigurationStore;
@@ -149,6 +159,124 @@ export class ConfigurationWiring {
   wireSecurityConfiguration(): void {
     this.wireAuthorizationKeyGuard();
     this.wireSecurityProfileGuard();
+  }
+
+  /**
+   * #1155 B10.FR.01/02: `NetworkConfigurationPriority` is accepted when
+   * every slot in it holds a stored profile; otherwise the write is Rejected
+   * and the old list kept.
+   */
+  wireNetworkProfileConfiguration(): void {
+    this.host
+      .configuration()
+      .setChangeGuard("NetworkConfigurationPriority", (_current, next) => {
+        const problem = networkPriorityProblem(
+          typeof next === "string" ? next : "",
+          this.host.networkProfiles(),
+        );
+        if (problem !== undefined) {
+          this.host
+            .logger()
+            .warn(
+              `NetworkConfigurationPriority refused (InvalidNetworkConf): ${problem}`,
+              LogType.CONFIGURATION,
+            );
+        }
+        return problem === undefined;
+      });
+  }
+
+  /**
+   * #1155 B10.FR.04: at every connect (a boot, a Reset) the connection
+   * attempts follow `NetworkConfigurationPriority`: each usable slot gets
+   * `NetworkProfileConnectionAttempts` attempts, then the next one, round
+   * and round (B10.FR.03, B10.FR.08, B10.FR.09). Slots that hold no profile,
+   * name another OCPP version or would lower the security profile are
+   * skipped. With no usable slot, or an empty list, the station connects to
+   * its own URL, as it always did.
+   */
+  armNetworkFailover(): void {
+    const socket = this.host.webSocket();
+    if (!socket || !isOcpp2Version(this.host.ocppVersion())) return;
+    const config = this.host.configuration();
+    // The keys exist only on a station with chargerCapabilities.networkFailover.
+    if (config.get("NetworkConfigurationPriority") === undefined) return;
+    const logger = this.host.logger();
+    const priority = parseNetworkPriority(
+      config.getString("NetworkConfigurationPriority") ?? "",
+    );
+    const { entries, skipped } = usableNetworkProfiles({
+      priority: priority ?? [],
+      store: this.host.networkProfiles(),
+      ocppVersion: this.host.ocppVersion(),
+      currentSecurityProfile: config.getInteger("SecurityProfile") ?? 0,
+      allowSecurityProfileDowngrade: config.allowSecurityProfileDowngrade(),
+    });
+    for (const { slot, reason } of skipped) {
+      logger.warn(
+        `NetworkConfigurationPriority slot ${slot} is skipped: ${reason}`,
+        LogType.CONFIGURATION,
+      );
+    }
+    const ownCredentials = (): void => {
+      socket.setSecurityCredentials({
+        securityProfile: (config.getInteger("SecurityProfile") ??
+          0) as OcppSecurityProfile,
+        authorizationKey: config.getString("AuthorizationKey") ?? "",
+      });
+    };
+    if (entries.length === 0) {
+      socket.setNetworkProfilePool(null);
+      ownCredentials();
+      config.setRuntimeValue("ActiveNetworkProfile", NO_ACTIVE_NETWORK_PROFILE);
+      return;
+    }
+    const activeBefore = config.getInteger("ActiveNetworkProfile");
+    const pool = new NetworkProfileFailover(
+      entries,
+      config.getInteger("NetworkProfileConnectionAttempts") ?? 3,
+      {
+        onSelect: ({ slot, profile }) => {
+          logger.info(
+            `Connecting through network profile slot ${slot} (${profile.ocppCsmsUrl})`,
+            LogType.CONFIGURATION,
+          );
+          socket.setSecurityCredentials({
+            securityProfile: profile.securityProfile as OcppSecurityProfile,
+            authorizationKey:
+              profile.basicAuthPassword ?? config.getString("AuthorizationKey"),
+          });
+        },
+        onAdvance: (from, to) => {
+          logger.warn(
+            `Network profile slot ${from.slot} did not connect; the next attempt uses slot ${to.slot} (B10.FR.03)`,
+            LogType.CONFIGURATION,
+          );
+        },
+        onConnected: ({ slot, profile }, previous) => {
+          config.setRuntimeValue("ActiveNetworkProfile", slot);
+          // The profile in force is the one connected with, so a later
+          // SetNetworkProfile is checked against it (B09.FR.04).
+          if (
+            config.getInteger("SecurityProfile") !== profile.securityProfile
+          ) {
+            config.applyChange(
+              "SecurityProfile",
+              String(profile.securityProfile),
+              {
+                bypassGuard: true,
+              },
+            );
+          }
+          if (previous !== slot) {
+            // B10.FR.10: a different profile registers again.
+            this.host.requireBootOnNextOpen();
+          }
+        },
+      },
+      activeBefore !== undefined && activeBefore >= 0 ? activeBefore : null,
+    );
+    socket.setNetworkProfilePool(pool);
   }
 
   wireAuthorizationKeyGuard(): void {

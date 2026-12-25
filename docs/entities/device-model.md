@@ -287,8 +287,10 @@ value (`Central`, `DirectPayment`, `eMAID`, `EVCCID`, `ISO14443`, `ISO15693`,
 takes any of them (it checks only the length of `type`). A 2.0.1 station
 answers `UnknownVariable` and leaves it out of its reports.
 The network-profile variables (`NetworkConfigurationPriority`,
-`ActiveNetworkProfile`, `NetworkProfileConnectionAttempts`) are not registered:
-#569.
+`ActiveNetworkProfile`, `NetworkProfileConnectionAttempts`) are registered on
+`OCPPCommCtrlr` (#1155) on a station with `chargerCapabilities.networkFailover`, and
+answer `UnknownVariable` on any other (see
+[Network profile failover](../concepts/security-profiles.md#network-profile-failover-b10)).
 
 ## Reports: GetBaseReport and NotifyReport
 

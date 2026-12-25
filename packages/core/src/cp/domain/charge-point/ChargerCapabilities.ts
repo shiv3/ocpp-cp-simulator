@@ -47,6 +47,10 @@ export interface ChargerCapabilities {
   /** Daemon-hosted OCPP 1.6J: the station has the vendor keys that move it
    *  to another central system (#569). Opt-in: absent means none of them. */
   readonly csmsUrlChange?: Readonly<Record<string, never>>;
+  /** OCPP 2.x: the station fails over between its stored network profiles
+   *  (B09, B10). Opt-in: absent means no such variable and the station
+   *  connects to its own URL. */
+  readonly networkFailover?: Readonly<Record<string, never>>;
 }
 
 export interface ConnectorCapability {
@@ -168,6 +172,7 @@ export function chargerCapabilitiesProblem(value: unknown): string | null {
     "displayMessages",
     "externalLimits",
     "csmsUrlChange",
+    "networkFailover",
   ] as const) {
     const option = (value as Record<string, unknown>)[name];
     if (

@@ -2582,6 +2582,12 @@
               },
               "additionalProperties": false
             },
+            "networkFailover": {
+              "description": "OCPP 2.x: the station connects through its stored network profiles in the order of OCPPCommCtrlr.NetworkConfigurationPriority (B09, B10); absent: those variables are not published and the station connects to its own URL",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
             "csmsUrlChange": {
               "description": "Daemon-hosted OCPP 1.6J: the station has the vendor keys SimCsmsUrlChange, SimCsmsUrl, SimOcppVersion and their *Pending keys that move it to another central system; absent: it has none of them (GetConfiguration lists them under unknownKey)",
               "type": "object",
@@ -3664,6 +3670,12 @@
                       "maxLength": 255
                     }
                   },
+                  "additionalProperties": false
+                },
+                "networkFailover": {
+                  "description": "OCPP 2.x: the station connects through its stored network profiles in the order of OCPPCommCtrlr.NetworkConfigurationPriority (B09, B10); absent: those variables are not published and the station connects to its own URL",
+                  "type": "object",
+                  "properties": {},
                   "additionalProperties": false
                 },
                 "csmsUrlChange": {
@@ -4886,6 +4898,12 @@
                                   "maxLength": 255
                                 }
                               },
+                              "additionalProperties": false
+                            },
+                            "networkFailover": {
+                              "description": "OCPP 2.x: the station connects through its stored network profiles in the order of OCPPCommCtrlr.NetworkConfigurationPriority (B09, B10); absent: those variables are not published and the station connects to its own URL",
+                              "type": "object",
+                              "properties": {},
                               "additionalProperties": false
                             },
                             "csmsUrlChange": {
@@ -8039,6 +8057,12 @@
               },
               "additionalProperties": false
             },
+            "networkFailover": {
+              "description": "OCPP 2.x: the station connects through its stored network profiles in the order of OCPPCommCtrlr.NetworkConfigurationPriority (B09, B10); absent: those variables are not published and the station connects to its own URL",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
             "csmsUrlChange": {
               "description": "Daemon-hosted OCPP 1.6J: the station has the vendor keys SimCsmsUrlChange, SimCsmsUrl, SimOcppVersion and their *Pending keys that move it to another central system; absent: it has none of them (GetConfiguration lists them under unknownKey)",
               "type": "object",
@@ -9170,6 +9194,12 @@
                   "maxLength": 255
                 }
               },
+              "additionalProperties": false
+            },
+            "networkFailover": {
+              "description": "OCPP 2.x: the station connects through its stored network profiles in the order of OCPPCommCtrlr.NetworkConfigurationPriority (B09, B10); absent: those variables are not published and the station connects to its own URL",
+              "type": "object",
+              "properties": {},
               "additionalProperties": false
             },
             "csmsUrlChange": {
@@ -10367,6 +10397,12 @@
                   "maxLength": 255
                 }
               },
+              "additionalProperties": false
+            },
+            "networkFailover": {
+              "description": "OCPP 2.x: the station connects through its stored network profiles in the order of OCPPCommCtrlr.NetworkConfigurationPriority (B09, B10); absent: those variables are not published and the station connects to its own URL",
+              "type": "object",
+              "properties": {},
               "additionalProperties": false
             },
             "csmsUrlChange": {
@@ -12756,6 +12792,12 @@
               },
               "additionalProperties": false
             },
+            "networkFailover": {
+              "description": "OCPP 2.x: the station connects through its stored network profiles in the order of OCPPCommCtrlr.NetworkConfigurationPriority (B09, B10); absent: those variables are not published and the station connects to its own URL",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
             "csmsUrlChange": {
               "description": "Daemon-hosted OCPP 1.6J: the station has the vendor keys SimCsmsUrlChange, SimCsmsUrl, SimOcppVersion and their *Pending keys that move it to another central system; absent: it has none of them (GetConfiguration lists them under unknownKey)",
               "type": "object",
@@ -13654,6 +13696,12 @@
                   "maxLength": 255
                 }
               },
+              "additionalProperties": false
+            },
+            "networkFailover": {
+              "description": "OCPP 2.x: the station connects through its stored network profiles in the order of OCPPCommCtrlr.NetworkConfigurationPriority (B09, B10); absent: those variables are not published and the station connects to its own URL",
+              "type": "object",
+              "properties": {},
               "additionalProperties": false
             },
             "csmsUrlChange": {
@@ -15464,6 +15512,12 @@
                   },
                   "additionalProperties": false
                 },
+                "networkFailover": {
+                  "description": "OCPP 2.x: the station connects through its stored network profiles in the order of OCPPCommCtrlr.NetworkConfigurationPriority (B09, B10); absent: those variables are not published and the station connects to its own URL",
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                },
                 "csmsUrlChange": {
                   "description": "Daemon-hosted OCPP 1.6J: the station has the vendor keys SimCsmsUrlChange, SimCsmsUrl, SimOcppVersion and their *Pending keys that move it to another central system; absent: it has none of them (GetConfiguration lists them under unknownKey)",
                   "type": "object",
@@ -16689,6 +16743,12 @@
                                   "maxLength": 255
                                 }
                               },
+                              "additionalProperties": false
+                            },
+                            "networkFailover": {
+                              "description": "OCPP 2.x: the station connects through its stored network profiles in the order of OCPPCommCtrlr.NetworkConfigurationPriority (B09, B10); absent: those variables are not published and the station connects to its own URL",
+                              "type": "object",
+                              "properties": {},
                               "additionalProperties": false
                             },
                             "csmsUrlChange": {

@@ -117,6 +117,7 @@ import {
   type DeviceModelContext,
 } from "./getVariablesV201";
 import { handleSetVariablesV201 } from "./setVariablesV201";
+import { networkPriorityProblem } from "../../../domain/security/networkProfileFailover";
 import { v201EvseExists } from "./topologyWireV201";
 import {
   createGetMonitoringReportHandlerV201,
@@ -294,6 +295,8 @@ function deviceModelContext(ctx: V201InboundContext): DeviceModelContext {
       ),
     targets: ctx.chargePoint.deviceModelTargets,
     ocppVersion: ctx.chargePoint.ocppVersion,
+    networkPriorityProblem: (raw) =>
+      networkPriorityProblem(raw, ctx.chargePoint.networkProfiles),
   };
 }
 

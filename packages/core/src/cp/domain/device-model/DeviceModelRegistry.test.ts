@@ -4,6 +4,7 @@ import { defaultConfiguration } from "../charge-point/Configuration";
 import { tariffCostConfiguration } from "../charge-point/tariffCostKeys";
 import { displayMessageConfiguration } from "../charge-point/displayMessageKeys";
 import { externalLimitConfiguration } from "../charge-point/externalLimitKeys";
+import { networkFailoverConfiguration } from "../charge-point/networkFailoverKeys";
 import {
   createDeviceModelRegistry,
   DEVICE_MODEL,
@@ -110,6 +111,7 @@ describe("DEVICE_MODEL", () => {
         ...tariffCostConfiguration({}),
         ...displayMessageConfiguration("OCPP-2.0.1"),
         ...externalLimitConfiguration(),
+        ...networkFailoverConfiguration(),
       ].map((e) => [e.key.name, e]),
     );
     const v16 = new Set(
@@ -140,7 +142,12 @@ describe("DEVICE_MODEL", () => {
       const expectedType = {
         integer: "integer",
         boolean: "boolean",
-        string: entry.key.allowed ? "OptionList" : "string",
+        // A SequenceList (#1155) is kept as a comma separated string.
+        string: entry.key.allowed
+          ? "OptionList"
+          : def.dataType === "SequenceList"
+            ? "SequenceList"
+            : "string",
         array: "MemberList",
       }[entry.key.type];
       expect(def.dataType, id).toBe(
@@ -148,7 +155,10 @@ describe("DEVICE_MODEL", () => {
       );
       // A MemberList may advertise values the store does not enforce (the
       // measurands); an OptionList's values are the store's `allowed`.
-      if (entry.key.allowed !== undefined || def.dataType !== "MemberList") {
+      if (
+        entry.key.allowed !== undefined ||
+        (def.dataType !== "MemberList" && def.dataType !== "SequenceList")
+      ) {
         expect(def.valuesList, id).toEqual(entry.key.allowed);
       }
     }
@@ -240,7 +250,7 @@ describe("createDeviceModelRegistry", () => {
     [
       "valuesList without OptionList or MemberList",
       [{ ...base, valuesList: ["a"] }],
-      /valuesList goes with OptionList and MemberList/,
+      /valuesList goes with OptionList, MemberList and SequenceList/,
     ],
     [
       "default outside valuesList",
@@ -250,7 +260,7 @@ describe("createDeviceModelRegistry", () => {
     [
       "a MemberList without valuesList",
       [{ ...base, dataType: "MemberList" }],
-      /valuesList goes with OptionList and MemberList/,
+      /valuesList goes with OptionList, MemberList and SequenceList/,
     ],
     [
       "a MemberList default outside valuesList",

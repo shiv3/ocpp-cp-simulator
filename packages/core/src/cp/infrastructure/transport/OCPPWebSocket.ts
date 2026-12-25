@@ -48,6 +48,7 @@ import {
 } from "../../shared/ReconnectPolicy";
 import type {
   ChargePointSocket,
+  ConnectionUrlPool,
   SocketClose,
   TransportObserverEvents,
 } from "../../domain/transport/ChargePointSocket";
@@ -205,7 +206,11 @@ export class OCPPWebSocket implements ChargePointSocket {
    * pool decides which one each attempt uses; `_url` stays the one currently
    * in play, so everything that reports a URL keeps reporting a single string.
    */
-  private _urlPool: SupervisionUrlPool | null = null;
+  private _urlPool: ConnectionUrlPool | null = null;
+  /** #1155: the supervision pool, kept while a network profile pool is on. */
+  private _supervisionPool: SupervisionUrlPool | null = null;
+  /** The URL the socket was built with. */
+  private readonly _configuredUrl: string;
   private _onCloseTransactionCallback:
     ((finalized: GenerationToken) => void) | null = null;
   readonly observers = new EventEmitter<TransportObserverEvents>();
@@ -233,6 +238,7 @@ export class OCPPWebSocket implements ChargePointSocket {
     tls?: OcppTlsOptions,
   ) {
     this._url = url;
+    this._configuredUrl = url;
     this._chargePointId = chargePointId;
     this._ocppVersion = ocppVersion;
     this._logger = logger;
@@ -482,8 +488,15 @@ export class OCPPWebSocket implements ChargePointSocket {
   }
 
   public setSupervisionUrlPool(pool: SupervisionUrlPool | null): void {
+    this._supervisionPool = pool;
     this._urlPool = pool;
     if (pool) this._url = pool.current();
+  }
+
+  /** #1155: see {@link ChargePointSocket.setNetworkProfilePool}. */
+  public setNetworkProfilePool(pool: ConnectionUrlPool | null): void {
+    this._urlPool = pool ?? this._supervisionPool;
+    this._url = this._urlPool?.current() ?? this._configuredUrl;
   }
 
   public connect(

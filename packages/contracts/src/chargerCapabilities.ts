@@ -177,6 +177,13 @@ export const externalLimitsCapabilitySchema = z.object({}).strict();
 export const csmsUrlChangeCapabilitySchema = z.object({}).strict();
 
 /**
+ * OCPP 2.x: the station fails over between its stored network connection
+ * profiles (OCPPCommCtrlr.NetworkConfigurationPriority, B09 and B10).
+ * Nothing to configure yet.
+ */
+export const networkFailoverCapabilitySchema = z.object({}).strict();
+
+/**
  * What the charger hardware delivers (#327): the charger side of "vehicle
  * demand ∩ charger capability ∩ CSMS allocation". Per connector, in watts;
  * the station aggregate is `powerSharing` (#608), absent by default.
@@ -221,6 +228,11 @@ export const chargerCapabilitiesSchema = z
       .describe(
         "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
       ),
+    networkFailover: networkFailoverCapabilitySchema
+      .optional()
+      .describe(
+        "OCPP 2.x: the station connects through its stored network profiles in the order of OCPPCommCtrlr.NetworkConfigurationPriority (B09, B10); absent: those variables are not published and the station connects to its own URL",
+      ),
     csmsUrlChange: csmsUrlChangeCapabilitySchema
       .optional()
       .describe(
@@ -255,4 +267,5 @@ export interface ReadonlyChargerCapabilities {
   readonly displayMessages?: z.infer<typeof displayMessagesCapabilitySchema>;
   readonly externalLimits?: z.infer<typeof externalLimitsCapabilitySchema>;
   readonly csmsUrlChange?: z.infer<typeof csmsUrlChangeCapabilitySchema>;
+  readonly networkFailover?: z.infer<typeof networkFailoverCapabilitySchema>;
 }

@@ -86,6 +86,20 @@ export function checkVariableValue(
         ? undefined
         : statusInfo(REASON.invalidValue, `${bad.trim()} is not a member`);
     }
+    case "SequenceList": {
+      // Ordered, no member twice (the order is the value).
+      if (def.valuesList === undefined) return undefined;
+      const members =
+        raw.trim() === "" ? [] : raw.split(",").map((m) => m.trim());
+      const bad = members.find((m) => !def.valuesList?.includes(m));
+      if (bad !== undefined) {
+        return statusInfo(REASON.invalidValue, `${bad} is not a member`);
+      }
+      const twice = members.find((m, i) => members.indexOf(m) !== i);
+      return twice === undefined
+        ? undefined
+        : statusInfo(REASON.invalidValue, `${twice} is listed twice`);
+    }
     case "string":
     case "dateTime":
       return undefined;

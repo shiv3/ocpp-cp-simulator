@@ -4,9 +4,7 @@ import type {
 } from "@ocpp-cp-simulator/ocpp/index";
 import type { ConfigurationStore } from "../../../domain/charge-point/ConfigurationStore";
 import type { DeviceModelContext } from "./getVariablesV201";
-import {
-  resolveDeviceModelVariable,
-} from "./deviceModelMap";
+import { resolveDeviceModelVariable } from "./deviceModelMap";
 import {
   checkRange,
   checkVariableValue,

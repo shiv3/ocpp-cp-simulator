@@ -735,6 +735,8 @@ function facadeCommandOps(target: FacadeSingleCpTarget): SingleCpCommandOps {
   };
 }
 
+type Rec = Record<string, unknown>;
+
 function snapshotToCliStatus(snapshot: ChargePointSnapshot): ChargePointStatus {
   return {
     id: snapshot.id,
@@ -749,15 +751,9 @@ function snapshotToCliStatus(snapshot: ChargePointSnapshot): ChargePointStatus {
       soc: connector.soc,
       mode: connector.mode,
       autoResetToAvailable: connector.autoResetToAvailable,
-      autoMeterValueConfig: connector.autoMeterValueConfig as Record<
-        string,
-        unknown
-      > | null,
-      evSettings: connector.evSettings as Record<string, unknown> | null,
-      chargingProfile: connector.chargingProfile as Record<
-        string,
-        unknown
-      > | null,
+      autoMeterValueConfig: connector.autoMeterValueConfig as Rec | null,
+      evSettings: connector.evSettings as Rec | null,
+      chargingProfile: connector.chargingProfile as Rec | null,
       chargingProfiles: connector.chargingProfiles as unknown as ReadonlyArray<
         Record<string, unknown>
       >,

@@ -86,8 +86,7 @@ export class TariffCostDisplay {
   private shownOf(connectorId: number): TariffCostView | null {
     return (
       (shownView(this.state.get("tariffCost"), connectorId) as
-        | TariffCostView
-        | undefined) ?? null
+        TariffCostView | undefined) ?? null
     );
   }
 

@@ -39,10 +39,11 @@ describe("OCPP 2.0.1 TariffCostCtrlr", () => {
           getVariableResult: Array<{ attributeStatus: string }>;
         }
       ).getVariableResult;
+      // Available[Tariff] is reported (false) by every station, as before.
       expect(results.map((r) => r.attributeStatus)).toEqual([
         "UnknownVariable",
         "UnknownVariable",
-        "UnknownVariable",
+        "Accepted",
       ]);
     } finally {
       cp.disconnect();

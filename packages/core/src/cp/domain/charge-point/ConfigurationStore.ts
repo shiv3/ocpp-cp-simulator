@@ -39,6 +39,10 @@ import {
   parseValue,
 } from "./configurationValueParsing";
 import { ACCESS_KEYS, ACCESS_KEY_NAMES } from "./configurationAccessKeys";
+import {
+  isWriteOnlyConfigurationKey,
+  redactConfigurationValue,
+} from "./configurationRedaction";
 
 /**
  * Status returned from a ChangeConfiguration.req attempt. Mirrors
@@ -777,11 +781,8 @@ export class ConfigurationStore {
     return this.defineKey({ key, value });
   }
 
-  /**
-   * Add `entry` with its stored override applied, when no key has its name:
-   * a key that exists only on a station that enables a feature, such as the
-   * 2.x TariffCostCtrlr keys. False, and nothing changed, when it exists.
-   */
+  /** Add `entry` (stored override applied) unless a key has its name: a key of
+   *  a feature a station enables, such as TariffCostCtrlr. */
   defineKey(entry: ConfigurationValue): boolean {
     const name = entry.key.name;
     if (this.defs.has(name)) return false;
@@ -810,22 +811,10 @@ export class ConfigurationStore {
   }
 }
 
-export function isWriteOnlyConfigurationKey(
-  key: ConfigurationKey | string,
-): boolean {
-  if (typeof key === "string") return key === "AuthorizationKey";
-  return key.writeonly === true || key.name === "AuthorizationKey";
-}
-
-export function redactConfigurationValue(
-  entry: ConfigurationValue,
-): ConfigurationValue {
-  if (!isWriteOnlyConfigurationKey(entry.key)) return entry;
-  return {
-    key: entry.key,
-    value: "",
-  } as ConfigurationValue;
-}
+export {
+  isWriteOnlyConfigurationKey,
+  redactConfigurationValue,
+} from "./configurationRedaction";
 
 // Re-export commonly-used types so importers don't need two import sites.
 // `ConfigurationKeys` is a runtime object so it goes through `export`; the

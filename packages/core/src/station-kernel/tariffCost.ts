@@ -96,8 +96,7 @@ export function noteAuthorizeTariff(
   tariff: TariffMessageValue | undefined,
 ): TariffCostState | undefined {
   const kept = (state?.pending ?? []).filter((p) => p.idToken !== idToken);
-  const pending =
-    tariff === undefined ? kept : [...kept, { idToken, tariff }];
+  const pending = tariff === undefined ? kept : [...kept, { idToken, tariff }];
   return normalizeTariffCost({
     ...state,
     pending: pending.slice(Math.max(0, pending.length - MAX_PENDING_TARIFFS)),

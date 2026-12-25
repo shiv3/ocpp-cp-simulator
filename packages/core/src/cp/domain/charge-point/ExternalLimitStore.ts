@@ -21,7 +21,9 @@ import {
  * - Every limit has a lease on the station's simulation clock: `ttlMs`
  *   (default {@link DEFAULT_TTL_MS}) or an absolute `validUntil`. When the
  *   lease runs out the limit falls away, and what it capped recovers at once.
- *   A controller that wants to keep its cap renews before then.
+ *   A controller that wants to keep its cap renews before then. A limit set
+ *   with `onExpiry` falls back to that cap instead, which then holds until
+ *   cleared (D5: a controller that dies leaves a safe cap, by choice).
  * - In memory only, independent of OCPP: neither a WebSocket outage nor an
  *   OCPP `Reset` clears it, and it is not persisted (a lease does not outlive
  *   its holder).
@@ -47,6 +49,15 @@ export interface ExternalLimitRequest {
   /** Lease end in simulation-clock epoch ms; not together with
    *  {@link ttlMs}. */
   validUntil?: number;
+  /** The cap that holds once the lease runs out, until cleared; absent: the
+   *  limit falls away. Same side as the limit. */
+  onExpiry?: ExternalLimitFallback;
+}
+
+/** A fallback cap (`onExpiry`): at least one of the two. */
+export interface ExternalLimitFallback {
+  maxPowerW?: number;
+  maxCurrentA?: number;
 }
 
 export interface ExternalLimitLeaseRequest {
@@ -63,8 +74,13 @@ export interface ExternalLimitLease {
   side: ExternalLimitSide;
   /** Simulation-clock epoch ms the limit was last set or renewed. */
   setAt: number;
-  /** Simulation-clock epoch ms the limit falls away. */
-  validUntil: number;
+  /** Simulation-clock epoch ms the lease runs out; `null` for a fallback
+   *  cap, which holds until cleared. */
+  validUntil: number | null;
+  /** The fallback the lease turns into when it runs out. */
+  onExpiry?: ExternalLimitFallback;
+  /** `true` once the lease ran out and its `onExpiry` cap holds. */
+  fallback?: true;
 }
 
 export type ExternalLimitErrorCode = "invalid_params" | "not_found";
@@ -89,7 +105,37 @@ export type ExternalLimitListener = (
 
 interface Entry {
   lease: ExternalLimitLease;
-  timer: TimerHandle;
+  /** `null` for a fallback cap, which has no lease to run out. */
+  timer: TimerHandle | null;
+}
+
+/** The fallback lease a lease with `onExpiry` turns into at `now`. */
+function fallbackOf(
+  lease: ExternalLimitLease,
+  now: number,
+): ExternalLimitLease {
+  const { maxPowerW, maxCurrentA } = lease.onExpiry!;
+  return {
+    connectorId: lease.connectorId,
+    source: lease.source,
+    ...(maxPowerW !== undefined ? { maxPowerW } : {}),
+    ...(maxCurrentA !== undefined ? { maxCurrentA } : {}),
+    side: lease.side,
+    setAt: now,
+    validUntil: null,
+    fallback: true,
+  };
+}
+
+/** What a stored lease means at `now`: itself, its fallback once it ran out,
+ *  or nothing. A timer may lag the clock by a tick: the lease, not the
+ *  timer, is the truth. */
+function currentOf(
+  lease: ExternalLimitLease,
+  now: number,
+): ExternalLimitLease | undefined {
+  if (lease.validUntil === null || lease.validUntil > now) return lease;
+  return lease.onExpiry ? fallbackOf(lease, lease.validUntil) : undefined;
 }
 
 export class ExternalLimitStore {
@@ -112,6 +158,7 @@ export class ExternalLimitStore {
     }
     checkAmount("maxPowerW", maxPowerW);
     checkAmount("maxCurrentA", maxCurrentA);
+    const onExpiry = checkFallback(request.onExpiry);
     const side = request.side ?? "grid";
     if (side !== "grid" && side !== "vehicle") {
       throw invalid('side must be "grid" or "vehicle"');
@@ -134,6 +181,7 @@ export class ExternalLimitStore {
       side,
       setAt: now,
       validUntil: leaseEnd(request, now),
+      ...(onExpiry ? { onExpiry } : {}),
     };
     this.store(lease);
     this.notify(connectorId, "set");
@@ -155,6 +203,12 @@ export class ExternalLimitStore {
       );
     }
     const now = this.clock.now();
+    const { validUntil } = entry.lease;
+    if (validUntil === null || validUntil <= now) {
+      throw invalid(
+        `the lease of source ${source} on connector ${connectorId} ran out; set the limit again`,
+      );
+    }
     const lease: ExternalLimitLease = {
       ...entry.lease,
       setAt: now,
@@ -197,8 +251,8 @@ export class ExternalLimitStore {
       const perConnector = this.entries.get(id);
       if (!perConnector) continue;
       for (const s of [...perConnector.keys()].sort()) {
-        const lease = perConnector.get(s)!.lease;
-        if (lease.validUntil > now) out.push({ ...lease });
+        const lease = currentOf(perConnector.get(s)!.lease, now);
+        if (lease) out.push({ ...lease });
       }
     }
     return out;
@@ -211,10 +265,9 @@ export class ExternalLimitStore {
     if (!perConnector || perConnector.size === 0) return undefined;
     const now = this.clock.now();
     const limits: ExternalLimitValue[] = [];
-    for (const { lease } of perConnector.values()) {
-      // A timer may lag the clock by a tick: the lease, not the timer, is
-      // the truth.
-      if (lease.validUntil <= now) continue;
+    for (const entry of perConnector.values()) {
+      const lease = currentOf(entry.lease, now);
+      if (!lease) continue;
       limits.push({
         maxPowerW: lease.maxPowerW,
         maxCurrentA: lease.maxCurrentA,
@@ -235,7 +288,7 @@ export class ExternalLimitStore {
   dispose(): void {
     for (const perConnector of this.entries.values()) {
       for (const { timer } of perConnector.values()) {
-        this.clock.clearTimeout(timer);
+        if (timer) this.clock.clearTimeout(timer);
       }
     }
     this.entries.clear();
@@ -250,16 +303,22 @@ export class ExternalLimitStore {
       this.entries.set(connectorId, perConnector);
     }
     const previous = perConnector.get(source);
-    if (previous) this.clock.clearTimeout(previous.timer);
+    if (previous?.timer) this.clock.clearTimeout(previous.timer);
+    const { validUntil } = lease;
+    if (validUntil === null) {
+      perConnector.set(source, { lease, timer: null });
+      return;
+    }
     const timer = this.clock.setTimeout(
       () => {
         if (this.entries.get(connectorId)?.get(source)?.lease !== lease) {
           return;
         }
-        this.drop(connectorId, source);
+        if (lease.onExpiry) this.store(fallbackOf(lease, validUntil));
+        else this.drop(connectorId, source);
         this.notify(connectorId, "expire");
       },
-      Math.max(0, lease.validUntil - this.clock.now()),
+      Math.max(0, validUntil - this.clock.now()),
     );
     unrefTimerHandle(timer);
     perConnector.set(source, { lease, timer });
@@ -269,7 +328,7 @@ export class ExternalLimitStore {
     const perConnector = this.entries.get(connectorId);
     const entry = perConnector?.get(source);
     if (!perConnector || !entry) return;
-    this.clock.clearTimeout(entry.timer);
+    if (entry.timer) this.clock.clearTimeout(entry.timer);
     perConnector.delete(source);
     if (perConnector.size === 0) this.entries.delete(connectorId);
   }
@@ -305,6 +364,25 @@ function checkAmount(name: string, value: number | undefined): void {
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
     throw invalid(`${name} must be a finite number >= 0`);
   }
+}
+
+function checkFallback(
+  fallback: ExternalLimitFallback | undefined,
+): ExternalLimitFallback | undefined {
+  if (fallback === undefined) return undefined;
+  if (typeof fallback !== "object" || fallback === null) {
+    throw invalid("onExpiry must be an object");
+  }
+  const { maxPowerW, maxCurrentA } = fallback;
+  if (maxPowerW === undefined && maxCurrentA === undefined) {
+    throw invalid("onExpiry needs maxPowerW or maxCurrentA");
+  }
+  checkAmount("onExpiry.maxPowerW", maxPowerW);
+  checkAmount("onExpiry.maxCurrentA", maxCurrentA);
+  return {
+    ...(maxPowerW !== undefined ? { maxPowerW } : {}),
+    ...(maxCurrentA !== undefined ? { maxCurrentA } : {}),
+  };
 }
 
 /** The lease end for a request at `now`. */

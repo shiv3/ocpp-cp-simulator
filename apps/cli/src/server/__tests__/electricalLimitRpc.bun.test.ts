@@ -264,6 +264,49 @@ describe("electrical.limit.* (#931)", () => {
     }
   });
 
+  it("onExpiry: a lease that runs out leaves its fallback cap", async () => {
+    const { deps, registry, events } = setup();
+    try {
+      await runRpc(deps, {
+        method: "electrical.limit.set",
+        params: {
+          cpId: CP_ID,
+          connectorId: 1,
+          source: "ems",
+          maxPowerW: 7000,
+          ttlMs: 30,
+          onExpiry: { maxPowerW: 2000 },
+        },
+      });
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      const got = (await runRpc(deps, {
+        method: "electrical.limit.get",
+        params: { cpId: CP_ID, connectorId: 1 },
+      })) as {
+        limits: Array<Record<string, unknown>>;
+        connectors: Array<{ externalCapW: number | null }>;
+      };
+      expect(got.limits).toHaveLength(1);
+      expect(got.limits[0]).toMatchObject({
+        maxPowerW: 2000,
+        validUntil: null,
+        fallback: true,
+      });
+      expect(got.connectors[0].externalCapW).toBe(2000);
+      expect(
+        events.map((e) => {
+          const d = e.data as { reason: string; externalCapW: number | null };
+          return [d.reason, d.externalCapW];
+        }),
+      ).toEqual([
+        ["set", 7000],
+        ["expire", 2000],
+      ]);
+    } finally {
+      registry.remove(CP_ID);
+    }
+  });
+
   it("refuses bad requests", async () => {
     const { deps, registry } = setup();
     try {

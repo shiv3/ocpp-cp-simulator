@@ -1316,7 +1316,10 @@ the deferred parts: [EMS / LMS co-simulation](../analyses/ems-lms-cosimulation-i
   status.
 - **Lease.** `ttlMs` (default 60 000, at most a day) or `validUntil`
   (simulation-clock epoch ms). When it runs out the limit falls away and the
-  connector recovers at once; renew before then to keep it. Limits are in
+  connector recovers at once; renew before then to keep it. With
+  `onExpiry: { maxPowerW?, maxCurrentA? }` the limit falls back to that cap
+  instead (same side), shown with `validUntil: null` and `fallback: true`; it
+  holds until cleared or set again, and `renew` refuses it. Limits are in
   memory: an OCPP `Reset` or a WebSocket outage keeps them, a daemon restart
   drops them. A controller that disconnects changes nothing by itself.
 - **`effective`** is read from the connector's operating point:
@@ -1342,8 +1345,7 @@ the deferred parts: [EMS / LMS co-simulation](../analyses/ems-lms-cosimulation-i
 - **Errors.** Unknown charge point or connector, or `renew` of a limit that
   does not exist: `not_found`. A request that breaks a rule above:
   `invalid_params` with the reason.
-- **Not yet:** a station-wide (EVSE 0) limit, a fallback cap at expiry
-  (`onExpiry`), phase switching, a pause below the minimum current, step-mode
+- **Not yet:** a station-wide (EVSE 0) limit, phase switching, a pause below the minimum current, step-mode
   time.
 
 ## Event push and rooms

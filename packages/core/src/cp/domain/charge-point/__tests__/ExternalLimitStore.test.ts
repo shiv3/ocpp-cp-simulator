@@ -262,3 +262,67 @@ describe("ChargePoint external limits (#931)", () => {
     cp.dispose();
   });
 });
+
+describe("ExternalLimitStore onExpiry fallback (#931 D5)", () => {
+  it("a lease with onExpiry falls back to that cap, which holds until cleared", async () => {
+    const { clock, store, changes } = makeStore();
+    store.set({
+      connectorId: 1,
+      source: "ems",
+      maxPowerW: 11000,
+      ttlMs: 1000,
+      onExpiry: { maxPowerW: 4000 },
+    });
+    expect(store.term(1)?.limits[0].maxPowerW).toBe(11000);
+    await clock.advanceBy(1000);
+    expect(store.term(1)).toEqual({
+      limits: [{ maxPowerW: 4000, maxCurrentA: undefined, side: "grid" }],
+    });
+    expect(store.list(1)).toEqual([
+      {
+        connectorId: 1,
+        source: "ems",
+        maxPowerW: 4000,
+        side: "grid",
+        setAt: START + 1000,
+        validUntil: null,
+        fallback: true,
+      },
+    ]);
+    // A day later it still holds; renew is refused, clear removes it.
+    await clock.advanceBy(MAX_TTL_MS);
+    expect(store.term(1)?.limits[0].maxPowerW).toBe(4000);
+    expect(codeOf(() => store.renew(1, "ems"))).toBe("invalid_params");
+    expect(store.clear(1, "ems")).toBe(1);
+    expect(store.term(1)).toBeUndefined();
+    expect(changes.map(([, r]) => r)).toEqual(["set", "expire", "clear"]);
+  });
+
+  it("setting the limit again replaces the fallback with a fresh lease", async () => {
+    const { clock, store } = makeStore();
+    store.set({
+      connectorId: 1,
+      source: "ems",
+      maxPowerW: 9000,
+      ttlMs: 10,
+      onExpiry: { maxCurrentA: 6 },
+    });
+    await clock.advanceBy(10);
+    expect(store.list(1)[0].fallback).toBe(true);
+    store.set({ connectorId: 1, source: "ems", maxPowerW: 9000, ttlMs: 50 });
+    expect(store.list(1)[0]).toMatchObject({ maxPowerW: 9000 });
+    await clock.advanceBy(50);
+    expect(store.term(1)).toBeUndefined();
+  });
+
+  it("refuses an empty or negative fallback", () => {
+    const { store } = makeStore();
+    const base = { connectorId: 1, source: "ems", maxPowerW: 1000 };
+    expect(codeOf(() => store.set({ ...base, onExpiry: {} }))).toBe(
+      "invalid_params",
+    );
+    expect(
+      codeOf(() => store.set({ ...base, onExpiry: { maxPowerW: -1 } })),
+    ).toBe("invalid_params");
+  });
+});

@@ -51,7 +51,16 @@ export const electricalLimitSchema = z
     maxCurrentA: z.number().optional(),
     side: z.enum(["grid", "vehicle"]),
     setAt: z.number(),
-    validUntil: z.number(),
+    /** `null` for a fallback cap (`onExpiry`), which holds until cleared. */
+    validUntil: z.number().nullable(),
+    onExpiry: z
+      .object({
+        maxPowerW: z.number().optional(),
+        maxCurrentA: z.number().optional(),
+      })
+      .strict()
+      .optional(),
+    fallback: z.literal(true).optional(),
   })
   .strict();
 
@@ -151,6 +160,15 @@ export const ELECTRICAL_METHODS = {
           "grid (default): the AC input, DC conversion losses included; vehicle: the connector output",
         ),
       ...lease,
+      onExpiry: z
+        .object({
+          maxPowerW: z.number().min(0).max(10_000_000).optional(),
+          maxCurrentA: z.number().min(0).max(100_000).optional(),
+        })
+        .optional()
+        .describe(
+          "Fallback cap once the lease runs out, held until cleared; absent: the limit falls away",
+        ),
     }),
     result: limitResult,
   },

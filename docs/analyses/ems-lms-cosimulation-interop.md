@@ -48,7 +48,9 @@ rejected alternative, and the follow-up list is a proposal (no issues were filed
   offered, delivered, grid input, currents, voltage, phases, SoC, energy,
   bounds by term, `limitedBy`, limits). Not built: the atomic multi-CP form,
   a `tick`, and a coalesced periodic event.
-- **Not built from D4/D5:** `phaseCount`, `onExpiry`, the min-current pause,
+- **`onExpiry`** (D5): a lease that runs out leaves its fallback cap,
+  held until cleared.
+- **Not built from D4/D5:** `phaseCount`, the min-current pause,
   `releaseOnDisconnect`; step mode (D7) and every third-party adapter.
 
 ## Recommendation in one paragraph

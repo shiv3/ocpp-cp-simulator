@@ -42,11 +42,14 @@ describe("blueprintFromOecs (#331)", () => {
       },
     });
     expect(warnings).toEqual([]);
-    // Valid for blueprint.save today (which strips schemaVersion and source).
-    expect(blueprintSchema.safeParse(blueprint).success).toBe(true);
+    // Valid for blueprint.save, which keeps schemaVersion and source.
+    const parsed = blueprintSchema.safeParse(blueprint);
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.source).toEqual(blueprint.source);
+    expect(parsed.data?.schemaVersion).toBe(1);
   });
 
-  it("records provenance in the #969 source shape", () => {
+  it("records provenance in the blueprint source shape", () => {
     const { blueprint } = ok(acWallbox());
     expect(blueprint.schemaVersion).toBe(1);
     expect(blueprint.source).toMatchObject({

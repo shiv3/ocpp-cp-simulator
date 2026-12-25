@@ -391,8 +391,9 @@ checked against the OECS 2.1.0 schema modules and examples (read 2026-12-24).
 `software.compatibleBackends`, which is not mapped. A 1.x document is refused
 with the supported list: its mapping was not checked.
 
-**Output.** The output follows the blueprint file shape of draft #969, so the
-file is ready for `--blueprint` once that change lands:
+**Output.** The output has the blueprint file shape (`schemaVersion`, `source`;
+[charger presets](../concepts/charger-presets.md)), so the file is ready for
+`--blueprint`:
 
 - `schemaVersion: 1`;
 - `source.format: "oecs"`;
@@ -401,8 +402,8 @@ file is ready for `--blueprint` once that change lands:
 - `unmapped[]` (`locator` = JSON Pointer);
 - `mapperRevision`.
 
-On a build without #969, `blueprint.save` accepts the file and drops
-`schemaVersion` and `source`.
+`blueprint.save` keeps `schemaVersion` and `source`; a daemon from before the
+blueprint file shape drops them.
 
 **What is mapped:**
 

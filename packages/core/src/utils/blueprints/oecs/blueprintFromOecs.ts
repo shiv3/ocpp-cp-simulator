@@ -7,10 +7,9 @@
  * materialized: the blueprint holds the values, not a reference to the
  * document, so a later change of the source does not change a simulation.
  *
- * The output follows the blueprint file shape of draft PR #969
- * (`schemaVersion`, `source` with `format: "oecs"`, the documents by SHA-256,
- * `unmapped[]`, `mapperRevision`). A build without that change still accepts
- * the blueprint through `blueprint.save` and drops the two fields.
+ * The output has the blueprint file shape (`schemaVersion`, `source` with
+ * `format: "oecs"`, the documents by SHA-256, `unmapped[]`, `mapperRevision`),
+ * which `blueprintSchema` keeps.
  *
  * What is mapped, and why the rest is not, is in
  * docs/analyses/oecs-as-a-charger-model-source.md.
@@ -53,7 +52,7 @@ export interface OecsCandidate {
   pointer: string;
 }
 
-/** A blueprint in the #969 file shape. */
+/** A blueprint in the blueprint file shape. */
 export interface OecsBlueprint {
   schemaVersion: 1;
   id: string;
@@ -111,7 +110,7 @@ const BOOT_LIMITS: Record<
   "2.x": { vendor: 50, model: 20, firmwareVersion: 50 },
 };
 
-/** Most `unmapped` entries the #969 provenance schema takes. */
+/** Most `unmapped` entries the blueprint provenance schema takes. */
 const MAX_UNMAPPED = 500;
 
 export function blueprintFromOecs(

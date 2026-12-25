@@ -2,6 +2,7 @@ import type { JsonObject } from "@ocpp-cp-simulator/contracts/behavior";
 import { cancellablePromise } from "./cancellable";
 import type { ChargePoint } from "../../domain/charge-point/ChargePoint";
 import type { Connector } from "../../domain/connector/Connector";
+import type { ConfigurationValue } from "../../domain/charge-point/Configuration";
 import { OCPPStatus, ReservationStatus } from "../../domain/types/OcppTypes";
 import {
   releaseReserved,
@@ -154,6 +155,11 @@ async function sendOcppCallTimed(
   }
 }
 
+/** A configuration value as ChangeConfiguration writes it (the
+ *  GetConfiguration text). */
+const configurationValueText = (entry: ConfigurationValue): string =>
+  Array.isArray(entry.value) ? entry.value.join(",") : String(entry.value);
+
 export const createScenarioExecutorCallbacks = (
   params: ScenarioRuntimeParams,
 ): ScenarioExecutorCallbacks => {
@@ -173,6 +179,22 @@ export const createScenarioExecutorCallbacks = (
   const runStartedAt = clockOf(chargePoint).now();
   // Schema 1.5 (#566): the rules this run armed, released when it ends.
   const armedOwners = new Map<string, RuleOwner>();
+  // SCN-13: station settings this run changed, put back when it ends, so the
+  // next run on the station does not inherit them. The value before the
+  // run's first change of each.
+  let unlockBefore: { value: Connector["unlockResponse"] } | undefined;
+  const configBefore = new Map<string, string>();
+  const restoreStationSettings = (): void => {
+    if (unlockBefore) connector.unlockResponse = unlockBefore.value;
+    unlockBefore = undefined;
+    for (const [key, value] of configBefore) {
+      chargePoint.configuration.applyChange(key, value, {
+        operator: true,
+        bypassGuard: true,
+      });
+    }
+    configBefore.clear();
+  };
 
   const callbacks: ScenarioExecutorCallbacks & {
     onGetTransactionMeterStart: () => number | null;
@@ -420,6 +442,7 @@ export const createScenarioExecutorCallbacks = (
       armedOwners.set(`${behaviorId}:${connector.id}:${nodeId}`, owner);
     },
     onRunEnded: () => {
+      restoreStationSettings();
       for (const hook of openHooks) hook.abort();
       openHooks.clear();
       if (armedOwners.size === 0) return;
@@ -511,6 +534,7 @@ export const createScenarioExecutorCallbacks = (
       chargePoint.sendStatusNotificationRaw(targetId, status, opts);
     },
     onSetUnlockOutcome: (outcome) => {
+      if (!unlockBefore) unlockBefore = { value: connector.unlockResponse };
       connector.unlockResponse = outcome;
     },
     onArmResponseOverride: (action, status) => {
@@ -543,6 +567,10 @@ export const createScenarioExecutorCallbacks = (
       chargePoint.clearCertificateQuirks();
     },
     onConfigSet: (key, value) => {
+      if (!configBefore.has(key)) {
+        const before = chargePoint.configuration.get(key);
+        if (before) configBefore.set(key, configurationValueText(before));
+      }
       chargePoint.configuration.applyChange(key, value, { operator: true });
     },
     onSendOcppCall: (request) => sendOcppCallTimed(chargePoint, request),

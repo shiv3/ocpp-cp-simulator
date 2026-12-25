@@ -127,6 +127,7 @@ function createRuntimeMocks(connectorIds = [1]) {
     ),
     configuration: {
       applyChange: vi.fn(),
+      get: vi.fn(() => undefined),
     },
     topology: StationTopology.identity(2),
     reservationManager: {

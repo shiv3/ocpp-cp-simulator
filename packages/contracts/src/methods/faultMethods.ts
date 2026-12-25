@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { STR_256, STR_64K } from "../limits";
-import { ANY } from "../schemas/common";
 
 /** The OCPP 1.6 ChargePointErrorCode values a fault can name (not NoError). */
 const FAULT_ERROR_CODES = [
@@ -20,6 +19,27 @@ const FAULT_ERROR_CODES = [
   "UnderVoltage",
   "WeakSignal",
 ] as const;
+
+const activeFaultSchema = z.object({
+  faultId: STR_256,
+  connectorId: z.number().int().min(0),
+  severity: z.enum(["warning", "fault"]),
+  errorCode: z.string().max(64),
+  vendorErrorCode: z.string().max(64).optional(),
+  mrec: z.number().int().optional(),
+  info: z.string().max(64).optional(),
+  interruptCharging: z.boolean(),
+  raisedAt: z.string().max(64),
+});
+
+const faultFailureSchema = z.object({
+  ok: z.literal(false),
+  error: z.string().max(64),
+});
+
+/** `{ ok: true, ...value }` or `{ ok: false, error }`. */
+const faultAnswer = <T extends z.ZodRawShape>(value: T) =>
+  z.union([z.object({ ok: z.literal(true), ...value }), faultFailureSchema]);
 
 /**
  * #1154: stateful hardware faults. Answers `{ ok: true, ... }` or
@@ -69,7 +89,11 @@ export const FAULT_METHODS = {
         .describe("fault only: stop the running transaction (default true)"),
       faultId: STR_256.optional().describe("A name for the fault"),
     }),
-    result: ANY,
+    result: faultAnswer({
+      fault: activeFaultSchema,
+      alreadyActive: z.boolean(),
+      transactionStopped: z.boolean(),
+    }),
   },
   "fault.clear": {
     params: z.object({
@@ -79,10 +103,10 @@ export const FAULT_METHODS = {
       mrec: z.number().int().min(1).max(999).optional(),
       all: z.boolean().optional(),
     }),
-    result: ANY,
+    result: faultAnswer({ cleared: z.array(activeFaultSchema).max(1000) }),
   },
   "fault.list": {
     params: z.object({ cpId: STR_64K }),
-    result: ANY,
+    result: faultAnswer({ faults: z.array(activeFaultSchema).max(1000) }),
   },
 } satisfies Record<string, { params: z.ZodTypeAny; result: z.ZodTypeAny }>;

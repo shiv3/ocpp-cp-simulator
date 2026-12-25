@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.16",
+  "schemaVersion": "1.17",
   "id": "essential-cp-behavior-201",
   "name": "Essential CP Behavior (OCPP 2.0.1 / 2.1)",
   "description": "Auto-start on connect: plug in, wait for RequestStartTransaction, run a transaction with auto-meter (stops at the EV's target SoC), wait for RequestStopTransaction, then plug out. OCPP 2.0.1 / 2.1 variant of Essential CP Behavior.",

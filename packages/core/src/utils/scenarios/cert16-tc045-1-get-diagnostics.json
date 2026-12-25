@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.16",
+  "schemaVersion": "1.17",
   "id": "cert16-tc045-1-get-diagnostics",
   "name": "Cert 1.6 Firmware: TC_045_1 Get Diagnostics",
   "description": "CSMS sends GetDiagnostics.req with an upload location; CP responds with fileName 'diagnostics.txt' and sends DiagnosticsStatusNotification (Uploading, then Uploaded on successful POST to the location, or UploadFailed if the location is unreachable or returns non-2xx HTTP status — both outcomes are certification-relevant). If the upload is slow, status notifications may continue to arrive after the scenario itself has ended.",

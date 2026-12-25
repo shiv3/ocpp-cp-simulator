@@ -3,7 +3,7 @@
   "$id": "https://github.com/shiv3/ocpp-cp-simulator/packages/contracts/schema/control-plane.schema.json",
   "title": "OCPP CP Simulator control plane",
   "description": "Generated from packages/contracts by scripts/control-plane-schema.ts; do not edit. Socket.IO: emit \"rpc\" with rpc.request and receive rpc.ack, whose result matches the method's result; pushes arrive as \"event\" with event.envelope.",
-  "x-contractVersion": "2.0",
+  "x-contractVersion": "2.1",
   "x-methods": [
     {
       "method": "connect",
@@ -930,6 +930,39 @@
       }
     },
     {
+      "method": "tls_root.list",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/tls_root.list.params"
+      },
+      "result": {
+        "$ref": "#/definitions/tls_root.list.result"
+      }
+    },
+    {
+      "method": "tls_root.import",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/tls_root.import.params"
+      },
+      "result": {
+        "$ref": "#/definitions/tls_root.import.result"
+      }
+    },
+    {
+      "method": "tls_root.delete",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/tls_root.delete.params"
+      },
+      "result": {
+        "$ref": "#/definitions/tls_root.delete.result"
+      }
+    },
+    {
       "method": "blueprint.import_oecs",
       "explicit": true,
       "socketOnly": false,
@@ -1249,6 +1282,17 @@
       }
     },
     {
+      "method": "cp.monitors.get",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/cp.monitors.get.params"
+      },
+      "result": {
+        "$ref": "#/definitions/cp.monitors.get.result"
+      }
+    },
+    {
       "method": "scenario.definitions.list",
       "explicit": true,
       "socketOnly": false,
@@ -1488,6 +1532,94 @@
       },
       "result": {
         "$ref": "#/definitions/vehicle_catalog.get_variant.result"
+      }
+    },
+    {
+      "method": "electrical.limit.set",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/electrical.limit.set.params"
+      },
+      "result": {
+        "$ref": "#/definitions/electrical.limit.set.result"
+      }
+    },
+    {
+      "method": "electrical.limit.renew",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/electrical.limit.renew.params"
+      },
+      "result": {
+        "$ref": "#/definitions/electrical.limit.renew.result"
+      }
+    },
+    {
+      "method": "electrical.limit.clear",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/electrical.limit.clear.params"
+      },
+      "result": {
+        "$ref": "#/definitions/electrical.limit.clear.result"
+      }
+    },
+    {
+      "method": "electrical.limit.get",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/electrical.limit.get.params"
+      },
+      "result": {
+        "$ref": "#/definitions/electrical.limit.get.result"
+      }
+    },
+    {
+      "method": "electrical.snapshot",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/electrical.snapshot.params"
+      },
+      "result": {
+        "$ref": "#/definitions/electrical.snapshot.result"
+      }
+    },
+    {
+      "method": "fault.raise",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/fault.raise.params"
+      },
+      "result": {
+        "$ref": "#/definitions/fault.raise.result"
+      }
+    },
+    {
+      "method": "fault.clear",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/fault.clear.params"
+      },
+      "result": {
+        "$ref": "#/definitions/fault.clear.result"
+      }
+    },
+    {
+      "method": "fault.list",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/fault.list.params"
+      },
+      "result": {
+        "$ref": "#/definitions/fault.list.result"
       }
     }
   ],
@@ -1860,6 +1992,31 @@
           "description": "Path to a PEM CA bundle verifying the CSMS certificate. Omit to use the system trust store; passing one REPLACES the default roots",
           "type": "string",
           "maxLength": 65536
+        },
+        "tlsTrust": {
+          "description": "TLS trust anchors from the shared registry (tls_root.import) instead of a file: { mode: \"default\" } is the runtime's own roots (what omitting it does); { mode: \"custom-only\", rootFingerprints: [...] } verifies the CSMS against exactly those roots, with no fallback to the defaults. Not combinable with tlsCaPath or tls.ca (invalid_params); an unknown fingerprint or an empty custom-only list is invalid_params. cp.update without it keeps the current choice; send { mode: \"default\" } to go back. Bun and Node only",
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "default",
+                "custom-only"
+              ]
+            },
+            "rootFingerprints": {
+              "maxItems": 64,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "additionalProperties": false
         },
         "tlsCertPath": {
           "description": "Path to the PEM client certificate for security profile 3 mutual TLS",
@@ -2271,6 +2428,30 @@
                       }
                     },
                     "additionalProperties": false
+                  },
+                  "bidirectional": {
+                    "type": "object",
+                    "properties": {
+                      "maxDischargePowerW": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "description": "Most the hardware takes out of a vehicle, watts"
+                      },
+                      "derControls": {
+                        "description": "DER control types the EVSE supports (OCPP 2.1 DERControlEnumType); absent: none",
+                        "maxItems": 22,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 50
+                        }
+                      }
+                    },
+                    "required": [
+                      "maxDischargePowerW"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -2456,6 +2637,52 @@
                   "additionalProperties": false
                 }
               },
+              "additionalProperties": false
+            },
+            "tariffCost": {
+              "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+              "type": "object",
+              "properties": {
+                "currency": {
+                  "description": "ISO 4217 currency code (Currency); default EUR",
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                },
+                "tariffFallbackMessage": {
+                  "description": "Shown when no driver-specific tariff is known (I04)",
+                  "type": "string",
+                  "maxLength": 255
+                },
+                "totalCostFallbackMessage": {
+                  "description": "Shown when a transaction ends offline (I05)",
+                  "type": "string",
+                  "maxLength": 255
+                }
+              },
+              "additionalProperties": false
+            },
+            "networkFailover": {
+              "description": "OCPP 2.x: the station connects through its stored network profiles in the order of OCPPCommCtrlr.NetworkConfigurationPriority (B09, B10); absent: those variables are not published and the station connects to its own URL",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
+            "csmsUrlChange": {
+              "description": "Daemon-hosted OCPP 1.6J: the station has the vendor keys SimCsmsUrlChange, SimCsmsUrl, SimOcppVersion and their *Pending keys that move it to another central system; absent: it has none of them (GetConfiguration lists them under unknownKey)",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
+            "externalLimits": {
+              "description": "OCPP 2.x: the station can report external electrical limits (SmartChargingCtrlr.ExternalControlSignalsEnabled, NotifyChargingLimitWithSchedules, LimitChangeSignificance); absent: those variables are not published and nothing is reported",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
+            "displayMessages": {
+              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+              "type": "object",
+              "properties": {},
               "additionalProperties": false
             }
           },
@@ -2885,6 +3112,31 @@
               "type": "string",
               "maxLength": 65536
             },
+            "tlsTrust": {
+              "description": "TLS trust anchors from the shared registry (tls_root.import) instead of a file: { mode: \"default\" } is the runtime's own roots (what omitting it does); { mode: \"custom-only\", rootFingerprints: [...] } verifies the CSMS against exactly those roots, with no fallback to the defaults. Not combinable with tlsCaPath or tls.ca (invalid_params); an unknown fingerprint or an empty custom-only list is invalid_params. cp.update without it keeps the current choice; send { mode: \"default\" } to go back. Bun and Node only",
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "default",
+                    "custom-only"
+                  ]
+                },
+                "rootFingerprints": {
+                  "maxItems": 64,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                }
+              },
+              "required": [
+                "mode"
+              ],
+              "additionalProperties": false
+            },
             "tlsCertPath": {
               "description": "Path to the PEM client certificate for security profile 3 mutual TLS",
               "type": "string",
@@ -3295,6 +3547,30 @@
                           }
                         },
                         "additionalProperties": false
+                      },
+                      "bidirectional": {
+                        "type": "object",
+                        "properties": {
+                          "maxDischargePowerW": {
+                            "type": "number",
+                            "exclusiveMinimum": 0,
+                            "description": "Most the hardware takes out of a vehicle, watts"
+                          },
+                          "derControls": {
+                            "description": "DER control types the EVSE supports (OCPP 2.1 DERControlEnumType); absent: none",
+                            "maxItems": 22,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 50
+                            }
+                          }
+                        },
+                        "required": [
+                          "maxDischargePowerW"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -3480,6 +3756,52 @@
                       "additionalProperties": false
                     }
                   },
+                  "additionalProperties": false
+                },
+                "tariffCost": {
+                  "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+                  "type": "object",
+                  "properties": {
+                    "currency": {
+                      "description": "ISO 4217 currency code (Currency); default EUR",
+                      "type": "string",
+                      "pattern": "^[A-Z]{3}$"
+                    },
+                    "tariffFallbackMessage": {
+                      "description": "Shown when no driver-specific tariff is known (I04)",
+                      "type": "string",
+                      "maxLength": 255
+                    },
+                    "totalCostFallbackMessage": {
+                      "description": "Shown when a transaction ends offline (I05)",
+                      "type": "string",
+                      "maxLength": 255
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "networkFailover": {
+                  "description": "OCPP 2.x: the station connects through its stored network profiles in the order of OCPPCommCtrlr.NetworkConfigurationPriority (B09, B10); absent: those variables are not published and the station connects to its own URL",
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                },
+                "csmsUrlChange": {
+                  "description": "Daemon-hosted OCPP 1.6J: the station has the vendor keys SimCsmsUrlChange, SimCsmsUrl, SimOcppVersion and their *Pending keys that move it to another central system; absent: it has none of them (GetConfiguration lists them under unknownKey)",
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                },
+                "externalLimits": {
+                  "description": "OCPP 2.x: the station can report external electrical limits (SmartChargingCtrlr.ExternalControlSignalsEnabled, NotifyChargingLimitWithSchedules, LimitChangeSignificance); absent: those variables are not published and nothing is reported",
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                },
+                "displayMessages": {
+                  "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+                  "type": "object",
+                  "properties": {},
                   "additionalProperties": false
                 }
               },
@@ -4173,6 +4495,31 @@
                           "type": "string",
                           "maxLength": 65536
                         },
+                        "tlsTrust": {
+                          "description": "TLS trust anchors from the shared registry (tls_root.import) instead of a file: { mode: \"default\" } is the runtime's own roots (what omitting it does); { mode: \"custom-only\", rootFingerprints: [...] } verifies the CSMS against exactly those roots, with no fallback to the defaults. Not combinable with tlsCaPath or tls.ca (invalid_params); an unknown fingerprint or an empty custom-only list is invalid_params. cp.update without it keeps the current choice; send { mode: \"default\" } to go back. Bun and Node only",
+                          "type": "object",
+                          "properties": {
+                            "mode": {
+                              "type": "string",
+                              "enum": [
+                                "default",
+                                "custom-only"
+                              ]
+                            },
+                            "rootFingerprints": {
+                              "maxItems": 64,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{64}$"
+                              }
+                            }
+                          },
+                          "required": [
+                            "mode"
+                          ],
+                          "additionalProperties": false
+                        },
                         "tlsCertPath": {
                           "description": "Path to the PEM client certificate for security profile 3 mutual TLS",
                           "type": "string",
@@ -4568,6 +4915,30 @@
                                       }
                                     },
                                     "additionalProperties": false
+                                  },
+                                  "bidirectional": {
+                                    "type": "object",
+                                    "properties": {
+                                      "maxDischargePowerW": {
+                                        "type": "number",
+                                        "exclusiveMinimum": 0,
+                                        "description": "Most the hardware takes out of a vehicle, watts"
+                                      },
+                                      "derControls": {
+                                        "description": "DER control types the EVSE supports (OCPP 2.1 DERControlEnumType); absent: none",
+                                        "maxItems": 22,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 50
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "maxDischargePowerW"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 },
                                 "required": [
@@ -4753,6 +5124,52 @@
                                   "additionalProperties": false
                                 }
                               },
+                              "additionalProperties": false
+                            },
+                            "tariffCost": {
+                              "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "description": "ISO 4217 currency code (Currency); default EUR",
+                                  "type": "string",
+                                  "pattern": "^[A-Z]{3}$"
+                                },
+                                "tariffFallbackMessage": {
+                                  "description": "Shown when no driver-specific tariff is known (I04)",
+                                  "type": "string",
+                                  "maxLength": 255
+                                },
+                                "totalCostFallbackMessage": {
+                                  "description": "Shown when a transaction ends offline (I05)",
+                                  "type": "string",
+                                  "maxLength": 255
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "networkFailover": {
+                              "description": "OCPP 2.x: the station connects through its stored network profiles in the order of OCPPCommCtrlr.NetworkConfigurationPriority (B09, B10); absent: those variables are not published and the station connects to its own URL",
+                              "type": "object",
+                              "properties": {},
+                              "additionalProperties": false
+                            },
+                            "csmsUrlChange": {
+                              "description": "Daemon-hosted OCPP 1.6J: the station has the vendor keys SimCsmsUrlChange, SimCsmsUrl, SimOcppVersion and their *Pending keys that move it to another central system; absent: it has none of them (GetConfiguration lists them under unknownKey)",
+                              "type": "object",
+                              "properties": {},
+                              "additionalProperties": false
+                            },
+                            "externalLimits": {
+                              "description": "OCPP 2.x: the station can report external electrical limits (SmartChargingCtrlr.ExternalControlSignalsEnabled, NotifyChargingLimitWithSchedules, LimitChangeSignificance); absent: those variables are not published and nothing is reported",
+                              "type": "object",
+                              "properties": {},
+                              "additionalProperties": false
+                            },
+                            "displayMessages": {
+                              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+                              "type": "object",
+                              "properties": {},
                               "additionalProperties": false
                             }
                           },
@@ -7244,6 +7661,31 @@
           "type": "string",
           "maxLength": 65536
         },
+        "tlsTrust": {
+          "description": "TLS trust anchors from the shared registry (tls_root.import) instead of a file: { mode: \"default\" } is the runtime's own roots (what omitting it does); { mode: \"custom-only\", rootFingerprints: [...] } verifies the CSMS against exactly those roots, with no fallback to the defaults. Not combinable with tlsCaPath or tls.ca (invalid_params); an unknown fingerprint or an empty custom-only list is invalid_params. cp.update without it keeps the current choice; send { mode: \"default\" } to go back. Bun and Node only",
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "default",
+                "custom-only"
+              ]
+            },
+            "rootFingerprints": {
+              "maxItems": 64,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "additionalProperties": false
+        },
         "tlsCertPath": {
           "description": "Path to the PEM client certificate for security profile 3 mutual TLS",
           "type": "string",
@@ -7654,6 +8096,30 @@
                       }
                     },
                     "additionalProperties": false
+                  },
+                  "bidirectional": {
+                    "type": "object",
+                    "properties": {
+                      "maxDischargePowerW": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "description": "Most the hardware takes out of a vehicle, watts"
+                      },
+                      "derControls": {
+                        "description": "DER control types the EVSE supports (OCPP 2.1 DERControlEnumType); absent: none",
+                        "maxItems": 22,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 50
+                        }
+                      }
+                    },
+                    "required": [
+                      "maxDischargePowerW"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -7840,6 +8306,52 @@
                 }
               },
               "additionalProperties": false
+            },
+            "tariffCost": {
+              "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+              "type": "object",
+              "properties": {
+                "currency": {
+                  "description": "ISO 4217 currency code (Currency); default EUR",
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                },
+                "tariffFallbackMessage": {
+                  "description": "Shown when no driver-specific tariff is known (I04)",
+                  "type": "string",
+                  "maxLength": 255
+                },
+                "totalCostFallbackMessage": {
+                  "description": "Shown when a transaction ends offline (I05)",
+                  "type": "string",
+                  "maxLength": 255
+                }
+              },
+              "additionalProperties": false
+            },
+            "networkFailover": {
+              "description": "OCPP 2.x: the station connects through its stored network profiles in the order of OCPPCommCtrlr.NetworkConfigurationPriority (B09, B10); absent: those variables are not published and the station connects to its own URL",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
+            "csmsUrlChange": {
+              "description": "Daemon-hosted OCPP 1.6J: the station has the vendor keys SimCsmsUrlChange, SimCsmsUrl, SimOcppVersion and their *Pending keys that move it to another central system; absent: it has none of them (GetConfiguration lists them under unknownKey)",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
+            "externalLimits": {
+              "description": "OCPP 2.x: the station can report external electrical limits (SmartChargingCtrlr.ExternalControlSignalsEnabled, NotifyChargingLimitWithSchedules, LimitChangeSignificance); absent: those variables are not published and nothing is reported",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
+            "displayMessages": {
+              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
             }
           },
           "required": [
@@ -7915,6 +8427,38 @@
       },
       "required": [
         "id"
+      ]
+    },
+    "tls_root.list.params": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/connect.params"
+        }
+      ]
+    },
+    "tls_root.import.params": {
+      "type": "object",
+      "properties": {
+        "pem": {
+          "type": "string",
+          "maxLength": 262144
+        },
+        "der": {
+          "type": "string",
+          "maxLength": 262144
+        }
+      }
+    },
+    "tls_root.delete.params": {
+      "type": "object",
+      "properties": {
+        "fingerprint": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "fingerprint"
       ]
     },
     "blueprint.import_oecs.params": {
@@ -8323,6 +8867,31 @@
           "type": "string",
           "maxLength": 65536
         },
+        "tlsTrust": {
+          "description": "TLS trust anchors from the shared registry (tls_root.import) instead of a file: { mode: \"default\" } is the runtime's own roots (what omitting it does); { mode: \"custom-only\", rootFingerprints: [...] } verifies the CSMS against exactly those roots, with no fallback to the defaults. Not combinable with tlsCaPath or tls.ca (invalid_params); an unknown fingerprint or an empty custom-only list is invalid_params. cp.update without it keeps the current choice; send { mode: \"default\" } to go back. Bun and Node only",
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "default",
+                "custom-only"
+              ]
+            },
+            "rootFingerprints": {
+              "maxItems": 64,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "additionalProperties": false
+        },
         "tlsCertPath": {
           "description": "Path to the PEM client certificate for security profile 3 mutual TLS",
           "type": "string",
@@ -8733,6 +9302,30 @@
                       }
                     },
                     "additionalProperties": false
+                  },
+                  "bidirectional": {
+                    "type": "object",
+                    "properties": {
+                      "maxDischargePowerW": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "description": "Most the hardware takes out of a vehicle, watts"
+                      },
+                      "derControls": {
+                        "description": "DER control types the EVSE supports (OCPP 2.1 DERControlEnumType); absent: none",
+                        "maxItems": 22,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 50
+                        }
+                      }
+                    },
+                    "required": [
+                      "maxDischargePowerW"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -8918,6 +9511,52 @@
                   "additionalProperties": false
                 }
               },
+              "additionalProperties": false
+            },
+            "tariffCost": {
+              "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+              "type": "object",
+              "properties": {
+                "currency": {
+                  "description": "ISO 4217 currency code (Currency); default EUR",
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                },
+                "tariffFallbackMessage": {
+                  "description": "Shown when no driver-specific tariff is known (I04)",
+                  "type": "string",
+                  "maxLength": 255
+                },
+                "totalCostFallbackMessage": {
+                  "description": "Shown when a transaction ends offline (I05)",
+                  "type": "string",
+                  "maxLength": 255
+                }
+              },
+              "additionalProperties": false
+            },
+            "networkFailover": {
+              "description": "OCPP 2.x: the station connects through its stored network profiles in the order of OCPPCommCtrlr.NetworkConfigurationPriority (B09, B10); absent: those variables are not published and the station connects to its own URL",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
+            "csmsUrlChange": {
+              "description": "Daemon-hosted OCPP 1.6J: the station has the vendor keys SimCsmsUrlChange, SimCsmsUrl, SimOcppVersion and their *Pending keys that move it to another central system; absent: it has none of them (GetConfiguration lists them under unknownKey)",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
+            "externalLimits": {
+              "description": "OCPP 2.x: the station can report external electrical limits (SmartChargingCtrlr.ExternalControlSignalsEnabled, NotifyChargingLimitWithSchedules, LimitChangeSignificance); absent: those variables are not published and nothing is reported",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
+            "displayMessages": {
+              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+              "type": "object",
+              "properties": {},
               "additionalProperties": false
             }
           },
@@ -9455,6 +10094,31 @@
           "type": "string",
           "maxLength": 65536
         },
+        "tlsTrust": {
+          "description": "TLS trust anchors from the shared registry (tls_root.import) instead of a file: { mode: \"default\" } is the runtime's own roots (what omitting it does); { mode: \"custom-only\", rootFingerprints: [...] } verifies the CSMS against exactly those roots, with no fallback to the defaults. Not combinable with tlsCaPath or tls.ca (invalid_params); an unknown fingerprint or an empty custom-only list is invalid_params. cp.update without it keeps the current choice; send { mode: \"default\" } to go back. Bun and Node only",
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "default",
+                "custom-only"
+              ]
+            },
+            "rootFingerprints": {
+              "maxItems": 64,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "additionalProperties": false
+        },
         "tlsCertPath": {
           "description": "Path to the PEM client certificate for security profile 3 mutual TLS",
           "type": "string",
@@ -9865,6 +10529,30 @@
                       }
                     },
                     "additionalProperties": false
+                  },
+                  "bidirectional": {
+                    "type": "object",
+                    "properties": {
+                      "maxDischargePowerW": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "description": "Most the hardware takes out of a vehicle, watts"
+                      },
+                      "derControls": {
+                        "description": "DER control types the EVSE supports (OCPP 2.1 DERControlEnumType); absent: none",
+                        "maxItems": 22,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 50
+                        }
+                      }
+                    },
+                    "required": [
+                      "maxDischargePowerW"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -10050,6 +10738,52 @@
                   "additionalProperties": false
                 }
               },
+              "additionalProperties": false
+            },
+            "tariffCost": {
+              "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+              "type": "object",
+              "properties": {
+                "currency": {
+                  "description": "ISO 4217 currency code (Currency); default EUR",
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                },
+                "tariffFallbackMessage": {
+                  "description": "Shown when no driver-specific tariff is known (I04)",
+                  "type": "string",
+                  "maxLength": 255
+                },
+                "totalCostFallbackMessage": {
+                  "description": "Shown when a transaction ends offline (I05)",
+                  "type": "string",
+                  "maxLength": 255
+                }
+              },
+              "additionalProperties": false
+            },
+            "networkFailover": {
+              "description": "OCPP 2.x: the station connects through its stored network profiles in the order of OCPPCommCtrlr.NetworkConfigurationPriority (B09, B10); absent: those variables are not published and the station connects to its own URL",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
+            "csmsUrlChange": {
+              "description": "Daemon-hosted OCPP 1.6J: the station has the vendor keys SimCsmsUrlChange, SimCsmsUrl, SimOcppVersion and their *Pending keys that move it to another central system; absent: it has none of them (GetConfiguration lists them under unknownKey)",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
+            "externalLimits": {
+              "description": "OCPP 2.x: the station can report external electrical limits (SmartChargingCtrlr.ExternalControlSignalsEnabled, NotifyChargingLimitWithSchedules, LimitChangeSignificance); absent: those variables are not published and nothing is reported",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
+            "displayMessages": {
+              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+              "type": "object",
+              "properties": {},
               "additionalProperties": false
             }
           },
@@ -10743,6 +11477,19 @@
         "cpId",
         "key",
         "value"
+      ]
+    },
+    "cp.monitors.get.params": {
+      "type": "object",
+      "properties": {
+        "cpId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65536
+        }
+      },
+      "required": [
+        "cpId"
       ]
     },
     "scenario.definitions.list.params": {
@@ -11455,6 +12202,296 @@
         "variantId"
       ]
     },
+    "electrical.limit.set.params": {
+      "type": "object",
+      "properties": {
+        "cpId": {
+          "type": "string",
+          "maxLength": 65536
+        },
+        "connectorId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^[a-z0-9._-]{1,64}$",
+          "description": "Owner of the limit, [a-z0-9._-]{1,64}; a source edits only its own limit"
+        },
+        "maxPowerW": {
+          "description": "Power cap in W on `side`",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000000
+        },
+        "maxCurrentA": {
+          "description": "Current cap in A, converted with the connector's voltage, phases and power factor (DC: the output current)",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "side": {
+          "description": "grid (default): the AC input, DC conversion losses included; vehicle: the connector output",
+          "type": "string",
+          "enum": [
+            "grid",
+            "vehicle"
+          ]
+        },
+        "ttlMs": {
+          "description": "Lease length from now in ms; default 60000",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400000
+        },
+        "validUntil": {
+          "description": "Lease end in simulation-clock epoch ms; not with ttlMs",
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "onExpiry": {
+          "description": "Fallback cap once the lease runs out, held until cleared; absent: the limit falls away",
+          "type": "object",
+          "properties": {
+            "maxPowerW": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000000
+            },
+            "maxCurrentA": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100000
+            }
+          }
+        },
+        "limitSource": {
+          "description": "OCPP 2.x chargingLimitSource of the limit (default EMS; never CSO); reported while SmartChargingCtrlr.ExternalControlSignalsEnabled is true",
+          "type": "string",
+          "enum": [
+            "EMS",
+            "SO",
+            "Other"
+          ]
+        },
+        "gridCritical": {
+          "description": "OCPP 2.x isGridCritical of the reported limit",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "cpId",
+        "connectorId",
+        "source"
+      ]
+    },
+    "electrical.limit.renew.params": {
+      "type": "object",
+      "properties": {
+        "cpId": {
+          "type": "string",
+          "maxLength": 65536
+        },
+        "connectorId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^[a-z0-9._-]{1,64}$",
+          "description": "Owner of the limit, [a-z0-9._-]{1,64}; a source edits only its own limit"
+        },
+        "ttlMs": {
+          "description": "Lease length from now in ms; default 60000",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400000
+        },
+        "validUntil": {
+          "description": "Lease end in simulation-clock epoch ms; not with ttlMs",
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "cpId",
+        "connectorId",
+        "source"
+      ]
+    },
+    "electrical.limit.clear.params": {
+      "type": "object",
+      "properties": {
+        "cpId": {
+          "type": "string",
+          "maxLength": 65536
+        },
+        "connectorId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "source": {
+          "description": "Absent: clear every source's limit on the connector",
+          "type": "string",
+          "pattern": "^[a-z0-9._-]{1,64}$"
+        }
+      },
+      "required": [
+        "cpId",
+        "connectorId"
+      ]
+    },
+    "electrical.limit.get.params": {
+      "type": "object",
+      "properties": {
+        "cpId": {
+          "type": "string",
+          "maxLength": 65536
+        },
+        "connectorId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        }
+      },
+      "required": [
+        "cpId"
+      ]
+    },
+    "electrical.snapshot.params": {
+      "type": "object",
+      "properties": {
+        "cpId": {
+          "type": "string",
+          "maxLength": 65536
+        },
+        "connectorId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        }
+      },
+      "required": [
+        "cpId"
+      ]
+    },
+    "fault.raise.params": {
+      "type": "object",
+      "properties": {
+        "cpId": {
+          "type": "string",
+          "maxLength": 65536
+        },
+        "connectorId": {
+          "description": "Connector the fault belongs to; 0 or absent: the station",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "mrec": {
+          "description": "An MREC number from the built-in table; sets the error code and the CXnnn tech code",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999
+        },
+        "errorCode": {
+          "description": "OCPP 1.6 errorCode when no mrec is given",
+          "type": "string",
+          "enum": [
+            "ConnectorLockFailure",
+            "EVCommunicationError",
+            "GroundFailure",
+            "HighTemperature",
+            "InternalError",
+            "LocalListConflict",
+            "OtherError",
+            "OverCurrentFailure",
+            "OverVoltage",
+            "PowerMeterFailure",
+            "PowerSwitchFailure",
+            "ReaderFailure",
+            "ResetFailure",
+            "UnderVoltage",
+            "WeakSignal"
+          ]
+        },
+        "vendorErrorCode": {
+          "description": "1.6 vendorErrorCode / 2.x techCode when no mrec is given",
+          "type": "string",
+          "maxLength": 50
+        },
+        "info": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "severity": {
+          "description": "fault (default): the connector is Faulted and the running transaction stops; warning: the error is reported, nothing is blocked",
+          "type": "string",
+          "enum": [
+            "warning",
+            "fault"
+          ]
+        },
+        "interruptCharging": {
+          "description": "fault only: stop the running transaction (default true)",
+          "type": "boolean"
+        },
+        "faultId": {
+          "description": "A name for the fault",
+          "type": "string",
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "cpId"
+      ]
+    },
+    "fault.clear.params": {
+      "type": "object",
+      "properties": {
+        "cpId": {
+          "type": "string",
+          "maxLength": 65536
+        },
+        "faultId": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "connectorId": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "mrec": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999
+        },
+        "all": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "cpId"
+      ]
+    },
+    "fault.list.params": {
+      "type": "object",
+      "properties": {
+        "cpId": {
+          "type": "string",
+          "maxLength": 65536
+        }
+      },
+      "required": [
+        "cpId"
+      ]
+    },
     "output.CpListItem": {
       "type": "object",
       "properties": {
@@ -11724,6 +12761,30 @@
         "tlsCaPath": {
           "type": "string",
           "maxLength": 65536
+        },
+        "tlsTrust": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "default",
+                "custom-only"
+              ]
+            },
+            "rootFingerprints": {
+              "maxItems": 64,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "additionalProperties": false
         },
         "tlsCertPath": {
           "type": "string",
@@ -12010,6 +13071,30 @@
                       }
                     },
                     "additionalProperties": false
+                  },
+                  "bidirectional": {
+                    "type": "object",
+                    "properties": {
+                      "maxDischargePowerW": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "description": "Most the hardware takes out of a vehicle, watts"
+                      },
+                      "derControls": {
+                        "description": "DER control types the EVSE supports (OCPP 2.1 DERControlEnumType); absent: none",
+                        "maxItems": 22,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 50
+                        }
+                      }
+                    },
+                    "required": [
+                      "maxDischargePowerW"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -12195,6 +13280,52 @@
                   "additionalProperties": false
                 }
               },
+              "additionalProperties": false
+            },
+            "tariffCost": {
+              "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+              "type": "object",
+              "properties": {
+                "currency": {
+                  "description": "ISO 4217 currency code (Currency); default EUR",
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                },
+                "tariffFallbackMessage": {
+                  "description": "Shown when no driver-specific tariff is known (I04)",
+                  "type": "string",
+                  "maxLength": 255
+                },
+                "totalCostFallbackMessage": {
+                  "description": "Shown when a transaction ends offline (I05)",
+                  "type": "string",
+                  "maxLength": 255
+                }
+              },
+              "additionalProperties": false
+            },
+            "networkFailover": {
+              "description": "OCPP 2.x: the station connects through its stored network profiles in the order of OCPPCommCtrlr.NetworkConfigurationPriority (B09, B10); absent: those variables are not published and the station connects to its own URL",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
+            "csmsUrlChange": {
+              "description": "Daemon-hosted OCPP 1.6J: the station has the vendor keys SimCsmsUrlChange, SimCsmsUrl, SimOcppVersion and their *Pending keys that move it to another central system; absent: it has none of them (GetConfiguration lists them under unknownKey)",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
+            "externalLimits": {
+              "description": "OCPP 2.x: the station can report external electrical limits (SmartChargingCtrlr.ExternalControlSignalsEnabled, NotifyChargingLimitWithSchedules, LimitChangeSignificance); absent: those variables are not published and nothing is reported",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
+            "displayMessages": {
+              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+              "type": "object",
+              "properties": {},
               "additionalProperties": false
             }
           },
@@ -12561,6 +13692,30 @@
           "type": "string",
           "maxLength": 65536
         },
+        "tlsTrust": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "default",
+                "custom-only"
+              ]
+            },
+            "rootFingerprints": {
+              "maxItems": 64,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "additionalProperties": false
+        },
         "tlsCertPath": {
           "type": "string",
           "maxLength": 65536
@@ -12846,6 +14001,30 @@
                       }
                     },
                     "additionalProperties": false
+                  },
+                  "bidirectional": {
+                    "type": "object",
+                    "properties": {
+                      "maxDischargePowerW": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "description": "Most the hardware takes out of a vehicle, watts"
+                      },
+                      "derControls": {
+                        "description": "DER control types the EVSE supports (OCPP 2.1 DERControlEnumType); absent: none",
+                        "maxItems": 22,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 50
+                        }
+                      }
+                    },
+                    "required": [
+                      "maxDischargePowerW"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -13031,6 +14210,52 @@
                   "additionalProperties": false
                 }
               },
+              "additionalProperties": false
+            },
+            "tariffCost": {
+              "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+              "type": "object",
+              "properties": {
+                "currency": {
+                  "description": "ISO 4217 currency code (Currency); default EUR",
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                },
+                "tariffFallbackMessage": {
+                  "description": "Shown when no driver-specific tariff is known (I04)",
+                  "type": "string",
+                  "maxLength": 255
+                },
+                "totalCostFallbackMessage": {
+                  "description": "Shown when a transaction ends offline (I05)",
+                  "type": "string",
+                  "maxLength": 255
+                }
+              },
+              "additionalProperties": false
+            },
+            "networkFailover": {
+              "description": "OCPP 2.x: the station connects through its stored network profiles in the order of OCPPCommCtrlr.NetworkConfigurationPriority (B09, B10); absent: those variables are not published and the station connects to its own URL",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
+            "csmsUrlChange": {
+              "description": "Daemon-hosted OCPP 1.6J: the station has the vendor keys SimCsmsUrlChange, SimCsmsUrl, SimOcppVersion and their *Pending keys that move it to another central system; absent: it has none of them (GetConfiguration lists them under unknownKey)",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
+            "externalLimits": {
+              "description": "OCPP 2.x: the station can report external electrical limits (SmartChargingCtrlr.ExternalControlSignalsEnabled, NotifyChargingLimitWithSchedules, LimitChangeSignificance); absent: those variables are not published and nothing is reported",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
+            "displayMessages": {
+              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+              "type": "object",
+              "properties": {},
               "additionalProperties": false
             }
           },
@@ -13223,6 +14448,262 @@
                   "connected-ready",
                   "connected-not-ready"
                 ]
+              },
+              "tariffCost": {
+                "type": "object",
+                "properties": {
+                  "transactionId": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "tariff": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "format": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "language": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "content": {
+                            "type": "string",
+                            "maxLength": 4096
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "Authorize",
+                              "TransactionEvent",
+                              "UpdatedPersonalMessage",
+                              "TariffFallbackMessage"
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "maxLength": 64
+                          }
+                        },
+                        "required": [
+                          "format",
+                          "content",
+                          "source",
+                          "at"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "runningCost": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "amount": {
+                            "type": "number"
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "CostUpdated",
+                              "TransactionEvent"
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "currency": {
+                            "type": "string",
+                            "maxLength": 3
+                          }
+                        },
+                        "required": [
+                          "amount",
+                          "source",
+                          "at"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "finalCost": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "amount": {
+                            "type": "number"
+                          },
+                          "at": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "stoppedOffline": {
+                            "type": "boolean"
+                          },
+                          "currency": {
+                            "type": "string",
+                            "maxLength": 3
+                          }
+                        },
+                        "required": [
+                          "amount",
+                          "at",
+                          "stoppedOffline"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "totalCostFallback": {
+                    "type": "object",
+                    "properties": {
+                      "content": {
+                        "type": "string",
+                        "maxLength": 255
+                      },
+                      "at": {
+                        "type": "string",
+                        "maxLength": 64
+                      }
+                    },
+                    "required": [
+                      "content",
+                      "at"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "transactionId",
+                  "tariff",
+                  "runningCost",
+                  "finalCost"
+                ],
+                "additionalProperties": false
+              },
+              "electricalLimit": {
+                "type": "object",
+                "properties": {
+                  "externalCapW": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "boundW": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "limitedBy": {
+                    "type": "string",
+                    "enum": [
+                      "schedule",
+                      "charger",
+                      "vehicle",
+                      "external",
+                      "suspended",
+                      "none"
+                    ]
+                  },
+                  "limits": {
+                    "maxItems": 8,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "connectorId": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "source": {
+                          "type": "string",
+                          "maxLength": 65536
+                        },
+                        "maxPowerW": {
+                          "type": "number"
+                        },
+                        "maxCurrentA": {
+                          "type": "number"
+                        },
+                        "side": {
+                          "type": "string",
+                          "enum": [
+                            "grid",
+                            "vehicle"
+                          ]
+                        },
+                        "setAt": {
+                          "type": "number"
+                        },
+                        "validUntil": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "onExpiry": {
+                          "type": "object",
+                          "properties": {
+                            "maxPowerW": {
+                              "type": "number"
+                            },
+                            "maxCurrentA": {
+                              "type": "number"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "fallback": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "limitSource": {
+                          "type": "string",
+                          "enum": [
+                            "EMS",
+                            "SO",
+                            "Other"
+                          ]
+                        },
+                        "gridCritical": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "connectorId",
+                        "source",
+                        "side",
+                        "setAt",
+                        "validUntil"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "externalCapW",
+                  "boundW",
+                  "limitedBy",
+                  "limits"
+                ],
+                "additionalProperties": false
               },
               "vehicle": {
                 "type": "object",
@@ -13554,6 +15035,30 @@
             "sim"
           ],
           "additionalProperties": false
+        },
+        "displayMessages": {
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "displayed": {
+                "type": "boolean"
+              },
+              "message": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "displayed",
+              "message"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [
@@ -13971,6 +15476,31 @@
               "type": "string",
               "maxLength": 65536
             },
+            "tlsTrust": {
+              "description": "TLS trust anchors from the shared registry (tls_root.import) instead of a file: { mode: \"default\" } is the runtime's own roots (what omitting it does); { mode: \"custom-only\", rootFingerprints: [...] } verifies the CSMS against exactly those roots, with no fallback to the defaults. Not combinable with tlsCaPath or tls.ca (invalid_params); an unknown fingerprint or an empty custom-only list is invalid_params. cp.update without it keeps the current choice; send { mode: \"default\" } to go back. Bun and Node only",
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "default",
+                    "custom-only"
+                  ]
+                },
+                "rootFingerprints": {
+                  "maxItems": 64,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                }
+              },
+              "required": [
+                "mode"
+              ],
+              "additionalProperties": false
+            },
             "tlsCertPath": {
               "description": "Path to the PEM client certificate for security profile 3 mutual TLS",
               "type": "string",
@@ -14382,6 +15912,30 @@
                           }
                         },
                         "additionalProperties": false
+                      },
+                      "bidirectional": {
+                        "type": "object",
+                        "properties": {
+                          "maxDischargePowerW": {
+                            "type": "number",
+                            "exclusiveMinimum": 0,
+                            "description": "Most the hardware takes out of a vehicle, watts"
+                          },
+                          "derControls": {
+                            "description": "DER control types the EVSE supports (OCPP 2.1 DERControlEnumType); absent: none",
+                            "maxItems": 22,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 50
+                            }
+                          }
+                        },
+                        "required": [
+                          "maxDischargePowerW"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -14567,6 +16121,52 @@
                       "additionalProperties": false
                     }
                   },
+                  "additionalProperties": false
+                },
+                "tariffCost": {
+                  "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+                  "type": "object",
+                  "properties": {
+                    "currency": {
+                      "description": "ISO 4217 currency code (Currency); default EUR",
+                      "type": "string",
+                      "pattern": "^[A-Z]{3}$"
+                    },
+                    "tariffFallbackMessage": {
+                      "description": "Shown when no driver-specific tariff is known (I04)",
+                      "type": "string",
+                      "maxLength": 255
+                    },
+                    "totalCostFallbackMessage": {
+                      "description": "Shown when a transaction ends offline (I05)",
+                      "type": "string",
+                      "maxLength": 255
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "networkFailover": {
+                  "description": "OCPP 2.x: the station connects through its stored network profiles in the order of OCPPCommCtrlr.NetworkConfigurationPriority (B09, B10); absent: those variables are not published and the station connects to its own URL",
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                },
+                "csmsUrlChange": {
+                  "description": "Daemon-hosted OCPP 1.6J: the station has the vendor keys SimCsmsUrlChange, SimCsmsUrl, SimOcppVersion and their *Pending keys that move it to another central system; absent: it has none of them (GetConfiguration lists them under unknownKey)",
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                },
+                "externalLimits": {
+                  "description": "OCPP 2.x: the station can report external electrical limits (SmartChargingCtrlr.ExternalControlSignalsEnabled, NotifyChargingLimitWithSchedules, LimitChangeSignificance); absent: those variables are not published and nothing is reported",
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                },
+                "displayMessages": {
+                  "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+                  "type": "object",
+                  "properties": {},
                   "additionalProperties": false
                 }
               },
@@ -15264,6 +16864,31 @@
                           "type": "string",
                           "maxLength": 65536
                         },
+                        "tlsTrust": {
+                          "description": "TLS trust anchors from the shared registry (tls_root.import) instead of a file: { mode: \"default\" } is the runtime's own roots (what omitting it does); { mode: \"custom-only\", rootFingerprints: [...] } verifies the CSMS against exactly those roots, with no fallback to the defaults. Not combinable with tlsCaPath or tls.ca (invalid_params); an unknown fingerprint or an empty custom-only list is invalid_params. cp.update without it keeps the current choice; send { mode: \"default\" } to go back. Bun and Node only",
+                          "type": "object",
+                          "properties": {
+                            "mode": {
+                              "type": "string",
+                              "enum": [
+                                "default",
+                                "custom-only"
+                              ]
+                            },
+                            "rootFingerprints": {
+                              "maxItems": 64,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{64}$"
+                              }
+                            }
+                          },
+                          "required": [
+                            "mode"
+                          ],
+                          "additionalProperties": false
+                        },
                         "tlsCertPath": {
                           "description": "Path to the PEM client certificate for security profile 3 mutual TLS",
                           "type": "string",
@@ -15660,6 +17285,30 @@
                                       }
                                     },
                                     "additionalProperties": false
+                                  },
+                                  "bidirectional": {
+                                    "type": "object",
+                                    "properties": {
+                                      "maxDischargePowerW": {
+                                        "type": "number",
+                                        "exclusiveMinimum": 0,
+                                        "description": "Most the hardware takes out of a vehicle, watts"
+                                      },
+                                      "derControls": {
+                                        "description": "DER control types the EVSE supports (OCPP 2.1 DERControlEnumType); absent: none",
+                                        "maxItems": 22,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 50
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "maxDischargePowerW"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 },
                                 "required": [
@@ -15845,6 +17494,52 @@
                                   "additionalProperties": false
                                 }
                               },
+                              "additionalProperties": false
+                            },
+                            "tariffCost": {
+                              "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "description": "ISO 4217 currency code (Currency); default EUR",
+                                  "type": "string",
+                                  "pattern": "^[A-Z]{3}$"
+                                },
+                                "tariffFallbackMessage": {
+                                  "description": "Shown when no driver-specific tariff is known (I04)",
+                                  "type": "string",
+                                  "maxLength": 255
+                                },
+                                "totalCostFallbackMessage": {
+                                  "description": "Shown when a transaction ends offline (I05)",
+                                  "type": "string",
+                                  "maxLength": 255
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "networkFailover": {
+                              "description": "OCPP 2.x: the station connects through its stored network profiles in the order of OCPPCommCtrlr.NetworkConfigurationPriority (B09, B10); absent: those variables are not published and the station connects to its own URL",
+                              "type": "object",
+                              "properties": {},
+                              "additionalProperties": false
+                            },
+                            "csmsUrlChange": {
+                              "description": "Daemon-hosted OCPP 1.6J: the station has the vendor keys SimCsmsUrlChange, SimCsmsUrl, SimOcppVersion and their *Pending keys that move it to another central system; absent: it has none of them (GetConfiguration lists them under unknownKey)",
+                              "type": "object",
+                              "properties": {},
+                              "additionalProperties": false
+                            },
+                            "externalLimits": {
+                              "description": "OCPP 2.x: the station can report external electrical limits (SmartChargingCtrlr.ExternalControlSignalsEnabled, NotifyChargingLimitWithSchedules, LimitChangeSignificance); absent: those variables are not published and nothing is reported",
+                              "type": "object",
+                              "properties": {},
+                              "additionalProperties": false
+                            },
+                            "displayMessages": {
+                              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+                              "type": "object",
+                              "properties": {},
                               "additionalProperties": false
                             }
                           },
@@ -17303,6 +18998,137 @@
       ],
       "additionalProperties": false
     },
+    "tls_root.list.result": {
+      "maxItems": 1000,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "fingerprint": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "subject": {
+            "type": "string",
+            "maxLength": 65536
+          },
+          "issuer": {
+            "type": "string",
+            "maxLength": 65536
+          },
+          "notBefore": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "notAfter": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "selfSigned": {
+            "type": "boolean"
+          },
+          "expired": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "fingerprint",
+          "subject",
+          "issuer",
+          "notBefore",
+          "notAfter",
+          "selfSigned",
+          "expired",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "tls_root.import.result": {
+      "type": "object",
+      "properties": {
+        "imported": {
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "fingerprint": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "subject": {
+                "type": "string",
+                "maxLength": 65536
+              },
+              "issuer": {
+                "type": "string",
+                "maxLength": 65536
+              },
+              "notBefore": {
+                "type": "string",
+                "maxLength": 256
+              },
+              "notAfter": {
+                "type": "string",
+                "maxLength": 256
+              },
+              "selfSigned": {
+                "type": "boolean"
+              },
+              "expired": {
+                "type": "boolean"
+              },
+              "createdAt": {
+                "type": "string",
+                "maxLength": 256
+              }
+            },
+            "required": [
+              "fingerprint",
+              "subject",
+              "issuer",
+              "notBefore",
+              "notAfter",
+              "selfSigned",
+              "expired",
+              "createdAt"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "duplicates": {
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      },
+      "required": [
+        "imported",
+        "duplicates"
+      ],
+      "additionalProperties": false
+    },
+    "tls_root.delete.result": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "additionalProperties": false
+    },
     "blueprint.import_oecs.result": {
       "type": "object",
       "properties": {
@@ -18358,6 +20184,152 @@
                   "interrupted",
                   "failed"
                 ]
+              },
+              "tariffCost": {
+                "type": "object",
+                "properties": {
+                  "transactionId": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "tariff": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "format": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "language": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "content": {
+                            "type": "string",
+                            "maxLength": 4096
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "Authorize",
+                              "TransactionEvent",
+                              "UpdatedPersonalMessage",
+                              "TariffFallbackMessage"
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "maxLength": 64
+                          }
+                        },
+                        "required": [
+                          "format",
+                          "content",
+                          "source",
+                          "at"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "runningCost": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "amount": {
+                            "type": "number"
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "CostUpdated",
+                              "TransactionEvent"
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "currency": {
+                            "type": "string",
+                            "maxLength": 3
+                          }
+                        },
+                        "required": [
+                          "amount",
+                          "source",
+                          "at"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "finalCost": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "amount": {
+                            "type": "number"
+                          },
+                          "at": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "stoppedOffline": {
+                            "type": "boolean"
+                          },
+                          "currency": {
+                            "type": "string",
+                            "maxLength": 3
+                          }
+                        },
+                        "required": [
+                          "amount",
+                          "at",
+                          "stoppedOffline"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "totalCostFallback": {
+                    "type": "object",
+                    "properties": {
+                      "content": {
+                        "type": "string",
+                        "maxLength": 255
+                      },
+                      "at": {
+                        "type": "string",
+                        "maxLength": 64
+                      }
+                    },
+                    "required": [
+                      "content",
+                      "at"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "transactionId",
+                  "tariff",
+                  "runningCost",
+                  "finalCost"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -18486,6 +20458,135 @@
       "required": [
         "key",
         "status"
+      ],
+      "additionalProperties": false
+    },
+    "cp.monitors.get.result": {
+      "type": "object",
+      "properties": {
+        "supported": {
+          "type": "boolean"
+        },
+        "level": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9
+        },
+        "base": {
+          "type": "string",
+          "enum": [
+            "All",
+            "FactoryDefault",
+            "HardWiredOnly"
+          ]
+        },
+        "monitors": {
+          "maxItems": 5000,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "type": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "severity": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9
+              },
+              "value": {
+                "type": "number"
+              },
+              "transaction": {
+                "type": "boolean"
+              },
+              "origin": {
+                "type": "string",
+                "enum": [
+                  "CustomMonitor",
+                  "PreconfiguredMonitor",
+                  "HardWiredMonitor"
+                ]
+              },
+              "component": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "instance": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "evse": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "connectorId": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "id"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              "variable": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "instance": {
+                    "type": "string",
+                    "maxLength": 256
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "severity",
+              "value",
+              "transaction",
+              "origin",
+              "component",
+              "variable"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "supported",
+        "level",
+        "base",
+        "monitors"
       ],
       "additionalProperties": false
     },
@@ -19652,6 +21753,834 @@
         "curves"
       ],
       "additionalProperties": false
+    },
+    "electrical.limit.set.result": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "object",
+          "properties": {
+            "connectorId": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "source": {
+              "type": "string",
+              "maxLength": 65536
+            },
+            "maxPowerW": {
+              "type": "number"
+            },
+            "maxCurrentA": {
+              "type": "number"
+            },
+            "side": {
+              "type": "string",
+              "enum": [
+                "grid",
+                "vehicle"
+              ]
+            },
+            "setAt": {
+              "type": "number"
+            },
+            "validUntil": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "onExpiry": {
+              "type": "object",
+              "properties": {
+                "maxPowerW": {
+                  "type": "number"
+                },
+                "maxCurrentA": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": false
+            },
+            "fallback": {
+              "type": "boolean",
+              "const": true
+            },
+            "limitSource": {
+              "type": "string",
+              "enum": [
+                "EMS",
+                "SO",
+                "Other"
+              ]
+            },
+            "gridCritical": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "connectorId",
+            "source",
+            "side",
+            "setAt",
+            "validUntil"
+          ],
+          "additionalProperties": false
+        },
+        "effective": {
+          "type": "object",
+          "properties": {
+            "connectorId": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "externalCapW": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "boundW": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "limitedBy": {
+              "type": "string",
+              "enum": [
+                "schedule",
+                "charger",
+                "vehicle",
+                "external",
+                "suspended",
+                "none"
+              ]
+            }
+          },
+          "required": [
+            "connectorId",
+            "externalCapW",
+            "boundW",
+            "limitedBy"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "limit",
+        "effective"
+      ],
+      "additionalProperties": false
+    },
+    "electrical.limit.renew.result": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/electrical.limit.set.result"
+        }
+      ]
+    },
+    "electrical.limit.clear.result": {
+      "type": "object",
+      "properties": {
+        "cleared": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "effective": {
+          "type": "object",
+          "properties": {
+            "connectorId": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "externalCapW": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "boundW": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "limitedBy": {
+              "type": "string",
+              "enum": [
+                "schedule",
+                "charger",
+                "vehicle",
+                "external",
+                "suspended",
+                "none"
+              ]
+            }
+          },
+          "required": [
+            "connectorId",
+            "externalCapW",
+            "boundW",
+            "limitedBy"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "cleared",
+        "effective"
+      ],
+      "additionalProperties": false
+    },
+    "electrical.limit.get.result": {
+      "type": "object",
+      "properties": {
+        "limits": {
+          "maxItems": 8000,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "connectorId": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "source": {
+                "type": "string",
+                "maxLength": 65536
+              },
+              "maxPowerW": {
+                "type": "number"
+              },
+              "maxCurrentA": {
+                "type": "number"
+              },
+              "side": {
+                "type": "string",
+                "enum": [
+                  "grid",
+                  "vehicle"
+                ]
+              },
+              "setAt": {
+                "type": "number"
+              },
+              "validUntil": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "onExpiry": {
+                "type": "object",
+                "properties": {
+                  "maxPowerW": {
+                    "type": "number"
+                  },
+                  "maxCurrentA": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "fallback": {
+                "type": "boolean",
+                "const": true
+              },
+              "limitSource": {
+                "type": "string",
+                "enum": [
+                  "EMS",
+                  "SO",
+                  "Other"
+                ]
+              },
+              "gridCritical": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "connectorId",
+              "source",
+              "side",
+              "setAt",
+              "validUntil"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "connectors": {
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "connectorId": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "externalCapW": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "boundW": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "limitedBy": {
+                "type": "string",
+                "enum": [
+                  "schedule",
+                  "charger",
+                  "vehicle",
+                  "external",
+                  "suspended",
+                  "none"
+                ]
+              }
+            },
+            "required": [
+              "connectorId",
+              "externalCapW",
+              "boundW",
+              "limitedBy"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "limits",
+        "connectors"
+      ],
+      "additionalProperties": false
+    },
+    "electrical.snapshot.result": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "number",
+          "const": 1
+        },
+        "cpId": {
+          "type": "string",
+          "maxLength": 65536
+        },
+        "at": {
+          "type": "number"
+        },
+        "connectors": {
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "connectorId": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "ocppStatus": {
+                "type": "string",
+                "maxLength": 65536
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "disconnected",
+                  "connected",
+                  "ready",
+                  "charging",
+                  "suspended"
+                ]
+              },
+              "requestedW": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "offeredW": {
+                "type": "number"
+              },
+              "deliveredW": {
+                "type": "number"
+              },
+              "gridInputW": {
+                "type": "number"
+              },
+              "currentA": {
+                "type": "number"
+              },
+              "offeredCurrentA": {
+                "type": "number"
+              },
+              "voltageV": {
+                "type": "number"
+              },
+              "phases": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "soc": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "energyImportWh": {
+                "type": "number"
+              },
+              "bounds": {
+                "type": "object",
+                "properties": {
+                  "scheduleW": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "chargerW": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "externalW": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "vehicleW": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "scheduleW",
+                  "chargerW",
+                  "externalW",
+                  "vehicleW"
+                ],
+                "additionalProperties": false
+              },
+              "limitedBy": {
+                "type": "string",
+                "enum": [
+                  "schedule",
+                  "charger",
+                  "vehicle",
+                  "external",
+                  "suspended",
+                  "none"
+                ]
+              },
+              "limits": {
+                "maxItems": 8,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "connectorId": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "source": {
+                      "type": "string",
+                      "maxLength": 65536
+                    },
+                    "maxPowerW": {
+                      "type": "number"
+                    },
+                    "maxCurrentA": {
+                      "type": "number"
+                    },
+                    "side": {
+                      "type": "string",
+                      "enum": [
+                        "grid",
+                        "vehicle"
+                      ]
+                    },
+                    "setAt": {
+                      "type": "number"
+                    },
+                    "validUntil": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "onExpiry": {
+                      "type": "object",
+                      "properties": {
+                        "maxPowerW": {
+                          "type": "number"
+                        },
+                        "maxCurrentA": {
+                          "type": "number"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "fallback": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "limitSource": {
+                      "type": "string",
+                      "enum": [
+                        "EMS",
+                        "SO",
+                        "Other"
+                      ]
+                    },
+                    "gridCritical": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "connectorId",
+                    "source",
+                    "side",
+                    "setAt",
+                    "validUntil"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "connectorId",
+              "ocppStatus",
+              "state",
+              "requestedW",
+              "offeredW",
+              "deliveredW",
+              "gridInputW",
+              "currentA",
+              "offeredCurrentA",
+              "voltageV",
+              "phases",
+              "soc",
+              "energyImportWh",
+              "bounds",
+              "limitedBy",
+              "limits"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "version",
+        "cpId",
+        "at",
+        "connectors"
+      ],
+      "additionalProperties": false
+    },
+    "fault.raise.result": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "fault": {
+              "type": "object",
+              "properties": {
+                "faultId": {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                "connectorId": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "warning",
+                    "fault"
+                  ]
+                },
+                "errorCode": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "vendorErrorCode": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "mrec": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "info": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "interruptCharging": {
+                  "type": "boolean"
+                },
+                "raisedAt": {
+                  "type": "string",
+                  "maxLength": 64
+                }
+              },
+              "required": [
+                "faultId",
+                "connectorId",
+                "severity",
+                "errorCode",
+                "interruptCharging",
+                "raisedAt"
+              ],
+              "additionalProperties": false
+            },
+            "alreadyActive": {
+              "type": "boolean"
+            },
+            "transactionStopped": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "ok",
+            "fault",
+            "alreadyActive",
+            "transactionStopped"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "ok",
+            "error"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "fault.clear.result": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "cleared": {
+              "maxItems": 1000,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "faultId": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "connectorId": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "severity": {
+                    "type": "string",
+                    "enum": [
+                      "warning",
+                      "fault"
+                    ]
+                  },
+                  "errorCode": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "vendorErrorCode": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "mrec": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "info": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "interruptCharging": {
+                    "type": "boolean"
+                  },
+                  "raisedAt": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "faultId",
+                  "connectorId",
+                  "severity",
+                  "errorCode",
+                  "interruptCharging",
+                  "raisedAt"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "ok",
+            "cleared"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "ok",
+            "error"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "fault.list.result": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "faults": {
+              "maxItems": 1000,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "faultId": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "connectorId": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "severity": {
+                    "type": "string",
+                    "enum": [
+                      "warning",
+                      "fault"
+                    ]
+                  },
+                  "errorCode": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "vendorErrorCode": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "mrec": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "info": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "interruptCharging": {
+                    "type": "boolean"
+                  },
+                  "raisedAt": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "faultId",
+                  "connectorId",
+                  "severity",
+                  "errorCode",
+                  "interruptCharging",
+                  "raisedAt"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "ok",
+            "faults"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "ok",
+            "error"
+          ],
+          "additionalProperties": false
+        }
+      ]
     }
   }
 }

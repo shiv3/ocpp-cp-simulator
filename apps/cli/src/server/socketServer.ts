@@ -88,8 +88,7 @@ import {
   listScenarioRuns,
   getTimeline,
   listChargingSessions,
-  getConfigKeys,
-  setConfigKey,
+  configKeysRpc,
   getAutoMeterConfig,
   saveAutoMeterConfig,
   getAutoTrafficSetting,
@@ -110,11 +109,7 @@ import {
 } from "./rpc/cpRpcs";
 import { probeCp } from "./rpc/cpProbe";
 import { exportCpSnapshot, importCpSnapshot } from "./rpc/cpSnapshot";
-import {
-  modemCommandRpc,
-  powerLossRpc,
-  powerRestoreRpc,
-} from "./rpc/networkPowerRpcs";
+import { deviceRpc } from "./rpc/networkPowerRpcs";
 import type { CPRegistry } from "./CPRegistry";
 import type { EventBus } from "./eventBus";
 import { getGlobalMetricsRecorder } from "./metrics/MetricsRecorder";
@@ -123,6 +118,7 @@ import {
   type RegistryEventBridge,
 } from "./registryEvents";
 import type { FileReloadManager } from "./FileReloadManager";
+import { electricalLimitRpc } from "./rpc/electricalRpcs";
 import {
   deleteScenarioDefinition,
   listScenarioDefinitions,
@@ -582,15 +578,22 @@ export async function dispatchRpcCore(
     case "network_sim.disconnect.trigger":
       return triggerNetworkSimDisconnect(deps, call.params);
     case "modem.get":
-      return runFacadeOperation(() =>
-        deps.chargePointService.getModem(call.params.cpId),
-      );
     case "modem.command":
-      return modemCommandRpc(deps, call.params);
     case "power.loss":
-      return powerLossRpc(deps, call.params);
     case "power.restore":
-      return powerRestoreRpc(deps, call.params);
+    case "fault.raise":
+    case "fault.clear":
+    case "fault.list":
+    case "tls_root.list":
+    case "tls_root.import":
+    case "tls_root.delete":
+      return deviceRpc(deps, call);
+    case "electrical.limit.set":
+    case "electrical.limit.renew":
+    case "electrical.limit.clear":
+    case "electrical.limit.get":
+    case "electrical.snapshot":
+      return electricalLimitRpc(deps, call);
     case "scenario.templates":
       return deps.chargePointService.getScenarioTemplates();
     case "scenario.runs.list":
@@ -600,9 +603,9 @@ export async function dispatchRpcCore(
     case "sessions.list":
       return listChargingSessions(deps, call.params);
     case "cp.config_keys.get":
-      return getConfigKeys(deps, call.params);
     case "cp.config_keys.set":
-      return setConfigKey(deps, call.params);
+    case "cp.monitors.get":
+      return configKeysRpc(deps, call);
     case "scenario.definitions.list":
       return listScenarioDefinitions(deps, call.params);
     case "scenario.definitions.save":

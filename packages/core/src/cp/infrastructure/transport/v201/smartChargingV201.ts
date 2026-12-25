@@ -43,6 +43,8 @@ import {
   v201ProfileToDomain,
   type IncomingChargingProfile,
 } from "../../../domain/connector/v2ChargingProfile";
+import { externalConstraintProfilesV201 } from "./externalLimitsV201";
+import { wireKindOf, wirePeriodOf } from "../v21/v2xProfileWire";
 
 const REPORT_SOURCE = "CSO";
 type ClearCriteria = NonNullable<
@@ -70,18 +72,22 @@ function domainProfileToV201(
     id: profile.chargingProfileId,
     stackLevel: profile.stackLevel,
     chargingProfilePurpose: purposeToV201(profile.chargingProfilePurpose),
-    chargingProfileKind: profile.chargingProfileKind,
+    // A 2.1 Dynamic profile and V2X periods report as the CSMS sent them
+    // (#1159); every other profile is unchanged by the two wire helpers.
+    ...wireKindOf(profile),
     ...(profile.recurrencyKind && { recurrencyKind: profile.recurrencyKind }),
     ...(profile.validFrom && { validFrom: profile.validFrom }),
     ...(profile.validTo && { validTo: profile.validTo }),
     chargingSchedule: [
       {
         id: profile.chargingProfileId,
-        ...(profile.startSchedule && { startSchedule: profile.startSchedule }),
+        ...(profile.startSchedule &&
+          !profile.dynamic && { startSchedule: profile.startSchedule }),
         ...(profile.duration !== undefined && { duration: profile.duration }),
         chargingRateUnit: profile.chargingRateUnit,
-        chargingSchedulePeriod:
-          profile.chargingSchedulePeriods as ReportChargingProfileType["chargingSchedule"][number]["chargingSchedulePeriod"],
+        chargingSchedulePeriod: profile.chargingSchedulePeriods.map(
+          wirePeriodOf,
+        ) as ReportChargingProfileType["chargingSchedule"][number]["chargingSchedulePeriod"],
       },
     ],
   };
@@ -122,20 +128,24 @@ function affectedConnectors(
   return evseConnectors(ctx, evseId);
 }
 
-function applyProfileStatusV201(
+export function applyProfileStatusV201(
   ctx: V201InboundContext,
   evseId: number | undefined,
 ): void {
   for (const connector of affectedConnectors(ctx, evseId)) {
     if (!connector.transaction) continue;
     const watts = connector.currentScheduleLimitWatts();
-    if (watts === 0 && connector.status === OCPPStatus.Charging) {
+    // A V2X period that discharges has an import cap of zero and is not a
+    // pause (#1159); 0 for every classic period.
+    const flowing =
+      watts > 0 || connector.operatingPoint().dischargeRequestW > 0;
+    if (!flowing && connector.status === OCPPStatus.Charging) {
       ctx.chargePoint.updateConnectorStatus(
         connector.id,
         OCPPStatus.SuspendedEVSE,
       );
     } else if (
-      watts > 0 &&
+      flowing &&
       connector.status === OCPPStatus.SuspendedEVSE &&
       !connector.energyHeld
     ) {
@@ -224,6 +234,9 @@ function duplicatesTxDefaultAcrossScopes(
 export function handleSetChargingProfileV201(
   payload: unknown,
   ctx: V201InboundContext,
+  /** Adds what the classic conversion does not carry to the profile about to
+   *  be installed (the 2.1 V2X terms, #1159). */
+  decorate?: (domain: ActiveChargingProfile) => void,
 ): V201HandlerResult {
   const req = payload as SetChargingProfileRequestV201;
   const incoming = req.chargingProfile as unknown as IncomingChargingProfile;
@@ -243,6 +256,7 @@ export function handleSetChargingProfileV201(
   if (!domain || !isCoherentProfileTarget(domain, req.evseId)) {
     return { response: rejected() };
   }
+  decorate?.(domain);
 
   if (domain.chargingProfilePurpose === ChargingProfilePurposeType.TxProfile) {
     const reasonCode = txProfileRejection(
@@ -382,27 +396,45 @@ function groupByEvseId(
   return groups;
 }
 
+/** The external-constraint profiles (#931, K11.FR.06, K12.FR.05) a
+ *  GetChargingProfiles selects: they sit on an EVSE (never EVSE 0), at stack
+ *  level 0, with the source of their external system. */
+function externalMatches(
+  ctx: V201InboundContext,
+  evseId: number | undefined,
+  criteria: GetCriteria,
+) {
+  return externalConstraintProfilesV201(ctx.chargePoint).filter(
+    (e) =>
+      (evseId === undefined || evseId === e.evseId) &&
+      (criteria.chargingProfilePurpose === undefined ||
+        criteria.chargingProfilePurpose ===
+          "ChargingStationExternalConstraints") &&
+      (criteria.stackLevel === undefined || criteria.stackLevel === 0) &&
+      (criteria.chargingProfileId === undefined ||
+        criteria.chargingProfileId.includes(e.profile.id)) &&
+      (criteria.chargingLimitSource === undefined ||
+        criteria.chargingLimitSource.includes(e.limitSource)),
+  );
+}
+
+type Report = Omit<ReportChargingProfilesRequestV201, "requestId">;
+
 export function handleGetChargingProfilesV201(
   payload: unknown,
   ctx: V201InboundContext,
 ): V201HandlerResult {
   const req = payload as GetChargingProfilesRequestV201;
   const criteria = req.chargingProfile;
-  if (
+  const external = externalMatches(ctx, req.evseId, criteria);
+  const matches =
     criteria.chargingLimitSource !== undefined &&
     !criteria.chargingLimitSource.includes(REPORT_SOURCE)
-  ) {
-    return {
-      response: {
-        status: "NoProfiles",
-      } satisfies GetChargingProfilesResponseV201,
-    };
-  }
-
-  const matches = getCandidateProfiles(ctx, req.evseId).filter((profile) =>
-    matchesGetCriteria(profile, criteria),
-  );
-  if (matches.length === 0) {
+      ? []
+      : getCandidateProfiles(ctx, req.evseId).filter((profile) =>
+          matchesGetCriteria(profile, criteria),
+        );
+  if (matches.length === 0 && external.length === 0) {
     return {
       response: {
         status: "NoProfiles",
@@ -415,18 +447,32 @@ export function handleGetChargingProfilesV201(
       status: "Accepted",
     } satisfies GetChargingProfilesResponseV201,
     afterResult: () => {
-      // One report per EVSE; K09.FR.02: every report but the last says more
-      // follow, so the CSMS can tell when the answer is complete.
-      const groups = [...groupByEvseId(ctx, matches)];
-      groups.forEach(([evseId, profiles], index) => {
-        const chargingProfile = profiles.map(domainProfileToV201) as [
-          ReportChargingProfileType,
-          ...ReportChargingProfileType[],
-        ];
+      // One report per EVSE and source (the CSMS's own profiles are CSO, an
+      // external limit has the source of its system); K09.FR.02: every
+      // report but the last says more follow, so the CSMS can tell when the
+      // answer is complete.
+      const reports: Report[] = [...groupByEvseId(ctx, matches)].map(
+        ([evseId, profiles]): Report => ({
+          chargingLimitSource: REPORT_SOURCE,
+          evseId,
+          chargingProfile: profiles.map(domainProfileToV201) as [
+            ReportChargingProfileType,
+            ...ReportChargingProfileType[],
+          ],
+        }),
+      );
+      for (const e of external) {
+        reports.push({
+          chargingLimitSource: e.limitSource,
+          evseId: e.evseId,
+          chargingProfile: [e.profile],
+        });
+      }
+      reports.forEach(({ chargingLimitSource, evseId, chargingProfile }, i) => {
         ctx.sendCall("ReportChargingProfiles", {
           requestId: req.requestId,
-          chargingLimitSource: REPORT_SOURCE,
-          ...(index < groups.length - 1 && { tbc: true }),
+          chargingLimitSource,
+          ...(i < reports.length - 1 && { tbc: true }),
           evseId,
           chargingProfile,
         } satisfies ReportChargingProfilesRequestV201);

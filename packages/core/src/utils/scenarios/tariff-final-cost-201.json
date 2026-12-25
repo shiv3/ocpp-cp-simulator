@@ -1,0 +1,209 @@
+{
+  "schemaVersion": "1.17",
+  "id": "tariff-final-cost-201",
+  "name": "Tariff and cost (2.0.1): Final cost after charging",
+  "description": "Runs a short transaction and checks that the CSMS answered the Ended TransactionEvent with totalCost (I03.FR.02; 0.00 for a free transaction, I03.FR.04). The station keeps it on the connector (tariffCost.finalCost) after the stop; the run fails when the answer had no totalCost. Flow of TC_I_02_CSMS. Needs a CSMS with an energy tariff for the token. Opt-in: tag tariff, not part of the default suite set.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "maxDurationSeconds": 120,
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "tx-start",
+      "type": "transaction",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "Start Transaction",
+        "action": "start",
+        "tagId": "TARIFF02"
+      }
+    },
+    {
+      "id": "meter-auto",
+      "type": "meterValue",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "Charge 5 kWh",
+        "value": 1000,
+        "sendMessage": true,
+        "autoIncrement": true,
+        "incrementInterval": 5,
+        "incrementAmount": 2500,
+        "maxTime": 10,
+        "maxValue": 0
+      }
+    },
+    {
+      "id": "tx-stop",
+      "type": "transaction",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "Stop Transaction",
+        "action": "stop"
+      }
+    },
+    {
+      "id": "delay-answer",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 450
+      },
+      "data": {
+        "label": "Let the Ended answer arrive",
+        "delaySeconds": 2
+      }
+    },
+    {
+      "id": "final-cost",
+      "type": "switch",
+      "position": {
+        "x": 400,
+        "y": 550
+      },
+      "data": {
+        "label": "Final cost from the CSMS? (fails when absent)",
+        "value": {
+          "$from": "connector.tariffCost.finalCost.amount"
+        },
+        "cases": [
+          {
+            "$match": {
+              "exists": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 650
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "tx-start"
+    },
+    {
+      "id": "e2",
+      "source": "tx-start",
+      "target": "meter-auto"
+    },
+    {
+      "id": "e3",
+      "source": "meter-auto",
+      "target": "tx-stop"
+    },
+    {
+      "id": "e4",
+      "source": "tx-stop",
+      "target": "delay-answer"
+    },
+    {
+      "id": "e5",
+      "source": "delay-answer",
+      "target": "final-cost"
+    },
+    {
+      "id": "e6",
+      "source": "final-cost",
+      "target": "end-1",
+      "sourceHandle": "case-0"
+    }
+  ],
+  "ocppVersions": ["2.0.1", "2.1"],
+  "tags": ["tariff"],
+  "specRefs": ["I03.FR.02"],
+  "csmsExpectations": {
+    "tokens": {
+      "TARIFF02": "valid"
+    },
+    "calls": [],
+    "answers": [
+      {
+        "action": "Authorize",
+        "when": {
+          "idToken": {
+            "idToken": "TARIFF02"
+          }
+        },
+        "respond": {
+          "idTokenInfo": {
+            "status": "Accepted"
+          }
+        }
+      },
+      {
+        "action": "TransactionEvent",
+        "when": {
+          "eventType": "Ended"
+        },
+        "respond": {
+          "totalCost": 2.5
+        }
+      },
+      {
+        "action": "TransactionEvent",
+        "respond": {},
+        "note": "Any other TransactionEvent: the usual answer."
+      }
+    ],
+    "note": "No CSMS action to trigger. The CSMS must hold a tariff for the token and send totalCost in the answer to the Ended event."
+  },
+  "assertions": [
+    {
+      "id": "started",
+      "type": "payload_match",
+      "action": "TransactionEvent",
+      "payload": {
+        "eventType": "Started"
+      },
+      "description": "TransactionEvent Started sent",
+      "occurrence": "any"
+    },
+    {
+      "id": "ended",
+      "type": "payload_match",
+      "action": "TransactionEvent",
+      "payload": {
+        "eventType": "Ended"
+      },
+      "description": "TransactionEvent Ended sent",
+      "occurrence": "any"
+    }
+  ]
+}

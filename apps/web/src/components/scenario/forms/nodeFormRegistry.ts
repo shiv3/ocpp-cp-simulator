@@ -14,6 +14,7 @@ import CsmsCallTriggerForm from "./CsmsCallTriggerForm";
 import DataTransferForm from "./DataTransferForm";
 import ChoiceForm from "./ChoiceForm";
 import DelayForm from "./DelayForm";
+import ExternalLimitForm from "./ExternalLimitForm";
 import NotifyForm from "./NotifyForm";
 import SetStateForm from "./SetStateForm";
 import SwitchForm from "./SwitchForm";
@@ -112,6 +113,10 @@ import {
   connectionTriggerNodeDataToForm,
   connectionTriggerFormToNodeData,
 } from "./nodeForm/cert";
+import {
+  externalLimitNodeDataToForm,
+  externalLimitFormToNodeData,
+} from "./nodeForm/externalLimit";
 
 export interface NodeFormEntry<TFormData extends NodeFormData = NodeFormData> {
   /** Message key of the node type's display name. */
@@ -271,6 +276,12 @@ export const NODE_FORM_REGISTRY = {
     Component: EndForm,
     nodeDataToForm: endNodeDataToForm,
     formToNodeData: endFormToNodeData,
+  },
+  [ScenarioNodeType.EXTERNAL_LIMIT]: {
+    title: "scenarioEditor.node.externalLimit",
+    Component: ExternalLimitForm,
+    nodeDataToForm: externalLimitNodeDataToForm,
+    formToNodeData: externalLimitFormToNodeData,
   },
   [ScenarioNodeType.CALL_RESPONSE]: {
     title: "scenarioEditor.node.callResponse",

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { ChargePoint } from "../charge-point/ChargePoint";
 import { defaultConfiguration } from "../charge-point/Configuration";
+import { tariffCostConfiguration } from "../charge-point/tariffCostKeys";
+import { displayMessageConfiguration } from "../charge-point/displayMessageKeys";
+import { externalLimitConfiguration } from "../charge-point/externalLimitKeys";
+import { networkFailoverConfiguration } from "../charge-point/networkFailoverKeys";
 import {
   createDeviceModelRegistry,
   DEVICE_MODEL,
@@ -25,6 +29,11 @@ const cpOf = (ocppVersion: string) =>
 const READ_ONLY_OVER_WRITABLE_KEY = new Set([
   "SecurityCtrlr/SecurityProfile",
   "OCPPCommCtrlr/UnlockOnEVSideDisconnect",
+]);
+/** Decimal variables kept in a string key (the store has no decimal type);
+ *  SetVariables checks the decimal before storing it. */
+const DECIMAL_OVER_STRING_KEY = new Set([
+  "SmartChargingCtrlr/LimitChangeSignificance",
 ]);
 
 describe("DEVICE_MODEL", () => {
@@ -95,6 +104,16 @@ describe("DEVICE_MODEL", () => {
     const v201 = new Map(
       defaultConfiguration(cpOf("OCPP-2.0.1")).map((e) => [e.key.name, e]),
     );
+    // An optional variable is checked against the keys its option adds; a
+    // plain station has none of them.
+    const optional = new Map(
+      [
+        ...tariffCostConfiguration({}),
+        ...displayMessageConfiguration("OCPP-2.0.1"),
+        ...externalLimitConfiguration(),
+        ...networkFailoverConfiguration(),
+      ].map((e) => [e.key.name, e]),
+    );
     const v16 = new Set(
       defaultConfiguration(cpOf("OCPP-1.6J")).map((e) => e.key.name),
     );
@@ -104,7 +123,10 @@ describe("DEVICE_MODEL", () => {
         expect(v201.has(def.valueKey), id).toBe(false);
         continue;
       }
-      const entry = v201.get(def.valueKey);
+      if (def.optional === true) {
+        expect(v201.has(def.valueKey), id).toBe(false);
+      }
+      const entry = (def.optional === true ? optional : v201).get(def.valueKey);
       expect(entry, id).toBeDefined();
       if (!entry) continue;
       if (!READ_ONLY_OVER_WRITABLE_KEY.has(id)) {
@@ -120,13 +142,23 @@ describe("DEVICE_MODEL", () => {
       const expectedType = {
         integer: "integer",
         boolean: "boolean",
-        string: entry.key.allowed ? "OptionList" : "string",
+        // A SequenceList (#1155) is kept as a comma separated string.
+        string: entry.key.allowed
+          ? "OptionList"
+          : def.dataType === "SequenceList"
+            ? "SequenceList"
+            : "string",
         array: "MemberList",
       }[entry.key.type];
-      expect(def.dataType, id).toBe(expectedType);
+      expect(def.dataType, id).toBe(
+        DECIMAL_OVER_STRING_KEY.has(id) ? "decimal" : expectedType,
+      );
       // A MemberList may advertise values the store does not enforce (the
       // measurands); an OptionList's values are the store's `allowed`.
-      if (entry.key.allowed !== undefined || def.dataType !== "MemberList") {
+      if (
+        entry.key.allowed !== undefined ||
+        (def.dataType !== "MemberList" && def.dataType !== "SequenceList")
+      ) {
         expect(def.valuesList, id).toEqual(entry.key.allowed);
       }
     }
@@ -218,7 +250,7 @@ describe("createDeviceModelRegistry", () => {
     [
       "valuesList without OptionList or MemberList",
       [{ ...base, valuesList: ["a"] }],
-      /valuesList goes with OptionList and MemberList/,
+      /valuesList goes with OptionList, MemberList and SequenceList/,
     ],
     [
       "default outside valuesList",
@@ -228,7 +260,7 @@ describe("createDeviceModelRegistry", () => {
     [
       "a MemberList without valuesList",
       [{ ...base, dataType: "MemberList" }],
-      /valuesList goes with OptionList and MemberList/,
+      /valuesList goes with OptionList, MemberList and SequenceList/,
     ],
     [
       "a MemberList default outside valuesList",

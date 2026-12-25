@@ -41,6 +41,7 @@ related:
   - operational-timeline.md
   - expert-ocpp-calls.md
   - variable-monitoring.md
+  - display-messages.md
 updated: 2026-12-24
 ---
 
@@ -70,6 +71,11 @@ hardwired and preconfigured monitors, and the monitors report through
 station also publishes runtime values as device-model variables
 (`EVSE.Power`, `AvailabilityState`), and on 2.1 a `Target` attribute on
 `EVSE.Power` for TargetDelta monitors, which 2.0.1 does not have.
+
+On 2.0.1 and 2.1, `SetDisplayMessage`, `GetDisplayMessages` and
+`ClearDisplayMessage` act on a stored set of display messages, reported in
+`NotifyDisplayMessages` parts: see
+[OCPP 2.x display messages](display-messages.md).
 
 ## Version-agnostic scenarios
 
@@ -351,7 +357,7 @@ which an unanswered CALL frees the [one-CALL-in-flight slot](#one-call-in-flight
 `OCPPCommCtrlr.MessageTimeout` with `variableInstance = "Default"` (2.0.1
 and 2.1 §2.1.3 "DefaultMessageTimeout"). The spec makes it ReadOnly: the
 CSMS sets it through a NetworkConnectionProfile; this simulator stores a
-`SetNetworkProfile` profile but never switches to it
+`SetNetworkProfile` profile but does not apply its `messageTimeout`
 ([security profiles](security-profiles.md#setnetworkprofile-b09)). So `SetVariables` answers `Rejected`
 too, and `GetBaseReport` reports it as ReadOnly. No other 2.x CALL is resent
 on a timeout. 1.6 `GetConfiguration` does not list the key.
@@ -1613,3 +1619,44 @@ would reject requests that are correct for their version. Type coercion —
 XML gives strings, the schema wants integers and booleans — stays
 schema-guided on every dialect, because being lenient in that direction
 cannot reject anything.
+
+## Moving to another central system over OCPP 1.6J (`SimCsmsUrl`, `SimOcppVersion`, #569)
+
+OCPP-J 1.6 §3.1.1 leaves how a charge point obtains its OCPP-J endpoint URL
+outside the specification. A [daemon](../entities/daemon.md)-hosted OCPP 1.6J
+charge point can take a new one from its CSMS through the vendor key
+`SimCsmsUrl`, once the operator opted in. OCPP 2.x uses the standard
+`SetNetworkProfile` path instead (see [security profiles](security-profiles.md)).
+
+| Key                 | Type    | CSMS access                                      | Meaning                                                                                                                      |
+| ------------------- | ------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `SimCsmsUrlChange`  | boolean | read-only (operator writes it)                   | The opt-in, default `false`. Written by `set_config_key`, a scenario `configSet` or a stored override, like `RealLogUpload`. |
+| `SimCsmsUrl`        | string  | read-only while the opt-in is off, else writable | The **active** OCPP-J endpoint URL (the URL without the identity; the station appends `/<identity>`).                        |
+| `SimCsmsUrlPending` | string  | read-only                                        | The accepted URL the next reboot switches to, `""` when none.                                                                |
+
+The keys exist only on daemon-hosted OCPP 1.6J WebSocket charge points with a
+single URL (no `supervisionUrls`) whose `chargerCapabilities` name
+`csmsUrlChange` (`"chargerCapabilities": {"connectors": [], "csmsUrlChange": {}}`
+in `cp.create` / `cp.update`). Without it the station is as before the feature:
+none of the five keys (`SimCsmsUrlChange`, `SimCsmsUrl`, `SimCsmsUrlPending`,
+`SimOcppVersion`, `SimOcppVersionPending`) is listed, and a request for one is
+`unknownKey`. With it `SimCsmsUrlChange` is the second switch below. A standalone CLI charge point, the browser's
+local mode, SOAP charge points and OCPP 2.x charge points do not have them
+(`GetConfiguration` lists them under `unknownKey`, `ChangeConfiguration`
+answers `NotSupported`).
+
+| Case                 | Behaviour                                                                                                                                                                                                                                                                                                                                                                   |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Opt-in off           | A write of `SimCsmsUrl` (or of `SimCsmsUrlChange` by the CSMS) is `Rejected`; nothing changes.                                                                                                                                                                                                                                                                              |
+| Accepted value       | An absolute `ws://` or `wss://` URL of at most 500 characters (the CiString500 value of ChangeConfiguration.req, 1.6 §6.9), without query, fragment or user info. The write answers `RebootRequired` (1.6 §5.3: "applied successfully, but a reboot is needed to make it effective") and the URL is stored as pending. The open connection is not touched. Last write wins. |
+| Rejected             | Any other value, and a `ws://` URL while the active one is `wss://` (a change never turns TLS off).                                                                                                                                                                                                                                                                         |
+| Same as the active   | `Accepted`; cancels an earlier pending change.                                                                                                                                                                                                                                                                                                                              |
+| Applied at           | An inbound `Reset` (Soft or Hard), after `Reset.conf` and after the StopTransaction.req of the reset settled (the same outbox wait as the identity rename, 30 s at most, then the change is dropped and the station reboots on its current URL), and a daemon restart with `--state-db`.                                                                                    |
+| The switch           | The daemon rebuilds the charge point on the new URL, keeping its configuration, scenarios and state (like `cp.update`), and connects; the station sends BootNotification to the new central system. The `--state-db` row's `ws_url` follows.                                                                                                                                |
+| Fall-back            | When the new central system has not answered a BootNotification with `Accepted` or `Pending` within 180 s (not reachable, handshake refused, boot Rejected), the charge point is rebuilt on its last known good URL and a warning is logged. A wrong URL never locks it out.                                                                                                |
+| Pending identity too | A Reset with both a pending `ChargePointIdentity` and a pending `SimCsmsUrl` applies the identity; the URL stays pending for the next Reset.                                                                                                                                                                                                                                |
+| Persistence          | The pending URL and version are kept under the reserved `configuration` rows `$pendingCsmsUrl` and `$pendingOcppVersion` (with `--state-db` it survives a restart, which applies it under the same probation). Without a database it is kept in memory only. A restart during the 180 s probation keeps the new URL (no fall-back across a restart).                        |
+
+As after the identity rename, the rebuilt station boots with reason `PowerUp`
+and a SecurityEventNotification `ResetOrReboot` queued by the old instance is
+not carried over.

@@ -191,6 +191,12 @@ export function applyRestore(store: StationStore, plan: RestorePlan): void {
   )) {
     store.changed({ slice: "authorizationCache", upsert: entry });
   }
+  if (isOcpp2Version(snapshot.protocol.version)) {
+    store.changed({
+      slice: "displayMessages",
+      replaceAll: station.displayMessages ?? [],
+    });
+  }
   if (station.modem) {
     store.changed({
       slice: "modem",

@@ -140,3 +140,32 @@ describe("cp.config_keys.* (#612)", () => {
     expect(ack).toMatchObject({ ok: false, error: { code: "invalid_params" } });
   });
 });
+
+describe("cp.monitors.get (#1156)", () => {
+  it("lists the monitors, level and base of a 2.0.1 station", async () => {
+    const socket = await setup();
+    const res = await rpc(socket, "cp.monitors.get", { cpId: "CP-201" });
+    expect(res.ok).toBe(true);
+    expect(res.result).toMatchObject({
+      supported: true,
+      level: 9,
+      base: "All",
+    });
+    expect(res.result.monitors.length).toBeGreaterThan(0);
+    expect(res.result.monitors[0]).toMatchObject({
+      origin: expect.stringMatching(/Monitor$/),
+      component: { name: expect.any(String) },
+    });
+  });
+
+  it("reports a 1.6 station as unsupported and an unknown one as not_found", async () => {
+    const socket = await setup();
+    const v16 = await rpc(socket, "cp.monitors.get", { cpId: "CP-16" });
+    expect(v16).toMatchObject({
+      ok: true,
+      result: { supported: false, monitors: [] },
+    });
+    const missing = await rpc(socket, "cp.monitors.get", { cpId: "nope" });
+    expect(missing).toMatchObject({ ok: false, error: { code: "not_found" } });
+  });
+});

@@ -18,7 +18,7 @@ related:
   - ../concepts/power-loss.md
   - ../concepts/smart-charging.md
   - ../concepts/meter-realism.md
-updated: 2026-11-15
+updated: 2026-12-24
 ---
 
 # EMS / LMS and energy co-simulation interoperability (spike)
@@ -31,6 +31,27 @@ constraints, PV, storage, allocation algorithm); this project owns the virtual
 EVSE and its consistent physical state.** This page is a design note, not a
 decision of the maintainer: every choice below is marked **Decision** with the
 rejected alternative, and the follow-up list is a proposal (no issues were filed).
+
+## Implementation status
+
+- **Stage 1:** the external term and the lease store exist in core:
+  `cp/domain/connector/ExternalLimit.ts` (the term,
+  `OperatingPoint.externalCapW`, `limitedBy: "external"`) and
+  `cp/domain/charge-point/ExternalLimitStore.ts` (leases per connector and
+  source on the station clock, `externalLimitsOf(station)`). With no limit
+  set the resolver output is unchanged. A current cap on a DC connector
+  applies to the DC output (the simulator has no grid-side current model).
+- **Stage 2:** `electrical.limit.set|renew|clear|get`, the status field
+  `connectors[].electricalLimit` and the `electrical_limit` event; see
+  [Control plane → External electrical limits](../concepts/control-plane.md#external-electrical-limits-931).
+- **Stage 3:** `electrical.snapshot` v1 (per connector: state, requested,
+  offered, delivered, grid input, currents, voltage, phases, SoC, energy,
+  bounds by term, `limitedBy`, limits). Not built: the atomic multi-CP form,
+  a `tick`, and a coalesced periodic event.
+- **`onExpiry`** (D5): a lease that runs out leaves its fallback cap,
+  held until cleared.
+- **Not built from D4/D5:** `phaseCount`, the min-current pause,
+  `releaseOnDisconnect`; step mode (D7) and every third-party adapter.
 
 ## Recommendation in one paragraph
 

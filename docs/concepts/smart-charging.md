@@ -19,6 +19,7 @@ sources:
   - "issue #729"
   - "issue #737"
 related:
+  - bidirectional-charging.md
   - charging-sessions.md
   - charger-engine.md
   - ocpp-versions-and-transports.md
@@ -162,6 +163,16 @@ the first meter value, reported by `GetChargingProfiles`, used by
 `GetCompositeSchedule` (F01.FR.10, K05.FR.03) and removed when the transaction
 ends. A scenario that takes the request (`remoteStartTrigger`) starts the
 transaction itself and does not install the profile.
+
+## V2X periods and Dynamic profiles (2.1)
+
+A period with an `operationMode`, a `setpoint` or a `dischargeLimit`, and a
+profile of kind `Dynamic`, are Rejected like any period the station cannot
+represent, unless the station has a bidirectional connector (#1159). Then
+`ChargingOnly`, `CentralSetpoint`, `CentralFrequency` and `Idle` periods are
+stored with their V2X fields, `UpdateDynamicSchedule` updates a Dynamic
+profile, and the rejections carry the reason codes of blocks K and Q:
+[Bidirectional charging](bidirectional-charging.md).
 
 ## GetChargingProfiles (2.0.1 and 2.1)
 

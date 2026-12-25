@@ -104,6 +104,10 @@ function populate(db: BunSqliteDatabase, cpIds: readonly string[]): void {
       "INSERT INTO certificates (cp_id, seq, kind, certificate_use, body, installed_at) VALUES (?, 1, 'root', 'CsmsRootCertificate', '{}', ?)",
       [cp, t],
     );
+    db.run(
+      "INSERT INTO display_messages (cp_id, message_id, message) VALUES (?, 1, '{}')",
+      [cp],
+    );
   }
   db.run("INSERT OR REPLACE INTO kv (key, value) VALUES ('pref', '1')");
   db.run(
@@ -113,6 +117,10 @@ function populate(db: BunSqliteDatabase, cpIds: readonly string[]): void {
   db.run(
     "INSERT OR REPLACE INTO fleet_templates (id, name, definition, updated_at) VALUES ('ft', 'FT', '{}', ?)",
     [t],
+  );
+  db.run(
+    "INSERT OR REPLACE INTO tls_roots (fingerprint, pem, subject, issuer, not_before, not_after, self_signed, created_at) VALUES ('fp', 'pem', 'CN=R', 'CN=R', ?, ?, 1, ?)",
+    [t, t, t],
   );
   db.run(
     "INSERT OR REPLACE INTO vehicle_profiles (id, name, body, updated_at) VALUES ('vp', 'VP', '{}', ?)",

@@ -13,6 +13,7 @@ import type {
 } from "../../../domain/types/OcppCall";
 import type {
   CallResponseSpec,
+  ExternalLimitNodeData,
   NotifyKind,
   RemoteStartDetails,
   ScenarioNodeType,
@@ -387,6 +388,9 @@ export interface ScenarioExecutorCallbacks {
   onSendRawFrame?: (request: RawFrameRequest) => Promise<RawFrameOutcome>;
   /** #1169: reboot the station (close the socket, reconnect, boot again). */
   onRebootStation?: () => void;
+  /** #931: set or clear an external electrical limit (`externalLimit`
+   *  node); throws when the limit store refuses the request. */
+  onExternalLimit?: (data: ExternalLimitNodeData) => void;
   /** Schema 1.16 `evReady`: `ev_ready` on the run's connector. Throws when
    *  no EV is plugged in. */
   onSetEvReady?: (ready: boolean) => void;

@@ -39,6 +39,10 @@ import {
   parseValue,
 } from "./configurationValueParsing";
 import { ACCESS_KEYS, ACCESS_KEY_NAMES } from "./configurationAccessKeys";
+import {
+  isWriteOnlyConfigurationKey,
+  redactConfigurationValue,
+} from "./configurationRedaction";
 
 /**
  * Status returned from a ChangeConfiguration.req attempt. Mirrors
@@ -64,6 +68,8 @@ const REBOOT_REQUIRED_KEYS = new Set<string>([
   // transport that applies it installs a guard for it (#724) and answers
   // `Accepted` instead. One without (OCPP-S) keeps answering RebootRequired.
   "SecurityProfile",
+  // #1155 B10: used from the next connect (a Reset), not the open connection.
+  "NetworkConfigurationPriority",
   // (Extend as additional reboot-sensitive keys are wired in.)
 ]);
 
@@ -102,7 +108,7 @@ export class ConfigurationStore {
   private readonly defs = new Map<string, ConfigurationValue>();
   private readonly listeners = new Set<ConfigurationChangeListener>();
   /** Keys published by `defineRuntimeKey` / `defineRuntimeIntegerKey`. */
-  private readonly runtimeKeys = new Set<string>();
+  readonly runtimeKeys = new Set<string>();
   /** Runtime string keys read live from a supplier (`defineLiveKey`). */
   private readonly liveKeys = new Map<string, () => string>();
   /** Per-key checks run by `applyChange` before a value is stored. */
@@ -766,7 +772,6 @@ export class ConfigurationStore {
     value: number,
     bounds: { readonly min?: number; readonly max?: number } = {},
   ): boolean {
-    if (this.defs.has(name)) return false;
     const key: IntegerConfigurationKey = {
       name,
       required: false,
@@ -775,7 +780,15 @@ export class ConfigurationStore {
       ...(bounds.min !== undefined && { min: bounds.min }),
       ...(bounds.max !== undefined && { max: bounds.max }),
     };
-    this.defs.set(name, { key, value });
+    return this.defineKey({ key, value });
+  }
+
+  /** Add `entry` (stored override applied) unless a key has its name: a key of
+   *  a feature a station enables, such as TariffCostCtrlr. */
+  defineKey(entry: ConfigurationValue): boolean {
+    const name = entry.key.name;
+    if (this.defs.has(name)) return false;
+    this.defs.set(name, entry);
     try {
       const stored = this.store.override(name);
       if (stored !== null) this.applyStoredOverride(name, stored);
@@ -800,22 +813,10 @@ export class ConfigurationStore {
   }
 }
 
-export function isWriteOnlyConfigurationKey(
-  key: ConfigurationKey | string,
-): boolean {
-  if (typeof key === "string") return key === "AuthorizationKey";
-  return key.writeonly === true || key.name === "AuthorizationKey";
-}
-
-export function redactConfigurationValue(
-  entry: ConfigurationValue,
-): ConfigurationValue {
-  if (!isWriteOnlyConfigurationKey(entry.key)) return entry;
-  return {
-    key: entry.key,
-    value: "",
-  } as ConfigurationValue;
-}
+export {
+  isWriteOnlyConfigurationKey,
+  redactConfigurationValue,
+} from "./configurationRedaction";
 
 // Re-export commonly-used types so importers don't need two import sites.
 // `ConfigurationKeys` is a runtime object so it goes through `export`; the

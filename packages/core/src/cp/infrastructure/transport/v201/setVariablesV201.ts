@@ -233,6 +233,15 @@ export function handleSetVariablesV201(
       return rejected(statusInfo(REASON.readOnly)); // B05.FR.09
     }
 
+    // B10.FR.02: every slot of a NetworkConfigurationPriority must hold a
+    // valid profile; the recommended reason is InvalidNetworkConf.
+    if (v16Key === "NetworkConfigurationPriority") {
+      const problem = context.networkPriorityProblem?.(data.attributeValue);
+      if (problem !== undefined) {
+        return rejected(statusInfo("InvalidNetworkConf", problem));
+      }
+    }
+
     const change = store.applyChange(v16Key, data.attributeValue);
     switch (change) {
       case "Accepted":

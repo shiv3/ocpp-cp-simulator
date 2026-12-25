@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/shiv3/ocpp-cp-simulator/schema/scenario.schema.json",
-  "title": "ScenarioDefinition (scenario schema v1.16)",
-  "$comment": "Scenario file format v1.16 (the station-verb nodes evReady, presentToken, powerCycle, networkFault, modem and setVehicle added in v1.16; optional tags and specRefs, the statuses list of response_status, assertion type response_time with maxMs and occurrence \"all\", withinMs on ocppCall, the rawFrame and stationReboot nodes and assertion types callresult_received and callerror_code with node, errorCodes, warnCodes, onClosed and onNoAnswer, added in v1.14; maxDurationSeconds added in v1.13; ocppVersions and csmsExpectations added in v1.12 by the template metadata work; statusChange allowInvalidTransition added in v1.11 by issue #618; edge kind \"loop\" with loop bounds added in v1.10; parallel and join nodes added in v1.9; edge kind \"timeout\" added in v1.8; $from root \"response\" and $match switch cases added in v1.7; useBehavior params and mode disable added by issue #654; top-level recordedFrom added in v1.6 by issue #654 step 2; csmsCallTrigger behavior / onBusy, callResponse and useBehavior nodes and the $from payload reference added by issue #566; issue #214; connectionTrigger node and csmsCallTrigger payload condition added by issue #240; evSettings charging curve and electrical fields added by issue #301; ocppCall node added by issue #389; libraryId added by the web console Library). Mirrors packages/core/src/cp/application/scenario/ScenarioTypes.ts. See docs/concepts/scenario-format.md for the field overview and versioning rules. This is a first published contract: it is STRICT on known fields (types, required-ness, closed-vocabulary enums) but PERMISSIVE on unknown keys at every object level (additionalProperties: true) — real editor exports carry xyflow UI fields (width/height/selected/style/...) that this schema deliberately does not reject. Validation against this schema is advisory only in this version: the simulator warns on a mismatch but never refuses to load a file.",
+  "title": "ScenarioDefinition (scenario schema v1.17)",
+  "$comment": "Scenario file format v1.17 (the externalLimit node added in v1.17; the station-verb nodes evReady, presentToken, powerCycle, networkFault, modem and setVehicle added in v1.16; optional tags and specRefs, the statuses list of response_status, assertion type response_time with maxMs and occurrence \"all\", withinMs on ocppCall, the rawFrame and stationReboot nodes and assertion types callresult_received and callerror_code with node, errorCodes, warnCodes, onClosed and onNoAnswer, added in v1.14; maxDurationSeconds added in v1.13; ocppVersions and csmsExpectations added in v1.12 by the template metadata work; statusChange allowInvalidTransition added in v1.11 by issue #618; edge kind \"loop\" with loop bounds added in v1.10; parallel and join nodes added in v1.9; edge kind \"timeout\" added in v1.8; $from root \"response\" and $match switch cases added in v1.7; useBehavior params and mode disable added by issue #654; top-level recordedFrom added in v1.6 by issue #654 step 2; csmsCallTrigger behavior / onBusy, callResponse and useBehavior nodes and the $from payload reference added by issue #566; issue #214; connectionTrigger node and csmsCallTrigger payload condition added by issue #240; evSettings charging curve and electrical fields added by issue #301; ocppCall node added by issue #389; libraryId added by the web console Library). Mirrors packages/core/src/cp/application/scenario/ScenarioTypes.ts. See docs/concepts/scenario-format.md for the field overview and versioning rules. This is a first published contract: it is STRICT on known fields (types, required-ness, closed-vocabulary enums) but PERMISSIVE on unknown keys at every object level (additionalProperties: true) — real editor exports carry xyflow UI fields (width/height/selected/style/...) that this schema deliberately does not reject. Validation against this schema is advisory only in this version: the simulator warns on a mismatch but never refuses to load a file.",
   "type": "object",
   "additionalProperties": true,
   "required": ["id", "name", "targetType", "nodes", "edges"],
@@ -190,6 +190,16 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 1
+        },
+        "bidirectional": {
+          "description": "The vehicle can give energy back (V2X, issue #1159): it discharges under an OCPP 2.1 charging profile with a negative setpoint, on a connector with the bidirectional capability. Absent keeps the historical vehicle, which only charges. See docs/concepts/bidirectional-charging.md.",
+          "type": "object",
+          "additionalProperties": true,
+          "required": ["maxDischargePowerKw"],
+          "properties": {
+            "maxDischargePowerKw": { "type": "number", "exclusiveMinimum": 0 },
+            "minSocPercent": { "type": "number", "minimum": 0, "maximum": 100 }
+          }
         },
         "vehicleBehavior": {
           "description": "What the vehicle wants and when (issue #835): a preset id or a policy, with an optional intent. Absent keeps the historical behavior (the vehicle asks for all it can take from the plug-in on). See docs/concepts/vehicle-behavior.md.",
@@ -775,6 +785,7 @@
             "setState",
             "parallel",
             "join",
+            "externalLimit",
             "evReady",
             "presentToken",
             "powerCycle",
@@ -1380,6 +1391,35 @@
                     "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
                   },
                   "value": {}
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "externalLimit" } } },
+          "then": {
+            "properties": {
+              "data": {
+                "$comment": "#931. Sets or clears an external electrical limit on the station, as electrical.limit.set / .clear do (a site energy system's cap with a lease). On OCPP 2.x with SmartChargingCtrlr.ExternalControlSignalsEnabled the station reports it (NotifyChargingLimit, ClearedChargingLimit, K11-K13). A refused request fails the run. set needs source and maxPowerW or maxCurrentA; clear without source clears every source of the connector.",
+                "required": ["action"],
+                "properties": {
+                  "action": { "enum": ["set", "clear"] },
+                  "connectorId": { "type": "integer", "minimum": 1 },
+                  "source": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9._-]{1,64}$"
+                  },
+                  "maxPowerW": { "type": "number", "minimum": 0 },
+                  "maxCurrentA": { "type": "number", "minimum": 0 },
+                  "side": { "enum": ["grid", "vehicle"] },
+                  "ttlMs": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 86400000
+                  },
+                  "limitSource": { "enum": ["EMS", "SO", "Other"] },
+                  "gridCritical": { "type": "boolean" }
                 }
               }
             }

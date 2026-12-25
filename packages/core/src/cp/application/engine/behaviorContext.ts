@@ -1,3 +1,4 @@
+import type { TariffCostView } from "@ocpp-cp-simulator/contracts/tariffCost";
 import type {
   BehaviorCapability,
   BehaviorContext,
@@ -287,7 +288,18 @@ export function snapshotConnectorOf(
       soc: point.soc,
       limitedBy: point.limitedBy,
     },
+    ...tariffCostOf(host, id),
   };
+}
+
+/** The connector's block I view, as an optional snapshot member. */
+function tariffCostOf(
+  host: ChargePoint,
+  id: number,
+): { tariffCost?: TariffCostView } {
+  // A test stand-in may have no display.
+  const view = host.tariffCost?.view(id) ?? null;
+  return view === null ? {} : { tariffCost: view };
 }
 
 /** A read-only view of the station: `ctx.charger`, and the `$from` root `charger`. */

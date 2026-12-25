@@ -13,6 +13,7 @@ import type {
 } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioTypes";
 import type { StateHistoryEntry } from "@ocpp-cp-simulator/core/cp/domain/services/StateSnapshot";
 import type { TimelineEntry } from "@ocpp-cp-simulator/core/cp/application/services/OperationalTimeline";
+import type { ElectricalLimitEventData } from "./electricalLimits";
 
 export type CLIEvent =
   | { readonly event: "connected"; readonly data: Record<string, never> }
@@ -53,6 +54,12 @@ export type CLIEvent =
         readonly transactionId: number;
         readonly tagId: string;
       };
+    }
+  | {
+      // OCPP 2.x block I: a tariff text or cost the CSMS sent changed what
+      // the station shows (`TariffCostDisplay`).
+      readonly event: "tariff_cost";
+      readonly data: ChargePointEvents["tariffCostChange"];
     }
   | {
       readonly event: "transaction_stopped";
@@ -125,6 +132,12 @@ export type CLIEvent =
         readonly nodeId: string;
         readonly runId: string;
       };
+    }
+  | {
+      // #931: an external electrical limit change moved a connector's
+      // effective external cap or bound (set, renew, clear or expiry).
+      readonly event: "electrical_limit";
+      readonly data: ElectricalLimitEventData;
     }
   | {
       // #448: an entry was added to the charge point's operational timeline.
@@ -236,6 +249,12 @@ export type CLIEvent =
       // #396: the answer to that CALL is decided and about to be sent.
       readonly event: "csms_call_completed";
       readonly data: IncomingCallCompletion;
+    }
+  | {
+      // A configuration key changed value, whoever changed it (the CSMS,
+      // the operator, a scenario). A write-only value is redacted.
+      readonly event: "config_changed";
+      readonly data: { readonly key: string; readonly value: string };
     };
 
 export type EventHandler = (evt: CLIEvent) => void;

@@ -11,6 +11,7 @@ sources:
   - packages/core/src/cp/infrastructure/transport/v201/certificatesV201.ts (2.x certificate handlers, issue #456)
   - packages/core/src/cp/domain/security/SignCertificateBackoff.ts (A02.FR.17-19 resend back-off, issue #537)
   - packages/core/src/cp/domain/security/networkProfiles.ts (2.x SetNetworkProfile checks and slots, B09)
+  - packages/core/src/cp/domain/security/networkProfileFailover.ts (2.x network profile failover, B10, issue #1155)
   - packages/core/src/cp/infrastructure/transport/v201/certificateSigningV201.ts (2.x SignCertificate, GetCertificateStatus, issue #537)
   - packages/core/src/cp/infrastructure/transport/v201/certificateSigningV201.ts (`checkRenewal`, A03.FR.02, issue #1157)
   - packages/core/src/cp/infrastructure/transport/v201/eventQueuesV201.ts (2.x SecurityEventNotification, issues #537, #552)
@@ -21,6 +22,7 @@ sources:
   - packages/core/src/cp/infrastructure/transport/wsUrlWithBasic.ts (scheme rule, issue #277; TLS options, issue #289)
   - https://gist.github.com/juherr/2c5ca12a562a07f7a0da7ccbbb46b160 (profile 2 behind a TLS-terminating edge, measured on 0.7.8; issue #289)
 related:
+  - ../analyses/per-charge-point-tls-trust.md
   - ../entities/cli.md
   - ../entities/csms-peers.md
   - access-control.md
@@ -114,6 +116,50 @@ Node-only detail.
 Certificate verification is on whenever TLS is in play; nothing here turns it
 off. `rejectUnauthorized: false` exists only as an explicit per-connection
 override and logs a warning when used.
+
+### Per-charge-point TLS trust (#1144)
+
+`--tls-ca` and `tlsCaPath` read a PEM file on the daemon's disk. A daemon that
+hosts several charge points can instead give **each charge point its own trust
+anchors**, chosen from the shared [TLS root
+registry](control-plane.md#tls-root-registry-1143) (`tls_root.import`):
+
+```json
+{
+  "cpId": "CP-A",
+  "wsUrl": "wss://csms.example/ocpp",
+  "securityProfile": 2,
+  "authorizationKey": "0123456789abcdef",
+  "tlsTrust": {
+    "mode": "custom-only",
+    "rootFingerprints": ["<sha-256 of root A>"]
+  }
+}
+```
+
+- **`default`** (what omitting `tlsTrust` means): the runtime's own roots,
+  plus whatever the process environment adds (`NODE_EXTRA_CA_CERTS`, and on
+  Bun `SSL_CERT_FILE`). Nothing changes for an existing charge point.
+- **`custom-only`**: the listed roots **replace** the defaults for this charge
+  point only. There is no fallback: a CSMS chain anchored elsewhere is
+  refused at the TLS handshake, including when the process environment would
+  trust it. One root, several roots, and the unrelated-root case were
+  measured on Bun and Node ([spike](../analyses/per-charge-point-tls-trust.md)).
+- Refused as `invalid_params`: `custom-only` with no roots, a fingerprint that
+  is not in the registry, `default` with roots, and `tlsTrust` together with
+  `tlsCaPath` or `tls.ca` in one request (no silent merge). Hostname
+  verification is never touched.
+- `cp.update` without `tlsTrust` keeps the choice; `{ "mode": "default" }`
+  takes it back. An update rebuilds the charge point (its socket closes) and
+  it dials again with the new trust when `autoConnect: true` is sent, as for
+  any other update. A restart restores the choice from the state database.
+- `cp.probe` takes the same `tlsTrust`, so a check answers for the station the
+  request describes. Profile 3's client certificate and key are independent
+  of this choice (`tlsCertPath` / `tlsKeyPath`, or inline `tls`).
+- Browser Local mode cannot do this (the browser's own trust store always
+  applies), and neither does the single-charge-point CLI, which has no
+  registry: use `--tls-ca` there.
+- A root cannot be deleted from the registry while a charge point selects it.
 
 ### The CSMS gets a vote
 
@@ -817,10 +863,11 @@ registered too (#704, see [Device Model registry](../entities/device-model.md#re
 `configurationSlot`
 ([`networkProfiles.ts`](../../packages/core/src/cp/domain/security/networkProfiles.ts)).
 It never changes the connection: no reconnect, and `SecurityProfile`,
-`MessageTimeout` and the CSMS URL stay as they are. Switching to a stored
-profile belongs to a later Reset / `NetworkConfigurationPriority` change,
-which the simulator does not implement yet (#569). The slots live in memory
-only (a profile can carry passwords), so a restart empties them.
+`MessageTimeout` and the CSMS URL stay as they are (B09 remarks). A stored
+profile is used from the next connect, as set out under
+[Network profile failover (B10)](#network-profile-failover-b10) below. The
+slots live in memory only (a profile can carry passwords), so a restart
+empties them.
 
 A refusal is `Rejected` with
 `statusInfo.reasonCode` (codes from the 2.1 appendix list; 2.0.1 accepts any
@@ -839,6 +886,56 @@ is replaced (B09.FR.02). `apn` and `vpn` are stored as received; the
 simulator has no modem or VPN to check them against. The CA and client
 certificates that profiles 2 and 3 need are not checked here: they matter
 when the profile is used.
+
+#### Network profile failover (B10)
+
+Opt-in: only a station whose `chargerCapabilities` name `networkFailover`
+(`"chargerCapabilities": {"connectors": [], "networkFailover": {}}`) has the
+three variables below; without it they do not exist and the station connects
+to its own URL (`--ws-url` / the configured URL), as before. With it
+`OCPPCommCtrlr.NetworkConfigurationPriority` is empty at first, so the station
+still uses its own URL until a list is set. Three 2.x variables control it ([`networkProfileFailover.ts`](../../packages/core/src/cp/domain/security/networkProfileFailover.ts)):
+
+| Variable                           | Access | Default | Meaning                                                                                                                        |
+| ---------------------------------- | ------ | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `NetworkConfigurationPriority`     | RW     | empty   | `SequenceList` of slots 0-9, in connection order, e.g. `1,0`; persisted; answers `RebootRequired` (B10 sequence)               |
+| `NetworkProfileConnectionAttempts` | RW     | `3`     | Attempts on one slot before the next slot is tried (B10.FR.03); 1-100                                                          |
+| `ActiveNetworkProfile`             | RO     | `-1`    | The slot the connection runs on; `-1` while it uses the station's own URL (a simulator choice: the spec has no value for that) |
+
+- A write of `NetworkConfigurationPriority` is `Rejected` with reason
+  `InvalidNetworkConf` when a slot holds no stored profile (B10.FR.02), when a
+  slot is repeated or outside the `valuesList`, and the old list is kept. Slots
+  are listed as the `valuesList` 0-9 (B09.FR.05).
+- The list is read at every connect: the first connect, a Reset, an operator
+  `connect` (B10.FR.04). A change made while connected takes effect then, not
+  before (the profiles of B09 do not activate until a reboot).
+- Each connection attempt uses the current slot's `ocppCsmsUrl`,
+  `securityProfile` and `basicAuthPassword` (the station's own
+  `AuthorizationKey` when the profile has none). After `NetworkProfileConnectionAttempts`
+  failed attempts the next slot follows; after the last one the first is tried
+  again and the retries never stop (B10.FR.08, B10.FR.09). The wait between
+  attempts is still the [reconnect policy](../concepts/ocpp-versions-and-transports.md)
+  (`RetryBackOff*`); a policy with a limited `maxAttempts` ends the retries.
+- After a connection that opened is lost, the slot that connected is retried
+  first (B10.FR.07).
+- A slot is skipped, with a WARN log line, when it holds no profile (the
+  simulator restarted), when its `ocppVersion` names another version than the
+  station speaks (`OCPP20` / `OCPP201` for 2.0.1, `OCPP21` for 2.1; absent is
+  fine), or when it would lower the `SecurityProfile` in force and
+  `AllowSecurityProfileDowngrade` does not permit it (B09.FR.04 applies at
+  activation too: no silent downgrade). With no usable slot the station
+  connects to its own URL.
+- A connection that opens through a slot sets `ActiveNetworkProfile` and the
+  `SecurityProfile` value to the profile's, so a later `SetNetworkProfile` is
+  checked against the profile in force. When the slot differs from the one
+  connected before, the station sends a BootNotification even without a restart
+  (B10.FR.10).
+
+Not done: `messageTimeout`, `identity`, `apn` / `vpn` and `ocppInterface` of a
+profile are stored but have no effect on the connection; the link state of a
+modem, Ethernet or Wi-Fi interface does not select a slot; the profiles
+are in memory only, so after a restart `NetworkConfigurationPriority` still
+lists slots that are empty until the CSMS sets them again.
 
 The dispatcher of 2.x inbound CALLs awaits a handler only when it returns a
 promise. A synchronous handler still answers in the same tick, so a

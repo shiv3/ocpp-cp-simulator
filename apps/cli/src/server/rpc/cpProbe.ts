@@ -19,6 +19,7 @@ import { assertWsClientOptions } from "@ocpp-cp-simulator/core/cp/shared/WsClien
 import type { OcppTlsOptions } from "@ocpp-cp-simulator/core/cp/infrastructure/transport/wsUrlWithBasic";
 import { tlsKeyPermissionWarning } from "../../tlsKeyPermissions";
 import { mergeTlsOptions } from "../registry/rowMapping";
+import { resolveTrustCa, type TlsRootLookup } from "../registry/tlsTrustInit";
 import type { RuntimeSocketIoDeps } from "../socketServer";
 
 /**
@@ -34,6 +35,7 @@ export async function probeCp(
   return probeConnection(
     probeInputFromParams(params, {
       allowInsecureTlsKeyPerms: deps.registry.options.allowInsecureTlsKeyPerms,
+      tlsRoots: deps.registry.tlsRoots,
     }),
     { lookup: lookupHost },
   );
@@ -48,7 +50,10 @@ export async function lookupHost(hostname: string): Promise<void> {
  *  them on create (TLS files included). Throws `invalid_params`. */
 export function probeInputFromParams(
   params: Params<"cp.probe">,
-  opts: { readonly allowInsecureTlsKeyPerms?: boolean } = {},
+  opts: {
+    readonly allowInsecureTlsKeyPerms?: boolean;
+    readonly tlsRoots?: TlsRootLookup;
+  } = {},
 ): ConnectionProbeInput {
   const version = params.ocppVersion ?? "OCPP-1.6J";
   if (!isOcppVersion(version)) {
@@ -109,7 +114,10 @@ export function probeInputFromParams(
  *  (`prepareInit`). */
 function readTls(
   params: Params<"cp.probe">,
-  opts: { readonly allowInsecureTlsKeyPerms?: boolean },
+  opts: {
+    readonly allowInsecureTlsKeyPerms?: boolean;
+    readonly tlsRoots?: TlsRootLookup;
+  },
 ): OcppTlsOptions | undefined {
   const fromFiles: { ca?: string; cert?: string; key?: string } = {};
   if (params.tlsCaPath) fromFiles.ca = readPem("tlsCaPath", params.tlsCaPath);
@@ -124,6 +132,26 @@ function readTls(
     fromFiles.key = readPem("tlsKeyPath", params.tlsKeyPath);
   }
   const tls = mergeTlsOptions(params.tls, fromFiles);
+  // #1144: the same trust choice cp.create would resolve, so the check answers
+  // for the station the request describes.
+  if (params.tlsTrust) {
+    if (params.tlsCaPath || params.tls?.ca || !opts.tlsRoots) {
+      throw new RpcFailure(
+        "invalid_params",
+        "tlsTrust cannot be combined with tlsCaPath or tls.ca",
+      );
+    }
+    let ca: string | undefined;
+    try {
+      ca = resolveTrustCa(params.tlsTrust, opts.tlsRoots);
+    } catch (err) {
+      throw new RpcFailure(
+        "invalid_params",
+        err instanceof Error ? err.message : String(err),
+      );
+    }
+    if (ca) return { ...tls, ca };
+  }
   return Object.keys(tls).length > 0 ? tls : undefined;
 }
 

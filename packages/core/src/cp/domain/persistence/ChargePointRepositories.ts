@@ -8,6 +8,7 @@ import type { LocalAuthListRepository } from "./LocalAuthListRepository";
 import type { ModemRepository } from "./ModemRepository";
 import type { PendingMessageRepository } from "./PendingMessageRepository";
 import type { VariableMonitorRepository } from "./VariableMonitorRepository";
+import type { DisplayMessageRepository } from "./DisplayMessageRepository";
 
 /**
  * The stores one charge point persists its own state through (#878), each
@@ -40,4 +41,6 @@ export interface ChargePointRepositories {
   readonly pendingMessages: PendingMessageRepository;
   /** The OCPP 2.x variable monitors (`variable_monitors`). */
   readonly variableMonitors: VariableMonitorRepository;
+  /** The OCPP 2.x display messages (`display_messages`). */
+  readonly displayMessages: DisplayMessageRepository;
 }

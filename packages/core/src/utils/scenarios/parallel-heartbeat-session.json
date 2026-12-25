@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.16",
+  "schemaVersion": "1.17",
   "id": "parallel-heartbeat-session",
   "name": "Heartbeat in Parallel with a Remote-Started Session",
   "description": "A parallel node fans out into two branches: one sends three Heartbeats 5 s apart, the other waits for RemoteStartTransaction, starts the transaction and sends bounded MeterValues. A join (mode all) waits for both branches, then the run ends.",

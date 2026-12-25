@@ -32,21 +32,39 @@ export interface NotifyEventReport {
 export function buildNotifyEventReport(
   events: readonly [MonitoringEvent, ...MonitoringEvent[]],
 ): NotifyEventReport {
-  const eventData = events.map((event): EventData => ({
-    eventId: event.eventId,
-    timestamp: event.timestamp.toISOString(),
-    trigger: event.trigger,
-    actualValue: event.actualValue,
-    ...(event.cleared && { cleared: true }),
-    ...(event.transactionId !== undefined && {
-      transactionId: event.transactionId,
-    }),
-    component: event.monitor.component,
-    variable: event.monitor.variable,
-    variableMonitoringId: event.monitor.id,
-    eventNotificationType: event.monitor.origin,
-    severity: event.monitor.severity,
-  })) as [EventData, ...EventData[]];
+  const eventData = events.map((event): EventData => {
+    const common = {
+      eventId: event.eventId,
+      timestamp: event.timestamp.toISOString(),
+      trigger: event.trigger,
+      actualValue: event.actualValue,
+      ...(event.cleared && { cleared: true }),
+      ...(event.transactionId !== undefined && {
+        transactionId: event.transactionId,
+      }),
+      component: event.monitor.component,
+      variable: event.monitor.variable,
+    };
+    // #1154: a hardwired notification names no monitor (N07).
+    if (event.hardwired) {
+      return {
+        ...common,
+        ...(event.hardwired.techCode !== undefined && {
+          techCode: event.hardwired.techCode,
+        }),
+        ...(event.hardwired.techInfo !== undefined && {
+          techInfo: event.hardwired.techInfo,
+        }),
+        eventNotificationType: "HardWiredNotification",
+      };
+    }
+    return {
+      ...common,
+      variableMonitoringId: event.monitor.id,
+      eventNotificationType: event.monitor.origin,
+      severity: event.monitor.severity,
+    };
+  }) as [EventData, ...EventData[]];
   return { generatedAt: events[0].timestamp.toISOString(), eventData };
 }
 

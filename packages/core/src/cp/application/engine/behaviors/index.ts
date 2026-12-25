@@ -4,6 +4,7 @@ import type { ChargerEngine } from "../ChargerEngine";
 import { availabilityBehavior } from "./availability";
 import { diagnosticsBehavior } from "./diagnostics";
 import { firmwareBehavior } from "./firmware";
+import { lifecycleBehavior } from "./lifecycle";
 import { logsBehavior } from "./logs";
 import { reservationBehavior } from "./reservation";
 import { resetBehavior } from "./reset";
@@ -31,6 +32,7 @@ export function registerDefaultBehaviors(
   engine.registerDefault(reservationBehavior(cp));
   engine.registerDefault(unlockBehavior(cp));
   engine.registerDefault(transactionBehavior(cp));
+  engine.registerDefault(lifecycleBehavior());
 }
 
 /**
@@ -55,6 +57,7 @@ export function describeDefaultBehaviors(): Array<{
     reservationBehavior(none),
     unlockBehavior(none),
     transactionBehavior(none),
+    lifecycleBehavior(),
   ].map((b) => ({
     id: b.id,
     actions: Object.keys(b.onCall ?? {}),

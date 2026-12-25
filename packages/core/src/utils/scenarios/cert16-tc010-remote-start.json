@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.16",
+  "schemaVersion": "1.17",
   "id": "cert16-tc010-remote-start",
   "name": "Cert 1.6 Core: TC_010 Remote Start Transaction",
   "description": "Plug in → StatusNotification(Preparing); CSMS sends RemoteStartTransaction → CP starts transaction with tag from request → StatusNotification(Charging); bounded MeterValues.req while charging.",

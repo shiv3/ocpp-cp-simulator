@@ -209,6 +209,24 @@ export const METHOD_PERMISSIONS: Record<RpcMethodName, AccessRequirement> = {
   "vehicle_catalog.search_models": "cp:write",
   "vehicle_catalog.list_variants": "cp:write",
   "vehicle_catalog.get_variant": "cp:write",
+  // External electrical limits (#931): the lease a site energy system sets,
+  // renews and clears on a station.
+  "electrical.limit.set": "cp:operate",
+  "electrical.limit.renew": "cp:operate",
+  "electrical.limit.clear": "cp:operate",
+  "electrical.limit.get": "cp:read",
+  "electrical.snapshot": "cp:read",
+  // The shared TLS root registry (#1143). Importing or deleting a root
+  // changes which servers every station trusts, so it needs the permission
+  // of writing a credential, not the one of installing a certificate.
+  "tls_root.list": "cp:read",
+  "tls_root.import": "secrets:manage",
+  "tls_root.delete": "secrets:manage",
+  // Stateful hardware faults (#1154) and the monitors of a station (#1156).
+  "fault.raise": "cp:operate",
+  "fault.clear": "cp:operate",
+  "fault.list": "cp:read",
+  "cp.monitors.get": "cp:read",
 };
 
 /**

@@ -10,6 +10,7 @@ import type {
   CsmsCallTriggerNodeData,
   DataTransferNodeData,
   DelayNodeData,
+  ExternalLimitNodeData,
   InboundPolicyNodeData,
   MeterValueNodeData,
   NotificationNodeData,
@@ -55,6 +56,7 @@ import {
   executeCallResponse,
   executeConfigSet,
   executeDataTransfer,
+  executeExternalLimit,
   executeOcppCall,
   executeRawFrame,
   executeStationReboot,
@@ -237,6 +239,10 @@ export async function executeNode(
 
     case ScenarioNodeType.STATION_REBOOT:
       executeStationReboot(ctx);
+      break;
+
+    case ScenarioNodeType.EXTERNAL_LIMIT:
+      executeExternalLimit(ctx, node.data as ExternalLimitNodeData);
       break;
 
     case ScenarioNodeType.CALL_RESPONSE:

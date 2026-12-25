@@ -564,6 +564,8 @@ export const PINNED_TEMPLATE_IDS: readonly string[] = [
   "rpc-invalid-payload-201",
   "rpc-reconnect-after-reboot-16",
   "rpc-reconnect-after-reboot-201",
+  "tariff-running-cost-201",
+  "tariff-final-cost-201",
   "dataflow-authorize-branch-16",
   "dataflow-authorize-branch-201",
   "dataflow-call-error-handling",

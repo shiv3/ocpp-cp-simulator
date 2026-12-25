@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChargePoint } from "../../../../domain/charge-point/ChargePoint";
+import { networkFailoverConfiguration } from "../../../../domain/charge-point/networkFailoverKeys";
 import { defaultConfiguration } from "../../../../domain/charge-point/Configuration";
 import { ConfigurationStore } from "../../../../domain/charge-point/ConfigurationStore";
 import { RUNTIME_VALUE_KEYS } from "../../../../domain/charge-point/runtimeValueKeys";
@@ -29,14 +30,14 @@ const REQUIRED: ReadonlyArray<[string, string]> = [
   ["SecurityCtrlr", "BasicAuthPassword"],
   // 2.1 Part 2 §2.3.9; 2.1 only (`ocpp21Only`).
   ["AuthCtrlr", "SupportedIdTokenTypes"],
+  // #1155: network profile failover (B09, B10).
+  ["OCPPCommCtrlr", "NetworkConfigurationPriority"],
+  ["OCPPCommCtrlr", "ActiveNetworkProfile"],
+  ["OCPPCommCtrlr", "NetworkProfileConnectionAttempts"],
 ];
 
 /** Required by the spec, declined with the reason. */
-const DECLINED: Record<string, string> = {
-  "OCPPCommCtrlr/NetworkConfigurationPriority": "network profiles → #569",
-  "OCPPCommCtrlr/ActiveNetworkProfile": "network profiles → #569",
-  "OCPPCommCtrlr/NetworkProfileConnectionAttempts": "network profiles → #569",
-};
+const DECLINED: Record<string, string> = {};
 
 const store = (version = "OCPP-2.0.1") => {
   const cp = {
@@ -45,7 +46,10 @@ const store = (version = "OCPP-2.0.1") => {
     wsUrl: "ws://csms.example/ocpp/",
     ocppVersion: version,
   } as ChargePoint;
-  const s = new ConfigurationStore(defaultConfiguration(cp), null);
+  const s = new ConfigurationStore(
+    [...defaultConfiguration(cp), ...networkFailoverConfiguration()],
+    null,
+  );
   // Published by the ChargePoint on 2.x.
   for (const v of DEVICE_MODEL.variables) {
     if (v.constant === true && typeof v.default === "string") {

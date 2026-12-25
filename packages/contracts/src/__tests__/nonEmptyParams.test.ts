@@ -188,6 +188,7 @@ const NON_EMPTY_FIELDS: ReadonlyArray<{
     valid: { cpId: "CP", key: "K", value: "1" },
     field: "key",
   },
+  { method: "cp.monitors.get", valid: { cpId: "CP" }, field: "cpId" },
   { method: "blueprint.delete", valid: { id: "b" }, field: "id" },
 ];
 

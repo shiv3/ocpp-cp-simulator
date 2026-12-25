@@ -63,6 +63,7 @@ export interface TransactionMessagesContext {
     | "recordTxEndedSample"
     | "signedMeterFor"
     | "stopTransaction"
+    | "tariffCost"
     | "topology"
   >;
   readonly logger: Logger;
@@ -115,6 +116,15 @@ export class TransactionMessagesV201 {
     this.ctx.send(action, messageId, payload);
   }
 
+  /** A station-initiated CALL with a fresh message id (#931: the external
+   *  limit reports, `externalLimitsV201.ts`). */
+  public sendStationCall(
+    action: V201Action,
+    payload: V201RequestPayload,
+  ): void {
+    this.send(action, this.generateMessageId(), payload);
+  }
+
   private sendTransactionEventCall(
     connectorId: number,
     payload: TransactionEventRequestV201,
@@ -136,6 +146,9 @@ export class TransactionMessagesV201 {
     response: TransactionEventResponseV201,
   ): void {
     recordIdTokenInfo(this._chargePoint, request.idToken, response.idTokenInfo);
+    // Block I: tariff text, running and final cost (I01-I03, I06). A test
+    // stand-in may have no display.
+    this._chargePoint.tariffCost?.noteTransactionEvent({ request, response });
     const status = response.idTokenInfo?.status;
     if (status === undefined || status === "Accepted") return;
     if (request.eventType === "Ended") return;

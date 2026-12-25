@@ -7,6 +7,11 @@ import {
   persistent,
   runtime,
 } from "./deviceModelVariableHelpers";
+import {
+  DEFAULT_NETWORK_PROFILE_CONNECTION_ATTEMPTS,
+  NETWORK_SLOT_VALUES,
+  NO_ACTIVE_NETWORK_PROFILE,
+} from "../security/networkProfileFailover";
 
 export const COMM_AND_METERING_VARIABLES: readonly DeviceModelVariableDef[] = [
   persistent("OCPPCommCtrlr", "HeartbeatInterval", "HeartbeatInterval", {
@@ -128,6 +133,47 @@ export const COMM_AND_METERING_VARIABLES: readonly DeviceModelVariableDef[] = [
       effect: "How many times the reconnect wait doubles.",
     },
   ),
+  // #1155: Part 2 B09 / B10 network profile failover; 2.x only, and only on a
+  // station with `chargerCapabilities.networkFailover` (`optional`).
+  persistent(
+    "OCPPCommCtrlr",
+    "NetworkConfigurationPriority",
+    "NetworkConfigurationPriority",
+    {
+      sharedWith16: false,
+      mutability: "ReadWrite",
+      dataType: "SequenceList",
+      valuesList: NETWORK_SLOT_VALUES,
+      default: "",
+      optional: true,
+      effect:
+        "The slots the next connect (a Reset) tries in this order, each NetworkProfileConnectionAttempts times; empty = the station's own URL.",
+    },
+  ),
+  persistent(
+    "OCPPCommCtrlr",
+    "NetworkProfileConnectionAttempts",
+    "NetworkProfileConnectionAttempts",
+    {
+      sharedWith16: false,
+      mutability: "ReadWrite",
+      dataType: "integer",
+      min: 1,
+      max: 100,
+      default: DEFAULT_NETWORK_PROFILE_CONNECTION_ATTEMPTS,
+      optional: true,
+      effect:
+        "Connection attempts on one slot of NetworkConfigurationPriority before the next slot is tried.",
+    },
+  ),
+  persistent("OCPPCommCtrlr", "ActiveNetworkProfile", "ActiveNetworkProfile", {
+    sharedWith16: false,
+    mutability: "ReadOnly",
+    dataType: "integer",
+    min: -1,
+    default: NO_ACTIVE_NETWORK_PROFILE,
+    optional: true,
+  }),
   persistent("TxCtrlr", "EVConnectionTimeOut", "ConnectionTimeOut", {
     mutability: "ReadWrite",
     dataType: "integer",

@@ -1,0 +1,268 @@
+{
+  "schemaVersion": "1.17",
+  "id": "tariff-running-cost-201",
+  "name": "Tariff and cost (2.0.1): Running cost during charging",
+  "description": "Runs a transaction (identification first, then plug-in and charging) and checks that the CSMS reported a running cost before the stop: a CostUpdatedRequest or totalCost in a TransactionEventResponse (I02.FR.01, either is allowed). The station answers CostUpdated with an empty CostUpdatedResponse and keeps the cost on the connector (tariffCost.runningCost); the run fails when the connector has no running cost. Flow of TC_I_01_CSMS. Needs a CSMS with a tariff for the token. Opt-in: tag tariff, not part of the default suite set.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "maxDurationSeconds": 120,
+  "enabled": true,
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "position": {
+        "x": 400,
+        "y": 50
+      },
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      }
+    },
+    {
+      "id": "delay-idtoken",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 150
+      },
+      "data": {
+        "label": "Present idToken",
+        "delaySeconds": 2
+      }
+    },
+    {
+      "id": "tx-start",
+      "type": "transaction",
+      "position": {
+        "x": 400,
+        "y": 250
+      },
+      "data": {
+        "label": "Start Transaction",
+        "action": "start",
+        "tagId": "TARIFF01"
+      }
+    },
+    {
+      "id": "plug-in",
+      "type": "connectorPlug",
+      "position": {
+        "x": 400,
+        "y": 350
+      },
+      "data": {
+        "label": "Plug In (TransactionEvent Updated)",
+        "action": "plugin"
+      }
+    },
+    {
+      "id": "meter-auto",
+      "type": "meterValue",
+      "position": {
+        "x": 400,
+        "y": 450
+      },
+      "data": {
+        "label": "Charge for 20 s",
+        "value": 0,
+        "sendMessage": true,
+        "autoIncrement": true,
+        "incrementInterval": 10,
+        "incrementAmount": 1000,
+        "maxTime": 20,
+        "maxValue": 0
+      }
+    },
+    {
+      "id": "delay-cost",
+      "type": "delay",
+      "position": {
+        "x": 400,
+        "y": 550
+      },
+      "data": {
+        "label": "Let a CostUpdated arrive",
+        "delaySeconds": 3
+      }
+    },
+    {
+      "id": "running-cost",
+      "type": "switch",
+      "position": {
+        "x": 400,
+        "y": 650
+      },
+      "data": {
+        "label": "Running cost from the CSMS? (fails when absent)",
+        "value": {
+          "$from": "connector.tariffCost.runningCost.amount"
+        },
+        "cases": [
+          {
+            "$match": {
+              "exists": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "tx-stop",
+      "type": "transaction",
+      "position": {
+        "x": 400,
+        "y": 750
+      },
+      "data": {
+        "label": "Stop Transaction",
+        "action": "stop"
+      }
+    },
+    {
+      "id": "plug-out",
+      "type": "connectorPlug",
+      "position": {
+        "x": 400,
+        "y": 850
+      },
+      "data": {
+        "label": "Plug Out",
+        "action": "plugout"
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "position": {
+        "x": 400,
+        "y": 950
+      },
+      "data": {
+        "label": "End"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "delay-idtoken"
+    },
+    {
+      "id": "e2",
+      "source": "delay-idtoken",
+      "target": "tx-start"
+    },
+    {
+      "id": "e3",
+      "source": "tx-start",
+      "target": "plug-in"
+    },
+    {
+      "id": "e4",
+      "source": "plug-in",
+      "target": "meter-auto"
+    },
+    {
+      "id": "e5",
+      "source": "meter-auto",
+      "target": "delay-cost"
+    },
+    {
+      "id": "e6",
+      "source": "delay-cost",
+      "target": "running-cost"
+    },
+    {
+      "id": "e7",
+      "source": "running-cost",
+      "target": "tx-stop",
+      "sourceHandle": "case-0"
+    },
+    {
+      "id": "e8",
+      "source": "tx-stop",
+      "target": "plug-out"
+    },
+    {
+      "id": "e9",
+      "source": "plug-out",
+      "target": "end-1"
+    }
+  ],
+  "ocppVersions": ["2.0.1", "2.1"],
+  "tags": ["tariff"],
+  "specRefs": ["I02.FR.01"],
+  "csmsExpectations": {
+    "tokens": {
+      "TARIFF01": "valid"
+    },
+    "calls": [],
+    "answers": [
+      {
+        "action": "Authorize",
+        "when": {
+          "idToken": {
+            "idToken": "TARIFF01"
+          }
+        },
+        "respond": {
+          "idTokenInfo": {
+            "status": "Accepted"
+          }
+        }
+      },
+      {
+        "action": "TransactionEvent",
+        "when": {
+          "eventType": "Updated"
+        },
+        "respond": {
+          "totalCost": 1.25
+        },
+        "note": "Or no totalCost and a CostUpdatedRequest after the answer; either passes."
+      },
+      {
+        "action": "TransactionEvent",
+        "respond": {},
+        "note": "Any other TransactionEvent: the usual answer."
+      }
+    ],
+    "note": "No CSMS action to trigger. The CSMS must hold a tariff for the token and report the running cost while the transaction runs, by CostUpdatedRequest or by totalCost in the answer to an Updated event."
+  },
+  "assertions": [
+    {
+      "id": "authorize-accepted",
+      "type": "idtag_info_status",
+      "action": "Authorize",
+      "status": "Accepted",
+      "description": "Authorize answered Accepted"
+    },
+    {
+      "id": "updated",
+      "type": "payload_match",
+      "action": "TransactionEvent",
+      "payload": {
+        "eventType": "Updated"
+      },
+      "description": "A TransactionEvent Updated was sent",
+      "occurrence": "any"
+    },
+    {
+      "id": "ended",
+      "type": "payload_match",
+      "action": "TransactionEvent",
+      "payload": {
+        "eventType": "Ended"
+      },
+      "description": "TransactionEvent Ended sent",
+      "occurrence": "any"
+    }
+  ]
+}

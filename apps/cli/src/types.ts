@@ -1,5 +1,6 @@
 import type { RolePreset } from "@ocpp-cp-simulator/contracts/controlPlaneAccess";
 import type { BootstrapPacing } from "./server/bootstrapPacing";
+import type { TariffCostView } from "@ocpp-cp-simulator/contracts/tariffCost";
 import type { VehicleStatusWire } from "@ocpp-cp-simulator/contracts/events";
 import type {
   OcppSecurityProfile,
@@ -18,8 +19,13 @@ import type {
   IdTagTypes,
 } from "@ocpp-cp-simulator/core/cp/domain/auth/IdTagPool";
 import type { Labels } from "@ocpp-cp-simulator/contracts/labels";
-import type { ModemWire } from "@ocpp-cp-simulator/contracts/events";
+import type { TlsTrustConfig } from "@ocpp-cp-simulator/core/cp/domain/security/tlsTrust";
+import type {
+  DisplayMessageWire,
+  ModemWire,
+} from "@ocpp-cp-simulator/contracts/events";
 import type { JsonObject } from "@ocpp-cp-simulator/contracts/behavior";
+import type { ElectricalLimitSnapshotWire } from "@ocpp-cp-simulator/contracts/methods/electricalMethods";
 
 export interface SoapTunnelConfig {
   readonly provider: "ngrok";
@@ -406,6 +412,8 @@ export interface ChargePointInitOptions {
   readonly txUpdatedMeterValues?: boolean;
   readonly tls?: OcppTlsOptions;
   readonly tlsCaPath?: string;
+  /** Registry roots this charge point trusts instead of the defaults (#1144). */
+  readonly tlsTrust?: TlsTrustConfig;
   readonly tlsCertPath?: string;
   readonly tlsKeyPath?: string;
   /**
@@ -468,6 +476,10 @@ export interface ConnectorStatus {
   /** The EV and cable state (#453). */
   readonly evConnection?:
     "disconnected" | "connected-ready" | "connected-not-ready";
+  /** OCPP 2.x block I: the tariff and cost the CSMS sent; absent if none. */
+  readonly tariffCost?: TariffCostView;
+  /** External electrical limits (#931); only while one is active. */
+  readonly electricalLimit?: ElectricalLimitSnapshotWire;
   /** What the vehicle behavior wants (#835); absent without one. */
   readonly vehicle?: VehicleStatusWire;
 }
@@ -491,6 +503,8 @@ export interface ChargePointStatus {
   readonly networkSim?: { enabled: boolean; manualRuleIds: string[] } | null;
   /** Cellular modem and SIM, identifiers masked (#928); absent without a modem model. */
   readonly modem?: ModemWire;
+  /** OCPP 2.x display messages (O01-O06); absent when none is stored. */
+  readonly displayMessages?: DisplayMessageWire[];
   /** Snapshot of the init the CP was constructed with. Surfaced so the
    *  web console can prefill the "Edit CP" modal in Remote mode without
    *  needing a second roundtrip — local-mode persistence is already in
@@ -523,6 +537,7 @@ export interface ChargePointStatus {
     /** How the connectors group into EVSEs (#628). */
     readonly topology?: StationTopologyConfig;
     readonly tlsCaPath?: string;
+    readonly tlsTrust?: TlsTrustConfig;
     readonly tlsCertPath?: string;
     readonly tlsKeyPath?: string;
     readonly ocppVersion?: string;

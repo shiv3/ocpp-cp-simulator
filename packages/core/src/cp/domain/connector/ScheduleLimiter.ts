@@ -8,6 +8,8 @@ import { electricalModelOf, resolveActivePhases } from "./ChargingCurve";
 import type { EVSettings } from "./EVSettings";
 import type { Transaction } from "./Transaction";
 import type { ActiveChargingProfile } from "./Connector";
+import type { ScheduleTerm } from "./OperatingPoint";
+import { resolveV2x, vehicleBidirectionalOf } from "../v2x/V2xSchedule";
 
 /** What the schedule limiter needs from the connector that owns it. */
 export interface ScheduleLimiterHost {
@@ -18,6 +20,8 @@ export interface ScheduleLimiterHost {
   transaction(): Transaction | null;
   status(): OCPPStatus;
   emitScheduleLimitChange(event: { paused: boolean; watts: number }): void;
+  /** The connector's hardware can discharge a vehicle (#1159). */
+  canDischarge?(): boolean;
 }
 
 /**
@@ -105,6 +109,17 @@ export class ScheduleLimiter {
     watts: number;
     activePhases: number;
   } {
+    const { watts, activePhases } = this.resolveWithProfile(now);
+    return { watts, activePhases };
+  }
+
+  /** {@link resolveScheduleConstraints}, and the Tx-layer profile it
+   *  resolved against. */
+  private resolveWithProfile(now: Date): {
+    watts: number;
+    activePhases: number;
+    txProfile: ActiveChargingProfile | null;
+  } {
     // `now` reaches the *selection* of both profiles, not only the period and
     // phase resolvers below. Both lookups defaulted to a clock reading of
     // their own, so a `validFrom` / `validTo` boundary falling between them
@@ -144,7 +159,40 @@ export class ScheduleLimiter {
         this.host.evSettings(),
         limitPhases ?? undefined,
       ),
+      txProfile,
     };
+  }
+
+  /**
+   * The schedule term of the operating point at `now`: the watt cap and the
+   * phases of {@link resolveScheduleConstraints}, and the V2X setpoint of the
+   * Tx-layer profile's active period when it has one (2.1 block Q, #1159),
+   * read from the same instant.
+   */
+  scheduleTerm(now: Date): ScheduleTerm {
+    const { watts, activePhases, txProfile } = this.resolveWithProfile(now);
+    // Only a profile with a V2X period is resolved a second time.
+    const v2x = txProfile?.chargingSchedulePeriods.some((p) => p.v2x)
+      ? resolveV2x(
+          txProfile,
+          this.host.transaction()?.startTime ?? null,
+          now,
+          electricalModelOf(this.host.evSettings()),
+        )
+      : null;
+    return v2x
+      ? { scheduleLimitW: watts, activePhases, v2x }
+      : { scheduleLimitW: watts, activePhases };
+  }
+
+  /** A period that discharges a vehicle able to discharge keeps the
+   *  connector `Charging` although its import cap is zero: energy flows, the
+   *  other way (2.1 ChargingStateEnumType). */
+  private discharging(): boolean {
+    if (!this.host.canDischarge?.()) return false;
+    if (!vehicleBidirectionalOf(this.host.evSettings())) return false;
+    const v2x = this.scheduleTerm(this.host.nowDate()).v2x;
+    return v2x !== undefined && v2x.dischargeRequestW > 0;
   }
 
   /** Emit `scheduleLimitChange` when the paused/active boundary has moved
@@ -187,7 +235,7 @@ export class ScheduleLimiter {
       return;
     }
 
-    const paused = watts === 0;
+    const paused = watts === 0 && !this.discharging();
     if (
       this.lastSchedulePaused === null ||
       paused !== this.lastSchedulePaused

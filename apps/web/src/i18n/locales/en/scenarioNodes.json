@@ -12,6 +12,7 @@
   "scenarioNodes.title.ocppCall": "OCPP Call (expert)",
   "scenarioNodes.title.rawFrame": "Raw frame (expert)",
   "scenarioNodes.title.stationReboot": "Reboot the station",
+  "scenarioNodes.title.externalLimit": "External limit",
   "scenarioNodes.title.remoteStartTrigger": "Remote Start Trigger",
   "scenarioNodes.title.remoteStopTrigger": "Remote Stop Trigger",
   "scenarioNodes.title.reservationTrigger": "Reservation Trigger",

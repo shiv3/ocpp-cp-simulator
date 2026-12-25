@@ -246,6 +246,7 @@
   "scenarios.stepHelp.ocppCall": "上級者向け。充電器の OCPP バージョンの任意のコールを、書いたペイロードで送り、応答を待ちます。CALLERROR は記録して先へ進みますが、充電器が拒否するコールは実行を失敗させます。",
   "scenarios.stepHelp.rawFrame": "上級者向け: WebSocket のテキストフレームを書いたとおりに 1 つ送り、たとえば途切れたメッセージや未知のアクションに対して CSMS が何をしたか (応答、切断、無応答) を記録します。このノード自体は実行を失敗させません。結果は CALLERROR コードのアサーションが判定します。このアサーションにはこのエディタのフォームがありません。シナリオ JSON の \"assertions\" に type \"callerror_code\" で記述してください。",
   "scenarios.stepHelp.stationReboot": "WebSocket を閉じ、ローカルリセット後のステーションと同じように再接続します。新しい接続は BootNotification から始まります。続けて「接続トリガー」で connected を待ってください。",
+  "scenarios.stepHelp.externalLimit": "サイトのエネルギー管理システムのように、ステーションに外部の電力制限を設定または解除します(electrical.limit.setのリース)。OCPP 2.xでSmartChargingCtrlr.ExternalControlSignalsEnabledがtrueのとき、ステーションはNotifyChargingLimitとClearedChargingLimitで通知します。項目: action(setまたはclear)、source、maxPowerWまたはmaxCurrentA、ttlMs、limitSource(EMS、SO、Other)、gridCritical。シナリオJSONで編集します。",
   "scenarios.stepHelp.callResponse": "この枝が保持している CSMS のコール（置き換え指定のCSMS コールトリガーの後）に、結果、エラー、無応答、または単純な Accepted / Rejected で応答します。",
   "scenarios.stepHelp.notification": "指定したペイロードで Heartbeat または StatusNotification を送ります。それ以外のメッセージには OCPP コールを使ってください。",
   "scenarios.stepHelp.notify": "ファームウェア、署名付きファームウェア、ログ、診断のいずれかのステータス通知を、その通知で使えるステータスで送り、CSMS の応答を待たずに先へ進みます。",

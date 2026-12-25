@@ -403,6 +403,13 @@ export function validateScenarioGraph(def: {
       ...newerConstruct(def.schemaVersion, "1.16", { nodeId: verbNode.id }),
     );
   }
+  // Schema 1.17: the externalLimit node (#931).
+  const limitNode = def.nodes.find((n) => n.type === "externalLimit");
+  if (limitNode) {
+    issues.push(
+      ...newerConstruct(def.schemaVersion, "1.17", { nodeId: limitNode.id }),
+    );
+  }
 
   return issues;
 }

@@ -65,7 +65,7 @@ export function parseCreateBody(
   } = readFlags(body);
   const { capabilityProfile, chargerCapabilities, modem } =
     readCapabilities(body);
-  const { tlsCaPath, tlsCertPath, tlsKeyPath, tls } = readTls(body);
+  const { tlsCaPath, tlsTrust, tlsCertPath, tlsKeyPath, tls } = readTls(body);
   const bootNotification = readBootNotification(body);
   const { behaviors, behaviorParams } = readBehaviors(body);
   const labels = readLabels(body);
@@ -107,6 +107,7 @@ export function parseCreateBody(
     ...(modem ? { modem } : {}),
     tls,
     tlsCaPath,
+    ...(tlsTrust ? { tlsTrust } : {}),
     tlsCertPath,
     tlsKeyPath,
     ...(bootNotification ? { bootNotification } : {}),

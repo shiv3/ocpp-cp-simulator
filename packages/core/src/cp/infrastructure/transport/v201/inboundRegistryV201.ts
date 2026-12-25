@@ -1,7 +1,9 @@
 import { stationNow } from "../stationNow";
 import type {
+  ClearedChargingLimitRequestV201,
   FirmwareStatusNotificationRequestV201,
   LogStatusNotificationRequestV201,
+  NotifyChargingLimitRequestV201,
   ReservationStatusUpdateRequestV201,
 } from "@ocpp-cp-simulator/ocpp/index";
 import type {
@@ -17,6 +19,7 @@ import type {
   HeartbeatRequestV201,
   MeterValuesRequestV201,
   NotifyCustomerInformationRequestV201,
+  NotifyDisplayMessagesRequestV201,
   NotifyReportRequestV201,
   ReportChargingProfilesRequestV201,
   ClearVariableMonitoringRequestV201,
@@ -36,7 +39,6 @@ import {
   isValidChangeAvailabilityRequestV201,
   isValidClearCacheRequestV201,
   isValidClearChargingProfileRequestV201,
-  isValidClearDisplayMessageRequestV201,
   isValidClearVariableMonitoringRequestV201,
   isValidCostUpdatedRequestV201,
   isValidCustomerInformationRequestV201,
@@ -45,7 +47,6 @@ import {
   isValidGetBaseReportRequestV201,
   isValidGetChargingProfilesRequestV201,
   isValidGetCompositeScheduleRequestV201,
-  isValidGetDisplayMessagesRequestV201,
   isValidGetInstalledCertificateIdsRequestV201,
   isValidGetLocalListVersionRequestV201,
   isValidGetLogRequestV201,
@@ -61,7 +62,6 @@ import {
   isValidResetRequestV201,
   isValidSendLocalListRequestV201,
   isValidSetChargingProfileRequestV201,
-  isValidSetDisplayMessageRequestV201,
   isValidSetMonitoringBaseRequestV201,
   isValidSetMonitoringLevelRequestV201,
   isValidSetNetworkProfileRequestV201,
@@ -93,15 +93,12 @@ import {
   V201_CERTIFICATE_MAPPING,
 } from "./certificatesV201";
 import {
-  handleClearDisplayMessageAckV201,
   handleCostUpdatedAckV201,
   handleDataTransferAckV201,
-  handleGetDisplayMessagesAckV201,
   handleGetLocalListVersionAckV201,
   handleGetLogAckV201,
   handlePublishFirmwareAckV201,
   handleSendLocalListAckV201,
-  handleSetDisplayMessageAckV201,
   handleSetNetworkProfileAckV201,
   handleUnpublishFirmwareAckV201,
   handleUpdateFirmwareAckV201,
@@ -120,6 +117,7 @@ import {
   type DeviceModelContext,
 } from "./getVariablesV201";
 import { handleSetVariablesV201 } from "./setVariablesV201";
+import { networkPriorityProblem } from "../../../domain/security/networkProfileFailover";
 import { v201EvseExists } from "./topologyWireV201";
 import {
   createGetMonitoringReportHandlerV201,
@@ -141,6 +139,7 @@ import {
   handleSetChargingProfileV201,
 } from "./smartChargingV201";
 import { handleCustomerInformationV201 } from "./customerInformationV201";
+import { DISPLAY_MESSAGE_ENTRIES_V201 } from "./displayMessagesV201";
 
 export type V201Action =
   | "BootNotification"
@@ -167,7 +166,12 @@ export type V201Action =
   | "SignCertificate"
   | "SecurityEventNotification"
   // #537: M06 OCSP status of the station's V2G certificates.
-  | "GetCertificateStatus";
+  | "GetCertificateStatus"
+  // O03 / O04 report answering GetDisplayMessages.
+  | "NotifyDisplayMessages"
+  // #931: K11-K13 external charging limits.
+  | "NotifyChargingLimit"
+  | "ClearedChargingLimit";
 
 export type V201RequestPayload =
   | BootNotificationRequestV201
@@ -187,7 +191,10 @@ export type V201RequestPayload =
   | ReservationStatusUpdateRequestV201
   | SignCertificateRequestV201
   | SecurityEventNotificationRequestV201
-  | GetCertificateStatusRequestV201;
+  | GetCertificateStatusRequestV201
+  | NotifyDisplayMessagesRequestV201
+  | NotifyChargingLimitRequestV201
+  | ClearedChargingLimitRequestV201;
 
 /**
  * #537: the station's SignCertificate flow (A02), owned by the 2.x message
@@ -288,6 +295,8 @@ function deviceModelContext(ctx: V201InboundContext): DeviceModelContext {
       ),
     targets: ctx.chargePoint.deviceModelTargets,
     ocppVersion: ctx.chargePoint.ocppVersion,
+    networkPriorityProblem: (raw) =>
+      networkPriorityProblem(raw, ctx.chargePoint.networkProfiles),
   };
 }
 
@@ -667,27 +676,7 @@ export function buildV201InboundRegistry(): V201InboundRegistry {
         handle: handleGetLogAckV201,
       },
     ],
-    [
-      "SetDisplayMessage",
-      {
-        validate: isValidSetDisplayMessageRequestV201,
-        handle: handleSetDisplayMessageAckV201,
-      },
-    ],
-    [
-      "GetDisplayMessages",
-      {
-        validate: isValidGetDisplayMessagesRequestV201,
-        handle: handleGetDisplayMessagesAckV201,
-      },
-    ],
-    [
-      "ClearDisplayMessage",
-      {
-        validate: isValidClearDisplayMessageRequestV201,
-        handle: handleClearDisplayMessageAckV201,
-      },
-    ],
+    ...DISPLAY_MESSAGE_ENTRIES_V201,
     [
       "CustomerInformation",
       {

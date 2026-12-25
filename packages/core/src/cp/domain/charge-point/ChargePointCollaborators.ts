@@ -36,7 +36,9 @@ import { ClientCertificateSwitch } from "./ClientCertificateSwitch";
 import type { ClockAlignedMeterScheduler } from "./ClockAlignedMeterScheduler";
 import { ConfigurationWiring } from "./ConfigurationWiring";
 import type { ConfigurationStore } from "./ConfigurationStore";
+import { DisplayMessagesPart } from "./DisplayMessagesPart";
 import { IdentityRename } from "./IdentityRename";
+import { CsmsUrlChange } from "./CsmsUrlChange";
 import { ConnectionTimeouts } from "./ConnectionTimeouts";
 import { ConnectorStatusControl } from "./ConnectorStatusControl";
 import { ConnectorWiring } from "./ConnectorWiring";
@@ -47,11 +49,13 @@ import { MeterSampling } from "./MeterSampling";
 import { OutageLifecycle } from "./OutageLifecycle";
 import { PlugInFlow } from "./PlugInFlow";
 import { PowerLossController } from "./PowerLossController";
+import { FaultController } from "../faults/FaultController";
 import { ResetOnIdle } from "./ResetOnIdle";
 import { ScenarioCallOwnership } from "./ScenarioCallOwnership";
 import { StationMessaging } from "./StationMessaging";
 import { StationNotifications } from "./StationNotifications";
 import type { VehicleBehaviorDriver } from "./VehicleBehaviorDriver";
+import { TariffCostDisplay } from "./TariffCostDisplay";
 import type { ChargePointEvents } from "./ChargePointEvents";
 
 /**
@@ -114,7 +118,10 @@ export interface ChargePointCollaborators {
   readonly connectionTimeouts: ConnectionTimeouts;
   readonly connectorWiring: ConnectorWiring;
   readonly deviceModel: DeviceModelPublisher;
+  readonly displayMessages: DisplayMessagesPart;
+  readonly faults: FaultController;
   readonly identityRename: IdentityRename;
+  readonly csmsUrlChange: CsmsUrlChange;
   readonly messaging: StationMessaging;
   readonly notifications: StationNotifications;
   readonly outage: OutageLifecycle;
@@ -125,6 +132,7 @@ export interface ChargePointCollaborators {
   readonly sampling: MeterSampling;
   readonly scenarioCalls: ScenarioCallOwnership;
   readonly statusControl: ConnectorStatusControl;
+  readonly tariffCost: TariffCostDisplay;
 }
 
 /**
@@ -174,6 +182,9 @@ export function createCollaborators(
     configWiring: new ConfigurationWiring(
       inheritCtx(ctx, {
         chargePoint: () => cp,
+        requireBootOnNextOpen: () => {
+          c.outage.bootOnNextOpen = true;
+        },
         rearmPeriodicSampling: () => c.sampling.rearmPeriodicSampling(),
         rearmTxEndedSampling: () => c.sampling.rearmTxEndedSampling(),
       }),
@@ -189,7 +200,10 @@ export function createCollaborators(
       }),
     ),
     deviceModel: new DeviceModelPublisher(ctx),
+    displayMessages: new DisplayMessagesPart(ctx),
+    faults: new FaultController(inheritCtx(ctx, { chargePoint: cp })),
     identityRename: new IdentityRename(inheritCtx(ctx, { id: () => cp.id })),
+    csmsUrlChange: new CsmsUrlChange(ctx),
     messaging: new StationMessaging(inheritCtx(ctx, { chargePoint: cp })),
     notifications: new StationNotifications(ctx),
     outage: new OutageLifecycle(
@@ -197,6 +211,7 @@ export function createCollaborators(
         chargePoint: cp,
         state: bootState,
         boot: () => c.boot,
+        armNetworkFailover: () => c.configWiring.armNetworkFailover(),
         callOverrides: () => c.callOverrides,
         certSwitch: () => c.certSwitch,
         connectionTimeouts: () => c.connectionTimeouts,
@@ -228,6 +243,7 @@ export function createCollaborators(
       inheritCtx(ctx, {
         chargePoint: cp,
         identityRename: () => c.identityRename,
+        csmsUrlChange: () => c.csmsUrlChange,
         markStartupEventPending: () => {
           c.boot.startupEventPending = true;
         },
@@ -240,6 +256,9 @@ export function createCollaborators(
         chargePoint: cp,
         connectionTimeouts: () => c.connectionTimeouts,
       }),
+    ),
+    tariffCost: new TariffCostDisplay(
+      inheritCtx(ctx, { isOnline: () => cp.isOnline() }),
     ),
   };
   return c;

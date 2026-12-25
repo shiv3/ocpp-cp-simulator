@@ -142,6 +142,10 @@ export interface ScenarioTemplate {
 
 // Station-initiated CSMS checks (#1213): judged on the CSMS's answers.
 
+// OCPP 2.0.1 block I, tariff and cost: opt-in, `--tag tariff`.
+import tariffRunningCost201Json from "./scenarios/tariff-running-cost-201.json";
+import tariffFinalCost201Json from "./scenarios/tariff-final-cost-201.json";
+
 export interface ScenarioTemplateAssertionInfo {
   id: string;
   type: AssertionType;
@@ -474,6 +478,9 @@ export const scenarioTemplates: ScenarioTemplate[] = [
   templateFromJson(
     rpcReconnectAfterReboot201Json as unknown as ScenarioDefinition,
   ),
+  // Tariff and cost (block I): opt-in, `--tag tariff`.
+  templateFromJson(tariffRunningCost201Json as unknown as ScenarioDefinition),
+  templateFromJson(tariffFinalCost201Json as unknown as ScenarioDefinition),
 ];
 
 export function getTemplateById(

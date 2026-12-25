@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "remote-start-auto-meter",
   "name": "Remote Start + Auto MeterValue",
   "description": "Wait RemoteStartTransaction → Start charging → AutoMeterValue",

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert201-clear-authorization-cache-rejected",
   "name": "OCPP 2.x CP: Clear Authorization Cache — Rejected",
   "description": "The CSMS asks the charge point to clear its authorization cache and the charge point answers Rejected (comparable to TC_C_38_CSMS).",

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "resilience-temporary-unavailable-recovery-201",
   "name": "Resilience: Temporary Unavailable Recovery (OCPP 2.0.1 / 2.1)",
   "description": "Operator-driven. Send ChangeAvailability(Inoperative) then ChangeAvailability(Operative) for the connector. Passes when both calls were accepted and the connector reported Unavailable and then Available. OCPP 2.0.1 / 2.1 variant.",

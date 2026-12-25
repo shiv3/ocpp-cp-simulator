@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert16-tc066-get-composite-schedule",
   "name": "Cert 1.6 SmartCharging: TC_066 Get Composite Schedule",
   "description": "Parks on SetChargingProfile, then on GetCompositeSchedule (two sequential csmsCallTrigger parks testing re-park path)",

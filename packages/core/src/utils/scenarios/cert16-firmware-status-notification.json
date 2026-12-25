@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert16-firmware-status-notification",
   "name": "OCPP 1.6 CP: FirmwareStatusNotification Answered",
   "description": "CP-side flow for OCPP 1.6: the charge point sends a FirmwareStatusNotification (DownloadFailed) and the Central System must answer it with FirmwareStatusNotification.conf.",

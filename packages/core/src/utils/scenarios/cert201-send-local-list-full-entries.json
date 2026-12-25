@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert201-send-local-list-full-entries",
   "name": "OCPP 2.x CP: Send Local List — Full",
   "description": "The CSMS sends a full local authorization list with one entry (comparable to TC_D_01_CSMS); the charge point accepts it.",

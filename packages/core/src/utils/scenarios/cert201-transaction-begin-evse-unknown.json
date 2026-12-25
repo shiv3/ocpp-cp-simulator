@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert201-transaction-begin-evse-unknown",
   "name": "OCPP 2.x CP: Transaction.Begin Meter Value Once the EVSE Is Known",
   "description": "CP-side flow for OCPP 2.0.1 / 2.1: a transaction started by authorization names no EVSE; when the EV is plugged in, a TransactionEvent Updated names it and carries the Transaction.Begin meter value; the CSMS must answer each TransactionEvent.",

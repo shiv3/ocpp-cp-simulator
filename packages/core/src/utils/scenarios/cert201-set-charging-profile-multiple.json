@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert201-set-charging-profile-multiple",
   "name": "OCPP 2.x CP: Set Charging Profile — two profiles",
   "description": "The CSMS installs a TxDefaultProfile on EVSE 1 and then a ChargingStationMaxProfile on the station (comparable to TC_K_70_CSMS); the charge point accepts both.",

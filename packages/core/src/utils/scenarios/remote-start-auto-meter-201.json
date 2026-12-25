@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "remote-start-auto-meter-201",
   "name": "Remote Start + Auto MeterValue (OCPP 2.0.1 / 2.1)",
   "description": "Wait RequestStartTransaction → Start charging → AutoMeterValue. OCPP 2.0.1 / 2.1 variant of Remote Start + Auto MeterValue.",

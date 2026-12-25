@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "resilience-authorization-rejected-201",
   "name": "Resilience: Authorization Rejected (OCPP 2.0.1 / 2.1)",
   "description": "Operator-prepared: the token RESIL-BLK must be Blocked on the CSMS. Plugs in, tries to start with it, and passes when Authorize was answered Blocked (idTokenInfo), no TransactionEvent was sent, and the connector is Available again after the cable was pulled. OCPP 2.0.1 / 2.1 variant.",

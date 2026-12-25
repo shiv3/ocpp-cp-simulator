@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert16-meter-values",
   "name": "OCPP 1.6 CP: MeterValues Answered",
   "description": "CP-side flow for OCPP 1.6: the charge point sends one MeterValues without a transaction and the Central System must answer it with MeterValues.conf.",

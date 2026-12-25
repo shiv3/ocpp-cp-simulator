@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert16-transaction-delivered-late",
   "name": "OCPP 1.6 CP: Transaction Messages Delivered Late",
   "description": "CP-side flow for OCPP 1.6: the charge point delivers a transaction it recorded earlier, as after an offline period: a StartTransaction and a StopTransaction (with transactionData) whose timestamps lie in the past; the Central System must answer both.",

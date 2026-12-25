@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "multi-status-monitor",
   "name": "Multi-Status Monitor (Parallel)",
   "description": "Monitor multiple statuses in parallel and execute different actions",

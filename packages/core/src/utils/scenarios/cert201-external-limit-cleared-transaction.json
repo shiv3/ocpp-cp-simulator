@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert201-external-limit-cleared-transaction",
   "name": "OCPP 2.x CP: External Charging Limit Released During a Transaction",
   "description": "CP-side flow for OCPP 2.0.1 / 2.1: during a transaction the charge point reports with ClearedChargingLimit that the energy management system (source EMS) released its limit, then sends a TransactionEvent Updated with triggerReason ChargingRateChanged; the CSMS must answer each message.",

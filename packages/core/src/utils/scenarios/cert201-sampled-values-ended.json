@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert201-sampled-values-ended",
   "name": "OCPP 2.x CP: Sampled Meter Values in the Ended Event",
   "description": "CP-side flow for OCPP 2.0.1 / 2.1: the TransactionEvent Ended carries the sampled meter values of the transaction (context Sample.Periodic, the last one Transaction.End); the CSMS must answer each TransactionEvent.",

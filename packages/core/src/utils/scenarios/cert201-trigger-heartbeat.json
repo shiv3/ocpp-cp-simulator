@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert201-trigger-heartbeat",
   "name": "OCPP 2.x CP: Trigger Message — Heartbeat",
   "description": "The CSMS triggers a Heartbeat (comparable to TC_F_20_CSMS): the charge point answers Accepted and sends a Heartbeat, which the CSMS must answer with its current time.",

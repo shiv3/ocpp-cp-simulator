@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert16-tc055-trigger-message-rejected",
   "name": "Cert 1.6 RemoteTrigger: TC_055 Trigger Message — Rejected",
   "description": "CSMS sends TriggerMessage. The pre-armed CP answers Rejected and sends nothing.",

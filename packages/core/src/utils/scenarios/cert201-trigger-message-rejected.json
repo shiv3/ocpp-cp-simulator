@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert201-trigger-message-rejected",
   "name": "OCPP 2.x CP: Trigger Message — Rejected",
   "description": "CP-side flow for OCPP 2.0.1 / 2.1: Trigger Message — Rejected. The graph of cert16-tc055-trigger-message-rejected with 2.x payloads, CSMS expectations and assertions.",

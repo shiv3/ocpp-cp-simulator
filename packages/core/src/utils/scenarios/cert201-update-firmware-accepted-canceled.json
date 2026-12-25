@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert201-update-firmware-accepted-canceled",
   "name": "OCPP 2.x CP: Update Firmware — replaced while downloading",
   "description": "The CSMS asks for a firmware update and, while it downloads, for another one (comparable to TC_L_10_CSMS): the charge point answers the second AcceptedCanceled and reports Downloading, Downloaded, Installing and Installed for it; the CSMS must answer each report.",

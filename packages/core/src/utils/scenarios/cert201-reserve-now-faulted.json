@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert201-reserve-now-faulted",
   "name": "OCPP 2.x CP: Reserve Now — Faulted",
   "description": "CP-side flow for OCPP 2.0.1 / 2.1: Reserve Now — Faulted. The graph of cert16-tc048-1-reserve-now-faulted with 2.x payloads, CSMS expectations and assertions.",

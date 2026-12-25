@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert201-get-variables-single",
   "name": "OCPP 2.x CP: Get Variables (one value)",
   "description": "The CSMS gets OCPPCommCtrlr.OfflineThreshold with GetVariables (comparable to TC_B_06_CSMS); the charge point answers with the value.",

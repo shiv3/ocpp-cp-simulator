@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert201-transaction-ev-side-disconnect-suspend",
   "name": "OCPP 2.x CP: EV-Side Disconnect Suspends the Transaction",
   "description": "CP-side flow for OCPP 2.0.1 / 2.1: the cable is pulled at the EV side and the transaction stays open (TransactionEvent Updated, triggerReason EVCommunicationLost, chargingState Idle; the connector reported Available), then the EV is plugged in again and charging resumes; the CSMS must answer each message.",

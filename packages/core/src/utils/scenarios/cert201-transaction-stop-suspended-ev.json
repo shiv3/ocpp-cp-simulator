@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert201-transaction-stop-suspended-ev",
   "name": "OCPP 2.x CP: Transaction Ended When the EV Stops Charging",
   "description": "CP-side flow for OCPP 2.0.1 / 2.1: the transaction ends because the EV stopped the energy transfer (TransactionEvent Ended, triggerReason ChargingStateChanged, chargingState SuspendedEV, stoppedReason StoppedByEV); the CSMS must answer each TransactionEvent.",

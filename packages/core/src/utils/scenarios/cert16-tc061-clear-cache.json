@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert16-tc061-clear-cache",
   "name": "Cert 1.6 Core: TC_061 Clear Authorization Cache",
   "description": "CSMS sends ClearCache. CP empties its Authorization Cache (§5.4) and confirms Accepted, also while AuthorizationCacheEnabled is false.",

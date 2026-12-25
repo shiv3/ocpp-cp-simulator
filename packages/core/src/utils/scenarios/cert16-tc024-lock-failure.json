@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert16-tc024-lock-failure",
   "name": "Cert 1.6 Core: TC_024 Start Charging Session — Lock Failure",
   "description": "Plug-in → StatusNotification(Preparing); delay 2s; StatusNotification(Faulted, ConnectorLockFailure, no transaction started); delay 2s; plug-out → StatusNotification(Available).",

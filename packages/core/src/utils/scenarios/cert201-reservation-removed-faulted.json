@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert201-reservation-removed-faulted",
   "name": "OCPP 2.x CP: Reservation removed when Faulted",
   "description": "After the CSMS reserved EVSE 1 the connector becomes Faulted (comparable to TC_H_20_CSMS): the charge point reports Faulted and ReservationStatusUpdate Removed, which the CSMS must answer.",

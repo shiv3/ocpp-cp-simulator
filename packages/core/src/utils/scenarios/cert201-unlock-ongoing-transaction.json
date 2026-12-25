@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert201-unlock-ongoing-transaction",
   "name": "OCPP 2.x CP: Unlock Connector (Ongoing Authorized Transaction)",
   "description": "Unlock the connector during an authorized transaction: the charge point answers OngoingAuthorizedTransaction.",

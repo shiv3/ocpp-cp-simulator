@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert16-tc052-cancel-reservation-rejected",
   "name": "Cert 1.6 Reservation: TC_052 Cancel Reservation — Rejected",
   "description": "Connector Available; CSMS sends CancelReservation with a reservationId that does not exist; CP core CancelReservationHandler (packages/core/src/cp/infrastructure/transport/handlers/call/ReservationHandlers.ts:103) answers Rejected; no override needed.",

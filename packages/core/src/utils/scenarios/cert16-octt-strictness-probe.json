@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert16-octt-strictness-probe",
   "name": "OCPP 1.6 OCTT-style strictness probe",
   "description": "Emulate legacy OCTT strictness: RSA-only CSR, CRLF PEM, RSASSA-PKCS1-v1_5-only certificate acceptance, hidden CpoName, and compatibility warnings for automatic GetConfiguration/GetDiagnostics after connect (promoted to failures in strict mode).",

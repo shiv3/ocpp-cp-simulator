@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert201-trigger-meter-values-evse",
   "name": "OCPP 2.x CP: Trigger Message — MeterValues (one EVSE)",
   "description": "The CSMS triggers MeterValues for EVSE 1 (comparable to TC_F_11_CSMS): the charge point answers Accepted and sends MeterValues, which the CSMS must answer.",

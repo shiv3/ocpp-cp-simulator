@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert16-tc012-remote-stop",
   "name": "Cert 1.6 Core: TC_012 Remote Stop Transaction",
   "description": "Locally-started session (StartTransaction.req + running MeterValues.req) already Charging when RemoteStopTransaction.req arrives; StopTransaction.req → StatusNotification(Finishing) → StatusNotification(Available).",

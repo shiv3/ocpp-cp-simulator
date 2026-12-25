@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert16-tc048-2-reserve-now-occupied",
   "name": "Cert 1.6 Reservation: TC_048_2 Reserve Now — Occupied",
   "description": "Plug-in → StatusNotification(Preparing); CSMS sends ReserveNow; the connector is occupied (Preparing, §4.9) so CP responds with Occupied status (§5.13); plug-out → StatusNotification(Available).",

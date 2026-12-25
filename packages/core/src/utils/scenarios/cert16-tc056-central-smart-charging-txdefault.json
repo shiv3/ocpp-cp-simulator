@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert16-tc056-central-smart-charging-txdefault",
   "name": "Cert 1.6 SmartCharging: TC_056 Central Smart Charging — TxDefaultProfile",
   "description": "Charging session runs with a live transaction; CSMS sends SetChargingProfile with a TxDefaultProfile for connector 1. CP validates and stores the profile and applies the schedule (Charging/SuspendedEVSE may toggle while a zero-limit period is active), then the scenario stops the transaction and returns to Available.",

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert16-tc026-remote-start-rejected",
   "name": "Cert 1.6 Core: TC_026 Remote Start — Rejected",
   "description": "Connector Available; CSMS sends RemoteStartTransaction.req; CP responds with Rejected status; no transaction starts.",

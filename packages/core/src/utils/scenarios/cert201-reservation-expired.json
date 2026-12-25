@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert201-reservation-expired",
   "name": "OCPP 2.x CP: Reservation expires unused",
   "description": "The CSMS reserves EVSE 1 for a few seconds and nobody arrives (comparable to TC_H_07_CSMS): the charge point reports Reserved, then ReservationStatusUpdate Expired and Available, which the CSMS must answer.",

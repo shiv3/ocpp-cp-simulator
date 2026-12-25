@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert201-authorize-blocked",
   "name": "OCPP 2.x CP: Authorize Outcome (Blocked)",
   "description": "CP-side flow for OCPP 2.0.1 / 2.1: Authorize Outcome (Blocked). The graph of cert16-tc023-3-authorize-blocked with 2.x payloads, CSMS expectations and assertions.",

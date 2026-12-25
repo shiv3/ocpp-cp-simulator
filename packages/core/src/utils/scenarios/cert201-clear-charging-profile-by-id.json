@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert201-clear-charging-profile-by-id",
   "name": "OCPP 2.x CP: Clear Charging Profile — by id",
   "description": "The CSMS installs a charging profile and then clears it by its id only (comparable to TC_K_05_CSMS); the charge point accepts both.",

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert16-tc023-3-authorize-blocked",
   "name": "Cert 1.6 Core: TC_023.3 Authorize Outcome (Blocked)",
   "description": "Operator ensures idTag CERT023-BLK is registered on the CSMS as blocked. Plug in; CP sends Authorize.req before starting a transaction (issue #181); CSMS responds Blocked; CP does not send StartTransaction.req and the scenario continues to plug-out.",

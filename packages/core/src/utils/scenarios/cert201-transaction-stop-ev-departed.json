@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert201-transaction-stop-ev-departed",
   "name": "OCPP 2.x CP: Transaction Ended When the EV Leaves the Bay",
   "description": "CP-side flow for OCPP 2.0.1 / 2.1: the charge point ends a transaction when the EV has left the parking bay (TransactionEvent Ended, triggerReason EVDeparted, stoppedReason Local); the CSMS must answer each TransactionEvent.",

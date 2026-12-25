@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "smart-charging",
   "name": "Smart Charging (Auto MeterValue)",
   "description": "Auto-increment MeterValue when Charging, stop when Finishing",

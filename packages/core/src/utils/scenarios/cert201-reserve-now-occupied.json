@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.14",
+  "schemaVersion": "1.16",
   "id": "cert201-reserve-now-occupied",
   "name": "OCPP 2.x CP: Reserve Now — Occupied",
   "description": "CP-side flow for OCPP 2.0.1 / 2.1: Reserve Now — Occupied. The graph of cert16-tc048-2-reserve-now-occupied with 2.x payloads, CSMS expectations and assertions.",

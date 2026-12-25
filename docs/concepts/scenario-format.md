@@ -121,14 +121,14 @@ Mirrors the [OCPP trace format](./trace-format.md#versioning)'s rules:
 Ignoring unknown fields is safe for annotations, not for constructs that
 change the flow or the verdict (a loop or timeout edge, a run bound). So a
 simulator checks the declared `schemaVersion` against its own (currently
-`1.14`) when it loads a file:
+`1.16`) when it loads a file:
 
 | Declared version                                                            | Result                                                                                                                                     |
 | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | absent, not `major.minor`, or this version or older                         | Loads; unknown fields and edge kinds are ignored as above.                                                                                 |
-| newer minor, only constructs this simulator knows                           | Loads, with an info note (`scenario declares schemaVersion "1.15", newer than this simulator (1.14); …`).                                  |
-| newer minor, and an edge `kind` or a top-level field this one does not know | Refused: `scenario schemaVersion "1.15" is newer than this simulator (1.14) and uses what it does not know: edge "e2" has unknown kind …`. |
-| another major (`"2.0"`, `"0.9"`)                                            | Refused: `scenario schemaVersion "2.0" is format version 2.x; this simulator reads 1.x (up to 1.14)`.                                      |
+| newer minor, only constructs this simulator knows                           | Loads, with an info note (`scenario declares schemaVersion "1.17", newer than this simulator (1.16); …`).                                  |
+| newer minor, and an edge `kind` or a top-level field this one does not know | Refused: `scenario schemaVersion "1.17" is newer than this simulator (1.16) and uses what it does not know: edge "e2" has unknown kind …`. |
+| another major (`"2.0"`, `"0.9"`)                                            | Refused: `scenario schemaVersion "2.0" is format version 2.x; this simulator reads 1.x (up to 1.16)`.                                      |
 
 An unknown node `type` is refused whatever the version ([Status &
 scope](#status--scope)). Unknown fields inside a node's `data` or an edge's

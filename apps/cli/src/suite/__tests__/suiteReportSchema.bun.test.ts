@@ -105,7 +105,10 @@ describe("suite-report.schema.json", () => {
       results: Array<Record<string, unknown>>;
     };
     const [first, ...rest] = report.results;
-    const renamed = { ...first, template_id: first.templateId };
+    const renamed: Record<string, unknown> = {
+      ...first,
+      template_id: first?.templateId,
+    };
     delete renamed.templateId;
     expect(validate({ ...report, results: [renamed, ...rest] })).toBe(false);
   });

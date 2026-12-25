@@ -35,7 +35,7 @@ import { RUNTIME_VALUE_KEYS } from "./runtimeValueKeys";
 export interface ConfigurationWiringHost {
   /** Public members are called through it so spies on the charge point
    *  still see them. */
-  readonly chargePoint: () => Pick<ChargePoint, "reset">;
+  readonly chargePoint: () => Pick<ChargePoint, "reset" | "diagnostics">;
   readonly certificateStore: () => CertificateStore;
   readonly clockAligned: () => ClockAlignedMeterScheduler;
   readonly configuration: () => ConfigurationStore;
@@ -113,7 +113,10 @@ export class ConfigurationWiring {
         this.host.nowDate().toISOString(),
       );
     const key = RUNTIME_VALUE_KEYS.localAuthListEntries;
-    this.host.configuration().defineRuntimeIntegerKey(key, 0, { min: 0 });
+    this.host.configuration().defineRuntimeIntegerKey(key, 0, {
+      min: 0,
+      max: this.host.configuration().localAuthListMaxLength(),
+    });
     this.host.localAuthListManager().onChange((entries) => {
       this.host.configuration().setRuntimeValue(key, entries);
     });
@@ -149,6 +152,27 @@ export class ConfigurationWiring {
   wireSecurityConfiguration(): void {
     this.wireAuthorizationKeyGuard();
     this.wireSecurityProfileGuard();
+  }
+
+  /**
+   * A01.FR.11/12, A04.FR.04 (1.6 whitepaper alike): a changed security
+   * parameter is the security event ReconfigurationOfSecurityParameters in
+   * the security log, named, never with its value. Not critical, so not sent
+   * (A04.FR.01). Installed after the constructor applied its initial values.
+   */
+  wireSecurityLog(): void {
+    this.host.configuration().onChange((key, value) => {
+      if (key !== "AuthorizationKey" && key !== "SecurityProfile") return;
+      const v2 = isOcpp2Version(this.host.ocppVersion());
+      this.host.chargePoint().diagnostics.securityLog.record({
+        timestamp: this.host.nowDate().toISOString(),
+        type: "ReconfigurationOfSecurityParameters",
+        techInfo:
+          key === "AuthorizationKey"
+            ? `${v2 ? "BasicAuthPassword" : "AuthorizationKey"} changed`
+            : `SecurityProfile changed to ${String(value)}`,
+      });
+    });
   }
 
   wireAuthorizationKeyGuard(): void {
@@ -338,8 +362,8 @@ export class ConfigurationWiring {
         case "MeterValueSampleInterval":
           // §3.16.1 / §9.1.19 ask for a sample "every MeterValueSampleInterval
           // seconds" and, at 0, for none: the samplers of the running
-          // transactions are re-armed with the new value (#839, #722). 2.x
-          // does not run them.
+          // transactions are re-armed with the new value (#839, #722). On
+          // 2.x this is SampledDataCtrlr.TxUpdatedInterval (E02.FR.10).
           this.host
             .logger()
             .info(

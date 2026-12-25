@@ -212,8 +212,10 @@ export class Rig {
   /**
    * `stopTransaction`, then wait for the stop to be complete on the wire: the
    * connector is `Available` again (the last StatusNotification of a stop on
-   * 1.6 and 2.x). `settle()` alone can return before the stop's first frame
-   * is sent, because its quiet window starts at an older frame (#867).
+   * 1.6 and 2.x), or `Unavailable` when the stop applies a scheduled
+   * Inoperative (1.6 §4.9 F8 skips the Available). `settle()` alone can
+   * return before the stop's first frame is sent, because its quiet window
+   * starts at an older frame (#867).
    */
   async stopAndSettle(connectorId = 1, reason?: string): Promise<void> {
     const from = this.csms.mark();
@@ -222,7 +224,8 @@ export class Rig {
       (f) => {
         if (f.dir !== "CP>" || f.action !== "StatusNotification") return false;
         const p = f.payload as { status?: string; connectorStatus?: string };
-        return (p.status ?? p.connectorStatus) === "Available";
+        const status = p.status ?? p.connectorStatus;
+        return status === "Available" || status === "Unavailable";
       },
       { from },
     );

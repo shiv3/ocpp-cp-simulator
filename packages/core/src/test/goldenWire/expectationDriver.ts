@@ -1,6 +1,7 @@
 // Plays the CSMS operator of a template from its declared `csmsExpectations`
 // alone: the example payload of each CSMS call (placeholders resolved) and the
 // answers the CSMS gives to the charge point's calls.
+import { fillIdTokenTypes } from "@ocpp-cp-simulator/contracts/transactionVocabulary";
 import type {
   CsmsExpectations,
   ScenarioDefinition,
@@ -100,6 +101,6 @@ export function payloadSourceOf(def: ScenarioDefinition): PayloadSource {
     if (example === undefined) {
       throw new Error(`${def.templateId}: no example for ${action} #${nth}`);
     }
-    return resolve(rig, example);
+    return fillIdTokenTypes(resolve(rig, example));
   };
 }

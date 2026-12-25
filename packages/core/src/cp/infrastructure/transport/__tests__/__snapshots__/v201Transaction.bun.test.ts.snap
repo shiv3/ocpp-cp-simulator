@@ -14,7 +14,7 @@ exports[`OCPP 2.0.1 transaction events sends TransactionEvent and MeterValues wi
       },
       "idToken": {
         "idToken": "TAG-201",
-        "type": "ISO14443",
+        "type": "Local",
       },
       "meterValue": [
         {
@@ -83,9 +83,22 @@ exports[`OCPP 2.0.1 transaction events sends TransactionEvent and MeterValues wi
       },
       "idToken": {
         "idToken": "TAG-201",
-        "type": "ISO14443",
+        "type": "Local",
       },
       "meterValue": [
+        {
+          "sampledValue": [
+            {
+              "context": "Transaction.Begin",
+              "measurand": "Energy.Active.Import.Register",
+              "unitOfMeasure": {
+                "unit": "Wh",
+              },
+              "value": 0,
+            },
+          ],
+          "timestamp": "<ts>",
+        },
         {
           "sampledValue": [
             {

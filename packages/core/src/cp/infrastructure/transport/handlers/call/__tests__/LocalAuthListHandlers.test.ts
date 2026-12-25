@@ -154,4 +154,79 @@ describe("SendLocalListHandler", () => {
     );
     expect(res).toEqual({ status: "Failed" });
   });
+
+  // 1.6 §5.10: GetLocalListVersion answers 0 for an empty list and -1 when
+  // the list is not supported; errata 3.52: SendLocalList should use neither.
+  // A list with entries under version 0, or any list under a negative
+  // version, would make GetLocalListVersion contradict the list.
+  it("Full update with a negative listVersion → Failed, list untouched", () => {
+    const manager = new LocalAuthListManager(new Logger());
+    const ctx = buildContext({ manager });
+    handler.handle(
+      {
+        listVersion: 3,
+        updateType: "Full",
+        localAuthorizationList: [
+          { idTag: "A", idTagInfo: { status: "Accepted" } },
+        ],
+      },
+      ctx,
+    );
+    const res = handler.handle(
+      { listVersion: -1, updateType: "Full", localAuthorizationList: [] },
+      ctx,
+    );
+    expect(res).toEqual({ status: "Failed" });
+    expect(
+      handler.handle(
+        {
+          listVersion: -1,
+          updateType: "Differential",
+          localAuthorizationList: [],
+        },
+        ctx,
+      ),
+    ).toEqual({ status: "VersionMismatch" });
+    expect(manager.getVersion()).toBe(3);
+    expect(manager.getEntry("A")).toEqual({ status: "Accepted" });
+  });
+
+  it("Full update with entries under listVersion 0 → Failed", () => {
+    const manager = new LocalAuthListManager(new Logger());
+    const ctx = buildContext({ manager });
+    const res = handler.handle(
+      {
+        listVersion: 0,
+        updateType: "Full",
+        localAuthorizationList: [
+          { idTag: "A", idTagInfo: { status: "Accepted" } },
+        ],
+      },
+      ctx,
+    );
+    expect(res).toEqual({ status: "Failed" });
+    expect(manager.size()).toBe(0);
+  });
+
+  it("Full update emptying the list under listVersion 0 → Accepted", () => {
+    const manager = new LocalAuthListManager(new Logger());
+    const ctx = buildContext({ manager });
+    handler.handle(
+      {
+        listVersion: 2,
+        updateType: "Full",
+        localAuthorizationList: [
+          { idTag: "A", idTagInfo: { status: "Accepted" } },
+        ],
+      },
+      ctx,
+    );
+    const res = handler.handle(
+      { listVersion: 0, updateType: "Full", localAuthorizationList: [] },
+      ctx,
+    );
+    expect(res).toEqual({ status: "Accepted" });
+    expect(manager.size()).toBe(0);
+    expect(manager.getVersion()).toBe(0);
+  });
 });

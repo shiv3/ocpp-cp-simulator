@@ -83,21 +83,25 @@ describe("handleSetVariablesV201", () => {
         {
           attributeStatus: "Rejected",
           attributeStatusInfo: { reasonCode: "ReadOnly" },
+          attributeType: "Actual",
           component: { name: "LocalAuthListCtrlr" },
           variable: { name: "ItemsPerMessage" },
         },
         {
           attributeStatus: "UnknownComponent",
+          attributeType: "Actual",
           component: { name: "FooCtrlr" },
           variable: { name: "Bar" },
         },
         {
           attributeStatus: "UnknownVariable",
+          attributeType: "Actual",
           component: { name: "OCPPCommCtrlr" },
           variable: { name: "Nonexistent" },
         },
         {
           attributeStatus: "NotSupportedAttributeType",
+          attributeType: "Target",
           component: { name: "OCPPCommCtrlr" },
           variable: { name: "HeartbeatInterval" },
         },
@@ -195,11 +199,13 @@ describe("handleSetVariablesV201", () => {
       },
       {
         attributeStatus: "UnknownVariable",
+        attributeType: "Actual",
         component: { name: "OCPPCommCtrlr" },
         variable: { name: "MessageAttempts" },
       },
       {
         attributeStatus: "UnknownVariable",
+        attributeType: "Actual",
         component: { name: "OCPPCommCtrlr" },
         variable: { name: "MessageAttemptsTransactionEvent" },
       },

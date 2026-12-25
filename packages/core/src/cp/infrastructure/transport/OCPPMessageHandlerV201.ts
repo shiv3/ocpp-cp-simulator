@@ -32,11 +32,10 @@ import type {
   ChargePointErrorCode,
 } from "../../domain/types/OcppTypes";
 import { OCPPMessageType } from "../../domain/types/OcppTypes";
+import type { BootGateStatus } from "../../application/state/machines/BootGate";
+import { BootGateV201 } from "./v201/bootGateV201";
 import type { OCPPStatus } from "../../domain/types/OcppTypes";
-import {
-  DEFAULT_ID_TOKEN_TYPE,
-  type IdTokenTypeName,
-} from "../../domain/connector/Transaction";
+import { type IdTokenTypeName } from "../../domain/connector/Transaction";
 import type { ChargePoint } from "../../domain/charge-point/ChargePoint";
 import { toV2ConnectorStatus } from "../../domain/charge-point/runtimeValueKeys";
 import { clockOf } from "../../shared/clock";
@@ -159,11 +158,8 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
   private readonly _inboundCalls: InboundCallsV201;
   /** CALLRESULT / CALLERROR answers to the station's CALLs (#877). */
   private readonly _answers: CallAnswersV201;
-  private _bootStatus:
-    | { status: "Idle" }
-    | { status: "Accepted" }
-    | { status: "Pending" }
-    | { status: "Rejected"; retryAfter: Date } = { status: "Idle" };
+  /** The answer to the last BootNotification (B02, B03, #1338). */
+  private readonly _bootGate: BootGateV201;
 
   constructor(
     chargePoint: ChargePoint,
@@ -176,6 +172,7 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
     this._webSocket = webSocket;
     this._logger = logger;
     this._codec = codec;
+    this._bootGate = new BootGateV201(clockOf(chargePoint));
     this._inbound = inboundRegistry ?? buildV201InboundRegistry();
     this._transactionMessages = new TransactionMessagesV201({
       chargePoint,
@@ -195,6 +192,7 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
     this._certificates = new CertificateSigningV201({
       chargePoint,
       logger,
+      captureTriggerScope: () => this._bootGate.captureScope(),
       generateMessageId: () => this.generateMessageId(),
       send: (action, messageId, payload) =>
         this.send(action, messageId, payload),
@@ -264,6 +262,7 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
       markOutageOver: () => {
         this._outageHandled = false;
       },
+      bootGate: this._bootGate,
     });
 
     // Initialize response effect queue with deps
@@ -278,6 +277,7 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
       registry: chargePoint.behaviors,
       topology: chargePoint.topology,
       logPrefix: "[v2.0.1] ",
+      refusal: () => this._bootGate.inboundRefusal(),
       info: (message) => this._logger.info(message, LogType.OCPP),
       warn: (message) => this._logger.warn(message, LogType.OCPP),
     });
@@ -315,7 +315,7 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
         generateMessageId: () => this.generateMessageId(),
         hasTransactionEventsToDeliver: (id) =>
           this.hasTransactionEventsToDeliver(id),
-        bootAccepted: () => this._bootStatus.status === "Accepted",
+        bootGate: this._bootGate,
       },
     });
     this._answers = new CallAnswersV201({
@@ -489,7 +489,7 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
 
   private _authorize(
     tagId: string,
-    idTokenType: IdTokenTypeName = DEFAULT_ID_TOKEN_TYPE,
+    idTokenType?: IdTokenTypeName,
     outcome?: AuthorizeSendOutcome,
   ): void {
     if (idTokenType === "NoAuthorization") {
@@ -547,6 +547,12 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
     originalRequest: ResolvedOcppCallRequest,
   ): Promise<OcppCallOutcome> {
     let request = originalRequest;
+    if (!this._bootGate.isCallAllowed(request.action)) {
+      throw new OcppCallRejectedError(
+        "boot_gate",
+        `${request.action} blocked by the boot gate — BootNotification ${this._bootGate.status.status}`,
+      );
+    }
     const warning =
       this._codec?.outgoingWarning(request.action, request.payload) ?? null;
     if (warning && !request.skipValidation) {
@@ -648,9 +654,14 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
         this._eventQueues.queueNotifyEvent(event.events);
         return;
       case "securityEventQueued":
+        this._eventQueues.queueSecurityEventNotification(
+          event.type,
+          event.techInfo,
+        );
+        return;
       case "queuedSecurityEventsReleased":
-        // 1.6 only: 2.x queues a critical event itself, while offline
-        // (A04.FR.02), and sends it after the next Accepted boot.
+        // 1.6 only: on 2.x the queued events go out with the rest of the
+        // offline queue after the next Accepted boot (A04.FR.02).
         return;
       default:
         this._statusReports.publish(event);
@@ -682,21 +693,15 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
     });
   }
 
-  public setBootStatus(
-    status:
-      | { status: "Idle" }
-      | { status: "Accepted" }
-      | { status: "Pending" }
-      | { status: "Rejected"; retryAfter: Date },
-  ): void {
+  public setBootStatus(status: BootGateStatus): void {
     this._certificates.onBootStatus(status);
     if (
-      this._bootStatus.status === status.status &&
+      this._bootGate.status.status === status.status &&
       status.status !== "Rejected"
     ) {
       return;
     }
-    this._bootStatus = status;
+    this._bootGate.set(status);
   }
 
   public getDataTransferHandler(): DataTransferHandler {

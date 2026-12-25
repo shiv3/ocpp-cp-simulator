@@ -82,7 +82,7 @@ export function parseScenarioJSON(text: string): ScenarioDefinition {
   }
   const check = checkLoadableScenario(parsed);
   if (!check.definition) {
-    throw new Error("Invalid scenario file format");
+    throw new Error(`Invalid scenario file format: ${check.errors.join("; ")}`);
   }
   const scenario = check.definition;
   for (const diagnostic of check.diagnostics) {

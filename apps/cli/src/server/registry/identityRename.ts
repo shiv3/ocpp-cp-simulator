@@ -22,6 +22,7 @@ import {
 import type { RegistryMembershipEvent } from "../CPRegistry";
 import { renameChargePointRows } from "../renameChargePointRows";
 import type { RestoreContext } from "./restore";
+import { isReservedCpId } from "../eventScopes";
 
 /** The `charge_points` URL columns a rename rewrites (#924). */
 interface StoredUrls {
@@ -53,7 +54,7 @@ export interface IdentityRenameContext extends Omit<
 /** Whether `id` belongs to a charge point of this simulator, live or
  *  stored (#924). */
 export function identityTaken(ctx: IdentityRenameContext, id: string): boolean {
-  if (ctx.services.has(id)) return true;
+  if (ctx.services.has(id) || isReservedCpId(id)) return true;
   const row = ctx.database?.get<{ n: number }>(
     "SELECT COUNT(*) AS n FROM charge_points WHERE cp_id = ?",
     [id],

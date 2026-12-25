@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "cert16-tc011-remote-start-stop",
   "name": "Cert 1.6 Core: TC_011 Remote Start + Remote Stop Transaction",
   "description": "RemoteStartTransaction.req → StatusNotification(Preparing) → StartTransaction.req → StatusNotification(Charging) with running MeterValues.req; on RemoteStopTransaction.req, StopTransaction.req → StatusNotification(Finishing) → StatusNotification(Available).",

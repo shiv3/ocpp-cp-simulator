@@ -588,6 +588,9 @@ export interface ScenarioRunResult {
   /** Schema 1.13: `"maxDuration"` when the scenario's `maxDurationSeconds`
    *  ended the run (a normal end, not a stop). Absent otherwise. */
   endedBy?: "maxDuration";
+  /** With `endedBy`: the wait nodes still parked when the bound cut the run;
+   *  such a run is BLOCKED. Absent when none was parked. */
+  endedWhileWaitingOn?: string[];
   /** Ids of the transactions the run saw start, in order (1.6: the
    *  `transactionId` the CSMS assigned; 2.x: the charge point's UUID). Absent
    *  on reports recorded before the field existed. */
@@ -685,9 +688,9 @@ function computeSingleAxisVerdict(
  *   one failed (FAIL instead under strict); PASS otherwise. Warnings mark
  *   behavior that is legal OCPP but observed to trip picky peers (e.g. OCTT),
  *   so they never fail a non-strict run.
- * - verdict: overall. Keeps the legacy priority (SKIPPED for an
- *   assertion-less run outranks BLOCKED), fails on conformance failures, and
- *   fails on compatibility findings only under strict.
+ * - verdict: overall. BLOCKED when the run errored or was blocked (with or
+ *   without assertions), SKIPPED when nothing was checked, FAIL on
+ *   conformance failures and, under strict only, on compatibility findings.
  */
 export function computeVerdictSummary(
   results: AssertionResult[],
@@ -712,11 +715,16 @@ export function computeVerdictSummary(
     compatibilityVerdict = "PASS";
   }
 
+  // SCN-10: a run that errored or was blocked is BLOCKED even without
+  // assertions; SKIPPED would hide the error in lists and JUnit.
   let verdict: ScenarioVerdict;
-  if (results.length === 0 || results.every((r) => r.status === "skipped")) {
-    verdict = "SKIPPED";
-  } else if (opts.executionState === "error" || opts.blocked === true) {
+  if (opts.executionState === "error" || opts.blocked === true) {
     verdict = "BLOCKED";
+  } else if (
+    results.length === 0 ||
+    results.every((r) => r.status === "skipped")
+  ) {
+    verdict = "SKIPPED";
   } else if (
     conformanceVerdict === "FAIL" ||
     (strict && compatibilityVerdict === "FAIL")

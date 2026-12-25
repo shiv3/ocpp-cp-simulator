@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "resilience-ev-disconnect-recovery-201",
   "name": "Resilience: EV Disconnect Recovery (OCPP 2.0.1 / 2.1)",
   "description": "Self-contained. Starts a session, pulls the cable mid-charge and passes when the transaction ended with stoppedReason EVDisconnected (TransactionEvent Ended) and the connector came back to Available. OCPP 2.0.1 / 2.1 variant.",

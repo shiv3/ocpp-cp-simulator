@@ -32,7 +32,7 @@ import {
   recoveryTimeProblem,
 } from "./intervalAssertions";
 
-/** Schema 1.14: the problem of an observation assertion, checked when the
+/** Schema 1.15: the problem of an observation assertion, checked when the
  *  run starts so a malformed one is reported before the run, not only after. */
 function observationAssertionProblem(spec: AssertionSpec): string | null {
   switch (spec.type) {

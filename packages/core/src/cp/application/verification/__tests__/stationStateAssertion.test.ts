@@ -1,4 +1,4 @@
-// station_state (schema 1.14) on hand-built samples: every expected
+// station_state (schema 1.15) on hand-built samples: every expected
 // number below is computed by hand from the samples in the comments.
 import { describe, expect, it } from "vitest";
 import { evaluateAssertions } from "../ScenarioAssertions";

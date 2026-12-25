@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { validateScenarioSchema } from "../scenarioSchemaValidator";
 
-// Schema 1.14: the assertions that read more than frames validate,
+// Schema 1.15: the assertions that read more than frames validate,
 // and the schema flags what it can express of a malformed one.
 
 const scenario = (assertion: Record<string, unknown>) => ({
-  schemaVersion: "1.14",
+  schemaVersion: "1.15",
   id: "s",
   name: "s",
   targetType: "connector",
@@ -27,7 +27,7 @@ const errorsOf = (assertion: Record<string, unknown>) =>
 const validity = (assertion: Record<string, unknown>) =>
   validateScenarioSchema(scenario(assertion)).valid;
 
-describe("schema 1.14 message_interval", () => {
+describe("schema 1.15 message_interval", () => {
   it.each([
     { action: "MeterValues", maxMs: 11000 },
     { action: "MeterValues", minMs: 9000, maxMs: 11000, minCount: 5 },
@@ -52,7 +52,7 @@ describe("schema 1.14 message_interval", () => {
   });
 });
 
-describe("schema 1.14 recovery_time", () => {
+describe("schema 1.15 recovery_time", () => {
   it.each([
     { event: "reconnected", action: "BootNotification", maxMs: 5000 },
     {
@@ -76,7 +76,7 @@ describe("schema 1.14 recovery_time", () => {
   });
 });
 
-describe("schema 1.14 station_state", () => {
+describe("schema 1.15 station_state", () => {
   it.each([
     { quantity: "acceptedW", max: 7000 },
     { quantity: "status", equals: "Charging" },

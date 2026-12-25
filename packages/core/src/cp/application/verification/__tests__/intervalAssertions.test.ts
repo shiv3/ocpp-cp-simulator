@@ -1,4 +1,4 @@
-// message_interval and recovery_time (schema 1.14) on hand-built
+// message_interval and recovery_time (schema 1.15) on hand-built
 // frames and events; the expected numbers are the differences of the times in
 // the comments.
 import { describe, expect, it } from "vitest";

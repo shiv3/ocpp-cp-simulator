@@ -1,5 +1,5 @@
 /**
- * The `station_state` assertion (schema 1.14): a quantity of the
+ * The `station_state` assertion (schema 1.15): a quantity of the
  * bound connector judged at one instant or over a window of the run, from the
  * samples a {@link StationObserver} took. Semantics: docs/concepts/scenario-format.md,
  * "Station state, message intervals and recovery time".

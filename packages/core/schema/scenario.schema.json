@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/shiv3/ocpp-cp-simulator/schema/scenario.schema.json",
-  "title": "ScenarioDefinition (scenario schema v1.14)",
-  "$comment": "Scenario file format v1.14 (optional tags and specRefs, the statuses list of response_status, the of field of payload_match, assertion type response_time with maxMs and occurrence \"all\", withinMs on ocppCall, the rawFrame and stationReboot nodes and assertion types callresult_received and callerror_code with node, errorCodes, warnCodes, onClosed and onNoAnswer, added in v1.14; maxDurationSeconds added in v1.13; ocppVersions and csmsExpectations added in v1.12 by the template metadata work; statusChange allowInvalidTransition added in v1.11 by issue #618; edge kind \"loop\" with loop bounds added in v1.10; parallel and join nodes added in v1.9; edge kind \"timeout\" added in v1.8; $from root \"response\" and $match switch cases added in v1.7; useBehavior params and mode disable added by issue #654; top-level recordedFrom added in v1.6 by issue #654 step 2; csmsCallTrigger behavior / onBusy, callResponse and useBehavior nodes and the $from payload reference added by issue #566; issue #214; connectionTrigger node and csmsCallTrigger payload condition added by issue #240; evSettings charging curve and electrical fields added by issue #301; ocppCall node added by issue #389; libraryId added by the web console Library). Mirrors packages/core/src/cp/application/scenario/ScenarioTypes.ts. See docs/concepts/scenario-format.md for the field overview and versioning rules. This is a first published contract: it is STRICT on known fields (types, required-ness, closed-vocabulary enums) but PERMISSIVE on unknown keys at every object level (additionalProperties: true) — real editor exports carry xyflow UI fields (width/height/selected/style/...) that this schema deliberately does not reject. Validation against this schema is advisory only in this version: the simulator warns on a mismatch but never refuses to load a file.",
+  "title": "ScenarioDefinition (scenario schema v1.15)",
+  "$comment": "Scenario file format v1.15 (assertion types station_state, message_interval and recovery_time, with evidence on their results, added in v1.15; optional tags and specRefs, the statuses list of response_status, the of field of payload_match, assertion type response_time with maxMs and occurrence \"all\", withinMs on ocppCall, the rawFrame and stationReboot nodes and assertion types callresult_received and callerror_code with node, errorCodes, warnCodes, onClosed and onNoAnswer, added in v1.14; maxDurationSeconds added in v1.13; ocppVersions and csmsExpectations added in v1.12 by the template metadata work; statusChange allowInvalidTransition added in v1.11 by issue #618; edge kind \"loop\" with loop bounds added in v1.10; parallel and join nodes added in v1.9; edge kind \"timeout\" added in v1.8; $from root \"response\" and $match switch cases added in v1.7; useBehavior params and mode disable added by issue #654; top-level recordedFrom added in v1.6 by issue #654 step 2; csmsCallTrigger behavior / onBusy, callResponse and useBehavior nodes and the $from payload reference added by issue #566; issue #214; connectionTrigger node and csmsCallTrigger payload condition added by issue #240; evSettings charging curve and electrical fields added by issue #301; ocppCall node added by issue #389; libraryId added by the web console Library). Mirrors packages/core/src/cp/application/scenario/ScenarioTypes.ts. See docs/concepts/scenario-format.md for the field overview and versioning rules. This is a first published contract: it is STRICT on known fields (types, required-ness, closed-vocabulary enums) but PERMISSIVE on unknown keys at every object level (additionalProperties: true) — real editor exports carry xyflow UI fields (width/height/selected/style/...) that this schema deliberately does not reject. Validation against this schema is advisory only in this version: the simulator warns on a mismatch but never refuses to load a file.",
   "type": "object",
   "additionalProperties": true,
   "required": ["id", "name", "targetType", "nodes", "edges"],
@@ -356,7 +356,7 @@
           "then": { "properties": { "type": { "const": "payload_match" } } }
         },
         {
-          "description": "station_state (v1.14) requires quantity and at least one of equals, min, max; holds and reaches windows require durationMs.",
+          "description": "station_state (v1.15) requires quantity and at least one of equals, min, max; holds and reaches windows require durationMs.",
           "if": { "properties": { "type": { "const": "station_state" } } },
           "then": {
             "required": ["quantity"],
@@ -373,7 +373,7 @@
           }
         },
         {
-          "description": "message_interval (v1.14) requires action and minMs or maxMs.",
+          "description": "message_interval (v1.15) requires action and minMs or maxMs.",
           "if": { "properties": { "type": { "const": "message_interval" } } },
           "then": {
             "required": ["action"],
@@ -381,7 +381,7 @@
           }
         },
         {
-          "description": "recovery_time (v1.14) requires event, action and maxMs.",
+          "description": "recovery_time (v1.15) requires event, action and maxMs.",
           "if": { "properties": { "type": { "const": "recovery_time" } } },
           "then": { "required": ["event", "action", "maxMs"] }
         }
@@ -435,7 +435,7 @@
         "maxMs": {
           "type": "number",
           "minimum": 0,
-          "description": "v1.14. response_time: the longest accepted time in milliseconds from a CALL to its answer, read from the capture times in the transcript. message_interval: the longest accepted spacing; recovery_time: the longest accepted recovery (station-clock ms). The bound itself passes."
+          "description": "v1.14. response_time: the longest accepted time in milliseconds from a CALL to its answer, read from the capture times in the transcript. message_interval (v1.15): the longest accepted spacing; recovery_time: the longest accepted recovery (station-clock ms). The bound itself passes."
         },
         "node": {
           "type": "string",
@@ -500,19 +500,19 @@
             "limitedBy",
             "energyWh"
           ],
-          "description": "v1.14. station_state: the quantity of the bound connector that is judged, read from samples taken during the run."
+          "description": "v1.15. station_state: the quantity of the bound connector that is judged, read from samples taken during the run."
         },
         "equals": {
           "type": ["number", "string", "null"],
-          "description": "v1.14. station_state: the value must be this; a number compares within tolerance when one is given."
+          "description": "v1.15. station_state: the value must be this; a number compares within tolerance when one is given."
         },
         "min": {
           "type": "number",
-          "description": "v1.14. station_state: inclusive lower bound."
+          "description": "v1.15. station_state: inclusive lower bound."
         },
         "max": {
           "type": "number",
-          "description": "v1.14. station_state: inclusive upper bound."
+          "description": "v1.15. station_state: inclusive upper bound."
         },
         "tolerance": {
           "type": "object",
@@ -522,44 +522,44 @@
             "abs": { "type": "number", "minimum": 0 },
             "pct": { "type": "number", "minimum": 0 }
           },
-          "description": "v1.14. station_state: slack around a numeric equals, absolute and/or percent of it; the larger applies."
+          "description": "v1.15. station_state: slack around a numeric equals, absolute and/or percent of it; the larger applies."
         },
         "window": {
           "type": "string",
           "enum": ["at", "holds", "reaches"],
-          "description": "v1.14. station_state: at (default) one instant, holds every value over durationMs, reaches the first passing value within durationMs."
+          "description": "v1.15. station_state: at (default) one instant, holds every value over durationMs, reaches the first passing value within durationMs."
         },
         "anchor": { "$ref": "#/$defs/assertionAnchor" },
         "afterMs": {
           "type": "number",
           "minimum": 0,
-          "description": "v1.14. station_state: station-clock ms from the anchor to the instant or the start of the window. Default 0."
+          "description": "v1.15. station_state: station-clock ms from the anchor to the instant or the start of the window. Default 0."
         },
         "durationMs": {
           "type": "number",
           "minimum": 0,
-          "description": "v1.14. station_state: window length in station-clock ms (holds, reaches)."
+          "description": "v1.15. station_state: window length in station-clock ms (holds, reaches)."
         },
         "minMs": {
           "type": "number",
           "minimum": 0,
-          "description": "v1.14. message_interval: shortest accepted spacing; recovery_time: shortest accepted recovery. Station-clock ms; the bound passes."
+          "description": "v1.15. message_interval: shortest accepted spacing; recovery_time: shortest accepted recovery. Station-clock ms; the bound passes."
         },
         "minCount": {
           "type": "integer",
           "minimum": 2,
-          "description": "v1.14. message_interval: the fewest matching CALLs. Default 2."
+          "description": "v1.15. message_interval: the fewest matching CALLs. Default 2."
         },
         "event": {
           "$ref": "#/$defs/stationEventKind",
-          "description": "v1.14. recovery_time: the station event the time is measured from."
+          "description": "v1.15. recovery_time: the station event the time is measured from."
         }
       }
     },
     "assertionAnchor": {
       "type": "object",
       "additionalProperties": true,
-      "description": "v1.14. Where a station_state instant or window starts: the occurrence-th CALL of action in direction (default sent), or the occurrence-th station event. Absent: the start of the run.",
+      "description": "v1.15. Where a station_state instant or window starts: the occurrence-th CALL of action in direction (default sent), or the occurrence-th station event. Absent: the start of the run.",
       "oneOf": [{ "required": ["action"] }, { "required": ["event"] }],
       "properties": {
         "action": { "type": "string" },

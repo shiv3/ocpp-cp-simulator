@@ -1,6 +1,6 @@
 /**
  * What a scenario run observed of the station besides its OCPP frames
- * (schema 1.14): connection and power events, and, when a
+ * (schema 1.15): connection and power events, and, when a
  * `station_state` assertion asks for them, samples of the bound connector.
  * The `station_state`, `message_interval` and `recovery_time` assertions read
  * them next to the transcript.

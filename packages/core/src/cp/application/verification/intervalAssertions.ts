@@ -1,5 +1,5 @@
 /**
- * The `message_interval` and `recovery_time` assertions (schema 1.14). Both
+ * The `message_interval` and `recovery_time` assertions (schema 1.15). Both
  * read capture times of transcript frames; `recovery_time` also reads the
  * station events of the run ({@link RunObservations}). Durations are
  * station-clock milliseconds (see stationObservations.ts for the time base),

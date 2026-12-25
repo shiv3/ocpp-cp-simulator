@@ -22,21 +22,21 @@ export type AssertionType =
   /** Schema 1.14 (#1169): the CALL was answered with a CALLRESULT (no status
    *  to compare: a Heartbeat). A CALLERROR or no answer fails. */
   | "callresult_received"
-  /** Schema 1.14: a quantity of the bound connector (power,
+  /** Schema 1.15: a quantity of the bound connector (power,
    *  current, limit, SoC, phases, status, limitedBy, energy) at a point or
    *  over a window of the run, read from samples taken during the run. */
   | "station_state"
-  /** Schema 1.14: the spacing between consecutive CALLs of an
+  /** Schema 1.15: the spacing between consecutive CALLs of an
    *  action lies within bounds, over at least `minCount` of them. */
   | "message_interval"
-  /** Schema 1.14: the time from a station event (a reconnect, a
+  /** Schema 1.15: the time from a station event (a reconnect, a
    *  power restore) to the first CALL of an action lies within bounds. */
   | "recovery_time"
   /** Not authorable: the result a run records for CSMS answers that break
    *  the protocol (#1167, `validateResponses` run option). */
   | "response_schema";
 
-/** The quantities a `station_state` assertion reads (schema 1.14). */
+/** The quantities a `station_state` assertion reads (schema 1.15). */
 export type StationQuantity =
   | "acceptedW"
   | "offeredW"
@@ -50,7 +50,7 @@ export type StationQuantity =
   | "limitedBy"
   | "energyWh";
 
-/** Station events an assertion can be anchored at (schema 1.14). */
+/** Station events an assertion can be anchored at (schema 1.15). */
 export type StationEventKind =
   | "connected"
   | "reconnected"
@@ -59,7 +59,7 @@ export type StationEventKind =
   | "power_restored";
 
 /**
- * Where the window of a `station_state` assertion starts (schema 1.14): the
+ * Where the window of a `station_state` assertion starts (schema 1.15): the
  * capture time of the `occurrence`-th CALL of `action` in `direction`
  * (default `"sent"`), or the `occurrence`-th station `event` of the run.
  * Absent: the start of the run.
@@ -171,7 +171,7 @@ export interface AssertionSpec {
    * Default "failure".
    */
   onNoAnswer?: AssertionSeverity;
-  /** station_state (schema 1.14): the quantity judged. */
+  /** station_state (schema 1.15): the quantity judged. */
   quantity?: StationQuantity;
   /**
    * station_state: the value must be this. A number compares within
@@ -303,7 +303,7 @@ export interface AssertionResult {
    */
   measuredMs?: number;
   /**
-   * station_state, message_interval, recovery_time (schema 1.14): what was
+   * station_state, message_interval, recovery_time (schema 1.15): what was
    * measured and against which bound, on a pass and on a failure, e.g.
    * `acceptedW = 6900 at +5.000 s; expected <= 7000`.
    */

@@ -1,4 +1,4 @@
-// The run recorder with station observations (schema 1.14) on a
+// The run recorder with station observations (schema 1.15) on a
 // VirtualClock: events and the observation assertions in one report, with
 // hand-computed times.
 import { describe, expect, it } from "vitest";

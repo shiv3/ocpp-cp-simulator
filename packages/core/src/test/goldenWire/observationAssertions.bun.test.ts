@@ -1,4 +1,4 @@
-// The observation assertions (schema 1.14) end to end: a real station
+// The observation assertions (schema 1.15) end to end: a real station
 // against the fake CSMS, its run recorded by the ScenarioRunRecorder that the
 // daemon and the web console use, the assertions judged in the run report.
 //

@@ -450,7 +450,7 @@ function evaluateOne(
 
 /** Evaluates every {@link AssertionSpec} against the run's captured
  *  transcript, one result per spec, in declaration order. `observations`
- *  (schema 1.14): what the run saw of the station besides its frames; without
+ *  (schema 1.15): what the run saw of the station besides its frames; without
  *  them `station_state` and `recovery_time` fail as not evaluated. */
 export function evaluateAssertions(
   specs: AssertionSpec[],

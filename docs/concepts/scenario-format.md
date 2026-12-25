@@ -1,5 +1,5 @@
 ---
-title: Scenario file format (v1.14)
+title: Scenario file format (v1.15)
 type: concept
 summary: The node-graph JSON format for scripted charge-point behavior — 34 node types, edges, triggers, EV settings, assertions with a two-axis verdict, `useBehavior` params and disable, the 1.6 decision and notify nodes with the read-only `$from` roots, the 1.8 timeout edges, the 1.9 parallel and join nodes, the 1.10 loop edges, the 1.11 `statusChange` `allowInvalidTransition`, the 1.12 `ocppVersions` / `csmsExpectations` template metadata, the 1.13 `maxDurationSeconds` bound, and the limits of the format — as exported by the editor and accepted by the CLI, daemon and MCP; JSON Schema is the source of truth.
 sources:
@@ -59,7 +59,7 @@ related:
 updated: 2026-12-24
 ---
 
-# Scenario File Format (v1.14)
+# Scenario File Format (v1.15)
 
 A **node-graph JSON file** describing a scripted charge-point behavior: a
 directed graph of typed nodes (status changes, transactions, meter values,
@@ -77,7 +77,7 @@ that schema, not a replacement for it.
 
 ## Status & scope
 
-- **Version `1.14`** (`schemaVersion`). Files stamped `1.0` to `1.13` remain valid — 1.x
+- **Version `1.15`** (`schemaVersion`). Files stamped `1.0` to `1.14` remain valid — 1.x
   is purely additive (see [Versioning](#versioning)).
 - Covers the full 34-node discriminated union the scenario engine supports
   (see [Node types](#node-types) below).
@@ -107,7 +107,7 @@ Mirrors the [OCPP trace format](./trace-format.md#versioning)'s rules:
 
 | Field                   | Type                                                                            | Required | Notes                                                                                                                                                                                                                                                                                                                                                                            |
 | ----------------------- | ------------------------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `schemaVersion`         | string                                                                          | No       | e.g. `"1.14"` (current); `"1.13"`, `"1.12"`, `"1.11"`, `"1.10"`, `"1.9"`, `"1.8"`, `"1.7"`, `"1.6"`, `"1.5"`, `"1.4"`, `"1.3"`, `"1.2"`, `"1.1"` and `"1.0"` remain valid — additive. Absent on files predating issue #214 — still valid.                                                                                                                                        |
+| `schemaVersion`         | string                                                                          | No       | e.g. `"1.15"` (current); `"1.14"`, `"1.13"`, `"1.12"`, `"1.11"`, `"1.10"`, `"1.9"`, `"1.8"`, `"1.7"`, `"1.6"`, `"1.5"`, `"1.4"`, `"1.3"`, `"1.2"`, `"1.1"` and `"1.0"` remain valid — additive. Absent on files predating issue #214 — still valid.                                                                                                                              |
 | `id`                    | string                                                                          | Yes      | Stable scenario identifier.                                                                                                                                                                                                                                                                                                                                                      |
 | `templateId`            | string                                                                          | No       | Set automatically when a built-in template is instantiated; absent on hand-authored scenarios. See [Template instances](#template-instances).                                                                                                                                                                                                                                    |
 | `libraryId`             | string                                                                          | No       | Set by the web console on a connector's copy of a [Library](../entities/web-console.md#scenario-library) scenario: that scenario's `id` (v1.4). Absent on Library entries and on scenarios loaded by hand.                                                                                                                                                                       |
@@ -433,7 +433,7 @@ behavior?](../analyses/scenario-or-behavior.md).
 
 **The scenario editor.** The browser Scenario Editor authors all of schema 1.5 and 1.6 (the 1.6 nodes of [this section](#the-schema-16-nodes) included): a `csmsCallTrigger` form
 with `behavior` (`observe` / `replace`) and `onBusy`, a `callResponse` node and a `useBehavior` node (with its
-mode and a params form), and it exports `schemaVersion: "1.14"`. A `switch` `value`, a `notify` `requestId` and a
+mode and a params form), and it exports `schemaVersion: "1.15"`. A `switch` `value`, a `notify` `requestId` and a
 `setState` `value` are edited as a typed constant or **Read from…** a `$from` root and path (the inspector's value
 field, [web console](../entities/web-console.md#the-switch-and-choice-inspectors)); in an `ocppCall` / `callResponse`
 payload a `$from` is typed in the payload JSON. The `useBehavior` id is free text.
@@ -993,8 +993,8 @@ and names a CALLERROR with another id that arrived meanwhile. The result's sever
 (`WARN` in `suite run`) while a wrong code fails the run. `occurrence` is the Nth outcome of that node.
 `idtag_info_status` reads `idTagInfo.status` (1.6) or `idTokenInfo.status` (2.x), and `state_transition` reads
 the `status` (1.6) or `connectorStatus` (2.x) of the StatusNotification, so those two assertions hold on either version.
-Three more types (v1.14) look past the frames: `station_state`, `message_interval` and `recovery_time`; see
-[Station state, message intervals and recovery time](#station-state-message-intervals-and-recovery-time-schema-114).
+Three more types (v1.15) look past the frames: `station_state`, `message_interval` and `recovery_time`; see
+[Station state, message intervals and recovery time](#station-state-message-intervals-and-recovery-time-schema-115).
 
 **Connector scope.** Assertions read every frame of the station, whichever connector it is about. `ocpp_sent`, `ocpp_received`,
 `ocpp_absent` and `state_transition` take an optional `connectorId` and/or `evseId` (2.x): only a CALL whose payload names that connector
@@ -1038,7 +1038,7 @@ Each entry in the report's `assertions` array also carries `frameRefs` (#240): t
 
 A scenario with no `assertions` produces a `SKIPPED` verdict and runs exactly as before.
 
-### Station state, message intervals and recovery time (schema 1.14)
+### Station state, message intervals and recovery time (schema 1.15)
 
 The other assertion types read OCPP frames only. These three judge what the station did: the power it
 delivered under a CSMS limit, the spacing of its periodic messages, and how fast it was back after a fault. All three are

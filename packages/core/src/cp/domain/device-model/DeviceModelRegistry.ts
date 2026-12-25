@@ -81,6 +81,12 @@ export interface DeviceModelVariableDef {
    */
   readonly maxLimit?: number;
   /**
+   * The reported `maxLimit` is the upper bound of the store key, set when the
+   * station defines it (`LocalAuthListCtrlr.Entries` and
+   * `LocalAuthListMaxLength`, D01.FR.12). Reported only.
+   */
+  readonly maxLimitFromKey?: boolean;
+  /**
    * `false` when no monitor may be installed on the variable (reported as
    * `supportsMonitoring: false`; SetVariableMonitoring answers
    * `UnsupportedMonitorType`). Defaults to true.

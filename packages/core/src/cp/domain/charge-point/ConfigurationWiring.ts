@@ -113,7 +113,10 @@ export class ConfigurationWiring {
         this.host.nowDate().toISOString(),
       );
     const key = RUNTIME_VALUE_KEYS.localAuthListEntries;
-    this.host.configuration().defineRuntimeIntegerKey(key, 0, { min: 0 });
+    this.host.configuration().defineRuntimeIntegerKey(key, 0, {
+      min: 0,
+      max: this.host.configuration().localAuthListMaxLength(),
+    });
     this.host.localAuthListManager().onChange((entries) => {
       this.host.configuration().setRuntimeValue(key, entries);
     });

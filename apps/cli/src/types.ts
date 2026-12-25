@@ -58,6 +58,8 @@ export interface CLIOptions {
   readonly watchBehaviors?: boolean;
   /** `--allow-behavior-reload`: the daemon answers the `behavior.reload` method. */
   readonly allowBehaviorReload?: boolean;
+  /** `--event-seq`: daemon stamps cp events with a per-charge-point `seq`. */
+  readonly eventSeq?: boolean;
   readonly wsUrl: string;
   readonly cpId: string | null;
   /**

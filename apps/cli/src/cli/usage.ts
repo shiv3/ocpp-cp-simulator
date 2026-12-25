@@ -238,6 +238,10 @@ Options:
                            without watching them. Without this flag or
                            --watch-behaviors the method is refused and new
                            code enters only at start.
+  --event-seq              Daemon only: stamp each charge point event with a
+                           seq (1, 2, ... per charge point) so a client can
+                           order events and see a gap. Off by default: events
+                           carry no seq. server.info reports eventSeq.
   --cors-origin <origin>   Restrict CORS to this origin (repeatable). Pass "*"
                            for open CORS. Default: open on a loopback bind;
                            same-origin-only when bound to a non-loopback host

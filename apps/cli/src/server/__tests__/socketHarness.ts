@@ -28,8 +28,12 @@ import {
 } from "../socketServer";
 import { tcpPort } from "@ocpp-cp-simulator/core/test/bunServe";
 import type { Principal } from "../authz";
+import { buildServerInfo } from "../serverInfo";
+import { DEFAULT_SOAP_PATH } from "../../soapPath";
 
 export interface TestServerOptions {
+  /** `--event-seq`: the bus stamps `seq`, `server.info.eventSeq` is true. */
+  readonly eventSeq?: boolean;
   readonly host?: string;
   readonly port?: number;
   readonly cors?: CorsPolicy;
@@ -92,7 +96,7 @@ export async function startTestServer(
   options: TestServerOptions = {},
 ): Promise<TestServer> {
   const host = options.host ?? "127.0.0.1";
-  const bus = new EventBus();
+  const bus = new EventBus({ seq: options.eventSeq === true });
   const database = options.database ?? null;
   const registry = new CPRegistry(bus, database, {
     allowInsecureTlsKeyPerms: options.insecureTlsKeyPerms ?? false,
@@ -157,6 +161,16 @@ export async function startTestServer(
       ? { fleetTemplates: options.fleetTemplates }
       : {}),
     webConsoleBasicAuth: options.webConsoleBasicAuth ?? null,
+    ...(options.eventSeq
+      ? {
+          serverInfo: buildServerInfo({
+            soapPublicBaseUrl: null,
+            soapPath: DEFAULT_SOAP_PATH,
+            tunnel: null,
+            eventSeq: true,
+          }),
+        }
+      : {}),
     ...(options.principal ? { principal: options.principal } : {}),
     requestShutdown: () => {
       lifecycle?.requestShutdown();

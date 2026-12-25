@@ -84,6 +84,12 @@ export interface ServerOptions {
    */
   readonly allowBehaviorReload?: boolean;
   readonly allowBehaviorCode?: boolean;
+  /**
+   * `--event-seq`: stamp every cp event with a per-charge-point `seq` (1, 2,
+   * ...) so a client can order events and see a gap. Off: no `seq` key at all.
+   * `server.info.eventSeq` reports it.
+   */
+  readonly eventSeq?: boolean;
   readonly autoConnect: boolean;
   readonly startupScenario: {
     readonly scenario: string | null;

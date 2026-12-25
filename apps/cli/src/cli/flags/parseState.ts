@@ -64,6 +64,7 @@ export interface ParseState {
   readonly behaviorParamSpecs: string[];
   watchBehaviors: boolean;
   allowBehaviorReload: boolean;
+  eventSeq: boolean;
   allowBehaviorCode: boolean;
   serveStatic: string | null;
   // --web-console: enabled flag + optional explicit port. When the port is
@@ -179,6 +180,7 @@ export function createParseState(): ParseState {
     behaviorParamSpecs: [],
     watchBehaviors: false,
     allowBehaviorReload: false,
+    eventSeq: false,
     allowBehaviorCode: false,
     serveStatic: null,
     webConsoleEnabled: false,

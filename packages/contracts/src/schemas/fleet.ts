@@ -319,6 +319,9 @@ export const serverInfoSchema = z.object({
   }),
   /** #458: the vehicle catalog an import can read. Absent from older daemons. */
   vehicleCatalog: vehicleCatalogInfoSchema.optional(),
+  /** Whether `kind:"cp"` events carry a per-charge-point `seq` (`--event-seq`).
+   *  Absent (read as false) unless the daemon runs with it. */
+  eventSeq: z.boolean().optional(),
   /** #111: `CONTROL_PLANE_CONTRACT_VERSION` (MAJOR.MINOR). Absent from older
    *  daemons. */
   contractVersion: z

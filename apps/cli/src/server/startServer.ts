@@ -181,7 +181,7 @@ export async function startServer(
       })
     : null;
 
-  const bus = new EventBus();
+  const bus = new EventBus({ seq: opts.eventSeq === true });
   // Passed so a restored charge point resumes the background traffic it was
   // configured with (#300); the config lives in `connector_settings`, not the
   // connector row, so it needs its own restore.
@@ -384,6 +384,7 @@ export async function startServer(
       configured: vehicleCatalog?.configured ?? false,
       authenticated: vehicleCatalog?.authenticated ?? false,
     },
+    eventSeq: opts.eventSeq === true,
   });
   // #979: the one principal every caller that passes the gates acts as
   // (`--web-console-basic-auth-role` narrows it; default every permission).

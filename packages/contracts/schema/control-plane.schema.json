@@ -16167,6 +16167,11 @@
             },
             "evt": {
               "$ref": "#/definitions/output.CliEvent"
+            },
+            "seq": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
             }
           },
           "required": [
@@ -18684,6 +18689,9 @@
             "authenticated"
           ],
           "additionalProperties": false
+        },
+        "eventSeq": {
+          "type": "boolean"
         },
         "contractVersion": {
           "type": "string",

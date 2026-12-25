@@ -293,6 +293,7 @@ async function main(): Promise<void> {
       behaviors,
       watchBehaviors: options.watchBehaviors,
       allowBehaviorReload: options.allowBehaviorReload,
+      eventSeq: options.eventSeq,
       allowBehaviorCode: options.allowBehaviorCode,
       httpPort: options.httpPort,
       httpHost: options.httpHost,

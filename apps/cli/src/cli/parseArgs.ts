@@ -730,6 +730,7 @@ export function parseArgs(argv: string[]): CLIOptions {
     behaviorParams,
     watchBehaviors: s.watchBehaviors,
     allowBehaviorReload: s.allowBehaviorReload,
+    eventSeq: s.eventSeq,
     corsOrigins: s.corsOrigins,
     trustForwardedHeaders: s.trustForwardedHeaders,
     allowedHosts: s.allowedHosts,

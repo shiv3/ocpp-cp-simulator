@@ -1326,6 +1326,13 @@ CP event envelope (the `evt` payloads are the CLI [event list](../entities/cli.m
 }
 ```
 
+With `--event-seq` the daemon adds `"seq": N` to every `kind: "cp"` envelope: per
+charge point, 1 for the first event published for it and one more for each later
+one, so a client can order events and see a gap (a jump means events were missed;
+the counter restarts at 1 when the daemon restarts). Without the flag the key is
+absent and the envelope is byte for byte the one above. `server.info` reports
+`eventSeq: true` when it is on and omits the key otherwise.
+
 Commissioning state for an orchestrator — `Connecting → Booting → Online` —
 reads two events and nothing else: `connected` means the WebSocket opened (the
 station is booting), and `boot_notification` carries the CSMS's answer to

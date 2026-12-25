@@ -13,6 +13,8 @@
  * state of charge is a percentage (0-100).
  */
 
+import type { ChargingCurvePoint } from "./curve";
+
 /** What the vehicle can do technically. The charging curve and the electrical
  *  model stay with the host (#327): demand is capped by `maxPowerW` and the
  *  host's operating point applies the curve. */
@@ -21,6 +23,10 @@ export interface VehicleProfile {
   readonly maxPowerW?: number;
   /** Usable battery capacity in watt-hours; omitted when unknown. */
   readonly batteryCapacityWh?: number;
+  /** The acceptance curve as fractions of `maxPowerW`, sorted by SoC (see
+   *  `normalizeChargingCurve`). Read only to plan (`departure-planned`); the
+   *  demand never applies it, the host's operating point does. */
+  readonly chargingCurve?: readonly ChargingCurvePoint[];
 }
 
 /** What the driver wants out of one session. Every field is optional; with
@@ -32,6 +38,10 @@ export interface ChargingIntent {
   readonly requestedEnergyWh?: number;
   /** Epoch ms the driver leaves. An objective still open then is unmet. */
   readonly departureAt?: number;
+  /** The departure as time after the plug-in (ms), for a scenario or a
+   *  traffic generator that has no wall-clock date. `departureAt` wins when
+   *  both are set. */
+  readonly departureAfterMs?: number;
 }
 
 /** A daily window in minutes after midnight, `[startMinute, endMinute)`.
@@ -76,6 +86,22 @@ export interface ManualSuspendPolicy {
   readonly type: "manual-suspend";
   readonly pauses: readonly EvPause[];
 }
+/**
+ * Charge before a planned departure: stay connected and wait until the latest
+ * start that still meets the intent's objective by its departure, then charge
+ * like `target-soc`. The duration is planned from the vehicle's SoC, battery,
+ * ceiling and curve at `assumedPowerW` (default the vehicle ceiling); what is
+ * delivered stays the host's operating point. A session that cannot be planned
+ * (no departure, no SoC target with a known SoC and battery, no energy target,
+ * no finite power) charges at once.
+ */
+export interface DeparturePlannedPolicy {
+  readonly type: "departure-planned";
+  /** The power the vehicle expects to get (W); default its own ceiling. */
+  readonly assumedPowerW?: number;
+  /** Finish this long before the departure (ms); default 0. */
+  readonly marginMs?: number;
+}
 export interface DemandStepsPolicy {
   readonly type: "demand-steps";
   readonly steps: readonly DemandStep[];
@@ -87,8 +113,9 @@ export interface DemandStepsPolicy {
  * - `immediate`: from the plug-in on, and it never completes by itself (the
  *   intent is reported, not acted on).
  * - `target-soc`: immediately, until the intent's objective is met.
- * - `delayed`, `scheduled-window`, `manual-suspend`, `demand-steps`: the
- *   named gate on top of `target-soc`, so an objective still ends the demand.
+ * - `delayed`, `scheduled-window`, `manual-suspend`, `demand-steps`,
+ *   `departure-planned`: the named gate on top of `target-soc`, so an
+ *   objective still ends the demand.
  */
 export type VehicleBehaviorPolicy =
   | ImmediatePolicy
@@ -96,7 +123,8 @@ export type VehicleBehaviorPolicy =
   | TargetSocPolicy
   | ScheduledWindowPolicy
   | ManualSuspendPolicy
-  | DemandStepsPolicy;
+  | DemandStepsPolicy
+  | DeparturePlannedPolicy;
 
 /** The vehicle's state during a session. */
 export type VehiclePhase =

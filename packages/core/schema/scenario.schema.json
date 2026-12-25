@@ -204,7 +204,8 @@
                 "delayed-15min",
                 "overnight",
                 "ev-pause-resume",
-                "demand-dip"
+                "demand-dip",
+                "departure-planned"
               ]
             },
             "policy": {
@@ -220,7 +221,8 @@
                     "target-soc",
                     "scheduled-window",
                     "manual-suspend",
-                    "demand-steps"
+                    "demand-steps",
+                    "departure-planned"
                   ]
                 }
               }
@@ -231,7 +233,8 @@
               "properties": {
                 "targetSoc": { "type": "number", "minimum": 0, "maximum": 100 },
                 "requestedEnergyWh": { "type": "number", "minimum": 0 },
-                "departureAt": { "type": "number", "minimum": 0 }
+                "departureAt": { "type": "number", "minimum": 0 },
+                "departureAfterMs": { "type": "number", "minimum": 0 }
               }
             },
             "stopWhenDone": { "type": "boolean" }

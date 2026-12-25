@@ -107,8 +107,7 @@ import {
 } from "./rpc/cpRpcs";
 import { probeCp } from "./rpc/cpProbe";
 import { exportCpSnapshot, importCpSnapshot } from "./rpc/cpSnapshot";
-import { modemPowerRpc } from "./rpc/networkPowerRpcs";
-import { tlsRootRpc } from "./rpc/tlsRoots";
+import { deviceRpc } from "./rpc/networkPowerRpcs";
 import type { CPRegistry } from "./CPRegistry";
 import type { EventBus } from "./eventBus";
 import { getGlobalMetricsRecorder } from "./metrics/MetricsRecorder";
@@ -515,10 +514,6 @@ export async function dispatchRpcCore(
       return saveBlueprint(deps, call.params);
     case "blueprint.delete":
       return deleteBlueprint(deps, call.params);
-    case "tls_root.list":
-    case "tls_root.import":
-    case "tls_root.delete":
-      return tlsRootRpc(deps, call);
     case "fleet.template.list":
       return deps.fleetTemplates.list();
     case "fleet.template.get":
@@ -585,7 +580,13 @@ export async function dispatchRpcCore(
     case "modem.command":
     case "power.loss":
     case "power.restore":
-      return modemPowerRpc(deps, call);
+    case "fault.raise":
+    case "fault.clear":
+    case "fault.list":
+    case "tls_root.list":
+    case "tls_root.import":
+    case "tls_root.delete":
+      return deviceRpc(deps, call);
     case "electrical.limit.set":
     case "electrical.limit.renew":
     case "electrical.limit.clear":

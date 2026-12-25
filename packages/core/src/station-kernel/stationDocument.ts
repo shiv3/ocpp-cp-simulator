@@ -26,6 +26,7 @@ import type { ReservationsState } from "./reservations";
 import type { LocalAuthListState } from "./localAuthList";
 import type { TariffCostState } from "./tariffCost";
 import type { ExternalLimitsState } from "./externalLimits";
+import type { FaultsState } from "./faults";
 import type { TimersState } from "./timers";
 
 /** Every slice there is, by the name it has in the document. */
@@ -61,6 +62,8 @@ export interface StationSlices {
   /** The external electrical limits and their leases (`externalLimits.ts`);
    *  never stored. */
   readonly externalLimits?: ExternalLimitsState;
+  /** The active hardware faults (`faults.ts`); never stored. */
+  readonly faults?: FaultsState;
   /** The local authorization list and its version (`localAuthList.ts`). */
   readonly localAuthList?: LocalAuthListState;
 }

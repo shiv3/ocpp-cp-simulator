@@ -426,6 +426,7 @@ document with the store in M11.
 | `displayMessages`    | `displayMessages.ts`    | `DisplayMessageStore`                               | `display_messages` rows (new, schema v40)              |
 | `tariffCost`         | `tariffCost.ts`         | `TariffCostDisplay`                                 | not stored (the running view rides in the transaction) |
 | `externalLimits`     | `externalLimits.ts`     | `ExternalLimitStore`                                | not stored (a lease does not outlive its holder)       |
+| `faults`             | `faults.ts`             | `FaultController`                                   | not stored (a restart or power loss keeps no fault)    |
 | `variables`          | `variables.ts`          | `DeviceModelTargets`, `ConfigurationStore`          | not stored (as before)                                 |
 
 **StationStore (M11).** The one port a station's state is read through when it

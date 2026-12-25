@@ -242,8 +242,11 @@ export class EventQueuesV201 {
     if (!this._webSocket.isConnected()) {
       const threshold =
         this._chargePoint.configuration.offlineQueuingSeverity();
-      const queued = events.filter((event) =>
-        isQueuedOffline(event.monitor.severity, threshold),
+      // #1154: a hardwired notification has no monitor severity to filter by.
+      const queued = events.filter(
+        (event) =>
+          event.hardwired !== undefined ||
+          isQueuedOffline(event.monitor.severity, threshold),
       );
       this.queueNotifyEvent(queued);
       if (queued.length < events.length) {

@@ -17,6 +17,7 @@ import { SCENARIO_METHODS } from "./methods/scenarioMethods";
 import { NETWORK_POWER_METHODS } from "./methods/networkPowerMethods";
 import { DAEMON_METHODS } from "./methods/daemonMethods";
 import { ELECTRICAL_METHODS } from "./methods/electricalMethods";
+import { FAULT_METHODS } from "./methods/faultMethods";
 
 // Re-exports: every schema and type that used to be defined in this file.
 export {
@@ -95,6 +96,8 @@ export const METHODS = {
   ...VEHICLE_METHODS,
   // #931: external electrical limits with leases.
   ...ELECTRICAL_METHODS,
+  // #1154: hardware faults.
+  ...FAULT_METHODS,
 } satisfies Record<string, { params: z.ZodTypeAny; result: z.ZodTypeAny }>;
 
 /** The explicit (non-jsonMode) op ids — routed to dedicated server handlers. */
@@ -176,4 +179,7 @@ export const EXPLICIT_METHODS = [
   "electrical.limit.clear",
   "electrical.limit.get",
   "electrical.snapshot",
+  "fault.raise",
+  "fault.clear",
+  "fault.list",
 ] as const;

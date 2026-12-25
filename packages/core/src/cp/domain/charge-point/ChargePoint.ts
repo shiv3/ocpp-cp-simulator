@@ -221,7 +221,6 @@ export class ChargePoint {
   private readonly _stationState = new StationState();
   /** The deadlines of every timer of this station, and what arms them. */
   readonly timers: StationTimers;
-  /** #609 */
   private readonly _reconnectPolicy: ReconnectPolicy;
 
   /** The resolved reconnect policy (#609); also read by the default 2.x
@@ -299,6 +298,7 @@ export class ChargePoint {
   readonly identityRename = this._parts.identityRename; // #924 rename
   readonly tariffCost = this._parts.tariffCost; // block I (TariffCostDisplay)
   readonly csmsUrlChange = this._parts.csmsUrlChange; // #569 SimCsmsUrl
+  readonly faults = this._parts.faults; // #1154 hardware faults
   // @ts-expect-error TS6133: tests read and replace the boot data by cast
   private get _bootNotification(): BootNotification {
     return this._parts.boot.bootNotification;

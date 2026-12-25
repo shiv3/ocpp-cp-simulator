@@ -13,8 +13,13 @@ import {
   CSMS_URL_PENDING_KEY,
   csmsUrlChangeTimings,
   csmsUrlRejection,
+  OCPP_VERSION_KEY,
+  OCPP_VERSION_PENDING_KEY,
+  ocppVersionRejection,
   PENDING_CSMS_URL_OVERRIDE,
+  PENDING_OCPP_VERSION_OVERRIDE,
   sameEndpoint,
+  type CsmsConnection,
   type CsmsUrlChangeHost,
 } from "./csmsEndpoint";
 
@@ -43,6 +48,13 @@ const URL_KEY: StringConfigurationKey = {
   type: "string",
 };
 
+const VERSION_KEY: StringConfigurationKey = {
+  name: OCPP_VERSION_KEY,
+  required: false,
+  readonly: false,
+  type: "string",
+};
+
 /**
  * #569: moving an OCPP 1.6J charge point to another central system through
  * ChangeConfiguration `SimCsmsUrl`. Only a host that can rebuild the charge
@@ -55,7 +67,7 @@ export class CsmsUrlChange {
   /** A change waits for the outbox to drain; the timer `csmsUrlDrain` polls
    *  it. The reboot to continue with is a closure, so this is not state. */
   private _drain: {
-    pending: string;
+    pending: CsmsConnection;
     deadline: number;
     reboot: () => void;
   } | null = null;
@@ -70,54 +82,107 @@ export class CsmsUrlChange {
   }
 
   /**
-   * Publish `SimCsmsUrlChange`, `SimCsmsUrl` and `SimCsmsUrlPending` and
-   * answer writes of `SimCsmsUrl`. While the opt-in is off `SimCsmsUrl` is
-   * reported read-only and a write is `Rejected`.
+   * Publish `SimCsmsUrlChange`, `SimCsmsUrl`, `SimOcppVersion` and their
+   * `*Pending` keys and answer writes of `SimCsmsUrl` / `SimOcppVersion`.
+   * While the opt-in is off both are reported read-only and a write is
+   * `Rejected`. Each write is staged on its own; the next reboot applies
+   * whatever is pending together, keeping the active value of the other.
    */
   enable(host: CsmsUrlChangeHost): void {
     this._host = host;
     const configuration = this.station.configuration();
     configuration.defineKey({ key: OPT_IN_KEY, value: false });
-    configuration.defineKey({ key: URL_KEY, value: host.activeUrl() });
     this.station.timers().register(DRAIN_TIMER, () => this.poll());
+    configuration.defineKey({ key: URL_KEY, value: host.activeUrl() });
     configuration.defineLiveKey(
       CSMS_URL_PENDING_KEY,
       () => this.pendingUrl ?? "",
     );
-    configuration.changeInterceptors.setReadOnlyWhile(
-      CSMS_URL_KEY,
-      () => !this.enabled,
+    configuration.defineKey({ key: VERSION_KEY, value: host.activeVersion() });
+    configuration.defineLiveKey(
+      OCPP_VERSION_PENDING_KEY,
+      () => this.pendingVersion ?? "",
     );
-    configuration.changeInterceptors.set(CSMS_URL_KEY, (raw) => {
-      if (!this.enabled) return "Rejected";
-      const active = host.activeUrl();
-      const reason = csmsUrlRejection(raw, active);
-      if (reason !== undefined) {
-        this.station
-          .logger()
-          .warn(
-            `ChangeConfiguration SimCsmsUrl refused: ${reason}`,
-            LogType.CONFIGURATION,
-          );
-        return "Rejected";
-      }
-      if (sameEndpoint(raw, active)) {
-        // Nothing to reboot for; cancels an earlier pending change (the
-        // last write wins).
-        this.storePending("");
-        return "Accepted";
-      }
-      this.storePending(raw);
-      return "RebootRequired";
-    });
+    for (const key of [CSMS_URL_KEY, OCPP_VERSION_KEY]) {
+      configuration.changeInterceptors.setReadOnlyWhile(
+        key,
+        () => !this.enabled,
+      );
+    }
+    configuration.changeInterceptors.set(CSMS_URL_KEY, (raw) =>
+      this.stage(
+        CSMS_URL_KEY,
+        PENDING_CSMS_URL_OVERRIDE,
+        raw,
+        csmsUrlRejection(raw, host.activeUrl()),
+        sameEndpoint(raw, host.activeUrl()),
+      ),
+    );
+    configuration.changeInterceptors.set(OCPP_VERSION_KEY, (raw) =>
+      this.stage(
+        OCPP_VERSION_KEY,
+        PENDING_OCPP_VERSION_OVERRIDE,
+        raw,
+        ocppVersionRejection(raw),
+        raw === host.activeVersion(),
+      ),
+    );
+  }
+
+  /** A write of one of the keys (opt-in, validity, same as active). */
+  private stage(
+    key: string,
+    override: string,
+    raw: string,
+    rejection: string | undefined,
+    sameAsActive: boolean,
+  ): "Accepted" | "Rejected" | "RebootRequired" {
+    if (!this.enabled) return "Rejected";
+    if (rejection !== undefined) {
+      this.station
+        .logger()
+        .warn(
+          `ChangeConfiguration ${key} refused: ${rejection}`,
+          LogType.CONFIGURATION,
+        );
+      return "Rejected";
+    }
+    if (sameAsActive) {
+      // Nothing to reboot for; cancels an earlier pending change (the last
+      // write wins).
+      this.store(override, "");
+      return "Accepted";
+    }
+    this.store(override, raw);
+    return "RebootRequired";
   }
 
   /** The endpoint URL the next reboot switches to, or null. */
   get pendingUrl(): string | null {
-    const raw = this.station
-      .configuration()
-      .storedOverride(PENDING_CSMS_URL_OVERRIDE);
-    return raw === null || raw === "" ? null : raw;
+    return this.read(PENDING_CSMS_URL_OVERRIDE);
+  }
+
+  /** The OCPP version the next reboot switches to, or null. */
+  get pendingVersion(): string | null {
+    return this.read(PENDING_OCPP_VERSION_OVERRIDE);
+  }
+
+  /** The connection the next reboot switches to, or null when nothing is
+   *  pending (or everything pending equals the active value). */
+  private pendingTarget(host: CsmsUrlChangeHost): CsmsConnection | null {
+    const url = this.pendingUrl;
+    const version = this.pendingVersion;
+    const target = {
+      url: url ?? host.activeUrl(),
+      ocppVersion: version ?? host.activeVersion(),
+    };
+    if (
+      sameEndpoint(target.url, host.activeUrl()) &&
+      target.ocppVersion === host.activeVersion()
+    ) {
+      return null;
+    }
+    return target;
   }
 
   /**
@@ -130,16 +195,18 @@ export class CsmsUrlChange {
    * the current URL.
    */
   applyPendingAtReboot(reboot: () => void): boolean {
-    const pending = this.pendingUrl;
     const host = this._host;
-    if (pending === null || host === null) return false;
-    if (!this.enabled || sameEndpoint(pending, host.activeUrl())) {
-      this.storePending("");
+    if (host === null) return false;
+    if (this.pendingUrl === null && this.pendingVersion === null) return false;
+    const pending = this.enabled ? this.pendingTarget(host) : null;
+    if (pending === null) {
+      this.clearPending();
       return false;
     }
     if (this._drain !== null) return true;
-    const outbox = this.station.outbox();
-    if (!outbox.hasUnsettledMessages()) return this.applyNow(pending);
+    if (!this.station.outbox().hasUnsettledMessages()) {
+      return this.applyNow(pending);
+    }
     this._drain = {
       pending,
       deadline:
@@ -149,7 +216,7 @@ export class CsmsUrlChange {
     this.station
       .logger()
       .info(
-        `CSMS URL change to ${pending} waits for the outbox to drain`,
+        `CSMS change to ${describe(pending)} waits for the outbox to drain`,
         LogType.CONFIGURATION,
       );
     this.station.timers().arm(DRAIN_TIMER, csmsUrlChangeTimings.pollMs);
@@ -159,15 +226,17 @@ export class CsmsUrlChange {
   /** The drain timer fell due: apply, give up, or look again. */
   private poll(): void {
     const drain = this._drain;
+    const host = this._host;
     if (drain === null) return;
-    if (this._host === null) {
+    if (host === null) {
       this._drain = null;
       return;
     }
     if (!this.station.outbox().hasUnsettledMessages()) {
       this._drain = null;
-      const latest = this.pendingUrl;
+      const latest = this.enabled ? this.pendingTarget(host) : null;
       if (latest !== null && this.applyNow(latest)) return;
+      this.clearPending();
       drain.reboot();
       return;
     }
@@ -176,25 +245,38 @@ export class CsmsUrlChange {
       this.station
         .logger()
         .warn(
-          `CSMS URL change to ${drain.pending} cancelled: transaction messages were not settled within ${csmsUrlChangeTimings.drainTimeoutMs / 1000}s`,
+          `CSMS change to ${describe(drain.pending)} cancelled: transaction messages were not settled within ${csmsUrlChangeTimings.drainTimeoutMs / 1000}s`,
           LogType.CONFIGURATION,
         );
-      this.storePending("");
+      this.clearPending();
       drain.reboot();
       return;
     }
     this.station.timers().arm(DRAIN_TIMER, csmsUrlChangeTimings.pollMs);
   }
 
-  private applyNow(pending: string): boolean {
+  private applyNow(target: CsmsConnection): boolean {
     // Cleared first: the rebuilt station must not apply it a second time.
-    this.storePending("");
-    if (this._host?.applyAtReboot(pending)) return true;
-    return false;
+    this.clearPending();
+    return this._host?.applyAtReboot(target) ?? false;
   }
 
-  /** "" = nothing pending. */
-  private storePending(url: string): void {
-    this.station.configuration().storeOverride(PENDING_CSMS_URL_OVERRIDE, url);
+  private clearPending(): void {
+    this.store(PENDING_CSMS_URL_OVERRIDE, "");
+    this.store(PENDING_OCPP_VERSION_OVERRIDE, "");
   }
+
+  /** null when nothing is stored ("" = nothing pending). */
+  private read(override: string): string | null {
+    const raw = this.station.configuration().storedOverride(override);
+    return raw === null || raw === "" ? null : raw;
+  }
+
+  private store(override: string, value: string): void {
+    this.station.configuration().storeOverride(override, value);
+  }
+}
+
+function describe(target: CsmsConnection): string {
+  return `${target.url} (${target.ocppVersion})`;
 }

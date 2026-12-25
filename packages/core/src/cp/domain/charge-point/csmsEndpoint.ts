@@ -13,6 +13,28 @@ export const CSMS_URL_CHANGE_KEY = "SimCsmsUrlChange";
 export const CSMS_URL_KEY = "SimCsmsUrl";
 /** The pending endpoint URL, "" when none (read-only). */
 export const CSMS_URL_PENDING_KEY = "SimCsmsUrlPending";
+/** The active OCPP version; a write is a pending change (same opt-in). */
+export const OCPP_VERSION_KEY = "SimOcppVersion";
+/** The pending OCPP version, "" when none (read-only). */
+export const OCPP_VERSION_PENDING_KEY = "SimOcppVersionPending";
+
+/**
+ * The versions `SimOcppVersion` accepts: the OCPP-J (WebSocket) versions of
+ * the simulator. The SOAP versions need a callback URL the CSMS cannot give
+ * over this key.
+ */
+export const MIGRATION_OCPP_VERSIONS: readonly string[] = [
+  "OCPP-1.6J",
+  "OCPP-2.0.1",
+  "OCPP-2.1",
+];
+
+/** Why `value` cannot be the station's OCPP version, or `undefined`. */
+export function ocppVersionRejection(value: string): string | undefined {
+  return MIGRATION_OCPP_VERSIONS.includes(value)
+    ? undefined
+    : `${value} is not one of ${MIGRATION_OCPP_VERSIONS.join(", ")}`;
+}
 
 /**
  * Where a pending (accepted, not yet applied) endpoint URL is stored in the
@@ -21,6 +43,14 @@ export const CSMS_URL_PENDING_KEY = "SimCsmsUrlPending";
  * string means "nothing pending".
  */
 export const PENDING_CSMS_URL_OVERRIDE = "$pendingCsmsUrl";
+/** The same for a pending `SimOcppVersion`. */
+export const PENDING_OCPP_VERSION_OVERRIDE = "$pendingOcppVersion";
+
+/** Where a station connects: endpoint URL and OCPP version. */
+export interface CsmsConnection {
+  readonly url: string;
+  readonly ocppVersion: string;
+}
 
 /** The value of ChangeConfiguration.req is a CiString500 (OCPP 1.6 §6.9). */
 export const CSMS_URL_MAX_LENGTH = 500;
@@ -102,10 +132,12 @@ export const csmsUrlChangeTimings = {
 export interface CsmsUrlChangeHost {
   /** The endpoint URL the station is connected to now. */
   activeUrl(): string;
+  /** The OCPP version the station runs now. */
+  activeVersion(): string;
   /**
-   * The charge point reboots (Reset): switch to `url` now. Returns true when
-   * the host took the charge point over (it is rebuilt with the new URL and
-   * this instance must do nothing more).
+   * The charge point reboots (Reset): switch to `target` now. Returns true
+   * when the host took the charge point over (it is rebuilt with the new URL
+   * and version and this instance must do nothing more).
    */
-  applyAtReboot(url: string): boolean;
+  applyAtReboot(target: CsmsConnection): boolean;
 }

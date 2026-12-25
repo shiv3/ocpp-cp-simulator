@@ -24,8 +24,9 @@ export interface DisplayMessageCapabilitiesHost {
 
 /**
  * What a simulated station supports: the DisplayMessageCtrlr variables
- * (`Available` and `Enabled` both true, `SupportedFormats`,
- * `SupportedPriorities`; every value of the version when absent), every
+ * (`Enabled` true, `SupportedFormats`, `SupportedPriorities`; every value
+ * of the version when absent). A station without the `displayMessages`
+ * capability has none of them and rejects every SetDisplayMessage. It has every
  * state of its version, {@link DEFAULT_MAX_DISPLAY_MESSAGES} messages, one
  * main display (component `Display`, no instance, no EVSE), and the
  * transactions that run on its connectors (O02.FR.01).
@@ -35,13 +36,9 @@ export function displayMessageCapabilities(
 ): DisplayMessageCapabilities {
   const v21 = host.ocppVersion === OCPP_2_1;
   return {
-    enabled: () => {
-      const cfg = host.configuration();
-      return (
-        cfg?.getBoolean("DisplayMessageAvailable") !== false &&
-        cfg?.getBoolean("DisplayMessageEnabled") !== false
-      );
-    },
+    // The key exists only on a station with the display capability.
+    enabled: () =>
+      host.configuration()?.getBoolean("DisplayMessageEnabled") === true,
     maxMessages: () => DEFAULT_MAX_DISPLAY_MESSAGES,
     supportedFormats: () =>
       host.configuration()?.getArray("DisplayMessageSupportedFormats") ??

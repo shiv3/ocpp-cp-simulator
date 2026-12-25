@@ -158,6 +158,12 @@ export const tariffCostCapabilitySchema = z
   .strict();
 
 /**
+ * OCPP 2.x block O: the station has a display (DisplayMessageCtrlr, Part 2
+ * §2.12). Nothing to configure yet; the object leaves room for options.
+ */
+export const displayMessagesCapabilitySchema = z.object({}).strict();
+
+/**
  * What the charger hardware delivers (#327): the charger side of "vehicle
  * demand ∩ charger capability ∩ CSMS allocation". Per connector, in watts;
  * the station aggregate is `powerSharing` (#608), absent by default.
@@ -202,6 +208,11 @@ export const chargerCapabilitiesSchema = z
       .describe(
         "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
       ),
+    displayMessages: displayMessagesCapabilitySchema
+      .optional()
+      .describe(
+        "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+      ),
   })
   .strict();
 
@@ -218,4 +229,5 @@ export interface ReadonlyChargerCapabilities {
   readonly mainMeter?: z.infer<typeof mainMeterSchema>;
   readonly powerSharing?: z.infer<typeof powerSharingSchema>;
   readonly tariffCost?: z.infer<typeof tariffCostCapabilitySchema>;
+  readonly displayMessages?: z.infer<typeof displayMessagesCapabilitySchema>;
 }

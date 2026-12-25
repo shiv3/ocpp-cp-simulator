@@ -39,6 +39,7 @@ import type {
 } from "./ChargePointCollaborators";
 import type { ChargerCapabilities } from "./ChargerCapabilities";
 import { defineTariffCostKeys } from "./tariffCostKeys";
+import { defineDisplayMessageKeys } from "./displayMessageKeys";
 import type { ConfigurationStore } from "./ConfigurationStore";
 import type { ChargePointSimulationOptions } from "./ChargePointTypes";
 import type { Connector } from "../connector/Connector";
@@ -172,6 +173,13 @@ export function completeConstruction(
   if (ocpp2 && tariffCost) {
     defineTariffCostKeys(configuration, tariffCost);
   }
+  // Block O: DisplayMessageCtrlr, opt-in; before the monitors are restored.
+  const displayMessages = ocpp2
+    ? options.chargerCapabilities?.displayMessages
+    : undefined;
+  if (displayMessages) {
+    defineDisplayMessageKeys(configuration, ctx.ocppVersion());
+  }
   if (ocpp2) {
     // 2.x: only the BasicAuthPassword (AuthorizationKey) guard; the
     // SecurityProfile prerequisites are the 1.6 ChangeConfiguration's (#704).
@@ -189,7 +197,6 @@ export function completeConstruction(
     ctx.setStatus(OCPPStatus.Unavailable);
   }
   if (ocpp2) {
-    parts.displayMessages.start(); // O01.FR.10, DisplayMessageCtrlr
     // Before the monitors start, so they see the values.
     publishFeatureAvailability(
       configuration,
@@ -203,6 +210,12 @@ export function completeConstruction(
     ]) {
       configuration.defineRuntimeKey(key, String(tariffCost !== undefined));
     }
+    // Block O is available when the station enables it (O01-O06).
+    configuration.defineRuntimeKey(
+      FEATURE_CTRLR_KEYS.displayAvailable,
+      String(displayMessages !== undefined),
+    );
+    if (displayMessages) parts.displayMessages.start(); // O01.FR.10
     parts.deviceModel.wireVariableMonitoring();
     parts.configWiring.wireCertificateEntries();
     parts.configWiring.wireClockAndLocalList();

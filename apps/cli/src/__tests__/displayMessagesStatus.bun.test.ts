@@ -30,7 +30,10 @@ describe("status: displayMessages (O01-O06)", () => {
   });
 
   it("lists each stored message with whether it is displayed (O01.FR.06)", () => {
-    const svc = new CLIChargePointService({ ...INIT });
+    const svc = new CLIChargePointService({
+      ...INIT,
+      chargerCapabilities: { connectors: [], displayMessages: {} },
+    });
     const store = chargePointOf(svc).displayMessages;
     const now = Date.now();
     const shown = {

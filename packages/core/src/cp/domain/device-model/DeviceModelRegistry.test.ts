@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ChargePoint } from "../charge-point/ChargePoint";
 import { defaultConfiguration } from "../charge-point/Configuration";
 import { tariffCostConfiguration } from "../charge-point/tariffCostKeys";
+import { displayMessageConfiguration } from "../charge-point/displayMessageKeys";
 import {
   createDeviceModelRegistry,
   DEVICE_MODEL,
@@ -99,7 +100,10 @@ describe("DEVICE_MODEL", () => {
     // An optional variable is checked against the keys its option adds; a
     // plain station has none of them.
     const optional = new Map(
-      tariffCostConfiguration({}).map((e) => [e.key.name, e]),
+      [
+        ...tariffCostConfiguration({}),
+        ...displayMessageConfiguration("OCPP-2.0.1"),
+      ].map((e) => [e.key.name, e]),
     );
     const v16 = new Set(
       defaultConfiguration(cpOf("OCPP-1.6J")).map((e) => e.key.name),

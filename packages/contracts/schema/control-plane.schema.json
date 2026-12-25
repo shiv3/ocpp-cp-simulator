@@ -2446,6 +2446,34 @@
                 }
               },
               "additionalProperties": false
+            },
+            "tariffCost": {
+              "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+              "type": "object",
+              "properties": {
+                "currency": {
+                  "description": "ISO 4217 currency code (Currency); default EUR",
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                },
+                "tariffFallbackMessage": {
+                  "description": "Shown when no driver-specific tariff is known (I04)",
+                  "type": "string",
+                  "maxLength": 255
+                },
+                "totalCostFallbackMessage": {
+                  "description": "Shown when a transaction ends offline (I05)",
+                  "type": "string",
+                  "maxLength": 255
+                }
+              },
+              "additionalProperties": false
+            },
+            "displayMessages": {
+              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
             }
           },
           "required": [
@@ -3464,6 +3492,34 @@
                       "additionalProperties": false
                     }
                   },
+                  "additionalProperties": false
+                },
+                "tariffCost": {
+                  "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+                  "type": "object",
+                  "properties": {
+                    "currency": {
+                      "description": "ISO 4217 currency code (Currency); default EUR",
+                      "type": "string",
+                      "pattern": "^[A-Z]{3}$"
+                    },
+                    "tariffFallbackMessage": {
+                      "description": "Shown when no driver-specific tariff is known (I04)",
+                      "type": "string",
+                      "maxLength": 255
+                    },
+                    "totalCostFallbackMessage": {
+                      "description": "Shown when a transaction ends offline (I05)",
+                      "type": "string",
+                      "maxLength": 255
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "displayMessages": {
+                  "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+                  "type": "object",
+                  "properties": {},
                   "additionalProperties": false
                 }
               },
@@ -4621,6 +4677,34 @@
                                   "additionalProperties": false
                                 }
                               },
+                              "additionalProperties": false
+                            },
+                            "tariffCost": {
+                              "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "description": "ISO 4217 currency code (Currency); default EUR",
+                                  "type": "string",
+                                  "pattern": "^[A-Z]{3}$"
+                                },
+                                "tariffFallbackMessage": {
+                                  "description": "Shown when no driver-specific tariff is known (I04)",
+                                  "type": "string",
+                                  "maxLength": 255
+                                },
+                                "totalCostFallbackMessage": {
+                                  "description": "Shown when a transaction ends offline (I05)",
+                                  "type": "string",
+                                  "maxLength": 255
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "displayMessages": {
+                              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+                              "type": "object",
+                              "properties": {},
                               "additionalProperties": false
                             }
                           },
@@ -7708,6 +7792,34 @@
                 }
               },
               "additionalProperties": false
+            },
+            "tariffCost": {
+              "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+              "type": "object",
+              "properties": {
+                "currency": {
+                  "description": "ISO 4217 currency code (Currency); default EUR",
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                },
+                "tariffFallbackMessage": {
+                  "description": "Shown when no driver-specific tariff is known (I04)",
+                  "type": "string",
+                  "maxLength": 255
+                },
+                "totalCostFallbackMessage": {
+                  "description": "Shown when a transaction ends offline (I05)",
+                  "type": "string",
+                  "maxLength": 255
+                }
+              },
+              "additionalProperties": false
+            },
+            "displayMessages": {
+              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
             }
           },
           "required": [
@@ -8743,6 +8855,34 @@
                   "additionalProperties": false
                 }
               },
+              "additionalProperties": false
+            },
+            "tariffCost": {
+              "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+              "type": "object",
+              "properties": {
+                "currency": {
+                  "description": "ISO 4217 currency code (Currency); default EUR",
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                },
+                "tariffFallbackMessage": {
+                  "description": "Shown when no driver-specific tariff is known (I04)",
+                  "type": "string",
+                  "maxLength": 255
+                },
+                "totalCostFallbackMessage": {
+                  "description": "Shown when a transaction ends offline (I05)",
+                  "type": "string",
+                  "maxLength": 255
+                }
+              },
+              "additionalProperties": false
+            },
+            "displayMessages": {
+              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+              "type": "object",
+              "properties": {},
               "additionalProperties": false
             }
           },
@@ -9875,6 +10015,34 @@
                   "additionalProperties": false
                 }
               },
+              "additionalProperties": false
+            },
+            "tariffCost": {
+              "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+              "type": "object",
+              "properties": {
+                "currency": {
+                  "description": "ISO 4217 currency code (Currency); default EUR",
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                },
+                "tariffFallbackMessage": {
+                  "description": "Shown when no driver-specific tariff is known (I04)",
+                  "type": "string",
+                  "maxLength": 255
+                },
+                "totalCostFallbackMessage": {
+                  "description": "Shown when a transaction ends offline (I05)",
+                  "type": "string",
+                  "maxLength": 255
+                }
+              },
+              "additionalProperties": false
+            },
+            "displayMessages": {
+              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+              "type": "object",
+              "properties": {},
               "additionalProperties": false
             }
           },
@@ -12021,6 +12189,34 @@
                 }
               },
               "additionalProperties": false
+            },
+            "tariffCost": {
+              "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+              "type": "object",
+              "properties": {
+                "currency": {
+                  "description": "ISO 4217 currency code (Currency); default EUR",
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                },
+                "tariffFallbackMessage": {
+                  "description": "Shown when no driver-specific tariff is known (I04)",
+                  "type": "string",
+                  "maxLength": 255
+                },
+                "totalCostFallbackMessage": {
+                  "description": "Shown when a transaction ends offline (I05)",
+                  "type": "string",
+                  "maxLength": 255
+                }
+              },
+              "additionalProperties": false
+            },
+            "displayMessages": {
+              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
             }
           },
           "required": [
@@ -12857,6 +13053,34 @@
                 }
               },
               "additionalProperties": false
+            },
+            "tariffCost": {
+              "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+              "type": "object",
+              "properties": {
+                "currency": {
+                  "description": "ISO 4217 currency code (Currency); default EUR",
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                },
+                "tariffFallbackMessage": {
+                  "description": "Shown when no driver-specific tariff is known (I04)",
+                  "type": "string",
+                  "maxLength": 255
+                },
+                "totalCostFallbackMessage": {
+                  "description": "Shown when a transaction ends offline (I05)",
+                  "type": "string",
+                  "maxLength": 255
+                }
+              },
+              "additionalProperties": false
+            },
+            "displayMessages": {
+              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
             }
           },
           "required": [
@@ -13048,6 +13272,152 @@
                   "connected-ready",
                   "connected-not-ready"
                 ]
+              },
+              "tariffCost": {
+                "type": "object",
+                "properties": {
+                  "transactionId": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "tariff": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "format": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "language": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "content": {
+                            "type": "string",
+                            "maxLength": 4096
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "Authorize",
+                              "TransactionEvent",
+                              "UpdatedPersonalMessage",
+                              "TariffFallbackMessage"
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "maxLength": 64
+                          }
+                        },
+                        "required": [
+                          "format",
+                          "content",
+                          "source",
+                          "at"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "runningCost": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "amount": {
+                            "type": "number"
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "CostUpdated",
+                              "TransactionEvent"
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "currency": {
+                            "type": "string",
+                            "maxLength": 3
+                          }
+                        },
+                        "required": [
+                          "amount",
+                          "source",
+                          "at"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "finalCost": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "amount": {
+                            "type": "number"
+                          },
+                          "at": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "stoppedOffline": {
+                            "type": "boolean"
+                          },
+                          "currency": {
+                            "type": "string",
+                            "maxLength": 3
+                          }
+                        },
+                        "required": [
+                          "amount",
+                          "at",
+                          "stoppedOffline"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "totalCostFallback": {
+                    "type": "object",
+                    "properties": {
+                      "content": {
+                        "type": "string",
+                        "maxLength": 255
+                      },
+                      "at": {
+                        "type": "string",
+                        "maxLength": 64
+                      }
+                    },
+                    "required": [
+                      "content",
+                      "at"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "transactionId",
+                  "tariff",
+                  "runningCost",
+                  "finalCost"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -13311,6 +13681,30 @@
             "sim"
           ],
           "additionalProperties": false
+        },
+        "displayMessages": {
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "displayed": {
+                "type": "boolean"
+              },
+              "message": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "displayed",
+              "message"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [
@@ -14319,6 +14713,34 @@
                       "additionalProperties": false
                     }
                   },
+                  "additionalProperties": false
+                },
+                "tariffCost": {
+                  "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+                  "type": "object",
+                  "properties": {
+                    "currency": {
+                      "description": "ISO 4217 currency code (Currency); default EUR",
+                      "type": "string",
+                      "pattern": "^[A-Z]{3}$"
+                    },
+                    "tariffFallbackMessage": {
+                      "description": "Shown when no driver-specific tariff is known (I04)",
+                      "type": "string",
+                      "maxLength": 255
+                    },
+                    "totalCostFallbackMessage": {
+                      "description": "Shown when a transaction ends offline (I05)",
+                      "type": "string",
+                      "maxLength": 255
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "displayMessages": {
+                  "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+                  "type": "object",
+                  "properties": {},
                   "additionalProperties": false
                 }
               },
@@ -15481,6 +15903,34 @@
                                   "additionalProperties": false
                                 }
                               },
+                              "additionalProperties": false
+                            },
+                            "tariffCost": {
+                              "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "description": "ISO 4217 currency code (Currency); default EUR",
+                                  "type": "string",
+                                  "pattern": "^[A-Z]{3}$"
+                                },
+                                "tariffFallbackMessage": {
+                                  "description": "Shown when no driver-specific tariff is known (I04)",
+                                  "type": "string",
+                                  "maxLength": 255
+                                },
+                                "totalCostFallbackMessage": {
+                                  "description": "Shown when a transaction ends offline (I05)",
+                                  "type": "string",
+                                  "maxLength": 255
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "displayMessages": {
+                              "description": "OCPP 2.x: the station has a display and stores display messages (DisplayMessageCtrlr, O01-O06); absent: SetDisplayMessage is Rejected and GetDisplayMessages and ClearDisplayMessage answer Unknown",
+                              "type": "object",
+                              "properties": {},
                               "additionalProperties": false
                             }
                           },
@@ -17940,6 +18390,152 @@
                   "interrupted",
                   "failed"
                 ]
+              },
+              "tariffCost": {
+                "type": "object",
+                "properties": {
+                  "transactionId": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "tariff": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "format": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "language": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "content": {
+                            "type": "string",
+                            "maxLength": 4096
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "Authorize",
+                              "TransactionEvent",
+                              "UpdatedPersonalMessage",
+                              "TariffFallbackMessage"
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "maxLength": 64
+                          }
+                        },
+                        "required": [
+                          "format",
+                          "content",
+                          "source",
+                          "at"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "runningCost": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "amount": {
+                            "type": "number"
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "CostUpdated",
+                              "TransactionEvent"
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "currency": {
+                            "type": "string",
+                            "maxLength": 3
+                          }
+                        },
+                        "required": [
+                          "amount",
+                          "source",
+                          "at"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "finalCost": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "amount": {
+                            "type": "number"
+                          },
+                          "at": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "stoppedOffline": {
+                            "type": "boolean"
+                          },
+                          "currency": {
+                            "type": "string",
+                            "maxLength": 3
+                          }
+                        },
+                        "required": [
+                          "amount",
+                          "at",
+                          "stoppedOffline"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "totalCostFallback": {
+                    "type": "object",
+                    "properties": {
+                      "content": {
+                        "type": "string",
+                        "maxLength": 255
+                      },
+                      "at": {
+                        "type": "string",
+                        "maxLength": 64
+                      }
+                    },
+                    "required": [
+                      "content",
+                      "at"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "transactionId",
+                  "tariff",
+                  "runningCost",
+                  "finalCost"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [

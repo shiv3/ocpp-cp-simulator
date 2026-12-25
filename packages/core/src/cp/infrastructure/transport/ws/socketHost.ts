@@ -20,7 +20,7 @@ import type {
   GenerationToken,
   NetworkSimController,
 } from "../network-sim";
-import type { SupervisionUrlPool } from "../SupervisionUrlPool";
+import type { ConnectionUrlPool } from "../../../domain/transport/ChargePointSocket";
 import type {
   OcppSecurityProfile,
   OcppTlsOptions,
@@ -77,7 +77,7 @@ export interface OcppWebSocketFields {
   currentGeneration: GenerationTokenImpl;
   socketToken: GenerationTokenImpl | null;
   reconnectNotBefore: number | null;
-  urlPool: SupervisionUrlPool | null;
+  urlPool: ConnectionUrlPool | null;
   onCloseTransactionCallback: ((finalized: GenerationToken) => void) | null;
   observers: EventEmitter<TransportObserverEvents>;
   pendingReconnectNotice: { attempt: number; delayMs: number } | null;

@@ -113,6 +113,7 @@
   "scenarioEditor.node.ocppCall": "OCPP 调用 (专家)",
   "scenarioEditor.node.rawFrame": "原始帧（高级）",
   "scenarioEditor.node.stationReboot": "重启充电桩",
+  "scenarioEditor.node.externalLimit": "外部限值",
   "scenarioEditor.node.remoteStartTrigger": "远程启动触发",
   "scenarioEditor.node.remoteStopTrigger": "远程停止触发",
   "scenarioEditor.node.reservationTrigger": "预约触发",

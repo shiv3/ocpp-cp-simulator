@@ -61,7 +61,7 @@ for (const version of ["2.0.1", "2.1"] as const) {
         ["ReservationCtrlr.Enabled", "Accepted", "true"],
         ["TariffCostCtrlr.Available[Tariff]", "Accepted", "false"],
         ["TariffCostCtrlr.Available[Cost]", "Accepted", "false"],
-        ["DisplayMessageCtrlr.Available", "Accepted", "true"],
+        ["DisplayMessageCtrlr.Available", "Accepted", "false"],
       ]);
     });
 

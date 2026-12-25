@@ -29,6 +29,9 @@ export interface DeviceModelContext {
   /** The station's OCPP version, to pick the `MeasurandEnumType` a measurand
    *  list is checked against (#714); without it, lists are not checked. */
   readonly ocppVersion?: string;
+  /** #1155 B10.FR.02: why a `NetworkConfigurationPriority` value is not
+   *  acceptable (a slot holds no profile), or `undefined`. */
+  readonly networkPriorityProblem?: (raw: string) => string | undefined;
 }
 
 export function handleGetVariablesV201(

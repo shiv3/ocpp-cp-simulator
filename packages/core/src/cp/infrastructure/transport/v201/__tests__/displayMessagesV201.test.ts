@@ -23,7 +23,7 @@ import type { V201InboundContext } from "../inboundRegistryV201";
 
 type Sent = { action: string; payload: unknown };
 
-function station(version: string): ChargePoint {
+function station(version: string, withDisplay = true): ChargePoint {
   return createChargePoint(
     `cp-display-${version}`,
     DefaultBootNotification,
@@ -35,7 +35,9 @@ function station(version: string): ChargePoint {
     {},
     [],
     version,
-    {},
+    withDisplay
+      ? { chargerCapabilities: { connectors: [], displayMessages: {} } }
+      : {},
   );
 }
 
@@ -271,5 +273,33 @@ describe("OCPP 2.1 display messages", () => {
         context(cp),
       ).response,
     ).toEqual({ status: "NotSupportedMessageFormat" });
+  });
+});
+
+describe("a station without the displayMessages capability", () => {
+  it("answers as a station with no display: Rejected, Unknown, Unknown", () => {
+    const cp = station("OCPP-2.0.1", false);
+    expect(
+      handleSetDisplayMessageV201({ message: message(1) }, context(cp))
+        .response,
+    ).toEqual({ status: "Rejected" });
+    expect(
+      handleGetDisplayMessagesV201({ requestId: 1 }, context(cp)).response,
+    ).toEqual({ status: "Unknown" });
+    expect(
+      handleClearDisplayMessageV201({ id: 1 }, context(cp)).response,
+    ).toEqual({ status: "Unknown" });
+    expect(cp.displayMessages.list()).toEqual([]);
+  });
+
+  it("has no DisplayMessageCtrlr configuration key", () => {
+    const cp = station("OCPP-2.0.1", false);
+    for (const name of [
+      "DisplayMessageEnabled",
+      "DisplayMessageSupportedFormats",
+      "DisplayMessageSupportedPriorities",
+    ]) {
+      expect(cp.configuration.get(name)).toBeUndefined();
+    }
   });
 });

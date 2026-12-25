@@ -107,6 +107,9 @@ export enum ScenarioNodeType {
   CHOICE = "choice",
   /** Store a JSON value in the run's state, read back through `$from`. */
   SET_STATE = "setState",
+  // #931: set or clear an external electrical limit (the lease of
+  // `electrical.limit.*`) on the station, as a site energy system would.
+  EXTERNAL_LIMIT = "externalLimit",
 }
 
 /**
@@ -704,6 +707,31 @@ export type ConnectionTriggerNodeData = BaseNodeData & {
 };
 
 /**
+ * External Limit Node Data (#931) — sets or clears an external electrical
+ * limit on the station, as `electrical.limit.set` / `.clear` do: a site
+ * energy system's cap on a connector, with a lease on the station clock. On
+ * OCPP 2.x with `SmartChargingCtrlr.ExternalControlSignalsEnabled` the
+ * station reports it (NotifyChargingLimit, ClearedChargingLimit, K11-K13).
+ * A request the limit store refuses fails the run.
+ */
+export type ExternalLimitNodeData = BaseNodeData & {
+  action: "set" | "clear";
+  /** Default: the scenario's connector. */
+  connectorId?: number;
+  /** Owner of the limit, `[a-z0-9._-]{1,64}`; `clear` without it removes
+   *  every source's limit on the connector. Required for `set`. */
+  source?: string;
+  maxPowerW?: number;
+  maxCurrentA?: number;
+  side?: "grid" | "vehicle";
+  /** Lease length in ms (default 60000). */
+  ttlMs?: number;
+  /** OCPP 2.x `chargingLimitSource` (default EMS; never CSO). */
+  limitSource?: "EMS" | "SO" | "Other";
+  gridCritical?: boolean;
+};
+
+/**
  * Union type for all node data
  */
 export type ScenarioNodeData =
@@ -738,4 +766,5 @@ export type ScenarioNodeData =
   | JoinNodeData
   | StartNodeData
   | ConnectionTriggerNodeData
+  | ExternalLimitNodeData
   | BaseNodeData;

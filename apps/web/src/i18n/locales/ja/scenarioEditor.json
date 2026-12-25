@@ -113,6 +113,7 @@
   "scenarioEditor.node.ocppCall": "OCPP 呼び出し (上級者向け)",
   "scenarioEditor.node.rawFrame": "生フレーム (上級者向け)",
   "scenarioEditor.node.stationReboot": "ステーションを再起動",
+  "scenarioEditor.node.externalLimit": "外部制限",
   "scenarioEditor.node.remoteStartTrigger": "リモート開始トリガー",
   "scenarioEditor.node.remoteStopTrigger": "リモート停止トリガー",
   "scenarioEditor.node.reservationTrigger": "予約トリガー",

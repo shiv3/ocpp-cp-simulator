@@ -182,6 +182,9 @@ export function createCollaborators(
     configWiring: new ConfigurationWiring(
       inheritCtx(ctx, {
         chargePoint: () => cp,
+        requireBootOnNextOpen: () => {
+          c.outage.bootOnNextOpen = true;
+        },
         rearmPeriodicSampling: () => c.sampling.rearmPeriodicSampling(),
         rearmTxEndedSampling: () => c.sampling.rearmTxEndedSampling(),
       }),
@@ -208,6 +211,7 @@ export function createCollaborators(
         chargePoint: cp,
         state: bootState,
         boot: () => c.boot,
+        armNetworkFailover: () => c.configWiring.armNetworkFailover(),
         callOverrides: () => c.callOverrides,
         certSwitch: () => c.certSwitch,
         connectionTimeouts: () => c.connectionTimeouts,

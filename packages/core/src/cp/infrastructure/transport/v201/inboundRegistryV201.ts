@@ -1,7 +1,9 @@
 import { stationNow } from "../stationNow";
 import type {
+  ClearedChargingLimitRequestV201,
   FirmwareStatusNotificationRequestV201,
   LogStatusNotificationRequestV201,
+  NotifyChargingLimitRequestV201,
   ReservationStatusUpdateRequestV201,
 } from "@ocpp-cp-simulator/ocpp/index";
 import type {
@@ -115,6 +117,7 @@ import {
   type DeviceModelContext,
 } from "./getVariablesV201";
 import { handleSetVariablesV201 } from "./setVariablesV201";
+import { networkPriorityProblem } from "../../../domain/security/networkProfileFailover";
 import { v201EvseExists } from "./topologyWireV201";
 import {
   createGetMonitoringReportHandlerV201,
@@ -165,7 +168,10 @@ export type V201Action =
   // #537: M06 OCSP status of the station's V2G certificates.
   | "GetCertificateStatus"
   // O03 / O04 report answering GetDisplayMessages.
-  | "NotifyDisplayMessages";
+  | "NotifyDisplayMessages"
+  // #931: K11-K13 external charging limits.
+  | "NotifyChargingLimit"
+  | "ClearedChargingLimit";
 
 export type V201RequestPayload =
   | BootNotificationRequestV201
@@ -186,7 +192,9 @@ export type V201RequestPayload =
   | SignCertificateRequestV201
   | SecurityEventNotificationRequestV201
   | GetCertificateStatusRequestV201
-  | NotifyDisplayMessagesRequestV201;
+  | NotifyDisplayMessagesRequestV201
+  | NotifyChargingLimitRequestV201
+  | ClearedChargingLimitRequestV201;
 
 /**
  * #537: the station's SignCertificate flow (A02), owned by the 2.x message
@@ -287,6 +295,8 @@ function deviceModelContext(ctx: V201InboundContext): DeviceModelContext {
       ),
     targets: ctx.chargePoint.deviceModelTargets,
     ocppVersion: ctx.chargePoint.ocppVersion,
+    networkPriorityProblem: (raw) =>
+      networkPriorityProblem(raw, ctx.chargePoint.networkProfiles),
   };
 }
 

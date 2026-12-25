@@ -182,6 +182,32 @@ export const CustomConfigurationKeys = {
     min: 0,
     max: 30,
   } as IntegerConfigurationKey,
+  // #1155: OCPP 2.0.1 / 2.1 OCPPCommCtrlr network profile variables (Part 2
+  // B09, B10), 2.x only. NetworkConfigurationPriority is the comma separated
+  // slots in connection order ("" = no profile is used); the attempts per
+  // slot come from NetworkProfileConnectionAttempts; ActiveNetworkProfile
+  // is the slot the connection runs on (-1 = the station's own URL).
+  NetworkConfigurationPriority: {
+    name: "NetworkConfigurationPriority",
+    required: false,
+    readonly: false,
+    type: "string",
+  } as StringConfigurationKey,
+  NetworkProfileConnectionAttempts: {
+    name: "NetworkProfileConnectionAttempts",
+    required: false,
+    readonly: false,
+    type: "integer",
+    min: 1,
+    max: 100,
+  } as IntegerConfigurationKey,
+  ActiveNetworkProfile: {
+    name: "ActiveNetworkProfile",
+    required: false,
+    readonly: true,
+    type: "integer",
+    min: -1,
+  } as IntegerConfigurationKey,
   // #538: OCPP 2.0.1 / 2.1 MonitoringCtrlr.OfflineQueuingSeverity (Part 2
   // §2.11.7 / 2.1 §2.13.7, ReadWrite): while offline, NotifyEvents of
   // monitors at or below this severity are queued (N07.FR.04, N08.FR.03).
@@ -327,14 +353,9 @@ export const CustomConfigurationKeys = {
     allowed: SIGNED_METER_MODES,
   } as StringConfigurationKey,
   // OCPP 2.x DisplayMessageCtrlr (2.0.1 Part 2 §2.12, 2.1 §2.13). 2.x only.
-  // `Available` and the two lists describe the station; `Enabled` turns
+  // Defined only by a station with `chargerCapabilities.displayMessages`.
+  // The two lists describe the station; `Enabled` turns
   // SetDisplayMessage off (Rejected) without forgetting stored messages.
-  DisplayMessageAvailable: {
-    name: "DisplayMessageAvailable",
-    required: false,
-    readonly: true,
-    type: "boolean",
-  } as BooleanConfigurationKey,
   DisplayMessageEnabled: {
     name: "DisplayMessageEnabled",
     required: false,
@@ -353,4 +374,33 @@ export const CustomConfigurationKeys = {
     readonly: true,
     type: "array",
   } as ArrayConfigurationKey,
+  // #931 (UC-05): `SmartChargingCtrlr.ExternalControlSignalsEnabled`. While
+  // true a 2.x station reports its external limit leases to the CSMS
+  // (NotifyChargingLimit, ClearedChargingLimit, K11-K13). 2.x only; defined
+  // only by a station with `chargerCapabilities.externalLimits`.
+  ExternalControlSignalsEnabled: {
+    name: "ExternalControlSignalsEnabled",
+    required: false,
+    readonly: false,
+    type: "boolean",
+  } as BooleanConfigurationKey,
+  // `SmartChargingCtrlr.NotifyChargingLimitWithSchedules` (K11.FR.03,
+  // K12.FR.03): NotifyChargingLimit carries the limit as a schedule.
+  NotifyChargingLimitWithSchedules: {
+    name: "NotifyChargingLimitWithSchedules",
+    required: false,
+    readonly: false,
+    type: "boolean",
+  } as BooleanConfigurationKey,
+  // `SmartChargingCtrlr.LimitChangeSignificance`, a decimal percentage: a
+  // smaller change of an external limit or of the charging rate is not
+  // reported (Part 2 SC.03). The store has no decimal type: SetVariables
+  // checks the value as a decimal before it is stored.
+  LimitChangeSignificance: {
+    name: "LimitChangeSignificance",
+    required: false,
+    readonly: false,
+    type: "string",
+    min: 0,
+  } as StringConfigurationKey,
 };

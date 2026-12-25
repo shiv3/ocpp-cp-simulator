@@ -349,7 +349,7 @@ which an unanswered CALL frees the [one-CALL-in-flight slot](#one-call-in-flight
 `OCPPCommCtrlr.MessageTimeout` with `variableInstance = "Default"` (2.0.1
 and 2.1 §2.1.3 "DefaultMessageTimeout"). The spec makes it ReadOnly: the
 CSMS sets it through a NetworkConnectionProfile; this simulator stores a
-`SetNetworkProfile` profile but never switches to it
+`SetNetworkProfile` profile but does not apply its `messageTimeout`
 ([security profiles](security-profiles.md#setnetworkprofile-b09)). So `SetVariables` answers `Rejected`
 too, and `GetBaseReport` reports it as ReadOnly. No other 2.x CALL is resent
 on a timeout. 1.6 `GetConfiguration` does not list the key.
@@ -1575,7 +1575,12 @@ charge point can take a new one from its CSMS through the vendor key
 | `SimCsmsUrlPending` | string  | read-only                                        | The accepted URL the next reboot switches to, `""` when none.                                                                |
 
 The keys exist only on daemon-hosted OCPP 1.6J WebSocket charge points with a
-single URL (no `supervisionUrls`). A standalone CLI charge point, the browser's
+single URL (no `supervisionUrls`) whose `chargerCapabilities` name
+`csmsUrlChange` (`"chargerCapabilities": {"connectors": [], "csmsUrlChange": {}}`
+in `cp.create` / `cp.update`). Without it the station is as before the feature:
+none of the five keys (`SimCsmsUrlChange`, `SimCsmsUrl`, `SimCsmsUrlPending`,
+`SimOcppVersion`, `SimOcppVersionPending`) is listed, and a request for one is
+`unknownKey`. With it `SimCsmsUrlChange` is the second switch below. A standalone CLI charge point, the browser's
 local mode, SOAP charge points and OCPP 2.x charge points do not have them
 (`GetConfiguration` lists them under `unknownKey`, `ChangeConfiguration`
 answers `NotSupported`).

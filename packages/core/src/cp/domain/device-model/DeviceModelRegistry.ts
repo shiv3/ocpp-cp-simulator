@@ -8,6 +8,7 @@ import { SECURITY_AND_EVSE_VARIABLES } from "./variablesSecurityAndEvse";
 import { FEATURE_CTRLR_VARIABLES } from "./variablesFeatureCtrlrs";
 import { DISPLAY_MESSAGE_VARIABLES } from "./variablesDisplayMessage";
 import { TARIFF_COST_VARIABLES } from "./variablesTariffCost";
+import { SMART_CHARGING_VARIABLES } from "./variablesSmartCharging";
 
 /** `MutabilityEnumType`. */
 export type DeviceModelMutability = "ReadOnly" | "ReadWrite" | "WriteOnly";
@@ -20,7 +21,8 @@ export type DeviceModelDataType =
   | "decimal"
   | "boolean"
   | "OptionList"
-  | "MemberList";
+  | "MemberList"
+  | "SequenceList";
 
 export type DeviceModelDefault = string | number | boolean | readonly string[];
 
@@ -222,10 +224,13 @@ export function createDeviceModelRegistry(
     if (v.min !== undefined && v.max !== undefined && v.min > v.max) {
       fail("min above max");
     }
-    const listed = v.dataType === "OptionList" || v.dataType === "MemberList";
+    const listed =
+      v.dataType === "OptionList" ||
+      v.dataType === "MemberList" ||
+      v.dataType === "SequenceList";
     if (listed !== (v.valuesList !== undefined)) {
       fail(
-        "valuesList goes with OptionList and MemberList, and only with them",
+        "valuesList goes with OptionList, MemberList and SequenceList, and only with them",
       );
     }
     if (v.allowedLists !== undefined) {
@@ -251,8 +256,10 @@ export function createDeviceModelRegistry(
     if (v.valuesList !== undefined && v.default !== undefined) {
       const members =
         typeof v.default === "string"
-          ? v.dataType === "MemberList"
-            ? v.default.split(",")
+          ? v.dataType === "MemberList" || v.dataType === "SequenceList"
+            ? v.default === ""
+              ? []
+              : v.default.split(",")
             : [v.default]
           : Array.isArray(v.default)
             ? v.default
@@ -319,7 +326,6 @@ const COMPONENTS: readonly DeviceModelComponentDef[] = [
   // Variables are added with the behavior that backs them (#605, #607, #612).
   { name: "ClockCtrlr", summary: "Station clock." },
   // Block I: variables only with chargerCapabilities.tariffCost.
-  // Block I: variables only with chargerCapabilities.tariffCost.
   { name: "TariffCostCtrlr", summary: "Tariff and cost." },
   { name: "ISO15118Ctrlr", summary: "ISO 15118 communication." },
   { name: "SmartChargingCtrlr", summary: "Smart charging." },
@@ -334,6 +340,7 @@ const VARIABLES: readonly DeviceModelVariableDef[] = [
   ...FEATURE_CTRLR_VARIABLES,
   ...DISPLAY_MESSAGE_VARIABLES,
   ...TARIFF_COST_VARIABLES,
+  ...SMART_CHARGING_VARIABLES,
 ];
 
 /** The Device Model of the simulator's OCPP 2.x stations. */

@@ -1,7 +1,7 @@
 ---
 title: Scenario file format (v1.14)
 type: concept
-summary: The node-graph JSON format for scripted charge-point behavior — 34 node types, edges, triggers, EV settings, assertions with a two-axis verdict, `useBehavior` params and disable, the 1.6 decision and notify nodes with the read-only `$from` roots, the 1.8 timeout edges, the 1.9 parallel and join nodes, the 1.10 loop edges, the 1.11 `statusChange` `allowInvalidTransition`, the 1.12 `ocppVersions` / `csmsExpectations` template metadata, the 1.13 `maxDurationSeconds` bound, and the limits of the format — as exported by the editor and accepted by the CLI, daemon and MCP; JSON Schema is the source of truth.
+summary: The node-graph JSON format for scripted charge-point behavior — 35 node types, edges, triggers, EV settings, assertions with a two-axis verdict, `useBehavior` params and disable, the 1.6 decision and notify nodes with the read-only `$from` roots, the 1.8 timeout edges, the 1.9 parallel and join nodes, the 1.10 loop edges, the 1.11 `statusChange` `allowInvalidTransition`, the 1.12 `ocppVersions` / `csmsExpectations` template metadata, the 1.13 `maxDurationSeconds` bound, and the limits of the format — as exported by the editor and accepted by the CLI, daemon and MCP; JSON Schema is the source of truth.
 sources:
   - packages/core/schema/scenario.schema.json
   - packages/core/src/cp/application/verification/csmsResponseValidation.ts
@@ -153,6 +153,7 @@ shape depends on `type`).
 | `type`               | Required `data` fields (beyond `label`)                                      | Notable optional fields                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | -------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `statusChange`       | `status`                                                                     | `allowInvalidTransition` (1.11, #618): send the StatusNotification even when the charge point's capability profile enforces the OCPP 1.6 §4.9 table; see [Status transitions](call-precedence.md#status-transitions-statustransitions).                                                                                                                                                                                                  |
+| `externalLimit`      | `action` (`"set"` \| `"clear"`)                                              | `connectorId`, `source` (required for `set`), `maxPowerW`, `maxCurrentA`, `side`, `ttlMs`, `limitSource`, `gridCritical`. #931. See [note](#externallimit-notes).                                                                                                                                                                                                                                                                        |
 | `transaction`        | `action` (`"start"` \| `"stop"`)                                             | `tagId`, `batteryCapacityKwh`, `initialSoc`, `stopReason`, `idTokenType` (#599, 2.x `IdToken.type` of a start; default `ISO14443`, or the type of the remote start the scenario waited for; the node's value wins), `ifNoTransaction` (stop: see [below](#steps-that-cannot-do-what-they-say))                                                                                                                                           |
 | `meterValue`         | `value`, `sendMessage`                                                       | `autoIncrement`, `outputKw`, `maxChargeKwh`, `incrementInterval`, `incrementAmount`, `stopMode`, `maxTime`, `maxValue`, `useCurve`, `curvePoints`, `autoCalculateInterval`, `ifNoTransaction` (see [below](#steps-that-cannot-do-what-they-say))                                                                                                                                                                                         |
 | `delay`              | `delaySeconds`                                                               | `until`, `jitterSeconds` (1.6). See [note](#delay-until-and-seeded-jitter).                                                                                                                                                                                                                                                                                                                                                              |
@@ -679,6 +680,17 @@ Every control is recorded in the run report's `interventions` array, in
 order: `{ kind, nodeId, at, seconds? }` (`at` in epoch ms, `seconds` for an
 extension). It is informational — the verdict still comes from the
 assertions alone, so a continued run can `PASS`.
+
+### `externalLimit` notes
+
+**Issue #931.** Sets (`action: "set"`) or clears (`action: "clear"`) an external electrical limit on the station: the
+lease `electrical.limit.set` / `.clear` write ([External electrical limits](control-plane.md#external-electrical-limits-931)),
+on the scenario's connector unless `connectorId` names another. `set` needs `source` and `maxPowerW` or `maxCurrentA`;
+`ttlMs` defaults to 60 000. `clear` without `source` removes every source's limit on the connector. A request the
+limit store refuses fails the run. The node returns at once. On OCPP 2.x, with
+`SmartChargingCtrlr.ExternalControlSignalsEnabled` set (for example by a `configSet` step before it; the variable exists on a station with `chargerCapabilities.externalLimits`), the station
+reports the limit: `NotifyChargingLimit`, `ClearedChargingLimit` and, during a transaction, `TransactionEvent`
+`ChargingRateChanged` (K11-K13). The schema version is not raised by this node yet (see the PR of #931).
 
 ## Edge shape
 

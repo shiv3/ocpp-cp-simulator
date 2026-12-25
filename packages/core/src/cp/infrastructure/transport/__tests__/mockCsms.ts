@@ -3,6 +3,7 @@
 import type { ServerWebSocket } from "bun";
 import { tcpPort } from "../../../../test/bunServe";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
+import type { ChargerCapabilities } from "../../../domain/charge-point/ChargerCapabilities";
 import { createChargePoint } from "../../charge-point/createChargePoint";
 import { DefaultBootNotification } from "../../../domain/types/OcppTypes";
 
@@ -376,6 +377,7 @@ export async function bootedV201ChargePoint(
   csms: MockCsms,
   id: string,
   version: "OCPP-2.0.1" | "OCPP-2.1" = "OCPP-2.0.1",
+  chargerCapabilities?: ChargerCapabilities,
 ): Promise<ChargePoint> {
   const cp = createChargePoint(
     id,
@@ -388,7 +390,7 @@ export async function bootedV201ChargePoint(
     {},
     [],
     version,
-    {},
+    chargerCapabilities ? { chargerCapabilities } : {},
   );
   cp.events.on("error", () => undefined);
   cp.connect();

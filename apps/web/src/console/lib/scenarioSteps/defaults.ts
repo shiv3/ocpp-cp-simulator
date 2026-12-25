@@ -8,6 +8,7 @@ import {
   type DataTransferNodeData,
   type ChoiceNodeData,
   type DelayNodeData,
+  type ExternalLimitNodeData,
   type NotifyNodeData,
   type SetStateNodeData,
   type SwitchNodeData,
@@ -242,6 +243,19 @@ export function createDefaultNode(type: AnyScenarioNodeType): ScenarioNode {
         type,
         position,
         data: { label: "Reboot the station" },
+      };
+    case ScenarioNodeType.EXTERNAL_LIMIT:
+      return {
+        id,
+        type,
+        position,
+        data: {
+          label: "External limit",
+          action: "set",
+          source: "site-ems",
+          maxPowerW: 6000,
+          ttlMs: 600000,
+        } satisfies ExternalLimitNodeData,
       };
     case ScenarioNodeType.CALL_RESPONSE:
       return {

@@ -36,6 +36,21 @@ export interface ChargerCapabilities {
   /** OCPP 2.x block I: the station shows tariff and cost and publishes
    *  TariffCostCtrlr. Opt-in: absent means no TariffCostCtrlr variable. */
   readonly tariffCost?: TariffCostCapability;
+  /** OCPP 2.x block O: the station has a display and stores display
+   *  messages (DisplayMessageCtrlr). Opt-in: absent means SetDisplayMessage
+   *  is Rejected and DisplayMessageCtrlr.Available is false. */
+  readonly displayMessages?: Readonly<Record<string, never>>;
+  /** OCPP 2.x: the station reports external electrical limits (K11-K13) and
+   *  publishes the SmartChargingCtrlr variables that switch it. Opt-in:
+   *  absent means no such variable and no report. */
+  readonly externalLimits?: Readonly<Record<string, never>>;
+  /** Daemon-hosted OCPP 1.6J: the station has the vendor keys that move it
+   *  to another central system (#569). Opt-in: absent means none of them. */
+  readonly csmsUrlChange?: Readonly<Record<string, never>>;
+  /** OCPP 2.x: the station fails over between its stored network profiles
+   *  (B09, B10). Opt-in: absent means no such variable and the station
+   *  connects to its own URL. */
+  readonly networkFailover?: Readonly<Record<string, never>>;
 }
 
 export interface ConnectorCapability {
@@ -152,6 +167,23 @@ export function chargerCapabilitiesProblem(value: unknown): string | null {
   if (tariffCost !== undefined) {
     const problem = tariffCostCapabilityProblem(tariffCost);
     if (problem) return `chargerCapabilities ${problem}`;
+  }
+  for (const name of [
+    "displayMessages",
+    "externalLimits",
+    "csmsUrlChange",
+    "networkFailover",
+  ] as const) {
+    const option = (value as Record<string, unknown>)[name];
+    if (
+      option !== undefined &&
+      (typeof option !== "object" ||
+        option === null ||
+        Array.isArray(option) ||
+        Object.keys(option).length > 0)
+    ) {
+      return `chargerCapabilities ${name} must be an empty object`;
+    }
   }
   const mainMeter = (value as { mainMeter?: unknown }).mainMeter;
   if (mainMeter !== undefined) {

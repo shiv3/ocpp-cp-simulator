@@ -9,6 +9,7 @@ import type { ChargePoint } from "@ocpp-cp-simulator/core/cp/domain/charge-point
 import type { RuntimeSocketIoDeps } from "../socketServer";
 import {
   effectiveLimitOf,
+  electricalSnapshotOf,
   externalLimitsWithEvents,
   limitToWire,
 } from "../../service/electricalLimits";
@@ -28,7 +29,8 @@ type ElectricalCall =
       method: "electrical.limit.clear";
       params: Params<"electrical.limit.clear">;
     }
-  | { method: "electrical.limit.get"; params: Params<"electrical.limit.get"> };
+  | { method: "electrical.limit.get"; params: Params<"electrical.limit.get"> }
+  | { method: "electrical.snapshot"; params: Params<"electrical.snapshot"> };
 
 function chargePointOf(deps: RuntimeSocketIoDeps, cpId: string): ChargePoint {
   const service = deps.registry.get(cpId);
@@ -71,7 +73,8 @@ export function electricalLimitRpc(
 ):
   | Result<"electrical.limit.set">
   | Result<"electrical.limit.clear">
-  | Result<"electrical.limit.get"> {
+  | Result<"electrical.limit.get">
+  | Result<"electrical.snapshot"> {
   const { cpId } = call.params;
   const chargePoint = chargePointOf(deps, cpId);
   switch (call.method) {
@@ -119,6 +122,23 @@ export function electricalLimitRpc(
           limitToWire,
         ),
         connectors: ids.map((id) => effectiveLimitOf(chargePoint, id)),
+      };
+    }
+    case "electrical.snapshot": {
+      const { connectorId } = call.params;
+      if (connectorId !== undefined) connectorOrFail(chargePoint, connectorId);
+      const ids =
+        connectorId !== undefined
+          ? [connectorId]
+          : [...chargePoint.connectors.keys()].sort((a, b) => a - b);
+      return {
+        version: 1,
+        cpId,
+        at: chargePoint.clock.now(),
+        connectors: ids.flatMap((id) => {
+          const snapshot = electricalSnapshotOf(chargePoint, id);
+          return snapshot ? [snapshot] : [];
+        }),
       };
     }
   }

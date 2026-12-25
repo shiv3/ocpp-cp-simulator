@@ -171,4 +171,5 @@ export const EXPLICIT_METHODS = [
   "electrical.limit.renew",
   "electrical.limit.clear",
   "electrical.limit.get",
+  "electrical.snapshot",
 ] as const;

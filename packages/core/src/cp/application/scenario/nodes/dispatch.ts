@@ -303,6 +303,8 @@ export async function executeNode(
       break;
 
     default:
+      // Loads refuse an unknown type (`loadableScenario.ts`); a graph handed
+      // to the executor in memory keeps the tolerant contract.
       console.warn(`Unknown node type: ${node.type}`);
   }
 }

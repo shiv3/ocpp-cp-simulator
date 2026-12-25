@@ -5,6 +5,7 @@ import {
   type Socket as SocketIoSocket,
 } from "socket.io";
 import { handleJsonCommand } from "../jsonMode";
+import { parseRpcParams } from "./rpcParams";
 import {
   INFLIGHT_CAP,
   MAX_HTTP_BUFFER,
@@ -480,16 +481,6 @@ async function dispatchRpc(
  */
 function parseRpcCall(method: RpcMethod, rawParams: unknown): RpcCall {
   return { method, params: parseRpcParams(method, rawParams) } as RpcCall;
-}
-
-/** {@link parseRpcCall} for a caller that already knows its method. */
-function parseRpcParams<M extends RpcMethod>(
-  method: M,
-  rawParams: unknown,
-): Params<M> {
-  const params = METHODS[method].params.safeParse(rawParams);
-  if (!params.success) throw new RpcFailure("invalid_params", "");
-  return params.data as Params<M>;
 }
 
 function rpcTarget(cpId: string | undefined, rawParams: unknown): RpcTarget {

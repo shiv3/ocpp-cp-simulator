@@ -1,16 +1,27 @@
 import { describe, it, expect } from "bun:test";
-import { startMockCsms, normalizeTranscript } from "./mockCsms";
+import { normalizeTranscript } from "./mockCsms";
+import { answered, frameArray, startMemoryCsms } from "./memoryCsms";
 import { createChargePoint } from "../../charge-point/createChargePoint";
 import { DefaultBootNotification } from "../../../domain/types/OcppTypes";
 
 describe("OCPP 2.0.1 unknown action", () => {
   it("answers CALLERROR NotImplemented to an unsupported CSMS action", async () => {
-    const csms = startMockCsms();
+    const server = startMemoryCsms({
+      version: "2.0.1",
+      answers: {
+        BootNotification: {
+          status: "Accepted",
+          currentTime: new Date(0).toISOString(),
+          interval: 300,
+        },
+        StatusNotification: {},
+      },
+    });
     const cp = createChargePoint(
       "CP201-UNKNOWN",
       DefaultBootNotification,
       1,
-      csms.url,
+      server.url,
       null,
       null,
       null,
@@ -23,17 +34,21 @@ describe("OCPP 2.0.1 unknown action", () => {
 
     try {
       cp.connect();
+      const csms = await server.connected;
       const boot = await csms.waitForCall("BootNotification");
-      csms.replyCallResult(boot.messageId, {
-        status: "Accepted",
-        currentTime: new Date(0).toISOString(),
-        interval: 300,
-      });
+      await answered(csms, boot.messageId);
 
-      csms.send([2, "err-201-1", "TotallyUnknownAction", {}]);
+      csms.sendRaw(
+        JSON.stringify([2, "err-201-1", "TotallyUnknownAction", {}]),
+      );
 
-      const callError = await csms.waitForFrame(
-        (f) => f[0] === 4 && f[1] === "err-201-1",
+      const callError = frameArray(
+        await csms.waitForFrame(
+          (f) =>
+            f.direction === "in" &&
+            f.frame.kind === "callError" &&
+            f.frame.messageId === "err-201-1",
+        ),
       );
       expect(callError).toEqual([
         4,
@@ -45,7 +60,7 @@ describe("OCPP 2.0.1 unknown action", () => {
       expect(normalizeTranscript([callError])).toMatchSnapshot();
     } finally {
       cp.disconnect();
-      await csms.stop();
+      server.stop();
     }
   });
 });

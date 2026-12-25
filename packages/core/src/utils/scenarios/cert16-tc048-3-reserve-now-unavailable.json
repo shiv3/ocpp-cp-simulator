@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "cert16-tc048-3-reserve-now-unavailable",
   "name": "Cert 1.6 Reservation: TC_048_3 Reserve Now — Unavailable",
   "description": "Connector set to Unavailable; arm Unavailable response override; CSMS sends ReserveNow; CP responds with Unavailable status; reset to Available.",

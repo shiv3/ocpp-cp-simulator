@@ -180,6 +180,23 @@ describe("MCP boundary (#979)", () => {
     );
   });
 
+  it("judges the caller before the parameters: no permission, no word about what is wrong in them", async () => {
+    const deps = runtimeDeps(viewer);
+    // A viewer calling a write with an undeclared key and an invalid value:
+    // the answer is the refusal of the caller, never an invalid_params that
+    // tells what the daemon would have accepted.
+    for (const [method, params] of [
+      ["cp.snapshot.import", { cpId: "", file: 7, bogus: true }],
+      ["blueprint.import_oecs", { document: 1, bogus: true }],
+      ["cp.delete", { cpId: "x", bogus: true }],
+    ] as const) {
+      await expect(
+        runRpc(deps, { method, params } as never),
+        method,
+      ).rejects.toMatchObject({ code: "unauthorized" });
+    }
+  });
+
   it("refuses call_method end to end for a narrower principal", async () => {
     const handler = createMcpHandler(runtimeDeps(viewer));
     const response = await handler(

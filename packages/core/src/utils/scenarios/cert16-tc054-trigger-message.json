@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "cert16-tc054-trigger-message",
   "name": "Cert 1.6 RemoteTrigger: TC_054 Trigger Message",
   "description": "CSMS sends TriggerMessage requesting a message type (e.g. StatusNotification, Heartbeat, MeterValues, BootNotification, DiagnosticsStatusNotification, FirmwareStatusNotification). CP answers Accepted and sends the requested message. Re-run the scenario to try further message kinds.",

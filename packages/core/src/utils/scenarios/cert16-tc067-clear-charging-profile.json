@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "cert16-tc067-clear-charging-profile",
   "name": "Cert 1.6 SmartCharging: TC_067 Clear Charging Profile",
   "description": "CSMS sends SetChargingProfile; CP stores it. Then CSMS sends ClearChargingProfile; CP clears the stored profile and confirms Accepted.",

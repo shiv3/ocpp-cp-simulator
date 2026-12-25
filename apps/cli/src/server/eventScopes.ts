@@ -17,6 +17,11 @@ const RESERVED_CP_IDS: ReadonlySet<string> = new Set([
   "__library__",
 ]);
 
+/** Whether `cpId` is one of the reserved scope names. */
+export function isReservedCpId(cpId: string): boolean {
+  return RESERVED_CP_IDS.has(cpId);
+}
+
 /** Why `cpId` cannot name a new charge point, or undefined when it can. */
 export function reservedCpIdRejection(cpId: string): string | undefined {
   return RESERVED_CP_IDS.has(cpId)

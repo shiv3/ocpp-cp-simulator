@@ -10,6 +10,7 @@ sources:
   - packages/core/src/utils/scenarios/README.md
   - packages/core/src/test/goldenWire/templateExpectations.bun.test.ts
   - packages/core/src/utils/tckContract.templateIds.test.ts
+  - apps/cli/src/__tests__/tck-contract/tck.templatePins.golden.bun.test.ts
   - "issue #346"
   - "issue #1166"
   - "issue #1169"
@@ -35,7 +36,9 @@ updated: 2026-12-24
 > templates by id, so the set of ids only grows: a rename or removal keeps the
 > old id working as an alias for at least one minor release, and
 > `tckContract.templateIds.test.ts` fails otherwise. See
-> [CLI → TCK contract](cli.md#tck-contract) (#346).
+> [CLI → TCK contract](cli.md#tck-contract) (#346). The assertion ids of every template and the OCPP versions it
+> declares are pinned too (`tck.templatePins.golden.bun.test.ts`); see
+> [Contract stability](../concepts/contract-stability.md).
 
 Every built-in template is a flat `ScenarioDefinition` JSON file under
 [`packages/core/src/utils/scenarios/`](../../packages/core/src/utils/scenarios/) — the same
@@ -96,6 +99,10 @@ Five general-purpose templates have no end of their own that an unattended run c
 `maxDurationSeconds` (schema 1.13) and says in its `csmsExpectations.note` what ends it. The bound is station-clock time
 (it shrinks with [`--time-scale`](cli.md#time-scale)); when it passes the run ends **normally** (state `completed`,
 `endedBy: "maxDuration"`, assertions evaluated), not as a stop.
+A cut that lands while a wait node is still parked is different: the run never saw what it was waiting for, so
+`scenario_status` and the report list that node in `endedWhileWaitingOn` and the verdict is `BLOCKED`, whatever the
+assertions say (an absence passes on a run that never got that far). This holds in the daemon, the browser and the k6
+host. A cut during a delay, a loop or metering keeps the verdict of its assertions.
 
 | Template id                | Ends when                                                                                                       | Bound |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------- | ----- |

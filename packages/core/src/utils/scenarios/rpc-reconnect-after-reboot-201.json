@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "rpc-reconnect-after-reboot-201",
   "name": "RPC robustness (2.0.1): Reconnect after reboot",
   "description": "Reboots the station (the socket closes and reconnects as after a local reset), waits until it is connected and Available, then sends a Heartbeat. Passes when the CSMS accepts the new BootNotification and answers the Heartbeat with a CALLRESULT (OCPP 2.0.1 Part 2 B01.FR.02 and B01.FR.03 (a BootNotification after every reboot, which the CSMS answers)). It needs no CSMS action, but a CSMS that accepts this station at once: Pending or Rejected fails the check. Opt-in: tag rpc, not part of the default suite set.",

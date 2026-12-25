@@ -613,6 +613,10 @@ reason, and `refusal` is what the connector had against it
 ([values](../concepts/charging-sessions.md#a-start-that-waits-for-its-authorization)).
 `data` is an optional addition to the envelope.
 
+The frames and the `suite run --json` report also have JSON Schemas, and the
+whole policy (what is stable, the alias period, the pins) is on
+[Contract stability](../concepts/contract-stability.md).
+
 Rules when changing these:
 
 - New parameters are optional. A command or parameter is not renamed or

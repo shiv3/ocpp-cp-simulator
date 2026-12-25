@@ -820,6 +820,36 @@ suppressed, and is replayed once the boot is `Accepted`, ahead of any newer samp
 without a transaction stays suppressed (informational, §4.7), and so do
 StartTransaction.req and StopTransaction.req.
 
+## OCPP 2.x boot gate (B02, B03)
+
+On 2.0.1 and 2.1 the handler gates by the last BootNotification answer too
+(#1338), with the 2.x rules:
+
+- **Pending** (B02.FR.02): only `BootNotification` and the CALLs that follow
+  an accepted `TriggerMessage`, `GetBaseReport` or `GetReport` (the CALLs its
+  answer sends synchronously) go out. A heartbeat, a status change or an
+  `Authorize` is suppressed (`Suppressing … blocked by the boot gate`).
+  `RequestStartTransaction` and `RequestStopTransaction` are answered
+  `Rejected` (B02.FR.05).
+- **Rejected** (B03.FR.02, B03.FR.07): only `BootNotification` goes out, also
+  once the retry interval has passed. Every CSMS CALL is answered with
+  CALLERROR `SecurityError` (B03.FR.08), after the scenario `csmsCallTrigger`
+  announcement and before inbound policies, overrides and rules.
+- A `TransactionEvent` held back by the gate goes to the E11 queue (B02.FR.03)
+  and is replayed after the next `Accepted` boot, with `offline: true` as every
+  replay. A critical `SecurityEventNotification` is queued the same way; other
+  CALLs are dropped, and an expert call is refused with `boot_gate`.
+- Before the first answer nothing is held back yet, and a reboot keeps the
+  previous answer until the new one arrives (B01.FR.08 asks for more; not
+  implemented).
+
+The SignCertificate of a `TriggerMessage(SignChargingStationCertificate)`
+goes out too, although its key pair takes a moment to generate; a resend of
+it (A02.FR.17) is not triggered and waits for a new trigger. Code:
+`transport/OCPPMessageHandlerV201.ts` (`isCallAllowed`),
+`transport/v201/callPipelineV201.ts`, `transport/v201/inboundCallV201.ts`,
+`application/engine/behaviors/transaction.ts`.
+
 A scenario `config.set` node writes through the same guard as a CSMS
 ChangeConfiguration (`applyChange` without `bypassGuard`): a refusal is only
 logged, and a write to `AuthorizationKey` / `SecurityProfile` does not

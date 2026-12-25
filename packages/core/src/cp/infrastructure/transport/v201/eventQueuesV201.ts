@@ -172,7 +172,9 @@ export class EventQueuesV201 {
           // disposed handler stay dropped.
           if (
             isCriticalSecurityEvent(type) &&
-            (reason === "socket_closed" || reason === "write_failed")
+            (reason === "socket_closed" ||
+              reason === "write_failed" ||
+              reason === "boot_gate")
           ) {
             this.queueSecurityEvent(payload);
             resolve();
@@ -226,7 +228,7 @@ export class EventQueuesV201 {
       payload,
     });
     this._logger.info(
-      `[v2.0.1] Not connected, queued critical SecurityEventNotification ${payload.type} (A04.FR.02); queue size=${this._pendingQueue.size()}`,
+      `[v2.0.1] Queued critical SecurityEventNotification ${payload.type} (A04.FR.02); queue size=${this._pendingQueue.size()}`,
       LogType.OCPP,
     );
   }

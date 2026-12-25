@@ -57,9 +57,10 @@ function acceptOnlyLog(cp: ChargePoint, action: string, connectorId: number) {
 /**
  * 1.6 §4.2: "While in pending state, the following Central System initiated
  * messages are not allowed: RemoteStartTransaction.req and
- * RemoteStopTransaction.req". The station answers them Rejected, whatever it
- * could do otherwise. (A Rejected station never gets here: the inbound gate
- * keeps it from acting on any request.)
+ * RemoteStopTransaction.req"; 2.x B02.FR.05 says the same of
+ * RequestStartTransaction and RequestStopTransaction. The station answers
+ * them Rejected, whatever it could do otherwise. (A Rejected station never
+ * gets here: the inbound gate keeps it from acting on any request.)
  */
 function rejectedWhilePending(cp: ChargePoint, what: string) {
   cp.logger.warn(
@@ -193,6 +194,7 @@ export function transactionBehavior(cp: ChargePoint): Behavior {
             idToken: { idToken: string; type?: string };
             groupIdToken?: { idToken: string };
           };
+          if (cp.bootPending) return rejectedWhilePending(cp, "RequestStart");
           const decision = decideRemoteStart(cp, req);
           if (!decision.ok) return { response: decision.rejection };
           const connectorId = decision.connectorId;
@@ -231,6 +233,7 @@ export function transactionBehavior(cp: ChargePoint): Behavior {
         mode: "replace",
         handle: (request) => {
           const req = request as { transactionId: string };
+          if (cp.bootPending) return rejectedWhilePending(cp, "RequestStop");
           const connector = Array.from(cp.connectors.values()).find(
             (candidate) =>
               candidate.transaction?.cpTransactionId === req.transactionId,

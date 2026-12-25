@@ -68,15 +68,52 @@ export function resolveTlsTrustCa(
   return pems.join("");
 }
 
-/** The stored form: JSON, or null for "no choice made". */
+/**
+ * The stored form: JSON, or null/absent for "no choice made" (`undefined`).
+ * Anything else that cannot be read as a valid choice throws
+ * {@link TlsTrustError}: the caller must not connect that station without
+ * the roots it was pinned to (a `custom-only` row must never degrade to the
+ * runtime's default roots), and must leave the stored row untouched.
+ */
 export function parseStoredTlsTrust(
-  raw: string | null,
+  raw: string | null | undefined,
 ): TlsTrustConfig | undefined {
-  if (!raw) return undefined;
+  if (raw === null || raw === undefined) return undefined;
+  let value: unknown;
   try {
-    const value = JSON.parse(raw) as TlsTrustConfig;
-    return TLS_TRUST_MODES.includes(value.mode) ? value : undefined;
+    value = JSON.parse(raw);
   } catch {
-    return undefined;
+    throw new TlsTrustError("the stored value is not valid JSON");
   }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new TlsTrustError("the stored value is not an object");
+  }
+  const { mode, rootFingerprints } = value as Record<string, unknown>;
+  if (!(TLS_TRUST_MODES as readonly unknown[]).includes(mode)) {
+    throw new TlsTrustError(
+      `the stored mode ${JSON.stringify(mode)} is not known to this build`,
+    );
+  }
+  if (rootFingerprints !== undefined) {
+    if (
+      !Array.isArray(rootFingerprints) ||
+      !rootFingerprints.every((f) => typeof f === "string")
+    ) {
+      throw new TlsTrustError(
+        "the stored rootFingerprints is not a list of strings",
+      );
+    }
+  }
+  if (
+    mode === "custom-only" &&
+    (!Array.isArray(rootFingerprints) || rootFingerprints.length === 0)
+  ) {
+    throw new TlsTrustError('the stored "custom-only" choice lists no roots');
+  }
+  return {
+    mode: mode as TlsTrustMode,
+    ...(rootFingerprints !== undefined
+      ? { rootFingerprints: rootFingerprints as string[] }
+      : {}),
+  };
 }

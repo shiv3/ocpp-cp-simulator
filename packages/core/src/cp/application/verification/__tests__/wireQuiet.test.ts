@@ -150,4 +150,44 @@ describe("whenWireQuiet", () => {
       vi.useRealTimers();
     }
   });
+
+  it("counts a CALL written before the wait, until it is answered or no longer awaited", async () => {
+    vi.useFakeTimers();
+    try {
+      const logger = new Logger();
+      let awaiting: string[] = ["early"];
+      const cp = {
+        logger,
+        isOnline: () => true,
+        get callsAwaitingAnswer() {
+          return awaiting;
+        },
+      } as unknown as ChargePoint;
+      let outcome: unknown = null;
+      void waitForWireQuiet(cp, { quietMs: 250, maxMs: 5_000 }).then((o) => {
+        outcome = o;
+      });
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(outcome).toBeNull();
+      // Its answer arrives.
+      received(logger, "early");
+      awaiting = [];
+      await vi.advanceTimersByTimeAsync(251);
+      expect(outcome).toEqual({ reason: "quiet", outstandingCalls: 0 });
+
+      // A CALL that timed out (the station no longer awaits it) stops counting.
+      awaiting = ["late"];
+      outcome = null;
+      void waitForWireQuiet(cp, { quietMs: 250, maxMs: 5_000 }).then((o) => {
+        outcome = o;
+      });
+      await vi.advanceTimersByTimeAsync(300);
+      expect(outcome).toBeNull();
+      awaiting = [];
+      await vi.advanceTimersByTimeAsync(251);
+      expect(outcome).toEqual({ reason: "quiet", outstandingCalls: 0 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { ChargePoint } from "../../charge-point/ChargePoint";
 import { makeChargePoint } from "../../charge-point/__tests__/chargePointFixtures";
+import { availabilityBehavior } from "../../../application/engine/behaviors/availability";
 import { restoreSnapshot } from "../restoreSnapshot";
 import type { StationChange, StationStore } from "../StationStore";
 
@@ -190,5 +191,35 @@ describe("restoreSnapshot", () => {
         changes.filter((c) => c.slice === "outbox" && "insert" in c),
       ).toHaveLength(1);
     });
+  });
+
+  it("a station Inoperative as a whole comes back with its own availability (connector 0 row), 1.6 and 2.x", async () => {
+    for (const ocppVersion of ["OCPP-1.6J", "OCPP-2.0.1"] as const) {
+      const cp = makeChargePoint({ ocppVersion, connectorCount: 2 });
+      stations.push(cp);
+      const handle =
+        availabilityBehavior(cp).onCall!.ChangeAvailability!.handle;
+      const request =
+        ocppVersion === "OCPP-1.6J"
+          ? { connectorId: 0, type: "Inoperative" }
+          : { operationalStatus: "Inoperative" };
+      const result = (await handle(request as never, {} as never)) as {
+        after?: () => Promise<void>;
+      };
+      await result.after?.();
+      const { store, changes } = recording();
+      restoreSnapshot(
+        store,
+        JSON.parse(JSON.stringify(cp.snapshot())),
+        cp.ocppVersion,
+      );
+      expect(changes).toContainEqual(
+        expect.objectContaining({
+          slice: "connectorSettings",
+          connectorId: 0,
+          availability: "Inoperative",
+        }),
+      );
+    }
   });
 });

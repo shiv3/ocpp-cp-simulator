@@ -79,6 +79,9 @@ export interface IChargePointMessageHandler {
    *  renamed once this is false, so that nothing is replayed under an
    *  identity the CSMS never saw. Absent means none. */
   hasUnsettledMessages?(): boolean;
+  /** The ids of the CALLs written to the socket and not answered, timed out or
+   *  dropped yet (the wire-quiet wait starts from them). Absent means none. */
+  callsAwaitingAnswer?(): readonly string[];
   /** Queue the transaction-related CALL written but not answered (1.6; the
    *  2.x handler queues it on close anyway). Absent means none. */
   queueUnansweredTransactionCall?(): boolean;

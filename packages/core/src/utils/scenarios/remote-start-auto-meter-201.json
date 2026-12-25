@@ -107,8 +107,7 @@
         "node": "trigger-remote",
         "example": {
           "idToken": {
-            "idToken": "REMOTE001",
-            "type": "Local"
+            "idToken": "REMOTE001"
           },
           "remoteStartId": 1,
           "evseId": 1

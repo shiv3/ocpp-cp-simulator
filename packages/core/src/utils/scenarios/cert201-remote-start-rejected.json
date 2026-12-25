@@ -108,8 +108,7 @@
         "node": "trigger-remote-start",
         "example": {
           "idToken": {
-            "idToken": "CERT026",
-            "type": "Local"
+            "idToken": "CERT026"
           },
           "remoteStartId": 26,
           "evseId": 1

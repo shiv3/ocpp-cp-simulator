@@ -129,8 +129,7 @@
           "id": 7,
           "expiryDateTime": "<now+3600s>",
           "idToken": {
-            "idToken": "CERT-RES01",
-            "type": "Local"
+            "idToken": "CERT-RES01"
           },
           "evseId": 1
         },

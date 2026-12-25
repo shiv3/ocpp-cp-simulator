@@ -217,8 +217,7 @@
         "node": "trigger-remote-start",
         "example": {
           "idToken": {
-            "idToken": "TAG001",
-            "type": "Local"
+            "idToken": "TAG001"
           },
           "remoteStartId": 1,
           "evseId": 1

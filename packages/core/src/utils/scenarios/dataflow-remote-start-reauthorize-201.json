@@ -258,7 +258,7 @@
         "action": "RequestStartTransaction",
         "node": "wait",
         "example": {
-          "idToken": { "idToken": "DEMO-TAG-2", "type": "Local" },
+          "idToken": { "idToken": "DEMO-TAG-2" },
           "remoteStartId": 1,
           "evseId": 1
         },

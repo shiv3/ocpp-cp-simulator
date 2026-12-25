@@ -53,8 +53,7 @@
         "action": "Authorize",
         "payload": {
           "idToken": {
-            "idToken": "DEMO-TAG-1",
-            "type": "Local"
+            "idToken": "DEMO-TAG-1"
           }
         }
       }

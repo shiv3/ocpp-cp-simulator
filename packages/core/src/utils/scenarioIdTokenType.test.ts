@@ -1,18 +1,23 @@
 /**
- * #1198: no bundled scenario template names the type `ISO14443` for a token
- * that is not hexadecimal. IdTokenEnumType (OCPP 2.0.1 Part 2, 3.43) limits
- * `ISO14443` to a UID "represented as an array of 4 or 7 bytes in hexadecimal
- * representation"; a new template cannot bring the mismatch back. A token with
- * no named type is typed by its form at the wire (`defaultIdTokenType`).
+ * #1198: a bundled scenario template names no type for a token that is written
+ * in it. The type depends on the token (`defaultIdTokenType`), and the suite
+ * replaces the token by the one in the operator's profile: a literal type
+ * would then make it a token the CSMS does not know. It is filled in where the
+ * payload is used (`fillIdTokenTypes`).
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { defaultIdTokenType } from "@ocpp-cp-simulator/contracts/transactionVocabulary";
+import {
+  defaultIdTokenType,
+  fillIdTokenTypes,
+} from "@ocpp-cp-simulator/contracts/transactionVocabulary";
 
 const scenariosDir = join(dirname(fileURLToPath(import.meta.url)), "scenarios");
-const HEX = /^[0-9a-fA-F]+$/;
+
+/** Templates that test one certain type may name it; none does so today. */
+const NAMES_A_TYPE: readonly string[] = [];
 
 /** Every `{ idToken, type }` pair and every `{ tagId, idTokenType }` pair. */
 function tokenTypePairs(node: unknown, out: Array<[string, unknown]> = []) {
@@ -31,15 +36,12 @@ function tokenTypePairs(node: unknown, out: Array<[string, unknown]> = []) {
   return out;
 }
 
-describe("bundled templates: idToken type fits the token (#1198)", () => {
+describe("bundled templates: no literal idToken type (#1198)", () => {
   const files = readdirSync(scenariosDir).filter((f) => f.endsWith(".json"));
 
-  it.each(files)("%s", (file) => {
+  it.each(files.filter((f) => !NAMES_A_TYPE.includes(f)))("%s", (file) => {
     const json = JSON.parse(readFileSync(join(scenariosDir, file), "utf8"));
-    const bad = tokenTypePairs(json).filter(
-      ([token, type]) => type === "ISO14443" && !HEX.test(token),
-    );
-    expect(bad).toEqual([]);
+    expect(tokenTypePairs(json)).toEqual([]);
   });
 });
 
@@ -56,4 +58,32 @@ describe("defaultIdTokenType (#1198)", () => {
       expect(defaultIdTokenType(token)).toBe("Local");
     },
   );
+});
+
+describe("fillIdTokenTypes (#1198)", () => {
+  it("types an IdToken written without a type by its token", () => {
+    expect(
+      fillIdTokenTypes({
+        idToken: { idToken: "CERT010" },
+        localAuthorizationList: [{ idToken: { idToken: "A0B1C2D3" } }],
+      }),
+    ).toEqual({
+      idToken: { idToken: "CERT010", type: "Local" },
+      localAuthorizationList: [
+        { idToken: { idToken: "A0B1C2D3", type: "ISO14443" } },
+      ],
+    });
+  });
+
+  it.each([
+    { idToken: { idToken: "A0B1C2D3", type: "KeyCode" } },
+    { idToken: { idToken: "TAG", type: undefined } },
+    { idToken: "TAG" },
+    { idTag: "A0B1C2D3" },
+    { idTokenInfo: { groupIdToken: { idToken: "GROUP" } } },
+    { vendorId: "v", data: { idToken: { idToken: "TAG" } } },
+    { customData: { vendorId: "v", idToken: { idToken: "TAG" } } },
+  ])("leaves %j as it is", (payload) => {
+    expect(fillIdTokenTypes(payload)).toEqual(payload);
+  });
 });

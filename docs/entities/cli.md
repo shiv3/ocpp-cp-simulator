@@ -1277,6 +1277,8 @@ them.` and the reasons grouped with counts, `--json` has `coverage:
   driver replaces the template's token, whole-token, by the profile's in the
   scenario, its assertions and the example payload, and `OCPP_ID_TOKEN` is the
   token the template uses. A role the profile lacks leaves the template's token.
+  On OCPP 2.x the type of the token follows the token: `ISO14443` when it is
+  hexadecimal, `Local` otherwise.
   Without `--profile` nothing changes.
 - **Redaction.** The hook command lines are never printed. They, the
   credential-looking parts of them (`token=…`, `Bearer …`, `user:pass@host`,

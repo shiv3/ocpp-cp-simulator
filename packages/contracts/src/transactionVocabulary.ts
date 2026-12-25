@@ -188,3 +188,34 @@ export const DEFAULT_ID_TOKEN_TYPE: IdTokenTypeName = "ISO14443";
 export function defaultIdTokenType(token: string): IdTokenTypeName {
   return /^[0-9a-fA-F]+$/.test(token) ? DEFAULT_ID_TOKEN_TYPE : "Local";
 }
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
+/**
+ * A copy of `payload` in which every OCPP 2.x IdToken written without a `type`
+ * (`"idToken": { "idToken": "TAG1" }`) has the type of its token by
+ * {@link defaultIdTokenType}. Bundled templates leave the type out, so that a
+ * token replaced by the operator's own is still sent with the type it has. A
+ * type that is there, `groupIdToken`, `customData` and the free-form `data` of
+ * a DataTransfer are never touched.
+ */
+export function fillIdTokenTypes<T>(payload: T): T {
+  const walk = (value: unknown, key: string): unknown => {
+    if (key === "customData" || key === "data") return value;
+    if (Array.isArray(value)) return value.map((item) => walk(item, key));
+    if (!isRecord(value)) return value;
+    const out = Object.fromEntries(
+      Object.entries(value).map(([k, item]) => [k, walk(item, k)]),
+    );
+    if (
+      key === "idToken" &&
+      typeof value.idToken === "string" &&
+      !("type" in value)
+    ) {
+      out.type = defaultIdTokenType(value.idToken);
+    }
+    return out;
+  };
+  return walk(payload, "") as T;
+}

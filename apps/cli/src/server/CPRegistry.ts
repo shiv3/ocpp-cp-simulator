@@ -49,6 +49,7 @@ import {
   persistSecurityCredentials,
 } from "./registry/persistence";
 import { keepsOpenState, readBackOpenState } from "./registry/openState";
+import { assertNewCpId } from "./registry/newCpId";
 import { restoreFromDatabase, type RestoreContext } from "./registry/restore";
 import { labelsColumn, preserveOmittedInit } from "./registry/rowMapping";
 
@@ -488,6 +489,7 @@ export class CPRegistry {
     if (this.services.has(init.cpId)) {
       throw new Error(`cpId already exists: ${init.cpId}`);
     }
+    assertNewCpId(init.cpId);
     const preparedInit = this.prepareInit(init);
     // A removed station's stored selection does not follow its id.
     this.storedSelection.delete(init.cpId);

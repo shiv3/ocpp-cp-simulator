@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.16",
+  "schemaVersion": "1.17",
   "id": "cert16-tc031-unlock-unknown-connector",
   "name": "Cert 1.6 Core: TC_031 Unlock Connector — Unknown Connector",
   "description": "CSMS sends UnlockConnector for a non-existent connector ID. CP returns NotSupported per §7.46 errata 3.87.",

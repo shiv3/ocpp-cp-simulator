@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.16",
+  "schemaVersion": "1.17",
   "id": "cert201-trigger-log-status",
   "name": "OCPP 2.x CP: Trigger Message — LogStatusNotification",
   "description": "The CSMS triggers LogStatusNotification (comparable to TC_F_15_CSMS): the charge point answers Accepted and sends LogStatusNotification Idle, which the CSMS must answer.",

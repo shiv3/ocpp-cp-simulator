@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.16",
+  "schemaVersion": "1.17",
   "id": "cert16-tc043-3-send-local-list-failed",
   "name": "Cert 1.6 LocalList: TC_043_3 Send Local List — Failed",
   "description": "Local list enabled; CSMS sends SendLocalList; CP responds with Failed status via pre-armed response override.",

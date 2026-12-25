@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.16",
+  "schemaVersion": "1.17",
   "id": "cert201-transaction-start-ev-not-ready",
   "name": "OCPP 2.x CP: Transaction With an EV Not Ready to Charge",
   "description": "CP-side flow for OCPP 2.0.1 / 2.1: after authorization and plug-in the EV does not take energy yet (TransactionEvent Updated, triggerReason ChargingStateChanged, chargingState SuspendedEV), then the transaction ends; the CSMS must answer each TransactionEvent.",

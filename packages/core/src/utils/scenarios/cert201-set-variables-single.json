@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.16",
+  "schemaVersion": "1.17",
   "id": "cert201-set-variables-single",
   "name": "OCPP 2.x CP: Set Variables (one value)",
   "description": "The CSMS sets OCPPCommCtrlr.OfflineThreshold to 123 with SetVariables (comparable to TC_B_09_CSMS); the charge point accepts it.",

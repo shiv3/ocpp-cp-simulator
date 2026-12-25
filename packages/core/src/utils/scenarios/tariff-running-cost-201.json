@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.17",
   "id": "tariff-running-cost-201",
   "name": "Tariff and cost (2.0.1): Running cost during charging",
   "description": "Runs a transaction (identification first, then plug-in and charging) and checks that the CSMS reported a running cost before the stop: a CostUpdatedRequest or totalCost in a TransactionEventResponse (I02.FR.01, either is allowed). The station answers CostUpdated with an empty CostUpdatedResponse and keeps the cost on the connector (tariffCost.runningCost); the run fails when the connector has no running cost. Flow of TC_I_01_CSMS. Needs a CSMS with a tariff for the token. Opt-in: tag tariff, not part of the default suite set.",

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.16",
+  "schemaVersion": "1.17",
   "id": "cert201-transaction-stop-ev-disconnected-station-side",
   "name": "OCPP 2.x CP: Transaction Ended When the Cable Is Unplugged at the Station",
   "description": "CP-side flow for OCPP 2.0.1 / 2.1: after the stop was authorized, the cable is unplugged at the charge point: it reports the connector Available (StatusNotification, NotifyEvent AvailabilityState) and ends the transaction (TransactionEvent Ended, triggerReason EVCommunicationLost, stoppedReason EVDisconnected); the CSMS must answer each message.",

@@ -752,11 +752,12 @@ A **blueprint** is a named, reusable _hardware_ description — what a charge
 point is — where a [scenario](scenario-format.md) is the _behaviour_ half: what
 it does. They compose, and neither knows about the other.
 
-| Method             | Params          | Returns                                            |
-| ------------------ | --------------- | -------------------------------------------------- |
-| `blueprint.list`   | `{}`            | Built-ins, then stored and `--blueprint` file ones |
-| `blueprint.save`   | `{ blueprint }` | `{ id }`                                           |
-| `blueprint.delete` | `{ id }`        | `{ ok: true }`                                     |
+| Method                  | Params                                                     | Returns                                            |
+| ----------------------- | ---------------------------------------------------------- | -------------------------------------------------- |
+| `blueprint.list`        | `{}`                                                       | Built-ins, then stored and `--blueprint` file ones |
+| `blueprint.save`        | `{ blueprint }`                                            | `{ id }`                                           |
+| `blueprint.delete`      | `{ id }`                                                   | `{ ok: true }`                                     |
+| `blueprint.import_oecs` | `{ document, ocppVersion?, id?, name?, uri?, overwrite? }` | `{ id, replaced, warnings, unmapped }`             |
 
 A blueprint carries an `id`, a `name`, an optional `description`, the
 `cp.create` parameter block (minus `cpId`, which is generated), optional
@@ -825,6 +826,26 @@ back**, not left in `cp.list`: it is already registered and persisted by then,
 so reporting it in `failed` and leaving it behind would put a half-configured
 station in the registry and make the obvious retry fail with an already-exists
 error.
+
+`blueprint.import_oecs` converts one [OECS](../analyses/oecs-as-a-charger-model-source.md#the-importer-first-slice)
+charger model document and stores the result like `blueprint.save` does. Its
+rules:
+
+- **The document comes in the call.** `document` is the JSON text, at most
+  512 Ki characters. The daemon never fetches a URL. The provenance hashes
+  the text's UTF-8 bytes.
+- **The OCPP version must be unambiguous.** A document that declares several
+  is `invalid_params`, with the candidates listed; `ocppVersion` picks one.
+  An unsupported or invalid document is `invalid_params` too, with the JSON
+  Pointer of each problem.
+- **A same-id re-import is refused.** It needs `overwrite: true`
+  (`replaced: true` in the result). Without that, a re-import would swap the
+  hardware under every script that instantiates that id. A built-in id or one
+  from a `--blueprint` file is refused, as by `blueprint.save`. The stored
+  blueprint keeps `schemaVersion` and `source`.
+- **The result reports what was left out.** `warnings` and `unmapped` (JSON
+  Pointers) are the same report that `ocpp-cp-sim blueprint import-oecs`
+  prints.
 
 Blueprints are stored in `charge_points`' sibling table `blueprints`
 (schema v8) when `--state-db` is given, and **in memory otherwise** — the

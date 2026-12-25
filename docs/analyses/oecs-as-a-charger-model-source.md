@@ -12,6 +12,7 @@ sources:
   - packages/core/src/cp/domain/charge-point/ConfigurationStore.ts
   - packages/core/src/utils/blueprints/oecs/blueprintFromOecs.ts
   - apps/cli/src/blueprintImport/oecsImportCommand.ts
+  - apps/cli/src/server/rpc/blueprintImport.ts
 related:
   - ../concepts/control-plane.md
   - ../concepts/charger-presets.md
@@ -381,7 +382,9 @@ ChargePoint boundary the acceptance criteria ask to be documented.
 ## The importer (first slice)
 
 `ocpp-cp-sim blueprint import-oecs <file>` converts one OECS document into a
-blueprint file. The mapping itself is the pure, dependency-free
+blueprint file. `blueprint.import_oecs { document, … }` does the same over the
+control plane and stores the result; a same-id re-import needs `overwrite`
+(decisions 4 and 6 above). The mapping itself is the pure, dependency-free
 `blueprintFromOecs(document, { sha256, uri, retrievedAt, ocppVersion?, id?, name? })`
 in `packages/core/src/utils/blueprints/oecs/`. Fetching is not supported: the
 command reads local files only, and the daemon never fetches a document. It is

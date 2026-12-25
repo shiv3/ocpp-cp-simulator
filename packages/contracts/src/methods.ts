@@ -167,4 +167,5 @@ export const EXPLICIT_METHODS = [
   "vehicle_catalog.search_models",
   "vehicle_catalog.list_variants",
   "vehicle_catalog.get_variant",
+  "blueprint.import_oecs",
 ] as const;

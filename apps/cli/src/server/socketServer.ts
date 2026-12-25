@@ -72,6 +72,7 @@ import {
   soapCallbackRouteCpId,
   updateCp,
 } from "./rpc/cpProvisioning";
+import { importOecsBlueprint } from "./rpc/blueprintImport";
 import { dispatchFacadeCpCommand } from "./rpc/facadeCpCommands";
 import {
   getConfig,
@@ -512,14 +513,14 @@ export async function dispatchRpcCore(
     case "cp.create_many":
       return createManyCps(deps, call.params);
     case "blueprint.list":
-      // Built-ins first, then stored and --blueprint file ones. Ids are unique
-      // across all three because `blueprint.save` refuses a built-in id and the
-      // file loader refuses a built-in id too (#331).
+      // Built-ins first, then stored and --blueprint file ones (#331).
       return [...builtInBlueprints(), ...deps.blueprints.list()];
     case "blueprint.save":
       return saveBlueprint(deps, call.params);
     case "blueprint.delete":
       return deleteBlueprint(deps, call.params);
+    case "blueprint.import_oecs":
+      return importOecsBlueprint(deps, call.params);
     case "fleet.template.list":
       return deps.fleetTemplates.list();
     case "fleet.template.get":

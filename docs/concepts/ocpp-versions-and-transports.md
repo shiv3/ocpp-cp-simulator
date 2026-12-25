@@ -676,6 +676,11 @@ MeterValues.req of a transaction) that follow a message being resent:
   replayed before it for the same connector, so the order and the id
   survive a restart. The same holds when the resend falls due behind a closed
   boot gate.
+- A StartTransaction.req, StopTransaction.req or MeterValues.req of a
+  transaction raised while the boot gate is closed (the BootNotification
+  answered `Pending` or `Rejected`, or not answered yet; §4.2.1 allows such
+  transactions) goes to the offline queue the same way and is replayed after
+  the next accepted boot (#1050, #1377). Other CALLs are suppressed.
 - Held messages are kept in memory, like the resend itself: a process that
   ends without closing the socket loses them.
 - Known gap: a resend that fails to be written (`write_failed`) on a live link

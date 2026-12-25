@@ -25,6 +25,7 @@ import {
 } from "../../../domain/topology/evseConnectors";
 import {
   buildCompositeWattsSchedule,
+  compositeTransactionStart,
   compositeLimitInUnit,
 } from "../../../domain/connector/ChargingScheduleResolver";
 import {
@@ -441,6 +442,10 @@ export function handleGetCompositeScheduleV201(
   const req = payload as GetCompositeScheduleRequestV201;
   const anchor = stationNow(ctx.chargePoint);
   let txProfile: ActiveChargingProfile | null = null;
+  let transactionStart = compositeTransactionStart(
+    ctx.chargePoint.connectors.values(),
+    true,
+  );
 
   if (req.evseId > 0) {
     const connector = ctx.chargePoint.getConnector(
@@ -454,6 +459,8 @@ export function handleGetCompositeScheduleV201(
       };
     }
     txProfile = connector.getActiveChargingProfile(anchor);
+    // The connector in use of the EVSE: its transaction's start.
+    transactionStart = compositeTransactionStart([connector]);
   }
 
   const chargePointMaxProfile =
@@ -461,7 +468,7 @@ export function handleGetCompositeScheduleV201(
   const unit = (req.chargingRateUnit ?? ChargingRateUnitType.W) as
     ChargingRateUnitType.W | ChargingRateUnitType.A;
   const finitePeriods = buildCompositeWattsSchedule(
-    { txProfile, chargePointMaxProfile },
+    { txProfile, chargePointMaxProfile, transactionStart },
     anchor,
     req.duration,
   )

@@ -126,5 +126,8 @@
   "common.storage.readFailed": "保存済みのローカルデータを読み込めませんでした。データは変更していません。ページを再読み込みしてやり直してください。",
   "common.storage.openFailed": "ローカルデータベースを開けませんでした。",
   "common.storage.notSaved": "この状態での変更は保存されません。",
-  "common.storage.saveFailed": "ローカルデータの保存に失敗しました。ページを閉じると直近の変更が失われる可能性があります。"
+  "common.storage.saveFailed": "ローカルデータの保存に失敗しました。ページを閉じると直近の変更が失われる可能性があります。",
+  "common.otherTab.title": "シミュレーターは別のタブで開かれています",
+  "common.otherTab.body": "ローカルの充電器はそのタブで動いています。このタブでは動かしたり保存したりしないので、お互いのデータを上書きすることはありません。もう一方のタブを閉じてから、もう一度確認してください。",
+  "common.otherTab.retry": "もう一度確認"
 }

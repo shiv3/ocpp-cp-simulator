@@ -444,6 +444,31 @@ function sameComposite(a: CompositePeriod, b: CompositePeriod): boolean {
   );
 }
 
+/**
+ * The start a composite counts a Relative profile from: that of the
+ * connector's own transaction (the start the enforced limit uses). For the
+ * station level (no connector) the earliest start among the running
+ * transactions: the station-wide profile has then been counted longest from
+ * it, and one answer is wanted although the connectors' transactions differ in
+ * age. `null` without a transaction.
+ */
+export function compositeTransactionStart(
+  connectors: Iterable<{
+    transaction: { startTime: Date; stopTime?: Date | null } | null;
+  }>,
+  runningOnly = false,
+): Date | null {
+  let earliest: Date | null = null;
+  for (const { transaction } of connectors) {
+    if (!transaction) continue;
+    if (runningOnly && transaction.stopTime) continue;
+    if (earliest === null || transaction.startTime < earliest) {
+      earliest = transaction.startTime;
+    }
+  }
+  return earliest;
+}
+
 export interface CompositeInput {
   /**
    * Tx-layer profile to apply across the duration. For a connector-scoped
@@ -456,6 +481,13 @@ export interface CompositeInput {
   txProfile: ActiveChargingProfile | null;
   /** The station-wide ChargePointMaxProfile, if any. */
   chargePointMaxProfile: ActiveChargingProfile | null;
+  /**
+   * The start of the running transaction, when there is one: what a Relative
+   * profile is counted from (1.6 §3.13.1, 2.0.1 K01), the same start the
+   * enforced limit uses, so the composite equals the limit in force. Without
+   * a transaction (`null`, absent) the composite anchor stands in for it.
+   */
+  transactionStart?: Date | null;
 }
 
 /**
@@ -496,12 +528,22 @@ export function buildCompositeWattsSchedule(
   if (inputs.chargePointMaxProfile) profiles.push(inputs.chargePointMaxProfile);
   if (profiles.length === 0) return [];
 
+  // What the schedules are counted from: the transaction's start while one
+  // runs, else the anchor (the answer without a transaction).
+  const reference = inputs.transactionStart ?? anchor;
+
   // Collect boundary offsets (seconds since anchor) where the effective
   // limit could change. We seed with 0 to ensure at least one slice; the
   // window-end at `duration` bounds the last slice but is not emitted.
   const boundaries = new Set<number>([0]);
   for (const profile of profiles) {
-    addProfileBoundaries(profile, anchor, durationSeconds, boundaries);
+    addProfileBoundaries(
+      profile,
+      anchor,
+      reference,
+      durationSeconds,
+      boundaries,
+    );
   }
   // `startPeriod` is an integer (1.6 §7.15, 2.0.1 ChargingSchedulePeriodType):
   // a window anchored between whole seconds of a schedule rounds each
@@ -526,19 +568,18 @@ export function buildCompositeWattsSchedule(
     const jointPhases = resolveEffectivePhaseLimit(
       inputs.txProfile,
       inputs.chargePointMaxProfile,
-      anchor,
+      reference,
       at,
     );
     const numberPhases =
       jointPhases === null ? {} : { numberPhases: jointPhases };
     for (const profile of profiles) {
       // For Recurring/Absolute kinds the resolver walks elapsed time from
-      // the profile's reference; for Relative it's elapsed from the
-      // anchor (we treat the composite anchor as the transaction start).
-      // The tx side wins a tie.
+      // the profile's reference; for Relative it's elapsed from the start of
+      // the transaction (the anchor when none runs). The tx side wins a tie.
       const r = resolveScheduleLimitWatts(
         profile,
-        anchor,
+        reference,
         at,
         undefined,
         jointPhases,
@@ -573,6 +614,7 @@ export function buildCompositeWattsSchedule(
 function addProfileBoundaries(
   profile: ActiveChargingProfile,
   anchor: Date,
+  reference: Date,
   durationSeconds: number,
   out: Set<number>,
 ): void {
@@ -581,7 +623,7 @@ function addProfileBoundaries(
   const sorted = [...periods].sort((a, b) => a.startPeriod - b.startPeriod);
 
   // Profile reference instant in ms — see elapsedSecondsForProfile.
-  const refMs = profileReferenceMs(profile, anchor);
+  const refMs = profileReferenceMs(profile, reference);
   const anchorMs = anchor.getTime();
 
   const endOffset = (startMs: number, horizonSec: number) =>
@@ -624,16 +666,16 @@ function addProfileBoundaries(
 
 function profileReferenceMs(
   profile: ActiveChargingProfile,
-  anchor: Date,
+  reference: Date,
 ): number {
   switch (profile.chargingProfileKind) {
     case ChargingProfileKindType.Relative:
-      return anchor.getTime();
+      return reference.getTime();
     case ChargingProfileKindType.Absolute:
     case ChargingProfileKindType.Recurring: {
-      return scheduleAnchorMs(profile) ?? anchor.getTime();
+      return scheduleAnchorMs(profile) ?? reference.getTime();
     }
     default:
-      return anchor.getTime();
+      return reference.getTime();
   }
 }

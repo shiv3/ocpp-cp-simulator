@@ -9,7 +9,7 @@
   "apps/web/src/components/Settings.tsx": 807,
   "apps/web/src/components/ui/log-viewer.tsx": 833,
   "apps/web/src/console/lib/treeGraphLayout.ts": 859,
-  "apps/web/src/data/local/LocalChargePointService.ts": 1326,
+  "apps/web/src/data/local/LocalChargePointService.ts": 1316,
   "packages/client/src/remote/RemoteChargePointService.ts": 1307,
   "packages/contracts/src/redaction.ts": 820,
   "packages/core/src/cp/application/engine/ChargerEngine.ts": 1074,

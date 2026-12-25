@@ -16,7 +16,6 @@ import {
   isValidUpdateDynamicScheduleRequestV21,
   isValidUsePriorityChargingRequestV21,
   type AdjustPeriodicEventStreamResponseV21,
-  type AFRRSignalResponseV21,
   type ClearDERControlRequestV21,
   type ClearDERControlResponseV21,
   type ClearTariffsResponseV21,
@@ -24,11 +23,8 @@ import {
   type GetDERControlResponseV21,
   type GetPeriodicEventStreamResponseV21,
   type GetTariffsResponseV21,
-  type NotifyAllowedEnergyTransferResponseV21,
   type NotifyWebPaymentStartedResponseV21,
   type RequestBatterySwapResponseV21,
-  type SetDERControlResponseV21,
-  type UpdateDynamicScheduleResponseV21,
   type UsePriorityChargingRequestV21,
   type UsePriorityChargingResponseV21,
 } from "@ocpp-cp-simulator/ocpp/v21/index";
@@ -44,6 +40,16 @@ import {
 } from "../v201/certificatesV201";
 import { createGetMonitoringReportHandlerV201 } from "../v201/variableMonitoringV201";
 import { handleSetChargingProfileV21 } from "./setChargingProfileV21";
+import { buildDerControlHandlersV21 } from "./derControlV21";
+import {
+  handleUpdateDynamicScheduleV21,
+  handleSetChargingProfileV21 as handleSetChargingProfileV2xV21,
+} from "./v2xChargingProfileV21";
+import {
+  handleAfrrSignalV21,
+  handleNotifyAllowedEnergyTransferV21,
+} from "./v2xMessagesV21";
+import { derControlsOf, isBidirectionalStation } from "./v2xStationState";
 
 // Shared actions whose 2.1 payload differs from 2.0.1's.
 const V21_SHARED_HANDLERS: Readonly<
@@ -53,7 +59,12 @@ const V21_SHARED_HANDLERS: Readonly<
   GetMonitoringReport: createGetMonitoringReportHandlerV201("v21"),
   // 2.1 K01.FR.115, K01.FR.120, K01.FR.122-126: profile options the station
   // does not support are Rejected with a reasonCode.
-  SetChargingProfile: handleSetChargingProfileV21,
+  // On a bidirectional station the 2.1 V2X periods and the Dynamic kind
+  // (#1159); the same answers as before otherwise.
+  SetChargingProfile: (payload, ctx) =>
+    isBidirectionalStation(ctx.chargePoint)
+      ? handleSetChargingProfileV2xV21(payload, ctx)
+      : handleSetChargingProfileV21(payload, ctx),
 };
 
 // The station supports no DER control type and stores no DER control.
@@ -77,6 +88,13 @@ function clearDERControlStatus(
   if (request.controlType !== undefined) return "NotSupported";
   return "Accepted";
 }
+
+// SetDERControl, GetDERControl and ClearDERControl (block R, #1159): a real
+// control store on a station whose connectors name DER control types, the
+// answers above otherwise.
+const DER_HANDLERS = buildDerControlHandlersV21((ctx) =>
+  derControlsOf(ctx.chargePoint),
+);
 
 function noLocalCostCalculation(): V201HandlerResult {
   return {
@@ -109,14 +127,7 @@ export function buildV21InboundRegistry(): V201InboundRegistry {
 
   registry.set("AFRRSignal", {
     validate: isValidAFRRSignalRequestV21,
-    // Q08.FR.11: no LocalFrequency period with a v2xSignalWattCurve is ever
-    // active (the station rejects every operationMode but ChargingOnly).
-    handle: () => ({
-      response: {
-        status: "Rejected",
-        statusInfo: { reasonCode: "NoSignalWattCurve" },
-      } satisfies AFRRSignalResponseV21,
-    }),
+    handle: handleAfrrSignalV21,
   });
 
   registry.set("AdjustPeriodicEventStream", {
@@ -136,11 +147,16 @@ export function buildV21InboundRegistry(): V201InboundRegistry {
 
   registry.set("ClearDERControl", {
     validate: isValidClearDERControlRequestV21,
-    handle: (payload) => ({
-      response: {
-        status: clearDERControlStatus(payload as ClearDERControlRequestV21),
-      } satisfies ClearDERControlResponseV21,
-    }),
+    handle: (payload, ctx) =>
+      derControlsOf(ctx.chargePoint)
+        ? DER_HANDLERS.ClearDERControl(payload, ctx)
+        : {
+            response: {
+              status: clearDERControlStatus(
+                payload as ClearDERControlRequestV21,
+              ),
+            } satisfies ClearDERControlResponseV21,
+          },
   });
 
   registry.set("ClearTariffs", {
@@ -156,11 +172,14 @@ export function buildV21InboundRegistry(): V201InboundRegistry {
 
   registry.set("GetDERControl", {
     validate: isValidGetDERControlRequestV21,
-    handle: (payload) => ({
-      response: {
-        status: getDERControlStatus(payload as GetDERControlRequestV21),
-      } satisfies GetDERControlResponseV21,
-    }),
+    handle: (payload, ctx) =>
+      derControlsOf(ctx.chargePoint)
+        ? DER_HANDLERS.GetDERControl(payload, ctx)
+        : {
+            response: {
+              status: getDERControlStatus(payload as GetDERControlRequestV21),
+            } satisfies GetDERControlResponseV21,
+          },
   });
 
   registry.set("GetPeriodicEventStream", {
@@ -179,11 +198,7 @@ export function buildV21InboundRegistry(): V201InboundRegistry {
 
   registry.set("NotifyAllowedEnergyTransfer", {
     validate: isValidNotifyAllowedEnergyTransferRequestV21,
-    handle: () => ({
-      response: {
-        status: "Rejected",
-      } satisfies NotifyAllowedEnergyTransferResponseV21,
-    }),
+    handle: handleNotifyAllowedEnergyTransferV21,
   });
 
   registry.set("NotifyWebPaymentStarted", {
@@ -202,9 +217,7 @@ export function buildV21InboundRegistry(): V201InboundRegistry {
 
   registry.set("SetDERControl", {
     validate: isValidSetDERControlRequestV21,
-    handle: () => ({
-      response: { status: "NotSupported" } satisfies SetDERControlResponseV21,
-    }),
+    handle: DER_HANDLERS.SetDERControl,
   });
 
   registry.set("SetDefaultTariff", {
@@ -215,11 +228,7 @@ export function buildV21InboundRegistry(): V201InboundRegistry {
 
   registry.set("UpdateDynamicSchedule", {
     validate: isValidUpdateDynamicScheduleRequestV21,
-    handle: () => ({
-      response: {
-        status: "Rejected",
-      } satisfies UpdateDynamicScheduleResponseV21,
-    }),
+    handle: handleUpdateDynamicScheduleV21,
   });
 
   registry.set("UsePriorityCharging", {

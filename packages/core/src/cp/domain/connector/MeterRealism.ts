@@ -7,6 +7,7 @@
  *
  * Protocol-agnostic: imports nothing from `ocpp/` or a transport.
  */
+import type { BidirectionalCapability } from "../v2x/V2xSchedule";
 
 /** Percent fluctuation of the three electrical quantities (#614). Each is the
  *  half-width of a uniform band around the nominal value; 0 or absent keeps
@@ -96,6 +97,11 @@ export interface MeterRealism {
    * as before.
    */
   energyFromPower?: boolean;
+
+  /** Not part of the `meter` JSON: the connector's `bidirectional`
+   *  capability (#1159), put here by `meterRealismFor` so the operating point
+   *  reads the hardware's discharge side from the record it already gets. */
+  bidirectional?: BidirectionalCapability;
 }
 
 /** The station's main meter on connector 0 / EVSE 0 (#617). */

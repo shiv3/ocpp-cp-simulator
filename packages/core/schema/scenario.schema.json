@@ -191,6 +191,16 @@
           "exclusiveMinimum": 0,
           "maximum": 1
         },
+        "bidirectional": {
+          "description": "The vehicle can give energy back (V2X, issue #1159): it discharges under an OCPP 2.1 charging profile with a negative setpoint, on a connector with the bidirectional capability. Absent keeps the historical vehicle, which only charges. See docs/concepts/bidirectional-charging.md.",
+          "type": "object",
+          "additionalProperties": true,
+          "required": ["maxDischargePowerKw"],
+          "properties": {
+            "maxDischargePowerKw": { "type": "number", "exclusiveMinimum": 0 },
+            "minSocPercent": { "type": "number", "minimum": 0, "maximum": 100 }
+          }
+        },
         "vehicleBehavior": {
           "description": "What the vehicle wants and when (issue #835): a preset id or a policy, with an optional intent. Absent keeps the historical behavior (the vehicle asks for all it can take from the plug-in on). See docs/concepts/vehicle-behavior.md.",
           "type": "object",

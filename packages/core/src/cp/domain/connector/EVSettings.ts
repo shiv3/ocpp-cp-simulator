@@ -4,6 +4,7 @@ import {
 } from "@ocpp-cp-simulator/vehicle/config";
 import type { ChargingCurvePoint } from "@ocpp-cp-simulator/vehicle/curve";
 import { withNormalizedChargingCurve } from "./ChargingCurve";
+import type { VehicleBidirectional } from "../v2x/V2xSchedule";
 
 /** A point on the piecewise-linear charging curve (defined with the vehicle
  *  model, #835). */
@@ -44,6 +45,13 @@ export interface EVSettings {
    * operating point; it never changes a CSMS charging profile.
    */
   vehicleBehavior?: VehicleBehaviorConfig;
+  /**
+   * The vehicle can give energy back (V2X, OCPP 2.1 block Q, #1159): its
+   * discharge ceiling and the SoC it keeps. Absent means the historical
+   * vehicle, which only charges. It discharges only on a bidirectional
+   * connector, under a charging profile with a negative setpoint.
+   */
+  bidirectional?: VehicleBidirectional;
   /**
    * Credit owed for third-party data in these settings (#458): set when a
    * vehicle profile imported from a catalog is applied, so the attribution

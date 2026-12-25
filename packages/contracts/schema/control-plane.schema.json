@@ -1271,6 +1271,17 @@
       }
     },
     {
+      "method": "cp.monitors.get",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/cp.monitors.get.params"
+      },
+      "result": {
+        "$ref": "#/definitions/cp.monitors.get.result"
+      }
+    },
+    {
       "method": "scenario.definitions.list",
       "explicit": true,
       "socketOnly": false,
@@ -10972,6 +10983,19 @@
         "value"
       ]
     },
+    "cp.monitors.get.params": {
+      "type": "object",
+      "properties": {
+        "cpId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65536
+        }
+      },
+      "required": [
+        "cpId"
+      ]
+    },
     "scenario.definitions.list.params": {
       "type": "object",
       "properties": {
@@ -19367,6 +19391,135 @@
       "required": [
         "key",
         "status"
+      ],
+      "additionalProperties": false
+    },
+    "cp.monitors.get.result": {
+      "type": "object",
+      "properties": {
+        "supported": {
+          "type": "boolean"
+        },
+        "level": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9
+        },
+        "base": {
+          "type": "string",
+          "enum": [
+            "All",
+            "FactoryDefault",
+            "HardWiredOnly"
+          ]
+        },
+        "monitors": {
+          "maxItems": 5000,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "type": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "severity": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9
+              },
+              "value": {
+                "type": "number"
+              },
+              "transaction": {
+                "type": "boolean"
+              },
+              "origin": {
+                "type": "string",
+                "enum": [
+                  "CustomMonitor",
+                  "PreconfiguredMonitor",
+                  "HardWiredMonitor"
+                ]
+              },
+              "component": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "instance": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "evse": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "connectorId": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "id"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              "variable": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "instance": {
+                    "type": "string",
+                    "maxLength": 256
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "severity",
+              "value",
+              "transaction",
+              "origin",
+              "component",
+              "variable"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "supported",
+        "level",
+        "base",
+        "monitors"
       ],
       "additionalProperties": false
     },

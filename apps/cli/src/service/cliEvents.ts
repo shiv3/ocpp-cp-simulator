@@ -249,6 +249,12 @@ export type CLIEvent =
       // #396: the answer to that CALL is decided and about to be sent.
       readonly event: "csms_call_completed";
       readonly data: IncomingCallCompletion;
+    }
+  | {
+      // A configuration key changed value, whoever changed it (the CSMS,
+      // the operator, a scenario). A write-only value is redacted.
+      readonly event: "config_changed";
+      readonly data: { readonly key: string; readonly value: string };
     };
 
 export type EventHandler = (evt: CLIEvent) => void;

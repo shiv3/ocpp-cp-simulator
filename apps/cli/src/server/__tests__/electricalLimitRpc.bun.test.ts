@@ -95,7 +95,12 @@ describe("electrical.limit.* (#931)", () => {
         params: { cpId: CP_ID },
       })) as {
         limits: Array<{ source: string }>;
-        connectors: Array<{ connectorId: number; externalCapW: number | null }>;
+        connectors: Array<{
+          connectorId: number;
+          externalCapW: number | null;
+          boundW: number | null;
+          limitedBy: string;
+        }>;
       };
       expect(got.limits.map((l) => l.source)).toEqual(["dso", "site-ems"]);
       expect(got.connectors).toEqual([

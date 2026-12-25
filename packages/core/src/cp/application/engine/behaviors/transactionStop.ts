@@ -5,6 +5,7 @@ import type {
   StopTransactionOptions,
 } from "../../../domain/charge-point/ChargePoint";
 import type { Connector } from "../../../domain/connector/Connector";
+import type { ConnectorChange } from "../../../domain/connector/ConnectorRecord";
 import type { StopTransactionReason } from "../../../domain/connector/Transaction";
 import {
   ChargingProfilePurposeType,
@@ -176,18 +177,27 @@ export function stopTransaction(
 
   cleanTransaction(cp, connector);
   connector.stopTransaction();
-  if (connector.autoResetToAvailable) {
-    // The reset models the EV driving away: the cable goes with it, so the
-    // next plug-in reports Preparing again (#830 review).
-    cp.updateConnectorStatus(connector.id, OCPPStatus.Available, {
-      with: [{ kind: "cable", plugged: false }],
-    });
-  }
-
   // §5.2: if ChangeAvailability arrived while this transaction was running we
   // returned `Scheduled`; now that it stopped, finalize the deferred
   // availability flip and fire the follow-up StatusNotification.
   const scheduled = connector.scheduledAvailability;
+  // The reset models the EV driving away: the cable goes with it, so the
+  // next plug-in reports Preparing again (#830 review).
+  const driveAway: ConnectorChange[] = connector.autoResetToAvailable
+    ? [{ kind: "cable", plugged: false }]
+    : [];
+  // 1.6 §4.9 F8, "All user actions completed and the connector is scheduled to
+  // become Unavailable": from Finishing to Unavailable, without an Available in
+  // between. 2.x reports its Available first.
+  const straightToUnavailable =
+    !isOcpp2Version(cp.ocppVersion) &&
+    scheduled === "Inoperative" &&
+    connector.availability !== scheduled;
+  if (connector.autoResetToAvailable && !straightToUnavailable) {
+    cp.updateConnectorStatus(connector.id, OCPPStatus.Available, {
+      with: driveAway,
+    });
+  }
   if (scheduled) cp.connectorWiring.levels.settle(connector.id, scheduled);
   if (scheduled && scheduled !== connector.availability) {
     cp.updateConnectorStatus(
@@ -195,7 +205,12 @@ export function stopTransaction(
       scheduled === "Operative"
         ? cp.statusWhenFree(connector.id)
         : OCPPStatus.Unavailable,
-      { with: [{ kind: "availability", availability: scheduled }] },
+      {
+        with: [
+          { kind: "availability", availability: scheduled },
+          ...(straightToUnavailable ? driveAway : []),
+        ],
+      },
     );
     cp.persistAvailability();
   }

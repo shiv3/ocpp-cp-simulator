@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
+import { OCPPStatus } from "../../../domain/types/OcppTypes";
 import { StationRuntime } from "../../charge-point/StationRuntime";
 import { BunSqliteDatabase } from "../../persistence/BunSqliteDatabase";
 import { answerTo, type MockCsms, startMockCsms } from "./mockCsms";
@@ -138,7 +139,7 @@ describe("OCPP 1.6 ChangeAvailability(0) waiting for a transaction", () => {
         "1:Finishing",
         "1:Available",
       ]);
-      expect(s.cp.getConnector(2)?.status).toBe("Unavailable");
+      expect(s.cp.getConnector(2)?.status).toBe(OCPPStatus.Unavailable);
     } finally {
       await s.close();
     }

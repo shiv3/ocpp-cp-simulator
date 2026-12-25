@@ -113,4 +113,29 @@ describe("OCPP 1.6 Scheduled ChangeAvailability", () => {
       await s.stop();
     }
   });
+  it("answers Accepted for the state the busy connector is already in, and drops a pending opposite change (§5.2)", async () => {
+    const s = await stationWithTransaction("CP16-AVAIL-SAME");
+    try {
+      expect(
+        await changeAvailability(s.csms, "avail-same-1", 1, "Operative"),
+      ).toEqual({ status: "Accepted" });
+      expect(
+        await changeAvailability(s.csms, "avail-same-2", 1, "Inoperative"),
+      ).toEqual({ status: "Scheduled" });
+      // Back to the state it is in: Accepted, the Inoperative is dropped.
+      expect(
+        await changeAvailability(s.csms, "avail-same-3", 1, "Operative"),
+      ).toEqual({ status: "Accepted" });
+
+      s.cp.stopTransaction(1, "Local");
+      await s.csms.waitForCall("StopTransaction");
+      await drainWire(s.cp, s.csms);
+      await drainWire(s.cp, s.csms);
+
+      expect(s.cp.getConnector(1)?.availability).toBe("Operative");
+      expect(s.cp.getConnector(1)?.status).toBe(OCPPStatus.Available);
+    } finally {
+      await s.stop();
+    }
+  });
 });

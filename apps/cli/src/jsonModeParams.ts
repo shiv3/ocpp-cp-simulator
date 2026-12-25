@@ -1,3 +1,5 @@
+import { METHODS } from "@ocpp-cp-simulator/contracts/index";
+import { strictParams } from "@ocpp-cp-simulator/contracts/unknownParams";
 import { isOneOf } from "@ocpp-cp-simulator/core/cp/domain/types/FirmwareLogStatus";
 
 /**
@@ -151,4 +153,39 @@ export function requireObject(
     throw new Error(`Missing or invalid parameter: ${key} (expected object)`);
   }
   return val as Record<string, unknown>;
+}
+
+/** `run_scenario_template.maxDurationSeconds`: at most one day, as the RPC
+ *  table bounds it (`scenarioMethods.ts`); the surface parity test pins both. */
+const MAX_DURATION_SECONDS_MAX = 86_400;
+
+export function optionalMaxDurationSeconds(
+  params: Record<string, unknown>,
+): number | undefined {
+  const val = optionalNonNegativeNumber(params, "maxDurationSeconds");
+  if (val !== undefined && val > MAX_DURATION_SECONDS_MAX) {
+    throw new Error(
+      `Invalid parameter: maxDurationSeconds (expected at most ${MAX_DURATION_SECONDS_MAX})`,
+    );
+  }
+  return val;
+}
+
+/**
+ * A command's params with every key its control-plane method does not declare
+ * refused, as the daemon refuses them (SPEC-09); `"$lenient": true` keeps the
+ * old behaviour of ignoring them. A command with no method of the same name
+ * passes through: the dispatcher refuses it as unknown.
+ */
+export function strictCommandParams(
+  command: string,
+  rawParams: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  if (!Object.hasOwn(METHODS, command)) return rawParams ?? {};
+  const strict = strictParams(
+    METHODS[command as keyof typeof METHODS].params,
+    rawParams ?? {},
+  );
+  if (strict.refusal) throw new Error(strict.refusal);
+  return strict.params as Record<string, unknown>;
 }

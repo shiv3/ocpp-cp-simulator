@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "cert201-set-charging-profile-not-supported",
   "name": "OCPP 2.x CP: Set Charging Profile — not supported",
   "description": "The CSMS sends a TxDefaultProfile to a charge point that does not support smart charging (comparable to TC_K_15_CSMS); the charge point answers with a NotSupported CALLERROR.",

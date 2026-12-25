@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "dataflow-charge-to-soc",
   "name": "Data flow: Charge in a loop until the SoC reaches 80%",
   "description": "Starts a session on a 60 kWh EV at 70% and charges in a loop: each pass meters 7 s (2.5 kWh, about 4 points of SoC). The meter step has a loop edge back to itself that exits when connector.power.soc matches a $match gte 80 (an `until` bound) or after 2 hours (`forSeconds` 7200), whichever comes first, and then stops the transaction. Shows $from root connector with a numeric $match in a bounded loop edge. Plug in, run, and watch the SoC rise pass by pass.",

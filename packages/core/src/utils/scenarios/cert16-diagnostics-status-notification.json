@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "cert16-diagnostics-status-notification",
   "name": "OCPP 1.6 CP: DiagnosticsStatusNotification Answered",
   "description": "CP-side flow for OCPP 1.6: the charge point sends a DiagnosticsStatusNotification (UploadFailed) and the Central System must answer it with DiagnosticsStatusNotification.conf.",

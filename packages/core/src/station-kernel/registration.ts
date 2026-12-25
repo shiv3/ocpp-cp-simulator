@@ -22,6 +22,8 @@ export interface RegistrationState {
   /** The CSMS's latest BootNotification answer was `Accepted` and the
    *  connection has not closed since. */
   readonly accepted?: true;
+  /** The latest BootNotification answer was `Pending`. */
+  readonly pending?: true;
   /** Reason of the next BootNotification; absent for `PowerUp`. */
   readonly reason?: Exclude<BootReasonValue, "PowerUp">;
   /** The payload of the last BootNotification the CSMS Accepted, as JSON. */
@@ -35,6 +37,7 @@ export interface RegistrationState {
 /** The facts with their initial values filled in. */
 export interface RegistrationFacts {
   readonly accepted: boolean;
+  readonly pending: boolean;
   readonly reason: BootReasonValue;
   readonly bootedWith: string | null;
   readonly sentFingerprint: string | null;
@@ -43,6 +46,7 @@ export interface RegistrationFacts {
 
 export const INITIAL_REGISTRATION: RegistrationFacts = {
   accepted: false,
+  pending: false,
   reason: "PowerUp",
   bootedWith: null,
   sentFingerprint: null,
@@ -55,6 +59,7 @@ export function registrationFacts(
   if (state === undefined) return INITIAL_REGISTRATION;
   return {
     accepted: state.accepted === true,
+    pending: state.pending === true,
     reason: state.reason ?? "PowerUp",
     bootedWith: state.bootedWith ?? null,
     sentFingerprint: state.sentFingerprint ?? null,
@@ -73,6 +78,7 @@ export function changeRegistration(
     -readonly [K in keyof RegistrationState]: RegistrationState[K];
   } = {};
   if (f.accepted) next.accepted = true;
+  if (f.pending) next.pending = true;
   if (f.reason !== "PowerUp") next.reason = f.reason;
   if (f.bootedWith !== null) next.bootedWith = f.bootedWith;
   if (f.sentFingerprint !== null) next.sentFingerprint = f.sentFingerprint;

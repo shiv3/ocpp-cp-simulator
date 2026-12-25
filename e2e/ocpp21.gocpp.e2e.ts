@@ -247,7 +247,7 @@ test(
 
       expect(payloadOf(started)).toMatchObject({
         eventType: "Started",
-        idToken: { idToken: "TAG-OK", type: "ISO14443" },
+        idToken: { idToken: "TAG-OK", type: "Local" },
         evse: { id: 1, connectorId: 1 },
       });
       expect(payloadOf(meter)).toMatchObject({ evseId: 1 });

@@ -19,6 +19,11 @@ import type {
   SendLocalListItem,
   SendLocalListStatus,
 } from "../../../domain/auth/LocalAuthList";
+import {
+  LOCAL_AUTH_LIST_BYTES_PER_MESSAGE_KEY,
+  SEND_LOCAL_LIST_MAX_BYTES,
+} from "../../../domain/auth/LocalAuthList";
+import { LogType } from "../../../shared/Logger";
 import type { SendLocalListStatusEnumType } from "@ocpp-cp-simulator/ocpp/v201/types/send-local-list-response";
 
 type V201AckHandler = (
@@ -108,9 +113,28 @@ export const handleSendLocalListAckV201 = ((
     };
   }
 
+  // D01.FR.11: LocalAuthListCtrlr.BytesPerMessage limits the request, as
+  // the payload's JSON in UTF-8.
+  const maxBytes =
+    cp.configuration.getInteger(LOCAL_AUTH_LIST_BYTES_PER_MESSAGE_KEY) ??
+    SEND_LOCAL_LIST_MAX_BYTES;
+  const bytes = new TextEncoder().encode(JSON.stringify(req)).length;
+  if (bytes > maxBytes) {
+    ctx.logger.warn(
+      `SendLocalList rejected: ${bytes} bytes > BytesPerMessage ${maxBytes} (D01.FR.11)`,
+      LogType.OCPP,
+    );
+    return {
+      response: { status: "Failed" } satisfies SendLocalListResponseV201,
+    };
+  }
+
   const limits = {
     localAuthListMaxLength: cp.configuration.localAuthListMaxLength(),
     sendLocalListMaxLength: cp.configuration.sendLocalListMaxLength(),
+    // D01.FR.18: versionNumber is greater than 0. A Differential one is never
+    // above the current version then, so it keeps VersionMismatch (D01.FR.19).
+    lowestFullVersion: 1 as const,
   };
   const items: SendLocalListItem[] | undefined =
     req.localAuthorizationList?.map(toLocalListItem);

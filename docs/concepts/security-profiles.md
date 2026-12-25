@@ -456,9 +456,30 @@ on 1.6, unlike 2.x). The station treats them as follows (#734):
   whitepaper; the gate predates #734 and was kept. The other critical events
   have no such gate: `FirmwareUpdated` (#776) and
   `InvalidChargePointCertificate` (#769) are sent at profile 0 too (#839).
-- Known gap (A01.FR.11, #839): a change of `AuthorizationKey` is not recorded
-  in the Security log (`ReconfigurationOfSecurityParameters`, without the key
-  per A01.FR.12).
+- A change of `AuthorizationKey` or `SecurityProfile` is recorded in the
+  [security log](#security-log) as `ReconfigurationOfSecurityParameters`,
+  naming the key, never its value (A01.FR.11/12). It is not critical, so it is
+  not sent.
+
+### Security log
+
+Every security event the station raises, critical or not, sent, queued or
+dropped, goes to a per-station security log first (2.0.1 A04.FR.04, the
+1.6 whitepaper alike), and so does the change of a security parameter
+(`ReconfigurationOfSecurityParameters`, above). The log is kept in memory and
+rolls at 1000 entries; it does not survive a restart. Each entry has
+`timestamp`, `type` and `techInfo`. `GetLog` with `logType` `SecurityLog`
+uploads it as `<cpId>-SecurityLog-<requestId>.jsonl`, one entry per line,
+limited to `oldestTimestamp`..`latestTimestamp` (N01.FR.02), when
+`RealLogUpload` is on; see [diagnostics and log upload](diagnostics-and-log-upload.md).
+Not raised yet although the simulator has the trigger:
+`FailedToAuthenticateAtCsms` (a refused upgrade), `InvalidCsmsCertificate`,
+`InvalidTLSVersion` and `InvalidTLSCipherSuite` (a failed TLS handshake),
+`SettingSystemTime`. A CALL that fails inbound validation (any
+`inboundValidation` mode on 1.6, always on 2.x) is logged as
+`InvalidMessages` with the action and the error code; not critical, so not
+sent. Over SOAP no
+security event is raised.
 
 ### OCPP 2.0.1 and 2.1 behaviour
 
@@ -666,8 +687,11 @@ CALLERROR.
   SOAP once it is logged: a non-critical 1.6 CALL dropped after that, the
   socket closing for one, is only logged, so that success does not say it
   reached the CSMS. A critical 1.6 event is queued instead, see
-  [Security events on 1.6](#security-events-on-16). The automatic
-  `StartupOfTheDevice` and `ResetOrReboot` events stay 1.6-only.
+  [Security events on 1.6](#security-events-on-16). A 2.x `Reset` of the whole
+  station (B11, and a Reset `OnIdle` that comes due, B12) raises
+  `ResetOrReboot` with the boot reason (`RemoteReset`, `ScheduledReset`) as
+  `techInfo`; it is queued and sent after the reboot's `Accepted` boot. Like
+  `StartupOfTheDevice`, it keeps the `SecurityProfile >= 1` gate of 1.6.
 
 #### Get15118EVCertificate relay
 

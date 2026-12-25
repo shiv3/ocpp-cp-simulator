@@ -76,8 +76,7 @@
           "localAuthorizationList": [
             {
               "idToken": {
-                "idToken": "LOCAL-201-1",
-                "type": "ISO14443"
+                "idToken": "LOCAL-201-1"
               },
               "idTokenInfo": {
                 "status": "Accepted"

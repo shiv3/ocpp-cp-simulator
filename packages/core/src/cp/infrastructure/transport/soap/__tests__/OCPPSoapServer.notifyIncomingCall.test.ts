@@ -4,6 +4,7 @@ import { OCPPSoapServer } from "../OCPPSoapServer";
 import type { OCPPSoapServerTarget } from "../OCPPSoapServer";
 import { buildSoapEnvelope, type SoapPayload } from "../soapEnvelope";
 import {
+  OCPP12_DIALECT,
   OCPP15_DIALECT,
   OCPP16_DIALECT,
   type SoapDialect,
@@ -12,6 +13,8 @@ import {
 import type { ChargePoint } from "../../../../domain/charge-point/ChargePoint";
 import type { IncomingCallCompletion } from "../../../../domain/charge-point/ChargePointEvents";
 import { Logger, LogLevel } from "../../../../shared/Logger";
+import { DefaultBootNotification } from "../../../../domain/types/OcppTypes";
+import { createChargePoint } from "../../../charge-point/createChargePoint";
 
 /**
  * #257: the SOAP inbound server must surface every CS→CP call to the scenario
@@ -232,6 +235,137 @@ describe("OCPPSoapServer reports the answer to an inbound call (#396)", () => {
       "received:Reset:uuid:reset-bad",
       "completed:Reset:uuid:reset-bad:CallError:Sender",
     ]);
+  });
+
+  it("answers a handler failure on a valid request with a Receiver Fault and HTTP 500", async () => {
+    // The fake charge point has no ClearCache support, so the shared
+    // handler throws: a station-side failure, not a malformed request.
+    const order: string[] = [];
+    const res = await serverWith(order, {
+      logger: new Logger(LogLevel.ERROR),
+    }).handleRequest("CP", callXml("ClearCache", "uuid:clear-cache", {}));
+
+    expect(res.status).toBe(500);
+    expect(await res.text()).toContain("<s:Value>s:Receiver</s:Value>");
+    expect(order).toEqual([
+      "received:ClearCache:uuid:clear-cache",
+      "completed:ClearCache:uuid:clear-cache:CallError:Receiver",
+    ]);
+  });
+
+  it("keeps a schema violation found during dispatch a Sender Fault", async () => {
+    const order: string[] = [];
+    const res = await serverWith(order, {
+      dialect: OCPP16_DIALECT,
+      logger: new Logger(LogLevel.ERROR),
+    }).handleRequest(
+      "CP",
+      callXml("TriggerMessage", "uuid:trigger-bad", {}, OCPP16_DIALECT),
+    );
+
+    expect(res.status).toBe(400);
+    expect(order).toEqual([
+      "received:TriggerMessage:uuid:trigger-bad",
+      "completed:TriggerMessage:uuid:trigger-bad:CallError:Sender",
+    ]);
+  });
+
+  // The 1.5 ChargePointService WSDL has UnlockStatus Accepted | Rejected and
+  // ConfigurationStatus Accepted | Rejected | NotSupported, as 1.2 has.
+  it.each([
+    ["1.2", OCPP12_DIALECT, "Accepted", "Accepted"],
+    ["1.5", OCPP15_DIALECT, "Accepted", "Accepted"],
+    ["1.6", OCPP16_DIALECT, "Unlocked", "RebootRequired"],
+  ])(
+    "answers UnlockConnector and ChangeConfiguration with a status OCPP %s has (#1580)",
+    async (_version, dialect, unlock, configuration) => {
+      const chargePoint = createChargePoint(
+        "CP",
+        DefaultBootNotification,
+        1,
+        "ws://stub",
+        null,
+        null,
+      );
+      vi.spyOn(chargePoint.configuration, "applyChange").mockReturnValue(
+        "RebootRequired",
+      );
+      const server = new OCPPSoapServer(
+        {
+          cpId: "CP",
+          applyRemoteReset: vi.fn(),
+          isRegisteredSoapChargePoint: () => true,
+          chargePoint,
+          logger: new Logger(LogLevel.ERROR),
+        },
+        undefined,
+        dialect,
+      );
+      const statusOf = async (operation: SoapOperation, payload: SoapPayload) =>
+        /status>([^<]+)</.exec(
+          await (
+            await server.handleRequest(
+              "CP",
+              callXml(operation, `uuid:${operation}`, payload, dialect),
+            )
+          ).text(),
+        )?.[1];
+      expect(await statusOf("UnlockConnector", { connectorId: 1 })).toBe(
+        unlock,
+      );
+      expect(
+        await statusOf("ChangeConfiguration", {
+          key: "HeartbeatInterval",
+          value: "60",
+        }),
+      ).toBe(configuration);
+    },
+  );
+
+  it("keeps an unknown connectorId of SetChargingProfile a Sender Fault (errata 3.39)", async () => {
+    const chargePoint = createChargePoint(
+      "CP",
+      DefaultBootNotification,
+      1,
+      "ws://stub",
+      null,
+      null,
+    );
+    const res = await new OCPPSoapServer(
+      {
+        cpId: "CP",
+        applyRemoteReset: vi.fn(),
+        isRegisteredSoapChargePoint: () => true,
+        chargePoint,
+        logger: new Logger(LogLevel.ERROR),
+      },
+      undefined,
+      OCPP16_DIALECT,
+    ).handleRequest(
+      "CP",
+      callXml(
+        "SetChargingProfile",
+        "uuid:unknown-connector",
+        {
+          connectorId: 9,
+          csChargingProfiles: {
+            chargingProfileId: 1,
+            stackLevel: 0,
+            chargingProfilePurpose: "TxDefaultProfile",
+            chargingProfileKind: "Absolute",
+            chargingSchedule: {
+              chargingRateUnit: "W",
+              chargingSchedulePeriod: { startPeriod: 0, limit: 1000 },
+            },
+          },
+        },
+        OCPP16_DIALECT,
+      ),
+    );
+    expect(res.status).toBe(400);
+    const xml = await res.text();
+    expect(xml).toContain("<s:Value>s:Sender</s:Value>");
+    expect(xml).toContain("connectorId 9 does not exist");
   });
 
   it("reports nothing for a request rejected before dispatch", async () => {

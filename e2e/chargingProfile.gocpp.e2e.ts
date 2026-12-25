@@ -243,7 +243,18 @@ test(
       const lifted = await meterReading(cp, cpId);
       expect(Number(lifted.power)).toBeGreaterThan(3726);
       expect(Number(lifted.current)).toBeGreaterThan(6);
-      expect(await compositePeriods(cpId, "A")).toEqual([]);
+      // No profile and no limit is left: there is no schedule to report (#1600).
+      const composite = assertCommandOk(
+        await csms.command({
+          cpId,
+          action: "GetCompositeSchedule",
+          connectorId: CONNECTOR_ID,
+          duration: 3600,
+          chargingRateUnit: "A",
+        }),
+      );
+      expect(composite.status).toBe("Rejected");
+      expect(composite.chargingSchedule).toBeUndefined();
     } finally {
       await cp.disconnect();
     }

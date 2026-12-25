@@ -38,6 +38,11 @@ export interface ResolveInput {
   readonly firmwareUrl?: string;
   /** Template token to the profile's. */
   readonly tokens: ReadonlyMap<string, string>;
+  /**
+   * Completes the example once its tokens are the profile's: a template leaves
+   * out the type of an OCPP 2.x IdToken, which depends on the token.
+   */
+  readonly complete?: <T>(example: T) => T;
   /** Epoch ms of now, for `<now+Ns>`. */
   readonly now: number;
   /** The connector the run uses (profile `connector_id`); an example's own 1 follows it. */
@@ -157,7 +162,8 @@ export function resolveCall(input: ResolveInput): HookCall {
     }
     return v;
   };
-  const resolved = walk(replaceTokens(call.example, input.tokens));
+  const example = replaceTokens(call.example, input.tokens);
+  const resolved = walk(input.complete ? input.complete(example) : example);
   if (problem !== undefined) return { action: call.action, error: problem };
   const payload = JSON.stringify(resolved);
   const bytes = new TextEncoder().encode(payload).length;

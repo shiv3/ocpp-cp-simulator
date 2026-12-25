@@ -1,3 +1,4 @@
+import { LedgerRegistry } from "./stationSettingLedger";
 import type { JsonObject } from "@ocpp-cp-simulator/contracts/behavior";
 import { cancellablePromise } from "./cancellable";
 import type { ChargePoint } from "../../domain/charge-point/ChargePoint";
@@ -160,6 +161,9 @@ async function sendOcppCallTimed(
 const configurationValueText = (entry: ConfigurationValue): string =>
   Array.isArray(entry.value) ? entry.value.join(",") : String(entry.value);
 
+const configLedgers = new LedgerRegistry<object, string>();
+const unlockLedgers = new LedgerRegistry<object, Connector["unlockResponse"]>();
+
 export const createScenarioExecutorCallbacks = (
   params: ScenarioRuntimeParams,
 ): ScenarioExecutorCallbacks => {
@@ -179,21 +183,33 @@ export const createScenarioExecutorCallbacks = (
   const runStartedAt = clockOf(chargePoint).now();
   // Schema 1.5 (#566): the rules this run armed, released when it ends.
   const armedOwners = new Map<string, RuleOwner>();
-  // SCN-13: station settings this run changed, put back when it ends, so the
-  // next run on the station does not inherit them. The value before the
-  // run's first change of each.
-  let unlockBefore: { value: Connector["unlockResponse"] } | undefined;
-  const configBefore = new Map<string, string>();
+  // SCN-13: station settings this run changed, put back when it ends so the
+  // next run on the station does not inherit them: only while the value is
+  // still the one the runs wrote (see StationSettingLedger).
+  const run = {};
+  const configKeys = new Set<string>();
+  let unlockWritten = false;
   const restoreStationSettings = (): void => {
-    if (unlockBefore) connector.unlockResponse = unlockBefore.value;
-    unlockBefore = undefined;
-    for (const [key, value] of configBefore) {
-      chargePoint.configuration.applyChange(key, value, {
-        operator: true,
-        bypassGuard: true,
-      });
+    if (unlockWritten) {
+      const back = unlockLedgers
+        .ledger(connector, "unlockResponse")
+        .ended(run, connector.unlockResponse);
+      if (back) connector.unlockResponse = back.value;
+      unlockWritten = false;
     }
-    configBefore.clear();
+    for (const key of configKeys) {
+      const entry = chargePoint.configuration.get(key);
+      const back = configLedgers
+        .ledger(chargePoint.configuration, key)
+        .ended(run, entry ? configurationValueText(entry) : "");
+      if (back) {
+        chargePoint.configuration.applyChange(key, back.value, {
+          operator: true,
+          bypassGuard: true,
+        });
+      }
+    }
+    configKeys.clear();
   };
 
   const callbacks: ScenarioExecutorCallbacks & {
@@ -534,8 +550,12 @@ export const createScenarioExecutorCallbacks = (
       chargePoint.sendStatusNotificationRaw(targetId, status, opts);
     },
     onSetUnlockOutcome: (outcome) => {
-      if (!unlockBefore) unlockBefore = { value: connector.unlockResponse };
+      const current = connector.unlockResponse;
       connector.unlockResponse = outcome;
+      unlockLedgers
+        .ledger(connector, "unlockResponse")
+        .wrote(run, current, outcome);
+      unlockWritten = true;
     },
     onArmResponseOverride: (action, status) => {
       chargePoint.armResponseOverride(action, status);
@@ -567,11 +587,18 @@ export const createScenarioExecutorCallbacks = (
       chargePoint.clearCertificateQuirks();
     },
     onConfigSet: (key, value) => {
-      if (!configBefore.has(key)) {
-        const before = chargePoint.configuration.get(key);
-        if (before) configBefore.set(key, configurationValueText(before));
-      }
+      const before = chargePoint.configuration.get(key);
+      const beforeText = before ? configurationValueText(before) : undefined;
       chargePoint.configuration.applyChange(key, value, { operator: true });
+      // Only a write that changed the value is put back: a refused one left
+      // it as it was.
+      const after = chargePoint.configuration.get(key);
+      const afterText = after ? configurationValueText(after) : undefined;
+      if (beforeText === undefined || afterText === undefined) return;
+      configLedgers
+        .ledger(chargePoint.configuration, key)
+        .wrote(run, beforeText, afterText);
+      if (beforeText !== afterText) configKeys.add(key);
     },
     onSendOcppCall: (request) => sendOcppCallTimed(chargePoint, request),
     onSendOcppSend: (request) => chargePoint.sendOcppSend(request),

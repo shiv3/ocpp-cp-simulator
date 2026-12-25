@@ -215,7 +215,7 @@ describe("scenario-driven gocpp e2e", () => {
   );
 
   test(
-    "configSet scenario's change is put back when the run ends (GetVariables sees the value from before the run)",
+    "configSet scenario changes HeartbeatInterval for the run only (GetVariables sees it during the run, the old value after)",
     async () => {
       const version: OcppVersion = "OCPP-2.0.1";
       const csms = getCsms(version);
@@ -252,13 +252,23 @@ describe("scenario-driven gocpp e2e", () => {
         const before = await heartbeatInterval();
         expect(before).not.toBe(HEARTBEAT_INTERVAL_VALUE);
 
+        let duringRun: unknown;
         const result = await runScenario(cp, makeConfigSetScenario(), {
           timeoutMs: 20_000,
+          // The run is parked on its last wait: the configSet node has run,
+          // the run has not ended.
+          onParkStart: async () => {
+            duringRun = await heartbeatInterval();
+            assertCommandResult(await sendRemoteStart(csms, cpId, version));
+          },
         });
         expect(result.completed).toBe(true);
         expect(result.errored).toBe(false);
 
-        // A run puts back the configuration it changed (#1483): the value the CSMS reads is the one from before the run.
+        // The change is in force while the run goes on, and only then: a run
+        // puts back the configuration it changed (#1483), so the value the
+        // CSMS reads afterwards is the one from before the run.
+        expect(duringRun).toBe(HEARTBEAT_INTERVAL_VALUE);
         expect(await heartbeatInterval()).toBe(before);
       } finally {
         await cp.disconnect();

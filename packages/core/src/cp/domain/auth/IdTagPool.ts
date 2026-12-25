@@ -5,7 +5,7 @@ import { cyrb128, draw, xoshiro128ss } from "../../shared/SeededRng";
 /**
  * One pool entry: a bare idTag, or a token with the OCPP 2.x `IdToken.type`
  * it is presented as (NEED-34). A bare string keeps meaning "the default type
- * (`ISO14443`) on 2.x, the idTag on 1.6".
+ * of `defaultIdTokenType` on 2.x, the idTag on 1.6".
  */
 export type IdTagEntry = string | { idToken: string; type?: IdTokenTypeName };
 

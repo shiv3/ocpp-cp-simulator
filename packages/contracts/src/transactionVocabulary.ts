@@ -174,5 +174,48 @@ export const ID_TOKEN_TYPE_VALUES = [
 
 export type IdTokenTypeName = (typeof ID_TOKEN_TYPE_VALUES)[number];
 
-/** The `IdToken.type` sent when a caller names none. */
+/** The `IdToken.type` sent when a caller names none and the token is a
+ *  hexadecimal string (an RFID UID). */
 export const DEFAULT_ID_TOKEN_TYPE: IdTokenTypeName = "ISO14443";
+
+/**
+ * The `IdToken.type` of a token whose caller named no type (#1198). IdTokenEnumType
+ * (OCPP 2.0.1 Part 2, 3.43) describes `ISO14443` as a UID "represented as an
+ * array of 4 or 7 bytes in hexadecimal representation", so only a token made of
+ * hexadecimal digits keeps `ISO14443`; any other token is `Local`, the type
+ * with "No format defined". An explicit type is never replaced.
+ */
+export function defaultIdTokenType(token: string): IdTokenTypeName {
+  return /^[0-9a-fA-F]+$/.test(token) ? DEFAULT_ID_TOKEN_TYPE : "Local";
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
+/**
+ * A copy of `payload` in which every OCPP 2.x IdToken written without a `type`
+ * (`"idToken": { "idToken": "TAG1" }`) has the type of its token by
+ * {@link defaultIdTokenType}. Bundled templates leave the type out, so that a
+ * token replaced by the operator's own is still sent with the type it has. A
+ * type that is there, `groupIdToken`, `customData` and the free-form `data` of
+ * a DataTransfer are never touched.
+ */
+export function fillIdTokenTypes<T>(payload: T): T {
+  const walk = (value: unknown, key: string): unknown => {
+    if (key === "customData" || key === "data") return value;
+    if (Array.isArray(value)) return value.map((item) => walk(item, key));
+    if (!isRecord(value)) return value;
+    const out = Object.fromEntries(
+      Object.entries(value).map(([k, item]) => [k, walk(item, k)]),
+    );
+    if (
+      key === "idToken" &&
+      typeof value.idToken === "string" &&
+      !("type" in value)
+    ) {
+      out.type = defaultIdTokenType(value.idToken);
+    }
+    return out;
+  };
+  return walk(payload, "") as T;
+}

@@ -74,6 +74,14 @@ export interface InboundCallGateOptions {
    */
   readonly silenced?: () => boolean;
   /**
+   * Checked right after {@link silenced}: a refusal answers the CALL with
+   * that CALLERROR and nothing else (2.0.1 B03.FR.08, while BootNotification
+   * is Rejected: SecurityError).
+   */
+  readonly refusal?: () =>
+    | { readonly errorCode: string; readonly errorDescription: string }
+    | undefined;
+  /**
    * How a 2.x `(evseId, connectorId)` maps to a domain connector (#628), to
    * pick the rules bound to that connector. Absent on 1.6, whose CALLs name
    * the domain connector directly.
@@ -122,6 +130,15 @@ export class InboundCallGate {
         `${this.prefix}Boot Rejected (§4.2): ignored ${action} (no response)`,
       );
       exchange.suppress();
+      return { kind: "settled" };
+    }
+
+    const refusal = this.options.refusal?.();
+    if (refusal) {
+      this.options.warn(
+        `${this.prefix}Boot Rejected: replied CallError(${refusal.errorCode}) to ${action}`,
+      );
+      exchange.replyError(refusal.errorCode, refusal.errorDescription);
       return { kind: "settled" };
     }
 

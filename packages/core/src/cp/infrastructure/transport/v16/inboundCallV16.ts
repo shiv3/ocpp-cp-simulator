@@ -9,6 +9,7 @@ import type { GenerationToken } from "../network-sim/NetworkSimController";
 import type { HandlerContext, MessageHandlerRegistry } from "../handlers";
 import { HandlerCallError } from "../handlers/HandlerCallError";
 import { inboundV16Violation } from "../codec/validateV16";
+import { recordInvalidMessage } from "../codec/invalidMessageEvent";
 import { CallExchange } from "../inbound/CallExchange";
 import type { InboundCallGate } from "../inbound/InboundCallGate";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
@@ -96,6 +97,7 @@ export class InboundCallsV16 {
       const violation = inboundV16Violation(action, payload);
       if (violation) {
         const message = `Inbound ${action} ${violation.errorCode}: ${violation.description}`;
+        recordInvalidMessage(this._chargePoint, action, violation.errorCode);
         // Structured line for the trace (`meta.validation` on the CALL's
         // record, packages/trace). It goes out on the WebSocket channel the
         // trace writer already follows, before the handler or the error reply.

@@ -528,12 +528,13 @@ export function buildCompositeWattsSchedule(
   if (inputs.chargePointMaxProfile) profiles.push(inputs.chargePointMaxProfile);
   if (profiles.length === 0) return [];
 
-  // Collect boundary offsets (seconds since anchor) where the effective
-  // limit could change. We seed with 0 to ensure at least one slice; the
-  // window-end at `duration` bounds the last slice but is not emitted.
   // What the schedules are counted from: the transaction's start while one
   // runs, else the anchor (the answer without a transaction).
   const reference = inputs.transactionStart ?? anchor;
+
+  // Collect boundary offsets (seconds since anchor) where the effective
+  // limit could change. We seed with 0 to ensure at least one slice; the
+  // window-end at `duration` bounds the last slice but is not emitted.
   const boundaries = new Set<number>([0]);
   for (const profile of profiles) {
     addProfileBoundaries(

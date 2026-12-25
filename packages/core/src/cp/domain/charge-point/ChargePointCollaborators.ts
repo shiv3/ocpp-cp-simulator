@@ -38,6 +38,7 @@ import { ConfigurationWiring } from "./ConfigurationWiring";
 import type { ConfigurationStore } from "./ConfigurationStore";
 import { DisplayMessagesPart } from "./DisplayMessagesPart";
 import { IdentityRename } from "./IdentityRename";
+import { CsmsUrlChange } from "./CsmsUrlChange";
 import { ConnectionTimeouts } from "./ConnectionTimeouts";
 import { ConnectorStatusControl } from "./ConnectorStatusControl";
 import { ConnectorWiring } from "./ConnectorWiring";
@@ -118,6 +119,7 @@ export interface ChargePointCollaborators {
   readonly deviceModel: DeviceModelPublisher;
   readonly displayMessages: DisplayMessagesPart;
   readonly identityRename: IdentityRename;
+  readonly csmsUrlChange: CsmsUrlChange;
   readonly messaging: StationMessaging;
   readonly notifications: StationNotifications;
   readonly outage: OutageLifecycle;
@@ -195,6 +197,7 @@ export function createCollaborators(
     deviceModel: new DeviceModelPublisher(ctx),
     displayMessages: new DisplayMessagesPart(ctx),
     identityRename: new IdentityRename(inheritCtx(ctx, { id: () => cp.id })),
+    csmsUrlChange: new CsmsUrlChange(ctx),
     messaging: new StationMessaging(inheritCtx(ctx, { chargePoint: cp })),
     notifications: new StationNotifications(ctx),
     outage: new OutageLifecycle(
@@ -233,6 +236,7 @@ export function createCollaborators(
       inheritCtx(ctx, {
         chargePoint: cp,
         identityRename: () => c.identityRename,
+        csmsUrlChange: () => c.csmsUrlChange,
         markStartupEventPending: () => {
           c.boot.startupEventPending = true;
         },

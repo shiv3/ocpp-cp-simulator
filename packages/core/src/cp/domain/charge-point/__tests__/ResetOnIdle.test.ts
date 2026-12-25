@@ -5,6 +5,7 @@ import type { Connector } from "../../connector/Connector";
 import { StationTopology } from "../../topology/StationTopology";
 import type { Outbox } from "../../transport/Outbox";
 import type { ConfigurationStore } from "../ConfigurationStore";
+import type { CsmsUrlChange } from "../CsmsUrlChange";
 import type { IdentityRename } from "../IdentityRename";
 import { ResetOnIdle } from "../ResetOnIdle";
 
@@ -67,6 +68,8 @@ function setup(
     assertPowered,
     identityRename: () =>
       ({ applyPendingAtReboot }) as unknown as IdentityRename,
+    csmsUrlChange: () =>
+      ({ applyPendingAtReboot: () => false }) as unknown as CsmsUrlChange,
     markStartupEventPending,
   });
   const endTransaction = (id: number) => {

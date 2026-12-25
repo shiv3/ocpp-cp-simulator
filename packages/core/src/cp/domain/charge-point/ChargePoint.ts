@@ -296,9 +296,9 @@ export class ChargePoint {
       this.writeConnector(connectorId, write),
   };
   private readonly _parts = createCollaborators(this, this._ctx);
-  /** #924: renaming this charge point through `ChargePointIdentity`. */
-  readonly identityRename = this._parts.identityRename;
+  readonly identityRename = this._parts.identityRename; // #924 rename
   readonly tariffCost = this._parts.tariffCost; // block I (TariffCostDisplay)
+  readonly csmsUrlChange = this._parts.csmsUrlChange; // #569 SimCsmsUrl
   // @ts-expect-error TS6133: tests read and replace the boot data by cast
   private get _bootNotification(): BootNotification {
     return this._parts.boot.bootNotification;

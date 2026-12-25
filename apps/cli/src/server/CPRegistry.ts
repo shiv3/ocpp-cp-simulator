@@ -31,6 +31,8 @@ import {
   wireIdentityRename,
   type IdentityRenameContext,
 } from "./registry/identityRename";
+import { CsmsUrlChanges, type UpdateOptions } from "./registry/csmsUrlChange";
+import { reattachScenarios } from "./registry/reattachScenarios";
 import {
   notifyInitChange,
   notifyRegistryMembership,
@@ -128,6 +130,7 @@ export class CPRegistry {
 
   /** #1143: one TLS root registry per daemon, with and without `--state-db`. */
   readonly tlsRoots: TlsRootRepository;
+  private readonly csmsUrl: CsmsUrlChanges;
 
   constructor(
     private readonly bus: EventBus,
@@ -155,6 +158,9 @@ export class CPRegistry {
     this.chargingSessions = createChargingSessionRepository(database);
     this.scenarioDefinitions = createScenarioRepository(database);
     this.tlsRoots = new TlsRootRepository(database);
+    this.csmsUrl = new CsmsUrlChanges(database, this.services, (i, o) =>
+      this.update(i, o),
+    );
   }
 
   tlsRootReferences(fingerprint: string): string[] {
@@ -222,7 +228,10 @@ export class CPRegistry {
   restoreFromDatabase(opts: { connect?: boolean } = {}): string[] {
     // #924: a restart is a reboot, so pending identities apply first.
     applyPendingIdentitiesFromDatabase(this.identityRenameContext());
-    return restoreFromDatabase(this.restoreContext(), opts);
+    // #569: and so do pending CSMS URLs.
+    return this.csmsUrl.restore(() =>
+      restoreFromDatabase(this.restoreContext(), opts),
+    );
   }
 
   restoreContext(): RestoreContext {
@@ -528,7 +537,10 @@ export class CPRegistry {
    * OCPP version it reads the open state back as a restart does (see
    * {@link keepsOpenState}). The caller follows up with `svc.connect()`.
    */
-  update(init: ChargePointInitOptions): CLIChargePointService {
+  update(
+    init: ChargePointInitOptions,
+    options?: UpdateOptions,
+  ): CLIChargePointService {
     const existing = this.services.get(init.cpId);
     if (!existing) {
       throw new Error(`cpId not found: ${init.cpId}`);
@@ -571,6 +583,7 @@ export class CPRegistry {
       svc = this.instantiate(preparedInit, {
         engineState,
         readBack: keepsOpenState(this.database, previousInit, preparedInit),
+        configurationOverrides: options?.configurationOverrides,
       });
     } catch (error) {
       // The new configuration cannot run: put the old station back, not gone.
@@ -587,17 +600,11 @@ export class CPRegistry {
       const back = this.instantiate(previousInit, {
         engineState,
         readBack: true,
+        configurationOverrides: options?.configurationOverrides,
       });
       // Everything the success path restores: the old station comes back whole.
       this.networkSimManager?.onCpCreated(previousInit.cpId);
-      back.restoreScenariosFromDatabase();
-      for (const { connectorId, definition } of scenarioSnapshot) {
-        try {
-          back.loadScenario(connectorId, definition);
-        } catch {
-          // It loaded before; the original error is the one to report.
-        }
-      }
+      reattachScenarios(back, scenarioSnapshot);
       throw error;
     }
     if (!keepStored) {
@@ -613,17 +620,7 @@ export class CPRegistry {
     // Re-attach scenarios that the previous instance had loaded so the
     // re-created service picks up the same set without the operator
     // having to reload them.
-    svc.restoreScenariosFromDatabase();
-    for (const { connectorId, definition } of scenarioSnapshot) {
-      try {
-        svc.loadScenario(connectorId, definition);
-      } catch (err) {
-        console.warn(
-          `[CPRegistry] Failed to re-attach scenario ${definition.id} to ${preparedInit.cpId}/connector ${connectorId} during update:`,
-          err,
-        );
-      }
-    }
+    reattachScenarios(svc, scenarioSnapshot, preparedInit.cpId);
     // #314: `instantiate` already pinged, but that was *before* the scenarios
     // came back, so a subscriber that inspects them (the `--watch` drain) saw a
     // charge point with none. Ping again now the rebuild is actually complete;
@@ -688,6 +685,7 @@ export class CPRegistry {
       unsubCredentials();
       unsubFirmware();
     });
+    this.csmsUrl.wire(svc, init.cpId);
     wireIdentityRename(
       () => this.identityRenameContext(),
       svc,

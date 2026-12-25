@@ -8,6 +8,7 @@
     "type": "manual"
   },
   "defaultExecutionMode": "oneshot",
+  "maxDurationSeconds": 120,
   "enabled": true,
   "nodes": [
     {

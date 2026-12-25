@@ -68,6 +68,12 @@ export interface DeviceModelVariableDef {
   /** Inclusive bounds of an `integer` / `decimal` variable. */
   readonly min?: number;
   readonly max?: number;
+  /**
+   * A lower bound a SetVariables write must meet (`ValueOutOfRange`) that is
+   * not reported as `minLimit`. HeartbeatInterval's `minLimit > 0` (Part 2
+   * §2.1.5, #1424) is enforced this way so the base report stays as it was.
+   */
+  readonly writeMin?: number;
   readonly unit?: string;
   /**
    * `maxLimit` of a non-numeric variable: for a `string`, its maximum length

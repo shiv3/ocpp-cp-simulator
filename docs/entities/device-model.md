@@ -161,7 +161,7 @@ limit) and the writable switches and fallback texts (#569).
 
 | Variable                                                   | Store key                                 | Mutability | Data type  | Limits                                                 | Default                                           | Persistence |
 | ---------------------------------------------------------- | ----------------------------------------- | ---------- | ---------- | ------------------------------------------------------ | ------------------------------------------------- | ----------- |
-| `OCPPCommCtrlr.HeartbeatInterval`                          | `HeartbeatInterval` (1.6)                 | ReadWrite  | integer    | unit s                                                 | 300                                               | Persistent  |
+| `OCPPCommCtrlr.HeartbeatInterval`                          | `HeartbeatInterval` (1.6)                 | ReadWrite  | integer    | write min 1 (not reported, #1424), unit s              | 300                                               | Persistent  |
 | `OCPPCommCtrlr.WebSocketPingInterval`                      | `WebSocketPingInterval` (1.6)             | ReadWrite  | integer    | min 0, max 2147483, unit s                             | 0                                                 | Persistent  |
 | `OCPPCommCtrlr.ResetRetries`                               | `ResetRetries` (1.6)                      | ReadWrite  | integer    | –                                                      | 1                                                 | Persistent  |
 | `OCPPCommCtrlr.MessageAttempts[TransactionEvent]`          | `TransactionMessageAttempts` (1.6)        | ReadWrite  | integer    | –                                                      | 3                                                 | Persistent  |
@@ -277,6 +277,15 @@ answers `UnknownVariable` and leaves it out of its reports.
 The network-profile variables (`NetworkConfigurationPriority`,
 `ActiveNetworkProfile`, `NetworkProfileConnectionAttempts`) are not registered:
 #569.
+
+HeartbeatInterval (#1424): Part 2 §2.1.5 gives it `minLimit > 0`, so a 2.x
+SetVariables of `0` or less is Rejected with `ValueOutOfRange`. The bound is a
+write check only (`writeMin`): the base report does not carry `minLimit` for it,
+so the report stays byte-identical. A 1.6 ChangeConfiguration and operator
+writes are not affected. On 2.x a BootNotification Accepted with `interval: 0`
+keeps the configured interval running (B01.FR.04 adjusts only for
+`interval > 0`); a positive `interval` drives the heartbeat but is not written
+back into the variable.
 
 ## Reports: GetBaseReport and NotifyReport
 

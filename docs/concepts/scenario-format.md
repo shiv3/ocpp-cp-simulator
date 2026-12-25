@@ -993,6 +993,8 @@ and names a CALLERROR with another id that arrived meanwhile. The result's sever
 (`WARN` in `suite run`) while a wrong code fails the run. `occurrence` is the Nth outcome of that node.
 `idtag_info_status` reads `idTagInfo.status` (1.6) or `idTokenInfo.status` (2.x), and `state_transition` reads
 the `status` (1.6) or `connectorStatus` (2.x) of the StatusNotification, so those two assertions hold on either version.
+Two more types (v1.14) look past the frames: `message_interval` and `recovery_time`; see
+[Message intervals and recovery time](#message-intervals-and-recovery-time-schema-114).
 
 **Connector scope.** Assertions read every frame of the station, whichever connector it is about. `ocpp_sent`, `ocpp_received`,
 `ocpp_absent` and `state_transition` take an optional `connectorId` and/or `evseId` (2.x): only a CALL whose payload names that connector
@@ -1035,6 +1037,43 @@ Each entry in the report's `assertions` array also carries `frameRefs` (#240): t
 ```
 
 A scenario with no `assertions` produces a `SKIPPED` verdict and runs exactly as before.
+
+### Message intervals and recovery time (schema 1.14)
+
+The other assertion types read OCPP frames only. These two judge what the station did over time: the spacing
+of its periodic messages, and how fast it was back after a fault. Both are optional and change nothing for a scenario
+that does not use them.
+
+**Clock and time base.** Every time is read in the time base of the transcript (the times `response_time` reads): the
+station clock on a virtual clock, the wall clock otherwise. Durations in a spec and in a result are station-clock
+milliseconds: on a `--time-scale` run a measured difference is multiplied by the scale, so `maxMs: 60000` means 60 s of
+station time also at `--time-scale 60`. Measured durations are rounded to whole milliseconds; a bound itself passes.
+
+**`message_interval`** takes `action`, `direction` (default `sent`), `minMs` and/or `maxMs`, `minCount` (default 2, at
+least 2) and an optional `payload` that selects the CALLs that count, with the subset rule of `payload_match` (for example
+`{ "eventType": "Updated", "triggerReason": "MeterValuePeriodic" }` on a TransactionEvent). It passes when at least
+`minCount` such CALLs are in the transcript and every spacing between two consecutive ones lies within
+[`minMs`, `maxMs`]. The spacing is measured over the whole run: a run with two transactions also measures the gap
+between them, so narrow the CALLs with `payload` or keep such a run to one transaction. `measuredMs` is the widest
+spacing on a pass and the offending one on a failure.
+
+**`recovery_time`** takes `event`, `action`, `direction` (default `sent`), `maxMs` (required) and `minMs`. For each
+`event` of the run, or only the `occurrence`-th one, it measures the time to the first CALL of `action` captured at or
+after the event and before the next event of the same kind; every judged event must have one within the bounds. The
+events are `connected` (every connection, the first included), `reconnected` (a connection after a disconnect seen in
+this run), `disconnected`, `power_lost` and `power_restored`. No such event, or no such CALL before the next event or the
+end of the run, fails. "After" is capture order: the station logs its first messages on a new socket (BootNotification)
+before it announces the connection, so for `connected` and `reconnected` the frames captured since the preceding
+`disconnected` belong to the new connection, and such a message counts as 0 ms. `measuredMs` is the slowest recovery.
+Events are recorded only for runs whose assertions include
+`message_interval` or `recovery_time` (the runtime is told so when the run starts); a runner that records none, such as
+the k6 export, which judges frames only, fails `recovery_time` with a detail that starts with `not evaluated:` and
+measures `message_interval` without a time scale.
+
+Malformed specs (no `action`, an unknown `event`, `minMs` above `maxMs`, a `minCount` below 2, ...) are flagged by the
+JSON Schema where it can express them, logged as a warning when the run starts, and fail the assertion with the reason
+when it is judged. Each result of these two types carries `evidence`, a line with the measured value and the bound, on a
+pass as on a failure, for example `4 sent MeterValues CALL(s), spacing 10000 to 10500 ms; expected [9000, 11000] ms`.
 
 ### CSMS answers are checked (#1167)
 

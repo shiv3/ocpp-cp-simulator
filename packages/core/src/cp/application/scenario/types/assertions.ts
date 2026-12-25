@@ -22,9 +22,23 @@ export type AssertionType =
   /** Schema 1.14 (#1169): the CALL was answered with a CALLRESULT (no status
    *  to compare: a Heartbeat). A CALLERROR or no answer fails. */
   | "callresult_received"
+  /** Schema 1.14: the spacing between consecutive CALLs of an
+   *  action lies within bounds, over at least `minCount` of them. */
+  | "message_interval"
+  /** Schema 1.14: the time from a station event (a reconnect, a
+   *  power restore) to the first CALL of an action lies within bounds. */
+  | "recovery_time"
   /** Not authorable: the result a run records for CSMS answers that break
    *  the protocol (#1167, `validateResponses` run option). */
   | "response_schema";
+
+/** Station events a `recovery_time` assertion measures from (schema 1.14). */
+export type StationEventKind =
+  | "connected"
+  | "reconnected"
+  | "disconnected"
+  | "power_lost"
+  | "power_restored";
 
 /**
  * How an assertion failure affects the run verdict (#247). "failure"
@@ -125,6 +139,16 @@ export interface AssertionSpec {
    * Default "failure".
    */
   onNoAnswer?: AssertionSeverity;
+  /**
+   * message_interval: the shortest accepted spacing; recovery_time: the
+   * shortest accepted recovery. Station-clock ms; the bound itself passes.
+   * (`maxMs` is the longest, as for response_time.)
+   */
+  minMs?: number;
+  /** message_interval: the fewest CALLs that must be seen. Default 2. */
+  minCount?: number;
+  /** recovery_time: the station event the time is measured from. */
+  event?: StationEventKind;
 }
 
 /**
@@ -220,6 +244,12 @@ export interface AssertionResult {
    * such CALL, no answer).
    */
   measuredMs?: number;
+  /**
+   * message_interval, recovery_time (schema 1.14): what was measured and
+   * against which bound, on a pass and on a failure, e.g.
+   * `4 sent MeterValues CALL(s), spacing 10000 to 10500 ms; expected <= 11000 ms`.
+   */
+  evidence?: string;
   /**
    * #240: transcript frames this result is about — the `seq` (capture-order
    * index) of each frame that satisfied the check (on pass) or triggered the

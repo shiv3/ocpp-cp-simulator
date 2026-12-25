@@ -113,6 +113,9 @@ export interface StationStore {
   loadConnector(connectorId: number): ConnectorRuntimeSnapshot | null;
   /** The stored availability flag of a connector, or null; a failure throws. */
   loadAvailability(connectorId: number): OCPPAvailability | null;
+  /** OCPP 2.x: turn connector flags an older build stored as in force into the
+   *  connectors' own, once; a failure throws. */
+  resetAvailabilityInForce(): void;
   /** The stored flag of the connector's EVSE, or null. */
   loadEvseAvailability(connectorId: number): OCPPAvailability | null;
   /** The stored outbox, by ascending `seq`; a failure throws. */

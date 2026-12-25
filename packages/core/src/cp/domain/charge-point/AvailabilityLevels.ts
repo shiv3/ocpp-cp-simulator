@@ -103,6 +103,7 @@ export class AvailabilityLevels {
    *  2.0.1 G03.FR.08, G04.FR.09). */
   load(connectorIds: readonly number[]): void {
     const store = this.host.store();
+    if (this.hasLevels) store.resetAvailabilityInForce();
     const stationInoperative = store.loadAvailability(0) === "Inoperative";
     if (stationInoperative)
       this.change({ level: "station", to: "Inoperative" });

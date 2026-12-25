@@ -89,8 +89,8 @@ export interface SecurityEventRaised {
   readonly techInfo?: string;
 }
 
-/** 1.6 (#734): a critical security event raised now, sent after the next
- *  Accepted boot (A04.FR.02). Other versions ignore it. */
+/** 1.6 (#734) and 2.x: a critical security event raised now, sent after the
+ *  next Accepted boot (A04.FR.02). SOAP ignores it. */
 export interface SecurityEventQueued {
   readonly kind: "securityEventQueued";
   readonly type: string;

@@ -68,12 +68,24 @@ export interface DeviceModelVariableDef {
   /** Inclusive bounds of an `integer` / `decimal` variable. */
   readonly min?: number;
   readonly max?: number;
+  /**
+   * A lower bound a SetVariables write must meet (`ValueOutOfRange`) that is
+   * not reported as `minLimit`. HeartbeatInterval's `minLimit > 0` (Part 2
+   * §2.1.5, #1424) is enforced this way so the base report stays as it was.
+   */
+  readonly writeMin?: number;
   readonly unit?: string;
   /**
    * `maxLimit` of a non-numeric variable: for a `string`, its maximum length
    * (VariableCharacteristicsType). Reported only; `max` stays for numbers.
    */
   readonly maxLimit?: number;
+  /**
+   * The reported `maxLimit` is the upper bound of the store key, set when the
+   * station defines it (`LocalAuthListCtrlr.Entries` and
+   * `LocalAuthListMaxLength`, D01.FR.12). Reported only.
+   */
+  readonly maxLimitFromKey?: boolean;
   /**
    * `false` when no monitor may be installed on the variable (reported as
    * `supportsMonitoring: false`; SetVariableMonitoring answers

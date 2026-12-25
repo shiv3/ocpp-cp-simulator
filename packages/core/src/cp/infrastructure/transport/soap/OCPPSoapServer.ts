@@ -28,8 +28,10 @@ import {
   coerceAndSchemaForOperation,
   dispatchSoapCallViaV16Registry,
   SoapRequestValidationError,
-  transformResponseForOcpp12,
+  transformResponseBefore16,
 } from "./v16RegistryDispatch";
+import { HandlerCallError } from "../handlers/HandlerCallError";
+import { OCPPErrorCodeV16 } from "@ocpp-cp-simulator/ocpp/index";
 
 export interface OCPPSoapServerTarget {
   readonly cpId: string;
@@ -181,8 +183,8 @@ export class OCPPSoapServer {
         this.target.logger
       ) {
         notifyIncomingCall();
-        // Dispatch through the shared v16 registry. 1.2 narrows a few enum
-        // tokens afterwards; 1.5 shares 1.6's enums so needs no transform.
+        // Dispatch through the shared v16 registry. 1.2 and 1.5 narrow a few
+        // enum tokens afterwards.
         try {
           const dispatched = await dispatchSoapCallViaV16Registry({
             operation: envelope.operation,
@@ -194,9 +196,8 @@ export class OCPPSoapServer {
           responsePayload = dispatched.payload;
           afterResponse = dispatched.afterResponse;
 
-          // Transform response for 1.2 (narrow enum mapping)
-          if (isV12Supported) {
-            responsePayload = transformResponseForOcpp12(
+          if (!isV16Supported) {
+            responsePayload = transformResponseBefore16(
               envelope.operation,
               responsePayload,
             );
@@ -209,9 +210,19 @@ export class OCPPSoapServer {
           if (dispatchErr instanceof SoapRequestValidationError) {
             throw new OCPPSoapFaultError(errorMessage(dispatchErr));
           }
-          // If dispatch fails, treat as not-implemented
+          // The request passed parsing, identity and schema checks, so any
+          // other failure happened while processing it: a Receiver fault
+          // (SOAP 1.2 Part 1 §5.4.6) with HTTP 500 (Part 2 §7.5.2.2). Only a
+          // handler that blames a value of the request stays Sender (1.6
+          // errata 3.39, an unknown connectorId).
+          const sender =
+            dispatchErr instanceof HandlerCallError &&
+            dispatchErr.errorCode ===
+              OCPPErrorCodeV16.PropertyConstraintViolation;
           throw new OCPPSoapFaultError(
             `Dispatch error for ${envelope.operation}: ${errorMessage(dispatchErr)}`,
+            sender ? 400 : 500,
+            sender ? "Sender" : "Receiver",
           );
         }
       } else {

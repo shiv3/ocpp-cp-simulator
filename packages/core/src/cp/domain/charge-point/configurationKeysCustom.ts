@@ -327,14 +327,9 @@ export const CustomConfigurationKeys = {
     allowed: SIGNED_METER_MODES,
   } as StringConfigurationKey,
   // OCPP 2.x DisplayMessageCtrlr (2.0.1 Part 2 §2.12, 2.1 §2.13). 2.x only.
-  // `Available` and the two lists describe the station; `Enabled` turns
+  // Defined only by a station with `chargerCapabilities.displayMessages`.
+  // The two lists describe the station; `Enabled` turns
   // SetDisplayMessage off (Rejected) without forgetting stored messages.
-  DisplayMessageAvailable: {
-    name: "DisplayMessageAvailable",
-    required: false,
-    readonly: true,
-    type: "boolean",
-  } as BooleanConfigurationKey,
   DisplayMessageEnabled: {
     name: "DisplayMessageEnabled",
     required: false,

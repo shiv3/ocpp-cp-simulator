@@ -1,4 +1,29 @@
 {
+  "cert16-diagnostics-status-notification": {
+    "assertions": [
+      "diagnostics-status-answered"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-firmware-status-notification": {
+    "assertions": [
+      "firmware-status-answered"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-meter-values": {
+    "assertions": [
+      "meter-values-sent",
+      "meter-values-answered"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
   "cert16-octt-strictness-probe": {
     "assertions": [
       "no-auto-get-configuration",
@@ -14,7 +39,11 @@
       "reserve-accepted",
       "started-with-reserved-tag",
       "start-after-reserve",
-      "stop-after-start"
+      "stop-after-start",
+      "csms-authorize-accepted",
+      "csms-start-transaction-accepted",
+      "csms-stop-transaction-answered",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -33,7 +62,11 @@
       "preparing",
       "started",
       "charging",
-      "stop-after-start"
+      "stop-after-start",
+      "csms-authorize-accepted",
+      "csms-start-transaction-accepted",
+      "csms-stop-transaction-answered",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -45,7 +78,10 @@
       "authorize-accepted",
       "started",
       "authorize-first",
-      "stop-after-start"
+      "stop-after-start",
+      "csms-start-transaction-accepted",
+      "csms-stop-transaction-answered",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -55,7 +91,11 @@
     "assertions": [
       "started",
       "stopped-by-ev",
-      "stop-after-start"
+      "stop-after-start",
+      "csms-authorize-accepted",
+      "csms-start-transaction-accepted",
+      "csms-stop-transaction-answered",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -66,7 +106,9 @@
       "remote-start-received",
       "remote-start-accepted",
       "started",
-      "start-after-remote-start"
+      "start-after-remote-start",
+      "csms-start-transaction-accepted",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -77,7 +119,10 @@
       "remote-start-accepted",
       "started",
       "remote-stop-accepted",
-      "stop-after-remote-stop"
+      "stop-after-remote-stop",
+      "csms-start-transaction-accepted",
+      "csms-stop-transaction-answered",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -87,7 +132,12 @@
     "assertions": [
       "started",
       "remote-stop-accepted",
-      "stop-after-remote-stop"
+      "stop-after-remote-stop",
+      "csms-authorize-accepted",
+      "csms-start-transaction-accepted",
+      "csms-stop-transaction-answered",
+      "csms-status-notification-answered",
+      "stopped-remote"
     ],
     "ocppVersions": [
       "1.6"
@@ -97,7 +147,11 @@
     "assertions": [
       "reset-hard",
       "reset-accepted",
-      "stopped-by-reset"
+      "stopped-by-reset",
+      "csms-authorize-accepted",
+      "csms-start-transaction-accepted",
+      "csms-boot-after-reset-answered",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -107,7 +161,12 @@
     "assertions": [
       "reset-soft",
       "reset-accepted",
-      "stopped-by-reset"
+      "stopped-by-reset",
+      "csms-authorize-accepted",
+      "csms-start-transaction-accepted",
+      "csms-stop-transaction-answered",
+      "csms-boot-after-reset-answered",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -117,7 +176,11 @@
     "assertions": [
       "started",
       "unlock-received",
-      "unlocked"
+      "unlocked",
+      "csms-authorize-accepted",
+      "csms-start-transaction-accepted",
+      "csms-stop-transaction-answered",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -127,7 +190,11 @@
     "assertions": [
       "started",
       "unlock-received",
-      "unlock-failed"
+      "unlock-failed",
+      "csms-authorize-accepted",
+      "csms-start-transaction-accepted",
+      "csms-stop-transaction-answered",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -162,7 +229,8 @@
     "assertions": [
       "authorize-tag",
       "authorize-invalid",
-      "no-start"
+      "no-start",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -172,7 +240,8 @@
     "assertions": [
       "authorize-tag",
       "authorize-expired",
-      "no-start"
+      "no-start",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -182,7 +251,8 @@
     "assertions": [
       "authorize-tag",
       "authorize-blocked",
-      "no-start"
+      "no-start",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -192,7 +262,8 @@
     "assertions": [
       "lock-failure-reported",
       "no-start",
-      "available-again"
+      "available-again",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -212,7 +283,11 @@
     "assertions": [
       "remote-stop-received",
       "remote-stop-rejected",
-      "stop-after-refusal"
+      "stop-after-refusal",
+      "csms-authorize-accepted",
+      "csms-start-transaction-accepted",
+      "csms-stop-transaction-answered",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -229,7 +304,8 @@
   },
   "cert16-tc042-1-get-local-list-version-not-supported": {
     "assertions": [
-      "get-local-list-version-received"
+      "get-local-list-version-received",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -237,7 +313,8 @@
   },
   "cert16-tc042-2-get-local-list-version-empty": {
     "assertions": [
-      "get-local-list-version-received"
+      "get-local-list-version-received",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -246,7 +323,8 @@
   "cert16-tc043-1-send-local-list-not-supported": {
     "assertions": [
       "send-local-list-received",
-      "not-supported"
+      "not-supported",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -255,7 +333,8 @@
   "cert16-tc043-3-send-local-list-failed": {
     "assertions": [
       "send-local-list-received",
-      "failed"
+      "failed",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -264,7 +343,8 @@
   "cert16-tc043-4-send-local-list-full": {
     "assertions": [
       "full-update",
-      "accepted"
+      "accepted",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -275,7 +355,8 @@
       "full-update",
       "full-accepted",
       "differential-update",
-      "differential-accepted"
+      "differential-accepted",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -287,7 +368,11 @@
       "firmware-0",
       "firmware-1",
       "firmware-2",
-      "firmware-3"
+      "firmware-3",
+      "csms-firmware-status-0-answered",
+      "csms-firmware-status-1-answered",
+      "csms-firmware-status-2-answered",
+      "csms-firmware-status-3-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -297,7 +382,10 @@
     "assertions": [
       "update-firmware-received",
       "firmware-0",
-      "firmware-1"
+      "firmware-1",
+      "csms-firmware-status-0-answered",
+      "csms-firmware-status-1-answered",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -309,7 +397,12 @@
       "firmware-0",
       "firmware-1",
       "firmware-2",
-      "firmware-3"
+      "firmware-3",
+      "csms-firmware-status-0-answered",
+      "csms-firmware-status-1-answered",
+      "csms-firmware-status-2-answered",
+      "csms-firmware-status-3-answered",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -319,7 +412,9 @@
     "assertions": [
       "get-diagnostics-received",
       "diagnostics-0",
-      "diagnostics-1"
+      "diagnostics-1",
+      "csms-diagnostics-status-0-answered",
+      "csms-diagnostics-status-1-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -328,7 +423,8 @@
   "cert16-tc048-1-reserve-now-faulted": {
     "assertions": [
       "reserve-received",
-      "reserve-faulted"
+      "reserve-faulted",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -337,7 +433,8 @@
   "cert16-tc048-2-reserve-now-occupied": {
     "assertions": [
       "reserve-received",
-      "reserve-occupied"
+      "reserve-occupied",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -346,7 +443,8 @@
   "cert16-tc048-3-reserve-now-unavailable": {
     "assertions": [
       "reserve-received",
-      "reserve-unavailable"
+      "reserve-unavailable",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -367,7 +465,8 @@
       "reserved",
       "cancel-accepted",
       "cancel-after-reserve",
-      "available-again"
+      "available-again",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -386,7 +485,8 @@
     "assertions": [
       "trigger-received",
       "trigger-accepted",
-      "status-after-trigger"
+      "status-after-trigger",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -405,7 +505,11 @@
     "assertions": [
       "started",
       "txdefault-profile",
-      "profile-accepted"
+      "profile-accepted",
+      "csms-authorize-accepted",
+      "csms-start-transaction-accepted",
+      "csms-stop-transaction-answered",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -415,7 +519,11 @@
     "assertions": [
       "started",
       "tx-profile",
-      "profile-accepted"
+      "profile-accepted",
+      "csms-authorize-accepted",
+      "csms-start-transaction-accepted",
+      "csms-stop-transaction-answered",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -425,7 +533,10 @@
     "assertions": [
       "profile-in-remote-start",
       "remote-start-accepted",
-      "started"
+      "started",
+      "csms-start-transaction-accepted",
+      "csms-stop-transaction-answered",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "1.6"
@@ -472,11 +583,58 @@
       "1.6"
     ]
   },
+  "cert16-time-notation": {
+    "assertions": [
+      "status-offset-answered",
+      "meter-values-offset-answered",
+      "heartbeat-answered"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert16-transaction-delivered-late": {
+    "assertions": [
+      "start-transaction-answered",
+      "stop-transaction-answered"
+    ],
+    "ocppVersions": [
+      "1.6"
+    ]
+  },
+  "cert201-alert-event-cleared": {
+    "assertions": [
+      "notify-cleared-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-alert-event-hardwired-monitor": {
+    "assertions": [
+      "notify-hardwired-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-alert-event-write-only": {
+    "assertions": [
+      "notify-write-only-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
   "cert201-authorize-blocked": {
     "assertions": [
       "authorize-token",
       "authorize-blocked",
-      "no-start-event"
+      "no-start-event",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "2.0.1",
@@ -487,7 +645,8 @@
     "assertions": [
       "authorize-token",
       "authorize-expired",
-      "no-start-event"
+      "no-start-event",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "2.0.1",
@@ -498,7 +657,8 @@
     "assertions": [
       "authorize-token",
       "authorize-invalid",
-      "no-start-event"
+      "no-start-event",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "2.0.1",
@@ -511,7 +671,8 @@
       "reserved",
       "cancel-accepted",
       "cancel-after-reserve",
-      "available-again"
+      "available-again",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "2.0.1",
@@ -534,7 +695,9 @@
       "authorize-accepted",
       "started",
       "authorize-first",
-      "ended"
+      "ended",
+      "started-answered-with-authorization",
+      "transaction-events-answered"
     ],
     "ocppVersions": [
       "2.0.1",
@@ -545,7 +708,19 @@
     "assertions": [
       "occupied",
       "started",
-      "ended"
+      "ended",
+      "started-answered-with-authorization",
+      "transaction-events-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-clear-authorization-cache-rejected": {
+    "assertions": [
+      "clear-cache-received",
+      "clear-cache-rejected"
     ],
     "ocppVersions": [
       "2.0.1",
@@ -561,9 +736,88 @@
       "2.1"
     ]
   },
+  "cert201-clear-charging-profile-by-criteria": {
+    "assertions": [
+      "set-charging-profile-accepted",
+      "clear-charging-profile-by-criteria",
+      "clear-charging-profile-accepted"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-clear-charging-profile-by-id": {
+    "assertions": [
+      "set-charging-profile-accepted",
+      "clear-charging-profile-by-id",
+      "clear-charging-profile-accepted",
+      "clear-after-set"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-clear-charging-profile-unknown": {
+    "assertions": [
+      "clear-charging-profile-criteria",
+      "clear-charging-profile-unknown"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-clock-aligned-values-ended": {
+    "assertions": [
+      "tx-started-answered",
+      "tx-charging-answered",
+      "tx-ended-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-clock-aligned-values-signed": {
+    "assertions": [
+      "tx-started-answered",
+      "tx-charging-answered",
+      "tx-ended-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-clock-aligned-values-transaction": {
+    "assertions": [
+      "tx-started-answered",
+      "tx-charging-answered",
+      "meter-values-clock-answered",
+      "notify-fiscal-answered",
+      "tx-meter-clock-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
   "cert201-cold-boot": {
     "assertions": [
       "idle-no-transaction"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-custom-data": {
+    "assertions": [
+      "status-custom-answered",
+      "tx-custom-answered",
+      "csms-transaction-ended-answered"
     ],
     "ocppVersions": [
       "2.0.1",
@@ -584,7 +838,130 @@
   "cert201-ev-side-disconnect": {
     "assertions": [
       "started",
-      "stopped-by-ev"
+      "stopped-by-ev",
+      "csms-authorize-accepted",
+      "csms-transaction-event-authorized",
+      "csms-transaction-ended-answered",
+      "csms-status-notification-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-external-limit-cleared": {
+    "assertions": [
+      "cleared-limit-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-external-limit-cleared-transaction": {
+    "assertions": [
+      "tx-started-answered",
+      "tx-charging-answered",
+      "cleared-limit-answered",
+      "tx-rate-changed-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-external-limit-set": {
+    "assertions": [
+      "notify-limit-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-get-composite-schedule-evse": {
+    "assertions": [
+      "get-composite-schedule-evse",
+      "get-composite-schedule-accepted"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-get-composite-schedule-station": {
+    "assertions": [
+      "get-composite-schedule-station",
+      "get-composite-schedule-accepted"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-get-local-list-version-empty": {
+    "assertions": [
+      "get-local-list-version-received"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-get-local-list-version-listed": {
+    "assertions": [
+      "get-local-list-version-received"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-get-variables-multiple": {
+    "assertions": [
+      "get-variables-received",
+      "get-variables-two-items"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-get-variables-single": {
+    "assertions": [
+      "get-variables-received",
+      "get-variables-offline-threshold"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-lock-failure-event": {
+    "assertions": [
+      "notify-lock-failure-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-meter-values": {
+    "assertions": [
+      "meter-values-sent",
+      "meter-values-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-notify-event": {
+    "assertions": [
+      "alert-sent",
+      "alert-answered",
+      "periodic-sent",
+      "periodic-answered"
     ],
     "ocppVersions": [
       "2.0.1",
@@ -595,7 +972,10 @@
     "assertions": [
       "remote-start-accepted",
       "started",
-      "start-after-request"
+      "start-after-request",
+      "csms-transaction-event-authorized",
+      "csms-status-notification-answered",
+      "remote-start-received"
     ],
     "ocppVersions": [
       "2.0.1",
@@ -619,7 +999,10 @@
       "started",
       "remote-stop-accepted",
       "ended-after-request",
-      "ended"
+      "ended",
+      "csms-transaction-event-authorized",
+      "csms-transaction-ended-answered",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "2.0.1",
@@ -630,7 +1013,12 @@
     "assertions": [
       "started",
       "remote-stop-accepted",
-      "ended-remote"
+      "ended-remote",
+      "csms-authorize-accepted",
+      "csms-transaction-event-authorized",
+      "csms-transaction-ended-answered",
+      "csms-status-notification-answered",
+      "ended-after-request"
     ],
     "ocppVersions": [
       "2.0.1",
@@ -641,7 +1029,37 @@
     "assertions": [
       "remote-stop-received",
       "remote-stop-rejected",
-      "ended-after-refusal"
+      "ended-after-refusal",
+      "csms-authorize-accepted",
+      "csms-transaction-event-authorized",
+      "csms-transaction-ended-answered",
+      "csms-status-notification-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-reservation-expired": {
+    "assertions": [
+      "reserve-accepted",
+      "status-reserved",
+      "status-reserved-answered",
+      "reservation-expired",
+      "reservation-update-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-reservation-removed-faulted": {
+    "assertions": [
+      "reserve-accepted",
+      "status-reserved",
+      "status-reserved-answered",
+      "reservation-removed",
+      "reservation-update-answered"
     ],
     "ocppVersions": [
       "2.0.1",
@@ -651,7 +1069,8 @@
   "cert201-reserve-now-faulted": {
     "assertions": [
       "reserve-received",
-      "reserve-faulted"
+      "reserve-faulted",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "2.0.1",
@@ -661,7 +1080,8 @@
   "cert201-reserve-now-occupied": {
     "assertions": [
       "reserve-received",
-      "reserve-occupied"
+      "reserve-occupied",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "2.0.1",
@@ -681,7 +1101,8 @@
   "cert201-reserve-now-unavailable": {
     "assertions": [
       "reserve-received",
-      "reserve-unavailable"
+      "reserve-unavailable",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "2.0.1",
@@ -692,7 +1113,24 @@
     "assertions": [
       "reset-immediate",
       "reset-accepted",
-      "ended-by-reset"
+      "ended-by-reset",
+      "csms-authorize-accepted",
+      "csms-transaction-event-authorized",
+      "csms-transaction-ended-answered",
+      "csms-boot-after-reset-accepted",
+      "csms-status-notification-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-reset-no-transaction-onidle": {
+    "assertions": [
+      "reset-accepted",
+      "boot-after-reset",
+      "reboot-boot-answered",
+      "reboot-boot-accepted"
     ],
     "ocppVersions": [
       "2.0.1",
@@ -702,7 +1140,417 @@
   "cert201-reset-onidle": {
     "assertions": [
       "reset-on-idle",
-      "reset-scheduled"
+      "reset-scheduled",
+      "csms-authorize-accepted",
+      "csms-transaction-event-authorized",
+      "csms-status-notification-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-sampled-values-ended": {
+    "assertions": [
+      "tx-started-answered",
+      "tx-charging-answered",
+      "tx-ended-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-sampled-values-signed": {
+    "assertions": [
+      "tx-started-answered",
+      "tx-charging-answered",
+      "tx-ended-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-sampled-values-updated": {
+    "assertions": [
+      "tx-started-answered",
+      "tx-charging-answered",
+      "tx-periodic-1-answered",
+      "tx-periodic-2-answered",
+      "tx-periodic-3-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-send-local-list-differential-remove": {
+    "assertions": [
+      "send-local-list-update-type",
+      "send-local-list-accepted"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-send-local-list-differential-update": {
+    "assertions": [
+      "send-local-list-update-type",
+      "send-local-list-accepted"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-send-local-list-full-empty": {
+    "assertions": [
+      "send-local-list-update-type",
+      "send-local-list-accepted"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-send-local-list-full-entries": {
+    "assertions": [
+      "send-local-list-update-type",
+      "send-local-list-accepted"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-set-charging-profile-all-evse": {
+    "assertions": [
+      "set-charging-profile-all-evse",
+      "set-charging-profile-accepted"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-set-charging-profile-multiple": {
+    "assertions": [
+      "set-charging-profile-tx-default-first",
+      "set-charging-profile-station-max-second",
+      "set-charging-profile-accepted",
+      "set-charging-profile-again-accepted"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-set-charging-profile-not-supported": {
+    "assertions": [
+      "set-charging-profile-not-supported"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-set-charging-profile-recurring": {
+    "assertions": [
+      "set-charging-profile-recurring",
+      "set-charging-profile-accepted"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-set-charging-profile-replace": {
+    "assertions": [
+      "set-charging-profile-limit-8",
+      "set-charging-profile-limit-6",
+      "set-charging-profile-accepted",
+      "set-charging-profile-again-accepted"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-set-charging-profile-station-max": {
+    "assertions": [
+      "set-charging-profile-station-max",
+      "set-charging-profile-accepted"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-set-charging-profile-tx-default": {
+    "assertions": [
+      "set-charging-profile-tx-default",
+      "set-charging-profile-accepted"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-set-charging-profile-tx-running": {
+    "assertions": [
+      "set-charging-profile-tx-running",
+      "set-charging-profile-accepted"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-set-variables-multiple": {
+    "assertions": [
+      "set-variables-received",
+      "set-variables-two-items"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-set-variables-single": {
+    "assertions": [
+      "set-variables-received",
+      "set-variables-offline-threshold"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-transaction-begin-evse-unknown": {
+    "assertions": [
+      "tx-started-answered",
+      "tx-evse-known-answered",
+      "tx-charging-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-transaction-begin-meter-value": {
+    "assertions": [
+      "tx-started-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-transaction-ev-side-disconnect-suspend": {
+    "assertions": [
+      "tx-started-answered",
+      "tx-charging-answered",
+      "tx-ev-lost-answered",
+      "status-available-answered",
+      "event-available-answered",
+      "tx-replugged-answered",
+      "tx-resumed-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-transaction-seqno-restart": {
+    "assertions": [
+      "tx1-started-answered",
+      "tx1-charging-answered",
+      "tx1-ended-answered",
+      "tx2-started-answered",
+      "tx2-charging-answered",
+      "tx2-ended-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-transaction-start-data-signed": {
+    "assertions": [
+      "authorize-answered",
+      "authorize-accepted",
+      "status-occupied-answered",
+      "event-occupied-answered",
+      "tx-started-answered",
+      "tx-charging-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-transaction-start-energy-transfer": {
+    "assertions": [
+      "authorize-answered",
+      "authorize-accepted",
+      "status-occupied-answered",
+      "event-occupied-answered",
+      "tx-started-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-transaction-start-ev-detected": {
+    "assertions": [
+      "tx-started-answered",
+      "csms-transaction-ended-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-transaction-start-ev-not-ready": {
+    "assertions": [
+      "tx-started-answered",
+      "tx-plugged-in-answered",
+      "tx-suspended-ev-answered",
+      "csms-transaction-event-authorized"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-transaction-start-power-path-closed": {
+    "assertions": [
+      "authorize-answered",
+      "authorize-accepted",
+      "status-occupied-answered",
+      "event-occupied-answered",
+      "tx-started-answered",
+      "tx-charging-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-transaction-stop-energy-transfer-ended": {
+    "assertions": [
+      "tx-started-answered",
+      "tx-charging-answered",
+      "tx-stop-authorized-answered",
+      "tx-ended-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-transaction-stop-ev-connect-timeout": {
+    "assertions": [
+      "tx-started-answered",
+      "tx-ended-answered",
+      "csms-transaction-event-authorized"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-transaction-stop-ev-departed": {
+    "assertions": [
+      "tx-started-answered",
+      "tx-ev-disconnected-answered",
+      "tx-ended-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-transaction-stop-ev-disconnected-station-side": {
+    "assertions": [
+      "tx-started-answered",
+      "tx-charging-answered",
+      "tx-stop-authorized-answered",
+      "status-available-answered",
+      "event-available-answered",
+      "tx-ended-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-transaction-stop-ev-side-deauthorized": {
+    "assertions": [
+      "tx-started-answered",
+      "tx-charging-answered",
+      "tx-suspended-answered",
+      "tx-ended-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-transaction-stop-local-authorized": {
+    "assertions": [
+      "tx-started-answered",
+      "tx-charging-answered",
+      "tx-ended-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-transaction-stop-suspended-ev": {
+    "assertions": [
+      "tx-started-answered",
+      "tx-charging-answered",
+      "tx-ended-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-trigger-firmware-status": {
+    "assertions": [
+      "trigger-accepted",
+      "firmware-status-notification-after-trigger",
+      "firmware-status-idle",
+      "firmware-status-notification-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-trigger-heartbeat": {
+    "assertions": [
+      "trigger-accepted",
+      "heartbeat-after-trigger",
+      "heartbeat-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-trigger-log-status": {
+    "assertions": [
+      "trigger-accepted",
+      "log-status-notification-after-trigger",
+      "log-status-idle",
+      "log-status-notification-answered"
     ],
     "ocppVersions": [
       "2.0.1",
@@ -713,7 +1561,8 @@
     "assertions": [
       "trigger-received",
       "trigger-accepted",
-      "status-after-trigger"
+      "status-after-trigger",
+      "csms-status-notification-answered"
     ],
     "ocppVersions": [
       "2.0.1",
@@ -730,11 +1579,200 @@
       "2.1"
     ]
   },
+  "cert201-trigger-meter-values-all": {
+    "assertions": [
+      "trigger-accepted",
+      "meter-values-after-trigger",
+      "meter-values-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-trigger-meter-values-evse": {
+    "assertions": [
+      "trigger-accepted",
+      "meter-values-after-trigger",
+      "meter-values-evse",
+      "meter-values-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-trigger-not-implemented": {
+    "assertions": [
+      "trigger-message-received",
+      "trigger-not-implemented"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-trigger-transaction-event-all": {
+    "assertions": [
+      "trigger-accepted",
+      "triggered-event",
+      "transaction-event-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-trigger-transaction-event-evse": {
+    "assertions": [
+      "trigger-accepted",
+      "triggered-event",
+      "transaction-event-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
   "cert201-unlock-ongoing-transaction": {
     "assertions": [
       "started",
       "unlock-received",
-      "unlock-refused"
+      "unlock-refused",
+      "csms-authorize-accepted",
+      "csms-transaction-event-authorized",
+      "csms-transaction-ended-answered",
+      "csms-status-notification-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-update-firmware-accepted-canceled": {
+    "assertions": [
+      "update-firmware-accepted",
+      "update-firmware-acceptedcanceled",
+      "firmware-installed-replacement",
+      "firmware-downloading-answered",
+      "firmware-downloading-again-answered",
+      "firmware-downloaded-answered",
+      "firmware-installing-answered",
+      "firmware-installed-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-update-firmware-download-failed": {
+    "assertions": [
+      "update-firmware-accepted",
+      "firmware-downloadfailed",
+      "firmware-downloading-answered",
+      "firmware-downloadfailed-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-update-firmware-download-scheduled": {
+    "assertions": [
+      "update-firmware-accepted",
+      "firmware-installed",
+      "firmware-downloadscheduled-answered",
+      "firmware-downloading-answered",
+      "firmware-downloaded-answered",
+      "firmware-installing-answered",
+      "firmware-installed-answered",
+      "reboot-boot-answered",
+      "reboot-boot-accepted"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-update-firmware-install-scheduled": {
+    "assertions": [
+      "update-firmware-accepted",
+      "firmware-installed",
+      "firmware-downloading-answered",
+      "firmware-downloaded-answered",
+      "firmware-installscheduled-answered",
+      "firmware-installing-answered",
+      "firmware-installed-answered",
+      "reboot-boot-answered",
+      "reboot-boot-accepted"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-update-firmware-install-verification-failed": {
+    "assertions": [
+      "update-firmware-accepted",
+      "firmware-installverificationfailed",
+      "firmware-downloading-answered",
+      "firmware-downloaded-answered",
+      "firmware-installing-answered",
+      "firmware-installverificationfailed-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-update-firmware-installation-failed": {
+    "assertions": [
+      "update-firmware-accepted",
+      "firmware-installationfailed",
+      "firmware-downloading-answered",
+      "firmware-downloaded-answered",
+      "firmware-installing-answered",
+      "firmware-installationfailed-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-update-firmware-installed": {
+    "assertions": [
+      "update-firmware-accepted",
+      "firmware-installed",
+      "firmware-downloading-answered",
+      "firmware-downloaded-answered",
+      "firmware-installing-answered",
+      "firmware-installed-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-update-firmware-invalid-certificate": {
+    "assertions": [
+      "update-firmware-invalid-certificate",
+      "security-event-sent",
+      "security-event-answered"
+    ],
+    "ocppVersions": [
+      "2.0.1",
+      "2.1"
+    ]
+  },
+  "cert201-update-firmware-invalid-signature": {
+    "assertions": [
+      "update-firmware-accepted",
+      "firmware-invalidsignature",
+      "firmware-downloading-answered",
+      "firmware-downloaded-answered",
+      "firmware-invalidsignature-answered",
+      "security-event-sent",
+      "security-event-answered"
     ],
     "ocppVersions": [
       "2.0.1",
@@ -826,7 +1864,8 @@
       "remote-start-accepted",
       "started",
       "remote-stop-accepted",
-      "ended"
+      "ended",
+      "ended-after-request"
     ],
     "ocppVersions": [
       "2.0.1",
@@ -904,7 +1943,8 @@
     "assertions": [
       "authorize-sent",
       "authorize-blocked",
-      "no-start"
+      "no-start",
+      "available-again"
     ],
     "ocppVersions": [
       "1.6"
@@ -914,7 +1954,8 @@
     "assertions": [
       "authorize-blocked",
       "no-start-event",
-      "available-again"
+      "available-again",
+      "authorize-sent"
     ],
     "ocppVersions": [
       "2.0.1",
@@ -944,7 +1985,9 @@
   "resilience-connector-fault-recovery-201": {
     "assertions": [
       "faulted-first",
-      "available-second"
+      "available-second",
+      "fault-reported",
+      "recovered"
     ],
     "ocppVersions": [
       "2.0.1",
@@ -955,7 +1998,8 @@
     "assertions": [
       "stopped-by-ev",
       "available-again",
-      "stop-after-start"
+      "stop-after-start",
+      "started"
     ],
     "ocppVersions": [
       "1.6"
@@ -987,7 +2031,9 @@
     "assertions": [
       "inoperative-received",
       "went-unavailable",
-      "back-available"
+      "back-available",
+      "inoperative-accepted",
+      "operative-accepted"
     ],
     "ocppVersions": [
       "1.6"

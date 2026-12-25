@@ -33,18 +33,19 @@ function record(rig: Rig, assertions: AssertionSpec[]) {
   // The rig silences the logger; the transcript is built from its
   // WebSocket lines.
   rig.cp.logger.setEnabledTypes(LogType.WEBSOCKET);
-  recorder.begin("observations", connector, { assertions });
+  const definition = {
+    id: "observations",
+    name: "observations",
+    assertions,
+  } as ScenarioDefinition;
+  recorder.begin("observations", connector, { definition });
   return {
     finish(): Record<string, AssertionResult> {
       const report = recorder.finalize({
         scenarioId: "observations",
         connectorId: 1,
         runId: "run-1",
-        definition: {
-          id: "observations",
-          name: "observations",
-          assertions,
-        } as ScenarioDefinition,
+        definition,
         executionState: "completed",
         blocked: false,
         errors: [],

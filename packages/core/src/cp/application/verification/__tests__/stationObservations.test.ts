@@ -94,7 +94,9 @@ describe("ScenarioRunRecorder with observation assertions", () => {
         maxMs: 100,
       },
     ];
-    recorder.begin("s", s.connector, { assertions });
+    recorder.begin("s", s.connector, {
+      definition: { id: "s", name: "s", assertions } as ScenarioDefinition,
+    });
     s.wire(`Sent: [2,"m1","MeterValues",{}]`); // 0 s
     await s.clock.advanceBy(2000);
     s.wire(`Sent: [2,"m2","MeterValues",{}]`); // 2 s
@@ -162,9 +164,13 @@ describe("ScenarioRunRecorder with observation assertions", () => {
     );
     const recorder = recorderOf(s.chargePoint);
     recorder.begin("s", s.connector, {
-      assertions: [
-        { id: "x", type: "message_interval", action: "MeterValues" },
-      ],
+      definition: {
+        id: "s",
+        name: "s",
+        assertions: [
+          { id: "x", type: "message_interval", action: "MeterValues" },
+        ],
+      } as ScenarioDefinition,
     });
     expect(lines).toEqual([
       "Scenario s: assertion x will fail: message_interval requires 'minMs' or 'maxMs'",
@@ -290,7 +296,9 @@ describe("ScenarioRunRecorder with station_state", () => {
         minCount: 3,
       },
     ];
-    recorder.begin("s", s.connector, { assertions });
+    recorder.begin("s", s.connector, {
+      definition: { id: "s", name: "s", assertions } as ScenarioDefinition,
+    });
     s.state.status = "Charging";
     s.state.acceptedW = 7360;
     s.connectorEvents.emit("statusChange", {});
@@ -337,7 +345,11 @@ describe("ScenarioRunRecorder with station_state", () => {
     );
     const recorder = recorderOf(s.chargePoint);
     recorder.begin("s", s.connector, {
-      assertions: [{ id: "x", type: "station_state", quantity: "acceptedW" }],
+      definition: {
+        id: "s",
+        name: "s",
+        assertions: [{ id: "x", type: "station_state", quantity: "acceptedW" }],
+      } as ScenarioDefinition,
     });
     expect(lines).toEqual([
       "Scenario s: assertion x will fail: station_state requires 'equals', 'min' or 'max'",

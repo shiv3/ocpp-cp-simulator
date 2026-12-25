@@ -62,7 +62,8 @@ export type NetworkFaultNodeData = BaseNodeData & {
  * suspend or activate the subscription, the network interface, the
  * reporting policy). A refused command fails the run with its code.
  */
-export type ModemNodeData = BaseNodeData & ModemCommandInput;
+export type ModemNodeData = BaseNodeData &
+  Pick<ModemCommandInput, keyof ModemCommandInput>;
 
 /**
  * Set Vehicle Node Data (schema 1.16) — the control plane's `set_ev_settings`

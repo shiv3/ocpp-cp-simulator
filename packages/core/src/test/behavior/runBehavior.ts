@@ -6,10 +6,7 @@ import { createHash } from "node:crypto";
 import type { Behavior } from "@ocpp-cp-simulator/contracts/behavior";
 import type { ChargerEngine } from "../../cp/application/engine/ChargerEngine";
 import type { Database } from "../../cp/domain/persistence/Database";
-import type {
-  ChargePoint,
-  ChargePointTransportOptions,
-} from "../../cp/domain/charge-point/ChargePoint";
+import type { ChargePoint } from "../../cp/domain/charge-point/ChargePoint";
 import { drainMicrotasks, VirtualClock } from "../../cp/shared/clock";
 import type {
   CsmsResponder,
@@ -32,8 +29,6 @@ export interface RunBehaviorOptions {
   readonly database?: Database | null;
   /** Run before the station connects (policies, configuration). */
   readonly beforeConnect?: (cp: ChargePoint) => void;
-  /** Transport options of the station (a modem model, reconnect policy). */
-  readonly transportOptions?: ChargePointTransportOptions;
   /**
    * `memory` (default): the station and the fake CSMS talk over an in-memory
    * socket, so a virtual-time run waits for no real I/O and no real time.
@@ -43,7 +38,7 @@ export interface RunBehaviorOptions {
   readonly transport?: "memory" | "socket";
   /** Socket transport only: real milliseconds of silence that end a step; default 60. */
   readonly quietMs?: number;
-  /** Transport options of the station (hardware, `chargerCapabilities`). */
+  /** Transport options of the station (hardware, `chargerCapabilities`, a modem model, reconnect policy). */
   readonly transportOptions?: import("../../cp/domain/charge-point/ChargePoint").ChargePointTransportOptions;
 }
 

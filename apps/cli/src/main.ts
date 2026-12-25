@@ -24,8 +24,12 @@ import { withStationValues } from "./cli/stationValues";
 import { sendCommand, subscribeEvents, stopDaemon } from "./client";
 import { installLogSink } from "./logSink";
 import type { ClientLocation } from "./client";
+import { loadBlueprintFiles } from "./server/blueprintFiles";
 import { loadFleetTemplateFiles } from "./server/fleetTemplateFiles";
-import type { FleetTemplate } from "@ocpp-cp-simulator/contracts/index";
+import type {
+  Blueprint,
+  FleetTemplate,
+} from "@ocpp-cp-simulator/contracts/index";
 import { parseArgs } from "./cli/parseArgs";
 import { runCpProbeCommand } from "./cli/cpProbeCommand";
 import { runCpSnapshotCommand } from "./cli/cpSnapshotCommand";
@@ -122,6 +126,32 @@ async function main(): Promise<void> {
       process.exit(help ? 0 : 2);
     }
     process.exit(runTraceCheck(parsed.args));
+  }
+
+  // `vehicle import` (#458): one catalog vehicle to a profile file, offline
+  // or fetched; no charge point, no server.
+  if (process.argv[2] === "vehicle") {
+    const { parseVehicleImportArgs, runVehicleImport } =
+      await import("./vehicleImport/vehicleImportCommand");
+    const parsed = parseVehicleImportArgs(process.argv.slice(3));
+    if (!parsed.ok) {
+      process.stderr.write(`${parsed.message}\n`);
+      process.exit(1);
+    }
+    process.exit(await runVehicleImport(parsed.args));
+  }
+
+  // `blueprint import-oecs` (#331): one OECS charger model to a blueprint
+  // file; no charge point, no server, no network.
+  if (process.argv[2] === "blueprint") {
+    const { parseOecsImportArgs, runOecsImport } =
+      await import("./blueprintImport/oecsImportCommand");
+    const parsed = parseOecsImportArgs(process.argv.slice(3));
+    if (!parsed.ok) {
+      process.stderr.write(`${parsed.message}\n`);
+      process.exit(1);
+    }
+    process.exit(runOecsImport(parsed.args));
   }
 
   // `suite run` (#1164): the bundled templates against one CSMS, one outcome
@@ -247,7 +277,9 @@ async function main(): Promise<void> {
       options.useBehaviors,
     );
     let fleetTemplates: FleetTemplate[] = [];
+    let blueprints: Blueprint[] = [];
     try {
+      blueprints = loadBlueprintFiles(options.blueprintFiles);
       fleetTemplates = loadFleetTemplateFiles(options.fleetTemplateFiles);
     } catch (err) {
       process.stderr.write(
@@ -256,10 +288,12 @@ async function main(): Promise<void> {
       process.exit(1);
     }
     await startServer({
+      blueprints,
       fleetTemplates,
       behaviors,
       watchBehaviors: options.watchBehaviors,
       allowBehaviorReload: options.allowBehaviorReload,
+      eventSeq: options.eventSeq,
       allowBehaviorCode: options.allowBehaviorCode,
       httpPort: options.httpPort,
       httpHost: options.httpHost,

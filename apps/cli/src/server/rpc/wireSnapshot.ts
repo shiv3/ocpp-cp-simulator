@@ -101,6 +101,7 @@ function connectorSnapshotToWire(
     ...(connector.electricalLimit
       ? { electricalLimit: connector.electricalLimit }
       : {}),
+    ...(connector.vehicle && { vehicle: connector.vehicle }),
   };
 }
 

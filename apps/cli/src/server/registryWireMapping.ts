@@ -128,6 +128,7 @@ export function toConnectorSnapshot(
     ...(connector.electricalLimit
       ? { electricalLimit: connector.electricalLimit }
       : {}),
+    ...(connector.vehicle && { vehicle: connector.vehicle }),
   };
 }
 

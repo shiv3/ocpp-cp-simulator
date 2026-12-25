@@ -11,6 +11,7 @@ sources:
   - scripts/poc/README.md
 related:
   - ../entities/daemon.md
+  - charger-presets.md
   - ../entities/cli.md
   - ../entities/mcp-endpoint.md
   - network-simulation.md
@@ -380,8 +381,10 @@ scenario is loaded.
           { "socPercent": 100, "powerFraction": 0.2 },
         ],
       },
+      "vehicleBehavior": { "preset": "ev-pause-resume" }, // optional (#835): wins over the traffic's
     },
   ],
+  "vehicleBehavior": { "preset": "target-soc" }, // optional (#835)
 }
 ```
 
@@ -462,6 +465,22 @@ begun per label), present once a pooled session has begun. Validation:
 be a finite number above 0`, and a `vehicle` needs a non-empty `modelName`,
 positive `batteryCapacityKwh` and `maxChargingPowerKw`, `currentType` `AC` or
 `DC`, `phases` 1 or 3 and curve points within 0–100 % and 0–1.
+
+**Vehicle behavior** (#835). `vehicleBehavior` (on the config, or on a pool
+entry, which wins) is a [vehicle behavior](vehicle-behavior.md) every session
+of the traffic follows: a `preset` or a `policy`, as in
+`EVSettings.vehicleBehavior`. It is set on the connector with the drawn
+vehicle, before the start, and stays there afterwards like the vehicle. Each
+session is a new vehicle: the cable state is recorded as plugged in and ready
+at the start (no status is written and nothing is sent), so the behavior's
+clock counts from that session, not from the first. A vehicle that does not
+ask yet (a delay, outside its window) is recorded not ready, so its transaction
+opens `SuspendedEV` rather than `Charging` first (1.6 §4.9 B4). A start that does not
+begin also takes back that plug-in. It draws nothing, so a seed gives the same
+gaps, durations, intents and vehicles with or without it. Absent on both, the
+traffic leaves the connector's own behavior alone, as before. Validation: the
+same as `set_ev_settings` (`vehicleBehavior: …` or
+`vehiclePool[i].vehicleBehavior: …`).
 
 **Start preconditions** (#603). A cycle starts only when the charge point's
 BootNotification was `Accepted` (and the connection has not closed since), the
@@ -741,15 +760,42 @@ A **blueprint** is a named, reusable _hardware_ description — what a charge
 point is — where a [scenario](scenario-format.md) is the _behaviour_ half: what
 it does. They compose, and neither knows about the other.
 
-| Method             | Params          | Returns                     |
-| ------------------ | --------------- | --------------------------- |
-| `blueprint.list`   | `{}`            | Built-ins, then stored ones |
-| `blueprint.save`   | `{ blueprint }` | `{ id }`                    |
-| `blueprint.delete` | `{ id }`        | `{ ok: true }`              |
+| Method                  | Params                                                     | Returns                                            |
+| ----------------------- | ---------------------------------------------------------- | -------------------------------------------------- |
+| `blueprint.list`        | `{}`                                                       | Built-ins, then stored and `--blueprint` file ones |
+| `blueprint.save`        | `{ blueprint }`                                            | `{ id }`                                           |
+| `blueprint.delete`      | `{ id }`                                                   | `{ ok: true }`                                     |
+| `blueprint.import_oecs` | `{ document, ocppVersion?, id?, name?, uri?, overwrite? }` | `{ id, replaced, warnings, unmapped }`             |
 
 A blueprint carries an `id`, a `name`, an optional `description`, the
 `cp.create` parameter block (minus `cpId`, which is generated), optional
-default `evSettings`, and an optional `scenarioTemplateId`.
+default `evSettings`, an optional `scenarioTemplateId`, an optional
+`schemaVersion` and an optional `source` (#331).
+
+**`schemaVersion` is optional and absent means 1.** Every blueprint stored
+before the field existed is version 1 and keeps being listed exactly as it was
+saved; the field is not added on read. A version this build does not know is
+refused by `blueprint.save` (`invalid_params`) and by `--blueprint` (exit 1,
+`schemaVersion 2 is not supported by this build (supports 1)`), and a stored
+row written by a newer build is left out of `blueprint.list` but **kept** in
+the database, with one startup log line per row:
+`blueprint <id>: schemaVersion <n> is newer than this daemon (1); not loaded`.
+
+**`source` is provenance**: the public documents a blueprint's values come
+from (each identified by the SHA-256 of its bytes), the path of a per-value
+sources file, and the documented facts the blueprint cannot express
+(`unmapped`). It changes no behaviour; the format and the sourcing rules are
+on [Documented charger presets](charger-presets.md#provenance-source-and-the-sources-file).
+
+**`--blueprint <file>`** loads blueprints from JSON files at startup (one
+blueprint or an array per file, the same schema as `blueprint.save`). They are
+listed and instantiated like stored ones and win over a stored blueprint of
+the same id; `blueprint.save` and `blueprint.delete` refuse their ids with
+`invalid_params`. A file that cannot be read, is not JSON, fails the schema,
+reuses a built-in id or an id another file defines exits the daemon with code
+1 and a message naming the file and the JSON path. The vendor-modelled samples
+in [`docs/examples/blueprints/`](../examples/blueprints/) are loaded this way
+([Documented charger presets](charger-presets.md)).
 
 **`wsUrl` is optional on a blueprint and required at instantiation.** A
 blueprint describes hardware; the CSMS a fleet points at is a property of the
@@ -777,8 +823,8 @@ Saving or deleting a built-in id is refused:
 `blueprint.delete` cannot restore one, so an accidental overwrite would be
 permanent for that daemon.
 
-At most 995 blueprints can be stored. `blueprint.list` returns the built-ins
-and the stored ones under one result cap, so an unbounded store would make the
+At most 995 blueprints can be stored, `--blueprint` file ones included.
+`blueprint.list` returns the built-ins, the file ones and the stored ones under one result cap, so an unbounded store would make the
 call fail validation for everyone rather than refuse the one save that crossed
 the line. A stored row that no longer matches the schema is skipped rather than
 returned, for the same reason.
@@ -788,6 +834,26 @@ back**, not left in `cp.list`: it is already registered and persisted by then,
 so reporting it in `failed` and leaving it behind would put a half-configured
 station in the registry and make the obvious retry fail with an already-exists
 error.
+
+`blueprint.import_oecs` converts one [OECS](../analyses/oecs-as-a-charger-model-source.md#the-importer-first-slice)
+charger model document and stores the result like `blueprint.save` does. Its
+rules:
+
+- **The document comes in the call.** `document` is the JSON text, at most
+  512 Ki characters. The daemon never fetches a URL. The provenance hashes
+  the text's UTF-8 bytes.
+- **The OCPP version must be unambiguous.** A document that declares several
+  is `invalid_params`, with the candidates listed; `ocppVersion` picks one.
+  An unsupported or invalid document is `invalid_params` too, with the JSON
+  Pointer of each problem.
+- **A same-id re-import is refused.** It needs `overwrite: true`
+  (`replaced: true` in the result). Without that, a re-import would swap the
+  hardware under every script that instantiates that id. A built-in id or one
+  from a `--blueprint` file is refused, as by `blueprint.save`. The stored
+  blueprint keeps `schemaVersion` and `source`.
+- **The result reports what was left out.** `warnings` and `unmapped` (JSON
+  Pointers) are the same report that `ocpp-cp-sim blueprint import-oecs`
+  prints.
 
 Blueprints are stored in `charge_points`' sibling table `blueprints`
 (schema v8) when `--state-db` is given, and **in memory otherwise** — the
@@ -1417,6 +1483,13 @@ CP event envelope (the `evt` payloads are the CLI [event list](../entities/cli.m
   }
 }
 ```
+
+With `--event-seq` the daemon adds `"seq": N` to every `kind: "cp"` envelope: per
+charge point, 1 for the first event published for it and one more for each later
+one, so a client can order events and see a gap (a jump means events were missed;
+the counter restarts at 1 when the daemon restarts). Without the flag the key is
+absent and the envelope is byte for byte the one above. `server.info` reports
+`eventSeq: true` when it is on and omits the key otherwise.
 
 Commissioning state for an orchestrator — `Connecting → Booting → Online` —
 reads two events and nothing else: `connected` means the WebSocket opened (the

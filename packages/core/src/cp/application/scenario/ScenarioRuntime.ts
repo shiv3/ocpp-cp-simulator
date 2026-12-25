@@ -22,6 +22,7 @@ import { waitForRemoteStart, waitForRemoteStop } from "./remoteTriggerWaits";
 import { waitForCsmsCall, waitForCsmsCallReplacing } from "./csmsCallWaits";
 import { applyExternalLimitNode } from "./externalLimitNode";
 import type { ScenarioHooks } from "./ScenarioHooks";
+import { runModemCommand } from "../../domain/modem/modemCommands";
 import {
   waitForStatus,
   waitForConnection,
@@ -552,6 +553,20 @@ export const createScenarioExecutorCallbacks = (
     onRebootStation: () => chargePoint.reset("LocalReset"),
     onExternalLimit: (data) =>
       applyExternalLimitNode(chargePoint, connector, data),
+    // Schema 1.16: the station verbs, each the control-plane operation of
+    // the same name on this run's connector.
+    onSetEvReady: (ready) => chargePoint.evSetReady(connector.id, ready),
+    onPresentToken: (tagId, idTokenType) =>
+      chargePoint.authorize(tagId, idTokenType),
+    onPowerCycle: (options) => {
+      chargePoint.powerLoss(options);
+    },
+    onTriggerNetworkFault: (ruleId) =>
+      chargePoint.triggerNetworkSimDisconnect(ruleId),
+    onModemCommand: (command) => {
+      const result = runModemCommand(chargePoint.modem, command);
+      return result.ok ? { ok: true } : { ok: false, error: result.error };
+    },
     onNotify: (kind, status, requestId) => {
       const engineKind =
         kind === "firmwareStatus"

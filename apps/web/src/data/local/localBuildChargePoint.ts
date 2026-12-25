@@ -50,12 +50,103 @@ export function assertBrowserLocalTlsSupported(
   }
 }
 
+/** A URL as compared: parsed (case of the host, default port, empty path). */
+function normalizeUrl(url: string): string {
+  try {
+    return new URL(url).href;
+  } catch {
+    return url;
+  }
+}
+
+/**
+ * The part of a definition that decides whether stored state still fits it:
+ * the daemon's rule for keeping open state (`keepsOpenState`). A transaction
+ * id is the old CSMS's, so a station that dials another CSMS (`wsUrl`, or the
+ * SOAP `centralSystemUrl`, which defaults to `wsUrl`) starts clean, as does
+ * one with another OCPP version or connector count.
+ */
+function definitionFingerprint(definition: LocalChargePointDefinition): string {
+  return JSON.stringify({
+    ocppVersion: definition.ocppVersion ?? "OCPP-1.6J",
+    connectors: definition.connectorNumber,
+    wsUrl: normalizeUrl(definition.wsUrl),
+    centralSystemUrl: normalizeUrl(
+      definition.centralSystemUrl ?? definition.wsUrl,
+    ),
+  });
+}
+
+const fingerprintKey = (cpId: string): string => `localstation:${cpId}`;
+
+/** Drop the stored runtime of one station (connectors, history, engine). */
+export function clearStoredRuntime(database: Database, cpId: string): void {
+  for (const table of [
+    "connector_runtime",
+    "tx_ended_samples",
+    "engine_state",
+  ]) {
+    database.run(`DELETE FROM ${table} WHERE cp_id = ?`, [cpId]);
+  }
+  database.run("DELETE FROM kv WHERE key = ?", [fingerprintKey(cpId)]);
+}
+
+/**
+ * Whether the stored runtime of this station can be read back: it was stored
+ * for the same definition. Rows with no fingerprint were never read back by
+ * this build and may belong to an earlier station of the same id, so they are
+ * dropped once. The current fingerprint is stored either way.
+ */
+function storedRuntimeFits(
+  database: Database,
+  definition: LocalChargePointDefinition,
+): boolean {
+  const key = fingerprintKey(definition.id);
+  const fingerprint = definitionFingerprint(definition);
+  const row = database.get<{ value: string }>(
+    "SELECT value FROM kv WHERE key = ?",
+    [key],
+  );
+  if (row?.value === fingerprint) return true;
+  clearStoredRuntime(database, definition.id);
+  database.run(
+    "INSERT INTO kv (key, value) VALUES (?, ?) " +
+      "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    [key, fingerprint],
+  );
+  return false;
+}
+
 export function buildChargePoint(
   database: Database | null,
   definition: LocalChargePointDefinition,
 ): ChargePoint {
   assertBrowserLocalTlsSupported(definition);
-  const { chargePoint } = StationRuntime.build(
+  if (!database) return assemble(null, definition, false);
+  const fits = storedRuntimeFits(database, definition);
+  if (fits) {
+    try {
+      return assemble(database, definition, true);
+    } catch (error) {
+      // A damaged row must not keep the page from opening: start this
+      // station fresh, as if nothing had been stored.
+      console.warn(
+        `Stored state of ${definition.id} could not be read back:`,
+        error,
+      );
+      clearStoredRuntime(database, definition.id);
+      storedRuntimeFits(database, definition);
+    }
+  }
+  return assemble(database, definition, false);
+}
+
+function assemble(
+  database: Database | null,
+  definition: LocalChargePointDefinition,
+  readBack: boolean,
+): ChargePoint {
+  const runtime = StationRuntime.build(
     {
       id: definition.id,
       bootNotification: definition.bootNotification,
@@ -76,7 +167,33 @@ export function buildChargePoint(
     },
     { database },
   );
+  const { chargePoint } = runtime;
   chargePoint.txUpdatedMeterValues = definition.txUpdatedMeterValues !== false;
+
+  if (database) {
+    try {
+      if (readBack) {
+        // What a restart keeps, as the daemon reads it: connectors first,
+        // then the engine (kept stored from here on), then its resume once
+        // the CSMS has accepted the next boot.
+        const restored = runtime.readBackConnectors();
+        runtime.keepEngineState();
+        // A scenario does not run again in a page that was reloaded, so its
+        // auto-start key is not carried over either: it could keep the
+        // scenario from starting at all.
+        for (const id of restored.keys()) {
+          const connector = chargePoint.getConnector(id);
+          if (connector) connector.lastAutoStartedScenarioKey = null;
+        }
+        chargePoint.engine.resumeAfterBoot();
+      } else {
+        runtime.keepEngineState();
+      }
+    } catch (error) {
+      runtime.dispose(true);
+      throw error;
+    }
+  }
 
   // Restore connector-level settings from the SQLite store. Sync reads
   // are safe because both adapters expose `Database.get/all`

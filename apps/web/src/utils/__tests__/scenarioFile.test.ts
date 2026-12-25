@@ -282,9 +282,9 @@ describe("withScenarioSchemaVersion", () => {
     // root "response" and `$match` switch cases, v1.8 timeout edges, v1.9 the
     // parallel and join nodes, v1.10 loop bounds, v1.11 statusChange
     // allowInvalidTransition (#618), v1.12 ocppVersions / csmsExpectations, v1.13 maxDurationSeconds, v1.14 response_time / withinMs,
-    // v1.15 station_state / message_interval / recovery_time, v1.16 the
-    // station-verb nodes (evReady, presentToken, powerCycle, setVehicle).
-    expect(SCENARIO_SCHEMA_VERSION).toBe("1.16");
+    // v1.15 the station-verb nodes (evReady, presentToken, powerCycle,
+    // networkFault, modem, setVehicle).
+    expect(SCENARIO_SCHEMA_VERSION).toBe("1.15");
   });
 
   it("produces a scenario that still validates against packages/core/schema/scenario.schema.json", () => {

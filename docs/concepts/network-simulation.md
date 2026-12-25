@@ -16,7 +16,7 @@ related:
   - operational-timeline.md
   - power-loss.md
   - cellular-modem.md
-updated: 2026-11-14
+updated: 2026-12-24
 ---
 
 # Network simulation
@@ -310,6 +310,10 @@ A scenario's `connectionTrigger` node only _observes_ connection state — it
 never causes a disconnect itself. Combine it with a `manual-disconnect` rule
 and `network_sim.disconnect.trigger` to script "drop, wait, reconnect"
 sequences (see [Scenario format → connectionTrigger](scenario-format.md#connectiontrigger-notes)).
+
+Since schema 1.15 a scenario can fire such a rule itself with the
+[`networkFault` node](scenario-format.md#station-verb-nodes-schema-115)
+(`action: "trigger"`); the rules are still configured here.
 
 ## Documented limitations
 

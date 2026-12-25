@@ -289,6 +289,8 @@
   "scenarioEditor.node.evReady": "EV 就绪 / 未就绪",
   "scenarioEditor.node.presentToken": "出示 ID 令牌",
   "scenarioEditor.node.powerCycle": "断电重启",
+  "scenarioEditor.node.networkFault": "网络故障",
+  "scenarioEditor.node.modem": "调制解调器命令",
   "scenarioEditor.node.setVehicle": "设置车辆",
   "scenarioEditor.jsonOnlyConfig": "此步骤还没有表单：请在场景 JSON 中填写其设置。修改标签时编辑器会保留这些设置。"
 }

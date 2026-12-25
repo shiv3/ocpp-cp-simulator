@@ -346,6 +346,18 @@ export const NODE_FORM_REGISTRY = {
     nodeDataToForm: passthroughNodeDataToForm,
     formToNodeData: passthroughFormToNodeData,
   },
+  [ScenarioNodeType.NETWORK_FAULT]: {
+    title: "scenarioEditor.node.networkFault",
+    Component: JsonOnlyForm,
+    nodeDataToForm: passthroughNodeDataToForm,
+    formToNodeData: passthroughFormToNodeData,
+  },
+  [ScenarioNodeType.MODEM]: {
+    title: "scenarioEditor.node.modem",
+    Component: JsonOnlyForm,
+    nodeDataToForm: passthroughNodeDataToForm,
+    formToNodeData: passthroughFormToNodeData,
+  },
   [ScenarioNodeType.SET_VEHICLE]: {
     title: "scenarioEditor.node.setVehicle",
     Component: JsonOnlyForm,

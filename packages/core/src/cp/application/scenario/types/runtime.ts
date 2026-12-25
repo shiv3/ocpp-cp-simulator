@@ -26,6 +26,7 @@ import type { ScenarioHookResult } from "../ScenarioHooks";
 import type { ConnectorScope } from "../../../../scenario/connectorScope";
 import type { IdTokenTypeName } from "../../../domain/connector/Transaction";
 import type { PowerLossOptions } from "../../../domain/charge-point/ChargePointTypes";
+import type { ModemCommandInput } from "../../../domain/modem/modemCommands";
 
 /**
  * When an expert call was written to the socket and when its answer arrived,
@@ -393,6 +394,14 @@ export interface ScenarioExecutorCallbacks {
   onPowerCycle?: (
     options: PowerLossOptions & { restoreAfterMs: number },
   ) => void;
+  /** Schema 1.15 `networkFault` `trigger`: `network_sim.disconnect.trigger`. */
+  onTriggerNetworkFault?: (
+    ruleId: string,
+  ) => { ok: true } | { ok: false; error: string };
+  /** Schema 1.15 `modem`: `modem.command`. */
+  onModemCommand?: (
+    command: ModemCommandInput,
+  ) => { ok: true } | { ok: false; error: string };
   /** #1096: send an OCPP 2.1 SEND (message type 6); resolves once written,
    *  rejects when refused. */
   onSendOcppSend?: (request: OcppSendRequest) => Promise<OcppSendOutcome>;

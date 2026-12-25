@@ -21,6 +21,7 @@ import { whenWireQuiet } from "../verification/wireQuiet";
 import { waitForRemoteStart, waitForRemoteStop } from "./remoteTriggerWaits";
 import { waitForCsmsCall, waitForCsmsCallReplacing } from "./csmsCallWaits";
 import type { ScenarioHooks } from "./ScenarioHooks";
+import { runModemCommand } from "../../domain/modem/modemCommands";
 import {
   waitForStatus,
   waitForConnection,
@@ -556,6 +557,12 @@ export const createScenarioExecutorCallbacks = (
       chargePoint.authorize(tagId, idTokenType),
     onPowerCycle: (options) => {
       chargePoint.powerLoss(options);
+    },
+    onTriggerNetworkFault: (ruleId) =>
+      chargePoint.triggerNetworkSimDisconnect(ruleId),
+    onModemCommand: (command) => {
+      const result = runModemCommand(chargePoint.modem, command);
+      return result.ok ? { ok: true } : { ok: false, error: result.error };
     },
     onNotify: (kind, status, requestId) => {
       const engineKind =

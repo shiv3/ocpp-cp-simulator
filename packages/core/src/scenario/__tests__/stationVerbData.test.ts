@@ -42,6 +42,8 @@ const VALID: Record<(typeof STATION_VERB_NODE_TYPES)[number], object> = {
   evReady: { ready: false },
   presentToken: { tagId: "TAG-1", idTokenType: "ISO15693" },
   powerCycle: { restoreAfterMs: 0, transactions: "end" },
+  networkFault: { action: "trigger", ruleId: "cut" },
+  modem: { command: "replace_sim", sim: { iccid: "8944501234567890123" } },
   setVehicle: { settings: { maxChargingPowerKw: 22, targetSoc: 90 } },
 };
 
@@ -77,6 +79,13 @@ describe("station-verb node types", () => {
       { restoreAfterMs: 1, transactions: "keep" },
       "powerCycle: transactions:",
     ],
+    [
+      "networkFault",
+      { action: "apply", ruleId: "cut" },
+      'networkFault: action: expected "trigger"',
+    ],
+    ["networkFault", { action: "trigger" }, "networkFault: ruleId:"],
+    ["modem", { command: "reboot" }, "modem: command:"],
     ["setVehicle", { settings: [] }, "setVehicle: settings:"],
   ])("%s %j is refused on load and at run time", (type, data, message) => {
     const errors = stationVerbDataErrors(type, data);

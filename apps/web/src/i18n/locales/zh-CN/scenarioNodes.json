@@ -68,5 +68,7 @@
   "scenarioNodes.title.evReady": "EV 就绪 / 未就绪",
   "scenarioNodes.title.presentToken": "出示 ID 令牌",
   "scenarioNodes.title.powerCycle": "断电重启",
+  "scenarioNodes.title.networkFault": "网络故障",
+  "scenarioNodes.title.modem": "调制解调器命令",
   "scenarioNodes.title.setVehicle": "设置车辆"
 }

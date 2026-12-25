@@ -1,6 +1,6 @@
 /**
- * Schema 1.16: the data checks of the station-verb nodes (`evReady`,
- * `presentToken`, `powerCycle`, `setVehicle`).
+ * Schema 1.15: the data checks of the station-verb nodes (`evReady`,
+ * `presentToken`, `powerCycle`, `networkFault`, `modem`, `setVehicle`).
  *
  * Each node wraps one control-plane operation, so its data is checked with
  * that operation's own parameter schema (`packages/contracts`): a value the
@@ -12,12 +12,15 @@
 import type { z } from "zod";
 import { CP_COMMAND_METHODS } from "@ocpp-cp-simulator/contracts/methods/cpCommandMethods";
 import { NETWORK_POWER_METHODS } from "@ocpp-cp-simulator/contracts/methods/networkPowerMethods";
+import { modemCommandSchema } from "@ocpp-cp-simulator/contracts/modem";
 
 /** The node types this module checks, in the order of the format docs. */
 export const STATION_VERB_NODE_TYPES = [
   "evReady",
   "presentToken",
   "powerCycle",
+  "networkFault",
+  "modem",
   "setVehicle",
 ] as const;
 
@@ -68,6 +71,20 @@ const POWER_CYCLE = POWER_LOSS.extend({
   restoreAfterMs: POWER_LOSS.shape.restoreAfterMs.unwrap(),
 });
 
+const MODEM = modemCommandSchema.omit({ cpId: true });
+
+function networkFaultIssues(data: Record<string, unknown>): string[] {
+  if (data.action !== "trigger") {
+    return [
+      'networkFault: action: expected "trigger", got ' +
+        JSON.stringify(data.action),
+    ];
+  }
+  return typeof data.ruleId === "string" && data.ruleId !== ""
+    ? []
+    : ["networkFault: ruleId: names the manual-disconnect rule to fire"];
+}
+
 /**
  * What is wrong with the `data` of a station-verb node, one message per
  * problem, each starting with the node type. Empty when the data is fine and
@@ -94,6 +111,14 @@ export function stationVerbDataErrors(type: unknown, data: unknown): string[] {
           "transactions",
           "txResumptionTimeoutSeconds",
         ]),
+      );
+    case "networkFault":
+      return networkFaultIssues(data);
+    case "modem":
+      return issuesOf(
+        type,
+        MODEM,
+        pick(data, ["command", "sim", "networkInterface", "reporting"]),
       );
     case "setVehicle":
       return isRecord(data.settings)

@@ -98,6 +98,8 @@ export const STEP_CATEGORIES: ReadonlyArray<{
       ScenarioNodeType.INBOUND_POLICY,
       ScenarioNodeType.CERT_QUIRKS,
       ScenarioNodeType.POWER_CYCLE,
+      ScenarioNodeType.NETWORK_FAULT,
+      ScenarioNodeType.MODEM,
     ],
   },
 ];
@@ -150,6 +152,8 @@ export const STEP_HELP: Readonly<
   [ScenarioNodeType.EV_READY]: "scenarios.stepHelp.evReady",
   [ScenarioNodeType.PRESENT_TOKEN]: "scenarios.stepHelp.presentToken",
   [ScenarioNodeType.POWER_CYCLE]: "scenarios.stepHelp.powerCycle",
+  [ScenarioNodeType.NETWORK_FAULT]: "scenarios.stepHelp.networkFault",
+  [ScenarioNodeType.MODEM]: "scenarios.stepHelp.modem",
   [ScenarioNodeType.SET_VEHICLE]: "scenarios.stepHelp.setVehicle",
 };
 

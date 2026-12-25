@@ -70,5 +70,7 @@
   "scenarioNodes.title.evReady": "VE prêt / pas prêt",
   "scenarioNodes.title.presentToken": "Présenter un badge",
   "scenarioNodes.title.powerCycle": "Coupure de courant",
+  "scenarioNodes.title.networkFault": "Panne réseau",
+  "scenarioNodes.title.modem": "Commande du modem",
   "scenarioNodes.title.setVehicle": "Définir le véhicule"
 }

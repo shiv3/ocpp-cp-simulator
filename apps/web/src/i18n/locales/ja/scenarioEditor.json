@@ -289,6 +289,8 @@
   "scenarioEditor.node.evReady": "EV の充電準備",
   "scenarioEditor.node.presentToken": "ID トークンをかざす",
   "scenarioEditor.node.powerCycle": "電源の再投入",
+  "scenarioEditor.node.networkFault": "ネットワーク障害",
+  "scenarioEditor.node.modem": "モデムコマンド",
   "scenarioEditor.node.setVehicle": "車両を設定",
   "scenarioEditor.jsonOnlyConfig": "このステップにはまだフォームがありません。設定はシナリオ JSON に書いてください。ラベルを変えても設定はそのまま残ります。"
 }

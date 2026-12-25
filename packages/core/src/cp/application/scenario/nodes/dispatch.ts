@@ -32,6 +32,8 @@ import type {
   EvReadyNodeData,
   PresentTokenNodeData,
   PowerCycleNodeData,
+  NetworkFaultNodeData,
+  ModemNodeData,
   SetVehicleNodeData,
 } from "../ScenarioTypes";
 import { ScenarioFlowNodeType, ScenarioNodeType } from "../ScenarioTypes";
@@ -62,6 +64,8 @@ import {
 } from "./calls";
 import {
   executeEvReady,
+  executeModem,
+  executeNetworkFault,
   executePowerCycle,
   executePresentToken,
   executeSetVehicle,
@@ -279,6 +283,14 @@ export async function executeNode(
 
     case ScenarioNodeType.POWER_CYCLE:
       executePowerCycle(ctx, node.data as PowerCycleNodeData);
+      break;
+
+    case ScenarioNodeType.NETWORK_FAULT:
+      executeNetworkFault(ctx, node.data as NetworkFaultNodeData);
+      break;
+
+    case ScenarioNodeType.MODEM:
+      executeModem(ctx, node.data as ModemNodeData);
       break;
 
     case ScenarioNodeType.SET_VEHICLE:

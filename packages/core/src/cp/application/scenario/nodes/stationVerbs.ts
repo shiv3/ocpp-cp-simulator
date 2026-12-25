@@ -7,16 +7,20 @@
  * | `evReady`      | `ev_ready`                                  | the state is recorded   |
  * | `presentToken` | `authorize` (Authorize.req)                 | the request is queued   |
  * | `powerCycle`   | `power.loss` with `restoreAfterMs`          | the power is off        |
+ * | `networkFault` | `network_sim.disconnect.trigger`            | the rule has fired      |
+ * | `modem`        | `modem.command`                             | the command is applied  |
  * | `setVehicle`   | `set_ev_settings` (the run's evSettings)    | the settings are merged |
  *
  * None of them waits for more than its operation does: follow a
- * `powerCycle` with a `connectionTrigger`.
+ * `powerCycle` or a `networkFault` `trigger` with a `connectionTrigger`.
  * The data is checked with the operation's own schema
  * (`scenario/stationVerbData.ts`); a host that does not offer the operation
  * fails the run naming the node type.
  */
 import type {
   EvReadyNodeData,
+  ModemNodeData,
+  NetworkFaultNodeData,
   PowerCycleNodeData,
   PresentTokenNodeData,
   SetVehicleNodeData,
@@ -91,6 +95,42 @@ export function executePowerCycle(
     `Power lost; it returns after ${data.restoreAfterMs} ms`,
     "info",
   );
+}
+
+export function executeNetworkFault(
+  ctx: NodeRunContext,
+  data: NetworkFaultNodeData,
+): void {
+  checked("networkFault", data);
+  if (!ctx.callbacks.onTriggerNetworkFault) {
+    throw unavailable("networkFault", "trigger a network simulation rule");
+  }
+  const result = ctx.callbacks.onTriggerNetworkFault(data.ruleId);
+  if (!result.ok) {
+    throw new Error(`networkFault: rule ${data.ruleId}: ${result.error}`);
+  }
+  ctx.callbacks.log?.(`Network rule ${data.ruleId} triggered`, "info");
+}
+
+export function executeModem(ctx: NodeRunContext, data: ModemNodeData): void {
+  checked("modem", data);
+  if (!ctx.callbacks.onModemCommand)
+    throw unavailable("modem", "command a modem");
+  let result: { ok: true } | { ok: false; error: string };
+  try {
+    result = ctx.callbacks.onModemCommand({
+      command: data.command,
+      ...(data.sim === undefined ? {} : { sim: data.sim }),
+      ...(data.networkInterface === undefined
+        ? {}
+        : { networkInterface: data.networkInterface }),
+      ...(data.reporting === undefined ? {} : { reporting: data.reporting }),
+    });
+  } catch (err) {
+    throw new Error(`modem ${data.command}: ${reason(err)}`);
+  }
+  if (!result.ok) throw new Error(`modem ${data.command}: ${result.error}`);
+  ctx.callbacks.log?.(`Modem: ${data.command}`, "info");
 }
 
 export async function executeSetVehicle(

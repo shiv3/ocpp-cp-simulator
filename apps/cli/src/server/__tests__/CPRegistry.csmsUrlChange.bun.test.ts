@@ -289,6 +289,42 @@ describe("SimCsmsUrl (#569)", () => {
     ).toBeNull();
   });
 
+  it.each([
+    ["damaged", "{"],
+    ["missing csmsUrlChange", '{"connectors":[]}'],
+    ["null", "null"],
+  ])(
+    "a restart does not apply a pending URL when the stored chargerCapabilities is %s",
+    (_name, stored) => {
+      const b = newCsms();
+      const db = BunSqliteDatabase.open(":memory:");
+      databases.push(db);
+      const registry = new CPRegistry(new EventBus(), db);
+      registries.push(registry);
+      registry.create(
+        { cpId: "CP-CAP", wsUrl: "ws://127.0.0.1:9/", ...INIT },
+        { seedDefault: false },
+      );
+      const svc = registry.get("CP-CAP");
+      svc?.setConfigurationKey("SimCsmsUrlChange", "true");
+      svc?.chargePoint.configuration.applyChange("SimCsmsUrl", b.url);
+      registry.shutdownAll();
+      db.run(
+        "UPDATE charge_points SET charger_capabilities = ? WHERE cp_id = 'CP-CAP'",
+        [stored],
+      );
+
+      const restored = new CPRegistry(new EventBus(), db);
+      registries.push(restored);
+      restored.restoreFromDatabase({ connect: false });
+      expect(
+        db.get<{ ws_url: string }>(
+          "SELECT ws_url FROM charge_points WHERE cp_id = 'CP-CAP'",
+        )?.ws_url,
+      ).toBe("ws://127.0.0.1:9/");
+    },
+  );
+
   it("SimOcppVersion: staged with the URL, one Reset applies both", async () => {
     const a = newCsms();
     const b = newCsms();

@@ -90,7 +90,23 @@ export function restoreFromDatabase(
       ctx.library,
       row.ocpp_version ?? "OCPP-1.6J",
     );
-    const tlsTrust = parseStoredTlsTrust(row.tls_trust);
+    // #1144: a stored choice that cannot be read must not become "no choice":
+    // a station pinned to custom roots would then connect with the default
+    // ones. It is skipped like one naming a missing root; the row stays as it
+    // is until the operator sets a new choice.
+    let tlsTrust: ReturnType<typeof parseStoredTlsTrust>;
+    try {
+      tlsTrust = parseStoredTlsTrust(row.tls_trust);
+    } catch (error) {
+      console.warn(
+        `[CPRegistry] Skipping restore of charge point "${row.cp_id}": ` +
+          `its stored tlsTrust cannot be used (${
+            error instanceof Error ? error.message : String(error)
+          }); the row is left untouched. Set a new choice with cp.update ` +
+          "once the charge point is created again, or repair the row.",
+      );
+      continue;
+    }
     const init: ChargePointInitOptions = {
       cpId: row.cp_id,
       wsUrl: row.ws_url,

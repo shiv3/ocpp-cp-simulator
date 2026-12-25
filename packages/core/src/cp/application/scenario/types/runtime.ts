@@ -96,6 +96,9 @@ export interface ScenarioExecutionContext {
   /** Schema 1.13: set when the run was ended by the scenario's
    *  `maxDurationSeconds` rather than by reaching its end or being stopped. */
   endedBy?: "maxDuration";
+  /** With `endedBy: "maxDuration"`: the ids of the wait nodes that were still
+   *  parked when the bound cut the run. Absent when none was parked. */
+  endedWhileWaitingOn?: string[];
   /**
    * The id of the transaction running on the scenario's connector now (OCPP
    * 1.6: the CSMS's `transactionId`; 2.x: the charge point's transaction

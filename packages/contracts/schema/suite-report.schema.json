@@ -1,0 +1,78 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/shiv3/ocpp-cp-simulator/packages/contracts/schema/suite-report.schema.json",
+  "title": "ocpp-cp-sim suite run --json: the report object",
+  "description": "The one JSON object `suite run --json` prints on stdout (docs/entities/suite-driver.md). Contract version 1 (docs/concepts/contract-stability.md). Consumers must ignore members they do not know. The exit status is part of the contract: 0 no template failed, 1 a failure (or a skip with --fail-on-skip), 2 the run could not be completed.",
+  "x-contractVersion": 1,
+  "type": "object",
+  "required": ["version", "csms", "summary", "coverage", "results"],
+  "properties": {
+    "version": {
+      "description": "A wire name such as OCPP-1.6J, OCPP-2.0.1 or OCPP-2.1.",
+      "type": "string"
+    },
+    "csms": {
+      "description": "The CSMS URL with credentials removed.",
+      "type": "string"
+    },
+    "summary": {
+      "type": "object",
+      "required": ["pass", "fail", "warn", "skip"],
+      "properties": {
+        "pass": { "type": "integer", "minimum": 0 },
+        "fail": { "type": "integer", "minimum": 0 },
+        "warn": { "type": "integer", "minimum": 0 },
+        "skip": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "required": ["selected", "evaluated", "skipped"],
+      "properties": {
+        "selected": { "type": "integer", "minimum": 0 },
+        "evaluated": { "type": "integer", "minimum": 0 },
+        "skipped": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "results": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/templateResult" }
+    },
+    "setupError": { "type": "string" },
+    "failOnSkip": { "const": true },
+    "exitReason": { "type": "string" }
+  },
+  "definitions": {
+    "outcome": { "enum": ["PASS", "FAIL", "WARN", "SKIP"] },
+    "templateResult": {
+      "type": "object",
+      "required": ["templateId", "outcome", "durationMs", "assertions"],
+      "properties": {
+        "templateId": { "type": "string" },
+        "outcome": { "$ref": "#/definitions/outcome" },
+        "verdict": { "enum": ["PASS", "FAIL", "BLOCKED", "SKIPPED"] },
+        "runId": { "type": "string" },
+        "reason": { "type": "string" },
+        "skipReason": { "type": "string" },
+        "durationMs": { "type": "number", "minimum": 0 },
+        "specRefs": { "type": "array", "items": { "type": "string" } },
+        "assertions": {
+          "description": "Only the assertions that did not pass.",
+          "type": "array",
+          "items": { "$ref": "#/definitions/assertion" }
+        }
+      }
+    },
+    "assertion": {
+      "type": "object",
+      "required": ["id", "type", "severity", "status"],
+      "properties": {
+        "id": { "type": "string" },
+        "type": { "type": "string" },
+        "severity": { "enum": ["failure", "warning"] },
+        "status": { "enum": ["passed", "failed", "skipped", "blocked"] },
+        "detail": { "type": "string" }
+      }
+    }
+  }
+}

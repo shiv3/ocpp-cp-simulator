@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "remote-start-timeout-fallback",
   "name": "Remote Start with Timeout Fallback",
   "description": "Wait up to 30 s for a RemoteStartTransaction. If it arrives, start the transaction and send bounded MeterValues. If the wait times out, follow the timeout edge: set the connector back to Available (StatusNotification) and end instead of failing the run.",

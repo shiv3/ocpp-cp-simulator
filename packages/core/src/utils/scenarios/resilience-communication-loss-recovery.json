@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "resilience-communication-loss-recovery",
   "name": "Resilience: Communication Loss Recovery",
   "description": "Operator-driven. Cut the connection (network_sim.disconnect.trigger with a manual-disconnect rule, or any socket drop) while the connector is Available. The run waits for the drop and the reconnect, then for Available, then sends a DataTransfer probe (vendorId org.ocpp-cp-sim.resilience, messageId link-probe) and passes when the probe went out over the recovered link. It does not assert a BootNotification: OCPP-J says a station SHOULD NOT send one when it reconnects unless its boot data changed, so whether one follows depends on the OCPP version and settings. Version-agnostic.",

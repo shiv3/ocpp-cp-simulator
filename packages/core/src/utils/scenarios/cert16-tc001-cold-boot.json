@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "cert16-tc001-cold-boot",
   "name": "Cert 1.6 Core: TC_001 Cold Boot",
   "description": "BootNotification.req/.conf runs automatically on connect; the CP core drives every idle connector to Available and sends StatusNotification(Available) on boot, so this scenario just observes that boot behavior and idles while the CP's own Heartbeat timer keeps running.",

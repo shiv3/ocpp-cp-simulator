@@ -6,6 +6,11 @@ import {
   checkLoadableScenario,
   validateLoadableScenario,
 } from "../loadableScenario";
+import {
+  ScenarioFlowNodeType,
+  ScenarioNodeType,
+} from "../../cp/application/scenario/ScenarioTypes";
+import { scenarioTemplates } from "../../utils/scenarioTemplates";
 
 const complete = () => ({
   id: "s1",
@@ -122,6 +127,52 @@ describe("checkLoadableScenario", () => {
         checkLoadableScenario(value).definition !== null,
         JSON.stringify(value),
       ).toBe(browserAccepted(value));
+    }
+  });
+});
+
+describe("unknown node types (a load error, not a skipped step)", () => {
+  const withNodes = (nodes: unknown[]) => ({ ...complete(), nodes });
+
+  it("refuses a node whose type this runtime does not know, naming its id and type", () => {
+    const check = checkLoadableScenario(
+      withNodes([
+        { id: "s", type: "start" },
+        { id: "call-1", type: "ocppcall" },
+        { id: "fork", type: "parallel" },
+        { id: "n2", type: 7 },
+        { id: "e", type: "end" },
+      ]),
+    );
+    expect(check.definition).toBeNull();
+    expect(check.errors).toEqual([
+      'scenario node "call-1" has unknown type "ocppcall"',
+      'scenario node "n2" has unknown type 7',
+    ]);
+    expect(() =>
+      assertLoadableScenario(withNodes([{ id: "x", type: "fromTheFuture" }])),
+    ).toThrow(
+      'Invalid scenario: scenario node "x" has unknown type "fromTheFuture"',
+    );
+  });
+
+  it("accepts every node type the executor runs, and a node without a type", () => {
+    const nodes = [
+      ...Object.values(ScenarioNodeType),
+      ...Object.values(ScenarioFlowNodeType),
+    ].map((type, i) => ({ id: `n${i}`, type }));
+    expect(checkLoadableScenario(withNodes(nodes)).errors).toEqual([]);
+    // Legacy files mark START / END by label alone.
+    expect(
+      checkLoadableScenario(withNodes([{ id: "s", data: { label: "Start" } }]))
+        .errors,
+    ).toEqual([]);
+  });
+
+  it("loads every shipped template", () => {
+    for (const template of scenarioTemplates) {
+      const def = template.createScenario("CP-1", 1);
+      expect(checkLoadableScenario(def).errors, template.id).toEqual([]);
     }
   });
 });

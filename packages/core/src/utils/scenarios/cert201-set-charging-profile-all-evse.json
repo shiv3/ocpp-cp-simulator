@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "cert201-set-charging-profile-all-evse",
   "name": "OCPP 2.x CP: Set Charging Profile — TxDefaultProfile for all EVSEs",
   "description": "The CSMS installs a TxDefaultProfile with evseId 0, for every EVSE (comparable to TC_K_10_CSMS); the charge point accepts it.",

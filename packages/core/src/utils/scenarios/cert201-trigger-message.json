@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "cert201-trigger-message",
   "name": "OCPP 2.x CP: Trigger Message",
   "description": "CP-side flow for OCPP 2.0.1 / 2.1: Trigger Message. The graph of cert16-tc054-trigger-message with 2.x payloads, CSMS expectations and assertions.",

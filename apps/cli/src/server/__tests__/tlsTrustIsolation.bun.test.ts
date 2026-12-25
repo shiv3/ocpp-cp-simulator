@@ -394,4 +394,65 @@ describe("per-charge-point TLS trust (#1144, #1146)", () => {
     await Bun.sleep(800);
     expect(f.csmsA.connected.has("stranger")).toBe(false);
   });
+
+  it("fails closed on a stored choice it cannot read: not restored, not connected, row untouched", async () => {
+    const db = BunSqliteDatabase.open(":memory:");
+    const f = await fixture({ database: db });
+    await f.create("survivor", f.csmsA.port, {
+      mode: "custom-only",
+      rootFingerprints: [f.fp.A],
+    });
+    const bad: Record<string, string> = {
+      "bad-json": "{",
+      "bad-mode": '{"mode":"other"}',
+      "no-list": '{"mode":"custom-only"}',
+      "empty-list": '{"mode":"custom-only","rootFingerprints":[]}',
+      "not-strings": '{"mode":"custom-only","rootFingerprints":[1,2]}',
+      "not-an-object": '"custom-only"',
+      "an-array": "[]",
+      "empty-text": "",
+    };
+    for (const id of Object.keys(bad)) {
+      await f.create(id, f.csmsA.port, {
+        mode: "custom-only",
+        rootFingerprints: [f.fp.A],
+      });
+    }
+    f.socket.disconnect();
+    await servers.pop()?.close();
+    f.csmsA.connected.clear();
+    for (const [id, value] of Object.entries(bad)) {
+      db.run("UPDATE charge_points SET tls_trust = ? WHERE cp_id = ?", [
+        value,
+        id,
+      ]);
+    }
+
+    const again = await startTestServer({ database: db });
+    servers.push(again);
+    expect(again.restored).toEqual(["survivor"]);
+    await until(() => f.csmsA.connected.has("survivor"));
+    await Bun.sleep(800);
+    for (const id of Object.keys(bad)) {
+      expect(f.csmsA.connected.has(id)).toBe(false);
+      const row = db.get<{ tls_trust: string | null }>(
+        "SELECT tls_trust FROM charge_points WHERE cp_id = ?",
+        [id],
+      );
+      expect(row?.tls_trust).toBe(bad[id]);
+    }
+    // No other path brings one up without the roots it was pinned to.
+    const socket = await connectTestClient(again.url);
+    for (const id of Object.keys(bad)) {
+      const answer = await new Promise<any>((resolve) =>
+        socket.emit(
+          "rpc",
+          { method: "connect", params: { cpId: id } },
+          resolve,
+        ),
+      );
+      expect(answer.ok).toBe(false);
+    }
+    socket.disconnect();
+  });
 });

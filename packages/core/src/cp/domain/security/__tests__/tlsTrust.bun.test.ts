@@ -61,12 +61,32 @@ describe("resolveTlsTrustCa (#1144)", () => {
 });
 
 describe("parseStoredTlsTrust", () => {
-  it("reads the stored JSON and ignores NULL or damage", () => {
+  it("reads the stored JSON; no choice is NULL", () => {
     expect(parseStoredTlsTrust(null)).toBeUndefined();
-    expect(parseStoredTlsTrust("{")).toBeUndefined();
-    expect(parseStoredTlsTrust('{"mode":"other"}')).toBeUndefined();
+    expect(parseStoredTlsTrust(undefined)).toBeUndefined();
+    expect(parseStoredTlsTrust('{"mode":"default"}')).toEqual({
+      mode: "default",
+    });
     expect(
       parseStoredTlsTrust(`{"mode":"custom-only","rootFingerprints":["${A}"]}`),
     ).toEqual({ mode: "custom-only", rootFingerprints: [A] });
+  });
+
+  it.each([
+    ["bad JSON", "{"],
+    ["empty text", ""],
+    ["an unknown mode", '{"mode":"other"}'],
+    ["no mode", "{}"],
+    ["a string", '"custom-only"'],
+    ["an array", "[]"],
+    ["custom-only without a list", '{"mode":"custom-only"}'],
+    [
+      "custom-only with an empty list",
+      '{"mode":"custom-only","rootFingerprints":[]}',
+    ],
+    ["a list of non-strings", '{"mode":"custom-only","rootFingerprints":[1]}'],
+    ["a list that is not a list", '{"mode":"default","rootFingerprints":"x"}'],
+  ])("refuses %s instead of falling back to the default roots", (_n, raw) => {
+    expect(() => parseStoredTlsTrust(raw)).toThrow(TlsTrustError);
   });
 });

@@ -288,5 +288,12 @@
   "scenarioEditor.palette.join": "合流",
   "scenarioEditor.join.mode": "続行する条件",
   "scenarioEditor.join.modeAll": "すべての分岐が到達または終了したとき",
-  "scenarioEditor.join.modeAny": "最初の分岐が到達したとき(他の分岐は中止)"
+  "scenarioEditor.join.modeAny": "最初の分岐が到達したとき(他の分岐は中止)",
+  "scenarioEditor.node.evReady": "EV の充電準備",
+  "scenarioEditor.node.presentToken": "ID トークンをかざす",
+  "scenarioEditor.node.powerCycle": "電源の再投入",
+  "scenarioEditor.node.networkFault": "ネットワーク障害",
+  "scenarioEditor.node.modem": "モデムコマンド",
+  "scenarioEditor.node.setVehicle": "車両を設定",
+  "scenarioEditor.jsonOnlyConfig": "このステップにはまだフォームがありません。設定はシナリオ JSON に書いてください。ラベルを変えても設定はそのまま残ります。"
 }

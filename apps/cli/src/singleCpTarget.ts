@@ -44,10 +44,10 @@ import {
 } from "@ocpp-cp-simulator/core/cp/domain/connector/AutoTraffic";
 import type {
   ChargePointService,
-  ChargePointSnapshot,
   ScenarioTemplateInfo,
 } from "@ocpp-cp-simulator/client/interfaces/ChargePointService";
 import type { ChargePointStatus } from "./types";
+import { snapshotToCliStatus } from "./singleCpStatus";
 import type {
   EVSettings,
   EVSettingsPatch,
@@ -732,66 +732,5 @@ function facadeCommandOps(target: FacadeSingleCpTarget): SingleCpCommandOps {
       );
     },
     getStateHistory: (options) => service.getStateHistory(cpId, options),
-  };
-}
-
-type Rec = Record<string, unknown>;
-
-function snapshotToCliStatus(snapshot: ChargePointSnapshot): ChargePointStatus {
-  return {
-    id: snapshot.id,
-    status: snapshot.status,
-    error: snapshot.error,
-    connectors: snapshot.connectors.map((connector) => ({
-      id: connector.id,
-      status: connector.status,
-      availability: connector.availability,
-      meterValue: connector.meterValue,
-      transactionId: connector.transactionId,
-      soc: connector.soc,
-      mode: connector.mode,
-      autoResetToAvailable: connector.autoResetToAvailable,
-      autoMeterValueConfig: connector.autoMeterValueConfig as Rec | null,
-      evSettings: connector.evSettings as Rec | null,
-      chargingProfile: connector.chargingProfile as Rec | null,
-      chargingProfiles: connector.chargingProfiles as unknown as ReadonlyArray<
-        Record<string, unknown>
-      >,
-      transactionStartTime:
-        connector.transactionStartTime?.toISOString() ?? null,
-      transactionTagId: connector.transactionTagId,
-      transactionBatteryCapacityKwh: connector.transactionBatteryCapacityKwh,
-      evConnection: connector.evConnection,
-      ...(connector.tariffCost ? { tariffCost: connector.tariffCost } : {}),
-    })),
-    heartbeat: snapshot.heartbeat,
-    config: snapshot.config
-      ? {
-          wsUrl: snapshot.config.wsUrl,
-          connectors: snapshot.config.connectors,
-          vendor: snapshot.config.vendor,
-          model: snapshot.config.model,
-          basicAuth: snapshot.config.basicAuth,
-          centralSystemUrl: snapshot.config.centralSystemUrl,
-          soapCallbackUrl: snapshot.config.soapCallbackUrl,
-          soapPath: snapshot.config.soapPath,
-          securityProfile: snapshot.config.securityProfile,
-          cpoName: snapshot.config.cpoName,
-          txUpdatedMeterValues: snapshot.config.txUpdatedMeterValues,
-          inboundValidation: snapshot.config.inboundValidation,
-          reservationAuthorizeIdTag: snapshot.config.reservationAuthorizeIdTag,
-          meterValueDecimalSeparator:
-            snapshot.config.meterValueDecimalSeparator,
-          emptyMeterValues: snapshot.config.emptyMeterValues,
-          capabilityProfile: snapshot.config.capabilityProfile,
-          chargerCapabilities: snapshot.config.chargerCapabilities,
-          topology: snapshot.config.topology,
-          tlsCaPath: snapshot.config.tlsCaPath,
-          tlsCertPath: snapshot.config.tlsCertPath,
-          tlsKeyPath: snapshot.config.tlsKeyPath,
-          ocppVersion: snapshot.config.ocppVersion,
-          bootNotification: snapshot.config.bootNotification,
-        }
-      : undefined,
   };
 }

@@ -2,16 +2,13 @@ import {
   vehicleBehaviorConfigProblem,
   type VehicleBehaviorConfig,
 } from "@ocpp-cp-simulator/vehicle/config";
+import type { ChargingCurvePoint } from "@ocpp-cp-simulator/vehicle/curve";
 import { withNormalizedChargingCurve } from "./ChargingCurve";
 import type { VehicleBidirectional } from "../v2x/V2xSchedule";
 
-/** A point on the piecewise-linear charging curve. */
-export interface ChargingCurvePoint {
-  /** State of charge this point applies at, 0-100. */
-  socPercent: number;
-  /** Fraction of `maxChargingPowerKw` accepted there, 0-1. */
-  powerFraction: number;
-}
+/** A point on the piecewise-linear charging curve (defined with the vehicle
+ *  model, #835). */
+export type { ChargingCurvePoint };
 
 export interface EVSettings {
   modelName: string; // EV名/モデル

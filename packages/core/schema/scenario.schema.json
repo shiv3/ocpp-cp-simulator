@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/shiv3/ocpp-cp-simulator/schema/scenario.schema.json",
-  "title": "ScenarioDefinition (scenario schema v1.14)",
-  "$comment": "Scenario file format v1.14 (optional tags and specRefs, the statuses list of response_status, the of field of payload_match, assertion type response_time with maxMs and occurrence \"all\", withinMs on ocppCall, the rawFrame and stationReboot nodes and assertion types callresult_received and callerror_code with node, errorCodes, warnCodes, onClosed and onNoAnswer, added in v1.14; maxDurationSeconds added in v1.13; ocppVersions and csmsExpectations added in v1.12 by the template metadata work; statusChange allowInvalidTransition added in v1.11 by issue #618; edge kind \"loop\" with loop bounds added in v1.10; parallel and join nodes added in v1.9; edge kind \"timeout\" added in v1.8; $from root \"response\" and $match switch cases added in v1.7; useBehavior params and mode disable added by issue #654; top-level recordedFrom added in v1.6 by issue #654 step 2; csmsCallTrigger behavior / onBusy, callResponse and useBehavior nodes and the $from payload reference added by issue #566; issue #214; connectionTrigger node and csmsCallTrigger payload condition added by issue #240; evSettings charging curve and electrical fields added by issue #301; ocppCall node added by issue #389; libraryId added by the web console Library). Mirrors packages/core/src/cp/application/scenario/ScenarioTypes.ts. See docs/concepts/scenario-format.md for the field overview and versioning rules. This is a first published contract: it is STRICT on known fields (types, required-ness, closed-vocabulary enums) but PERMISSIVE on unknown keys at every object level (additionalProperties: true) — real editor exports carry xyflow UI fields (width/height/selected/style/...) that this schema deliberately does not reject. Validation against this schema is advisory only in this version: the simulator warns on a mismatch but never refuses to load a file.",
+  "title": "ScenarioDefinition (scenario schema v1.17)",
+  "$comment": "Scenario file format v1.17 (the externalLimit node added in v1.17; the station-verb nodes evReady, presentToken, powerCycle, networkFault, modem and setVehicle added in v1.16; optional tags and specRefs, the statuses list of response_status, assertion type response_time with maxMs and occurrence \"all\", withinMs on ocppCall, the rawFrame and stationReboot nodes and assertion types callresult_received and callerror_code with node, errorCodes, warnCodes, onClosed and onNoAnswer, added in v1.14; maxDurationSeconds added in v1.13; ocppVersions and csmsExpectations added in v1.12 by the template metadata work; statusChange allowInvalidTransition added in v1.11 by issue #618; edge kind \"loop\" with loop bounds added in v1.10; parallel and join nodes added in v1.9; edge kind \"timeout\" added in v1.8; $from root \"response\" and $match switch cases added in v1.7; useBehavior params and mode disable added by issue #654; top-level recordedFrom added in v1.6 by issue #654 step 2; csmsCallTrigger behavior / onBusy, callResponse and useBehavior nodes and the $from payload reference added by issue #566; issue #214; connectionTrigger node and csmsCallTrigger payload condition added by issue #240; evSettings charging curve and electrical fields added by issue #301; ocppCall node added by issue #389; libraryId added by the web console Library). Mirrors packages/core/src/cp/application/scenario/ScenarioTypes.ts. See docs/concepts/scenario-format.md for the field overview and versioning rules. This is a first published contract: it is STRICT on known fields (types, required-ness, closed-vocabulary enums) but PERMISSIVE on unknown keys at every object level (additionalProperties: true) — real editor exports carry xyflow UI fields (width/height/selected/style/...) that this schema deliberately does not reject. Validation against this schema is advisory only in this version: the simulator warns on a mismatch but never refuses to load a file.",
   "type": "object",
   "additionalProperties": true,
   "required": ["id", "name", "targetType", "nodes", "edges"],
@@ -214,7 +214,8 @@
                 "delayed-15min",
                 "overnight",
                 "ev-pause-resume",
-                "demand-dip"
+                "demand-dip",
+                "departure-planned"
               ]
             },
             "policy": {
@@ -230,7 +231,8 @@
                     "target-soc",
                     "scheduled-window",
                     "manual-suspend",
-                    "demand-steps"
+                    "demand-steps",
+                    "departure-planned"
                   ]
                 }
               }
@@ -241,7 +243,8 @@
               "properties": {
                 "targetSoc": { "type": "number", "minimum": 0, "maximum": 100 },
                 "requestedEnergyWh": { "type": "number", "minimum": 0 },
-                "departureAt": { "type": "number", "minimum": 0 }
+                "departureAt": { "type": "number", "minimum": 0 },
+                "departureAfterMs": { "type": "number", "minimum": 0 }
               }
             },
             "stopWhenDone": { "type": "boolean" }
@@ -361,6 +364,36 @@
           "description": "of is only meaningful for payload_match (v1.14); any other type fails the assertion.",
           "if": { "required": ["of"] },
           "then": { "properties": { "type": { "const": "payload_match" } } }
+        },
+        {
+          "description": "station_state (v1.15) requires quantity and at least one of equals, min, max; holds and reaches windows require durationMs.",
+          "if": { "properties": { "type": { "const": "station_state" } } },
+          "then": {
+            "required": ["quantity"],
+            "anyOf": [
+              { "required": ["equals"] },
+              { "required": ["min"] },
+              { "required": ["max"] }
+            ],
+            "if": {
+              "required": ["window"],
+              "properties": { "window": { "enum": ["holds", "reaches"] } }
+            },
+            "then": { "required": ["durationMs"] }
+          }
+        },
+        {
+          "description": "message_interval (v1.15) requires action and minMs or maxMs.",
+          "if": { "properties": { "type": { "const": "message_interval" } } },
+          "then": {
+            "required": ["action"],
+            "anyOf": [{ "required": ["minMs"] }, { "required": ["maxMs"] }]
+          }
+        },
+        {
+          "description": "recovery_time (v1.15) requires event, action and maxMs.",
+          "if": { "properties": { "type": { "const": "recovery_time" } } },
+          "then": { "required": ["event", "action", "maxMs"] }
         }
       ],
       "properties": {
@@ -381,7 +414,10 @@
             "no_unexpected",
             "response_time",
             "callerror_code",
-            "callresult_received"
+            "callresult_received",
+            "station_state",
+            "message_interval",
+            "recovery_time"
           ]
         },
         "severity": {
@@ -409,7 +445,7 @@
         "maxMs": {
           "type": "number",
           "minimum": 0,
-          "description": "v1.14. response_time: the longest accepted time in milliseconds from a CALL to its answer, read from the capture times in the transcript. The bound itself passes."
+          "description": "v1.14. response_time: the longest accepted time in milliseconds from a CALL to its answer, read from the capture times in the transcript. message_interval (v1.15): the longest accepted spacing; recovery_time: the longest accepted recovery (station-clock ms). The bound itself passes."
         },
         "node": {
           "type": "string",
@@ -458,8 +494,99 @@
         },
         "actions": { "type": "array", "items": { "type": "string" } },
         "before": { "$ref": "#/$defs/assertionFrameRef" },
-        "after": { "$ref": "#/$defs/assertionFrameRef" }
+        "after": { "$ref": "#/$defs/assertionFrameRef" },
+        "quantity": {
+          "type": "string",
+          "enum": [
+            "acceptedW",
+            "offeredW",
+            "currentA",
+            "offeredCurrentA",
+            "scheduleLimitW",
+            "boundW",
+            "soc",
+            "activePhases",
+            "status",
+            "limitedBy",
+            "energyWh"
+          ],
+          "description": "v1.15. station_state: the quantity of the bound connector that is judged, read from samples taken during the run."
+        },
+        "equals": {
+          "type": ["number", "string", "null"],
+          "description": "v1.15. station_state: the value must be this; a number compares within tolerance when one is given."
+        },
+        "min": {
+          "type": "number",
+          "description": "v1.15. station_state: inclusive lower bound."
+        },
+        "max": {
+          "type": "number",
+          "description": "v1.15. station_state: inclusive upper bound."
+        },
+        "tolerance": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "abs": { "type": "number", "minimum": 0 },
+            "pct": { "type": "number", "minimum": 0 }
+          },
+          "description": "v1.15. station_state: slack around a numeric equals, absolute and/or percent of it; the larger applies."
+        },
+        "window": {
+          "type": "string",
+          "enum": ["at", "holds", "reaches"],
+          "description": "v1.15. station_state: at (default) one instant, holds every value over durationMs, reaches the first passing value within durationMs."
+        },
+        "anchor": { "$ref": "#/$defs/assertionAnchor" },
+        "afterMs": {
+          "type": "number",
+          "minimum": 0,
+          "description": "v1.15. station_state: station-clock ms from the anchor to the instant or the start of the window. Default 0."
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0,
+          "description": "v1.15. station_state: window length in station-clock ms (holds, reaches)."
+        },
+        "minMs": {
+          "type": "number",
+          "minimum": 0,
+          "description": "v1.15. message_interval: shortest accepted spacing; recovery_time: shortest accepted recovery. Station-clock ms; the bound passes."
+        },
+        "minCount": {
+          "type": "integer",
+          "minimum": 2,
+          "description": "v1.15. message_interval: the fewest matching CALLs. Default 2."
+        },
+        "event": {
+          "$ref": "#/$defs/stationEventKind",
+          "description": "v1.15. recovery_time: the station event the time is measured from."
+        }
       }
+    },
+    "assertionAnchor": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "v1.15. Where a station_state instant or window starts: the occurrence-th CALL of action in direction (default sent), or the occurrence-th station event. Absent: the start of the run.",
+      "oneOf": [{ "required": ["action"] }, { "required": ["event"] }],
+      "properties": {
+        "action": { "type": "string" },
+        "direction": { "type": "string", "enum": ["sent", "received"] },
+        "event": { "$ref": "#/$defs/stationEventKind" },
+        "occurrence": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "stationEventKind": {
+      "type": "string",
+      "enum": [
+        "connected",
+        "reconnected",
+        "disconnected",
+        "power_lost",
+        "power_restored"
+      ]
     },
     "assertionFrameRef": {
       "type": "object",
@@ -658,7 +785,13 @@
             "setState",
             "parallel",
             "join",
-            "externalLimit"
+            "externalLimit",
+            "evReady",
+            "presentToken",
+            "powerCycle",
+            "networkFault",
+            "modem",
+            "setVehicle"
           ]
         },
         "position": { "$ref": "#/$defs/position" },
@@ -1309,6 +1442,138 @@
               "data": {
                 "$comment": "v1.9. Where the branches of a parallel meet. mode all (default): go on once every branch arrived or ended; any: go on at the first arrival and cancel the other branches. Reached by a branch no parallel started, it is a plain step.",
                 "properties": { "mode": { "enum": ["all", "any"] } }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "evReady" } } },
+          "then": {
+            "properties": {
+              "data": {
+                "$comment": "v1.16. The control plane's ev_ready on the scenario's connector: the EV asks for energy (true) or stops asking (false). With a running transaction false suspends it (SuspendedEV) and true resumes it. Needs a plugged-in cable; the run fails otherwise.",
+                "required": ["ready"],
+                "properties": { "ready": { "type": "boolean" } }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "presentToken" } } },
+          "then": {
+            "properties": {
+              "data": {
+                "$comment": "v1.16. The control plane's authorize: the station sends Authorize.req for tagId and handles the answer as for a token an operator presents. It does not start or stop a transaction by itself.",
+                "required": ["tagId"],
+                "properties": {
+                  "tagId": { "type": "string", "minLength": 1 },
+                  "idTokenType": {
+                    "type": "string",
+                    "enum": [
+                      "Central",
+                      "eMAID",
+                      "ISO14443",
+                      "ISO15693",
+                      "KeyCode",
+                      "Local",
+                      "MacAddress",
+                      "NoAuthorization",
+                      "DirectPayment",
+                      "EVCCID",
+                      "VIN"
+                    ],
+                    "description": "OCPP 2.x IdToken.type; default ISO14443. Ignored on OCPP 1.6; the 2.1-only values fall back to the default on 2.0.1."
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "powerCycle" } } },
+          "then": {
+            "properties": {
+              "data": {
+                "$comment": "v1.16. The control plane's power.loss with restoreAfterMs: the socket vanishes with the transactions kept, and power returns after restoreAfterMs of the station clock. The node returns once the power is off; follow it with a connectionTrigger for connected. Not on OCPP-S (SOAP).",
+                "required": ["restoreAfterMs"],
+                "properties": {
+                  "restoreAfterMs": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 604800000
+                  },
+                  "transactions": {
+                    "type": "string",
+                    "enum": ["resume", "end"],
+                    "description": "What happens to the interrupted transactions. Default: resume (1.x, 2.1), end (2.0.1)."
+                  },
+                  "txResumptionTimeoutSeconds": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "networkFault" } } },
+          "then": {
+            "properties": {
+              "data": {
+                "$comment": "v1.16. The control plane's network_sim.disconnect.trigger: fire the manual-disconnect rule ruleId of the station's network simulation (docs/concepts/network-simulation.md). action has one value today, so that applying and clearing a layer of rules can be added later. An unknown rule, or a station without network simulation, fails the run.",
+                "required": ["action", "ruleId"],
+                "properties": {
+                  "action": { "type": "string", "enum": ["trigger"] },
+                  "ruleId": { "type": "string", "minLength": 1 }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "modem" } } },
+          "then": {
+            "properties": {
+              "data": {
+                "$comment": "v1.16. The control plane's modem.command (docs/concepts/cellular-modem.md). A station without a modem model, or a refused transition, fails the run with its code.",
+                "required": ["command"],
+                "properties": {
+                  "command": {
+                    "type": "string",
+                    "enum": [
+                      "insert_sim",
+                      "remove_sim",
+                      "replace_sim",
+                      "suspend_subscription",
+                      "activate_subscription",
+                      "set_network_interface",
+                      "set_reporting_policy"
+                    ]
+                  },
+                  "sim": { "type": "object" },
+                  "networkInterface": {
+                    "type": "string",
+                    "enum": ["ethernet", "wifi", "cellular"]
+                  },
+                  "reporting": {
+                    "type": "string",
+                    "enum": ["none", "iccid", "iccid-and-imsi"]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "setVehicle" } } },
+          "then": {
+            "properties": {
+              "data": {
+                "$comment": "v1.16. The control plane's set_ev_settings from inside the run: settings is merged onto the connector's EV settings exactly like the top-level evSettings, and released with them when the run ends.",
+                "required": ["settings"],
+                "properties": { "settings": { "$ref": "#/$defs/evSettings" } }
               }
             }
           }

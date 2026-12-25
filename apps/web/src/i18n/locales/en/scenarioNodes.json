@@ -66,5 +66,11 @@
   "scenarioNodes.choice.options_one": "{{count}} option",
   "scenarioNodes.choice.options_other": "{{count}} options",
   "scenarioNodes.title.parallel": "Parallel",
-  "scenarioNodes.title.join": "Join"
+  "scenarioNodes.title.join": "Join",
+  "scenarioNodes.title.evReady": "EV ready / not ready",
+  "scenarioNodes.title.presentToken": "Present an id token",
+  "scenarioNodes.title.powerCycle": "Power cycle",
+  "scenarioNodes.title.networkFault": "Network fault",
+  "scenarioNodes.title.modem": "Modem command",
+  "scenarioNodes.title.setVehicle": "Set the vehicle"
 }

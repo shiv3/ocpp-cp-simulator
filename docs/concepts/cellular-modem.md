@@ -15,7 +15,7 @@ related:
   - state-persistence.md
   - ../entities/mcp-endpoint.md
   - ocpp-versions-and-transports.md
-updated: 2026-11-14
+updated: 2026-12-24
 ---
 
 # Cellular modem and SIM
@@ -95,7 +95,9 @@ leaves the state untouched (`cp_not_found` and `no_modem_model` also appear).
 The MCP tools are `modem_get` and `modem_command`
 ([MCP endpoint](../entities/mcp-endpoint.md)). The commands work without
 recreating the charge point, and change nothing on the OCPP connection by
-themselves. `replace_sim` creates a new `simId`.
+themselves. `replace_sim` creates a new `simId`. A scenario runs the same
+commands with the [`modem` node](scenario-format.md#station-verb-nodes-schema-116)
+(schema 1.16); a refused command fails the run with its code.
 
 ## Link state (#930)
 

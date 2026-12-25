@@ -67,6 +67,7 @@ export function toConnectorSnapshot(
     evConnection: c.evConnection,
     ...(c.tariffCost ? { tariffCost: c.tariffCost } : {}),
     ...(c.electricalLimit ? { electricalLimit: c.electricalLimit } : {}),
+    ...(c.vehicle && { vehicle: c.vehicle }),
   };
 }
 

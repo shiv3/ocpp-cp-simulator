@@ -39,6 +39,14 @@ export function parseCpFlag(
       s.cpCount = parseInt(requireFlagValue(arg, next), 10);
       cur.i++;
       break;
+    case "--blueprint":
+      if (!next || next.startsWith("--")) {
+        process.stderr.write("Error: --blueprint needs a file path\n");
+        process.exit(1);
+      }
+      s.blueprintFiles.push(next);
+      cur.i++;
+      break;
     case "--fleet-template":
       if (!next || next.startsWith("--")) {
         process.stderr.write("Error: --fleet-template needs a file path\n");
@@ -166,6 +174,10 @@ export function parseCpFlag(
       break;
     case "--web-console-basic-auth-pass":
       s.webConsoleBasicAuthPass = requireSecretValue(arg, next);
+      cur.i++;
+      break;
+    case "--web-console-basic-auth-role":
+      s.webConsoleBasicAuthRole = next ?? "";
       cur.i++;
       break;
     case "--http-basic-auth-user":

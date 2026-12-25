@@ -84,6 +84,12 @@ export const eventEnvelopeSchema = z.discriminatedUnion("kind", [
     kind: z.literal("cp"),
     cpId: z.string().max(256),
     evt: cliEventWireSchema,
+    /**
+     * Per charge point, increasing by one per event the daemon publishes for
+     * `cpId`, starting at 1. Sent only by a daemon started with `--event-seq`
+     * (`server.info.eventSeq` says so); absent otherwise.
+     */
+    seq: z.number().int().positive().optional(),
   }),
   z.object({
     kind: z.literal("registry"),

@@ -4,6 +4,8 @@ type: entity
 summary: The external vehicle catalog that vehicle profiles are imported from — endpoints the simulator calls, daemon and Local-mode configuration, key handling and redaction, error mapping, the CORS caveat and a reproducible smoke test.
 sources:
   - packages/core/src/cp/infrastructure/vehicle-catalog/open-ev-directory/OpenEvDirectoryClient.ts
+  - packages/core/src/cp/infrastructure/vehicle-catalog/open-ev-directory/importVehicle.ts
+  - apps/cli/src/vehicleImport/vehicleImportCommand.ts
   - packages/core/src/cp/infrastructure/vehicle-catalog/open-ev-directory/__fixtures__/LICENSE.md
   - packages/core/src/cp/domain/vehicle/VehicleCatalog.ts
   - apps/cli/src/vehicleCatalogConfig.ts
@@ -20,7 +22,7 @@ related:
   - ../concepts/control-plane.md
   - ../concepts/local-vs-remote-mode.md
   - mcp-endpoint.md
-updated: 2026-11-05
+updated: 2026-12-24
 ---
 
 # Open EV Directory
@@ -150,6 +152,51 @@ as an RPC error code, and the Remote console maps it back.
 `retryAfterSeconds` on the error, and on a Socket.IO `rate_limited` ack. Over
 MCP only the text survives (`rate_limited: Open EV Directory rate limit
 reached; retry in 7 s`).
+
+## Command-line import
+
+`ocpp-cp-sim vehicle import` turns one vehicle into a vehicle profile file
+without a daemon or a console. The file is the JSON that
+`vehicle_profiles.save` takes, so you can save it into a daemon with
+`--send` or MCP `call_method`. Nothing changes unless you run it.
+
+```bash
+# Offline, from two answers saved earlier (curl, a browser, a colleague):
+ocpp-cp-sim vehicle import --variant-file variant.json --curves-file curves.json
+#   -> lists the source records and curves, exit 2: pick explicitly
+ocpp-cp-sim vehicle import --variant-file variant.json --curves-file curves.json \
+  --source-record 'gaia:…' --curve crv_… --output my-ev.json
+
+# Fetched: OED_BASE_URL (default the public instance) and, if you have one,
+# your personal key in OED_API_KEY or OED_API_KEY_FILE (never a flag):
+OED_API_KEY_FILE=~/.config/oed-key ocpp-cp-sim vehicle import \
+  --variant var_… --source-record 'gaia:…' --no-curve --json
+```
+
+- **The picks are explicit.** You must give both a source record and a curve
+  (or `--no-curve`). Without them the command lists the candidates, with each
+  curve's quality and point count, and imports nothing. It never picks a
+  "best" record or curve for you.
+- **The report goes to stderr.** With `--json`, stdout carries
+  `{"profile", "report"}` instead. The report has three parts:
+  - the spec values the chosen record does not give (left `null`, never
+    defaulted);
+  - whether the profile can be applied with AC and with DC as imported, and
+    what to fill in first;
+  - every non-empty field of the chosen source record and curve that the
+    profile does not carry, as a JSON Pointer into its answer. Examples:
+    `variant:/sourceRecords/0/specifications/grossBatteryKwh` and
+    `curves:/items/0/provenance`.
+- **Only percent and kW curves are accepted.** A curve that declares other
+  `units` is refused, so a curve is never imported a factor of 1000 off.
+- **The key never leaves the client.** It is handled as in the daemon: sent
+  only as a bearer token, only over https (or to loopback), and it appears in
+  no output or error message.
+- **Exit codes:** 0 imported, 1 error, 2 a pick is missing.
+- The mapping is the pure `importOpenEvDirectoryVehicle()`
+  (`packages/core/src/cp/infrastructure/vehicle-catalog/open-ev-directory/importVehicle.ts`).
+  The HTTP client's `getVariant` uses the same answer-to-variant mapping
+  (`variantResponses.ts`).
 
 ## CORS
 

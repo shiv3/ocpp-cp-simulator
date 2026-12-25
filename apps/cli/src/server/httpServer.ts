@@ -17,6 +17,7 @@ import {
   INFLIGHT_CAP,
 } from "@ocpp-cp-simulator/contracts/limits";
 import { appVersion } from "../appVersion";
+import { canUseHttpRoute, principalForAuthMode, type Principal } from "./authz";
 import {
   applyCors,
   forbidden,
@@ -453,6 +454,9 @@ export function createHttpHandlers(deps: {
   /** #620: Host allowlist, trusted proxies, TLS requirement and per-IP rate
    *  limit. Absent = no such checks (default). */
   accessGuard?: AccessGuard | null;
+  /** #979: the principal an HTTP request that passed the gate acts as.
+   *  Absent → the one today's authentication mode yields (every permission). */
+  principal?: Principal;
   /** Optional MCP handler for POST /mcp. Rate limiting and body cap are
    *  applied. */
   mcp?: {
@@ -472,6 +476,7 @@ export function createHttpHandlers(deps: {
   const metrics = deps.metrics ?? null;
   const accessGuard = deps.accessGuard ?? null;
   const METRICS_PATH = "/metrics";
+  const principal = deps.principal ?? principalForAuthMode(webConsoleBasicAuth);
 
   // Rate limiting state for MCP handler (token bucket per invocation).
   interface McpRateLimiterState {
@@ -595,6 +600,13 @@ export function createHttpHandlers(deps: {
           status: 405,
           headers: { allow: "GET" },
         });
+      }
+      // The opt-in exemption already says "anyone who reaches it may read".
+      if (
+        !metrics.exemptFromBasicAuth &&
+        !canUseHttpRoute(principal, "metrics")
+      ) {
+        return new Response("forbidden", { status: 403 });
       }
       return new Response(metrics.render(), {
         headers: {

@@ -147,6 +147,28 @@ describe("VehicleBehaviorDriver (#835)", () => {
     expect(calls.length).toBe(seen);
   });
 
+  it("plans a just-in-time start before the departure, along the vehicle's settings", async () => {
+    const { clock, connector, calls, begin } = rig();
+    connector.evSettings = { ...connector.evSettings, batteryCapacityKwh: 1 };
+    begin();
+    connector.soc = 20;
+    connector.applyEvSettingsOverride({
+      vehicleBehavior: {
+        preset: "departure-planned",
+        intent: { targetSoc: 80, departureAfterMs: 600_000 },
+      },
+    });
+    // 1 kWh, 20 -> 80 %: 600 Wh / 11 kW = 196.364 s before the departure at
+    // 600 s, so the vehicle asks from 403.636 s after the plug-in.
+    await clock.advanceBy(403_000);
+    expect(calls.at(-1)).toEqual(["ready", false]);
+    expect(connector.vehicleSnapshot()?.phase).toBe("waiting");
+    expect(connector.operatingPoint().acceptedW).toBe(0);
+    await clock.advanceBy(1_000);
+    expect(calls.at(-1)).toEqual(["ready", true]);
+    expect(connector.operatingPoint().acceptedW).toBe(11_000);
+  });
+
   it("replays: the same session gives the same demand at the same instants", async () => {
     const run = async () => {
       const { clock, connector, begin } = rig();

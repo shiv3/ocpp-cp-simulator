@@ -38,7 +38,7 @@ export interface RunBehaviorOptions {
   readonly transport?: "memory" | "socket";
   /** Socket transport only: real milliseconds of silence that end a step; default 60. */
   readonly quietMs?: number;
-  /** Transport options of the station (hardware, `chargerCapabilities`). */
+  /** Transport options of the station (hardware, `chargerCapabilities`, a modem model, reconnect policy). */
   readonly transportOptions?: import("../../cp/domain/charge-point/ChargePoint").ChargePointTransportOptions;
 }
 

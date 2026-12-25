@@ -44,6 +44,10 @@ Options:
   --station-values <file>  Client: with --send of cp.create_many, read one
                            object of values per station from a CSV (header
                            row = keys) or a JSON array; use them as {v:key}.
+  --blueprint <file>       Server mode: load blueprint(s) from a JSON file (one
+                           blueprint or an array; repeatable), e.g. a sample
+                           from docs/examples/blueprints/. Read-only; list and
+                           instantiate with blueprint.list / cp.create_many.
   --fleet-template <file>  Server mode: load fleet template(s) from a JSON file
                            (one template or an array; repeatable). Read-only;
                            list and instantiate with fleet.template.* /
@@ -168,6 +172,12 @@ Options:
                            configured health path (--health-path, default
                            /v1/healthz) is always served without auth so
                            k8s probes / load balancers keep working.
+  --web-console-basic-auth-role <role>
+                           What the Basic Auth credential may do (#979):
+                           viewer, operator, editor or admin (default
+                           admin, every permission). Socket.IO, MCP and
+                           /metrics all act as it. Needs
+                           --web-console-basic-auth-user/pass.
   --http-basic-auth-user <u>
                            Basic auth user the CLIENT modes (--send / --stop /
                            --events) send to a daemon protected by
@@ -228,6 +238,10 @@ Options:
                            without watching them. Without this flag or
                            --watch-behaviors the method is refused and new
                            code enters only at start.
+  --event-seq              Daemon only: stamp each charge point event with a
+                           seq (1, 2, ... per charge point) so a client can
+                           order events and see a gap. Off by default: events
+                           carry no seq. server.info reports eventSeq.
   --cors-origin <origin>   Restrict CORS to this origin (repeatable). Pass "*"
                            for open CORS. Default: open on a loopback bind;
                            same-origin-only when bound to a non-loopback host
@@ -394,6 +408,22 @@ Options:
                            generated script.js, the scenario and a README.
                            Requires k6 >= v1.6 to run the generated test. See
                            docs/entities/cli.md -> export-k6.
+  vehicle import (--variant-file <file> [--curves-file <file>] | --variant <id>)
+          [--source-record <key>] [--curve <id> | --no-curve] [--id <id>]
+          [--name <name>] [--output <file>] [--json]
+                           Import one Open EV Directory vehicle into a
+                           vehicle profile JSON (vehicle_profiles.save), from
+                           saved answers or fetched with the key in
+                           OED_API_KEY / OED_API_KEY_FILE. Without both picks
+                           lists the candidates and exits 2. See
+                           docs/entities/open-ev-directory.md.
+  blueprint import-oecs <file> [--ocpp-version <v>] [--id <id>] [--name <name>]
+          [--uri <uri>] [--output <file>] [--json]
+                           Convert one OECS charger model document (2.0.0,
+                           2.1.0) into a blueprint JSON with provenance
+                           (SHA-256 of the file) and the parts it does not
+                           carry. Local files only. See
+                           docs/analyses/oecs-as-a-charger-model-source.md.
   --health-path <path>     Absolute path the health-check JSON is served on
                            (default: /v1/healthz). Change this when running
                            behind a proxy that reserves the default path

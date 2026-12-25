@@ -80,6 +80,7 @@ describe("getStatus", () => {
       chargingProfile: undefined,
       chargingProfiles: [],
       evConnection: "unplugged",
+      vehicleSnapshot: () => null,
     });
     const [c] = getStatus(host).connectors;
     expect(c.transactionId).toBeNull();
@@ -101,6 +102,7 @@ describe("getStatus", () => {
         batteryCapacityKwh: 60,
       },
       chargingProfiles: [],
+      vehicleSnapshot: () => null,
     });
     const [c] = getStatus(host).connectors;
     expect(c.transactionId).toBe(42);

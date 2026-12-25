@@ -3,6 +3,34 @@ import { EventBus, type EventEnvelope } from "../eventBus";
 
 const evt = (name = "connected") => ({ event: name, data: {} }) as never;
 
+describe("EventBus seq (--event-seq)", () => {
+  it("without the option the envelope has no seq key at all", () => {
+    const bus = new EventBus();
+    const got: EventEnvelope[] = [];
+    bus.subscribe("*", (e) => got.push(e));
+    bus.publish("CP1", evt());
+    bus.publish("CP1", evt());
+    expect(Object.keys(got[0]!)).toEqual(["cpId", "evt"]);
+    expect(JSON.stringify(got[1])).toBe(
+      JSON.stringify({ cpId: "CP1", evt: evt() }),
+    );
+  });
+
+  it("with the option each charge point counts from 1", () => {
+    const bus = new EventBus({ seq: true });
+    const got: EventEnvelope[] = [];
+    bus.subscribe("*", (e) => got.push(e));
+    bus.publish("CP1", evt());
+    bus.publish("CP2", evt());
+    bus.publish("CP1", evt());
+    expect(got.map((e) => `${e.cpId}:${e.seq}`)).toEqual([
+      "CP1:1",
+      "CP2:1",
+      "CP1:2",
+    ]);
+  });
+});
+
 describe("EventBus", () => {
   it("delivers an event to the subscribers of its charge point and of *", () => {
     const bus = new EventBus();

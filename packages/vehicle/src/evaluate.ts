@@ -11,6 +11,7 @@ import type {
   VehicleSnapshot,
   ObjectiveStatus,
 } from "./contracts";
+import { estimateChargeDurationMs } from "./curve";
 
 const MS_PER_MINUTE = 60_000;
 const MS_PER_DAY = 86_400_000;
@@ -79,6 +80,7 @@ function gateOf(
   policy: VehicleBehaviorPolicy,
   elapsedMs: number,
   now: number,
+  plan: PlanInput,
 ): Gate {
   switch (policy.type) {
     case "immediate":
@@ -124,7 +126,104 @@ function gateOf(
           applied && limitW !== Infinity ? "demand-reduced" : "full-demand",
       };
     }
+    case "departure-planned": {
+      const startAt = plannedStartAt(policy, plan);
+      if (startAt === null) {
+        return {
+          phase: "charging",
+          limitW: Infinity,
+          reason: "departure-unplannable",
+        };
+      }
+      // Once energy has flowed the vehicle keeps asking: re-planning from a
+      // later SoC would otherwise flip it back to waiting on a rounding step.
+      return plan.observation.deliveredWh > 0 || now >= startAt
+        ? { phase: "charging", limitW: Infinity, reason: "departure-start" }
+        : { phase: "waiting", limitW: 0, reason: "waiting-for-departure-plan" };
+    }
   }
+}
+
+interface PlanInput {
+  readonly profile: VehicleProfile;
+  readonly intent: ChargingIntent | undefined;
+  readonly observation: VehicleObservation;
+}
+
+/**
+ * The latest instant charging may start and still meet the objective by the
+ * departure (epoch ms), or `null` when the session cannot be planned. With
+ * both a SoC and an energy target the one that finishes first is planned for,
+ * because either ends the demand ({@link objectiveOf}).
+ */
+export function plannedStartAt(
+  policy: { readonly assumedPowerW?: number; readonly marginMs?: number },
+  { profile, intent, observation }: PlanInput,
+): number | null {
+  const departureAt = intent?.departureAt;
+  const maxPowerW = profile.maxPowerW;
+  if (departureAt === undefined) return null;
+  if (maxPowerW === undefined || !(maxPowerW > 0)) return null;
+  const supplyPowerW = Math.min(policy.assumedPowerW ?? maxPowerW, maxPowerW);
+  const capacityWh = profile.batteryCapacityWh;
+  const soc = observation.soc;
+  const durations: number[] = [];
+  if (
+    intent?.targetSoc !== undefined &&
+    soc !== null &&
+    capacityWh !== undefined
+  ) {
+    durations.push(
+      estimateChargeDurationMs({
+        maxPowerW,
+        batteryCapacityWh: capacityWh,
+        curve: profile.chargingCurve,
+        supplyPowerW,
+        fromSoc: soc,
+        toSoc: intent.targetSoc,
+      }),
+    );
+  }
+  if (intent?.requestedEnergyWh !== undefined) {
+    const missingWh = Math.max(
+      0,
+      intent.requestedEnergyWh - observation.deliveredWh,
+    );
+    durations.push(
+      soc !== null && capacityWh !== undefined && capacityWh > 0
+        ? estimateChargeDurationMs({
+            maxPowerW,
+            batteryCapacityWh: capacityWh,
+            curve: profile.chargingCurve,
+            supplyPowerW,
+            fromSoc: soc,
+            toSoc: soc + (missingWh / capacityWh) * 100,
+          })
+        : // Without a SoC or a battery the curve cannot be placed: flat.
+          supplyPowerW > 0
+          ? (missingWh / supplyPowerW) * 3_600_000
+          : Infinity,
+    );
+  }
+  if (durations.length === 0) return null;
+  const durationMs = Math.min(...durations);
+  if (!Number.isFinite(durationMs)) return null;
+  return departureAt - (policy.marginMs ?? 0) - durationMs;
+}
+
+/** The intent with a relative departure (`departureAfterMs`) resolved against
+ *  the session start; `departureAt` wins when both are set. */
+export function resolveIntent(
+  intent: ChargingIntent | undefined,
+  state: VehicleSessionState,
+): ChargingIntent | undefined {
+  if (
+    intent?.departureAfterMs === undefined ||
+    intent.departureAt !== undefined
+  ) {
+    return intent;
+  }
+  return { ...intent, departureAt: state.startedAt + intent.departureAfterMs };
 }
 
 const NOT_READY = (reason: string, stopRequested = false): VehicleDemand => ({
@@ -147,7 +246,8 @@ export function evaluateVehicleBehavior(
   now: number,
 ): VehicleSnapshot {
   const elapsedMs = Math.max(0, now - state.startedAt);
-  const objective = objectiveOf(spec.intent, observation, now);
+  const intent = resolveIntent(spec.intent, state);
+  const objective = objectiveOf(intent, observation, now);
   const stopWhenDone = spec.stopWhenDone === true;
   const finish = (
     phase: VehiclePhase,
@@ -170,7 +270,11 @@ export function evaluateVehicleBehavior(
     }
   }
 
-  const gate = gateOf(spec.policy, elapsedMs, now);
+  const gate = gateOf(spec.policy, elapsedMs, now, {
+    profile,
+    intent,
+    observation,
+  });
   if (gate.phase !== "charging") {
     return finish(gate.phase, NOT_READY(gate.reason));
   }
@@ -239,6 +343,14 @@ export function vehicleBehaviorSpecProblem(spec: unknown): string | null {
       }
       break;
     }
+    case "departure-planned":
+      if (p.assumedPowerW !== undefined && !num(p.assumedPowerW, 0)) {
+        return "departure-planned.assumedPowerW must be >= 0";
+      }
+      if (p.marginMs !== undefined && !num(p.marginMs, 0)) {
+        return "departure-planned.marginMs must be >= 0";
+      }
+      break;
     default:
       return `unknown vehicleBehavior policy type ${String(p.type)}`;
   }
@@ -258,6 +370,9 @@ export function vehicleBehaviorSpecProblem(spec: unknown): string | null {
     }
     if (i.departureAt !== undefined && !num(i.departureAt, 0)) {
       return "intent.departureAt must be epoch milliseconds";
+    }
+    if (i.departureAfterMs !== undefined && !num(i.departureAfterMs, 0)) {
+      return "intent.departureAfterMs must be >= 0";
     }
   }
   if (stopWhenDone !== undefined && typeof stopWhenDone !== "boolean") {

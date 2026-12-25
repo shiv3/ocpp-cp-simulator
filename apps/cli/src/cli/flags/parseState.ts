@@ -11,6 +11,7 @@ export interface ParseState {
   cpId: string | null;
   cpCount: number;
   cpIdPattern: string | null;
+  readonly blueprintFiles: string[];
   readonly fleetTemplateFiles: string[];
   // Fleet startup pacing (#610); `undefined` keeps the built-in default.
   bootstrapConcurrency: string | undefined;
@@ -37,6 +38,8 @@ export interface ParseState {
   // upgrade; these gate *incoming* HTTP requests to this daemon.
   webConsoleBasicAuthUser: string;
   webConsoleBasicAuthPass: string;
+  /** #979: role preset of the Basic Auth principal; "" = admin. */
+  webConsoleBasicAuthRole: string;
   // Basic Auth the CLI *client* modes (--send/--stop/--events) send TO a
   // daemon protected by --web-console-basic-auth-*. Outbound, mirror image of
   // webConsoleBasicAuth* above (which is the daemon's inbound gate).
@@ -61,6 +64,7 @@ export interface ParseState {
   readonly behaviorParamSpecs: string[];
   watchBehaviors: boolean;
   allowBehaviorReload: boolean;
+  eventSeq: boolean;
   allowBehaviorCode: boolean;
   serveStatic: string | null;
   // --web-console: enabled flag + optional explicit port. When the port is
@@ -132,6 +136,7 @@ export function createParseState(): ParseState {
     cpId: null,
     cpCount: 1,
     cpIdPattern: null,
+    blueprintFiles: [],
     fleetTemplateFiles: [],
     bootstrapConcurrency: undefined,
     startDelay: undefined,
@@ -153,6 +158,7 @@ export function createParseState(): ParseState {
     basicAuthPass: "",
     webConsoleBasicAuthUser: "",
     webConsoleBasicAuthPass: "",
+    webConsoleBasicAuthRole: "",
     httpBasicAuthUser: "",
     httpBasicAuthPass: "",
     vendor: "CLI-Vendor",
@@ -174,6 +180,7 @@ export function createParseState(): ParseState {
     behaviorParamSpecs: [],
     watchBehaviors: false,
     allowBehaviorReload: false,
+    eventSeq: false,
     allowBehaviorCode: false,
     serveStatic: null,
     webConsoleEnabled: false,

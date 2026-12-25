@@ -97,6 +97,9 @@ export function parseServerFlag(
     case "--allow-behavior-reload":
       s.allowBehaviorReload = true;
       break;
+    case "--event-seq":
+      s.eventSeq = true;
+      break;
     case "--cors-origin":
       if (!next || next.startsWith("--")) {
         process.stderr.write(

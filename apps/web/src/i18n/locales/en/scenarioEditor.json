@@ -289,5 +289,12 @@
   "scenarioEditor.palette.join": "Join",
   "scenarioEditor.join.mode": "Continue when",
   "scenarioEditor.join.modeAll": "Every branch arrived or ended",
-  "scenarioEditor.join.modeAny": "The first branch arrives (cancels the others)"
+  "scenarioEditor.join.modeAny": "The first branch arrives (cancels the others)",
+  "scenarioEditor.node.evReady": "EV ready / not ready",
+  "scenarioEditor.node.presentToken": "Present an id token",
+  "scenarioEditor.node.powerCycle": "Power cycle",
+  "scenarioEditor.node.networkFault": "Network fault",
+  "scenarioEditor.node.modem": "Modem command",
+  "scenarioEditor.node.setVehicle": "Set the vehicle",
+  "scenarioEditor.jsonOnlyConfig": "This step has no form yet: write its settings in the scenario JSON. The editor keeps them when you change the label."
 }

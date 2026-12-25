@@ -28,6 +28,8 @@ const INIT = {
   vendor: "V",
   model: "M",
   basicAuth: null,
+  // The station has the SimCsmsUrl keys (chargerCapabilities.csmsUrlChange).
+  chargerCapabilities: { connectors: [], csmsUrlChange: {} },
 } as const;
 
 function newCsms(): MockCsms {
@@ -76,7 +78,48 @@ async function configKey(
 }
 
 describe("SimCsmsUrl (#569)", () => {
-  it("is off by default: read-only for the CSMS and every write Rejected", async () => {
+  it("is absent without chargerCapabilities.csmsUrlChange: GetConfiguration is as without the feature", async () => {
+    const a = newCsms();
+    const registry = new CPRegistry(new EventBus(), null);
+    registries.push(registry);
+    registry.create(
+      {
+        cpId: "CP-NONE",
+        wsUrl: a.url,
+        connectors: 1,
+        vendor: "V",
+        model: "M",
+        basicAuth: null,
+      },
+      { seedDefault: false },
+    );
+    await registry
+      .get("CP-NONE")
+      ?.connect()
+      .catch(() => undefined);
+    await acceptBoot(a);
+
+    const all = await call(a, "GetConfiguration", {});
+    const listed = (all.configurationKey as Array<{ key: string }>).map(
+      (k) => k.key,
+    );
+    const names = [
+      "SimCsmsUrlChange",
+      "SimCsmsUrl",
+      "SimCsmsUrlPending",
+      "SimOcppVersion",
+      "SimOcppVersionPending",
+    ];
+    expect(listed.filter((k) => names.includes(k))).toEqual([]);
+    const direct = await call(a, "GetConfiguration", { key: names });
+    expect(direct.configurationKey ?? []).toEqual([]);
+    expect(direct.unknownKey).toEqual(names);
+    expect((await change(a, "SimCsmsUrl", "ws://localhost:1/x")).status).toBe(
+      "NotSupported",
+    );
+  });
+
+  it("is off by default with the capability: read-only for the CSMS and every write Rejected", async () => {
     const a = newCsms();
     const registry = new CPRegistry(new EventBus(), null);
     registries.push(registry);

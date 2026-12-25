@@ -141,7 +141,10 @@ export function wireCsmsUrlChange(
   svc: CLIChargePointService,
   cpId: string,
 ): void {
-  if (!canSwitch(svc)) return;
+  // Opt-in per station: without the capability it has none of the keys.
+  if (!svc.getInit().chargerCapabilities?.csmsUrlChange || !canSwitch(svc)) {
+    return;
+  }
   svc.chargePoint.csmsUrlChange.enable({
     activeUrl: () => connectionOf(svc).url,
     activeVersion: () => connectionOf(svc).ocppVersion,

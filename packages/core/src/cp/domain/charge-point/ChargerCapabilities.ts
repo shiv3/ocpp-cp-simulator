@@ -44,6 +44,9 @@ export interface ChargerCapabilities {
    *  publishes the SmartChargingCtrlr variables that switch it. Opt-in:
    *  absent means no such variable and no report. */
   readonly externalLimits?: Readonly<Record<string, never>>;
+  /** Daemon-hosted OCPP 1.6J: the station has the vendor keys that move it
+   *  to another central system (#569). Opt-in: absent means none of them. */
+  readonly csmsUrlChange?: Readonly<Record<string, never>>;
 }
 
 export interface ConnectorCapability {
@@ -161,7 +164,11 @@ export function chargerCapabilitiesProblem(value: unknown): string | null {
     const problem = tariffCostCapabilityProblem(tariffCost);
     if (problem) return `chargerCapabilities ${problem}`;
   }
-  for (const name of ["displayMessages", "externalLimits"] as const) {
+  for (const name of [
+    "displayMessages",
+    "externalLimits",
+    "csmsUrlChange",
+  ] as const) {
     const option = (value as Record<string, unknown>)[name];
     if (
       option !== undefined &&

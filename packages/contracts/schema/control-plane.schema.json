@@ -2582,6 +2582,12 @@
               },
               "additionalProperties": false
             },
+            "csmsUrlChange": {
+              "description": "Daemon-hosted OCPP 1.6J: the station has the vendor keys SimCsmsUrlChange, SimCsmsUrl, SimOcppVersion and their *Pending keys that move it to another central system; absent: it has none of them (GetConfiguration lists them under unknownKey)",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
             "externalLimits": {
               "description": "OCPP 2.x: the station can report external electrical limits (SmartChargingCtrlr.ExternalControlSignalsEnabled, NotifyChargingLimitWithSchedules, LimitChangeSignificance); absent: those variables are not published and nothing is reported",
               "type": "object",
@@ -3658,6 +3664,12 @@
                       "maxLength": 255
                     }
                   },
+                  "additionalProperties": false
+                },
+                "csmsUrlChange": {
+                  "description": "Daemon-hosted OCPP 1.6J: the station has the vendor keys SimCsmsUrlChange, SimCsmsUrl, SimOcppVersion and their *Pending keys that move it to another central system; absent: it has none of them (GetConfiguration lists them under unknownKey)",
+                  "type": "object",
+                  "properties": {},
                   "additionalProperties": false
                 },
                 "externalLimits": {
@@ -4874,6 +4886,12 @@
                                   "maxLength": 255
                                 }
                               },
+                              "additionalProperties": false
+                            },
+                            "csmsUrlChange": {
+                              "description": "Daemon-hosted OCPP 1.6J: the station has the vendor keys SimCsmsUrlChange, SimCsmsUrl, SimOcppVersion and their *Pending keys that move it to another central system; absent: it has none of them (GetConfiguration lists them under unknownKey)",
+                              "type": "object",
+                              "properties": {},
                               "additionalProperties": false
                             },
                             "externalLimits": {
@@ -8021,6 +8039,12 @@
               },
               "additionalProperties": false
             },
+            "csmsUrlChange": {
+              "description": "Daemon-hosted OCPP 1.6J: the station has the vendor keys SimCsmsUrlChange, SimCsmsUrl, SimOcppVersion and their *Pending keys that move it to another central system; absent: it has none of them (GetConfiguration lists them under unknownKey)",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
             "externalLimits": {
               "description": "OCPP 2.x: the station can report external electrical limits (SmartChargingCtrlr.ExternalControlSignalsEnabled, NotifyChargingLimitWithSchedules, LimitChangeSignificance); absent: those variables are not published and nothing is reported",
               "type": "object",
@@ -9146,6 +9170,12 @@
                   "maxLength": 255
                 }
               },
+              "additionalProperties": false
+            },
+            "csmsUrlChange": {
+              "description": "Daemon-hosted OCPP 1.6J: the station has the vendor keys SimCsmsUrlChange, SimCsmsUrl, SimOcppVersion and their *Pending keys that move it to another central system; absent: it has none of them (GetConfiguration lists them under unknownKey)",
+              "type": "object",
+              "properties": {},
               "additionalProperties": false
             },
             "externalLimits": {
@@ -10337,6 +10367,12 @@
                   "maxLength": 255
                 }
               },
+              "additionalProperties": false
+            },
+            "csmsUrlChange": {
+              "description": "Daemon-hosted OCPP 1.6J: the station has the vendor keys SimCsmsUrlChange, SimCsmsUrl, SimOcppVersion and their *Pending keys that move it to another central system; absent: it has none of them (GetConfiguration lists them under unknownKey)",
+              "type": "object",
+              "properties": {},
               "additionalProperties": false
             },
             "externalLimits": {
@@ -12720,6 +12756,12 @@
               },
               "additionalProperties": false
             },
+            "csmsUrlChange": {
+              "description": "Daemon-hosted OCPP 1.6J: the station has the vendor keys SimCsmsUrlChange, SimCsmsUrl, SimOcppVersion and their *Pending keys that move it to another central system; absent: it has none of them (GetConfiguration lists them under unknownKey)",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
             "externalLimits": {
               "description": "OCPP 2.x: the station can report external electrical limits (SmartChargingCtrlr.ExternalControlSignalsEnabled, NotifyChargingLimitWithSchedules, LimitChangeSignificance); absent: those variables are not published and nothing is reported",
               "type": "object",
@@ -13612,6 +13654,12 @@
                   "maxLength": 255
                 }
               },
+              "additionalProperties": false
+            },
+            "csmsUrlChange": {
+              "description": "Daemon-hosted OCPP 1.6J: the station has the vendor keys SimCsmsUrlChange, SimCsmsUrl, SimOcppVersion and their *Pending keys that move it to another central system; absent: it has none of them (GetConfiguration lists them under unknownKey)",
+              "type": "object",
+              "properties": {},
               "additionalProperties": false
             },
             "externalLimits": {
@@ -15416,6 +15464,12 @@
                   },
                   "additionalProperties": false
                 },
+                "csmsUrlChange": {
+                  "description": "Daemon-hosted OCPP 1.6J: the station has the vendor keys SimCsmsUrlChange, SimCsmsUrl, SimOcppVersion and their *Pending keys that move it to another central system; absent: it has none of them (GetConfiguration lists them under unknownKey)",
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                },
                 "externalLimits": {
                   "description": "OCPP 2.x: the station can report external electrical limits (SmartChargingCtrlr.ExternalControlSignalsEnabled, NotifyChargingLimitWithSchedules, LimitChangeSignificance); absent: those variables are not published and nothing is reported",
                   "type": "object",
@@ -16635,6 +16689,12 @@
                                   "maxLength": 255
                                 }
                               },
+                              "additionalProperties": false
+                            },
+                            "csmsUrlChange": {
+                              "description": "Daemon-hosted OCPP 1.6J: the station has the vendor keys SimCsmsUrlChange, SimCsmsUrl, SimOcppVersion and their *Pending keys that move it to another central system; absent: it has none of them (GetConfiguration lists them under unknownKey)",
+                              "type": "object",
+                              "properties": {},
                               "additionalProperties": false
                             },
                             "externalLimits": {

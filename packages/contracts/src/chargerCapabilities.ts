@@ -170,6 +170,13 @@ export const displayMessagesCapabilitySchema = z.object({}).strict();
 export const externalLimitsCapabilitySchema = z.object({}).strict();
 
 /**
+ * A daemon-hosted OCPP 1.6J station can be moved to another central system
+ * through the vendor keys `SimCsmsUrl` and `SimOcppVersion` (#569). Nothing to
+ * configure yet.
+ */
+export const csmsUrlChangeCapabilitySchema = z.object({}).strict();
+
+/**
  * What the charger hardware delivers (#327): the charger side of "vehicle
  * demand ∩ charger capability ∩ CSMS allocation". Per connector, in watts;
  * the station aggregate is `powerSharing` (#608), absent by default.
@@ -214,6 +221,11 @@ export const chargerCapabilitiesSchema = z
       .describe(
         "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
       ),
+    csmsUrlChange: csmsUrlChangeCapabilitySchema
+      .optional()
+      .describe(
+        "Daemon-hosted OCPP 1.6J: the station has the vendor keys SimCsmsUrlChange, SimCsmsUrl, SimOcppVersion and their *Pending keys that move it to another central system; absent: it has none of them (GetConfiguration lists them under unknownKey)",
+      ),
     externalLimits: externalLimitsCapabilitySchema
       .optional()
       .describe(
@@ -242,4 +254,5 @@ export interface ReadonlyChargerCapabilities {
   readonly tariffCost?: z.infer<typeof tariffCostCapabilitySchema>;
   readonly displayMessages?: z.infer<typeof displayMessagesCapabilitySchema>;
   readonly externalLimits?: z.infer<typeof externalLimitsCapabilitySchema>;
+  readonly csmsUrlChange?: z.infer<typeof csmsUrlChangeCapabilitySchema>;
 }

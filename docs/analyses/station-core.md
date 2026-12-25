@@ -512,8 +512,9 @@ point, snapshots it, restores it into a new station over a new database and goes
 on, against the same run uninterrupted, for an idle, a plugged-in, a charging, a
 reserved and a faulted connector and with messages waiting, on 1.6 and 2.0.1.
 The frames are equal but for what a restart does not keep: a connector that is
-idle after the restart boots as Available (so a plugged-in station reports
-Preparing again at the session start), the error code of a faulted connector is
+Preparing only because its status was written, with no cable in, boots as
+Available (so it reports Preparing again at the session start; with a cable in
+the boot reports Preparing), the error code of a faulted connector is
 gone, and a reservation is gone (the session start names none). The restored
 station's own handshake is not in the compared frames; for the messages waiting,
 the delivered messages are.

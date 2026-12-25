@@ -667,9 +667,9 @@ function computeSingleAxisVerdict(
  *   one failed (FAIL instead under strict); PASS otherwise. Warnings mark
  *   behavior that is legal OCPP but observed to trip picky peers (e.g. OCTT),
  *   so they never fail a non-strict run.
- * - verdict: overall. Keeps the legacy priority (SKIPPED for an
- *   assertion-less run outranks BLOCKED), fails on conformance failures, and
- *   fails on compatibility findings only under strict.
+ * - verdict: overall. BLOCKED when the run errored or was blocked (with or
+ *   without assertions), SKIPPED when nothing was checked, FAIL on
+ *   conformance failures and, under strict only, on compatibility findings.
  */
 export function computeVerdictSummary(
   results: AssertionResult[],
@@ -694,11 +694,16 @@ export function computeVerdictSummary(
     compatibilityVerdict = "PASS";
   }
 
+  // SCN-10: a run that errored or was blocked is BLOCKED even without
+  // assertions; SKIPPED would hide the error in lists and JUnit.
   let verdict: ScenarioVerdict;
-  if (results.length === 0 || results.every((r) => r.status === "skipped")) {
-    verdict = "SKIPPED";
-  } else if (opts.executionState === "error" || opts.blocked === true) {
+  if (opts.executionState === "error" || opts.blocked === true) {
     verdict = "BLOCKED";
+  } else if (
+    results.length === 0 ||
+    results.every((r) => r.status === "skipped")
+  ) {
+    verdict = "SKIPPED";
   } else if (
     conformanceVerdict === "FAIL" ||
     (strict && compatibilityVerdict === "FAIL")

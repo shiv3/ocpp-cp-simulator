@@ -21,18 +21,13 @@ const wait = (seconds: number): Step => ({
   data: { delaySeconds: seconds },
 });
 const resetCall = (version: "1.6" | "2.0.1") =>
-  version === "1.6"
-    ? { type: "Soft" }
-    : { type: "Immediate" };
+  version === "1.6" ? { type: "Soft" } : { type: "Immediate" };
 
 describe("default.lifecycle rebootDelayMs", () => {
   for (const version of ["1.6", "2.0.1"] as const) {
     test(`holds the boot back after a Reset (${version})`, async () => {
       run = await runBehavior({ version });
-      startScenario(
-        run,
-        definition([use({ rebootDelayMs: 4000 }), wait(60)]),
-      );
+      startScenario(run, definition([use({ rebootDelayMs: 4000 }), wait(60)]));
       await run.settle();
       await run.call("Reset", resetCall(version));
       await run.settle();

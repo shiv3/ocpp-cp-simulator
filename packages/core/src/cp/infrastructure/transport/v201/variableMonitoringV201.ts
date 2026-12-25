@@ -28,7 +28,9 @@ import {
   type SupportedMonitorType,
   type VariableMonitor,
 } from "../../../domain/monitoring/VariableMonitor";
-import { resolveDeviceModelVariable } from "./deviceModelMap";
+import {
+  resolveDeviceModelVariable,
+} from "./deviceModelMap";
 import { MONITORING_ITEMS_PER_PART, splitIntoParts } from "./reportParts";
 import type {
   V201HandlerResult,

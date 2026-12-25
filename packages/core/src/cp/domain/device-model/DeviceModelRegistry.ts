@@ -7,6 +7,7 @@ import { REQUIRED_AND_MONITORING_VARIABLES } from "./variablesRequiredAndMonitor
 import { SECURITY_AND_EVSE_VARIABLES } from "./variablesSecurityAndEvse";
 import { FEATURE_CTRLR_VARIABLES } from "./variablesFeatureCtrlrs";
 import { DISPLAY_MESSAGE_VARIABLES } from "./variablesDisplayMessage";
+import { TARIFF_COST_VARIABLES } from "./variablesTariffCost";
 
 /** `MutabilityEnumType`. */
 export type DeviceModelMutability = "ReadOnly" | "ReadWrite" | "WriteOnly";
@@ -317,6 +318,8 @@ const COMPONENTS: readonly DeviceModelComponentDef[] = [
   // for one of their variables is UnknownVariable, not UnknownComponent.
   // Variables are added with the behavior that backs them (#605, #607, #612).
   { name: "ClockCtrlr", summary: "Station clock." },
+  // Block I: variables only with chargerCapabilities.tariffCost.
+  // Block I: variables only with chargerCapabilities.tariffCost.
   { name: "TariffCostCtrlr", summary: "Tariff and cost." },
   { name: "ISO15118Ctrlr", summary: "ISO 15118 communication." },
   { name: "SmartChargingCtrlr", summary: "Smart charging." },
@@ -330,6 +333,7 @@ const VARIABLES: readonly DeviceModelVariableDef[] = [
   ...SECURITY_AND_EVSE_VARIABLES,
   ...FEATURE_CTRLR_VARIABLES,
   ...DISPLAY_MESSAGE_VARIABLES,
+  ...TARIFF_COST_VARIABLES,
 ];
 
 /** The Device Model of the simulator's OCPP 2.x stations. */

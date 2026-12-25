@@ -253,6 +253,12 @@ one rather than restating a subset.
 Unknown properties are stripped, not rejected — so a misspelled field is
 accepted and ignored rather than reported.
 
+`chargerCapabilities.tariffCost` (`{ currency?, tariffFallbackMessage?,
+totalCostFallbackMessage? }`, OCPP 2.x) gives the station a tariff and cost
+display: it publishes the `TariffCostCtrlr` variables and shows the fallback
+texts ([Tariff and cost](tariff-and-cost.md#tariffcostctrlr)). Absent, no
+`TariffCostCtrlr` variable exists.
+
 ##### idTag pool
 
 Every place an idTag was needed took a literal. That is fine for one scripted

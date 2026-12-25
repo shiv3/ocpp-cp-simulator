@@ -133,6 +133,31 @@ export const powerSharingSchema = z
   });
 
 /**
+ * OCPP 2.x block I: the station has a display for tariff and cost
+ * (TariffCostCtrlr, Part 2 §2.10). The values are the initial ones of the
+ * ReadWrite variables; a SetVariables changes them later.
+ */
+export const tariffCostCapabilitySchema = z
+  .object({
+    currency: z
+      .string()
+      .regex(/^[A-Z]{3}$/)
+      .optional()
+      .describe("ISO 4217 currency code (Currency); default EUR"),
+    tariffFallbackMessage: z
+      .string()
+      .max(255)
+      .optional()
+      .describe("Shown when no driver-specific tariff is known (I04)"),
+    totalCostFallbackMessage: z
+      .string()
+      .max(255)
+      .optional()
+      .describe("Shown when a transaction ends offline (I05)"),
+  })
+  .strict();
+
+/**
  * What the charger hardware delivers (#327): the charger side of "vehicle
  * demand ∩ charger capability ∩ CSMS allocation". Per connector, in watts;
  * the station aggregate is `powerSharing` (#608), absent by default.
@@ -172,6 +197,11 @@ export const chargerCapabilitiesSchema = z
       ),
     mainMeter: mainMeterSchema.optional(),
     powerSharing: powerSharingSchema.optional(),
+    tariffCost: tariffCostCapabilitySchema
+      .optional()
+      .describe(
+        "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
+      ),
   })
   .strict();
 
@@ -187,4 +217,5 @@ export interface ReadonlyChargerCapabilities {
   }>;
   readonly mainMeter?: z.infer<typeof mainMeterSchema>;
   readonly powerSharing?: z.infer<typeof powerSharingSchema>;
+  readonly tariffCost?: z.infer<typeof tariffCostCapabilitySchema>;
 }

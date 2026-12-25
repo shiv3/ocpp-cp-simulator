@@ -9,6 +9,10 @@ import {
   powerSharingProblem,
   type PowerSharingConfig,
 } from "./PowerSharing";
+import {
+  tariffCostCapabilityProblem,
+  type TariffCostCapability,
+} from "./tariffCostKeys";
 
 /**
  * What the charger hardware can deliver (#327): the charger side of
@@ -29,6 +33,9 @@ export interface ChargerCapabilities {
   /** The station's power budget and how it is divided between connectors
    *  (#608). Opt-in: absent means connectors are never clamped to a sum. */
   readonly powerSharing?: PowerSharingConfig;
+  /** OCPP 2.x block I: the station shows tariff and cost and publishes
+   *  TariffCostCtrlr. Opt-in: absent means no TariffCostCtrlr variable. */
+  readonly tariffCost?: TariffCostCapability;
 }
 
 export interface ConnectorCapability {
@@ -139,6 +146,11 @@ export function chargerCapabilitiesProblem(value: unknown): string | null {
   const powerSharing = (value as { powerSharing?: unknown }).powerSharing;
   if (powerSharing !== undefined) {
     const problem = powerSharingProblem(powerSharing);
+    if (problem) return `chargerCapabilities ${problem}`;
+  }
+  const tariffCost = (value as { tariffCost?: unknown }).tariffCost;
+  if (tariffCost !== undefined) {
+    const problem = tariffCostCapabilityProblem(tariffCost);
     if (problem) return `chargerCapabilities ${problem}`;
   }
   const mainMeter = (value as { mainMeter?: unknown }).mainMeter;

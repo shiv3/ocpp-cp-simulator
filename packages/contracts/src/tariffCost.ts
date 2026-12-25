@@ -15,6 +15,9 @@ export const TARIFF_SOURCES = [
   "TransactionEvent",
   /** I06: `updatedPersonalMessage` of a TransactionEventResponse. */
   "UpdatedPersonalMessage",
+  /** I04: TariffCostCtrlr.TariffFallbackMessage, for a transaction that
+   *  started without a driver-specific tariff. */
+  "TariffFallbackMessage",
 ] as const;
 export type TariffSource = (typeof TARIFF_SOURCES)[number];
 
@@ -41,6 +44,8 @@ export interface RunningCost {
   readonly amount: number;
   readonly source: RunningCostSource;
   readonly at: string;
+  /** TariffCostCtrlr.Currency when the station publishes it. */
+  readonly currency?: string;
 }
 
 export interface FinalCost {
@@ -52,6 +57,8 @@ export interface FinalCost {
    * has likely left, so a real station would not show it (I03.FR.03).
    */
   readonly stoppedOffline: boolean;
+  /** TariffCostCtrlr.Currency when the station publishes it. */
+  readonly currency?: string;
 }
 
 /** The tariff and cost of one transaction, as the station shows them. */
@@ -64,6 +71,14 @@ export interface TariffCostView {
   readonly runningCost: RunningCost | null;
   /** The final cost, once the Ended event was answered with `totalCost`. */
   readonly finalCost: FinalCost | null;
+  /**
+   * I05: TariffCostCtrlr.TotalCostFallbackMessage, shown because the
+   * transaction ended while the station was offline. Absent otherwise.
+   */
+  readonly totalCostFallback?: {
+    readonly content: string;
+    readonly at: string;
+  };
 }
 
 const messageSchema = z
@@ -86,6 +101,7 @@ export const tariffCostViewSchema = z
         amount: z.number(),
         source: z.enum(RUNNING_COST_SOURCES),
         at: z.string().max(64),
+        currency: z.string().max(3).optional(),
       })
       .strict()
       .nullable(),
@@ -94,9 +110,14 @@ export const tariffCostViewSchema = z
         amount: z.number(),
         at: z.string().max(64),
         stoppedOffline: z.boolean(),
+        currency: z.string().max(3).optional(),
       })
       .strict()
       .nullable(),
+    totalCostFallback: z
+      .object({ content: z.string().max(255), at: z.string().max(64) })
+      .strict()
+      .optional(),
   })
   .strict();
 
@@ -107,5 +128,7 @@ export const TARIFF_COST_CHANGES = [
   "finalCost",
   /** A CostUpdated named a transaction the station does not know. */
   "unknownTransaction",
+  /** I05: the total-cost fallback message is shown. */
+  "totalCostFallback",
 ] as const;
 export type TariffCostChangeKind = (typeof TARIFF_COST_CHANGES)[number];

@@ -246,7 +246,9 @@ export function createCollaborators(
         connectionTimeouts: () => c.connectionTimeouts,
       }),
     ),
-    tariffCost: new TariffCostDisplay(ctx),
+    tariffCost: new TariffCostDisplay(
+      inheritCtx(ctx, { isOnline: () => cp.isOnline() }),
+    ),
   };
   return c;
 }

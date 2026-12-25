@@ -24,6 +24,7 @@ sources:
   - packages/core/src/cp/domain/device-model/variablesSecurityAndEvse.ts
   - packages/core/src/cp/domain/device-model/deviceModelVariableHelpers.ts
 related:
+  - ../concepts/tariff-and-cost.md
   - ../concepts/variable-monitoring.md
   - ../concepts/local-authorization.md
   - default-behaviors.md
@@ -151,9 +152,12 @@ one of its variables answers `UnknownVariable`, not `UnknownComponent`.
 report which optional block the station supports (Part 2 §2.8-§2.12, K05.FR.04), read-only and
 only with values the station really has: `Available` / `Enabled` of smart charging and
 reservations are `true` unless the capability profile (#618) disables `SetChargingProfile` /
-`ReserveNow`; `RateUnit` is `A,W` and `PeriodsPerSchedule` the schema's 1024; tariff and cost are not
-available (`CostUpdated` only acknowledged); display messages are, with their own variables
-(see [display messages](../concepts/display-messages.md)). `Entries[ChargingProfiles]` counts the profiles installed now (station and
+`ReserveNow`; `RateUnit` is `A,W` and `PeriodsPerSchedule` the schema's 1024; display messages are
+available, with their own variables (see [display messages](../concepts/display-messages.md)).
+`TariffCostCtrlr` reports `Available[Tariff]` and `Available[Cost]` as `false` (`CostUpdated`
+only acknowledged) unless the station has `chargerCapabilities.tariffCost`; its other variables
+exist only then ([Tariff and cost](../concepts/tariff-and-cost.md#tariffcostctrlr)), and on any
+other station they answer `UnknownVariable` as before. `Entries[ChargingProfiles]` counts the profiles installed now (station and
 EVSEs), read live. Not registered: `ProfileStackLevel` (the 2.x path enforces no stack-level
 limit) and the writable switches and fallback texts (#569).
 

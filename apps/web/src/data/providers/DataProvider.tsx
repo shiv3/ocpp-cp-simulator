@@ -34,6 +34,8 @@ import {
 import { withNormalizedChargingCurve } from "@ocpp-cp-simulator/core/cp/domain/connector/ChargingCurve";
 import { isStorageReadError } from "../sqlite/persistenceErrors";
 import { notify } from "../../lib/toast";
+import { acquireLocalModeOwnership } from "./localModeLock";
+import { OtherTabNotice } from "./OtherTabNotice";
 import { t } from "../../i18n";
 
 const DEFAULT_EV_STORAGE_KEY = "ocpp-cp.default-ev-settings";
@@ -331,22 +333,43 @@ export const DataProvider: React.FC<DataProviderProps> = ({
   // has nothing to store locally (the daemon owns persistence).
   const [database, setDatabase] = useState<Database | null>(null);
   const [dbReady, setDbReady] = useState(false);
+  // Another tab owns the Local-mode stations (Web Locks): this tab opens no
+  // database and builds no station, and says so. `ownershipCheck` re-asks.
+  const [otherTab, setOtherTab] = useState(false);
+  const [ownershipCheck, setOwnershipCheck] = useState(0);
   useEffect(() => {
     if (mode !== "local") {
       setDatabase(null);
+      setOtherTab(false);
       setDbReady(true);
       return;
     }
     setDbReady(false);
     let cancelled = false;
     let opened: Database | null = null;
-    // Dynamic import keeps sql.js (~650 KB WASM + JS glue) out of the
-    // remote-mode bundle; vite splits this into its own chunk.
-    void import("../sqlite/SqlJsDatabase")
-      .then(({ SqlJsDatabase }) =>
-        SqlJsDatabase.create({ onPersistError: reportPersistError }),
-      )
+    let release: (() => void) | null = null;
+    void acquireLocalModeOwnership()
+      .then((ownership) => {
+        if (ownership.status === "owner") release = ownership.release;
+        if (cancelled) {
+          release?.();
+          return null;
+        }
+        if (ownership.status === "other-tab") {
+          setOtherTab(true);
+          setDatabase(null);
+          setDbReady(true);
+          return null;
+        }
+        setOtherTab(false);
+        // Dynamic import keeps sql.js (~650 KB WASM + JS glue) out of the
+        // remote-mode bundle; vite splits this into its own chunk.
+        return import("../sqlite/SqlJsDatabase").then(({ SqlJsDatabase }) =>
+          SqlJsDatabase.create({ onPersistError: reportPersistError }),
+        );
+      })
       .then((db) => {
+        if (!db) return;
         if (cancelled) {
           db.close();
           return;
@@ -363,8 +386,9 @@ export const DataProvider: React.FC<DataProviderProps> = ({
     return () => {
       cancelled = true;
       opened?.close();
+      release?.();
     };
-  }, [mode]);
+  }, [mode, ownershipCheck]);
 
   const localChargePointService = useMemo(
     () => new LocalChargePointService(database),
@@ -477,6 +501,12 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       chargePointService,
     ],
   );
+
+  if (mode === "local" && otherTab && dbReady) {
+    return (
+      <OtherTabNotice onRetry={() => setOwnershipCheck((count) => count + 1)} />
+    );
+  }
 
   if (!ready || !value) {
     return (

@@ -126,5 +126,8 @@
   "common.storage.readFailed": "The saved local data could not be read. It was left unchanged; reload the page to try again.",
   "common.storage.openFailed": "The local database could not be opened.",
   "common.storage.notSaved": "Changes made now are not saved.",
-  "common.storage.saveFailed": "Saving the local data failed. Recent changes may be lost when the page closes."
+  "common.storage.saveFailed": "Saving the local data failed. Recent changes may be lost when the page closes.",
+  "common.otherTab.title": "The simulator is open in another tab",
+  "common.otherTab.body": "The local stations run in that tab, and this tab does not run or save them, so the two cannot overwrite each other. Close the other tab, then check again.",
+  "common.otherTab.retry": "Check again"
 }

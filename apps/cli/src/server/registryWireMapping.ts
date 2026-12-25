@@ -111,6 +111,7 @@ export function toConnectorSnapshot(
     transactionBatteryCapacityKwh: connector.transactionBatteryCapacityKwh,
     evConnection: connector.evConnection,
     ...(connector.tariffCost ? { tariffCost: connector.tariffCost } : {}),
+    ...(connector.vehicle && { vehicle: connector.vehicle }),
   };
 }
 

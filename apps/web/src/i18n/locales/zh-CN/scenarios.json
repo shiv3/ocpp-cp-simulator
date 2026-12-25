@@ -283,5 +283,11 @@
   "scenarios.editor.issue.extraLoopEdge": "步骤 {{n}}({{title}})有多条循环边:只有第一条生效。",
   "scenarios.editor.issue.invalidLoop": "步骤 {{n}}({{title}})的循环边上限格式不正确({{problem}}):运行会在到达循环判断时失败。",
   "scenarios.editor.issue.busyLoop": "步骤 {{n}}({{title}})的循环没有“times”上限,且循环内没有任何等待(延时、电量值、OCPP 调用或触发器等待):它会在时间不前进的情况下空转。",
-  "scenarios.editor.issue.loopWithoutExit": "步骤 {{n}}({{title}})有带上限的循环边,但没有普通的下一步边:达到上限后分支结束。"
+  "scenarios.editor.issue.loopWithoutExit": "步骤 {{n}}({{title}})有带上限的循环边,但没有普通的下一步边:达到上限后分支结束。",
+  "scenarios.stepHelp.evReady": "EV 请求供电或停止请求，与 EV 就绪命令相同。事务期间“未就绪”会挂起事务（SuspendedEV），“就绪”会恢复。需要已插枪。",
+  "scenarios.stepHelp.presentToken": "在读卡器上出示 ID 令牌：充电桩发送 Authorize 请求，并像操作员出示时一样处理应答。它本身不会开始或停止事务。",
+  "scenarios.stepHelp.powerCycle": "与断电命令一样切断电源，并在充电桩时钟上经过指定时间后恢复。事务会被保留。之后请接一个“连接触发器”等待 connected。",
+  "scenarios.stepHelp.networkFault": "触发站点网络模拟中的一条手动断开规则，与控制平面的断开触发相同。请先在网络模拟中设置该规则，并在此步骤后放置连接等待。",
+  "scenarios.stepHelp.modem": "执行一条蜂窝调制解调器命令：插入、取出或更换 SIM，暂停或激活套餐，更改网络接口或上报策略。没有调制解调器模型的充电桩会失败。",
+  "scenarios.stepHelp.setVehicle": "在本次运行的剩余时间内更换此连接器上的车辆：设置像场景的 EV 设置一样合并，并在运行结束时释放。"
 }

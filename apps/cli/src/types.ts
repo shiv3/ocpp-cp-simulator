@@ -1,5 +1,7 @@
+import type { RolePreset } from "@ocpp-cp-simulator/contracts/controlPlaneAccess";
 import type { BootstrapPacing } from "./server/bootstrapPacing";
 import type { TariffCostView } from "@ocpp-cp-simulator/contracts/tariffCost";
+import type { VehicleStatusWire } from "@ocpp-cp-simulator/contracts/events";
 import type {
   OcppSecurityProfile,
   OcppTlsOptions,
@@ -60,6 +62,8 @@ export interface CLIOptions {
   readonly watchBehaviors?: boolean;
   /** `--allow-behavior-reload`: the daemon answers the `behavior.reload` method. */
   readonly allowBehaviorReload?: boolean;
+  /** `--event-seq`: daemon stamps cp events with a per-charge-point `seq`. */
+  readonly eventSeq?: boolean;
   readonly wsUrl: string;
   readonly cpId: string | null;
   /**
@@ -73,6 +77,11 @@ export interface CLIOptions {
    * `--cp-id CP --cp-count 3` yields CP001..CP003.
    */
   readonly cpIdPattern: string | null;
+  /**
+   * `--blueprint <file>`, repeatable (#331): read-only blueprints, e.g. the
+   * documented samples under `docs/examples/blueprints/`.
+   */
+  readonly blueprintFiles: readonly string[];
   /** `--fleet-template <file>`, repeatable (#445). */
   readonly fleetTemplateFiles: readonly string[];
   /** Startup pacing flags (#610); absent: the defaults (8 at once, no delay). */
@@ -160,6 +169,8 @@ export interface CLIOptions {
   readonly webConsoleBasicAuth: {
     readonly username: string;
     readonly password: string;
+    /** #979: `--web-console-basic-auth-role`; absent = admin. */
+    readonly role?: RolePreset;
   } | null;
   readonly vendor: string;
   /** Overrides of the BootNotification fields (a `suite run` profile's `station.serial`); absent: the defaults. */
@@ -463,6 +474,8 @@ export interface ConnectorStatus {
     "disconnected" | "connected-ready" | "connected-not-ready";
   /** OCPP 2.x block I: the tariff and cost the CSMS sent; absent if none. */
   readonly tariffCost?: TariffCostView;
+  /** What the vehicle behavior wants (#835); absent without one. */
+  readonly vehicle?: VehicleStatusWire;
 }
 
 export interface ChargePointStatus {

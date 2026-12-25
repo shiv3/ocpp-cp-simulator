@@ -47,7 +47,13 @@ export const STEP_CATEGORIES: ReadonlyArray<{
   {
     label: "Meter & EV",
     labelKey: "scenarios.category.meterEv",
-    types: [ScenarioNodeType.METER_VALUE, ScenarioNodeType.CONNECTOR_PLUG],
+    types: [
+      ScenarioNodeType.METER_VALUE,
+      ScenarioNodeType.CONNECTOR_PLUG,
+      ScenarioNodeType.EV_READY,
+      ScenarioNodeType.PRESENT_TOKEN,
+      ScenarioNodeType.SET_VEHICLE,
+    ],
   },
   {
     label: "Wait & Trigger",
@@ -91,6 +97,9 @@ export const STEP_CATEGORIES: ReadonlyArray<{
       ScenarioNodeType.RESPONSE_OVERRIDE,
       ScenarioNodeType.INBOUND_POLICY,
       ScenarioNodeType.CERT_QUIRKS,
+      ScenarioNodeType.POWER_CYCLE,
+      ScenarioNodeType.NETWORK_FAULT,
+      ScenarioNodeType.MODEM,
     ],
   },
 ];
@@ -140,6 +149,12 @@ export const STEP_HELP: Readonly<
   [ScenarioNodeType.RESPONSE_OVERRIDE]: "scenarios.stepHelp.responseOverride",
   [ScenarioNodeType.INBOUND_POLICY]: "scenarios.stepHelp.inboundPolicy",
   [ScenarioNodeType.CERT_QUIRKS]: "scenarios.stepHelp.certQuirks",
+  [ScenarioNodeType.EV_READY]: "scenarios.stepHelp.evReady",
+  [ScenarioNodeType.PRESENT_TOKEN]: "scenarios.stepHelp.presentToken",
+  [ScenarioNodeType.POWER_CYCLE]: "scenarios.stepHelp.powerCycle",
+  [ScenarioNodeType.NETWORK_FAULT]: "scenarios.stepHelp.networkFault",
+  [ScenarioNodeType.MODEM]: "scenarios.stepHelp.modem",
+  [ScenarioNodeType.SET_VEHICLE]: "scenarios.stepHelp.setVehicle",
 };
 
 /** The step type a branch structure stands for. */

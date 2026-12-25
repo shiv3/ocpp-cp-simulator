@@ -413,3 +413,127 @@ describe("AutoTraffic vehicle pool on a charge point (#627)", () => {
     ).toThrow(/vehiclePool/);
   });
 });
+
+describe("auto-traffic vehicle behavior (#835)", () => {
+  type Probe = {
+    getConnector(id: number): {
+      evSettings: { vehicleBehavior?: unknown };
+      evConnection: string;
+      vehicleSnapshot(): { phase: string; elapsedMs: number } | null;
+    };
+    startTransaction: (tag: string) => Promise<{ started: boolean }>;
+  };
+  const probe = (svc: CLIChargePointService) =>
+    (svc as unknown as { _chargePoint: Probe })._chargePoint;
+
+  it("each session is a new vehicle following the traffic's behavior", async () => {
+    const { svc } = station();
+    const cp = probe(svc);
+    const seen: string[] = [];
+    cp.startTransaction = async () => {
+      // What the vehicle wants at the instant the session begins.
+      const connector = cp.getConnector(1);
+      const snapshot = connector.vehicleSnapshot();
+      seen.push(
+        `${JSON.stringify(connector.evSettings.vehicleBehavior)}|${connector.evConnection}|${snapshot?.phase}|${(snapshot?.elapsedMs ?? -1) < 100}`,
+      );
+      return { started: true };
+    };
+    const config: AutoTrafficConfig = {
+      ...CONFIG,
+      vehicleBehavior: { policy: { type: "delayed", delayMs: 60_000 } },
+    };
+    svc.setAutoTrafficConfig(1, config);
+    await wait(2_500);
+    svc.setAutoTrafficConfig(1, { ...config, enabled: false });
+    expect(seen.length).toBeGreaterThan(1);
+    // The delay counts from each session's start, not from the first one.
+    expect(new Set(seen)).toEqual(
+      new Set([
+        '{"policy":{"type":"delayed","delayMs":60000}}|connected-not-ready|waiting|true',
+      ]),
+    );
+  });
+
+  it("a vehicle that asks at once starts ready", async () => {
+    const { svc } = station();
+    const cp = probe(svc);
+    const seen: string[] = [];
+    cp.startTransaction = async () => {
+      seen.push(cp.getConnector(1).evConnection);
+      return { started: true };
+    };
+    const config: AutoTrafficConfig = {
+      ...CONFIG,
+      vehicleBehavior: { preset: "immediate" },
+    };
+    svc.setAutoTrafficConfig(1, config);
+    await wait(1_500);
+    svc.setAutoTrafficConfig(1, { ...config, enabled: false });
+    expect(seen.length).toBeGreaterThan(0);
+    expect(new Set(seen)).toEqual(new Set(["connected-ready"]));
+  });
+
+  it("a pool vehicle's own behavior wins over the traffic's", async () => {
+    const { svc } = station();
+    const cp = probe(svc);
+    const seen: unknown[] = [];
+    cp.startTransaction = async () => {
+      seen.push(cp.getConnector(1).evSettings.vehicleBehavior);
+      return { started: true };
+    };
+    const config: AutoTrafficConfig = {
+      ...CONFIG,
+      vehicleBehavior: { preset: "target-soc" },
+      vehiclePool: [
+        {
+          weight: 1,
+          vehicle: {
+            modelName: "Overnight car",
+            batteryCapacityKwh: 60,
+            maxChargingPowerKw: 11,
+          },
+          vehicleBehavior: { preset: "overnight" },
+        },
+      ],
+    };
+    svc.setAutoTrafficConfig(1, config);
+    await wait(1_500);
+    svc.setAutoTrafficConfig(1, { ...config, enabled: false });
+    expect(seen.length).toBeGreaterThan(0);
+    expect(
+      seen.every((b) => JSON.stringify(b) === '{"preset":"overnight"}'),
+    ).toBe(true);
+  });
+
+  it("a start that does not begin unplugs the vehicle it plugged in", async () => {
+    const { svc } = station();
+    const cp = probe(svc);
+    let attempts = 0;
+    cp.startTransaction = async () => {
+      attempts++;
+      return { started: false };
+    };
+    const config: AutoTrafficConfig = {
+      ...CONFIG,
+      vehicleBehavior: { preset: "immediate" },
+    };
+    svc.setAutoTrafficConfig(1, config);
+    await wait(300);
+    svc.setAutoTrafficConfig(1, { ...config, enabled: false });
+    expect(attempts).toBeGreaterThan(0);
+    const connector = cp.getConnector(1);
+    expect(connector.evConnection).toBe("disconnected");
+    expect(connector.evSettings.vehicleBehavior).toBeUndefined();
+  });
+
+  it("refuses a behavior that cannot run", () => {
+    const { svc } = station();
+    expect(() =>
+      svc.setAutoTrafficConfig(1, {
+        ...CONFIG,
+        vehicleBehavior: { preset: "nope" } as never,
+      }),
+    ).toThrow(/vehicleBehavior/);
+  });
+});

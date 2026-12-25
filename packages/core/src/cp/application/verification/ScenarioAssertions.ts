@@ -28,6 +28,12 @@ import {
 import { evaluateResponseStatus } from "./responseStatusAssertion";
 import { evaluatePayloadMatch } from "./payloadMatchAssertion";
 import type { RawFrameOutcomeRecord } from "./rawFrameOutcome";
+import type { RunObservations } from "./stationObservations";
+import { evaluateStationState } from "./stationStateAssertion";
+import {
+  evaluateMessageInterval,
+  evaluateRecoveryTime,
+} from "./intervalAssertions";
 import type {
   AssertionResult,
   AssertionSpec,
@@ -63,6 +69,7 @@ function evaluateOne(
   spec: AssertionSpec,
   frames: readonly Frame[],
   rawOutcomes: readonly RawFrameOutcomeRecord[],
+  observations?: RunObservations,
 ): AssertionResult {
   const fallbackDescription = spec.description ?? `assertion ${spec.id}`;
 
@@ -242,6 +249,15 @@ function evaluateOne(
 
     case "callresult_received":
       return evaluateCallResultReceived(spec, frames);
+
+    case "station_state":
+      return evaluateStationState(spec, frames, observations);
+
+    case "message_interval":
+      return evaluateMessageInterval(spec, frames, observations);
+
+    case "recovery_time":
+      return evaluateRecoveryTime(spec, frames, observations);
 
     case "payload_match": {
       if (!spec.action || !spec.payload) {
@@ -433,13 +449,18 @@ function evaluateOne(
 }
 
 /** Evaluates every {@link AssertionSpec} against the run's captured
- *  transcript, one result per spec, in declaration order. */
+ *  transcript, one result per spec, in declaration order. `observations`
+ *  (schema 1.15): what the run saw of the station besides its frames; without
+ *  them `station_state` and `recovery_time` fail as not evaluated. */
 export function evaluateAssertions(
   specs: AssertionSpec[],
   frames: readonly Frame[],
   rawOutcomes: readonly RawFrameOutcomeRecord[] = [],
+  observations?: RunObservations,
 ): AssertionResult[] {
-  return specs.map((spec) => evaluateOne(spec, frames, rawOutcomes));
+  return specs.map((spec) =>
+    evaluateOne(spec, frames, rawOutcomes, observations),
+  );
 }
 
 /**

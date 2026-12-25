@@ -1,3 +1,4 @@
+import type { BlueprintRepository } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/BlueprintRepository";
 import type { FleetTemplateRepository } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/FleetTemplateRepository";
 import type { Server as BunServer } from "bun";
 import { createServer as createNetServer } from "node:net";
@@ -26,8 +27,13 @@ import {
   type SocketIoAttachment,
 } from "../socketServer";
 import { tcpPort } from "@ocpp-cp-simulator/core/test/bunServe";
+import type { Principal } from "../authz";
+import { buildServerInfo } from "../serverInfo";
+import { DEFAULT_SOAP_PATH } from "../../soapPath";
 
 export interface TestServerOptions {
+  /** `--event-seq`: the bus stamps `seq`, `server.info.eventSeq` is true. */
+  readonly eventSeq?: boolean;
   readonly host?: string;
   readonly port?: number;
   readonly cors?: CorsPolicy;
@@ -39,11 +45,15 @@ export interface TestServerOptions {
     readonly password: string;
   } | null;
   readonly insecureTlsKeyPerms?: boolean;
+  /** #979: the principal callers act as; absent → today's full-access one. */
+  readonly principal?: Principal;
   /** The wait of an opt-in `stopTransactions` on `cp.delete` / `disconnect`
    *  (`--shutdown-wait-ms`). Default 5000. */
   readonly stopTransactionsWaitMs?: number;
   /** Behaviors loaded as `--behavior` would (the library charge points select from). */
   readonly behaviors?: BehaviorLibrary;
+  /** Blueprints, e.g. a repository holding `--blueprint` file ones (#331). */
+  readonly blueprints?: BlueprintRepository;
   /** Fleet templates, e.g. file-provided ones that skip `fleet.template.save`'s checks (#445). */
   readonly fleetTemplates?: FleetTemplateRepository;
   /**
@@ -86,7 +96,7 @@ export async function startTestServer(
   options: TestServerOptions = {},
 ): Promise<TestServer> {
   const host = options.host ?? "127.0.0.1";
-  const bus = new EventBus();
+  const bus = new EventBus({ seq: options.eventSeq === true });
   const database = options.database ?? null;
   const registry = new CPRegistry(bus, database, {
     allowInsecureTlsKeyPerms: options.insecureTlsKeyPerms ?? false,
@@ -146,10 +156,22 @@ export async function startTestServer(
     connectorSettingsRepository,
     chargePointService,
     fileReload,
+    ...(options.blueprints ? { blueprints: options.blueprints } : {}),
     ...(options.fleetTemplates
       ? { fleetTemplates: options.fleetTemplates }
       : {}),
     webConsoleBasicAuth: options.webConsoleBasicAuth ?? null,
+    ...(options.eventSeq
+      ? {
+          serverInfo: buildServerInfo({
+            soapPublicBaseUrl: null,
+            soapPath: DEFAULT_SOAP_PATH,
+            tunnel: null,
+            eventSeq: true,
+          }),
+        }
+      : {}),
+    ...(options.principal ? { principal: options.principal } : {}),
     requestShutdown: () => {
       lifecycle?.requestShutdown();
     },

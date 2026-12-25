@@ -21,6 +21,8 @@ sources:
   - "OCPP-J 1.6 specification §4.1.3, §4.2.3 and errata sheet §3.3"
   - "OCPP 2.0.1 Edition 4 and OCPP 2.1 Edition 2 Part 4 §4.1.3, §4.1.4, §4.2.3, §4.2.4, §4.3, §4.4, errata 2026-09"
   - packages/trace/src/logEntryToTrace.ts
+  - packages/ocpp-rpc/src/typed.ts
+  - scripts/ocpp-action-directions.ts
 related:
   - ../concepts/ocpp-versions-and-transports.md
   - ../sources/vendored-ocpp-schemas.md
@@ -160,6 +162,7 @@ manifest still exports `"./*"`, so every consumer imports
 | `OCPP16_RPC_DIALECT`, `OCPP2X_RPC_DIALECT`, `OCPP21_RPC_DIALECT`, `violationKind`                 | Each version's error codes (`FormationViolation` in 1.6, `FormatViolation` in 2.x, …), kept separate rather than generalized; only the 2.1 dialect has SEND and CALLRESULTERROR                                                                                                                  |
 | `ocppSchemaValidator(version)`                                                                    | Adapts `@ocpp-cp-simulator/ocpp`'s validators to the endpoint's `validate` hook                                                                                                                                                                                                                  |
 | `RpcCallError`, `RpcTimeoutError`, `RpcClosedError`, `RpcInvalidResponseError`, `RpcHandlerError` | The typed outcomes of `call`, and the error a handler throws to choose its CALLERROR                                                                                                                                                                                                             |
+| `TypedRpcClient`, `chargingStationClientV16` / `V201` / `V21`, `csmsClientV16` / `V201` / `V21`   | The same endpoint typed by one role of one version: `call`, `handle`, `send`, `handleSend` accept only that role's actions and payloads ([Typed clients](#typed-clients-1074))                                                                                                                   |
 
 `RpcEndpoint` takes `send`, `nextMessageId`, `dialect` and optionally `clock`,
 `callTimeoutMs` (default 30 s), `validate`, `onProtocolError` and
@@ -229,6 +232,59 @@ domain" criterion made executable. `scripts/check-direct-time.ts` scans
 `packages/ocpp-rpc/src/CallWaiters.ts` and `RpcEndpoint.ts`, so a direct
 `setTimeout` there fails `bun run check:boundaries`; the platform default is
 isolated in `platformClock.ts`.
+
+### Typed clients (#1074)
+
+Decision 3 below asks for typed clients per version next to the generic
+endpoint. `scripts/generate-ocpp.ts` writes, per version,
+`packages/ocpp/src/<version>/actions.ts` (types only):
+
+- `ActionsV16` / `ActionsV201` / `ActionsV21`: every CALL action with
+  `{ request; response }`, the generated schema types;
+- `SendsV21`: the OCPP 2.1 SEND actions (a request schema and no response;
+  today only `NotifyPeriodicEventStream`), empty before 2.1;
+- per initiator, the action names (`ChargingStationCallActionV201`,
+  `CsmsCallActionV201`, `ChargingStationSendActionV21`, ...), and the role types
+  `ChargingStationRole<V>` and `CsmsRole<V>`, each
+  `{ calls; answers; sends; receives }`.
+
+The schemas do not say who sends an action, so the initiator comes from
+`scripts/ocpp-action-directions.ts` (OCPP 1.6 §4 and §5 and the 1.6 security
+extension; 2.0.1 and 2.1 Part 2). `DataTransfer` is sent by both sides;
+`PublishFirmware` goes to a Local Controller, which plays the station role. The
+generator stops when an action has a schema but no entry there, or the other way
+round.
+
+`TypedRpcClient<Role>` (`packages/ocpp-rpc/src/typed.ts`) wraps an
+`RpcEndpoint` and forwards every call to it unchanged; the factories pick the
+role:
+
+```ts
+const station = chargingStationClientV201(endpoint);
+station.handle("RequestStartTransaction", (request) => ({
+  status: "Accepted",
+}));
+const boot = await station.call("BootNotification", {
+  chargingStation: { model: "M", vendorName: "V" },
+  reason: "PowerUp",
+}); // BootNotificationResponseV201
+// station.call("RequestStartTransaction", …) does not compile: the CSMS sends it.
+```
+
+- It adds no runtime behaviour and no check. A payload is still checked by the
+  endpoint's `validate` hook, and the endpoint stays usable untyped.
+- The action and the payload are checked together when the action is a
+  literal; a variable typed as a union of action names is checked against the
+  union of their payloads.
+- `send` and `handleSend` accept no action on 1.6 and 2.0.1, matching the
+  dialects, which have no SEND.
+- `bun run gen:ocpp --check` regenerates beside `packages/ocpp/src`, compares
+  and exits 1 with the stale, missing and extra files; CI runs it.
+- `packages/ocpp-rpc/src/__tests__/typedClient.test.ts` pins, per version, the
+  wrong actions, requests and answers that must not compile (checked by
+  `tsc -b`), and round-trips both directions over two in-memory endpoints.
+
+Nothing in the simulator uses the typed clients yet.
 
 ## Malformed frames
 

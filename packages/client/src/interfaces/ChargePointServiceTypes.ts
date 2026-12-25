@@ -32,6 +32,7 @@ import type { ModemConfig } from "@ocpp-cp-simulator/core/cp/domain/modem/Cellul
 import type {
   DisplayMessageWire,
   ModemWire,
+  VehicleStatusWire,
 } from "@ocpp-cp-simulator/contracts/events";
 import type { ReadonlyChargerCapabilities } from "@ocpp-cp-simulator/contracts/chargerCapabilities";
 import type { ReadonlyStationTopology } from "@ocpp-cp-simulator/contracts/stationTopology";
@@ -57,6 +58,8 @@ export interface ConnectorSnapshot {
   evConnection?: EvConnectionState;
   /** OCPP 2.x block I: the tariff and cost the CSMS sent; absent if none. */
   tariffCost?: TariffCostView;
+  /** What the vehicle behavior wants (#835); absent without one. */
+  vehicle?: VehicleStatusWire;
 }
 
 export interface ChargePointSnapshot {

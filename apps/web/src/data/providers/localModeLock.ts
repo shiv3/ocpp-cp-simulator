@@ -11,36 +11,72 @@
 
 export const LOCAL_MODE_LOCK_NAME = "ocpp-cp-simulator:local-mode";
 
+/** How long a request waits for another document to let go. A reload frees
+ *  the old page's lock a moment after the new page asks, and React.StrictMode
+ *  mounts twice: only a lock still held after this is another tab. */
+export const LOCAL_MODE_LOCK_WAIT_MS = 1500;
+
 export type LocalModeOwnership =
   /** This tab holds the lock until `release()` or the tab closes. */
   | { readonly status: "owner"; release(): void }
-  /** Another tab holds it. */
+  /** Another tab still held it when the wait ran out. */
   | { readonly status: "other-tab" }
   /** No Web Locks: nothing to check. */
-  | { readonly status: "unsupported" };
+  | { readonly status: "unsupported" }
+  /** The caller gave up (`signal`); nothing is held and nothing is queued. */
+  | { readonly status: "cancelled" };
+
+export interface AcquireOptions {
+  readonly locks?: Pick<LockManager, "request">;
+  readonly waitMs?: number;
+  /** Abort to stop waiting; the queued request is withdrawn. */
+  readonly signal?: AbortSignal;
+}
 
 export async function acquireLocalModeOwnership(
-  locks: Pick<LockManager, "request"> | undefined = typeof navigator ===
-  "undefined"
-    ? undefined
-    : navigator.locks,
+  options: AcquireOptions = {},
 ): Promise<LocalModeOwnership> {
+  const locks =
+    options.locks ??
+    (typeof navigator === "undefined" ? undefined : navigator.locks);
   if (!locks || typeof locks.request !== "function") {
     return { status: "unsupported" };
   }
+  const waitMs = options.waitMs ?? LOCAL_MODE_LOCK_WAIT_MS;
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, waitMs);
+  const onCallerAbort = (): void => controller.abort();
+  if (options.signal?.aborted) controller.abort();
+  options.signal?.addEventListener("abort", onCallerAbort, { once: true });
+  const settle = (): void => {
+    clearTimeout(timer);
+    options.signal?.removeEventListener("abort", onCallerAbort);
+  };
   return new Promise<LocalModeOwnership>((resolve) => {
     locks
-      .request(LOCAL_MODE_LOCK_NAME, { ifAvailable: true }, (lock) => {
+      .request(LOCAL_MODE_LOCK_NAME, { signal: controller.signal }, (lock) => {
+        settle();
         if (lock === null) {
-          resolve({ status: "other-tab" });
+          resolve({ status: "unsupported" });
           return undefined;
         }
-        // Held for as long as this promise is pending: until `release()`, or
-        // until the tab goes away (the browser frees the lock then).
+        // Held for as long as this promise is pending: until `release()`,
+        // or until the tab goes away (the browser frees the lock then).
         return new Promise<void>((release) => {
           resolve({ status: "owner", release: () => release() });
         });
       })
-      .catch(() => resolve({ status: "unsupported" }));
+      .catch((error: unknown) => {
+        settle();
+        if (error instanceof DOMException && error.name === "AbortError") {
+          resolve({ status: timedOut ? "other-tab" : "cancelled" });
+          return;
+        }
+        resolve({ status: "unsupported" });
+      });
   });
 }

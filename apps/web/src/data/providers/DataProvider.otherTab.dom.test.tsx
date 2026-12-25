@@ -87,6 +87,35 @@ describe("DataProvider in a second tab", () => {
     expect(container.querySelector('[data-testid="console"]')).not.toBeNull();
   });
 
+  it("flushes the database before the lock goes, and releases even if the flush fails", async () => {
+    ownership.next = "owner";
+    const order: string[] = [];
+    ownership.released.mockImplementation(() => order.push("release"));
+    sqlite.create.mockResolvedValue({
+      flush: async () => {
+        order.push("flush");
+      },
+      close: () => order.push("close"),
+    });
+    await mountLocal();
+    await act(async () => root.unmount());
+    await settle();
+    expect(order).toEqual(["flush", "close", "release"]);
+
+    root = createRoot(container);
+    order.length = 0;
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    sqlite.create.mockResolvedValue({
+      flush: () => Promise.reject(new Error("quota")),
+      close: () => order.push("close"),
+    });
+    await mountLocal();
+    await act(async () => root.unmount());
+    await settle();
+    expect(order).toEqual(["close", "release"]);
+    root = createRoot(container);
+  });
+
   it("the owner releases the lock when the provider goes away", async () => {
     ownership.next = "owner";
     sqlite.create.mockResolvedValue({ close: vi.fn() });

@@ -348,8 +348,10 @@ export const DataProvider: React.FC<DataProviderProps> = ({
     let cancelled = false;
     let opened: Database | null = null;
     let release: (() => void) | null = null;
-    void acquireLocalModeOwnership()
+    const waiting = new AbortController();
+    void acquireLocalModeOwnership({ signal: waiting.signal })
       .then((ownership) => {
+        if (ownership.status === "cancelled") return null;
         if (ownership.status === "owner") release = ownership.release;
         if (cancelled) {
           release?.();
@@ -385,8 +387,23 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       });
     return () => {
       cancelled = true;
-      opened?.close();
-      release?.();
+      // Stops a request that is still waiting for the lock: nothing stays
+      // queued behind a mount that is gone.
+      waiting.abort();
+      const db = opened;
+      const unlock = release;
+      // Flush before the lock goes, so the next owner does not load an older
+      // blob; a failed flush still releases it.
+      void (async () => {
+        try {
+          await db?.flush?.();
+        } catch (err) {
+          console.error("Failed to flush the local database", err);
+        } finally {
+          db?.close();
+          unlock?.();
+        }
+      })();
     };
   }, [mode, ownershipCheck]);
 

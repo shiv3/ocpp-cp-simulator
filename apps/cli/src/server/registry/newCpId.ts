@@ -15,7 +15,11 @@ export class InvalidCpIdError extends Error {
  * validate and was dropped), or a reserved room name. Only creation checks
  * this; a station already stored under such an id keeps working as before.
  */
-export function assertNewCpId(cpId: string): void {
+export function assertNewCpId(
+  cpId: string,
+  existing: { has(cpId: string): boolean },
+): void {
+  if (existing.has(cpId)) throw new Error(`cpId already exists: ${cpId}`);
   if (cpId.length > MAX_GENERATED_CP_ID_LENGTH) {
     throw new InvalidCpIdError(
       `cpId is longer than ${MAX_GENERATED_CP_ID_LENGTH} characters`,

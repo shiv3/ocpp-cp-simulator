@@ -40,10 +40,7 @@ function setup() {
       { id: "no-stop", type: "ocpp_absent", action: "StopTransaction" },
     ],
   } as unknown as ScenarioDefinition;
-  return (cut: {
-    endedBy?: "maxDuration";
-    endedWhileWaitingOn?: string[];
-  }) => {
+  return (cut: { endedBy?: "maxDuration"; endedWhileWaitingOn?: string[] }) => {
     recorder.begin("s", connector, {});
     logger.info(`Sent: [2,"1","Heartbeat",{}]`, LogType.WEBSOCKET);
     return recorder.finalize({

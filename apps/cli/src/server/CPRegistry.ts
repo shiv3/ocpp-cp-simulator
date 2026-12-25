@@ -486,10 +486,7 @@ export class CPRegistry {
     init: ChargePointInitOptions,
     opts: { seedDefault?: boolean } = {},
   ): CLIChargePointService {
-    if (this.services.has(init.cpId)) {
-      throw new Error(`cpId already exists: ${init.cpId}`);
-    }
-    assertNewCpId(init.cpId);
+    assertNewCpId(init.cpId, this.services);
     const preparedInit = this.prepareInit(init);
     // A removed station's stored selection does not follow its id.
     this.storedSelection.delete(init.cpId);

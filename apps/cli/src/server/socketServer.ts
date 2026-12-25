@@ -5,7 +5,7 @@ import {
   type Socket as SocketIoSocket,
 } from "socket.io";
 import { handleJsonCommand } from "../jsonMode";
-import { strictParams } from "@ocpp-cp-simulator/contracts/unknownParams";
+import { parseRpcParams } from "./rpcParams";
 import {
   INFLIGHT_CAP,
   MAX_HTTP_BUFFER,
@@ -473,19 +473,6 @@ async function dispatchRpc(
  */
 function parseRpcCall(method: RpcMethod, rawParams: unknown): RpcCall {
   return { method, params: parseRpcParams(method, rawParams) } as RpcCall;
-}
-
-/** {@link parseRpcCall} for a caller that already knows its method. */
-function parseRpcParams<M extends RpcMethod>(
-  method: M,
-  rawParams: unknown,
-): Params<M> {
-  const schema = METHODS[method].params;
-  const strict = strictParams(schema, rawParams);
-  const params = schema.safeParse(strict.params);
-  if (!params.success) throw new RpcFailure("invalid_params", "");
-  if (strict.refusal) throw new RpcFailure("invalid_params", strict.refusal);
-  return params.data as Params<M>;
 }
 
 function rpcTarget(cpId: string | undefined, rawParams: unknown): RpcTarget {

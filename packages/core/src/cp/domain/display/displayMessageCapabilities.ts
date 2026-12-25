@@ -1,3 +1,4 @@
+import type { ConfigurationStore } from "../charge-point/ConfigurationStore";
 import type { Connector } from "../connector/Connector";
 import { OCPP_2_1 } from "../types/OcppVersion";
 import {
@@ -17,23 +18,37 @@ export const MAIN_DISPLAY_COMPONENT = "Display";
 export interface DisplayMessageCapabilitiesHost {
   readonly ocppVersion: string;
   readonly connectors: () => ReadonlyMap<number, Connector>;
+  /** The DisplayMessageCtrlr keys; undefined while the station is built. */
+  readonly configuration: () => ConfigurationStore | undefined;
 }
 
 /**
- * What a simulated station supports: every priority, format and state of
- * its OCPP version, {@link DEFAULT_MAX_DISPLAY_MESSAGES} messages, one main
- * display (component `Display`, no instance, no EVSE), and the transactions
- * that run on its connectors (O02.FR.01).
+ * What a simulated station supports: the DisplayMessageCtrlr variables
+ * (`Available` and `Enabled` both true, `SupportedFormats`,
+ * `SupportedPriorities`; every value of the version when absent), every
+ * state of its version, {@link DEFAULT_MAX_DISPLAY_MESSAGES} messages, one
+ * main display (component `Display`, no instance, no EVSE), and the
+ * transactions that run on its connectors (O02.FR.01).
  */
 export function displayMessageCapabilities(
   host: DisplayMessageCapabilitiesHost,
 ): DisplayMessageCapabilities {
   const v21 = host.ocppVersion === OCPP_2_1;
   return {
-    enabled: () => true,
+    enabled: () => {
+      const cfg = host.configuration();
+      return (
+        cfg?.getBoolean("DisplayMessageAvailable") !== false &&
+        cfg?.getBoolean("DisplayMessageEnabled") !== false
+      );
+    },
     maxMessages: () => DEFAULT_MAX_DISPLAY_MESSAGES,
-    supportedFormats: () => (v21 ? MESSAGE_FORMATS_V21 : MESSAGE_FORMATS_V201),
-    supportedPriorities: () => MESSAGE_PRIORITIES,
+    supportedFormats: () =>
+      host.configuration()?.getArray("DisplayMessageSupportedFormats") ??
+      (v21 ? MESSAGE_FORMATS_V21 : MESSAGE_FORMATS_V201),
+    supportedPriorities: () =>
+      host.configuration()?.getArray("DisplayMessageSupportedPriorities") ??
+      MESSAGE_PRIORITIES,
     supportedStates: () => (v21 ? MESSAGE_STATES_V21 : MESSAGE_STATES_V201),
     knowsTransaction: (transactionId) =>
       [...host.connectors().values()].some(

@@ -144,16 +144,16 @@ measurand list against the station version's `MeasurandEnumType` and answers
 
 `OCPPCommCtrlr`, `TxCtrlr`, `SampledDataCtrlr`, `AlignedDataCtrlr`, `DeviceDataCtrlr`,
 `LocalAuthListCtrlr`, `AuthCtrlr`, `AuthCacheCtrlr`, `ReservationCtrlr`, `MonitoringCtrlr`,
-`ChargingStation`, `SecurityCtrlr`, `SimulatorCtrlr` (read-only scenario read model on a station with a scenario runtime, #927), and the EVSE-scoped `EVSE` and `Connector`
+`ChargingStation`, `SecurityCtrlr`, `DisplayMessageCtrlr` ([display messages](../concepts/display-messages.md)), `SimulatorCtrlr` (read-only scenario read model on a station with a scenario runtime, #927), and the EVSE-scoped `EVSE` and `Connector`
 (which need `component.evse`). `ClockCtrlr` publishes `DateTime` and `TimeSource` (#704). `ISO15118Ctrlr` exists with no variable yet: a request for
 one of its variables answers `UnknownVariable`, not `UnknownComponent`.
 `SmartChargingCtrlr`, `ReservationCtrlr`, `TariffCostCtrlr` and `DisplayMessageCtrlr`
 report which optional block the station supports (Part 2 §2.8-§2.12, K05.FR.04), read-only and
 only with values the station really has: `Available` / `Enabled` of smart charging and
 reservations are `true` unless the capability profile (#618) disables `SetChargingProfile` /
-`ReserveNow`; `RateUnit` is `A,W` and `PeriodsPerSchedule` the schema's 1024; tariff, cost and
-display messages are not available (no display; `SetDisplayMessage` is `Rejected`, `CostUpdated`
-only acknowledged). `Entries[ChargingProfiles]` counts the profiles installed now (station and
+`ReserveNow`; `RateUnit` is `A,W` and `PeriodsPerSchedule` the schema's 1024; tariff and cost are not
+available (`CostUpdated` only acknowledged); display messages are, with their own variables
+(see [display messages](../concepts/display-messages.md)). `Entries[ChargingProfiles]` counts the profiles installed now (station and
 EVSEs), read live. Not registered: `ProfileStackLevel` (the 2.x path enforces no stack-level
 limit) and the writable switches and fallback texts (#569).
 
@@ -242,7 +242,11 @@ limit) and the writable switches and fallback texts (#569).
 | `ReservationCtrlr.Enabled`                                 | `ReservationCtrlrEnabled`                 | ReadOnly   | boolean    | –; as `Available`                                      | true                                              | Volatile    |
 | `TariffCostCtrlr.Available[Tariff]`                        | `TariffCostCtrlrAvailableTariff`          | ReadOnly   | boolean    | –                                                      | false (constant)                                  | Volatile    |
 | `TariffCostCtrlr.Available[Cost]`                          | `TariffCostCtrlrAvailableCost`            | ReadOnly   | boolean    | –                                                      | false (constant)                                  | Volatile    |
-| `DisplayMessageCtrlr.Available`                            | `DisplayMessageCtrlrAvailable`            | ReadOnly   | boolean    | –                                                      | false (constant)                                  | Volatile    |
+| `DisplayMessageCtrlr.Available`                            | `DisplayMessageAvailable`                 | ReadOnly   | boolean    | –                                                      | true                                              | Persistent  |
+| `DisplayMessageCtrlr.Enabled`                              | `DisplayMessageEnabled`                   | ReadWrite  | boolean    | –; false: SetDisplayMessage `Rejected`                 | true                                              | Persistent  |
+| `DisplayMessageCtrlr.DisplayMessages`                      | `DisplayMessages`                         | ReadOnly   | integer    | min 0, max 10 (maxLimit); messages stored              | 0                                                 | Volatile    |
+| `DisplayMessageCtrlr.SupportedFormats`                     | `DisplayMessageSupportedFormats`          | ReadOnly   | MemberList | ASCII/HTML/URI/UTF8 (2.1: and QRCODE)                  | all of the version                                | Persistent  |
+| `DisplayMessageCtrlr.SupportedPriorities`                  | `DisplayMessageSupportedPriorities`       | ReadOnly   | MemberList | AlwaysFront/InFront/NormalCycle                        | all three                                         | Persistent  |
 
 ### Required variables (#704)
 

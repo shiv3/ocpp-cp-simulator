@@ -98,12 +98,6 @@ export const FEATURE_CTRLR_VARIABLES: readonly DeviceModelVariableDef[] = [
     default: "false",
     constant: true,
   }),
-  // §2.12.2: no display; SetDisplayMessage answers Rejected.
-  runtime("DisplayMessageCtrlr", "Available", "DisplayMessageCtrlrAvailable", {
-    dataType: "boolean",
-    default: "false",
-    constant: true,
-  }),
 ];
 
 /**

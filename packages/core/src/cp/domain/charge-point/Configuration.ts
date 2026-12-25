@@ -4,7 +4,12 @@ import {
   retryBackOffDefaults,
 } from "../../shared/ReconnectPolicy";
 import { OcppFeatureProfile } from "../types/OcppTypes";
-import { isOcpp2Version } from "../types/OcppVersion";
+import { isOcpp2Version, OCPP_2_1 } from "../types/OcppVersion";
+import {
+  MESSAGE_FORMATS_V201,
+  MESSAGE_FORMATS_V21,
+  MESSAGE_PRIORITIES,
+} from "../display/DisplayMessageStore";
 import { CoreConfigurationKeys } from "./configurationKeysCore";
 import { CustomConfigurationKeys } from "./configurationKeysCustom";
 
@@ -388,5 +393,21 @@ export const defaultConfiguration: (cp: ChargePoint) => Configuration = (
       : []),
     boolVal(ConfigurationKeys.Custom.SampledDataSignReadings, false),
     strVal(ConfigurationKeys.Custom.SignedMeterDataMode, "valid"),
+    // 2.x only (DisplayMessageCtrlr, O01): every priority and every format
+    // of the station's version.
+    ...(isOcpp2Version(cp.ocppVersion)
+      ? [
+          boolVal(ConfigurationKeys.Custom.DisplayMessageAvailable, true),
+          boolVal(ConfigurationKeys.Custom.DisplayMessageEnabled, true),
+          arrVal(ConfigurationKeys.Custom.DisplayMessageSupportedFormats, [
+            ...(cp.ocppVersion === OCPP_2_1
+              ? MESSAGE_FORMATS_V21
+              : MESSAGE_FORMATS_V201),
+          ]),
+          arrVal(ConfigurationKeys.Custom.DisplayMessageSupportedPriorities, [
+            ...MESSAGE_PRIORITIES,
+          ]),
+        ]
+      : []),
   ];
 };

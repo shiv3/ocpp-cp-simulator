@@ -1,4 +1,8 @@
-import { DisplayMessageStore } from "../display/DisplayMessageStore";
+import { DISPLAY_MESSAGES_COUNT_KEY } from "../device-model/variablesDisplayMessage";
+import {
+  DEFAULT_MAX_DISPLAY_MESSAGES,
+  DisplayMessageStore,
+} from "../display/DisplayMessageStore";
 import { displayMessageCapabilities } from "../display/displayMessageCapabilities";
 import type { StationContext } from "./ChargePointCollaborators";
 
@@ -22,6 +26,7 @@ export class DisplayMessagesPart {
       displayMessageCapabilities({
         ocppVersion: ctx.ocppVersion(),
         connectors: ctx.connectors,
+        configuration: ctx.configuration,
       }),
       ctx.clock(),
       ctx.stationState(),
@@ -36,13 +41,13 @@ export class DisplayMessagesPart {
   }
 
   /**
-   * OCPP 2.x with a state database (O01.FR.10): from now on each change is
+   * OCPP 2.x (O01.FR.10): from now on each change is
    * written through the station store, and what is stored comes back. An
    * expired message is dropped (and deleted) on the way in. The messages of a
    * transaction that did not come back go at the first CSMS call that reads
    * them, as the connectors are restored after this runs.
    */
-  restore(): void {
+  start(): void {
     if (this.restored) return;
     this.restored = true;
     const store = this.store;
@@ -56,5 +61,15 @@ export class DisplayMessagesPart {
       ),
     );
     store.restore(station.loadDisplayMessages());
+    // DisplayMessageCtrlr.DisplayMessages: the messages stored now.
+    const configuration = this.ctx.configuration();
+    const publishCount = () =>
+      configuration.defineRuntimeIntegerKey(
+        DISPLAY_MESSAGES_COUNT_KEY,
+        store.size,
+        { min: 0, max: DEFAULT_MAX_DISPLAY_MESSAGES },
+      );
+    publishCount();
+    store.onChange(publishCount);
   }
 }

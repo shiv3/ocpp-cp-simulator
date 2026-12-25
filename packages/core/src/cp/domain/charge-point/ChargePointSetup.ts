@@ -178,7 +178,7 @@ export function completeConstruction(
     ctx.setStatus(OCPPStatus.Unavailable);
   }
   if (ocpp2) {
-    parts.displayMessages.restore(); // O01.FR.10
+    parts.displayMessages.start(); // O01.FR.10, DisplayMessageCtrlr
     // Before the monitors start, so they see the values.
     publishFeatureAvailability(
       configuration,

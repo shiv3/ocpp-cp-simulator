@@ -91,5 +91,81 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"] as const)(
         await csms.stop();
       }
     });
+
+    it("publishes DisplayMessageCtrlr and honours Enabled (Part 2 §2.12)", async () => {
+      const csms = startMockCsms();
+      const cp = await bootedV201ChargePoint(
+        csms,
+        `CP-DISPLAY-CTRLR-${version}`,
+        version,
+      );
+      const ctrlr = (name: string) => ({
+        component: { name: "DisplayMessageCtrlr" },
+        variable: { name },
+      });
+      const values = async (messageId: string) => {
+        const answer = await call(csms, messageId, "GetVariables", {
+          getVariableData: [
+            ctrlr("Available"),
+            ctrlr("Enabled"),
+            ctrlr("DisplayMessages"),
+            ctrlr("SupportedFormats"),
+            ctrlr("SupportedPriorities"),
+          ],
+        });
+        const results = (
+          answer[2] as {
+            getVariableResult: {
+              attributeStatus: string;
+              attributeValue?: string;
+            }[];
+          }
+        ).getVariableResult;
+        expect(results.every((r) => r.attributeStatus === "Accepted")).toBe(
+          true,
+        );
+        return results.map((r) => r.attributeValue);
+      };
+      try {
+        const formats =
+          version === "OCPP-2.1"
+            ? "ASCII,HTML,URI,UTF8,QRCODE"
+            : "ASCII,HTML,URI,UTF8";
+        expect(await values("gv-1")).toEqual([
+          "true",
+          "true",
+          "0",
+          formats,
+          "AlwaysFront,InFront,NormalCycle",
+        ]);
+
+        const info = {
+          id: 1,
+          priority: "NormalCycle",
+          message: { format: "UTF8", content: "Hi" },
+        };
+        await call(csms, "set-1", "SetDisplayMessage", { message: info });
+        expect((await values("gv-2"))[2]).toBe("1");
+
+        // §2.12.1 Enabled: the CSMS switches the feature off.
+        const off = await call(csms, "sv-1", "SetVariables", {
+          setVariableData: [{ ...ctrlr("Enabled"), attributeValue: "false" }],
+        });
+        expect(
+          (off[2] as { setVariableResult: { attributeStatus: string }[] })
+            .setVariableResult[0].attributeStatus,
+        ).toBe("Accepted");
+        expect(
+          await call(csms, "set-2", "SetDisplayMessage", {
+            message: { ...info, id: 2 },
+          }),
+        ).toEqual([3, "set-2", { status: "Rejected" }]);
+        // The stored message stays.
+        expect(cp.displayMessages.list().map((m) => m.id)).toEqual([1]);
+      } finally {
+        cp.disconnect();
+        await csms.stop();
+      }
+    });
   },
 );

@@ -17,6 +17,7 @@ import type {
   HeartbeatRequestV201,
   MeterValuesRequestV201,
   NotifyCustomerInformationRequestV201,
+  NotifyDisplayMessagesRequestV201,
   NotifyReportRequestV201,
   ReportChargingProfilesRequestV201,
   ClearVariableMonitoringRequestV201,
@@ -93,15 +94,12 @@ import {
   V201_CERTIFICATE_MAPPING,
 } from "./certificatesV201";
 import {
-  handleClearDisplayMessageAckV201,
   handleCostUpdatedAckV201,
   handleDataTransferAckV201,
-  handleGetDisplayMessagesAckV201,
   handleGetLocalListVersionAckV201,
   handleGetLogAckV201,
   handlePublishFirmwareAckV201,
   handleSendLocalListAckV201,
-  handleSetDisplayMessageAckV201,
   handleSetNetworkProfileAckV201,
   handleUnpublishFirmwareAckV201,
   handleUpdateFirmwareAckV201,
@@ -141,6 +139,11 @@ import {
   handleSetChargingProfileV201,
 } from "./smartChargingV201";
 import { handleCustomerInformationV201 } from "./customerInformationV201";
+import {
+  handleClearDisplayMessageV201,
+  handleGetDisplayMessagesV201,
+  handleSetDisplayMessageV201,
+} from "./displayMessagesV201";
 
 export type V201Action =
   | "BootNotification"
@@ -167,7 +170,9 @@ export type V201Action =
   | "SignCertificate"
   | "SecurityEventNotification"
   // #537: M06 OCSP status of the station's V2G certificates.
-  | "GetCertificateStatus";
+  | "GetCertificateStatus"
+  // O03 / O04 report answering GetDisplayMessages.
+  | "NotifyDisplayMessages";
 
 export type V201RequestPayload =
   | BootNotificationRequestV201
@@ -187,7 +192,8 @@ export type V201RequestPayload =
   | ReservationStatusUpdateRequestV201
   | SignCertificateRequestV201
   | SecurityEventNotificationRequestV201
-  | GetCertificateStatusRequestV201;
+  | GetCertificateStatusRequestV201
+  | NotifyDisplayMessagesRequestV201;
 
 /**
  * #537: the station's SignCertificate flow (A02), owned by the 2.x message
@@ -671,21 +677,21 @@ export function buildV201InboundRegistry(): V201InboundRegistry {
       "SetDisplayMessage",
       {
         validate: isValidSetDisplayMessageRequestV201,
-        handle: handleSetDisplayMessageAckV201,
+        handle: handleSetDisplayMessageV201,
       },
     ],
     [
       "GetDisplayMessages",
       {
         validate: isValidGetDisplayMessagesRequestV201,
-        handle: handleGetDisplayMessagesAckV201,
+        handle: handleGetDisplayMessagesV201,
       },
     ],
     [
       "ClearDisplayMessage",
       {
         validate: isValidClearDisplayMessageRequestV201,
-        handle: handleClearDisplayMessageAckV201,
+        handle: handleClearDisplayMessageV201,
       },
     ],
     [

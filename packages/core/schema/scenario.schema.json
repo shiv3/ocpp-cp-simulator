@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/shiv3/ocpp-cp-simulator/schema/scenario.schema.json",
-  "title": "ScenarioDefinition (scenario schema v1.15)",
-  "$comment": "Scenario file format v1.15 (assertion types station_state, message_interval and recovery_time, with evidence on their results, added in v1.15; optional tags and specRefs, the statuses list of response_status, the of field of payload_match, assertion type response_time with maxMs and occurrence \"all\", withinMs on ocppCall, the rawFrame and stationReboot nodes and assertion types callresult_received and callerror_code with node, errorCodes, warnCodes, onClosed and onNoAnswer, added in v1.14; maxDurationSeconds added in v1.13; ocppVersions and csmsExpectations added in v1.12 by the template metadata work; statusChange allowInvalidTransition added in v1.11 by issue #618; edge kind \"loop\" with loop bounds added in v1.10; parallel and join nodes added in v1.9; edge kind \"timeout\" added in v1.8; $from root \"response\" and $match switch cases added in v1.7; useBehavior params and mode disable added by issue #654; top-level recordedFrom added in v1.6 by issue #654 step 2; csmsCallTrigger behavior / onBusy, callResponse and useBehavior nodes and the $from payload reference added by issue #566; issue #214; connectionTrigger node and csmsCallTrigger payload condition added by issue #240; evSettings charging curve and electrical fields added by issue #301; ocppCall node added by issue #389; libraryId added by the web console Library). Mirrors packages/core/src/cp/application/scenario/ScenarioTypes.ts. See docs/concepts/scenario-format.md for the field overview and versioning rules. This is a first published contract: it is STRICT on known fields (types, required-ness, closed-vocabulary enums) but PERMISSIVE on unknown keys at every object level (additionalProperties: true) — real editor exports carry xyflow UI fields (width/height/selected/style/...) that this schema deliberately does not reject. Validation against this schema is advisory only in this version: the simulator warns on a mismatch but never refuses to load a file.",
+  "title": "ScenarioDefinition (scenario schema v1.16)",
+  "$comment": "Scenario file format v1.16 (the station-verb nodes evReady, presentToken, powerCycle and setVehicle added in v1.16; assertion types station_state, message_interval and recovery_time, with evidence on their results, added in v1.15; optional tags and specRefs, the statuses list of response_status, the of field of payload_match, assertion type response_time with maxMs and occurrence \"all\", withinMs on ocppCall, the rawFrame and stationReboot nodes and assertion types callresult_received and callerror_code with node, errorCodes, warnCodes, onClosed and onNoAnswer, added in v1.14; maxDurationSeconds added in v1.13; ocppVersions and csmsExpectations added in v1.12 by the template metadata work; statusChange allowInvalidTransition added in v1.11 by issue #618; edge kind \"loop\" with loop bounds added in v1.10; parallel and join nodes added in v1.9; edge kind \"timeout\" added in v1.8; $from root \"response\" and $match switch cases added in v1.7; useBehavior params and mode disable added by issue #654; top-level recordedFrom added in v1.6 by issue #654 step 2; csmsCallTrigger behavior / onBusy, callResponse and useBehavior nodes and the $from payload reference added by issue #566; issue #214; connectionTrigger node and csmsCallTrigger payload condition added by issue #240; evSettings charging curve and electrical fields added by issue #301; ocppCall node added by issue #389; libraryId added by the web console Library). Mirrors packages/core/src/cp/application/scenario/ScenarioTypes.ts. See docs/concepts/scenario-format.md for the field overview and versioning rules. This is a first published contract: it is STRICT on known fields (types, required-ness, closed-vocabulary enums) but PERMISSIVE on unknown keys at every object level (additionalProperties: true) — real editor exports carry xyflow UI fields (width/height/selected/style/...) that this schema deliberately does not reject. Validation against this schema is advisory only in this version: the simulator warns on a mismatch but never refuses to load a file.",
   "type": "object",
   "additionalProperties": true,
   "required": ["id", "name", "targetType", "nodes", "edges"],
@@ -774,7 +774,11 @@
             "choice",
             "setState",
             "parallel",
-            "join"
+            "join",
+            "evReady",
+            "presentToken",
+            "powerCycle",
+            "setVehicle"
           ]
         },
         "position": { "$ref": "#/$defs/position" },
@@ -1396,6 +1400,89 @@
               "data": {
                 "$comment": "v1.9. Where the branches of a parallel meet. mode all (default): go on once every branch arrived or ended; any: go on at the first arrival and cancel the other branches. Reached by a branch no parallel started, it is a plain step.",
                 "properties": { "mode": { "enum": ["all", "any"] } }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "evReady" } } },
+          "then": {
+            "properties": {
+              "data": {
+                "$comment": "v1.16. The control plane's ev_ready on the scenario's connector: the EV asks for energy (true) or stops asking (false). With a running transaction false suspends it (SuspendedEV) and true resumes it. Needs a plugged-in cable; the run fails otherwise.",
+                "required": ["ready"],
+                "properties": { "ready": { "type": "boolean" } }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "presentToken" } } },
+          "then": {
+            "properties": {
+              "data": {
+                "$comment": "v1.16. The control plane's authorize: the station sends Authorize.req for tagId and handles the answer as for a token an operator presents. It does not start or stop a transaction by itself.",
+                "required": ["tagId"],
+                "properties": {
+                  "tagId": { "type": "string", "minLength": 1 },
+                  "idTokenType": {
+                    "type": "string",
+                    "enum": [
+                      "Central",
+                      "eMAID",
+                      "ISO14443",
+                      "ISO15693",
+                      "KeyCode",
+                      "Local",
+                      "MacAddress",
+                      "NoAuthorization",
+                      "DirectPayment",
+                      "EVCCID",
+                      "VIN"
+                    ],
+                    "description": "OCPP 2.x IdToken.type; default ISO14443. Ignored on OCPP 1.6; the 2.1-only values fall back to the default on 2.0.1."
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "powerCycle" } } },
+          "then": {
+            "properties": {
+              "data": {
+                "$comment": "v1.16. The control plane's power.loss with restoreAfterMs: the socket vanishes with the transactions kept, and power returns after restoreAfterMs of the station clock. The node returns once the power is off; follow it with a connectionTrigger for connected. Not on OCPP-S (SOAP).",
+                "required": ["restoreAfterMs"],
+                "properties": {
+                  "restoreAfterMs": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 604800000
+                  },
+                  "transactions": {
+                    "type": "string",
+                    "enum": ["resume", "end"],
+                    "description": "What happens to the interrupted transactions. Default: resume (1.x, 2.1), end (2.0.1)."
+                  },
+                  "txResumptionTimeoutSeconds": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "setVehicle" } } },
+          "then": {
+            "properties": {
+              "data": {
+                "$comment": "v1.16. The control plane's set_ev_settings from inside the run: settings is merged onto the connector's EV settings exactly like the top-level evSettings, and released with them when the run ends.",
+                "required": ["settings"],
+                "properties": { "settings": { "$ref": "#/$defs/evSettings" } }
               }
             }
           }

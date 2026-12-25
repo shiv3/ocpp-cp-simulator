@@ -16,7 +16,7 @@ related:
   - ../concepts/scenario-format.md
   - ../entities/default-behaviors.md
   - ../entities/cli.md
-updated: 2026-11-15
+updated: 2026-12-24
 ---
 
 # Scenario or behavior?
@@ -281,3 +281,7 @@ has, or a listed decision node.
 | `unlockOutcome`                              | `default.unlock` param `outcome`                                                         | The node sets the connector's value (persistent); the param is for the station or a run                     |
 | —                                            | `beforeSend`, `on.callResult`, `on.transactionStarted` / `Stopped`, `onResume`           | Code only: hooks and rewriting have no node                                                                 |
 | pause, step, resume, verdicts                | —                                                                                        | Scenario only                                                                                               |
+| `evReady`                                    | —                                                                                        | Schema 1.16: the control plane's `ev_ready`; no `ctx` verb yet                                              |
+| `presentToken`                               | `ctx.authorize(idTag)`                                                                   | Schema 1.16: Authorize.req; the node also takes `idTokenType`                                               |
+| `powerCycle`                                 | —                                                                                        | Schema 1.16: the control plane's `power.loss` with `restoreAfterMs`; no `ctx` verb yet                      |
+| `setVehicle`                                 | —                                                                                        | Schema 1.16: the control plane's `set_ev_settings`, released with the run; no `ctx` verb yet                |

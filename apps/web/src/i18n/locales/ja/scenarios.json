@@ -283,5 +283,9 @@
   "scenarios.editor.issue.extraLoopEdge": "ステップ {{n}}({{title}})に複数のループのエッジがあります。最初の1本だけが有効です。",
   "scenarios.editor.issue.invalidLoop": "ステップ {{n}}({{title}})のループのエッジの上限が不正です({{problem}})。ループの判定に到達した時点で実行が失敗します。",
   "scenarios.editor.issue.busyLoop": "ステップ {{n}}({{title}})は「times」の上限なしでループし、ループ内に待つステップ(遅延、メーター値、OCPP コール、トリガー待ち)がありません。時間が進まないまま回り続けます。",
-  "scenarios.editor.issue.loopWithoutExit": "ステップ {{n}}({{title}})には上限付きのループのエッジがありますが、通常の次のエッジがありません。上限に達すると枝はそこで終わります。"
+  "scenarios.editor.issue.loopWithoutExit": "ステップ {{n}}({{title}})には上限付きのループのエッジがありますが、通常の次のエッジがありません。上限に達すると枝はそこで終わります。",
+  "scenarios.stepHelp.evReady": "EV が電力を求める、または求めるのをやめます(EV 準備コマンドと同じ)。トランザクション中は「準備なし」で中断(SuspendedEV)し、「準備あり」で再開します。ケーブルの接続が必要です。",
+  "scenarios.stepHelp.presentToken": "リーダーに ID トークンをかざします。充電器は Authorize 要求を送り、オペレーターがかざしたときと同じように応答を扱います。それだけでトランザクションを開始・停止はしません。",
+  "scenarios.stepHelp.powerCycle": "電源断コマンドと同じく電源を切り、充電器の時計で指定した時間の後に戻します。トランザクションは保持されます。続けて「接続トリガー」で connected を待ってください。",
+  "scenarios.stepHelp.setVehicle": "このコネクタの車両を実行の残りの間だけ変えます。設定はシナリオの EV 設定と同じようにマージされ、実行の終了時に解除されます。"
 }

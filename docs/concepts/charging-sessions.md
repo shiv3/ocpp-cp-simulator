@@ -274,7 +274,8 @@ handlers already own. They are reached by the `ev_plug_in`, `ev_ready` and
 `ev_disconnected` [methods](control-plane.md), the console's **Plug in** /
 **Unplug**, a scenario `connectorPlug` node, the behaviors' `ctx.plugIn` /
 `ctx.unplug`. The state is observable as `evConnection` on each connector of
-`status`.
+`status`; what a [vehicle behavior](vehicle-behavior.md) wants is beside it as
+`vehicle` (#835).
 
 | Operation                            | Idle `Available` connector                                                                                      | Running transaction                                                                                                                                                                                                                   | Other states (`Unavailable`, `Faulted`, `Reserved`, no power) |
 | ------------------------------------ | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |

@@ -27,6 +27,7 @@ import type { LocalAuthListState } from "./localAuthList";
 import type { TariffCostState } from "./tariffCost";
 import type { ExternalLimitsState } from "./externalLimits";
 import type { FaultsState } from "./faults";
+import type { AllowedEnergyTransferState, DerControlsState } from "./v2x";
 import type { TimersState } from "./timers";
 
 /** Every slice there is, by the name it has in the document. */
@@ -64,6 +65,11 @@ export interface StationSlices {
   readonly externalLimits?: ExternalLimitsState;
   /** The active hardware faults (`faults.ts`); never stored. */
   readonly faults?: FaultsState;
+  /** The DER controls of a 2.1 station (`v2x.ts`); never stored. */
+  readonly derControls?: DerControlsState;
+  /** The energy transfer modes the CSMS allows per transaction (`v2x.ts`);
+   *  never stored. */
+  readonly allowedEnergyTransfer?: AllowedEnergyTransferState;
   /** The local authorization list and its version (`localAuthList.ts`). */
   readonly localAuthList?: LocalAuthListState;
 }

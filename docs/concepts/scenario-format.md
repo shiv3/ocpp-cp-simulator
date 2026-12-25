@@ -1261,6 +1261,11 @@ nodes; absent keeps the historical behavior.
 | `powerFactor`   | cos φ, AC only. Range `(0, 1]`; default 1.                                         |
 | `attribution`   | Credit for imported data (#458); informational, changes nothing at run time.       |
 
+`evSettings.bidirectional` (`{ maxDischargePowerKw, minSocPercent? }`, #1159)
+lets the vehicle give energy back under an OCPP 2.1 discharge setpoint, on a
+bidirectional connector; absent, the vehicle only charges
+([Bidirectional charging](bidirectional-charging.md)).
+
 The console can fill these fields from a saved
 [vehicle profile](vehicle-profiles.md) (#458). The values are copied in, so the
 scenario refers to no profile and runs without the catalog it came from; the

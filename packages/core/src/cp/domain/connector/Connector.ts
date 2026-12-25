@@ -264,6 +264,7 @@ export class Connector {
   private readonly scheduleLimiter = new ScheduleLimiter({
     nowDate: () => this.nowDate(),
     getActiveChargingProfile: (now) => this.getActiveChargingProfile(now),
+    canDischarge: () => this._meterRealism?.bidirectional !== undefined,
     stationProfiles: () => this.stationProfilesProvider(),
     evSettings: () => this._evSettings,
     transaction: () => this.transaction,
@@ -402,13 +403,11 @@ export class Connector {
    */
   operatingPoint(): OperatingPoint {
     const now = this.nowDate();
-    const { watts, activePhases } =
-      this.scheduleLimiter.resolveScheduleConstraints(now);
     return resolveOperatingPoint({
       at: now.getTime(),
       charging: this.status === OCPPStatus.Charging,
       soc: this.soc,
-      schedule: { scheduleLimitW: watts, activePhases },
+      schedule: this.scheduleLimiter.scheduleTerm(now),
       vehicle: vehicleTermOf(this._evSettings),
       session: { initialSoc: this.sessionIntent().initialSoc },
       charger: chargerTermOf(this._maxDeliveryPowerW, {

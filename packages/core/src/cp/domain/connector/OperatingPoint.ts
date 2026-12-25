@@ -13,6 +13,11 @@ import {
   seededUnit,
   type MeterRealism,
 } from "./MeterRealism";
+import {
+  vehicleBidirectionalOf,
+  type ResolvedV2x,
+  type V2xOperationMode,
+} from "../v2x/V2xSchedule";
 
 /**
  * The physical state of one connector at one instant, resolved once.
@@ -114,6 +119,16 @@ export interface OperatingPoint {
   exportW: number;
   /** Line current for {@link exportW}. */
   exportCurrentA: number;
+  /** The V2X setpoint in force in watts (2.1 block Q, #1159): negative for
+   *  discharging. `null` without a V2X schedule period or in a mode without
+   *  a setpoint. */
+  setpointW: number | null;
+  /** The operation mode of the active V2X period, `null` without one. */
+  operationMode: V2xOperationMode | null;
+  /** What the active V2X period asks the vehicle to give back, in watts,
+   *  whatever the status and the SoC; 0 unless the connector and the vehicle
+   *  are both bidirectional. Above 0, a zero import cap is not a pause. */
+  dischargeRequestW: number;
   /** Independent per-phase quantities (#615); `null` unless configured and
    *  all three phases are in use. */
   phaseDetail: PhaseDetail | null;
@@ -151,6 +166,8 @@ export interface ScheduleTerm {
   scheduleLimitW: number;
   /** Wiring narrowed by the profile's `numberPhases`; never 0. */
   activePhases: number;
+  /** The V2X side of the active period (#1159); absent on a classic one. */
+  v2x?: ResolvedV2x;
 }
 
 /**
@@ -166,6 +183,9 @@ export interface VehicleTerm {
   /** Voltage, phases, current type and cos φ the currents are derived with;
    *  `{}` for a connector that declares no electrical model. */
   electrical: Partial<EVSettings>;
+  /** The vehicle's discharge side (#1159): its ceiling in watts and the SoC
+   *  at or under which it stops. Absent for a vehicle that only charges. */
+  discharge?: { maxW: number; minSocPercent: number };
 }
 
 /** The session the vehicle is charging for (see {@link SessionIntent}). */
@@ -277,10 +297,12 @@ export interface OperatingPointInputs {
  *  none yet, i.e. unknown ceiling and no electrical model). */
 export function vehicleTermOf(settings: EVSettings | undefined): VehicleTerm {
   const maxKw = settings?.maxChargingPowerKw ?? 0;
+  const discharge = vehicleBidirectionalOf(settings);
   return {
     maxW: maxKw > 0 ? maxKw * 1000 : Infinity,
     curve: settings?.chargingCurve,
     electrical: settings ?? {},
+    ...(discharge && { discharge }),
   };
 }
 
@@ -358,7 +380,13 @@ export function resolveOperatingPoint(
       : 1;
   const deliveryFactor = ramp * draw(2, realism?.fluctuation?.powerPct);
   const exportConfigW = realism?.export?.powerW ?? 0;
-  const exporting = inputs.charging && exportConfigW > 0;
+  // A discharge setpoint (2.1 block Q, #1159) moves power only when the
+  // hardware and the vehicle are both bidirectional, and the vehicle only
+  // above its SoC floor. The import side needs no gate here: the period's
+  // import cap is already zero (`importLimitOf`).
+  const setpointExportW = setpointExportWOf(inputs);
+  const exporting =
+    inputs.charging && (exportConfigW > 0 || setpointExportW > 0);
   const curveSoc = resolveSocForCurve(
     inputs.soc,
     session.initialSoc,
@@ -396,7 +424,11 @@ export function resolveOperatingPoint(
     deliveryFactor === 1
       ? Math.min(baseAcceptedW, lineBoundW)
       : Math.min(baseAcceptedW * deliveryFactor, ceilingW);
-  const exportW = exporting ? Math.min(exportConfigW, chargerCapW, evMaxW) : 0;
+  const exportW = !exporting
+    ? 0
+    : exportConfigW > 0
+      ? Math.min(exportConfigW, chargerCapW, evMaxW)
+      : setpointExportW;
   // The curve describes battery acceptance, not EVSE capability: a 100 kW
   // charger still offers 100 kW to a nearly full battery (#301).
   const offeredW = fault.offering
@@ -458,6 +490,9 @@ export function resolveOperatingPoint(
     inputW: acceptedW / conversionEfficiency,
     exportW,
     exportCurrentA: currentAmpsFor(exportW, electrical, activePhases),
+    setpointW: schedule.v2x?.setpointW ?? null,
+    operationMode: schedule.v2x?.operationMode ?? null,
+    dischargeRequestW: dischargeRequestWOf(inputs),
     phaseDetail: phaseDetailOf(
       realism,
       electrical,
@@ -485,6 +520,29 @@ export function resolveOperatingPoint(
       Math.min(evMaxW, demandW),
     ),
   };
+}
+
+/**
+ * The power a discharge setpoint takes out of the vehicle now, in watts: the
+ * schedule's request, capped by the EVSE's and the vehicle's discharge
+ * ceilings; 0 unless both are bidirectional, and 0 once the vehicle is at or
+ * under its SoC floor. An unknown SoC does not hold the discharge back.
+ */
+function setpointExportWOf(inputs: OperatingPointInputs): number {
+  const requestW = dischargeRequestWOf(inputs);
+  const hardware = inputs.meter.realism?.bidirectional;
+  const vehicle = inputs.vehicle.discharge;
+  if (requestW <= 0 || !hardware || !vehicle) return 0;
+  const soc = inputs.soc ?? inputs.session.initialSoc ?? null;
+  if (soc !== null && soc <= vehicle.minSocPercent) return 0;
+  return Math.min(requestW, hardware.maxDischargePowerW, vehicle.maxW);
+}
+
+/** The schedule's discharge request, 0 unless both sides can discharge. */
+function dischargeRequestWOf(inputs: OperatingPointInputs): number {
+  return inputs.meter.realism?.bidirectional && inputs.vehicle.discharge
+    ? (inputs.schedule.v2x?.dischargeRequestW ?? 0)
+    : 0;
 }
 
 /** What binds the offer, for diagnostics. Evaluated whatever the status, as

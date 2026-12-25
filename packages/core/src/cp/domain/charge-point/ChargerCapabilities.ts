@@ -5,6 +5,10 @@ import {
   type MeterRealism,
 } from "../connector/MeterRealism";
 import {
+  bidirectionalCapabilityProblem,
+  type BidirectionalCapability,
+} from "../v2x/V2xSchedule";
+import {
   dcEfficiencyProblem,
   powerSharingProblem,
   type PowerSharingConfig,
@@ -67,15 +71,25 @@ export interface ConnectorCapability {
   /** Opt-in meter realism of this connector (#614-#616). Absent keeps the
    *  constant, historical MeterValues. */
   readonly meter?: MeterRealism;
+  /** The connector can discharge a vehicle (V2X, OCPP 2.1 block Q, #1159).
+   *  Opt-in: absent means a charger that only charges, which refuses every
+   *  V2X charging profile and DER control as before. */
+  readonly bidirectional?: BidirectionalCapability;
 }
 
-/** The meter realism of `connectorId`, `undefined` when none. */
+/** The meter realism of `connectorId`, `undefined` when none. A connector's
+ *  `bidirectional` capability rides in it (#1159): a bidirectional connector
+ *  has a meter record even without a `meter` object. */
 export function meterRealismFor(
   capabilities: ChargerCapabilities | undefined,
   connectorId: number,
 ): MeterRealism | undefined {
-  return capabilities?.connectors.find((c) => c.connectorId === connectorId)
-    ?.meter;
+  const entry = capabilities?.connectors.find(
+    (c) => c.connectorId === connectorId,
+  );
+  return entry?.bidirectional
+    ? { ...entry.meter, bidirectional: entry.bidirectional }
+    : entry?.meter;
 }
 
 /** The DC conversion efficiency of `connectorId`, `undefined` when none. */
@@ -131,6 +145,11 @@ export function chargerCapabilitiesProblem(value: unknown): string | null {
     }
     const { connectorId, maxDeliveryPowerW, meter, dcEfficiency } =
       entry as Record<string, unknown>;
+    const bidirectional = (entry as Record<string, unknown>).bidirectional;
+    if (bidirectional !== undefined) {
+      const problem = bidirectionalCapabilityProblem(bidirectional);
+      if (problem) return `chargerCapabilities ${problem}`;
+    }
     if (
       typeof connectorId !== "number" ||
       !Number.isInteger(connectorId) ||

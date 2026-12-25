@@ -2417,6 +2417,30 @@
                       }
                     },
                     "additionalProperties": false
+                  },
+                  "bidirectional": {
+                    "type": "object",
+                    "properties": {
+                      "maxDischargePowerW": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "description": "Most the hardware takes out of a vehicle, watts"
+                      },
+                      "derControls": {
+                        "description": "DER control types the EVSE supports (OCPP 2.1 DERControlEnumType); absent: none",
+                        "maxItems": 22,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 50
+                        }
+                      }
+                    },
+                    "required": [
+                      "maxDischargePowerW"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -3506,6 +3530,30 @@
                             "type": "boolean"
                           }
                         },
+                        "additionalProperties": false
+                      },
+                      "bidirectional": {
+                        "type": "object",
+                        "properties": {
+                          "maxDischargePowerW": {
+                            "type": "number",
+                            "exclusiveMinimum": 0,
+                            "description": "Most the hardware takes out of a vehicle, watts"
+                          },
+                          "derControls": {
+                            "description": "DER control types the EVSE supports (OCPP 2.1 DERControlEnumType); absent: none",
+                            "maxItems": 22,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 50
+                            }
+                          }
+                        },
+                        "required": [
+                          "maxDischargePowerW"
+                        ],
                         "additionalProperties": false
                       }
                     },
@@ -4734,6 +4782,30 @@
                                         "type": "boolean"
                                       }
                                     },
+                                    "additionalProperties": false
+                                  },
+                                  "bidirectional": {
+                                    "type": "object",
+                                    "properties": {
+                                      "maxDischargePowerW": {
+                                        "type": "number",
+                                        "exclusiveMinimum": 0,
+                                        "description": "Most the hardware takes out of a vehicle, watts"
+                                      },
+                                      "derControls": {
+                                        "description": "DER control types the EVSE supports (OCPP 2.1 DERControlEnumType); absent: none",
+                                        "maxItems": 22,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 50
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "maxDischargePowerW"
+                                    ],
                                     "additionalProperties": false
                                   }
                                 },
@@ -7892,6 +7964,30 @@
                       }
                     },
                     "additionalProperties": false
+                  },
+                  "bidirectional": {
+                    "type": "object",
+                    "properties": {
+                      "maxDischargePowerW": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "description": "Most the hardware takes out of a vehicle, watts"
+                      },
+                      "derControls": {
+                        "description": "DER control types the EVSE supports (OCPP 2.1 DERControlEnumType); absent: none",
+                        "maxItems": 22,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 50
+                        }
+                      }
+                    },
+                    "required": [
+                      "maxDischargePowerW"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -9030,6 +9126,30 @@
                         "type": "boolean"
                       }
                     },
+                    "additionalProperties": false
+                  },
+                  "bidirectional": {
+                    "type": "object",
+                    "properties": {
+                      "maxDischargePowerW": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "description": "Most the hardware takes out of a vehicle, watts"
+                      },
+                      "derControls": {
+                        "description": "DER control types the EVSE supports (OCPP 2.1 DERControlEnumType); absent: none",
+                        "maxItems": 22,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 50
+                        }
+                      }
+                    },
+                    "required": [
+                      "maxDischargePowerW"
+                    ],
                     "additionalProperties": false
                   }
                 },
@@ -10233,6 +10353,30 @@
                         "type": "boolean"
                       }
                     },
+                    "additionalProperties": false
+                  },
+                  "bidirectional": {
+                    "type": "object",
+                    "properties": {
+                      "maxDischargePowerW": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "description": "Most the hardware takes out of a vehicle, watts"
+                      },
+                      "derControls": {
+                        "description": "DER control types the EVSE supports (OCPP 2.1 DERControlEnumType); absent: none",
+                        "maxItems": 22,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 50
+                        }
+                      }
+                    },
+                    "required": [
+                      "maxDischargePowerW"
+                    ],
                     "additionalProperties": false
                   }
                 },
@@ -12752,6 +12896,30 @@
                       }
                     },
                     "additionalProperties": false
+                  },
+                  "bidirectional": {
+                    "type": "object",
+                    "properties": {
+                      "maxDischargePowerW": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "description": "Most the hardware takes out of a vehicle, watts"
+                      },
+                      "derControls": {
+                        "description": "DER control types the EVSE supports (OCPP 2.1 DERControlEnumType); absent: none",
+                        "maxItems": 22,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 50
+                        }
+                      }
+                    },
+                    "required": [
+                      "maxDischargePowerW"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -13657,6 +13825,30 @@
                         "type": "boolean"
                       }
                     },
+                    "additionalProperties": false
+                  },
+                  "bidirectional": {
+                    "type": "object",
+                    "properties": {
+                      "maxDischargePowerW": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "description": "Most the hardware takes out of a vehicle, watts"
+                      },
+                      "derControls": {
+                        "description": "DER control types the EVSE supports (OCPP 2.1 DERControlEnumType); absent: none",
+                        "maxItems": 22,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 50
+                        }
+                      }
+                    },
+                    "required": [
+                      "maxDischargePowerW"
+                    ],
                     "additionalProperties": false
                   }
                 },
@@ -15472,6 +15664,30 @@
                           }
                         },
                         "additionalProperties": false
+                      },
+                      "bidirectional": {
+                        "type": "object",
+                        "properties": {
+                          "maxDischargePowerW": {
+                            "type": "number",
+                            "exclusiveMinimum": 0,
+                            "description": "Most the hardware takes out of a vehicle, watts"
+                          },
+                          "derControls": {
+                            "description": "DER control types the EVSE supports (OCPP 2.1 DERControlEnumType); absent: none",
+                            "maxItems": 22,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 50
+                            }
+                          }
+                        },
+                        "required": [
+                          "maxDischargePowerW"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -16704,6 +16920,30 @@
                                         "type": "boolean"
                                       }
                                     },
+                                    "additionalProperties": false
+                                  },
+                                  "bidirectional": {
+                                    "type": "object",
+                                    "properties": {
+                                      "maxDischargePowerW": {
+                                        "type": "number",
+                                        "exclusiveMinimum": 0,
+                                        "description": "Most the hardware takes out of a vehicle, watts"
+                                      },
+                                      "derControls": {
+                                        "description": "DER control types the EVSE supports (OCPP 2.1 DERControlEnumType); absent: none",
+                                        "maxItems": 22,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 50
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "maxDischargePowerW"
+                                    ],
                                     "additionalProperties": false
                                   }
                                 },

@@ -18,7 +18,7 @@ related:
   - ../concepts/power-loss.md
   - ../concepts/smart-charging.md
   - ../concepts/meter-realism.md
-updated: 2026-11-15
+updated: 2026-12-24
 ---
 
 # EMS / LMS and energy co-simulation interoperability (spike)
@@ -31,6 +31,18 @@ constraints, PV, storage, allocation algorithm); this project owns the virtual
 EVSE and its consistent physical state.** This page is a design note, not a
 decision of the maintainer: every choice below is marked **Decision** with the
 rejected alternative, and the follow-up list is a proposal (no issues were filed).
+
+## Implementation status
+
+- **Stage 1 (in progress):** the external term and the lease store exist in
+  core: `cp/domain/connector/ExternalLimit.ts` (the term,
+  `OperatingPoint.externalCapW`, `limitedBy: "external"`) and
+  `cp/domain/charge-point/ExternalLimitStore.ts` (leases per connector and
+  source on the station clock, `externalLimitsOf(station)`). No control-plane
+  method yet; with no limit set the resolver output is unchanged. Not built
+  from D4/D5: `phaseCount`, `onExpiry`, the min-current pause and
+  `releaseOnDisconnect`. A current cap on a DC connector applies to the DC
+  output (the simulator has no grid-side current model).
 
 ## Recommendation in one paragraph
 

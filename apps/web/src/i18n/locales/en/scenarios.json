@@ -292,5 +292,11 @@
   "scenarios.editor.issue.extraLoopEdge": "Step {{n}} ({{title}}) has several loop edges: only the first one counts.",
   "scenarios.editor.issue.invalidLoop": "Step {{n}} ({{title}}) has a loop edge with malformed bounds ({{problem}}): the run fails when the loop's check is reached.",
   "scenarios.editor.issue.busyLoop": "Step {{n}} ({{title}}) loops without a “times” bound, and nothing inside the loop waits (no delay, meter value, OCPP call or trigger wait): it spins without letting time pass.",
-  "scenarios.editor.issue.loopWithoutExit": "Step {{n}} ({{title}}) has a bounded loop edge but no ordinary next edge: when a bound is reached, the branch ends."
+  "scenarios.editor.issue.loopWithoutExit": "Step {{n}} ({{title}}) has a bounded loop edge but no ordinary next edge: when a bound is reached, the branch ends.",
+  "scenarios.stepHelp.evReady": "The EV asks for energy or stops asking, as with the EV ready command. During a transaction \"not ready\" suspends it (SuspendedEV) and \"ready\" resumes it. Needs a plugged-in cable.",
+  "scenarios.stepHelp.presentToken": "Presents an id token at the reader: the station sends an Authorize request and handles the answer as for an operator. It does not start or stop a transaction by itself.",
+  "scenarios.stepHelp.powerCycle": "Cuts the power and brings it back after the given time on the station clock, as the power loss command does. The transactions are kept. Follow it with a Connection Trigger for connected.",
+  "scenarios.stepHelp.networkFault": "Fires a manual-disconnect rule of the station's network simulation, like the control plane's disconnect trigger. Set the rule up in the network simulation first; follow the step with connection waits.",
+  "scenarios.stepHelp.modem": "Runs one cellular modem command: insert, remove or replace the SIM, suspend or activate the subscription, change the network interface or the reporting policy. Fails on a station without a modem model.",
+  "scenarios.stepHelp.setVehicle": "Changes the vehicle on this connector for the rest of the run: the settings are merged like the scenario's EV settings and released when the run ends."
 }

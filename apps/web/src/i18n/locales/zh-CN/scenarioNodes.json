@@ -64,5 +64,11 @@
   "scenarioNodes.switch.default": "default",
   "scenarioNodes.choice.options_other": "{{count}} 个选项",
   "scenarioNodes.title.parallel": "并行",
-  "scenarioNodes.title.join": "汇合"
+  "scenarioNodes.title.join": "汇合",
+  "scenarioNodes.title.evReady": "EV 就绪 / 未就绪",
+  "scenarioNodes.title.presentToken": "出示 ID 令牌",
+  "scenarioNodes.title.powerCycle": "断电重启",
+  "scenarioNodes.title.networkFault": "网络故障",
+  "scenarioNodes.title.modem": "调制解调器命令",
+  "scenarioNodes.title.setVehicle": "设置车辆"
 }

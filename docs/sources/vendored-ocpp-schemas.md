@@ -47,7 +47,8 @@ enumeration adds `Celsius` beside the `Celcius` typo.
   no diff in `packages/ocpp/src/` (the hand-written 2.x error codes and
   `strictValidationIssues` are generator templates; `--out <dir>` writes the
   tree elsewhere, and `scripts/__tests__/generateOcpp.bun.test.ts` compares it
-  with the committed one, #1073).
+  with the committed one, #1073). `bun run gen:ocpp --check` does the same
+  comparison in CI and lists the stale, missing and extra files (#1074).
 - The web console's and the CLI's `THIRD-PARTY-LICENSES.txt` end with the
   `NOTICE` text verbatim (`scripts/licenseNotices.ts`), and
   `scripts/verify-cli-tarball.sh` checks both files for the attribution and the

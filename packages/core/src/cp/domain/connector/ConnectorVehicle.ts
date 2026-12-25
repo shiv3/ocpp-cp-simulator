@@ -94,6 +94,10 @@ export class ConnectorVehicle {
         ...(settings.batteryCapacityKwh > 0 && {
           batteryCapacityWh: settings.batteryCapacityKwh * 1000,
         }),
+        ...(settings.chargingCurve &&
+          settings.chargingCurve.length > 0 && {
+            chargingCurve: settings.chargingCurve,
+          }),
       },
       startVehicleSession(this.host.vehicleConnectedAt() ?? now),
       { soc: this.host.effectiveSocPercent(), deliveredWh: delivered },

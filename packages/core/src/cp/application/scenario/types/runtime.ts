@@ -24,6 +24,9 @@ import type {
 import type { ScenarioDefinition } from "./graph";
 import type { ScenarioHookResult } from "../ScenarioHooks";
 import type { ConnectorScope } from "../../../../scenario/connectorScope";
+import type { IdTokenTypeName } from "../../../domain/connector/Transaction";
+import type { PowerLossOptions } from "../../../domain/charge-point/ChargePointTypes";
+import type { ModemCommandInput } from "../../../domain/modem/modemCommands";
 
 /**
  * When an expert call was written to the socket and when its answer arrived,
@@ -381,6 +384,24 @@ export interface ScenarioExecutorCallbacks {
   onSendRawFrame?: (request: RawFrameRequest) => Promise<RawFrameOutcome>;
   /** #1169: reboot the station (close the socket, reconnect, boot again). */
   onRebootStation?: () => void;
+  /** Schema 1.16 `evReady`: `ev_ready` on the run's connector. Throws when
+   *  no EV is plugged in. */
+  onSetEvReady?: (ready: boolean) => void;
+  /** Schema 1.16 `presentToken`: `authorize` (Authorize.req), fire-and-forget. */
+  onPresentToken?: (tagId: string, idTokenType?: IdTokenTypeName) => void;
+  /** Schema 1.16 `powerCycle`: `power.loss` with a timed restore. Throws a
+   *  `PowerStateError` (`unsupported_transport`, `already_powered_off`). */
+  onPowerCycle?: (
+    options: PowerLossOptions & { restoreAfterMs: number },
+  ) => void;
+  /** Schema 1.16 `networkFault` `trigger`: `network_sim.disconnect.trigger`. */
+  onTriggerNetworkFault?: (
+    ruleId: string,
+  ) => { ok: true } | { ok: false; error: string };
+  /** Schema 1.16 `modem`: `modem.command`. */
+  onModemCommand?: (
+    command: ModemCommandInput,
+  ) => { ok: true } | { ok: false; error: string };
   /** #1096: send an OCPP 2.1 SEND (message type 6); resolves once written,
    *  rejects when refused. */
   onSendOcppSend?: (request: OcppSendRequest) => Promise<OcppSendOutcome>;

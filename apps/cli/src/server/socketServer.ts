@@ -32,7 +32,7 @@ import { FleetTemplateRepository } from "@ocpp-cp-simulator/core/cp/infrastructu
 import type { ScenarioRepository } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioRepository";
 import { redactSensitiveText } from "@ocpp-cp-simulator/core/cp/shared/redaction";
 import { DEFAULT_SOAP_PATH } from "../soapPath";
-import { appVersion } from "../appVersion";
+import { buildServerInfo } from "./serverInfo";
 import { createScenarioRepository } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/createScenarioRepository";
 import { SqliteConnectorSettingsRepository } from "@ocpp-cp-simulator/client/sqlite/SqliteConnectorSettingsRepository";
 import { BlueprintRepository } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/BlueprintRepository";
@@ -56,7 +56,7 @@ import {
 } from "./rpc/facadeErrors";
 import { snapshotToFullCp, snapshotToWireStatus } from "./rpc/wireSnapshot";
 import { registerSocketAuth } from "./rpc/socketAuth";
-import { CONTROL_PLANE_CONTRACT_VERSION } from "@ocpp-cp-simulator/contracts/contractVersion";
+import * as authz from "./authz";
 import {
   createCp,
   createFleet,
@@ -72,6 +72,7 @@ import {
   soapCallbackRouteCpId,
   updateCp,
 } from "./rpc/cpProvisioning";
+import { importOecsBlueprint } from "./rpc/blueprintImport";
 import { dispatchFacadeCpCommand } from "./rpc/facadeCpCommands";
 import {
   getConfig,
@@ -196,9 +197,12 @@ export interface SocketIoDeps {
    * control plane would silently not be watched.
    */
   readonly fileReload?: FileReloadManager | null;
+  /** #979: who every caller acts as; default `authz.resolvePrincipal`. */
+  readonly principal?: authz.Principal;
 }
 
 export interface RuntimeSocketIoDeps extends SocketIoDeps {
+  readonly principal: authz.Principal;
   readonly configRepository: SocketConfigRepository;
   readonly chargePointService: RegistryChargePointService;
   readonly registryEvents: RegistryEventBridge | null;
@@ -213,6 +217,7 @@ interface SocketRpcState {
   tokens: number;
   lastRefillMs: number;
   joinedScopes: Set<string>;
+  principal: authz.Principal | null;
 }
 
 type RpcAckFn = (ack: RpcAck) => void;
@@ -284,6 +289,7 @@ export function registerSocketHandlers(
       tokens: RPC_RATE_PER_SEC,
       lastRefillMs: Date.now(),
       joinedScopes: new Set(),
+      principal: authz.socketPrincipal(socket, runtimeDeps.principal),
     };
 
     socket.on("rpc", (request: unknown, ack?: RpcAckFn) => {
@@ -350,6 +356,7 @@ export function createRuntimeDeps(
     deps.configRepository ?? createSocketConfigRepository(database);
   return {
     ...deps,
+    principal: authz.resolvePrincipal(deps),
     database,
     configRepository,
     registryEvents,
@@ -447,6 +454,7 @@ async function dispatchRpc(
   const rawParams = readRawParams(request);
 
   if (!isRpcMethod(method)) throw new RpcFailure("not_found", "");
+  authz.authorizeMethod(state.principal, method, rawParams);
 
   const call = parseRpcCall(method, rawParams);
   const result = await dispatchValidatedRpc(
@@ -512,13 +520,14 @@ export async function dispatchRpcCore(
     case "cp.create_many":
       return createManyCps(deps, call.params);
     case "blueprint.list":
-      // Built-ins first, then stored ones. Ids are unique across both because
-      // `blueprint.save` refuses a built-in id.
+      // Built-ins first, then stored and --blueprint file ones (#331).
       return [...builtInBlueprints(), ...deps.blueprints.list()];
     case "blueprint.save":
       return saveBlueprint(deps, call.params);
     case "blueprint.delete":
       return deleteBlueprint(deps, call.params);
+    case "blueprint.import_oecs":
+      return importOecsBlueprint(deps, call.params);
     case "fleet.template.list":
       return deps.fleetTemplates.list();
     case "fleet.template.get":
@@ -704,6 +713,7 @@ export async function runRpc(
   const label = isRpcMethod(method) ? method : "unknown";
   try {
     if (!isRpcMethod(method)) throw new RpcFailure("not_found", "");
+    authz.authorizeMethod(deps.principal, method, rawParams);
 
     const call = parseRpcCall(method, rawParams);
     const result = await withRpcDeadline(
@@ -724,30 +734,6 @@ function shutdownServer(deps: RuntimeSocketIoDeps): { ok: true } {
     setTimeout(() => deps.requestShutdown?.(), 100);
   }
   return { ok: true };
-}
-
-/** Fixed for the daemon's lifetime, so built once by startServer. */
-export function buildServerInfo(soap: {
-  soapPublicBaseUrl: string | null;
-  soapPath: string;
-  tunnel: ServerInfo["soap"]["tunnel"];
-  /** #458: whether a catalog URL and key are set — never the key itself. */
-  vehicleCatalog?: { configured: boolean; authenticated: boolean };
-}): ServerInfo {
-  return {
-    version: appVersion(),
-    contractVersion: CONTROL_PLANE_CONTRACT_VERSION,
-    soap: {
-      publicBaseUrl: soap.soapPublicBaseUrl,
-      path: soap.soapPath,
-      tunnel: soap.tunnel,
-    },
-    vehicleCatalog: {
-      provider: "open-ev-directory",
-      configured: soap.vehicleCatalog?.configured ?? false,
-      authenticated: soap.vehicleCatalog?.authenticated ?? false,
-    },
-  };
 }
 
 function serverInfo(deps: RuntimeSocketIoDeps): ServerInfo {
@@ -828,6 +814,7 @@ async function subscribeSocket(
   deps: RuntimeSocketIoDeps,
   { scope }: Params<"events.subscribe">,
 ): Promise<SubscribeResult> {
+  authz.authorizeSubscription(state.principal, scope); // before probing cpIds
   if (!isValidSubscribeScope(deps.registry, scope)) {
     throw new RpcFailure("invalid_params", "");
   }
@@ -848,6 +835,7 @@ function unsubscribeSocket(
   state: SocketRpcState,
   { scope }: Params<"events.unsubscribe">,
 ): void {
+  authz.authorizeMethod(state.principal, "events.unsubscribe");
   void socket.leave(scope);
   state.joinedScopes.delete(scope);
 }
@@ -890,14 +878,7 @@ async function captureSubscribeSnapshot(
 }
 
 function isValidSubscribeScope(registry: CPRegistry, scope: string): boolean {
-  return (
-    scope === "*" ||
-    scope === "registry" ||
-    scope === CONFIG_EVENTS_SCOPE ||
-    scope === SCENARIO_DEFINITIONS_EVENTS_SCOPE ||
-    scope === FILE_RELOAD_EVENTS_SCOPE ||
-    registry.has(scope)
-  );
+  return authz.isFixedEventScope(scope) || registry.has(scope);
 }
 
 function readRawParams(request: unknown): unknown {
@@ -1016,4 +997,4 @@ function publicErrorMessage(code: RpcErrorCode): string {
   }
 }
 
-export { classifyFacadeError, soapCallbackRouteCpId };
+export { buildServerInfo, classifyFacadeError, soapCallbackRouteCpId };

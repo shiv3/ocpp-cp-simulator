@@ -8,10 +8,13 @@ sources:
   - packages/vehicle/src/VehicleBehaviorEngine.ts
   - packages/vehicle/src/presets.ts
   - packages/vehicle/src/config.ts
+  - packages/vehicle/src/curve.ts
   - packages/core/src/cp/domain/connector/OperatingPoint.ts
   - packages/core/src/cp/domain/connector/Connector.ts
   - packages/core/src/cp/domain/charge-point/VehicleBehaviorDriver.ts
   - scripts/check-package-boundaries.ts
+  - packages/core/src/cp/domain/connector/AutoTraffic.ts
+  - packages/core/src/cp/domain/connector/vehicleStatus.ts
   - "issue #835"
   - "issue #453"
   - "issue #327"
@@ -22,7 +25,7 @@ related:
   - meter-realism.md
   - control-plane.md
   - ../overview.md
-updated: 2026-11-15
+updated: 2026-12-24
 ---
 
 # Vehicle behavior
@@ -45,9 +48,14 @@ outputs; it never reaches into it.
 
 All time is epoch milliseconds, power is watts, energy is watt-hours.
 
-- `ChargingIntent` — `targetSoc`, `requestedEnergyWh`, `departureAt`. An
+- `ChargingIntent` — `targetSoc`, `requestedEnergyWh`, `departureAt` and
+  `departureAfterMs` (the departure as time after the plug-in, for a scenario
+  or a traffic generator without a wall-clock date; `departureAt` wins). An
   objective is **met** when any named criterion is reached; it is **unmet**
-  when `departureAt` has passed with the objective still open.
+  when the departure has passed with the objective still open.
+- `VehicleProfile` — `maxPowerW`, `batteryCapacityWh` and the optional
+  `chargingCurve` (fractions of `maxPowerW`). The demand never applies the
+  curve; only `departure-planned` reads it, to plan.
 - `VehicleBehaviorPolicy` — when the vehicle asks (table below).
 - `VehicleDemand` — `requestedPowerW`, `readyToCharge`, `stopRequested`,
   `reason`. No protocol term appears in it. `requestedPowerW` is `Infinity` for
@@ -66,26 +74,58 @@ replays exactly.
 
 ### Policies
 
-| `policy.type`      | The vehicle asks for energy…                                                                                 | Ends by itself at the objective     |
-| ------------------ | ------------------------------------------------------------------------------------------------------------ | ----------------------------------- |
-| `immediate`        | from the plug-in on                                                                                          | no (the objective is only reported) |
-| `target-soc`       | from the plug-in on, until the objective is met                                                              | yes                                 |
-| `delayed`          | after `delayMs` from the plug-in                                                                             | yes                                 |
-| `scheduled-window` | inside the daily `windows` (`startMinute`, `endMinute`, wrapping past midnight; `utcOffsetMinutes`)          | yes                                 |
-| `manual-suspend`   | except during the `pauses` (`afterMs`, `durationMs`): an EV-initiated suspend and resume                     | yes                                 |
-| `demand-steps`     | at the lowest `maxPowerW` of the latest step in force (`null` lifts it): a dynamic reduction and restoration | yes                                 |
+| `policy.type`       | The vehicle asks for energy…                                                                                   | Ends by itself at the objective     |
+| ------------------- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| `immediate`         | from the plug-in on                                                                                            | no (the objective is only reported) |
+| `target-soc`        | from the plug-in on, until the objective is met                                                                | yes                                 |
+| `delayed`           | after `delayMs` from the plug-in                                                                               | yes                                 |
+| `scheduled-window`  | inside the daily `windows` (`startMinute`, `endMinute`, wrapping past midnight; `utcOffsetMinutes`)            | yes                                 |
+| `manual-suspend`    | except during the `pauses` (`afterMs`, `durationMs`): an EV-initiated suspend and resume                       | yes                                 |
+| `demand-steps`      | at the lowest `maxPowerW` of the latest step in force (`null` lifts it): a dynamic reduction and restoration   | yes                                 |
+| `departure-planned` | from the latest start that still meets the objective by the departure (`assumedPowerW`, `marginMs`), see below | yes                                 |
 
 A `demand-steps` request of 0 W is a request for nothing, not a disconnect: the
 vehicle stays `charging` and ready. `stopRequested` is true only when the spec
 sets `stopWhenDone` and the objective is met or the vehicle departed; by default
 a reached target **stops the demand without ending the transaction**.
 
+### Charging before a planned departure
+
+`departure-planned` stays connected and waiting, then asks for energy from the
+latest start that still meets the objective by the departure, minus `marginMs`
+(default 0). The duration is planned along the vehicle's own curve at
+`assumedPowerW` (default its ceiling): `estimateChargeDurationMs` is the exact
+integral of `C / 100 / P(SoC)` over the piecewise-linear curve capped by that
+power (a flat stretch takes `E / P`; a linear one from `p0` to `p1` takes
+`E × ln(p1 / p0) / (p1 − p0)`). For the issue's example (60 kWh, 20 → 80 %,
+11 kW, leaving at 07:00) that is 36 kWh / 11 kW = 3 h 16 min 21.8 s, so the
+vehicle asks from 03:43:38. With both a SoC and an energy target it plans for
+the one that finishes first; an energy target without a known SoC or battery
+is planned flat. Once energy has flowed it keeps asking until the objective,
+so re-planning from a later SoC never flips it back to waiting. A session it
+cannot plan (no departure, no target it can size, no finite ceiling) charges at
+once (`reason` `departure-unplannable`). The plan is the vehicle's
+expectation only: a CSMS that allocates less than `assumedPowerW` makes the
+objective `unmet` at the departure, which is the point of the test.
+
+## The battery curve
+
+The piecewise-linear acceptance curve (`ChargingCurvePoint`,
+`normalizeChargingCurve`, `powerFractionAtSoc`, #301 / #327) lives in
+`packages/vehicle/src/curve.ts`, with `acceptedPowerW` and
+`estimateChargeDurationMs`. The simulator's `ChargingCurve.ts` and
+`EVSettings.ts` re-export it and the operating point uses it, so there is one
+implementation and it travels with the package. The electrical conversions
+(amperes, phases, power factor) stay with the simulator: they read the
+charging profile's `numberPhases` and the EVSE wiring.
+
 ## Presets
 
 `VEHICLE_BEHAVIOR_PRESETS` (selected by `vehicleBehavior.preset`): `immediate`,
 `target-soc`, `delayed-15min`, `overnight` (22:00–07:00 UTC), `ev-pause-resume`
 (2 minutes paused after 5) and `demand-dip` (3.7 kW from minute 5, restored at
-minute 10). A config may override a preset's `policy`, `intent` fields and
+minute 10), and `departure-planned` (the departure and the target come from
+the intent). A config may override a preset's `policy`, `intent` fields and
 `stopWhenDone`.
 
 ## In the simulator
@@ -93,7 +133,8 @@ minute 10). A config may override a preset's `policy`, `intent` fields and
 `EVSettings.vehicleBehavior` (`{ preset?, policy?, intent?, stopWhenDone? }`)
 selects the behavior. Because it is an EV-settings field it travels through
 every surface that writes EV settings: `set_ev_settings` (a merge patch, `null`
-removes it), a scenario's `evSettings`, the Local-mode settings. A behavior that
+removes it), a scenario's `evSettings`, the Local-mode settings, and the web
+console's connector Config dialog (**Charging behavior**, presets only). A behavior that
 cannot run (unknown preset, malformed policy, `targetSoc` outside 0–100) is
 refused before anything is written, as `invalid_params` over the control plane.
 No behavior set means the vehicle asks for all it can take, as before.
@@ -147,9 +188,19 @@ evSettings.targetSoc`) is the intent unless `intent` overrides it; progress is
 - **Protocol honesty.** OCPP 1.6 cannot carry charging intent, and nothing here
   pretends it can. ISO 15118 charging needs, V2G and battery physics are out of
   scope.
-
-Not yet connected: background traffic (#300) still draws sessions by duration;
-it can instantiate a `VehicleBehaviorSpec` through the same package.
+- **Background traffic** (#300) sessions follow a behavior when its config,
+  or the drawn pool vehicle, names one (`vehicleBehavior`, see
+  [Control plane → Background traffic](control-plane.md#background-traffic));
+  each session is a new vehicle whose clock starts at that session.
+- **Observable.** While a behavior is set and a cable is connected, each
+  connector of `status` (and the client's connector snapshot, Local mode
+  included) carries `vehicle`: `phase`, `readyToCharge`, `requestedPowerW`
+  (`null` for a vehicle with no limit of its own, the domain's `Infinity`),
+  `stopRequested`, `reason` and `objective` (`status`, `remainingSoc`,
+  `remainingWh`) — what the vehicle wants, apart from what the connector
+  delivers. Without a behavior the key is absent. It is read when the status
+  is built: a demand step that changes no status is seen by the next `status`
+  call, not pushed.
 
 ## Architecture rule and extraction
 
@@ -164,7 +215,8 @@ a second consumer exists.
 ## Tests
 
 `packages/vehicle/src/__tests__` (the policies, departure met and unmet, replay,
-the boundary), `OperatingPoint.demand.test.ts` (EV demand below and above the
+the boundary; `curve.test.ts` and `departurePlanned.test.ts` against
+hand-computed durations), `OperatingPoint.demand.test.ts` (EV demand below and above the
 CSMS allocation, the charger cap, the curve), `VehicleBehaviorDriver.test.ts`
 (pause, resume, dip and stop on a virtual clock) and
 `vehicleBehavior.bun.test.ts` (the 1.6 and 2.0.1 wire effects).

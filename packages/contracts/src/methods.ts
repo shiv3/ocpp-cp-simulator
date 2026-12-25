@@ -61,6 +61,8 @@ export {
 export type { CpBulkResult, CpScenarioRunResult } from "./schemas/cp";
 export {
   blueprintSchema,
+  blueprintSourceSchema,
+  BLUEPRINT_SCHEMA_VERSION,
   FLEET_TEMPLATE_MAX_CPS,
   fleetMemberSchema,
   fleetGroupSchema,
@@ -73,6 +75,7 @@ export {
 } from "./schemas/fleet";
 export type {
   Blueprint,
+  BlueprintSource,
   FleetMember,
   FleetGroup,
   FleetTemplate,
@@ -164,4 +167,5 @@ export const EXPLICIT_METHODS = [
   "vehicle_catalog.search_models",
   "vehicle_catalog.list_variants",
   "vehicle_catalog.get_variant",
+  "blueprint.import_oecs",
 ] as const;

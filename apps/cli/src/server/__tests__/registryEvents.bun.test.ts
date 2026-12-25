@@ -86,6 +86,58 @@ describe("socket.io registry event bridge", () => {
     }
   });
 
+  it("sends cp events without a seq key and no eventSeq in server.info by default", async () => {
+    const server = await serverWithCp("cp-alpha", 1);
+    const socket = await connectTestClient(server);
+    try {
+      await subscribe(socket, "cp-alpha");
+      const events = await collectEvents(socket, () => {
+        server.bus.publish("cp-alpha", {
+          event: "meter_value",
+          data: { connectorId: 1, meterValue: 1 },
+        });
+      });
+      const cp = cpEvents(events);
+      expect(cp).toHaveLength(1);
+      expect(Object.keys(cp[0]).sort()).toEqual(["cpId", "evt", "kind"]);
+      const info = await socket.timeout(2_000).emitWithAck("rpc", {
+        method: "server.info",
+        params: {},
+      });
+      expect(JSON.stringify(info)).not.toContain("eventSeq");
+    } finally {
+      socket.disconnect();
+    }
+  });
+
+  it("with --event-seq stamps seq per charge point and server.info says so", async () => {
+    const server = await startTestServer({ eventSeq: true });
+    servers.push(server);
+    server.registry.create(cpInit("cp-alpha"), { seedDefault: false });
+    const socket = await connectTestClient(server);
+    try {
+      await subscribe(socket, "cp-alpha");
+      const events = await collectEvents(socket, () => {
+        for (const meterValue of [1, 2]) {
+          server.bus.publish("cp-alpha", {
+            event: "meter_value",
+            data: { connectorId: 1, meterValue },
+          });
+        }
+      });
+      const seqs = cpEvents(events).map((e) => e.seq);
+      expect(seqs[seqs.length - 1]).toBe(seqs[seqs.length - 2] + 1);
+      expect(seqs.every((n) => Number.isInteger(n) && n > 0)).toBe(true);
+      const info = await socket.timeout(2_000).emitWithAck("rpc", {
+        method: "server.info",
+        params: {},
+      });
+      expect(JSON.stringify(info)).toContain('"eventSeq":true');
+    } finally {
+      socket.disconnect();
+    }
+  });
+
   it("fans one CP event to both star and cpId subscribers", async () => {
     const server = await serverWithCp("cp-alpha", 1);
     const star = await connectTestClient(server);

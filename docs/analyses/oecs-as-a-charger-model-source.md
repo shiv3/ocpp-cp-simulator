@@ -10,11 +10,15 @@ sources:
   - packages/contracts/src/methods.ts
   - packages/core/src/utils/blueprints/index.ts
   - packages/core/src/cp/domain/charge-point/ConfigurationStore.ts
+  - packages/core/src/utils/blueprints/oecs/blueprintFromOecs.ts
+  - apps/cli/src/blueprintImport/oecsImportCommand.ts
+  - apps/cli/src/server/rpc/blueprintImport.ts
 related:
   - ../concepts/control-plane.md
+  - ../concepts/charger-presets.md
   - fleet-load-and-observability-roadmap.md
   - ../sources/github-issues.md
-updated: 2026-11-15
+updated: 2026-12-24
 ---
 
 # OECS as a charger model source
@@ -292,6 +296,12 @@ maintainer's call.
 ### Two storage risks neither the issue nor the first draft named
 
 - **The blueprint has no `schemaVersion` and no extensibility contract.**
+  _Since #331's first step the blueprint has an optional `schemaVersion`
+  (absent = 1, so pre-versioned rows survive unchanged) and a `source` block
+  shaped after decision 5 and shared with hand-written
+  [documented charger presets](../concepts/charger-presets.md); a stored row
+  from a newer build is logged at startup instead of vanishing. The rest of
+  this item still applies to any future hardware extension._
   `blueprintSchema` is a plain `z.object` (unknown keys stripped),
   `BlueprintRepository` strips again on read, and `save` writes the stripped
   object. The moment a `hardware` block exists, a blueprint written by a newer
@@ -368,3 +378,73 @@ gain the charger-side power field; `apps/cli/src/main.ts` for an offline wrapper
 Wiki: the method table in [Control plane](../concepts/control-plane.md), the flag
 table in [CLI](../entities/cli.md), and this page for the OECS ↔ blueprint ↔
 ChargePoint boundary the acceptance criteria ask to be documented.
+
+## The importer (first slice)
+
+`ocpp-cp-sim blueprint import-oecs <file>` converts one OECS document into a
+blueprint file. `blueprint.import_oecs { document, … }` does the same over the
+control plane and stores the result; a same-id re-import needs `overwrite`
+(decisions 4 and 6 above). The mapping itself is the pure, dependency-free
+`blueprintFromOecs(document, { sha256, uri, retrievedAt, ocppVersion?, id?, name? })`
+in `packages/core/src/utils/blueprints/oecs/`. Fetching is not supported: the
+command reads local files only, and the daemon never fetches a document. It is
+checked against the OECS 2.1.0 schema modules and examples (read 2026-12-24).
+
+**Versions.** It reads OECS `2.0.0` and `2.1.0`; 2.1.0 adds only
+`software.compatibleBackends`, which is not mapped. A 1.x document is refused
+with the supported list: its mapping was not checked.
+
+**Output.** The output has the blueprint file shape (`schemaVersion`, `source`;
+[charger presets](../concepts/charger-presets.md)), so the file is ready for
+`--blueprint`:
+
+- `schemaVersion: 1`;
+- `source.format: "oecs"`;
+- one `documents[]` entry, holding the SHA-256 of the **bytes read**, the
+  `uri`, `metadata.document.updatedAt` as the revision, and the date;
+- `unmapped[]` (`locator` = JSON Pointer);
+- `mapperRevision`.
+
+`blueprint.save` keeps `schemaVersion` and `source`; a daemon from before the
+blueprint file shape drops them.
+
+**What is mapped:**
+
+| OECS                                                  | Blueprint                                                              |
+| ----------------------------------------------------- | ---------------------------------------------------------------------- |
+| `manufacturer.name`, `model.name`                     | `params.vendor`, `params.model`                                        |
+| `software.protocols[name=OCPP]` version and transport | `params.ocppVersion` (see below)                                       |
+| `hardware.connectors[]`                               | `params.connectors`, one per plug (see below)                          |
+| connector `maxPower`                                  | `chargerCapabilities.connectors[].maxDeliveryPowerW`                   |
+| `output.maxPower`, when `dynamicPowerSharing: true`   | `chargerCapabilities.powerSharing { totalPowerW, strategy: "active" }` |
+| `software.firmware.currentVersion`                    | `params.bootNotification.firmwareVersion`                              |
+| `hardware.meter` manufacturer and model               | `params.bootNotification.meterType`                                    |
+| manufacturer + `partNumber` (or name) + OCPP version  | the default `id` (a slug)                                              |
+
+Details of the mapping:
+
+- **OCPP version.** `1.6` over `websocket/json` → `OCPP-1.6J`; over
+  `http(s)/soap` → `OCPP-1.6S`; `2.0.1` → `OCPP-2.0.1`; `2.1` → `OCPP-2.1`.
+  Several candidates are refused with the list, and `--ocpp-version` picks
+  one.
+- **Connectors.** Plugs are sorted by `type`, then rated power (descending),
+  then `label`, then array position, because OECS array order is not
+  semantic. Several plugs need `simultaneousChargingSupported: true`;
+  otherwise the document is refused, because OECS has no power-path field.
+- **Power units.** `W` and `kW` are normalized to watts; any other unit is
+  refused.
+- **Aggregate power.** A single outlet without its own rating is capped at the
+  station rating. Several outlets that add up to more than the station,
+  without power sharing, keep their own caps, with a warning.
+- **Name lengths.** A vendor, model, firmware or meter string longer than the
+  selected version's BootNotification field is a warning, not a truncation:
+  OCPP 1.6 §6.2 (CiString20 / 50 / 25) and 2.0.1 `ChargingStationType`.
+
+**What is not mapped.** Everything else is reported as unmapped JSON Pointers,
+whole subtrees where nothing under them was used:
+
+- connector `type`, `currentType` and `phases` (held, per the comment on
+  #331);
+- `securityProfile`, `profiles[]` and `configuration[]` (no seeding yet);
+- the OCPP entries that were not selected;
+- housing, payment, pricing and metadata.

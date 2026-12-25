@@ -221,6 +221,7 @@ describe("ChargePoint deps.repositories (#878)", () => {
       connectorSettings: {
         loadAvailability: (connectorId: number) =>
           connectorId === 0 ? ("Inoperative" as const) : null,
+        resetAvailabilityInForce: () => {},
         loadEvseAvailability: () => null,
         saveEvseAvailability: () => {},
         saveAvailability: (connectorId: number, availability: string) => {

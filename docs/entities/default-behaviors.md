@@ -212,8 +212,8 @@ The station, its EVSEs and its connectors keep separate availability states (2.0
 station-wide `Operative` gives each connector its own state back, so an EVSE set `Inoperative` before stays
 `Unavailable` (G04.FR.08). 1.6 applies a connector-0 change to the station and every connector (§5.2). All
 of it survives a restart (G04.FR.09). A connector that 1.6 sets `Operative` while the station is
-`Inoperative` comes back at once, and so does an EVSE of a 2.x station without a
-[`topology`](../concepts/evse-topology.md); with one it waits for the station.
+`Inoperative` comes back at once. An EVSE or connector of a 2.x station waits for the station, with and
+without a [`topology`](../concepts/evse-topology.md).
 
 ## Actions with no default
 

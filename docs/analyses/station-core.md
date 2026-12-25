@@ -370,10 +370,12 @@ that puts them together is `effectiveAvailability` (`station-kernel/
 availability.ts`). What is in force at a connector is its record's `availability`,
 which follows once no transaction holds it back; a scheduled change of the
 connector itself waits in the slice. `latestRequestWins` is the only
-difference between the kinds of station: with it a request that names a connector
+difference between the versions: with it a request that names a connector
 counts although the station is Inoperative. It is true on 1.6, which has no levels
-(§5.2), and on a 2.x station without a topology, where it waits for a decision. The
-slice replaces the hold that `ConnectorWiring` kept beside the connectors.
+(§5.2). The slice replaces the hold that `ConnectorWiring` kept beside the connectors.
+Older builds let it be true on a 2.x station without a topology too; a connector
+stored in service under an Inoperative station is read back as out of service
+(`AvailabilityLevels.underLevels`).
 
 **What an EVSE has once** (a reservation, its charging profiles) is stored under
 one connector of it, `evseHolderOf` (`domain/topology/evseConnectors.ts`), and
@@ -389,7 +391,6 @@ of the stored message and is not computed again.
 - The meter register belongs to a connector, not to its EVSE.
 - GetCompositeSchedule counts a Relative profile from the request. Whether it
   should count from the start of the transaction waits for a decision.
-- A 2.x station without a topology keeps `latestRequestWins`, see above.
 - The web console has no editor for the topology.
 
 ### M8: slices
@@ -512,8 +513,9 @@ point, snapshots it, restores it into a new station over a new database and goes
 on, against the same run uninterrupted, for an idle, a plugged-in, a charging, a
 reserved and a faulted connector and with messages waiting, on 1.6 and 2.0.1.
 The frames are equal but for what a restart does not keep: a connector that is
-idle after the restart boots as Available (so a plugged-in station reports
-Preparing again at the session start), the error code of a faulted connector is
+Preparing only because its status was written, with no cable in, boots as
+Available (so it reports Preparing again at the session start; with a cable in
+the boot reports Preparing), the error code of a faulted connector is
 gone, and a reservation is gone (the session start names none). The restored
 station's own handshake is not in the compared frames; for the messages waiting,
 the delivered messages are.

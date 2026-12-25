@@ -14,6 +14,7 @@ import { parseStoredFacts } from "../connector/storedConnectorFacts";
 import type { AvailabilityState } from "../../../station-kernel/availability";
 import type { StationTopology } from "../topology/StationTopology";
 import type { OCPPAvailability } from "../types/OcppTypes";
+import { isOcpp2Version } from "../types/OcppVersion";
 import type { StationChange, StationStore } from "./StationStore";
 import type { ConnectorRuntimeSnapshot } from "./ConnectorRuntimeRepository";
 import type { Transaction } from "../connector/Transaction";
@@ -81,8 +82,8 @@ export interface RestorePlan {
  * Read `value`, a snapshot of a station of OCPP `version`, whole and check it:
  * a refusal (not a snapshot, a newer schema or part, another OCPP version, a
  * part that is not what it says) is thrown here, before anything is written.
- * `topology` is the station's (#628; the caller compared it): when an EVSE has
- * several connectors, the availability comes back on its three levels.
+ * `topology` is the station's (#628; the caller compared it). On 2.x, and when
+ * an EVSE has several connectors, the availability comes back on its levels.
  */
 export function planRestore(
   value: unknown,
@@ -115,7 +116,8 @@ export function planRestore(
     snapshot,
     connectors,
     availability:
-      topology && !topology.isIdentity
+      (topology && !topology.isIdentity) ||
+      (isOcpp2Version(version) && station.availability)
         ? availabilityLevels(
             station.availability,
             connectors.map(([id]) => id),
@@ -123,8 +125,8 @@ export function planRestore(
             droppedOpenSessions,
           )
         : [
-            // The station's own availability (connector 0), as a station with
-            // grouped EVSEs gets it. Only an Inoperative station writes one: an older file, or a station that is Operative, leaves the row as it is.
+            // 1.6, and a 2.x file that names no level: what is in force at a
+            // connector is its own. Only an Inoperative station writes its row.
             ...(!station.availability?.station
               ? []
               : [
@@ -237,7 +239,7 @@ export function applyRestore(store: StationStore, plan: RestorePlan): void {
 function availabilityLevels(
   levels: AvailabilityState | undefined,
   connectorIds: readonly number[],
-  topology: StationTopology,
+  topology: StationTopology | undefined,
   dropped: readonly number[],
 ): StoredAvailability[] {
   const stored = (inoperative: boolean | undefined): OCPPAvailability =>
@@ -245,7 +247,9 @@ function availabilityLevels(
   return [
     { connectorId: 0, availability: stored(levels?.station) },
     ...connectorIds.map((connectorId) => {
-      const evseId = topology.evseOf(connectorId);
+      const evseId = topology?.siblingsOf(connectorId).length
+        ? topology.evseOf(connectorId)
+        : undefined;
       const waited = dropped.includes(connectorId)
         ? levels?.scheduled?.[connectorId]
         : undefined;
@@ -253,10 +257,9 @@ function availabilityLevels(
         connectorId,
         availability:
           waited ?? stored(levels?.connectors?.includes(connectorId)),
-        ...(evseId !== undefined &&
-          topology.siblingsOf(connectorId).length > 0 && {
-            evseAvailability: stored(levels?.evses?.includes(evseId)),
-          }),
+        ...(evseId !== undefined && {
+          evseAvailability: stored(levels?.evses?.includes(evseId)),
+        }),
       };
     }),
   ];

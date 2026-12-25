@@ -88,8 +88,7 @@ describe("availability on three levels", () => {
     ).toBeUndefined();
   });
 
-  // Behaviour waiting for a decision: a station without a topology.
-  it("lets the latest request win on a station without a topology", () => {
+  it("lets the latest request win on OCPP 1.6 (§5.2)", () => {
     const named = after(station("Inoperative"), connector(1, "Operative"));
     expect(each(named)).toEqual([false, false, false]);
     expect(each(named, true)).toEqual([true, false, false]);

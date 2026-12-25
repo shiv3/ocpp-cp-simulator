@@ -4,10 +4,11 @@ import {
   type AvailabilityChange,
   type AvailabilityState,
 } from "../../../station-kernel/availability";
+import type { ConnectorRuntimeSnapshot } from "../persistence/ConnectorRuntimeRepository";
 import type { StationStore } from "../persistence/StationStore";
 import type { StationState } from "../services/StationState";
 import type { StationTopology } from "../topology/StationTopology";
-import type { OCPPAvailability } from "../types/OcppTypes";
+import { OCPPStatus, type OCPPAvailability } from "../types/OcppTypes";
 import { isOcpp2Version } from "../types/OcppVersion";
 
 export interface AvailabilityLevelsHost {
@@ -27,6 +28,10 @@ export class AvailabilityLevels {
 
   private get state(): AvailabilityState | undefined {
     return this.host.stationState().get("availability");
+  }
+
+  private get hasLevels(): boolean {
+    return isOcpp2Version(this.host.ocppVersion());
   }
 
   get station(): OCPPAvailability {
@@ -49,10 +54,8 @@ export class AvailabilityLevels {
     return effectiveAvailability(
       change ? changeAvailability(this.state, change) : this.state,
       { connectorId, evseId: topology.evseOf(connectorId) ?? connectorId },
-      // 1.6 has no levels: connector 0 is every connector (§5.2). On 2.x it
-      // waits for a decision: a station without a topology keeps what it did
-      // before it had three levels.
-      topology.isIdentity || !isOcpp2Version(this.host.ocppVersion()),
+      // 1.6 has no levels: connector 0 is every connector (§5.2).
+      !this.hasLevels,
     );
   }
 
@@ -68,10 +71,39 @@ export class AvailabilityLevels {
     }
   }
 
+  /**
+   * The stored connector as the levels have it. On 2.x builds up to v0.10.1 let
+   * an EVSE that was set Operative serve on an Inoperative station: it is out
+   * of service now, or when its session ends.
+   */
+  underLevels(
+    connectorId: number,
+    stored: ConnectorRuntimeSnapshot,
+  ): ConnectorRuntimeSnapshot {
+    if (
+      !this.hasLevels ||
+      stored.availability === "Inoperative" ||
+      stored.scheduledAvailability !== null ||
+      this.effective(connectorId) === "Operative"
+    ) {
+      return stored;
+    }
+    if (stored.transaction && !stored.transaction.stopTime) {
+      return { ...stored, scheduledAvailability: "Inoperative" };
+    }
+    const faulted = stored.status === OCPPStatus.Faulted;
+    return {
+      ...stored,
+      availability: "Inoperative",
+      status: faulted ? stored.status : OCPPStatus.Unavailable,
+    };
+  }
+
   /** The levels as they were stored ("persistent across reboots", 1.6 §5.2,
    *  2.0.1 G03.FR.08, G04.FR.09). */
   load(connectorIds: readonly number[]): void {
     const store = this.host.store();
+    if (this.hasLevels) store.resetAvailabilityInForce();
     const stationInoperative = store.loadAvailability(0) === "Inoperative";
     if (stationInoperative)
       this.change({ level: "station", to: "Inoperative" });
@@ -79,8 +111,7 @@ export class AvailabilityLevels {
       const own = store.loadAvailability(connectorId) ?? "Operative";
       // Station Inoperative makes every connector of a 1.6 station Inoperative:
       // an Operative one was named since. A 2.x station does not say.
-      const named =
-        stationInoperative && !isOcpp2Version(this.host.ocppVersion());
+      const named = stationInoperative && !this.hasLevels;
       if (own === "Inoperative" || named) {
         this.change({ level: "connector", connectorId, to: own });
       }

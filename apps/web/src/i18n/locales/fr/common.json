@@ -126,5 +126,8 @@
   "common.storage.readFailed": "Les données locales enregistrées n’ont pas pu être lues. Elles n’ont pas été modifiées ; rechargez la page pour réessayer.",
   "common.storage.openFailed": "La base de données locale n’a pas pu être ouverte.",
   "common.storage.notSaved": "Les modifications faites maintenant ne sont pas enregistrées.",
-  "common.storage.saveFailed": "L’enregistrement des données locales a échoué. Les dernières modifications peuvent être perdues à la fermeture de la page."
+  "common.storage.saveFailed": "L’enregistrement des données locales a échoué. Les dernières modifications peuvent être perdues à la fermeture de la page.",
+  "common.otherTab.title": "Le simulateur est ouvert dans un autre onglet",
+  "common.otherTab.body": "Les bornes locales tournent dans cet onglet, et celui-ci ne les exécute ni ne les enregistre : les deux ne peuvent donc pas s'écraser. Fermez l'autre onglet, puis vérifiez à nouveau.",
+  "common.otherTab.retry": "Vérifier à nouveau"
 }

@@ -1,4 +1,5 @@
 {
+  "schemaVersion": "1.16",
   "id": "tariff-final-cost-201",
   "name": "Tariff and cost (2.0.1): Final cost after charging",
   "description": "Runs a short transaction and checks that the CSMS answered the Ended TransactionEvent with totalCost (I03.FR.02; 0.00 for a free transaction, I03.FR.04). The station keeps it on the connector (tariffCost.finalCost) after the stop; the run fails when the answer had no totalCost. Flow of TC_I_02_CSMS. Needs a CSMS with an energy tariff for the token. Opt-in: tag tariff, not part of the default suite set.",

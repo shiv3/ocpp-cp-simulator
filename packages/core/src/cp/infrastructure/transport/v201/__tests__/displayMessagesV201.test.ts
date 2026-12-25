@@ -96,9 +96,7 @@ describe("OCPP 2.0.1 display messages (O01-O06)", () => {
         },
       },
     ]);
-    expect(isValidNotifyDisplayMessagesRequestV201(sent[0].payload)).toBe(
-      true,
-    );
+    expect(isValidNotifyDisplayMessagesRequestV201(sent[0].payload)).toBe(true);
   });
 
   it("answers Unknown and sends nothing when no message is configured (O03.FR.06, O04.FR.07)", () => {
@@ -156,8 +154,10 @@ describe("OCPP 2.0.1 display messages (O01-O06)", () => {
       handleSetDisplayMessageV201(message(id), context(cp));
     }
     const sent: Sent[] = [];
-    handleGetDisplayMessagesV201({ requestId: 3 }, context(cp, sent))
-      .afterResult?.();
+    handleGetDisplayMessagesV201(
+      { requestId: 3 },
+      context(cp, sent),
+    ).afterResult?.();
     expect(
       sent.map((s) => {
         const p = s.payload as {
@@ -249,8 +249,10 @@ describe("OCPP 2.1 display messages", () => {
       status: "Accepted",
     });
     const sent: Sent[] = [];
-    handleGetDisplayMessagesV201({ requestId: 9 }, context(cp, sent))
-      .afterResult?.();
+    handleGetDisplayMessagesV201(
+      { requestId: 9 },
+      context(cp, sent),
+    ).afterResult?.();
     expect(sent[0].payload).toEqual({
       requestId: 9,
       messageInfo: [req.message],

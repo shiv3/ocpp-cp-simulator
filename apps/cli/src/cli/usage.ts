@@ -44,6 +44,10 @@ Options:
   --station-values <file>  Client: with --send of cp.create_many, read one
                            object of values per station from a CSV (header
                            row = keys) or a JSON array; use them as {v:key}.
+  --blueprint <file>       Server mode: load blueprint(s) from a JSON file (one
+                           blueprint or an array; repeatable), e.g. a sample
+                           from docs/examples/blueprints/. Read-only; list and
+                           instantiate with blueprint.list / cp.create_many.
   --fleet-template <file>  Server mode: load fleet template(s) from a JSON file
                            (one template or an array; repeatable). Read-only;
                            list and instantiate with fleet.template.* /

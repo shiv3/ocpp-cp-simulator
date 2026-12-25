@@ -1,7 +1,10 @@
 import type { ChargePointInitOptions, SoapTunnelConfig } from "../types";
 import type { BehaviorLibrary } from "../behavior/BehaviorLibrary";
 import type { Behavior } from "@ocpp-cp-simulator/contracts/behavior";
-import type { FleetTemplate } from "@ocpp-cp-simulator/contracts/index";
+import type {
+  Blueprint,
+  FleetTemplate,
+} from "@ocpp-cp-simulator/contracts/index";
 import type { VehicleCatalogConfig } from "../vehicleCatalogConfig";
 import type { CorsPolicy } from "./httpServer";
 import type { AccessGuardOptions } from "./accessGuard";
@@ -22,6 +25,8 @@ export interface ServerOptions {
   readonly bootstrapCount?: number;
   readonly bootstrapIdPattern?: string;
   /** Templates read from `--fleet-template` files (#445); read-only. */
+  /** Blueprints read from `--blueprint` files (#331); read-only. */
+  readonly blueprints?: readonly Blueprint[];
   readonly fleetTemplates?: readonly FleetTemplate[];
   /**
    * How the fleet starts: concurrency, delay between starts and seeded jitter

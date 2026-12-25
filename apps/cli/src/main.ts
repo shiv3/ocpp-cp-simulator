@@ -24,8 +24,12 @@ import { withStationValues } from "./cli/stationValues";
 import { sendCommand, subscribeEvents, stopDaemon } from "./client";
 import { installLogSink } from "./logSink";
 import type { ClientLocation } from "./client";
+import { loadBlueprintFiles } from "./server/blueprintFiles";
 import { loadFleetTemplateFiles } from "./server/fleetTemplateFiles";
-import type { FleetTemplate } from "@ocpp-cp-simulator/contracts/index";
+import type {
+  Blueprint,
+  FleetTemplate,
+} from "@ocpp-cp-simulator/contracts/index";
 import { parseArgs } from "./cli/parseArgs";
 import { runCpProbeCommand } from "./cli/cpProbeCommand";
 import { runCpSnapshotCommand } from "./cli/cpSnapshotCommand";
@@ -260,7 +264,9 @@ async function main(): Promise<void> {
       options.useBehaviors,
     );
     let fleetTemplates: FleetTemplate[] = [];
+    let blueprints: Blueprint[] = [];
     try {
+      blueprints = loadBlueprintFiles(options.blueprintFiles);
       fleetTemplates = loadFleetTemplateFiles(options.fleetTemplateFiles);
     } catch (err) {
       process.stderr.write(
@@ -269,6 +275,7 @@ async function main(): Promise<void> {
       process.exit(1);
     }
     await startServer({
+      blueprints,
       fleetTemplates,
       behaviors,
       watchBehaviors: options.watchBehaviors,

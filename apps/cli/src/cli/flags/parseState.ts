@@ -11,6 +11,7 @@ export interface ParseState {
   cpId: string | null;
   cpCount: number;
   cpIdPattern: string | null;
+  readonly blueprintFiles: string[];
   readonly fleetTemplateFiles: string[];
   // Fleet startup pacing (#610); `undefined` keeps the built-in default.
   bootstrapConcurrency: string | undefined;
@@ -132,6 +133,7 @@ export function createParseState(): ParseState {
     cpId: null,
     cpCount: 1,
     cpIdPattern: null,
+    blueprintFiles: [],
     fleetTemplateFiles: [],
     bootstrapConcurrency: undefined,
     startDelay: undefined,

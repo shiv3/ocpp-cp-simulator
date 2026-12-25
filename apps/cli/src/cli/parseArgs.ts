@@ -288,6 +288,15 @@ export function parseArgs(argv: string[]): CLIOptions {
     );
     process.exit(1);
   }
+  if (s.blueprintFiles.length > 0 && !isServerMode) {
+    // Blueprints are served and instantiated by the daemon (cp.create_many,
+    // fleet.create); outside a server mode the flag would be accepted and
+    // ignored.
+    process.stderr.write(
+      "Error: --blueprint needs a server mode (--daemon, --http-port or --web-console)\n",
+    );
+    process.exit(1);
+  }
   if (s.fleetTemplateFiles.length > 0 && !isServerMode) {
     // Templates are served and instantiated by the daemon; outside a server
     // mode the flag would be accepted and ignored.
@@ -678,6 +687,7 @@ export function parseArgs(argv: string[]): CLIOptions {
     cpId: s.cpId,
     cpCount: s.cpCount,
     cpIdPattern: s.cpIdPattern,
+    blueprintFiles: s.blueprintFiles,
     fleetTemplateFiles: s.fleetTemplateFiles,
     bootstrapPacing,
     labels,

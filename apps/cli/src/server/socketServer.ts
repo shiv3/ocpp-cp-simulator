@@ -512,8 +512,9 @@ export async function dispatchRpcCore(
     case "cp.create_many":
       return createManyCps(deps, call.params);
     case "blueprint.list":
-      // Built-ins first, then stored ones. Ids are unique across both because
-      // `blueprint.save` refuses a built-in id.
+      // Built-ins first, then stored and --blueprint file ones. Ids are unique
+      // across all three because `blueprint.save` refuses a built-in id and the
+      // file loader refuses a built-in id too (#331).
       return [...builtInBlueprints(), ...deps.blueprints.list()];
     case "blueprint.save":
       return saveBlueprint(deps, call.params);

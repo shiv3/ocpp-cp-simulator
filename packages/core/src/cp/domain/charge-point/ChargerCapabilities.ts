@@ -40,6 +40,10 @@ export interface ChargerCapabilities {
    *  messages (DisplayMessageCtrlr). Opt-in: absent means SetDisplayMessage
    *  is Rejected and DisplayMessageCtrlr.Available is false. */
   readonly displayMessages?: Readonly<Record<string, never>>;
+  /** OCPP 2.x: the station reports external electrical limits (K11-K13) and
+   *  publishes the SmartChargingCtrlr variables that switch it. Opt-in:
+   *  absent means no such variable and no report. */
+  readonly externalLimits?: Readonly<Record<string, never>>;
 }
 
 export interface ConnectorCapability {
@@ -157,16 +161,17 @@ export function chargerCapabilitiesProblem(value: unknown): string | null {
     const problem = tariffCostCapabilityProblem(tariffCost);
     if (problem) return `chargerCapabilities ${problem}`;
   }
-  const displayMessages = (value as { displayMessages?: unknown })
-    .displayMessages;
-  if (
-    displayMessages !== undefined &&
-    (typeof displayMessages !== "object" ||
-      displayMessages === null ||
-      Array.isArray(displayMessages) ||
-      Object.keys(displayMessages).length > 0)
-  ) {
-    return "chargerCapabilities displayMessages must be an empty object";
+  for (const name of ["displayMessages", "externalLimits"] as const) {
+    const option = (value as Record<string, unknown>)[name];
+    if (
+      option !== undefined &&
+      (typeof option !== "object" ||
+        option === null ||
+        Array.isArray(option) ||
+        Object.keys(option).length > 0)
+    ) {
+      return `chargerCapabilities ${name} must be an empty object`;
+    }
   }
   const mainMeter = (value as { mainMeter?: unknown }).mainMeter;
   if (mainMeter !== undefined) {

@@ -252,6 +252,9 @@ limit) and the writable switches and fallback texts (#569).
 | `DisplayMessageCtrlr.DisplayMessages`                      | `DisplayMessages`                         | ReadOnly   | integer    | min 0, max 10 (maxLimit); messages stored              | 0                                                  | Volatile    |
 | `DisplayMessageCtrlr.SupportedFormats`                     | `DisplayMessageSupportedFormats`          | ReadOnly   | MemberList | ASCII/HTML/URI/UTF8 (2.1: and QRCODE)                  | all of the version                                 | Persistent  |
 | `DisplayMessageCtrlr.SupportedPriorities`                  | `DisplayMessageSupportedPriorities`       | ReadOnly   | MemberList | AlwaysFront/InFront/NormalCycle                        | all three                                          | Persistent  |
+| `SmartChargingCtrlr.ExternalControlSignalsEnabled`         | `ExternalControlSignalsEnabled`           | ReadWrite  | boolean    | only with `chargerCapabilities.externalLimits`         | false                                             | Persistent  |
+| `SmartChargingCtrlr.NotifyChargingLimitWithSchedules`      | `NotifyChargingLimitWithSchedules`        | ReadWrite  | boolean    | only with `chargerCapabilities.externalLimits`         | false                                             | Persistent  |
+| `SmartChargingCtrlr.LimitChangeSignificance`               | `LimitChangeSignificance`                 | ReadWrite  | decimal    | min 0 (percent; kept in a string key); only with `chargerCapabilities.externalLimits` | 0           | Persistent  |
 
 ### Required variables (#704)
 

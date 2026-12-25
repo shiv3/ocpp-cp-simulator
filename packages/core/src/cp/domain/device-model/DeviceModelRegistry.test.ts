@@ -3,6 +3,7 @@ import type { ChargePoint } from "../charge-point/ChargePoint";
 import { defaultConfiguration } from "../charge-point/Configuration";
 import { tariffCostConfiguration } from "../charge-point/tariffCostKeys";
 import { displayMessageConfiguration } from "../charge-point/displayMessageKeys";
+import { externalLimitConfiguration } from "../charge-point/externalLimitKeys";
 import {
   createDeviceModelRegistry,
   DEVICE_MODEL,
@@ -27,6 +28,11 @@ const cpOf = (ocppVersion: string) =>
 const READ_ONLY_OVER_WRITABLE_KEY = new Set([
   "SecurityCtrlr/SecurityProfile",
   "OCPPCommCtrlr/UnlockOnEVSideDisconnect",
+]);
+/** Decimal variables kept in a string key (the store has no decimal type);
+ *  SetVariables checks the decimal before storing it. */
+const DECIMAL_OVER_STRING_KEY = new Set([
+  "SmartChargingCtrlr/LimitChangeSignificance",
 ]);
 
 describe("DEVICE_MODEL", () => {
@@ -103,6 +109,7 @@ describe("DEVICE_MODEL", () => {
       [
         ...tariffCostConfiguration({}),
         ...displayMessageConfiguration("OCPP-2.0.1"),
+        ...externalLimitConfiguration(),
       ].map((e) => [e.key.name, e]),
     );
     const v16 = new Set(
@@ -136,7 +143,9 @@ describe("DEVICE_MODEL", () => {
         string: entry.key.allowed ? "OptionList" : "string",
         array: "MemberList",
       }[entry.key.type];
-      expect(def.dataType, id).toBe(expectedType);
+      expect(def.dataType, id).toBe(
+        DECIMAL_OVER_STRING_KEY.has(id) ? "decimal" : expectedType,
+      );
       // A MemberList may advertise values the store does not enforce (the
       // measurands); an OptionList's values are the store's `allowed`.
       if (entry.key.allowed !== undefined || def.dataType !== "MemberList") {

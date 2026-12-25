@@ -40,6 +40,7 @@ import type {
 import type { ChargerCapabilities } from "./ChargerCapabilities";
 import { defineTariffCostKeys } from "./tariffCostKeys";
 import { defineDisplayMessageKeys } from "./displayMessageKeys";
+import { defineExternalLimitKeys } from "./externalLimitKeys";
 import type { ConfigurationStore } from "./ConfigurationStore";
 import type { ChargePointSimulationOptions } from "./ChargePointTypes";
 import type { Connector } from "../connector/Connector";
@@ -179,6 +180,10 @@ export function completeConstruction(
     : undefined;
   if (displayMessages) {
     defineDisplayMessageKeys(configuration, ctx.ocppVersion());
+  }
+  // Block K (#931): the external limit reporting switches, opt-in.
+  if (ocpp2 && options.chargerCapabilities?.externalLimits) {
+    defineExternalLimitKeys(configuration);
   }
   if (ocpp2) {
     // 2.x: only the BasicAuthPassword (AuthorizationKey) guard; the

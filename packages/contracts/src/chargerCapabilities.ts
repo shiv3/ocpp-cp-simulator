@@ -164,6 +164,12 @@ export const tariffCostCapabilitySchema = z
 export const displayMessagesCapabilitySchema = z.object({}).strict();
 
 /**
+ * OCPP 2.x: the station reports its external electrical limits to the CSMS
+ * (SmartChargingCtrlr, K11-K13). Nothing to configure yet.
+ */
+export const externalLimitsCapabilitySchema = z.object({}).strict();
+
+/**
  * What the charger hardware delivers (#327): the charger side of "vehicle
  * demand ∩ charger capability ∩ CSMS allocation". Per connector, in watts;
  * the station aggregate is `powerSharing` (#608), absent by default.
@@ -208,6 +214,11 @@ export const chargerCapabilitiesSchema = z
       .describe(
         "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
       ),
+    externalLimits: externalLimitsCapabilitySchema
+      .optional()
+      .describe(
+        "OCPP 2.x: the station can report external electrical limits (SmartChargingCtrlr.ExternalControlSignalsEnabled, NotifyChargingLimitWithSchedules, LimitChangeSignificance); absent: those variables are not published and nothing is reported",
+      ),
     displayMessages: displayMessagesCapabilitySchema
       .optional()
       .describe(
@@ -230,4 +241,5 @@ export interface ReadonlyChargerCapabilities {
   readonly powerSharing?: z.infer<typeof powerSharingSchema>;
   readonly tariffCost?: z.infer<typeof tariffCostCapabilitySchema>;
   readonly displayMessages?: z.infer<typeof displayMessagesCapabilitySchema>;
+  readonly externalLimits?: z.infer<typeof externalLimitsCapabilitySchema>;
 }

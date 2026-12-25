@@ -25,7 +25,8 @@ import {
 } from "./csmsResponseValidation";
 import { transactionIdsOf } from "./ocpp";
 import { TranscriptBuffer } from "./TranscriptBuffer";
-import { StationObserver } from "./stationObservations";
+import { StationObserver, needsStationSamples } from "./stationObservations";
+import { stationStateProblem } from "./stationStateAssertion";
 import {
   messageIntervalProblem,
   recoveryTimeProblem,
@@ -35,6 +36,8 @@ import {
  *  run starts so a malformed one is reported before the run, not only after. */
 function observationAssertionProblem(spec: AssertionSpec): string | null {
   switch (spec.type) {
+    case "station_state":
+      return stationStateProblem(spec);
     case "message_interval":
       return messageIntervalProblem(spec);
     case "recovery_time":
@@ -121,7 +124,7 @@ interface OpenRun {
   readonly responseValidation: ResponseValidationMode;
   /** The definition the run executes, as it was at `begin`. */
   readonly definition: ScenarioDefinition | undefined;
-  /** Schema 1.15: station events; only when an assertion reads them. */
+  /** Schema 1.15: station events and samples; only when an assertion reads them. */
   readonly observer: StationObserver | null;
 }
 
@@ -159,9 +162,9 @@ export class ScenarioRunRecorder {
       /** The definition this run executes. Its assertions, name and
        *  strictness are judged at `finalize` even when the installed
        *  definition was edited or replaced while the run was live. Its
-       *  `message_interval` and `recovery_time` assertions (schema 1.15) make
-       *  the run record station events and the time scale; malformed ones
-       *  are logged now. */
+       *  `station_state`, `message_interval` and `recovery_time` assertions
+       *  (schema 1.15) make the run record station events, samples and the
+       *  time scale; malformed ones are logged now. */
       definition?: ScenarioDefinition;
     },
   ): void {
@@ -182,11 +185,16 @@ export class ScenarioRunRecorder {
     );
     transcript.start();
     const observer = specs.some(
-      (s) => s.type === "message_interval" || s.type === "recovery_time",
+      (s) =>
+        s.type === "station_state" ||
+        s.type === "message_interval" ||
+        s.type === "recovery_time",
     )
       ? new StationObserver(
           this.deps.chargePoint,
           () => transcript.frames.length,
+          connector,
+          needsStationSamples(specs),
         )
       : null;
     this.open.set(openKey(connector.id, scenarioId), {

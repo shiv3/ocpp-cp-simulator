@@ -75,3 +75,50 @@ describe("schema 1.14 recovery_time", () => {
     expect(validity({ type: "recovery_time", ...extra })).toBe(false);
   });
 });
+
+describe("schema 1.14 station_state", () => {
+  it.each([
+    { quantity: "acceptedW", max: 7000 },
+    { quantity: "status", equals: "Charging" },
+    { quantity: "scheduleLimitW", equals: null },
+    {
+      quantity: "acceptedW",
+      equals: 3000,
+      tolerance: { pct: 2 },
+      anchor: { action: "SetChargingProfile", direction: "received" },
+      window: "reaches",
+      durationMs: 2000,
+    },
+    {
+      quantity: "soc",
+      min: 20,
+      max: 80,
+      anchor: { event: "power_restored", occurrence: 0 },
+      afterMs: 1000,
+      window: "holds",
+      durationMs: 60000,
+    },
+  ])("accepts %j", (extra) => {
+    expect(errorsOf({ type: "station_state", ...extra })).toEqual([]);
+  });
+
+  it.each([
+    { max: 7000 },
+    { quantity: "acceptedW" },
+    { quantity: "voltage", max: 1 },
+    { quantity: "acceptedW", max: 1, window: "holds" },
+    { quantity: "acceptedW", max: 1, window: "always", durationMs: 1 },
+    { quantity: "acceptedW", equals: 1, tolerance: {} },
+    { quantity: "acceptedW", equals: 1, tolerance: { abs: -1 } },
+    { quantity: "acceptedW", max: 1, afterMs: -5 },
+    { quantity: "acceptedW", max: 1, anchor: {} },
+    {
+      quantity: "acceptedW",
+      max: 1,
+      anchor: { action: "SetChargingProfile", event: "connected" },
+    },
+    { quantity: "acceptedW", max: 1, anchor: { event: "boot" } },
+  ])("flags %j", (extra) => {
+    expect(validity({ type: "station_state", ...extra })).toBe(false);
+  });
+});

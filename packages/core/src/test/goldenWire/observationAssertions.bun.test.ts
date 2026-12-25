@@ -2,6 +2,8 @@
 // against the fake CSMS, its run recorded by the ScenarioRunRecorder that the
 // daemon and the web console use, the assertions judged in the run report.
 //
+// - station_state: a CSMS power limit (SetChargingProfile, 3000 W) is visible
+//   in the power the connector delivers;
 // - message_interval: MeterValueSampleInterval=10 gives MeterValues every 10 s;
 // - recovery_time: the station is back with a BootNotification after a drop.
 import { expect, test } from "bun:test";
@@ -79,6 +81,109 @@ async function charge(rig: Rig): Promise<void> {
   rig.cp.updateConnectorStatus(1, OCPPStatus.Charging);
   await rig.csms.settle();
 }
+
+const afterProfile = {
+  action: "SetChargingProfile",
+  direction: "received" as const,
+};
+
+test("station_state: a CSMS power limit is visible in the delivered power", async () => {
+  const { rig, pause } = await virtualRig();
+  try {
+    const run = record(rig, [
+      // Before the limit the vehicle takes more than 3000 W.
+      {
+        id: "above-before",
+        type: "station_state",
+        quantity: "acceptedW",
+        afterMs: 4000,
+        min: 3001,
+      },
+      {
+        id: "limit-reached",
+        type: "station_state",
+        quantity: "acceptedW",
+        anchor: afterProfile,
+        window: "reaches",
+        durationMs: 2000,
+        equals: 3000,
+        tolerance: { abs: 1 },
+      },
+      {
+        id: "limit-held",
+        type: "station_state",
+        quantity: "acceptedW",
+        anchor: afterProfile,
+        afterMs: 1000,
+        window: "holds",
+        durationMs: 30_000,
+        max: 3000,
+      },
+      {
+        id: "limit-reported",
+        type: "station_state",
+        quantity: "scheduleLimitW",
+        anchor: afterProfile,
+        afterMs: 1000,
+        equals: 3000,
+      },
+      // Must fail: the power does not stay above 100 kW after the limit.
+      {
+        id: "not-above",
+        type: "station_state",
+        quantity: "acceptedW",
+        anchor: afterProfile,
+        afterMs: 1000,
+        window: "holds",
+        durationMs: 5000,
+        min: 100_000,
+      },
+      // Must fail as not evaluated: the window closes after the run ends.
+      {
+        id: "past-the-end",
+        type: "station_state",
+        quantity: "acceptedW",
+        anchor: afterProfile,
+        afterMs: 2000,
+        window: "holds",
+        durationMs: 3_600_000,
+        max: 3000,
+      },
+    ]);
+    await charge(rig);
+    await pause(5000);
+    await rig.csms.call("SetChargingProfile", {
+      connectorId: 1,
+      csChargingProfiles: {
+        chargingProfileId: 1,
+        stackLevel: 0,
+        chargingProfilePurpose: "TxDefaultProfile",
+        chargingProfileKind: "Absolute",
+        chargingSchedule: {
+          chargingRateUnit: "W",
+          chargingSchedulePeriod: [{ startPeriod: 0, limit: 3000 }],
+        },
+      },
+    });
+    await rig.csms.settle();
+    await pause(40_000);
+    const r = run.finish();
+    expect(r["above-before"].status).toBe("passed");
+    expect(r["limit-reached"].status).toBe("passed");
+    expect(r["limit-reached"].measuredMs).toBeLessThanOrEqual(2000);
+    expect(r["limit-held"].status).toBe("passed");
+    expect(r["limit-held"].evidence).toMatch(
+      /^acceptedW between 3000 and 3000 over \d+ sample\(s\) from \+1\.000 s to \+31\.000 s after received SetChargingProfile #0; expected <= 3000$/,
+    );
+    expect(r["limit-reported"].status).toBe("passed");
+    expect(r["not-above"].status).toBe("failed");
+    expect(r["not-above"].detail).toMatch(/^acceptedW = 3000 at \+1\.000 s /);
+    expect(r["past-the-end"].status).toBe("failed");
+    expect(r["past-the-end"].detail).toMatch(/^not evaluated: the run ended/);
+  } finally {
+    await rig.dispose();
+  }
+}, 60_000);
 
 test("message_interval: MeterValueSampleInterval=10 spaces MeterValues by 10 s", async () => {
   const { rig, pause } = await virtualRig();

@@ -239,7 +239,7 @@ A restore brings the station back as a restart would: what a restart loses
 (for example an `errorCode` after a fault, a reservation) is lost here too, and
 the import's report names it as `notRestored`.
 
-With several connectors in an EVSE, the availability comes back on its three levels
+On OCPP 2.x, and with several connectors in an EVSE, the availability comes back on its three levels
 (station, EVSE, connector), see [EVSEs with several connectors](evse-topology.md).
 
 **Redaction.** Secrets are declared on the definitions of configuration keys

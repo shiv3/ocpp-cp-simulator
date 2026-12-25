@@ -123,22 +123,40 @@ describe("OCPP 2.0.1 ChangeAvailability", () => {
         { status: "Accepted" },
       ]);
 
-      const available1 = await csms.waitForFrame(
+      // The station is still Inoperative: the EVSE reports, and stays
+      // Unavailable (G04.FR.07) until the station is Operative again.
+      const reported1 = await csms.waitForFrame(
         statusNotificationFrameAfter(
           csms,
           csms.received.indexOf(connectorResult),
           1,
-          "Available",
+          "Unavailable",
         ),
       );
-      expect(available1[3]).toMatchObject({
+      expect(reported1[3]).toMatchObject({
         evseId: 1,
         connectorId: 1,
-        connectorStatus: "Available",
+        connectorStatus: "Unavailable",
       });
-      expect(csms.received.indexOf(available1)).toBeGreaterThan(
+      expect(csms.received.indexOf(reported1)).toBeGreaterThan(
         csms.received.indexOf(connectorResult),
       );
+      csms.send([
+        2,
+        "change-availability-back",
+        "ChangeAvailability",
+        {
+          operationalStatus: "Operative",
+        } satisfies ChangeAvailabilityRequestV201,
+      ]);
+      const back = csms.received.indexOf(
+        await csms.waitForFrame(callResultFrame("change-availability-back")),
+      );
+      for (const evseId of [1, 2]) {
+        await csms.waitForFrame(
+          statusNotificationFrameAfter(csms, back, evseId, "Available"),
+        );
+      }
     } finally {
       cp.disconnect();
       await csms.stop();

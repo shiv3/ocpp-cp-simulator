@@ -21,6 +21,9 @@ function host(over: {
   );
   const chargePoint = {
     connectors,
+    connectorWiring: {
+      levels: { underLevels: (_id: number, stored: unknown) => stored },
+    },
     stationStore: {
       loadConnector: (id: number) => over.snapshots?.[id] ?? null,
     },

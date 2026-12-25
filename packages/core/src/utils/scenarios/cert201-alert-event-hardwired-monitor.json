@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.16",
+  "schemaVersion": "1.17",
   "id": "cert201-alert-event-hardwired-monitor",
   "name": "OCPP 2.x CP: HardWiredMonitor Alert Answered",
   "description": "CP-side flow for OCPP 2.0.1 / 2.1: the charge point sends an alert NotifyEvent raised by a HardWiredMonitor, and the CSMS must answer it with an empty NotifyEventResponse.",

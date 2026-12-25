@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.16",
+  "schemaVersion": "1.17",
   "id": "cert201-transaction-start-ev-detected",
   "name": "OCPP 2.x CP: Transaction Started on EV Detection",
   "description": "CP-side flow for OCPP 2.0.1 / 2.1: the charge point starts a transaction when it detects the EV in the parking bay (TransactionEvent Started, triggerReason EVDetected), then ends it; the CSMS must answer each TransactionEvent.",

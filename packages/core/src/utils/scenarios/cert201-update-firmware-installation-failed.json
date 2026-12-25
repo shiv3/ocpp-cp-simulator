@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.16",
+  "schemaVersion": "1.17",
   "id": "cert201-update-firmware-installation-failed",
   "name": "OCPP 2.x CP: Update Firmware — installation failed",
   "description": "The CSMS asks for a firmware update and the installation fails (comparable to TC_L_09_CSMS): the charge point reports Downloading, Downloaded, Installing and InstallationFailed, each of which the CSMS must answer.",

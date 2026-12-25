@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.16",
+  "schemaVersion": "1.17",
   "id": "cert201-external-limit-set",
   "name": "OCPP 2.x CP: External Charging Limit Reported",
   "description": "CP-side flow for OCPP 2.0.1 / 2.1: the charge point reports with NotifyChargingLimit a charging limit an energy management system (source EMS) set outside a transaction, and the CSMS must answer it with a NotifyChargingLimitResponse.",

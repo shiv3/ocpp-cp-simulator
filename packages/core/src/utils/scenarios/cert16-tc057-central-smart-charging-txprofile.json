@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.16",
+  "schemaVersion": "1.17",
   "id": "cert16-tc057-central-smart-charging-txprofile",
   "name": "Cert 1.6 SmartCharging: TC_057 Central Smart Charging — TxProfile",
   "description": "Charging session runs with a live transaction; CSMS sends SetChargingProfile with a TxProfile for the running transaction on connector 1. CP validates and stores the profile and applies the schedule, then the scenario stops the transaction and returns to Available.",

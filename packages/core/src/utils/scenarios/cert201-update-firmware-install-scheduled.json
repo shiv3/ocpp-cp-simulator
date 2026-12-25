@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.16",
+  "schemaVersion": "1.17",
   "id": "cert201-update-firmware-install-scheduled",
   "name": "OCPP 2.x CP: Update Firmware — install scheduled",
   "description": "The CSMS asks for a firmware update with an installDateTime 5 s ahead (comparable to TC_L_02_CSMS): the charge point reports Downloading, Downloaded, InstallScheduled, Installing and Installed, then boots again; the CSMS must answer each report and the boot.",

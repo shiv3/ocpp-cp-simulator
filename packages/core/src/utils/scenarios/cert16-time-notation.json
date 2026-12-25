@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.16",
+  "schemaVersion": "1.17",
   "id": "cert16-time-notation",
   "name": "OCPP 1.6 CP: Time Offsets and Fractions Accepted",
   "description": "CP-side flow for OCPP 1.6: the charge point sends a StatusNotification and a MeterValues whose timestamps carry fractional seconds and a time zone offset, then a Heartbeat; the Central System must answer each, with currentTime in ISO 8601.",

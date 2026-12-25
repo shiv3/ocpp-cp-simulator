@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.16",
+  "schemaVersion": "1.17",
   "id": "cert201-clock-aligned-values-signed",
   "name": "OCPP 2.x CP: Signed Clock-Aligned Meter Values in the Ended Event",
   "description": "CP-side flow for OCPP 2.0.1 / 2.1: the TransactionEvent Ended carries signed clock-aligned meter values (signedMeterValue in every sampled value); the CSMS must answer each TransactionEvent.",

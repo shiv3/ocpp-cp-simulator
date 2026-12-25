@@ -293,4 +293,14 @@ jobs:
           DIST_TAG=latest
           case "$VERSION" in *-*|*+*) DIST_TAG=next ;; esac
           npm publish "ocpp-cp-simulator-${VERSION}.tgz" --access public --tag "$DIST_TAG"
-          npm view "ocpp-cp-simulator@${VERSION}" version
+          # The registry accepts the package and shows it some minutes later.
+          for attempt in $(seq 1 30); do
+            if npm view "ocpp-cp-simulator@${VERSION}" version --prefer-online 2>/dev/null | grep -qxF "$VERSION"; then
+              echo "ocpp-cp-simulator@${VERSION} is on npm"
+              exit 0
+            fi
+            echo "not visible on npm yet (attempt $attempt/30); waiting"
+            sleep 20
+          done
+          echo "::error::ocpp-cp-simulator@${VERSION} was published but is still not visible after 10 minutes"
+          exit 1

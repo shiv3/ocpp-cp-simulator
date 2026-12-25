@@ -37,6 +37,7 @@ const STATION_TABLES = [
   "authorization_cache",
   "local_auth_list",
   "variable_monitors",
+  "display_messages",
 ] as const;
 
 /** Remove everything a snapshot covers from the rows of `cpId`: the stored
@@ -68,7 +69,8 @@ export function stationHoldsState(
     stored.configuration.some((row) => row.key !== PENDING_IDENTITY_OVERRIDE) ||
     connectorIds.some((id) => store.loadConnector(id) !== null) ||
     store.loadEngine() !== null ||
-    store.loadOutbox().length > 0
+    store.loadOutbox().length > 0 ||
+    store.loadDisplayMessages().length > 0
   );
 }
 

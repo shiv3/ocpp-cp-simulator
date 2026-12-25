@@ -184,6 +184,8 @@
   "scenarioEditor.params.signedFirmware.stepMs": "状态间隔 (ms)",
   "scenarioEditor.params.logs.uploadMs": "上传时间 (ms)",
   "scenarioEditor.params.reset.delayMs": "重置前的延迟 (ms)",
+  "scenarioEditor.params.lifecycle.rebootDelayMs": "重启前的关机间隔 (ms)",
+  "scenarioEditor.params.lifecycle.queueResumeDelayMs": "启动后发送队列前的等待 (ms)",
   "scenarioEditor.params.unlock.outcome": "结果",
   "scenarioEditor.params.transaction.remoteStart": "远程启动",
   "scenarioEditor.node.notify": "通知",

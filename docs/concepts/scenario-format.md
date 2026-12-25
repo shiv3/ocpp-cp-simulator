@@ -1871,7 +1871,7 @@ same as before.
 | `params` | JSON object       | Keys of the behavior's params (`behavior.list` reports the schema and defaults per behavior; the [defaults page](../entities/default-behaviors.md#params) lists the built-in ones). JSON values only. |
 
 `behaviorId` may name a loaded behavior or a built-in `default.*` one (`default.firmware`, `default.logs`,
-`default.signedFirmware`, `default.reset`, `default.unlock`): `{ "behaviorId": "default.firmware", "params": {
+`default.signedFirmware`, `default.reset`, `default.unlock`, `default.lifecycle`): `{ "behaviorId": "default.firmware", "params": {
 "stepMs": 30000, "failAt": "InstallationFailed" } }` is the whole feature for a firmware test.
 
 - **Merge.** The behavior sees its declared `defaults`, then the keys its station's selection set (`--behavior-params`,

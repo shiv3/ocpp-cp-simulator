@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { Logger } from "../../../shared/Logger";
+import { VirtualClock } from "../../../shared/clock";
+import { StationTimers } from "../../services/StationTimers";
 import type { Connector } from "../../connector/Connector";
 import { StationTopology } from "../../topology/StationTopology";
 import type { Outbox } from "../../transport/Outbox";
@@ -63,6 +65,8 @@ function setup(
         getInteger: () => opts.securityProfile ?? 0,
       }) as unknown as ConfigurationStore,
     logger: () => new Logger(),
+    timers: () => new StationTimers(new VirtualClock({ start: 0 })),
+    engine: () => undefined as never,
     ocppVersion: () => opts.version ?? "OCPP-2.0.1",
     outbox: () => ({ publish }) as unknown as Outbox,
     assertPowered,

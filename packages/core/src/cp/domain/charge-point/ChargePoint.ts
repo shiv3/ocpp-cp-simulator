@@ -223,8 +223,7 @@ export class ChargePoint {
   readonly timers: StationTimers;
   private readonly _reconnectPolicy: ReconnectPolicy;
 
-  /** The resolved reconnect policy (#609); also read by the default 2.x
-   *  `RetryBackOff*` variables. */
+  /** The resolved reconnect policy (#609), read by the 2.x `RetryBackOff*`. */
   get reconnectPolicy(): ReconnectPolicy {
     return this._reconnectPolicy;
   }
@@ -239,8 +238,7 @@ export class ChargePoint {
   private readonly _engine: ChargePointEngine;
   /** #575: the default transaction behavior, see `deps.transactions`. */
   private readonly _transactions: ChargePointTransactions;
-  /** #628: how the connectors group into EVSEs; every 2.x EVSE reference
-   *  is mapped through it. Fixed at construction. */
+  /** #628: how the connectors group into EVSEs, fixed at construction. */
   private readonly _topology: StationTopology;
   /** #393: level C expert sends; null on SOAP. */
   private readonly _rawFrames: RawFrameSink | null;
@@ -1542,6 +1540,11 @@ export class ChargePoint {
     this._parts.outage.dispose();
   }
 
+  /** #1153: reboot after the `default.lifecycle` gap. */
+  rebootAfterGap(reboot: () => void): void {
+    this._parts.resetOnIdle.rebootAfterGap(reboot);
+  }
+
   applyRemoteReset(
     type: ChargePointResetType,
     source: ChargePointResetSource = "ocpp-call",
@@ -1606,20 +1609,17 @@ export class ChargePoint {
     );
   }
 
-  /** #597: record a Reset OnIdle answered `Scheduled`.
-   *  @see ResetOnIdle.scheduleResetOnIdle */
+  /** #597: record a Reset OnIdle answered `Scheduled`. */
   scheduleResetOnIdle(evseId?: number): void {
     this._parts.resetOnIdle.scheduleResetOnIdle(evseId);
   }
 
-  /** #597: drop every pending Reset OnIdle.
-   *  @see ResetOnIdle.cancelPendingResetsOnIdle */
+  /** #597: drop every pending Reset OnIdle. */
   cancelPendingResetsOnIdle(evseId?: number): void {
     this._parts.resetOnIdle.cancelPendingResetsOnIdle(evseId);
   }
 
-  /** #597: boot again once a pending reset has no busy target left.
-   *  @see ResetOnIdle.runPendingResetOnIdle */
+  /** #597: boot again once a pending reset has no busy target left. */
   runPendingResetOnIdle(): void {
     this._parts.resetOnIdle.runPendingResetOnIdle();
   }

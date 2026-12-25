@@ -185,6 +185,8 @@
   "scenarioEditor.params.signedFirmware.stepMs": "Step between statuses (ms)",
   "scenarioEditor.params.logs.uploadMs": "Upload time (ms)",
   "scenarioEditor.params.reset.delayMs": "Delay before the reset (ms)",
+  "scenarioEditor.params.lifecycle.rebootDelayMs": "Shutdown gap before the reboot (ms)",
+  "scenarioEditor.params.lifecycle.queueResumeDelayMs": "Wait before flushing the queue after boot (ms)",
   "scenarioEditor.params.unlock.outcome": "Outcome",
   "scenarioEditor.params.transaction.remoteStart": "Remote start",
   "scenarioEditor.node.notify": "Notify",

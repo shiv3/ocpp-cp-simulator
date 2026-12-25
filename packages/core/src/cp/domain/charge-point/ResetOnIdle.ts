@@ -7,6 +7,11 @@ import type { ChargePointResetType } from "./ChargePointTypes";
 import type { ChargePoint } from "./ChargePoint";
 import type { IdentityRename } from "./IdentityRename";
 import type { CsmsUrlChange } from "./CsmsUrlChange";
+import type { ChargePointEngine } from "../engine/ChargePointEngine";
+import type { StationTimers } from "../services/StationTimers";
+import { lifecycleDelayMs } from "./lifecycleTimings";
+
+const REBOOT_GAP_TIMER = "rebootGap";
 
 /** What the pending-reset queue needs from its charge point. */
 export interface ResetOnIdleHost {
@@ -18,6 +23,7 @@ export interface ResetOnIdleHost {
     | "connectors"
     | "getConnector"
     | "id"
+    | "poweredOff"
     | "isSoapChargePoint"
     | "reset"
     | "resetEvse"
@@ -25,6 +31,8 @@ export interface ResetOnIdleHost {
     | "topology"
   >;
   readonly connectors: () => Map<number, Connector>;
+  readonly timers: () => StationTimers;
+  readonly engine: () => ChargePointEngine;
   readonly configuration: () => ConfigurationStore;
   readonly logger: () => Logger;
   readonly ocppVersion: () => string;
@@ -46,6 +54,9 @@ export interface ResetOnIdleHost {
  */
 export class ResetOnIdle {
   private _pending: { evseId?: number }[] = [];
+  /** #1153: the reboot of a reset waiting out its gap (timer `rebootGap`); a
+   *  closure, so not state. The timer goes with the station. */
+  private _rebootAfterGap: (() => void) | null = null;
 
   constructor(private readonly host: ResetOnIdleHost) {}
 
@@ -95,11 +106,38 @@ export class ResetOnIdle {
       }
     };
     // #924: a pending identity is applied instead of rebooting this instance.
-    if (this.host.identityRename().applyPendingAtReboot(reboot)) return;
-    // #569: so is a pending CSMS URL (a pending identity goes first; the URL
-    // then waits for the next Reset).
-    if (this.host.csmsUrlChange().applyPendingAtReboot(reboot)) return;
-    reboot();
+    this.rebootAfterGap(() => {
+      if (this.host.identityRename().applyPendingAtReboot(reboot)) return;
+      // #569: so is a pending CSMS URL (a pending identity goes first; the URL
+      // then waits for the next Reset).
+      if (this.host.csmsUrlChange().applyPendingAtReboot(reboot)) return;
+      reboot();
+    });
+  }
+
+  /**
+   * #1153: run a reset's reboot after the `rebootDelayMs` shutdown gap of
+   * `default.lifecycle`. A gap of 0 (the default) runs it now, in the same
+   * turn. A power loss during the gap cancels the reboot (#798); a later reset
+   * replaces a reboot still waiting.
+   */
+  rebootAfterGap(reboot: () => void): void {
+    const timers = this.host.timers();
+    timers.cancel(REBOOT_GAP_TIMER);
+    this._rebootAfterGap = null;
+    const gapMs = lifecycleDelayMs(this.host.engine(), "rebootDelayMs");
+    if (gapMs <= 0) {
+      reboot();
+      return;
+    }
+    this._rebootAfterGap = reboot;
+    timers.register(REBOOT_GAP_TIMER, () => {
+      const run = this._rebootAfterGap;
+      this._rebootAfterGap = null;
+      if (this.host.chargePoint.poweredOff) return;
+      run?.();
+    });
+    timers.arm(REBOOT_GAP_TIMER, gapMs);
   }
 
   /**
@@ -150,8 +188,10 @@ export class ResetOnIdle {
     // A station-wide reset reboots everything and subsumes EVSE resets.
     if (runnable.some((pending) => pending.evseId === undefined)) {
       const reboot = (): void => this.host.chargePoint.boot("ScheduledReset");
-      if (this.host.identityRename().applyPendingAtReboot(reboot)) return;
-      reboot();
+      this.rebootAfterGap(() => {
+        if (this.host.identityRename().applyPendingAtReboot(reboot)) return;
+        reboot();
+      });
       return;
     }
     for (const evseId of new Set(runnable.map((pending) => pending.evseId))) {

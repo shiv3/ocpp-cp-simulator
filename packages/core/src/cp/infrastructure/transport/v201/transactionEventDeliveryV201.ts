@@ -254,6 +254,12 @@ export class TransactionEventDeliveryV201 {
     attempt: number,
     reason: string,
   ): void {
+    // B02.FR.03: held back by a Pending or Rejected boot, the event waits in
+    // the E11 queue and is replayed after the next Accepted boot.
+    if (reason === "boot_gate") {
+      this.queueTransactionEvent(message);
+      return;
+    }
     const goingOffline =
       reason === "socket_closed" ||
       reason === "disposed" ||

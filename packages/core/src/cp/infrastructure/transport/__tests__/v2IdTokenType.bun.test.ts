@@ -8,6 +8,7 @@ import {
   ID_TOKEN_TYPE_VALUES_V21_ONLY,
   type IdTokenTypeName,
 } from "../../../domain/connector/Transaction";
+import { defaultIdTokenType } from "@ocpp-cp-simulator/contracts/transactionVocabulary";
 
 const VERSIONS = ["OCPP-2.0.1", "OCPP-2.1"] as const;
 
@@ -65,8 +66,9 @@ async function sessionTokens(
   csms: MockCsms,
   cp: ChargePoint,
   idTokenType?: IdTokenTypeName,
+  tag = "TAG-T",
 ) {
-  const started = cp.startTransaction("TAG-T", 1, undefined, undefined, {
+  const started = cp.startTransaction(tag, 1, undefined, undefined, {
     ...(idTokenType ? { idTokenType } : {}),
   });
   const auth = await csms.waitForCall("Authorize");
@@ -89,11 +91,13 @@ describe.each(VERSIONS)("%s IdToken.type (#599)", (version) => {
     (ID_TOKEN_TYPE_VALUES_V21_ONLY as readonly string[]).includes(t);
 
   it.each([...ID_TOKEN_TYPE_VALUES].filter((t) => t !== "NoAuthorization"))(
-    "sends %s in Authorize and in both TransactionEvents (a 2.1-only type falls back to ISO14443 on 2.0.1)",
+    "sends %s in Authorize and in both TransactionEvents (a 2.1-only type falls back to the token's default type on 2.0.1)",
     async (type) => {
       await withStation(version, async (csms, cp) => {
         const effective =
-          version === "OCPP-2.0.1" && v21Only(type) ? "ISO14443" : type;
+          version === "OCPP-2.0.1" && v21Only(type)
+            ? defaultIdTokenType("TAG-T")
+            : type;
         const expected = { idToken: "TAG-T", type: effective };
         expect(await sessionTokens(csms, cp, type)).toEqual({
           authorize: expected,
@@ -196,14 +200,58 @@ describe.each(VERSIONS)("%s IdToken.type (#599)", (version) => {
     });
   });
 
-  it("keeps ISO14443 when no type is given", async () => {
+  // #1198: IdTokenEnumType (Part 2, 3.43) limits ISO14443 to a UID of 4 or 7
+  // bytes in hexadecimal; a token that is not hexadecimal is a Local one.
+  it("keeps ISO14443 for a hexadecimal token when no type is given", async () => {
     await withStation(version, async (csms, cp) => {
-      const expected = { idToken: "TAG-T", type: "ISO14443" };
+      const expected = { idToken: "04C0A803", type: "ISO14443" };
+      expect(await sessionTokens(csms, cp, undefined, "04C0A803")).toEqual({
+        authorize: expected,
+        started: expected,
+        ended: expected,
+      });
+    });
+  });
+
+  it("sends Local for a token that is not hexadecimal when no type is given", async () => {
+    await withStation(version, async (csms, cp) => {
+      const expected = { idToken: "TAG-T", type: "Local" };
       expect(await sessionTokens(csms, cp)).toEqual({
         authorize: expected,
         started: expected,
         ended: expected,
       });
+    });
+  });
+
+  it("an explicit ISO14443 is sent as named, even for a non-hexadecimal token", async () => {
+    await withStation(version, async (csms, cp) => {
+      const expected = { idToken: "TAG-T", type: "ISO14443" };
+      expect(await sessionTokens(csms, cp, "ISO14443")).toEqual({
+        authorize: expected,
+        started: expected,
+        ended: expected,
+      });
+    });
+  });
+
+  it("a standalone Authorize without a type follows the token's form", async () => {
+    await withStation(version, async (csms, cp) => {
+      cp.authorize("CERT003");
+      cp.authorize("04C0A803");
+      await csms.waitForFrame(
+        (f) =>
+          f[2] === "Authorize" &&
+          (f[3] as { idToken: { idToken: string } }).idToken.idToken ===
+            "04C0A803",
+      );
+      const tokens = csms.received
+        .filter((f) => f[2] === "Authorize")
+        .map((f) => (f[3] as { idToken: unknown }).idToken);
+      expect(tokens).toEqual([
+        { idToken: "CERT003", type: "Local" },
+        { idToken: "04C0A803", type: "ISO14443" },
+      ]);
     });
   });
 

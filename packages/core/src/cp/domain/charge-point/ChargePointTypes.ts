@@ -61,7 +61,7 @@ export interface StartTransactionOptions {
    *  connector's `stopAtTargetSoc` setting decides. */
   stopAtTarget?: boolean;
   /** OCPP 2.x `IdToken.type` of the transaction's Authorize and
-   *  TransactionEvents (#599); `ISO14443` when absent. */
+   *  TransactionEvents (#599); `ISO14443` (hexadecimal tag) or `Local` when absent (#1198). */
   idTokenType?: IdTokenTypeName;
   /** The `groupIdToken` of a RequestStartTransaction (F01.FR.21/22): the group
    *  the reservation check uses for this start, before what the station

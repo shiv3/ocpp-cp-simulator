@@ -286,6 +286,10 @@ export class DeviceModelPublisher {
     if (connectorType && !this.host.configuration().get(typeKey)) {
       this.host.configuration().defineRuntimeKey(typeKey, connectorType);
     }
+    const allowReset = evseValueKey(keys.evseAllowReset, evseId);
+    if (this.host.configuration().get(allowReset) === undefined) {
+      this.host.configuration().defineRuntimeKey(allowReset, "true");
+    }
   }
 
   private publishEvseValues(
@@ -331,6 +335,7 @@ export class DeviceModelPublisher {
     if (left.length === 0) {
       remove(evseValueKey(keys.evsePower, evseId));
       remove(evseValueKey(keys.evseState, evseId));
+      remove(evseValueKey(keys.evseAllowReset, evseId));
     }
     remove(connectorValueKey(keys.connectorState, evseId, at.connectorId));
     remove(connectorValueKey(keys.connectorType, evseId, at.connectorId));

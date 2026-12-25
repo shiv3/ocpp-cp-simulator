@@ -235,15 +235,18 @@ export class PendingMessageQueue<A extends string = OCPPAction> {
    * Pop entries from the front while `accept` consumes them. The callback
    * returns whether the send succeeded (true → discard, false → put back
    * at front with attempts++). Stops as soon as one entry fails to send
-   * so retries respect order. Returns the count delivered.
+   * so retries respect order. One pass over the entries present at the start:
+   * one that `send` queues again (the socket or the boot gate refused it) waits
+   * for the next pass. Returns the count delivered.
    */
   flush(
     send: (message: PendingMessage<A>) => boolean,
     maxAttempts: number,
   ): number {
     let delivered = 0;
-    while (this.items.length > 0) {
+    for (let left = this.items.length; left > 0; left--) {
       const head = this.items[0];
+      if (!head) break;
       const ok = send(toPendingMessage(head));
       if (!ok) {
         head.attempts += 1;

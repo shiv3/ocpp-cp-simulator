@@ -1071,11 +1071,15 @@ configured, authenticated }` (#458): whether the daemon has a catalog URL and
 an API key — never the key. A daemon older than #458 omits it.
 
 `server.info` also reports `contractVersion` (#111), the version of the
-control-plane contract as `MAJOR.MINOR` (currently `1.0`), independent of the
+control-plane contract as `MAJOR.MINOR` (currently `2.0`), independent of the
 app `version`. A new method, a new optional parameter or a new result field
 raises MINOR; a removal, a rename past its alias period or a parameter that
-becomes required raises MAJOR. A client compares the MAJOR part. A daemon older
+becomes required raises MAJOR, and so does a change that refuses input the daemon used to accept. A client compares the MAJOR part. A daemon older
 than #111 omits it.
+
+What `2.0` changed: a request that carries a key its method does not declare
+is refused with `invalid_params` naming the key (before, the key was dropped
+without a word); `"$lenient": true` in `params` keeps the old behaviour. `1.1` was the first value, in v0.11.0.
 
 ### Machine-readable contract (JSON Schema)
 

@@ -166,7 +166,8 @@ export class ConnectorWiring {
         }
       });
       // #722: MeterValueSampleInterval drives the periodic MeterValues of a
-      // 1.x transaction; the interval is read when the transaction starts.
+      // 1.x transaction and the TransactionEvent(Updated) of a 2.x one
+      // (TxUpdatedInterval, E02.FR.10); read when the transaction starts.
       connector.events.on("transactionChange", ({ transaction }) => {
         if (transaction && connector.hasRunningTransaction) {
           this.host.sampling().startPeriodicSampling(connector);

@@ -536,9 +536,10 @@ export class ClearChargingProfileHandler implements CallHandler<
  * §5.7 GetCompositeSchedule.req
  *
  * Builds a composite of (connector Tx-layer profile, ChargePointMaxProfile)
- * over the requested `duration`. Returns `Accepted` with an empty
- * schedule when no profile is active — CSMSs interpret this as
- * "unconstrained for the window".
+ * over the requested `duration`. When no profile limits any part of the
+ * window, a connector configured with a maximum delivery power answers that
+ * limit; otherwise the station has no schedule to report and answers
+ * `Rejected`: a ChargingSchedule carries at least one period (§7.13, #1600).
  *
  * `connectorId = 0` returns the composite considering only
  * ChargePointMaxProfile (the simulator does not track parallel
@@ -568,6 +569,7 @@ export class GetCompositeScheduleHandler implements CallHandler<
       context.chargePoint.connectors.values(),
       true,
     );
+    let chargerMaxW: number | undefined;
     if (connectorId > 0) {
       const connector = context.chargePoint.getConnector(connectorId);
       if (!connector) {
@@ -576,6 +578,7 @@ export class GetCompositeScheduleHandler implements CallHandler<
       }
       txProfile = connector.getActiveChargingProfile();
       transactionStart = compositeTransactionStart([connector]);
+      chargerMaxW = connector.maxDeliveryPowerW;
     }
     const chargePointMaxProfile =
       context.chargePoint.getActiveChargePointMaxProfile();
@@ -587,15 +590,17 @@ export class GetCompositeScheduleHandler implements CallHandler<
       duration,
     );
 
-    // No profile data → respond Accepted with empty period array.
     const responseUnit: "W" | "A" =
       (chargingRateUnit as "W" | "A" | undefined) ?? "W";
-    const chargingSchedulePeriod = slices
-      .filter((s) => Number.isFinite(s.watts))
-      .map((s) => ({
-        startPeriod: s.startPeriod,
-        ...compositeLimitInUnit(s, responseUnit as ChargingRateUnitType),
-      }));
+    const limited = slices.filter((s) => Number.isFinite(s.watts));
+    if (limited.length === 0) {
+      if (chargerMaxW === undefined) return { status: "Rejected" };
+      limited.push({ startPeriod: 0, watts: chargerMaxW });
+    }
+    const chargingSchedulePeriod = limited.map((s) => ({
+      startPeriod: s.startPeriod,
+      ...compositeLimitInUnit(s, responseUnit as ChargingRateUnitType),
+    }));
 
     return {
       status: "Accepted",

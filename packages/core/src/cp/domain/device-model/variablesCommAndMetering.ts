@@ -18,6 +18,8 @@ export const COMM_AND_METERING_VARIABLES: readonly DeviceModelVariableDef[] = [
     mutability: "ReadWrite",
     dataType: "integer",
     unit: "s",
+    // Part 2 §2.1.5 minLimit > 0 (#1424): 0 and below are ValueOutOfRange.
+    writeMin: 1,
     default: 300,
     effect: "The Heartbeat timer restarts with the new interval.",
   }),
@@ -222,7 +224,8 @@ export const COMM_AND_METERING_VARIABLES: readonly DeviceModelVariableDef[] = [
     mutability: "ReadWrite",
     dataType: "MemberList",
     valuesList: METER_MEASURANDS,
-    default: [],
+    // 2.x default (#1047); the 1.6 key of the same store entry starts empty.
+    default: ["Energy.Active.Import.Register"],
     effect: "The sampled measurands TransactionEvent(Ended) carries.",
   }),
   persistent("SampledDataCtrlr", "TxEndedInterval", "TxEndedInterval", {

@@ -297,9 +297,12 @@ describe("bundle opt-in", () => {
       "GetLog",
       getLog(10, { logType: "SecurityLog" }),
     );
-    expect((answer.payload as { status: string }).status).toBe("Rejected");
+    expect((answer.payload as { status: string }).status).toBe("Accepted");
     await run.advance(100);
-    expect(sent).toEqual([]);
+    // N01.FR.02: the security log, not the bundle.
+    expect(sent.map((s) => s.name)).toEqual([
+      expect.stringMatching(/-SecurityLog-10\.jsonl$/),
+    ]);
   });
 
   test("the CSMS cannot switch DiagnosticBundle on", async () => {

@@ -60,7 +60,7 @@ export interface UnansweredDelivery {
 export interface EventQueuesContext {
   readonly chargePoint: Pick<
     ChargePoint,
-    "clock" | "configuration" | "ocppVersion"
+    "clock" | "configuration" | "diagnostics" | "ocppVersion"
   >;
   readonly logger: Logger;
   readonly webSocket: Pick<OCPPWebSocket, "isConnected">;
@@ -150,11 +150,7 @@ export class EventQueuesV201 {
     type: string,
     techInfo?: string,
   ): Promise<void> {
-    const payload: SecurityEventNotificationRequestV201 = {
-      type,
-      timestamp: new Date(this.clock.now()).toISOString(),
-      ...(techInfo !== undefined ? { techInfo } : {}),
-    };
+    const payload = this.securityEventPayload(type, techInfo);
     if (!this._webSocket.isConnected() && isCriticalSecurityEvent(type)) {
       this.queueSecurityEvent(payload);
       return Promise.resolve();
@@ -172,7 +168,9 @@ export class EventQueuesV201 {
           // disposed handler stay dropped.
           if (
             isCriticalSecurityEvent(type) &&
-            (reason === "socket_closed" || reason === "write_failed")
+            (reason === "socket_closed" ||
+              reason === "write_failed" ||
+              reason === "boot_gate")
           ) {
             this.queueSecurityEvent(payload);
             resolve();
@@ -202,6 +200,31 @@ export class EventQueuesV201 {
   }
 
   /**
+   * A critical event that happened before a reboot the station is about to
+   * do (ResetOrReboot): queued with its own time, sent after the next
+   * Accepted boot like an offline one (A04.FR.02).
+   */
+  public queueSecurityEventNotification(type: string, techInfo?: string): void {
+    this.queueSecurityEvent(this.securityEventPayload(type, techInfo));
+  }
+
+  /** The payload of an event the station raises; the event goes to the
+   *  security log first (A04.FR.04: also a non-critical one). */
+  private securityEventPayload(
+    type: string,
+    techInfo?: string,
+  ): SecurityEventNotificationRequestV201 {
+    const payload: SecurityEventNotificationRequestV201 = {
+      type,
+      timestamp: new Date(this.clock.now()).toISOString(),
+      ...(techInfo !== undefined ? { techInfo } : {}),
+    };
+    // A stand-in charge point (a test double) may have no diagnostics.
+    this._chargePoint.diagnostics?.securityLog.record(payload);
+    return payload;
+  }
+
+  /**
    * #552, OCPP 2.0.1 / 2.1 A04.FR.02: queue a critical security event while
    * offline, in the E11 queue (#528), so it is persisted when state
    * persistence is on. The timestamp stays the one of the event. Past
@@ -226,7 +249,7 @@ export class EventQueuesV201 {
       payload,
     });
     this._logger.info(
-      `[v2.0.1] Not connected, queued critical SecurityEventNotification ${payload.type} (A04.FR.02); queue size=${this._pendingQueue.size()}`,
+      `[v2.0.1] Queued critical SecurityEventNotification ${payload.type} until the next Accepted boot (A04.FR.02); queue size=${this._pendingQueue.size()}`,
       LogType.OCPP,
     );
   }

@@ -1164,10 +1164,16 @@ and `(Ended)` carries `context` `Transaction.Begin` / `Transaction.End`.
 ## Transaction-end meter data (#607)
 
 What a billing CSMS reads from the start and end of a transaction. **Every
-list below is empty by default and then the messages are byte-for-byte what
-they were**: 2.x `Started` / `Ended` carry the register alone and 1.6
-`StopTransaction` has no `transactionData` (unless signing adds the OCMF
-entries, #315). All samples are formatted by the one MeterValues builder from
+list below is empty by default except the 2.x `TxEndedMeasurands`, which lists
+the register** (#1047): 2.x `Started` carries the register alone, 2.x `Ended`
+carries the `Transaction.Begin` and `Transaction.End` register readings
+(`TxEndedInterval` `0`, E06.FR.11), and 1.6 `StopTransaction` has no
+`transactionData` (unless signing adds the OCMF entries, #315). **The register
+is in `Ended` only because the list names it**: with `TxEndedMeasurands` emptied
+the `Ended` event carries no sampled measurand (Part 2 J-2.7.7, "When left
+empty, no sampled measurands SHALL be put into the TransactionEventRequest
+(eventType = Ended)"), and `meterValue` is left out unless clock-aligned or
+other history entries exist. All samples are formatted by the one MeterValues builder from
 one operating point per sample, so a sample describes one instant (#327).
 
 | Setting (1.x key / 2.x variable)                                                      | Effect when non-empty                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |

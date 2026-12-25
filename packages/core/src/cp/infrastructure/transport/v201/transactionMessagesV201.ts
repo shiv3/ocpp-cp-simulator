@@ -23,16 +23,10 @@ import type {
 import { sessionIdOf } from "../../../domain/connector/TransactionRecord";
 import {
   buildSampledValues,
-  unitOfMeasurandV2x,
   type MeterSampleOverrides,
   type ReadingContext,
   type SampledValue,
 } from "../../../domain/connector/MeterValueBuilder";
-import {
-  signReading,
-  toOcpp2SignedMeterValue,
-  type OcmfReading,
-} from "../../../domain/connector/SignedMeterData";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import { emptiesSample } from "../../../domain/connector/meterQuirks";
 import { clockOf } from "../../../shared/clock";
@@ -45,10 +39,12 @@ import { patchTransaction, takeSeqNo } from "../handlers/patchTransaction";
 import { v201MeterEvseId, v201TransactionEvse } from "./topologyWireV201";
 import { recordIdTokenInfo } from "./authorizationCacheV201";
 import { measurandEnumFor } from "./measurandEnum";
+import {
+  toV201SampledValues,
+  withSignedEnergy,
+  type V201MeterValuesSampledValue,
+} from "./sampledValuesV201";
 import type { V201Action, V201RequestPayload } from "./inboundRegistryV201";
-
-type V201MeterValuesSampledValue =
-  MeterValuesRequestV201["meterValue"][number]["sampledValue"][number];
 
 /** What the transaction and MeterValues messages need from the handler. */
 export interface TransactionMessagesContext {
@@ -281,7 +277,8 @@ export class TransactionMessagesV201 {
       meterValue: [
         {
           timestamp: transaction.startTime.toISOString(),
-          sampledValue: this.withSignedEnergy(
+          sampledValue: withSignedEnergy(
+            this._chargePoint,
             [
               {
                 value: transaction.meterStart / 1000,
@@ -359,7 +356,7 @@ export class TransactionMessagesV201 {
     const connector = this._chargePoint.getConnector(connectorId);
     if (!connector || measurands.length === 0) return [];
     // #714: the same MeasurandEnumType filter as every other 2.x sample.
-    return this.toV201SampledValues(
+    return toV201SampledValues(
       this.buildSamples(
         connector,
         measurands,
@@ -411,48 +408,90 @@ export class TransactionMessagesV201 {
           }
         : {}),
       evse: v201TransactionEvse(this._chargePoint.topology, connectorId),
-      meterValue:
-        transaction.meterStop !== null
-          ? ([
-              // #607: the history, then the end reading.
-              ...(transaction.txEndedSamples ?? []).map((entry) => ({
-                timestamp: entry.timestamp,
-                sampledValue: this.toV201SampledValues(entry.sampledValue) as [
-                  V201MeterValuesSampledValue,
-                  ...V201MeterValuesSampledValue[],
-                ],
-              })),
-              {
-                timestamp,
-                sampledValue: this.withSignedEnergy(
-                  [
-                    {
-                      value: transaction.meterStop / 1000,
-                      measurand: "Energy.Active.Import.Register",
-                      context: "Transaction.End",
-                      unitOfMeasure: { unit: "kWh" },
-                    },
-                    ...this.txBoundarySamples(
-                      connectorId,
-                      this._chargePoint.configuration.stopTxnSampledData(),
-                      "Transaction.End",
-                      endPoint,
-                    ),
-                  ],
-                  connectorId,
-                  transaction.tagId,
-                  {
-                    reason: "E",
-                    energyWh: transaction.meterStop,
-                    at: transaction.stopTime ?? new Date(timestamp),
-                  },
-                  "Transaction.End",
-                ),
-              },
-            ] as unknown as TransactionEventRequestV201["meterValue"])
-          : undefined,
+      meterValue: this.endedMeterValues(
+        transaction,
+        connectorId,
+        timestamp,
+        endPoint,
+      ),
     };
     this.sendTransactionEventCall(connectorId, payload);
+  }
+
+  /**
+   * `meterValue` of TransactionEvent(Ended) (E06.FR.11, J-2.7.7): the history
+   * recorded during the transaction, then the end reading of
+   * `SampledDataCtrlr.TxEndedMeasurands`. The register is part of the end
+   * reading only when that list names it (#1047); "When left empty, no
+   * sampled measurands SHALL be put into the TransactionEventRequest
+   * (eventType = Ended)".
+   */
+  private endedMeterValues(
+    transaction: Transaction,
+    connectorId: number,
+    timestamp: string,
+    endPoint?: OperatingPoint,
+  ): TransactionEventRequestV201["meterValue"] {
+    if (transaction.meterStop === null) return undefined;
+    const listed = this._chargePoint.configuration.stopTxnSampledData();
+    const registerListed = listed.includes("Energy.Active.Import.Register");
+    const history = (transaction.txEndedSamples ?? []).map((entry) => ({
+      timestamp: entry.timestamp,
+      sampledValue: toV201SampledValues(entry.sampledValue) as [
+        V201MeterValuesSampledValue,
+        ...V201MeterValuesSampledValue[],
+      ],
+    }));
+    const others = this.txBoundarySamples(
+      connectorId,
+      listed,
+      "Transaction.End",
+      endPoint,
+    );
+    const endReading = [
+      ...(registerListed
+        ? [
+            {
+              value: transaction.meterStop / 1000,
+              measurand: "Energy.Active.Import.Register" as const,
+              context: "Transaction.End" as const,
+              unitOfMeasure: { unit: "kWh" },
+            },
+          ]
+        : []),
+      ...others,
+    ];
+    const entries =
+      endReading.length === 0
+        ? history
+        : [
+            ...history,
+            {
+              timestamp,
+              // A signed record belongs to the register; without it in the
+              // list there is nothing to sign.
+              sampledValue: registerListed
+                ? withSignedEnergy(
+                    this._chargePoint,
+                    endReading,
+                    connectorId,
+                    transaction.tagId,
+                    {
+                      reason: "E",
+                      energyWh: transaction.meterStop,
+                      at: transaction.stopTime ?? new Date(timestamp),
+                    },
+                    "Transaction.End",
+                  )
+                : (endReading as [
+                    V201MeterValuesSampledValue,
+                    ...V201MeterValuesSampledValue[],
+                  ]),
+            },
+          ];
+    return (entries.length === 0
+      ? undefined
+      : entries) as unknown as TransactionEventRequestV201["meterValue"];
   }
 
   public sendTransactionEvent(event: TransactionLifecycleEvent): void {
@@ -502,8 +541,9 @@ export class TransactionMessagesV201 {
       // The sender is the tick owner: announce a schedule crossing after the
       // read, so this sample describes the state before the status flip (#327).
       connector.announceScheduleCrossingNow();
-      const sampledValue = this.withSignedEnergy(
-        this.toV201SampledValues(built),
+      const sampledValue = withSignedEnergy(
+        this._chargePoint,
+        toV201SampledValues(built),
         connectorId,
         transaction.tagId,
         {
@@ -576,52 +616,6 @@ export class TransactionMessagesV201 {
   }
 
   /**
-   * #315: while `SampledDataSignReadings` is on, sign `reading` and attach it
-   * as `signedMeterValue` to the energy register sample (adding one, with
-   * `context`, if the measurand list has none). Unchanged when signing is off.
-   */
-  private withSignedEnergy(
-    sampledValue: V201MeterValuesSampledValue[],
-    connectorId: number,
-    idTag: string,
-    reading: OcmfReading,
-    context?: ReadingContext,
-  ): [V201MeterValuesSampledValue, ...V201MeterValuesSampledValue[]] {
-    const list = sampledValue as [
-      V201MeterValuesSampledValue,
-      ...V201MeterValuesSampledValue[],
-    ];
-    // Clock-aligned samples are not signed (no aligned/fiscal records yet).
-    if (context === "Sample.Clock") return list;
-    const signed = signReading(this._chargePoint, connectorId, idTag, reading);
-    if (!signed) return list;
-    const withContext = context
-      ? { context: context as V201MeterValuesSampledValue["context"] }
-      : {};
-    const signedMeterValue = toOcpp2SignedMeterValue(signed);
-    const energy = list.findIndex(
-      (sv) =>
-        (sv.measurand ?? "Energy.Active.Import.Register") ===
-          "Energy.Active.Import.Register" && !sv.phase,
-    );
-    if (energy >= 0) {
-      return list.map((sv, i) =>
-        i === energy ? { ...sv, ...withContext, signedMeterValue } : sv,
-      ) as typeof list;
-    }
-    return [
-      ...list,
-      {
-        value: reading.energyWh / 1000,
-        measurand: "Energy.Active.Import.Register",
-        unitOfMeasure: { unit: "kWh" },
-        ...withContext,
-        signedMeterValue,
-      },
-    ];
-  }
-
-  /**
    * The builder's samples for `measurands`, minus those outside the station's
    * `MeasurandEnumType` (#714): `Temperature` and `RPM` are 1.6 measurands, and
    * a list loaded from a persisted configuration or set by a scenario may still
@@ -653,49 +647,6 @@ export class TransactionMessagesV201 {
     return mainMeter
       ? mainMeter.sampledValues(kept, context, options)
       : buildSampledValues(connector!, kept, context, options, point);
-  }
-
-  /** 1.6-shaped builder output → 2.0.1 SampledValueType. `context` is
-   *  carried through since #335; it used to be computed and dropped. */
-  private toV201SampledValues(
-    sampledValues: SampledValue[],
-  ): V201MeterValuesSampledValue[] {
-    return sampledValues.map((sv) => {
-      // #713: the unit of the measurand (Part 2 Appendices ch. 2) when the
-      // builder left it out; "Wh" is the default a CSMS assumes without one.
-      const unit =
-        sv.unit ??
-        (sv.measurand ? unitOfMeasurandV2x(sv.measurand) : undefined);
-      return {
-        value: Number(sv.value),
-        measurand: sv.measurand as V201MeterValuesSampledValue["measurand"],
-        unitOfMeasure:
-          unit || sv.multiplier !== undefined
-            ? {
-                ...(unit ? { unit } : {}),
-                ...(sv.multiplier !== undefined
-                  ? { multiplier: sv.multiplier }
-                  : {}),
-              }
-            : undefined,
-        ...(sv.context
-          ? { context: sv.context as V201MeterValuesSampledValue["context"] }
-          : {}),
-        // 2.0.1/2.1 SampledValueType carries `phase` (§2.36 / §2.44) — pass the
-        // builder's L1/L2/L3 tag through rather than letting a CSMS receive
-        // four indistinguishable samples per measurand (#301).
-        ...(sv.phase
-          ? { phase: sv.phase as V201MeterValuesSampledValue["phase"] }
-          : {}),
-        // `location` was computed and dropped before the overrides of #616 (and
-        // the main meter's Inlet, #617) could set it.
-        ...(sv.location
-          ? {
-              location: sv.location as V201MeterValuesSampledValue["location"],
-            }
-          : {}),
-      };
-    });
   }
 
   public sendMeterValue(
@@ -732,7 +683,7 @@ export class TransactionMessagesV201 {
     // read, so this sample describes the state before the status flip (#327).
     connector?.announceScheduleCrossingNow();
     const timestamp = overrides.timestamp ?? new Date(this.clock.now());
-    let sampledValue = this.toV201SampledValues(sampledValues) as [
+    let sampledValue = toV201SampledValues(sampledValues) as [
       V201MeterValuesSampledValue,
       ...V201MeterValuesSampledValue[],
     ];
@@ -740,7 +691,8 @@ export class TransactionMessagesV201 {
     // the empty check, so an empty measurand list still sends the signed one.
     const transaction = connector?.transaction;
     if (transaction && !transaction.stopTime) {
-      sampledValue = this.withSignedEnergy(
+      sampledValue = withSignedEnergy(
+        this._chargePoint,
         sampledValue,
         connectorId,
         transaction.tagId,

@@ -249,19 +249,22 @@ describe("OCPP 2.x scheduled meter samples in TransactionEvent (#347)", () => {
         cp.stopTransaction(1);
         const ended = (await csms.waitForFrame(event("Ended")))[3];
 
-        for (const [payload, context] of [
-          [started, "Transaction.Begin"],
-          [ended, "Transaction.End"],
+        // Ended carries both: the default TxEndedMeasurands is the register
+        // (E06.FR.11, #1047).
+        for (const [payload, contexts] of [
+          [started, ["Transaction.Begin"]],
+          [ended, ["Transaction.Begin", "Transaction.End"]],
         ] as const) {
           expect(v.txEvent(payload)).toBe(true);
           const samples = (
             payload as TransactionEventRequestV201
           ).meterValue!.flatMap((m) => m.sampledValue);
-          expect(samples).toHaveLength(1);
-          expect(samples[0]).toMatchObject({
-            measurand: "Energy.Active.Import.Register",
-            context,
-          });
+          expect(samples).toMatchObject(
+            contexts.map((context) => ({
+              measurand: "Energy.Active.Import.Register",
+              context,
+            })),
+          );
         }
         cp.disconnect();
       } finally {

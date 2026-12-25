@@ -329,7 +329,7 @@ exports[`OCPP 2.0.1 GetBaseReport answers Accepted and sends one NotifyReport wi
             {
               "mutability": "ReadWrite",
               "type": "Actual",
-              "value": "",
+              "value": "Energy.Active.Import.Register",
             },
           ],
           "variableCharacteristics": {

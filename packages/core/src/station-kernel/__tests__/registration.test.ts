@@ -41,11 +41,19 @@ describe("registration slice", () => {
     expect(JSON.parse(JSON.stringify(s))).toEqual(s);
     expect(registrationFacts(JSON.parse(JSON.stringify(s)))).toEqual({
       accepted: true,
+      pending: false,
       reason: "RemoteReset",
       bootedWith: '{"a":1}',
       sentFingerprint: '{"a":1}',
       unanswered: true,
     });
+  });
+
+  it("keeps a Pending answer until it is replaced", () => {
+    const s = changeRegistration(undefined, { pending: true });
+    expect(s).toEqual({ pending: true });
+    expect(registrationFacts(s).accepted).toBe(false);
+    expect(changeRegistration(s, { pending: false })).toBeUndefined();
   });
 
   it("does not change its input", () => {

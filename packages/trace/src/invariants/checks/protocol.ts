@@ -7,7 +7,7 @@ import { fmt, type Report } from "../report";
 import type { CheckOptions, RecordRef } from "../types";
 
 const RULE_TIMESTAMPS =
-  "Samples of a transaction are reported in the order they were taken; periodic samples are acquired every MeterValueSampleInterval seconds from the start of the transaction (1.6 §3.16.1, §9.1.19; 2.0.1 E02.FR.10, SampledDataCtrlr.TxUpdatedInterval), 0 meaning no sampled data";
+  "Samples of a transaction are reported in the order they were taken; periodic samples are acquired every MeterValueSampleInterval seconds from the start of the transaction (1.6 §3.16.1, §9.1.19; 2.0.1 E02.FR.10, SampledDataCtrlr.TxUpdatedInterval), 0 meaning no sampled data. TransactionEvent(Ended) carries the Transaction.Begin reading once more (2.0.1 E06.FR.11)";
 const RULE_TX16 =
   "1.6: MeterValues of a transaction only after the StartTransaction.conf that gave its id and before its StopTransaction; one StopTransaction per transaction (§4.8, §4.10, §4.7)";
 const RULE_TX2 =
@@ -62,12 +62,10 @@ export function checkTimestamps(
       ...(connectorId !== undefined ? { connectorId } : {}),
       transactionId: session.tx16.get(txId)?.id ?? txId,
     };
-    for (let i = 1; i < samples.length; i++) {
-      const a = samples[i - 1];
-      const b = samples[i];
+    const inOrder = (a: Sample, b: Sample): void => {
       if (a.time === undefined || b.time === undefined) {
         report.skipped("meter.timestamps");
-        continue;
+        return;
       }
       report.checked("meter.timestamps");
       if (b.time < a.time) {
@@ -78,7 +76,43 @@ export function checkTimestamps(
           records: [a.ref, b.ref],
         });
       }
-    }
+    };
+    // The last sample that was new when it was reported.
+    let latest: Sample | undefined;
+    samples.forEach((s, i) => {
+      const previous = samples[i - 1];
+      const sameMessage = previous?.ref === s.ref ? previous : undefined;
+      if (!s.repeatsBegin) {
+        if (latest) inOrder(latest, s);
+        if (sameMessage?.repeatsBegin) inOrder(sameMessage, s);
+        latest = s;
+        return;
+      }
+      // Ended repeats the begin reading after newer samples (E06.FR.11): it
+      // keeps the order inside its message, and nothing is older than it.
+      if (sameMessage) inOrder(sameMessage, s);
+      const older = samples
+        .slice(0, i)
+        .filter((p) => p.ref !== s.ref && p.time !== undefined)
+        .reduce<Sample | undefined>(
+          (min, p) => (min && min.time! <= p.time! ? min : p),
+          undefined,
+        );
+      if (!older) return;
+      if (s.time === undefined) {
+        report.skipped("meter.timestamps");
+        return;
+      }
+      report.checked("meter.timestamps");
+      if (s.time > older.time!) {
+        report.add({
+          ...base,
+          message: `the Transaction.Begin reading in Ended, taken at ${new Date(s.time).toISOString()}, is later than a sample already reported for ${new Date(older.time!).toISOString()}`,
+          values: { beginMs: s.time, reportedMs: older.time! },
+          records: [older.ref, s.ref],
+        });
+      }
+    });
     const tx16 = session.tx16.get(txId);
     const tx2 = session.tx2.get(txId);
     const startTime =

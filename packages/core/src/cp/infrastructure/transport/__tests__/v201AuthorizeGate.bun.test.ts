@@ -103,7 +103,7 @@ describe("OCPP 2.0.1 local-authorize gate (#181)", () => {
 
       const authCall = await csms.waitForCall("Authorize");
       expect(authCall.payload).toEqual({
-        idToken: { idToken: tagId, type: "ISO14443" },
+        idToken: { idToken: tagId, type: "Local" },
       } satisfies AuthorizeRequestV201);
       csms.replyCallResult(authCall.messageId, {
         idTokenInfo: { status: "Accepted" },
@@ -124,7 +124,7 @@ describe("OCPP 2.0.1 local-authorize gate (#181)", () => {
       );
       expect((startedFrame[3] as TransactionEventRequestV201).idToken).toEqual({
         idToken: tagId,
-        type: "ISO14443",
+        type: "Local",
       });
       expect(cp.getConnector(1)?.transaction).not.toBeNull();
     } finally {

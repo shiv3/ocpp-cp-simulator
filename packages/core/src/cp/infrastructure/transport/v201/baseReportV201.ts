@@ -127,6 +127,10 @@ function reportDatum(
     ...registryDef,
     mutability: effectiveMutability(registryDef, entry.key),
   };
+  const keyMax =
+    def.maxLimitFromKey === true && entry.key.type === "integer"
+      ? entry.key.max
+      : undefined;
   return {
     component,
     variable,
@@ -149,8 +153,8 @@ function reportDatum(
       // The bounds SetVariables and SetVariableMonitoring enforce (a
       // threshold outside them is ValueOutOfRange, N04.FR.06).
       ...(def.min !== undefined && { minLimit: def.min }),
-      ...((def.max ?? def.maxLimit) !== undefined && {
-        maxLimit: def.max ?? def.maxLimit,
+      ...((def.max ?? def.maxLimit ?? keyMax) !== undefined && {
+        maxLimit: def.max ?? def.maxLimit ?? keyMax,
       }),
       // Every registered variable accepts at least a Delta monitor (#457),
       // except one a monitor could leak (BasicAuthPassword, #704).

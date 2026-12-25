@@ -13048,6 +13048,74 @@
                   "connected-ready",
                   "connected-not-ready"
                 ]
+              },
+              "vehicle": {
+                "type": "object",
+                "properties": {
+                  "phase": {
+                    "type": "string",
+                    "enum": [
+                      "waiting",
+                      "charging",
+                      "suspended",
+                      "complete",
+                      "departed"
+                    ]
+                  },
+                  "readyToCharge": {
+                    "type": "boolean"
+                  },
+                  "requestedPowerW": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "stopRequested": {
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "objective": {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "none",
+                          "pending",
+                          "met",
+                          "unmet"
+                        ]
+                      },
+                      "remainingSoc": {
+                        "type": "number"
+                      },
+                      "remainingWh": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "status"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "phase",
+                  "readyToCharge",
+                  "requestedPowerW",
+                  "stopRequested",
+                  "objective"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [

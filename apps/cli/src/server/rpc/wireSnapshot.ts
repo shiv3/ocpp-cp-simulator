@@ -65,6 +65,7 @@ export function snapshotToWireStatus(
     networkSim: snapshot.networkSim,
     config: snapshot.config,
     modem: snapshot.modem,
+    displayMessages: snapshot.displayMessages,
   });
 }
 

@@ -82,6 +82,7 @@ export function toChargePointSnapshot(s: StatusWire): ChargePointSnapshot {
       : undefined,
     networkSim: s.networkSim ?? null,
     ...(s.modem ? { modem: s.modem } : {}),
+    ...(s.displayMessages ? { displayMessages: s.displayMessages } : {}),
     config: s.config ? toSnapshotConfig(s.config) : undefined,
   };
 }

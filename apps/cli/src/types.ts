@@ -16,7 +16,10 @@ import type {
   IdTagTypes,
 } from "@ocpp-cp-simulator/core/cp/domain/auth/IdTagPool";
 import type { Labels } from "@ocpp-cp-simulator/contracts/labels";
-import type { ModemWire } from "@ocpp-cp-simulator/contracts/events";
+import type {
+  DisplayMessageWire,
+  ModemWire,
+} from "@ocpp-cp-simulator/contracts/events";
 import type { JsonObject } from "@ocpp-cp-simulator/contracts/behavior";
 
 export interface SoapTunnelConfig {
@@ -478,6 +481,8 @@ export interface ChargePointStatus {
   readonly networkSim?: { enabled: boolean; manualRuleIds: string[] } | null;
   /** Cellular modem and SIM, identifiers masked (#928); absent without a modem model. */
   readonly modem?: ModemWire;
+  /** OCPP 2.x display messages (O01-O06); absent when none is stored. */
+  readonly displayMessages?: DisplayMessageWire[];
   /** Snapshot of the init the CP was constructed with. Surfaced so the
    *  web console can prefill the "Edit CP" modal in Remote mode without
    *  needing a second roundtrip — local-mode persistence is already in

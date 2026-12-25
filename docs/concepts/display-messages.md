@@ -7,6 +7,8 @@ sources:
   - packages/core/src/cp/domain/display/displayMessageCapabilities.ts
   - packages/core/src/cp/infrastructure/transport/v201/displayMessagesV201.ts
   - packages/core/src/cp/infrastructure/transport/v201/reportParts.ts
+  - apps/cli/src/service/cpStatus.ts
+  - packages/contracts/src/events.ts
   - OCPP 2.0.1 Part 2 §O01–O06, §2.12; OCPP 2.1 Part 2 §O01–O06, §2.13
 related:
   - ocpp-versions-and-transports.md
@@ -76,6 +78,16 @@ is `Unknown` and nothing is sent (O03.FR.06, O04.FR.02, FR.07).
 
 `Accepted` when a message with that id was stored, which is removed; `Unknown`
 otherwise (O05.FR.01, FR.02).
+
+## Seeing the messages
+
+The `status` read of a charge point (and the snapshot the web console and the
+registry events carry) has a `displayMessages` list on a station that stores
+at least one message, absent otherwise: one entry per message by increasing
+id, `{ "displayed": boolean, "message": <MessageInfoType as set> }`.
+`displayed` is false before the message's `startDateTime`. The list is read
+when the status is built; a change to the messages does not push a new
+status by itself.
 
 ## Not simulated
 

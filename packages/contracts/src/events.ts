@@ -467,6 +467,19 @@ export const modemWireSchema = z
   .strict();
 export type ModemWire = z.infer<typeof modemWireSchema>;
 
+/**
+ * One OCPP 2.x display message the station stores (O01-O06): the
+ * `MessageInfoType` as the CSMS set it, and whether it is on the display
+ * now (after its `startDateTime`, O01.FR.06).
+ */
+export const displayMessageWireSchema = z
+  .object({
+    displayed: z.boolean(),
+    message: z.record(z.string(), z.unknown()),
+  })
+  .strict();
+export type DisplayMessageWire = z.infer<typeof displayMessageWireSchema>;
+
 export const statusWireSchema = z
   .object({
     id: STR_64K,
@@ -491,6 +504,8 @@ export const statusWireSchema = z
     config: wireCpConfigSchema.optional(),
     /** #928: absent when the station has no modem model. */
     modem: modemWireSchema.optional(),
+    /** OCPP 2.x: the stored display messages; absent when there are none. */
+    displayMessages: z.array(displayMessageWireSchema).max(1_000).optional(),
   })
   .strict();
 export type StatusWire = z.infer<typeof statusWireSchema>;
@@ -507,6 +522,7 @@ interface FullStatus {
   networkSim?: { enabled: boolean; manualRuleIds: string[] } | null;
   config?: FullCpConfig;
   modem?: ModemWire;
+  displayMessages?: DisplayMessageWire[];
 }
 
 /** Map `service.getStatus()` → wire status with the embedded config redacted. */
@@ -520,6 +536,9 @@ export function statusToWire(status: FullStatus): StatusWire {
     networkSim: status.networkSim,
     config: status.config ? redactCp(status.config) : undefined,
     ...(status.modem ? { modem: status.modem } : {}),
+    ...(status.displayMessages?.length
+      ? { displayMessages: status.displayMessages }
+      : {}),
   };
 }
 

@@ -95,16 +95,17 @@ export class AvailabilityLevels {
   }
 
   /**
-   * The stored connector as the levels have it. On 2.x builds up to v0.10.1 let
-   * an EVSE that was set Operative serve on an Inoperative station: it is out
-   * of service now, or when its session ends.
+   * The stored connector as the levels have it. The levels are stored when a
+   * request sets them, the connector when it changes: one whose session the
+   * station's Inoperative waits for may have been stored before the request. On
+   * 2.x builds up to v0.10.1 let an EVSE that was set Operative serve on an
+   * Inoperative station: it is out of service now, or when its session ends.
    */
   underLevels(
     connectorId: number,
     stored: ConnectorRuntimeSnapshot,
   ): ConnectorRuntimeSnapshot {
     if (
-      !this.hasLevels ||
       stored.availability === "Inoperative" ||
       stored.scheduledAvailability !== null ||
       this.effective(connectorId) === "Operative"
@@ -114,6 +115,7 @@ export class AvailabilityLevels {
     if (stored.transaction && !stored.transaction.stopTime) {
       return { ...stored, scheduledAvailability: "Inoperative" };
     }
+    if (!this.hasLevels) return stored;
     const faulted = stored.status === OCPPStatus.Faulted;
     return {
       ...stored,

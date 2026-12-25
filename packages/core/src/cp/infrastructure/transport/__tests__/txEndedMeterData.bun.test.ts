@@ -296,11 +296,14 @@ describe("OCPP 2.x transaction-end meter data (#607)", () => {
       )
       .map((f) => f[3] as TransactionEventRequestV201);
 
-  it("default settings: Started and Ended carry the register alone", async () => {
+  // #1047: the 2.x default of TxEndedMeasurands is the register; E06.FR.11
+  // with TxEndedInterval = 0 puts the start and the end reading in Ended.
+  it("default settings: Started carries the register, Ended its Begin and End readings", async () => {
     const csms = startMockCsms();
     const stop = answerEverythingElse(csms, []);
     try {
       const cp = await start2(csms, "CP607-v2-default");
+      expect(cp.configuration.stopTxnSampledData()).toEqual([REGISTER]);
       cp.startTransaction("TAG-607", 1);
       await csms.waitForFrame((f) => callOf("TransactionEvent")(f));
       cp.sendScheduledMeterValue(1);
@@ -308,10 +311,97 @@ describe("OCPP 2.x transaction-end meter data (#607)", () => {
       await csms.waitForFrame(ended);
       const [start] = events(csms, "Started");
       const [end] = events(csms, "Ended");
+      expect(isValidTransactionEventRequestV201(end)).toBe(true);
       expect(start.meterValue).toHaveLength(1);
       expect(start.meterValue![0].sampledValue).toHaveLength(1);
-      expect(end.meterValue).toHaveLength(1);
-      expect(end.meterValue![0].sampledValue).toHaveLength(1);
+      expect(end.meterValue!.map((m) => m.sampledValue[0].context)).toEqual([
+        "Transaction.Begin",
+        "Transaction.End",
+      ]);
+      expect(
+        end.meterValue!.every(
+          (m) =>
+            m.sampledValue.length === 1 &&
+            (m.sampledValue[0].measurand ?? REGISTER) === REGISTER,
+        ),
+      ).toBe(true);
+      cp.disconnect();
+    } finally {
+      stop();
+      await csms.stop();
+    }
+  });
+
+  it("TxEndedMeasurands emptied: Ended carries no sampled measurand and no meterValue (J-2.7.7, E06.FR.11)", async () => {
+    const csms = startMockCsms();
+    const stop = answerEverythingElse(csms, []);
+    try {
+      const cp = await start2(csms, "CP1047-empty");
+      cp.configuration.applyChange("StopTxnSampledData", "");
+      cp.startTransaction("TAG-607", 1);
+      await csms.waitForFrame((f) => callOf("TransactionEvent")(f));
+      cp.stopTransaction(1);
+      await csms.waitForFrame(ended);
+      const [end] = events(csms, "Ended");
+      expect(isValidTransactionEventRequestV201(end)).toBe(true);
+      expect(end.meterValue).toBeUndefined();
+      cp.disconnect();
+    } finally {
+      stop();
+      await csms.stop();
+    }
+  });
+
+  it("TxEndedMeasurands without the register: Ended carries only the listed measurand (#1047)", async () => {
+    const csms = startMockCsms();
+    const stop = answerEverythingElse(csms, []);
+    try {
+      const cp = await start2(csms, "CP1047-power");
+      cp.configuration.applyChange("StopTxnSampledData", POWER);
+      cp.startTransaction("TAG-607", 1);
+      await csms.waitForFrame((f) => callOf("TransactionEvent")(f));
+      cp.stopTransaction(1);
+      await csms.waitForFrame(ended);
+      const [end] = events(csms, "Ended");
+      expect(isValidTransactionEventRequestV201(end)).toBe(true);
+      const measurands = end.meterValue!.flatMap((m) =>
+        m.sampledValue.map((s) => s.measurand ?? REGISTER),
+      );
+      expect(measurands.length).toBeGreaterThan(0);
+      expect(measurands.every((m) => m === POWER)).toBe(true);
+      cp.disconnect();
+    } finally {
+      stop();
+      await csms.stop();
+    }
+  });
+
+  // TC_J_03: with the sampled list empty and only clock-aligned data
+  // configured, every value of Ended is Sample.Clock.
+  it("TxEndedMeasurands emptied, aligned history set: Ended holds Sample.Clock values only (TC_J_03)", async () => {
+    const csms = startMockCsms();
+    const stop = answerEverythingElse(csms, []);
+    try {
+      const cp = await start2(csms, "CP1047-aligned");
+      cp.configuration.applyChange("StopTxnSampledData", "");
+      cp.configuration.applyChange("StopTxnAlignedData", REGISTER);
+      cp.startTransaction("TAG-607", 1);
+      await csms.waitForFrame((f) => callOf("TransactionEvent")(f));
+      cp.recordTxEndedSample(
+        cp.getConnector(1)!,
+        [REGISTER],
+        "Sample.Clock",
+        new Date(),
+      );
+      cp.stopTransaction(1);
+      await csms.waitForFrame(ended);
+      const [end] = events(csms, "Ended");
+      expect(isValidTransactionEventRequestV201(end)).toBe(true);
+      const contexts = end.meterValue!.flatMap((m) =>
+        m.sampledValue.map((s) => s.context),
+      );
+      expect(contexts.length).toBeGreaterThan(0);
+      expect(contexts.every((c) => c === "Sample.Clock")).toBe(true);
       cp.disconnect();
     } finally {
       stop();

@@ -43,7 +43,7 @@ export function registerTransactionTools(
         .enum(ID_TOKEN_TYPE_VALUES)
         .optional()
         .describe(
-          "OCPP 2.x IdToken.type of the transaction's Authorize and TransactionEvents (#599); default ISO14443. Ignored on OCPP 1.6",
+          "OCPP 2.x IdToken.type of the transaction's Authorize and TransactionEvents (#599); default ISO14443 for a hexadecimal tag, Local otherwise (#1198). Ignored on OCPP 1.6",
         ),
     }),
     handler: async (args) => {
@@ -118,7 +118,7 @@ export function registerTransactionTools(
         .enum(ID_TOKEN_TYPE_VALUES)
         .optional()
         .describe(
-          "OCPP 2.x IdToken.type of the Authorize.req (#599); default ISO14443. Ignored on OCPP 1.6",
+          "OCPP 2.x IdToken.type of the Authorize.req (#599); default ISO14443 for a hexadecimal tag, Local otherwise (#1198). Ignored on OCPP 1.6",
         ),
     }),
     handler: async (args) => {

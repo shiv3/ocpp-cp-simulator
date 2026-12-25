@@ -144,17 +144,40 @@ describe.each(["1.6", "2.0.1", "2.1"] as const)(
       ]);
     });
 
-    test("a SecurityLog request is Rejected: the diagnostics file is not mislabeled", async () => {
+    test("a SecurityLog request uploads the security log, not the diagnostics log (N01.FR.02, A04.FR.04)", async () => {
       const uploads: Upload[] = [];
       run = await station(version, okUploader(uploads));
+      run.cp.logger.enableTypes(LogType.GENERAL);
+      run.cp.logger.info("hello from the log", LogType.GENERAL);
+      await run.cp.sendSecurityEventNotification(
+        "TamperDetectionActivated",
+        "lid opened",
+      );
       const answer = await run.call(
         "GetLog",
         getLog(12, { logType: "SecurityLog" }),
       );
-      expect(reply(answer)).toBe("Rejected");
-      await run.advance(1000);
-      expect(uploads).toEqual([]);
-      expect(notes(run)).toEqual([]);
+      expect(reply(answer)).toBe("Accepted");
+      expect((answer.payload as { filename: string }).filename).toMatch(
+        /-SecurityLog-12\.jsonl$/,
+      );
+      await run.advance(100);
+      expect(uploads).toHaveLength(1);
+      const lines = uploads[0]!.text
+        .trim()
+        .split("\n")
+        .map((l) => JSON.parse(l) as { type: string; techInfo?: string });
+      expect(lines).toContainEqual(
+        expect.objectContaining({
+          type: "TamperDetectionActivated",
+          techInfo: "lid opened",
+        }),
+      );
+      expect(uploads[0]!.text).not.toContain("hello from the log");
+      expect(notes(run).map((n) => n.status)).toEqual([
+        "Uploading",
+        "Uploaded",
+      ]);
     });
 
     test.each([

@@ -109,6 +109,9 @@ describe("OCPP 2.0.1 transaction control", () => {
       expect(ended.transactionInfo.transactionId).toBe(transactionId);
       expect(ended.transactionInfo.stoppedReason).toBe("Remote");
       expect(ended.triggerReason).toBe("RemoteStop");
+      // Part 2 TransactionEventRequest.idToken: not present when a
+      // RequestStopTransactionRequest ends the transaction.
+      expect(ended.idToken).toBeUndefined();
 
       csms.send([
         2,

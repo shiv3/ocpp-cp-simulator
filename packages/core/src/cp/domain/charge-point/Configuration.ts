@@ -237,7 +237,13 @@ export const defaultConfiguration: (cp: ChargePoint) => Configuration = (
     boolVal(ConfigurationKeys.Core.StopTransactionOnInvalidId, true),
     arrVal(ConfigurationKeys.Core.StopTxnAlignedData, []),
     intVal(ConfigurationKeys.Core.StopTxnAlignedDataMaxLength, 8),
-    arrVal(ConfigurationKeys.Core.StopTxnSampledData, []),
+    // 2.x: the register is what TransactionEvent(Ended) carries unless the
+    // list is emptied (#1047, Part 2 E06.FR.11 and J-2.5); 1.6 sends no
+    // transactionData by default.
+    arrVal(
+      ConfigurationKeys.Core.StopTxnSampledData,
+      isOcpp2Version(cp.ocppVersion) ? ["Energy.Active.Import.Register"] : [],
+    ),
     intVal(ConfigurationKeys.Core.StopTxnSampledDataMaxLength, 8),
     arrVal(ConfigurationKeys.Core.SupportedFeatureProfiles, [
       OcppFeatureProfile.Core,

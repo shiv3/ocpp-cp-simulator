@@ -66,22 +66,40 @@ A CALL sent again — the same message id, or a transaction message retried with
 the same payload after a CALLERROR or no answer (1.6 §3.7, 2.0.1 E13) — counts
 once.
 
-| Id                  | What must hold                                                                                                                                                                                                                                                               |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `energy.monotonic`  | `Energy.Active.Import.Register` and `…Export.Register` never fall within a transaction; 1.6 `meterStart` ≤ every sample ≤ `meterStop`. Samples are ordered by their timestamps (StopTransaction `transactionData` repeats earlier ones).                                     |
-| `energy.integral`   | Between two samples with E and P: ΔE within `[min(P1,P2)·Δt·(1−tol), max(P1,P2)·Δt·(1+tol)]` plus the wire rounding of E and P, the integral of a power that moves monotonically between them. A status or charging-state change in between lowers the bound to 0.           |
-| `soc.consistent`    | SoC within 0..100, not falling while the EV imports; with `--battery-capacity-wh`, ΔSoC · capacity / 100 within `[efficiencyMin · ΔE, ΔE]` plus rounding, for every pair and for the first-to-last span.                                                                     |
-| `limit.power`       | Power (and current) never above `--max-power-w` / `--max-current-a`, the `Power.Offered` / `Current.Offered` of the same sample, or the charging-profile limit in force at the sample time ([below](#charging-profiles)).                                                    |
-| `electrical.phases` | Per phase P ≤ V·I and P ≥ powerFactorMin·V·I (the sampled `Power.Factor` when present); the phase powers add up to the total; a total without phase pairs lies between one and three phases' worth of V·I. Without a sampled voltage, `--nominal-voltage-v` ±10 % is used.   |
-| `meter.timestamps`  | Samples of a transaction are reported in measurement order; periodic samples are `MeterValueSampleInterval` (2.0.1 `SampledDataCtrlr.TxUpdatedInterval`) apart from the transaction start, ± the tolerance, with no longer gap before the end; none while the interval is 0. |
-| `transaction.order` | 1.6: MeterValues of a transaction only after the StartTransaction.conf that gave its id and before its StopTransaction; one StopTransaction. 2.0.1: one `Started` with the lowest `seqNo`, at most one `Ended` with the highest, `seqNo` contiguous (E01.FR.07, E 1.3.2.1).  |
-| `status.transition` | 1.6: the §4.9 transition table with errata 3.20 (B6, Preparing → Finishing); connector 0 only Available / Unavailable / Faulted. 2.0.1: no Occupied, Faulted or Unavailable → Reserved (H01.FR.11, .12, .14). A BootNotification starts every connector afresh.              |
+| Id                  | What must hold                                                                                                                                                                                                                                                                                                                                  |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `energy.monotonic`  | `Energy.Active.Import.Register` and `…Export.Register` never fall within a transaction; 1.6 `meterStart` ≤ every sample ≤ `meterStop`. Samples are ordered by their timestamps (StopTransaction `transactionData` repeats earlier ones). A `Transaction.Begin` reading repeated in 2.x `Ended` has the register already reported for the begin. |
+| `energy.integral`   | Between two samples with E and P: ΔE within `[min(P1,P2)·Δt·(1−tol), max(P1,P2)·Δt·(1+tol)]` plus the wire rounding of E and P, the integral of a power that moves monotonically between them. A status or charging-state change in between lowers the bound to 0.                                                                              |
+| `soc.consistent`    | SoC within 0..100, not falling while the EV imports; with `--battery-capacity-wh`, ΔSoC · capacity / 100 within `[efficiencyMin · ΔE, ΔE]` plus rounding, for every pair and for the first-to-last span.                                                                                                                                        |
+| `limit.power`       | Power (and current) never above `--max-power-w` / `--max-current-a`, the `Power.Offered` / `Current.Offered` of the same sample, or the charging-profile limit in force at the sample time ([below](#charging-profiles)).                                                                                                                       |
+| `electrical.phases` | Per phase P ≤ V·I and P ≥ powerFactorMin·V·I (the sampled `Power.Factor` when present); the phase powers add up to the total; a total without phase pairs lies between one and three phases' worth of V·I. Without a sampled voltage, `--nominal-voltage-v` ±10 % is used.                                                                      |
+| `meter.timestamps`  | Samples of a transaction are reported in measurement order, except the [begin reading in Ended](#the-begin-reading-in-ended); periodic samples are `MeterValueSampleInterval` (2.0.1 `SampledDataCtrlr.TxUpdatedInterval`) apart from the transaction start, ± the tolerance, with no longer gap before the end; none while the interval is 0.  |
+| `transaction.order` | 1.6: MeterValues of a transaction only after the StartTransaction.conf that gave its id and before its StopTransaction; one StopTransaction. 2.0.1: one `Started` with the lowest `seqNo`, at most one `Ended` with the highest, `seqNo` contiguous (E01.FR.07, E 1.3.2.1).                                                                     |
+| `status.transition` | 1.6: the §4.9 transition table with errata 3.20 (B6, Preparing → Finishing); connector 0 only Available / Unavailable / Faulted. 2.0.1: no Occupied, Faulted or Unavailable → Reserved (H01.FR.11, .12, .14). A BootNotification starts every connector afresh.                                                                                 |
 
 The sample interval is read from the trace (an accepted 1.6
 `ChangeConfiguration` of `MeterValueSampleInterval`, an accepted 2.0.1
 `SetVariables` of `SampledDataCtrlr.TxUpdatedInterval`), else from
 `--sample-interval-s`; without either the gap checks are not evaluated. A
 BootNotification between two samples skips that gap.
+
+### The begin reading in Ended
+
+2.x `TransactionEvent(Ended)` carries the reading taken at the start of the
+transaction once more (2.0.1 E06.FR.11), after every periodic sample was sent.
+Only a meter value in `Ended` whose readings all have the context
+`Transaction.Begin` is not compared with the samples of earlier messages. It is
+held to this instead:
+
+- the meter values inside `Ended` are in time order (`meter.timestamps`);
+- it is not later than any sample already reported for the transaction
+  (`meter.timestamps`);
+- when a begin reading was already reported, its registers are the same, in Wh
+  and with the wire rounding of both (`energy.monotonic`).
+
+Any other sample older than one already reported is a violation, also inside
+`Ended`. 1.6 StopTransaction `transactionData` is a history by definition and is
+not part of the order check.
 
 ### Charging profiles
 

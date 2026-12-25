@@ -36,6 +36,7 @@ export const TABLES: readonly TableSpec[] = [
   { name: "charge_points", perCp: true, resetOnStateReset: true },
   { name: "blueprints", perCp: false, resetOnStateReset: true },
   { name: "fleet_templates", perCp: false, resetOnStateReset: true },
+  { name: "tls_roots", perCp: false, resetOnStateReset: true },
   { name: "charge_point_state", perCp: true, resetOnStateReset: true },
   { name: "connector_runtime", perCp: true, resetOnStateReset: true },
   { name: "tx_ended_samples", perCp: true, resetOnStateReset: true },

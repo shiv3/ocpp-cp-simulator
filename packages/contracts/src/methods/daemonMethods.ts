@@ -7,6 +7,12 @@ import {
 } from "../events";
 import { subscribeResultSchema } from "../envelope";
 import { connectionProbeResultSchema } from "../connectionProbe";
+import {
+  tlsRootFingerprintSchema,
+  tlsRootImportParamsSchema,
+  tlsRootImportResultSchema,
+  tlsRootSchema,
+} from "../tlsRoot";
 import { labelsSchema } from "../labels";
 import { CHARGING_SESSION_OUTCOMES } from "../chargingSession";
 import { SCENARIO_RUN_EXECUTION_STATES, SCENARIO_VERDICTS } from "../scenario";
@@ -88,6 +94,16 @@ export const DAEMON_METHODS = {
   "blueprint.delete": {
     // `.min(1)` like `blueprintSchema.id`: an empty id names no blueprint.
     params: z.object({ id: STR_256.min(1) }),
+    result: z.object({ ok: z.literal(true) }),
+  },
+  // #1143: the daemon's shared TLS root registry. Public CA certificates only.
+  "tls_root.list": { params: EMPTY, result: ARRAY_1000(tlsRootSchema) },
+  "tls_root.import": {
+    params: tlsRootImportParamsSchema,
+    result: tlsRootImportResultSchema,
+  },
+  "tls_root.delete": {
+    params: z.object({ fingerprint: tlsRootFingerprintSchema }),
     result: z.object({ ok: z.literal(true) }),
   },
   "cp.create_many": {

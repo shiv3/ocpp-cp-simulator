@@ -21,6 +21,7 @@ sources:
   - packages/core/src/cp/infrastructure/transport/wsUrlWithBasic.ts (scheme rule, issue #277; TLS options, issue #289)
   - https://gist.github.com/juherr/2c5ca12a562a07f7a0da7ccbbb46b160 (profile 2 behind a TLS-terminating edge, measured on 0.7.8; issue #289)
 related:
+  - ../analyses/per-charge-point-tls-trust.md
   - ../entities/cli.md
   - ../entities/csms-peers.md
   - access-control.md

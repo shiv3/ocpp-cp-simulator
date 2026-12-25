@@ -242,6 +242,9 @@ ${FLEET_TEMPLATES_TABLE_SQL}
 -- of the station document.
 ${LOCAL_AUTH_LIST_TABLE_SQL}
 
+-- Shared registry of public CA certificates (#1143). Daemon-side only.
+${TLS_ROOTS_TABLE_SQL}
+
 CREATE TABLE IF NOT EXISTS charge_point_state (
   cp_id             TEXT PRIMARY KEY,
   desired_connected INTEGER NOT NULL DEFAULT 0,
@@ -406,6 +409,7 @@ import { FLEET_TEMPLATES_TABLE_SQL } from "./migrations/0027-fleet-templates";
 import { LOCAL_AUTH_LIST_TABLE_SQL } from "./migrations/0035-local-auth-list";
 import { TX_ENDED_SAMPLES_TABLE_SQL } from "./migrations/0033-tx-ended-samples";
 import { DISPLAY_MESSAGES_TABLE_SQL } from "./migrations/0040-display-messages";
+import { TLS_ROOTS_TABLE_SQL } from "./migrations/0041-tls-roots";
 import {
   LEGACY_STARTUP_SOURCE_PREFIX,
   legacyGeneratedBaseId,

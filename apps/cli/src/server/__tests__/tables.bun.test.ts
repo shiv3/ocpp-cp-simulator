@@ -119,6 +119,10 @@ function populate(db: BunSqliteDatabase, cpIds: readonly string[]): void {
     [t],
   );
   db.run(
+    "INSERT OR REPLACE INTO tls_roots (fingerprint, pem, subject, issuer, not_before, not_after, self_signed, created_at) VALUES ('fp', 'pem', 'CN=R', 'CN=R', ?, ?, 1, ?)",
+    [t, t, t],
+  );
+  db.run(
     "INSERT OR REPLACE INTO vehicle_profiles (id, name, body, updated_at) VALUES ('vp', 'VP', '{}', ?)",
     [t],
   );

@@ -4,6 +4,7 @@ import {
   type AvailabilityChange,
   type AvailabilityState,
 } from "../../../station-kernel/availability";
+import type { Connector } from "../connector/Connector";
 import type { ConnectorRuntimeSnapshot } from "../persistence/ConnectorRuntimeRepository";
 import type { StationStore } from "../persistence/StationStore";
 import type { StationState } from "../services/StationState";
@@ -36,6 +37,28 @@ export class AvailabilityLevels {
 
   get station(): OCPPAvailability {
     return this.state?.station ? "Inoperative" : "Operative";
+  }
+
+  /**
+   * Whether the station as a whole is out of service now. One that was set
+   * Inoperative still serves while a transaction the change was `Scheduled`
+   * behind runs (1.6 §5.2, 2.0.1 G04.FR.06).
+   */
+  stationWithdrawn(
+    connectors: Iterable<
+      Pick<Connector, "hasRunningTransaction" | "scheduledAvailability">
+    >,
+  ): boolean {
+    if (this.station === "Operative") return false;
+    for (const connector of connectors) {
+      if (
+        connector.hasRunningTransaction &&
+        connector.scheduledAvailability === "Inoperative"
+      ) {
+        return false;
+      }
+    }
+    return true;
   }
 
   change(change: AvailabilityChange): void {

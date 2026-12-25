@@ -420,9 +420,12 @@ export class BootLifecycle {
   private applyBootAccepted(interval: number): void {
     // Send connector 0 (charge point level) status first
     // A station set Inoperative as a whole stays so across the reboot (1.6
-    // §5.2, 2.0.1 G03.FR.08): it is Available only when its availability says so.
+    // §4.9, §5.2, 2.0.1 G03.FR.08): it is Available only when its availability
+    // says so.
     const stationStatus =
-      this.host.chargePoint.connectorWiring.levels.station === "Inoperative"
+      this.host.chargePoint.connectorWiring.levels.stationWithdrawn(
+        this.host.connectors().values(),
+      )
         ? OCPPStatus.Unavailable
         : OCPPStatus.Available;
     this.host.chargePoint.updateConnectorStatus(0, stationStatus);

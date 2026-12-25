@@ -13,6 +13,7 @@ import {
 import { isOcpp2Version } from "../../../domain/types/OcppVersion";
 import type { TransactionPorts } from "../../../domain/engine/ChargePointEngine";
 import { LogType } from "../../../shared/Logger";
+import { withdrawStation } from "./availability";
 
 export const nowDate = (cp: ChargePoint): Date => new Date(cp.clock.now());
 
@@ -203,16 +204,7 @@ export function stopTransaction(
     connectorId: connector.id,
     write: { kind: "scheduledAvailability", value: null },
   });
-  // 2.x G04.FR.06: a station-wide Inoperative answered Scheduled takes the
-  // station itself Unavailable once its last transaction has finished.
-  if (
-    isOcpp2Version(cp.ocppVersion) &&
-    cp.connectorWiring.levels.station === "Inoperative" &&
-    cp.status !== OCPPStatus.Unavailable &&
-    ![...cp.connectors.values()].some((c) => c.hasRunningTransaction)
-  ) {
-    cp.updateConnectorStatus(0, OCPPStatus.Unavailable);
-  }
+  withdrawStation(cp);
 
   // #597: a Reset OnIdle answered `Scheduled` boots once its last targeted
   // transaction ends.

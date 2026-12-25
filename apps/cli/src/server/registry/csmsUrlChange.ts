@@ -176,6 +176,19 @@ export function wireCsmsUrlChange(
   });
 }
 
+/** The stored chargerCapabilities names `csmsUrlChange`; anything unreadable
+ *  counts as absent, so a damaged row never widens what is allowed. */
+function hasCsmsUrlChangeCapability(raw: string | null): boolean {
+  if (!raw) return false;
+  try {
+    const value = JSON.parse(raw) as { csmsUrlChange?: unknown } | null;
+    const flag = value?.csmsUrlChange;
+    return typeof flag === "object" && flag !== null && !Array.isArray(flag);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * A daemon restart is a reboot of every charge point: a pending `SimCsmsUrl`
  * and/or `SimOcppVersion` of an opted-in 1.6J row is written to its
@@ -216,8 +229,9 @@ export function applyPendingCsmsUrlsFromDatabase(
         ws_url: string;
         ocpp_version: string | null;
         supervision_urls: string | null;
+        charger_capabilities: string | null;
       }>(
-        "SELECT ws_url, ocpp_version, supervision_urls FROM charge_points WHERE cp_id = ?",
+        "SELECT ws_url, ocpp_version, supervision_urls, charger_capabilities FROM charge_points WHERE cp_id = ?",
         [cpId],
       );
       const optIn = database.get<{ value: string }>(
@@ -242,10 +256,12 @@ export function applyPendingCsmsUrlsFromDatabase(
           : previous.ocppVersion !== "OCPP-1.6J" ||
               row.supervision_urls !== null
             ? "the charge point cannot switch its URL"
-            : optIn?.value !== "true"
-              ? `${CSMS_URL_CHANGE_KEY} is off`
-              : (csmsUrlRejection(target.url, previous.url) ??
-                ocppVersionRejection(target.ocppVersion));
+            : !hasCsmsUrlChangeCapability(row.charger_capabilities)
+              ? "chargerCapabilities.csmsUrlChange is not set (or cannot be read)"
+              : optIn?.value !== "true"
+                ? `${CSMS_URL_CHANGE_KEY} is off`
+                : (csmsUrlRejection(target.url, previous.url) ??
+                  ocppVersionRejection(target.ocppVersion));
       if (reason !== undefined) throw new Error(reason);
       if (
         target &&

@@ -50,11 +50,30 @@ export function assertBrowserLocalTlsSupported(
   }
 }
 
-/** The part of a definition that decides whether stored state still fits it. */
+/** A URL as compared: parsed (case of the host, default port, empty path). */
+function normalizeUrl(url: string): string {
+  try {
+    return new URL(url).href;
+  } catch {
+    return url;
+  }
+}
+
+/**
+ * The part of a definition that decides whether stored state still fits it:
+ * the daemon's rule for keeping open state (`keepsOpenState`). A transaction
+ * id is the old CSMS's, so a station that dials another CSMS (`wsUrl`, or the
+ * SOAP `centralSystemUrl`, which defaults to `wsUrl`) starts clean, as does
+ * one with another OCPP version or connector count.
+ */
 function definitionFingerprint(definition: LocalChargePointDefinition): string {
   return JSON.stringify({
-    ocppVersion: definition.ocppVersion ?? "",
+    ocppVersion: definition.ocppVersion ?? "OCPP-1.6J",
     connectors: definition.connectorNumber,
+    wsUrl: normalizeUrl(definition.wsUrl),
+    centralSystemUrl: normalizeUrl(
+      definition.centralSystemUrl ?? definition.wsUrl,
+    ),
   });
 }
 

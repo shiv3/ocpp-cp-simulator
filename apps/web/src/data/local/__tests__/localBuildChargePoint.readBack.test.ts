@@ -16,6 +16,7 @@ vi.mock("sql.js/dist/sql-wasm.wasm?url", () => ({
 
 import type { ChargePoint } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
 import { DefaultBootNotification } from "@ocpp-cp-simulator/core/cp/domain/types/OcppTypes";
+import { LocalChargePointService } from "../LocalChargePointService";
 import { SqlJsDatabase } from "../../sqlite/SqlJsDatabase";
 import { attachConnectorPersistence } from "../localConnectorPersistence";
 import {
@@ -111,6 +112,30 @@ describe("buildChargePoint read-back (page reload)", () => {
     expect(runtimeRows(database)).toBe(0);
   });
 
+  it("starts fresh when the CSMS address changed, keeps state for the same address written differently", async () => {
+    const database = await SqlJsDatabase.create();
+    const first = buildChargePoint(database, DEFINITION);
+    first.configuration.applyChange("AuthorizeBeforeLocalStart", "false");
+    await first.startTransaction("TAG-RB", 1);
+    first.dispose();
+
+    const same = buildChargePoint(database, {
+      ...DEFINITION,
+      wsUrl: "WS://LOCALHOST:9000/ocpp/",
+    });
+    built.push(same);
+    expect(same.getConnector(1)?.transaction).toBeTruthy();
+    same.dispose();
+
+    const other = buildChargePoint(database, {
+      ...DEFINITION,
+      wsUrl: "ws://other-csms.example:9000/ocpp/",
+    });
+    built.push(other);
+    expect(other.getConnector(1)?.transaction ?? null).toBeNull();
+    expect(runtimeRows(database)).toBe(0);
+  });
+
   it("is not blocked by a damaged stored row", async () => {
     const database = await SqlJsDatabase.create();
     const first = buildChargePoint(database, DEFINITION);
@@ -133,5 +158,27 @@ describe("buildChargePoint read-back (page reload)", () => {
     const cp = buildChargePoint(null, DEFINITION);
     built.push(cp);
     expect(cp.getConnector(1)?.transaction ?? null).toBeNull();
+  });
+
+  it("a URL edited in a running page does not rebuild the station; the next page starts fresh", async () => {
+    const database = await SqlJsDatabase.create();
+    const service = new LocalChargePointService(database);
+    await service.syncLocalChargePoints([DEFINITION]);
+    const cp = service.getLocalChargePoint(DEFINITION.id) as ChargePoint;
+    cp.configuration.applyChange("AuthorizeBeforeLocalStart", "false");
+    await cp.startTransaction("TAG-RB", 1);
+
+    const edited = { ...DEFINITION, wsUrl: "ws://other-csms.example:9000/" };
+    await service.syncLocalChargePoints([edited]);
+    // Today and still: the running station object is kept as it is.
+    expect(service.getLocalChargePoint(DEFINITION.id)).toBe(cp);
+    expect(cp.getConnector(1)?.transaction).toBeTruthy();
+    await service.syncLocalChargePoints([]);
+
+    const reloaded = new LocalChargePointService(database);
+    await reloaded.syncLocalChargePoints([edited]);
+    const next = reloaded.getLocalChargePoint(DEFINITION.id) as ChargePoint;
+    expect(next.getConnector(1)?.transaction ?? null).toBeNull();
+    await reloaded.syncLocalChargePoints([]);
   });
 });

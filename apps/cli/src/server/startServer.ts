@@ -385,6 +385,9 @@ export async function startServer(
       authenticated: vehicleCatalog?.authenticated ?? false,
     },
   });
+  // #979: the one principal every caller that passes the gates acts as
+  // (`--web-console-basic-auth-role` narrows it; default every permission).
+  const principal = principalForAuthMode(opts.webConsoleBasicAuth);
   const socketIo = attachSocketIo({
     registry,
     bus,
@@ -400,6 +403,7 @@ export async function startServer(
     chargePointService,
     fileReload,
     webConsoleBasicAuth: opts.webConsoleBasicAuth,
+    principal,
     cpBulkWaitMs: opts.cpBulkWaitMs,
     requestShutdown: () => {
       lifecycle?.requestShutdown();
@@ -465,7 +469,7 @@ export async function startServer(
     cpBulkWaitMs: opts.cpBulkWaitMs,
     // #979: `POST /mcp` sits behind the same gate as socket.io, so its calls
     // act as the same principal.
-    principal: principalForAuthMode(opts.webConsoleBasicAuth),
+    principal,
   });
   const mcpHandler = createMcpHandler(runtimeDeps);
 
@@ -510,6 +514,7 @@ export async function startServer(
     database,
     healthPath: opts.healthPath,
     webConsoleBasicAuth: opts.webConsoleBasicAuth,
+    principal,
     socketIo: socketIoRoute,
     mcp: { handler: mcpHandler },
     metrics: metricsConfig,
@@ -525,6 +530,7 @@ export async function startServer(
         database,
         healthPath: opts.healthPath,
         webConsoleBasicAuth: opts.webConsoleBasicAuth,
+        principal,
         socketIo: socketIoRoute,
         mcp: { handler: mcpHandler },
         metrics: metricsConfig,
@@ -544,7 +550,10 @@ export async function startServer(
     // Visible-on-startup log line so an operator can confirm the gate is on.
     // Credential values are intentionally not logged.
     serverLog(
-      `HTTP Basic Auth: enabled (health path ${opts.healthPath} exempt)`,
+      `HTTP Basic Auth: enabled (health path ${opts.healthPath} exempt` +
+        (opts.webConsoleBasicAuth.role
+          ? `, role ${opts.webConsoleBasicAuth.role})`
+          : ")"),
     );
   }
   serverLog(`Health endpoint: GET ${opts.healthPath}`);

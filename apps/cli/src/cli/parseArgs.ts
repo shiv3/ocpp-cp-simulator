@@ -30,6 +30,7 @@ import {
 import { printUsage } from "./usage";
 import { createParseState } from "./flags/parseState";
 import { parseCpFlag } from "./flags/cpFlags";
+import { parseBasicAuthRole } from "./basicAuthRole";
 import { parseServerFlag } from "./flags/serverFlags";
 import { parseSoapSecurityFlag } from "./flags/soapSecurityFlags";
 import { parseConnectionFlag } from "./flags/connectionFlags";
@@ -484,11 +485,16 @@ export function parseArgs(argv: string[]): CLIOptions {
     );
     process.exit(1);
   }
+  const webConsoleBasicAuthRole = parseBasicAuthRole(
+    s.webConsoleBasicAuthRole,
+    Boolean(s.webConsoleBasicAuthUser),
+  );
   const webConsoleBasicAuth =
     s.webConsoleBasicAuthUser && s.webConsoleBasicAuthPass
       ? {
           username: s.webConsoleBasicAuthUser,
           password: s.webConsoleBasicAuthPass,
+          ...(webConsoleBasicAuthRole ? { role: webConsoleBasicAuthRole } : {}),
         }
       : null;
 

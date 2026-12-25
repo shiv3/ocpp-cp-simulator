@@ -176,6 +176,10 @@ export function parseCpFlag(
       s.webConsoleBasicAuthPass = requireSecretValue(arg, next);
       cur.i++;
       break;
+    case "--web-console-basic-auth-role":
+      s.webConsoleBasicAuthRole = next ?? "";
+      cur.i++;
+      break;
     case "--http-basic-auth-user":
       s.httpBasicAuthUser = requireFlagValue(arg, next);
       cur.i++;

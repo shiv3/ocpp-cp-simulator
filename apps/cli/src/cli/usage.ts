@@ -172,6 +172,12 @@ Options:
                            configured health path (--health-path, default
                            /v1/healthz) is always served without auth so
                            k8s probes / load balancers keep working.
+  --web-console-basic-auth-role <role>
+                           What the Basic Auth credential may do (#979):
+                           viewer, operator, editor or admin (default
+                           admin, every permission). Socket.IO, MCP and
+                           /metrics all act as it. Needs
+                           --web-console-basic-auth-user/pass.
   --http-basic-auth-user <u>
                            Basic auth user the CLIENT modes (--send / --stop /
                            --events) send to a daemon protected by

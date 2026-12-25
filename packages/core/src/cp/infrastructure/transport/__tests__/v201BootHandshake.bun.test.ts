@@ -1,16 +1,27 @@
 import { describe, it, expect } from "bun:test";
-import { startMockCsms, normalizeTranscript } from "./mockCsms";
+import { normalizeTranscript } from "./mockCsms";
+import { frameArray, receivedFrames, startMemoryCsms } from "./memoryCsms";
 import { createChargePoint } from "../../charge-point/createChargePoint";
 import { DefaultBootNotification } from "../../../domain/types/OcppTypes";
 
 describe("OCPP 2.0.1 boot handshake", () => {
   it("boots, accepts, then reports station and connector availability", async () => {
-    const csms = startMockCsms();
+    const server = startMemoryCsms({
+      version: "2.0.1",
+      answers: {
+        BootNotification: {
+          status: "Accepted",
+          currentTime: "2026-06-24T00:00:00.000Z",
+          interval: 300,
+        },
+        StatusNotification: {},
+      },
+    });
     const cp = createChargePoint(
       "CP201",
       DefaultBootNotification,
       2,
-      csms.url,
+      server.url,
       null,
       null,
       null,
@@ -23,9 +34,10 @@ describe("OCPP 2.0.1 boot handshake", () => {
 
     try {
       cp.connect();
+      const csms = await server.connected;
 
       const boot = await csms.waitForCall("BootNotification");
-      expect(csms.received[0][2]).toBe("BootNotification");
+      expect(receivedFrames(csms)[0][2]).toBe("BootNotification");
       expect(boot.payload).toMatchObject({
         reason: "PowerUp",
         chargingStation: {
@@ -34,23 +46,20 @@ describe("OCPP 2.0.1 boot handshake", () => {
         },
       });
 
-      csms.replyCallResult(boot.messageId, {
-        status: "Accepted",
-        currentTime: "2026-06-24T00:00:00.000Z",
-        interval: 300,
-      });
-
       // B01.FR.05: connectors only; the station scope (evseId 0) has no
       // StatusNotification (#703).
       for (const evseId of [1, 2]) {
-        const status = await csms.waitForFrame(
-          (f) =>
-            f[0] === 2 &&
-            f[2] === "StatusNotification" &&
-            (f[3] as { evseId?: number; connectorId?: number }).evseId ===
-              evseId &&
-            (f[3] as { evseId?: number; connectorId?: number }).connectorId ===
-              1,
+        const status = frameArray(
+          await csms.waitForFrame(
+            (f) =>
+              f.direction === "in" &&
+              f.frame.kind === "call" &&
+              f.frame.action === "StatusNotification" &&
+              (f.frame.payload as { evseId?: number; connectorId?: number })
+                .evseId === evseId &&
+              (f.frame.payload as { evseId?: number; connectorId?: number })
+                .connectorId === 1,
+          ),
         );
         expect(status[3]).toMatchObject({
           evseId,
@@ -59,10 +68,10 @@ describe("OCPP 2.0.1 boot handshake", () => {
         });
       }
 
-      expect(normalizeTranscript(csms.received)).toMatchSnapshot();
+      expect(normalizeTranscript(receivedFrames(csms))).toMatchSnapshot();
     } finally {
       cp.disconnect();
-      await csms.stop();
+      server.stop();
     }
   });
 });

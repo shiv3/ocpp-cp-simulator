@@ -9,7 +9,7 @@ import type {
 } from "../OCPPWebSocket";
 import type { Settlement } from "../network-sim";
 import type { ProtocolCodec } from "../profile/ProtocolProfile";
-import { behaviorTapOf } from "../behaviorTap";
+import { interceptOutgoing } from "./interceptOutgoingV16";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import type { Transaction } from "../../../domain/connector/Transaction";
 import type { PendingMessageQueue } from "../../../domain/transport/PendingMessageQueue";
@@ -140,7 +140,7 @@ export class SerialCallQueueV16 {
       salvageOrDiscard: (entry, reason) => this.salvageOrDiscard(entry, reason),
       holdToOfflineQueue: (reason) => this.holdToOfflineQueue(reason),
       interceptOutgoing: (action, payload, onDropped) =>
-        this.interceptOutgoing(action, payload, onDropped),
+        this.intercept(action, payload, onDropped),
       pumpSerialQueue: () => this.pumpSerialQueue(),
       generateMessageId: () => this.generateMessageId(),
       releaseHold: () => this.releaseHold(),
@@ -214,8 +214,17 @@ export class SerialCallQueueV16 {
     // it is replayed (once per transmission, like the 2.x handler).
     let wire: OcppMessageRequestPayload | undefined;
     let interceptedHere = false;
-    if (!intercepted && this._webSocket.isConnected()) {
-      const decision = this.interceptOutgoing(action, payload, onDropped);
+    // A Stop / MeterValues of a transaction whose StartTransaction.req is
+    // still unanswered carries the placeholder id until the conf comes
+    // (`applyStartOutcome`, at the pump). beforeSend waits for the id: it runs
+    // there, once, on the payload that is written.
+    const awaitsStartId =
+      !intercepted &&
+      startRef !== undefined &&
+      isTransactionRelated(action) &&
+      this.isStartLive(startRef);
+    if (!intercepted && !awaitsStartId && this._webSocket.isConnected()) {
+      const decision = this.intercept(action, payload, onDropped);
       if (decision === "dropped") return;
       wire = decision;
       interceptedHere = true;
@@ -237,6 +246,7 @@ export class SerialCallQueueV16 {
       attempt,
       ...(startRef && { startRef }),
       intercepted: intercepted || interceptedHere,
+      ...(awaitsStartId && { awaitsStartId }),
     });
     this.pumpSerialQueue();
   }
@@ -367,36 +377,18 @@ export class SerialCallQueueV16 {
     for (const entry of held) this.salvageOrDiscard(entry, reason);
   }
 
-  /**
-   * The behaviors' beforeSend for one transmission. Returns the payload to
-   * write when a behavior changed it (`undefined`: unchanged), or "dropped"
-   * after telling the caller: nothing is queued and nothing is written, the
-   * serial queue is not held up.
-   */
-  private interceptOutgoing(
+  private readonly intercept = (
     action: OCPPAction,
     payload: OcppMessageRequestPayload,
     onDropped?: (reason: string) => void,
-  ): OcppMessageRequestPayload | undefined | "dropped" {
-    const decision = behaviorTapOf(this._chargePoint).beforeSend(
+  ) =>
+    interceptOutgoing(
+      this._chargePoint,
+      this._logger,
       action,
       payload,
+      onDropped,
     );
-    if ("drop" in decision) {
-      this._logger.warn(
-        `Dropping ${action}: a behavior's beforeSend dropped it`,
-        LogType.OCPP,
-      );
-      onDropped?.("dropped_by_behavior");
-      // A dropped Heartbeat is a Heartbeat the CSMS never answered: the
-      // idle timer still goes on, or the periodic Heartbeat would stop for good.
-      if (action === OCPPAction.Heartbeat) {
-        this._chargePoint.notifyOutgoingCall(false);
-      }
-      return "dropped";
-    }
-    return decision.payload as OcppMessageRequestPayload;
-  }
 
   /**
    * Centralize custody: a CALL with a waiting caller tells it; otherwise
@@ -462,6 +454,17 @@ export class SerialCallQueueV16 {
       // #565: the id its transaction's StartTransaction.req got, if that
       // answer came after the message was built.
       applyStartOutcome(head, this._startOutcomes);
+      if (head.awaitsStartId && this._webSocket.isConnected()) {
+        head.awaitsStartId = false;
+        const decision = this.intercept(
+          head.action,
+          head.payload,
+          head.onDropped,
+        );
+        if (decision === "dropped") continue;
+        if (decision !== undefined) head.wire = decision;
+        head.intercepted = true;
+      }
       this._requests.add({
         type: OCPPMessageType.CALL,
         action: head.action,

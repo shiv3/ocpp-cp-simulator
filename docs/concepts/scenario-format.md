@@ -56,7 +56,7 @@ related:
   - ../entities/cli.md
   - vehicle-profiles.md
   - charger-engine.md
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # Scenario File Format (v1.17)
@@ -231,6 +231,14 @@ A trigger's `timeout` is in seconds; `0` or absent waits forever. A `delay` need
 `status` / `targetStatus` fields use the `OCPPStatus` enum: `Available`,
 `Preparing`, `Charging`, `SuspendedEVSE`, `SuspendedEV`, `Finishing`,
 `Reserved`, `Unavailable`, `Faulted`.
+
+### `statusChange` ignores `errorCode`
+
+A `statusChange` node moves the connector to `status` and reports it with `errorCode: "NoError"`. `errorCode`, `info`,
+`vendorErrorCode` and `vendorId` belong to the `statusNotification` node and are not read here. A saved scenario that
+carries them still runs, as it always did; the run's log warns once per node, and the validation reports
+`statusChangeFieldIgnored` (a warning, `data.fields` lists them). Use a `statusNotification` node to send a status with an
+error code.
 
 ### Steps that cannot do what they say
 
@@ -863,6 +871,8 @@ counts, so a node only a `duplicateHandle` edge leads to is unreachable), and, f
   purpose is `callResponse` with `kind: "none"`.
 - `unknownMatcher`, `badMatcherArgument`, `unreachableCase` (warnings, on a `switch`, with `data.handle` naming
   the `case-<n>`; not path-dependent) — see [`$match` cases](#switch-match-cases-schema-17).
+- `statusChangeFieldIgnored` (warning, on a `statusChange` node, `data.fields`) — it carries `errorCode`, `info`,
+  `vendorErrorCode` or `vendorId`, which that node never reads; see [`statusChange` ignores `errorCode`](#statuschange-ignores-errorcode).
 - `edgeIntoStart` (warning) — an edge back into a Start that fans out. It is
   followed, but Start then runs as a step: the run goes on along its first
   edge only. Into a Start with one edge it is an ordinary loop.

@@ -24,7 +24,8 @@ ocpp-cp-sim trace replay <trace.jsonl | -> --csms <ws-url> [--cp-id <id>]
                          [--speed <factor> | --no-wait] [--max-gap <ms>]
                          [--keep-timestamps] [--raw]
                          [--on-unexpected-call not-implemented|fail]
-                         [--reply-timeout <ms>] [--settle <ms>] [--connect-timeout <ms>]
+                         [--reply-timeout <ms>] [--csms-call-timeout <ms>] [--settle <ms>]
+                         [--connect-timeout <ms>] [--basic-auth-user <u>] [--basic-auth-pass <p>]
                          [--json] [--max-shown <n>] [--trace-output <path>]
 ```
 
@@ -54,24 +55,53 @@ optional `@open-ocpp-trace/*` packages; only `--trace-output` of the replay
    the same way the simulator builds it.
 2. **Connects** with the subprotocol of the recorded `ocppVersion`
    (`ocpp1.6`, `ocpp2.0.1`, `ocpp2.1`); `--ocpp-version` overrides it. A CSMS
-   that selects another subprotocol is an error. Basic Auth, client certificates
-   and custom TLS settings are not supported by this command.
+   that selects another subprotocol is an error. `--basic-auth-user` (default:
+   the station identity) and `--basic-auth-pass` send HTTP Basic Auth in the
+   handshake, as the station does (the same flags as a station run). The password
+   is never printed in a message, written to the `--trace-output` file or left in
+   a URL shown in an error: the URL of a message has its user, password and query
+   removed. Client certificates and custom TLS settings are not supported.
+   **One socket is used for the whole replay.** The trace format has no
+   connection events, so a trace that holds several connections of the station
+   (a reboot, a reconnect) is replayed as one: the BootNotification after the
+   reboot is just another CALL, and the recorded time between the connections
+   is kept as idle time.
 3. **Sends every recorded `cp-to-csms` CALL, in recorded order.**
    - Before CALL _n_ the player waits for the live reply to every earlier CALL
      whose reply the recording had already received at that point. CALLs the
      recording sent without waiting for a reply are sent without waiting. No
      concurrency is invented.
-   - The wait after that is the **recorded gap**: the time between the record
-     before the CALL (the reply it followed, or the previous CALL) and the CALL,
-     counted from the later of the previous send and the replies waited for.
-   - `--speed <f>` divides the gap (`2` = twice as fast). `--speed 0` or
-     `--no-wait` sends as fast as the replies allow. `--max-gap <ms>` caps the
-     wait before a single CALL, after scaling.
+   - It also waits for the **CSMS CALLs recorded before it** (RemoteStart then the
+     StartTransaction it caused, TriggerMessage then the triggered message, Reset
+     then the BootNotification): the live CSMS must send them first, and the
+     replay answers them. A CALL waits for a given CSMS CALL at most
+     `--csms-call-timeout` ms (default 10 000); after that the CSMS CALL is
+     reported missing and nothing waits for it again.
+   - The timing has two parts, and a CALL goes out at the later of them: the
+     **recorded time between the CALLs** keeps the total recorded time (idle
+     minutes included), and the **think time** after the last thing the CALL
+     waited for (a reply, a CSMS CALL) is the recorded time between the record
+     before the CALL and the CALL.
+   - `--speed <f>` divides both (`2` = twice as fast). `--speed 0` or `--no-wait`
+     sends as fast as the replies and CSMS CALLs allow. `--max-gap <ms>` caps
+     each single step of the timeline and each think time, after scaling.
    - A reply that does not come within `--reply-timeout` (default 30 000 ms) is
-     a divergence, and the replay goes on.
+     a divergence, and the replay goes on. `--on-unexpected-call fail` and a lost
+     connection stop the replay at once; the CALLs still waiting for a reply are
+     reported `abandoned` (the verdict says why it stopped).
 4. **Answers the CSMS's CALLs** from the recording ([matching](#matching-the-csms-calls)).
 5. **Compares** the live CSMS with the recording and prints the
    [verdict](#verdict).
+
+## Pairing CALLs with replies
+
+A message id does not identify an exchange in a real recording: a station
+restarts its id counter after a reboot, and some use one constant id. A CALL is
+paired with the **first reply of its id, in the opposite direction, that comes
+after it and before the same id is used by another CALL** of the same direction;
+a reply that no open CALL waits for is ignored. The same rule pairs the CSMS's
+CALLs with the station's replies. During the replay, a repeated id still in
+flight (`--raw` keeps the recorded ids) is answered in order.
 
 ## Matching the CSMS's CALLs
 
@@ -120,8 +150,10 @@ For every CALL sent, the live reply is compared with the recorded one:
   assigns (`transactionId`, `currentTime`, `interval`) are not compared;
 - a CALLERROR is compared by its `errorCode`;
 - a CALLRESULT against a CALLERROR is different;
-- no reply in time is `no-reply`; a CALL the recording has no reply for is
-  `no-recorded-reply` and is not compared.
+- a CALL the recording has no reply for is `no-recorded-reply`: not compared,
+  never a divergence, whatever the live CSMS did;
+- otherwise no reply in time is `no-reply`; a CALL still waiting when the replay
+  stopped is `abandoned`.
 
 CSMS CALLs are `matched`, `out-of-order`, `extra`, or listed as missing. The
 replay is **reproduced** when no CALL differs or lacks a reply, nothing is out of
@@ -151,8 +183,9 @@ and times, or with [`trace check`](trace-check.md) and
 
 ## Not covered
 
-- Authentication (Basic Auth, client certificates) and `wss://` options beyond the
-  runtime's defaults; SOAP traces; frames that are not valid OCPP-J arrays.
+- Client certificates and `wss://` options beyond the runtime's defaults; SOAP
+  traces; frames that are not valid OCPP-J arrays; separate connections of one
+  station (see above).
 - The recorded timing of the station's replies to CSMS CALLs.
 - Reacting to a CSMS CALL beyond the recorded reply: a replayed `RemoteStart`
   does not start anything; the recording's own StartTransaction follows by its

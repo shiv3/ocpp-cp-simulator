@@ -54,6 +54,12 @@ export interface ReplayOptions extends RewriteOptions {
   readonly onUnexpectedCall: "not-implemented" | "fail";
   /** How long to wait for the reply to one CALL. */
   readonly replyTimeoutMs: number;
+  /**
+   * How long a station CALL waits for the CSMS CALL the recording had before
+   * it (RemoteStart, TriggerMessage, Reset, ...). Once it has passed, that
+   * CALL is reported missing and nothing waits for it again.
+   */
+  readonly csmsCallTimeoutMs: number;
   /** After the last reply, how long to wait for CSMS CALLs still missing. */
   readonly settleMs: number;
   readonly newId?: () => string;
@@ -103,6 +109,8 @@ export async function runReplay(
   const abort = (reason: string): void => {
     aborted ??= reason;
     stop.abort();
+    // Nothing is waited for any more.
+    for (const s of sentList) s.settle(undefined, true);
   };
   const emit = (direction: "cp-to-csms" | "csms-to-cp", text: string): void =>
     options.tap?.(direction, text, clock.now());
@@ -114,24 +122,63 @@ export async function runReplay(
   interface Sent {
     readonly call: PlannedCall;
     readonly messageId: string;
-    settle(reply: RecordedReply | undefined): void;
+    settle(reply: RecordedReply | undefined, abandoned?: boolean): void;
     readonly done: Promise<void>;
     repliedAt: number;
   }
-  const byLiveId = new Map<string, Sent>();
+  /** CALLs waiting for a reply by id; a repeated id answers in order. */
+  const byLiveId = new Map<string, Sent[]>();
   const sentList: Sent[] = [];
 
-  const verdictOf = (s: Sent, live: RecordedReply | undefined): CallVerdict => {
+  interface Arrival {
+    readonly done: Promise<void>;
+    resolve(): void;
+    settled: boolean;
+    timerStarted: boolean;
+    arrivedAt?: number;
+  }
+  const arrivals: Arrival[] = plan.csmsCalls.map(() => {
+    let resolve!: () => void;
+    const done = new Promise<void>((r) => (resolve = r));
+    const a: Arrival = {
+      done,
+      settled: false,
+      timerStarted: false,
+      resolve: () => {
+        a.settled = true;
+        resolve();
+      },
+    };
+    return a;
+  });
+  /** Waits for a recorded CSMS CALL to arrive, at most once per CALL for the timeout. */
+  const waitForCsmsCall = async (k: number): Promise<number | undefined> => {
+    const a = arrivals[k];
+    if (a === undefined) return undefined;
+    if (!a.settled && !a.timerStarted) {
+      a.timerStarted = true;
+      void clock.sleep(options.csmsCallTimeoutMs, stop.signal).then(a.resolve);
+    }
+    await a.done;
+    return a.arrivedAt;
+  };
+
+  const verdictOf = (
+    s: Sent,
+    live: RecordedReply | undefined,
+    abandoned: boolean,
+  ): CallVerdict => {
     const base = {
       index: s.call.index,
       action: s.call.action,
       recordedMessageId: s.call.messageId,
       sentMessageId: s.messageId,
     };
-    if (live === undefined)
-      return { ...base, outcome: "no-reply", differences: [] };
+    if (abandoned) return { ...base, outcome: "abandoned", differences: [] };
     if (s.call.recordedReply === undefined)
       return { ...base, outcome: "no-recorded-reply", differences: [] };
+    if (live === undefined)
+      return { ...base, outcome: "no-reply", differences: [] };
     const differences = compareReplies(s.call.recordedReply, live);
     return {
       ...base,
@@ -141,10 +188,12 @@ export async function runReplay(
   };
 
   const onReply = (frame: unknown[]): void => {
-    const sent = byLiveId.get(String(frame[1]));
+    const id = String(frame[1]);
     const live = toLiveReply(frame);
+    const queue = byLiveId.get(id);
+    const sent = queue?.shift();
+    if (queue?.length === 0) byLiveId.delete(id);
     if (!sent || !live) return;
-    byLiveId.delete(sent.messageId);
     if (
       live.kind === "CALLRESULT" &&
       sent.call.action === "StartTransaction" &&
@@ -183,6 +232,9 @@ export async function runReplay(
         ? replyFrame(reply, liveId, clock.now(), options)
         : notImplementedFrame(liveId),
     );
+    const arrival = arrivals[m.recorded.index];
+    arrival.arrivedAt = clock.now();
+    arrival.resolve();
     if (matcher.missing().length === 0) notifyArrival?.();
   };
 
@@ -217,17 +269,17 @@ export async function runReplay(
     let settled = false;
     const timer = new AbortController();
     const done = new Promise<void>((resolve) => {
-      settle = (reply) => {
+      settle = (reply, abandoned = false) => {
         if (settled) return;
         settled = true;
         timer.abort();
         sent.repliedAt = clock.now();
-        calls.push(verdictOf(sent, reply));
+        calls.push(verdictOf(sent, reply, abandoned));
         resolve();
       };
     });
     const sent: Sent = { call, messageId, settle, done, repliedAt: 0 };
-    byLiveId.set(messageId, sent);
+    byLiveId.set(messageId, [...(byLiveId.get(messageId) ?? []), sent]);
     sentList.push(sent);
     void clock.sleep(options.replyTimeoutMs, timer.signal).then(() => {
       if (!settled) settle(undefined);
@@ -239,9 +291,17 @@ export async function runReplay(
   const waitFor = (ms: number): Promise<void> =>
     ms <= 0 ? Promise.resolve() : clock.sleep(ms, stop.signal);
 
-  let lastSendAt = clock.now();
+  const startedAt = clock.now();
+  let lastSendAt = startedAt;
+  let timeline = 0; // recorded time since the first CALL, scaled and capped
+  const scale = (ms: number): number =>
+    Math.min(
+      options.speed > 0 ? ms / options.speed : 0,
+      options.maxGapMs ?? Infinity,
+    );
   for (const call of plan.calls) {
     if (aborted !== undefined) break;
+    timeline += scale(call.sincePreviousCallMs);
     let readyAt = lastSendAt;
     for (const m of call.awaits) {
       const dep = sentList[m];
@@ -249,17 +309,26 @@ export async function runReplay(
       await dep.done;
       readyAt = Math.max(readyAt, dep.repliedAt);
     }
+    for (const k of call.awaitsCsms) {
+      const arrivedAt = await waitForCsmsCall(k);
+      if (arrivedAt !== undefined) readyAt = Math.max(readyAt, arrivedAt);
+    }
     if (aborted !== undefined) break;
-    const scaled = options.speed > 0 ? call.gapMs / options.speed : 0;
-    const gap = Math.min(scaled, options.maxGapMs ?? Infinity);
-    await waitFor(readyAt + gap - clock.now());
+    // After what it waited for the station idles as it did, and in total the
+    // recorded time is kept (the later of the two).
+    const due = Math.max(readyAt + scale(call.gapMs), startedAt + timeline);
+    await waitFor(due - clock.now());
     if (aborted !== undefined) break;
     sendCall(call);
     lastSendAt = clock.now();
   }
   await Promise.all(sentList.map((s) => s.done));
 
-  if (aborted === undefined && matcher.missing().length > 0) {
+  // A CSMS CALL a station CALL already waited for in vain is not waited for again.
+  const stillExpected = matcher
+    .missing()
+    .filter((c) => !arrivals[c.index]?.timerStarted);
+  if (aborted === undefined && stillExpected.length > 0) {
     await new Promise<void>((resolve) => {
       notifyArrival = resolve;
       void clock.sleep(options.settleMs, stop.signal).then(resolve);

@@ -3,6 +3,7 @@
  * station, pairs every CALL with the reply that was recorded for it, and
  * works out which earlier replies a CALL waited for in the recording.
  */
+import { pairReplies } from "./pairing";
 import type {
   PlanResult,
   PlannedCall,
@@ -77,33 +78,30 @@ export function planReplay(
       message: `station "${chosen}" has records of several OCPP versions (${[...versions].join(", ")})`,
     };
 
-  // The reply recorded for each CALL, found by message id and direction.
-  const cpReplyAt = new Map<string, number>(); // replies of the CSMS to station CALLs
-  const csmsReplyAt = new Map<string, number>(); // replies of the station to CSMS CALLs
-  records.forEach((r, i) => {
-    if (r.messageId === undefined) return;
-    if (r.messageType === "CALLRESULT" || r.messageType === "CALLERROR") {
-      const map = r.direction === "csms-to-cp" ? cpReplyAt : csmsReplyAt;
-      if (!map.has(r.messageId)) map.set(r.messageId, i);
-    }
-  });
+  const replyAt = pairReplies(records);
 
   const calls: PlannedCall[] = [];
   const csmsCalls: RecordedCsmsCall[] = [];
   const replyIndexOfCall: number[] = []; // record index of each station CALL's reply, -1 if none
+  const csmsRecordIndex: number[] = []; // record index of each CSMS CALL
   records.forEach((r, i) => {
     if (r.messageType !== "CALL" || r.action === undefined) return;
     if (r.messageId === undefined) return;
     if (r.direction === "cp-to-csms") {
-      const replyAt = cpReplyAt.get(r.messageId);
+      const reply = replyAt.get(i);
       const prevCall = calls.length > 0 ? calls[calls.length - 1] : undefined;
       const from = prevCall ? prevCall.recordIndex : -1;
       const awaits: number[] = [];
       replyIndexOfCall.forEach((at, m) => {
         if (at > from && at < i) awaits.push(m);
       });
+      const awaitsCsms: number[] = [];
+      csmsRecordIndex.forEach((at, k) => {
+        if (at > from && at < i) awaitsCsms.push(k);
+      });
       const before = i > 0 ? time(records[i - 1]) : undefined;
       const own = time(r);
+      const previousOwn = prevCall?.timestampMs;
       calls.push({
         index: calls.length,
         recordIndex: i,
@@ -117,19 +115,25 @@ export function planReplay(
             ? Math.max(0, own - before)
             : 0,
         awaits,
-        ...(replyAt !== undefined
-          ? { recordedReply: toReply(records[replyAt]) }
+        awaitsCsms,
+        sincePreviousCallMs:
+          previousOwn !== undefined && own !== undefined
+            ? Math.max(0, own - previousOwn)
+            : 0,
+        ...(reply !== undefined
+          ? { recordedReply: toReply(records[reply]) }
           : {}),
       });
-      replyIndexOfCall.push(replyAt ?? -1);
+      replyIndexOfCall.push(reply ?? -1);
     } else {
-      const replyAt = csmsReplyAt.get(r.messageId);
+      const reply = replyAt.get(i);
+      csmsRecordIndex.push(i);
       csmsCalls.push({
         index: csmsCalls.length,
         messageId: r.messageId,
         action: r.action,
         payload: r.payload,
-        ...(replyAt !== undefined ? { reply: toReply(records[replyAt]) } : {}),
+        ...(reply !== undefined ? { reply: toReply(records[reply]) } : {}),
       });
     }
   });

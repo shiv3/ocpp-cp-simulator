@@ -18,6 +18,10 @@ export interface TraceReplayArgs {
   readonly onUnexpectedCall: "not-implemented" | "fail";
   readonly replyTimeoutMs: number;
   readonly settleMs: number;
+  /** How long a CALL waits for the CSMS CALL the recording had before it. */
+  readonly csmsCallTimeoutMs: number;
+  readonly basicAuthUser?: string;
+  readonly basicAuthPass?: string;
   readonly connectTimeoutMs: number;
   readonly json: boolean;
   readonly maxShown: number;
@@ -32,7 +36,8 @@ export const TRACE_REPLAY_USAGE =
   "         [--identity <id>] [--ocpp-version 1.6|2.0.1|2.1]\n" +
   "         [--speed <factor> | --no-wait] [--max-gap <ms>]\n" +
   "         [--keep-timestamps] [--raw] [--on-unexpected-call not-implemented|fail]\n" +
-  "         [--reply-timeout <ms>] [--settle <ms>] [--connect-timeout <ms>]\n" +
+  "         [--reply-timeout <ms>] [--csms-call-timeout <ms>] [--settle <ms>] [--connect-timeout <ms>]\n" +
+  "         [--basic-auth-user <u>] [--basic-auth-pass <p>]\n" +
   "         [--json] [--max-shown <n>] [--trace-output <path>]";
 
 const fail = (message: string): TraceReplayParseResult => ({
@@ -56,6 +61,9 @@ export function parseTraceReplayArgs(
   let onUnexpectedCall: TraceReplayArgs["onUnexpectedCall"] = "not-implemented";
   let replyTimeoutMs = 30_000;
   let settleMs = 2_000;
+  let csmsCallTimeoutMs = 10_000;
+  let basicAuthUser: string | undefined;
+  let basicAuthPass: string | undefined;
   let connectTimeoutMs = 10_000;
   let json = false;
   let maxShown = 20;
@@ -118,6 +126,17 @@ export function parseTraceReplayArgs(
       const n = number(1);
       if (n === undefined) return fail("--reply-timeout must be ms >= 1");
       replyTimeoutMs = n;
+    } else if (arg === "--csms-call-timeout") {
+      const n = number(0);
+      if (n === undefined) return fail("--csms-call-timeout must be ms >= 0");
+      csmsCallTimeoutMs = n;
+    } else if (arg === "--basic-auth-user") {
+      basicAuthUser = value();
+      if (!basicAuthUser) return fail("--basic-auth-user needs a username");
+    } else if (arg === "--basic-auth-pass") {
+      basicAuthPass = value();
+      if (basicAuthPass === undefined)
+        return fail("--basic-auth-pass needs a password");
     } else if (arg === "--settle") {
       const n = number(0);
       if (n === undefined) return fail("--settle must be ms >= 0");
@@ -159,6 +178,9 @@ export function parseTraceReplayArgs(
       onUnexpectedCall,
       replyTimeoutMs,
       settleMs,
+      csmsCallTimeoutMs,
+      ...(basicAuthUser !== undefined ? { basicAuthUser } : {}),
+      ...(basicAuthPass !== undefined ? { basicAuthPass } : {}),
       connectTimeoutMs,
       json,
       maxShown,

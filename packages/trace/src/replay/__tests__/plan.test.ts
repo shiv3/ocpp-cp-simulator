@@ -170,3 +170,118 @@ describe("subprotocolFor", () => {
     expect(subprotocolFor("1.5")).toBeUndefined();
   });
 });
+
+describe("message id reuse (a reboot restarts the counter, some stations use one id)", () => {
+  const c = (id: string, at: string, action = "Heartbeat") =>
+    rec({
+      direction: "cp-to-csms",
+      messageType: "CALL",
+      messageId: id,
+      action,
+      payload: {},
+      timestamp: at,
+    });
+  const r = (id: string, at: string, payload: unknown = {}) =>
+    rec({
+      direction: "csms-to-cp",
+      messageType: "CALLRESULT",
+      messageId: id,
+      payload,
+      timestamp: at,
+    });
+
+  it("pairs each CALL with the first reply after it and before the id is reused", () => {
+    const records = [
+      r("1", "2026-01-01T09:59:00.000Z", { status: "orphan" }), // before any CALL: belongs to no CALL
+      c("1", "2026-01-01T10:00:00.000Z"),
+      r("1", "2026-01-01T10:00:01.000Z", { n: "first" }),
+      c("1", "2026-01-01T10:05:00.000Z"), // counter restarted
+      r("1", "2026-01-01T10:05:01.000Z", { n: "second" }),
+    ];
+    const p = planReplay(records);
+    if (!p.ok) throw new Error(p.message);
+    expect(
+      p.plan.calls.map((x) => (x.recordedReply?.payload as { n: string }).n),
+    ).toEqual(["first", "second"]);
+    // the second CALL waited for nobody: its reply came after it
+    expect(p.plan.calls[1].awaits).toEqual([0]);
+  });
+
+  it("a CALL whose id is reused before any reply has no reply", () => {
+    const records = [
+      c("1", "2026-01-01T10:00:00.000Z"),
+      c("1", "2026-01-01T10:00:05.000Z"),
+      r("1", "2026-01-01T10:00:06.000Z", { n: "late" }),
+    ];
+    const p = planReplay(records);
+    if (!p.ok) throw new Error(p.message);
+    expect(p.plan.calls[0].recordedReply).toBeUndefined();
+    expect((p.plan.calls[1].recordedReply?.payload as { n: string }).n).toBe(
+      "late",
+    );
+  });
+
+  it("does the same for CSMS CALLs", () => {
+    const s = (id: string, at: string) =>
+      rec({
+        direction: "csms-to-cp",
+        messageType: "CALL",
+        messageId: id,
+        action: "Reset",
+        payload: {},
+        timestamp: at,
+      });
+    const a = (id: string, at: string, st: string) =>
+      rec({
+        direction: "cp-to-csms",
+        messageType: "CALLRESULT",
+        messageId: id,
+        payload: { status: st },
+        timestamp: at,
+      });
+    const records = [
+      ...exchange("h", "Heartbeat", {}, {}, "2026-01-01T10:00:00Z"),
+      s("x", "2026-01-01T10:00:01Z"),
+      a("x", "2026-01-01T10:00:02Z", "Accepted"),
+      s("x", "2026-01-01T10:00:03Z"),
+      a("x", "2026-01-01T10:00:04Z", "Rejected"),
+    ];
+    const p = planReplay(records);
+    if (!p.ok) throw new Error(p.message);
+    expect(
+      p.plan.csmsCalls.map(
+        (x) => (x.reply?.payload as { status: string }).status,
+      ),
+    ).toEqual(["Accepted", "Rejected"]);
+  });
+});
+
+describe("station CALLs after CSMS CALLs", () => {
+  it("a CALL records the CSMS CALLs that came before it", () => {
+    const records = [
+      ...exchange("h", "Heartbeat", {}, {}, "2026-01-01T10:00:00.000Z"),
+      rec({
+        direction: "csms-to-cp",
+        messageType: "CALL",
+        messageId: "s1",
+        action: "RemoteStartTransaction",
+        payload: {},
+        timestamp: "2026-01-01T10:01:00.000Z",
+      }),
+      rec({
+        direction: "cp-to-csms",
+        messageType: "CALLRESULT",
+        messageId: "s1",
+        payload: { status: "Accepted" },
+        timestamp: "2026-01-01T10:01:00.100Z",
+      }),
+      ...exchange("st", "StartTransaction", {}, {}, "2026-01-01T10:01:00.500Z"),
+    ];
+    const p = planReplay(records);
+    if (!p.ok) throw new Error(p.message);
+    expect(p.plan.calls[0].awaitsCsms).toEqual([]);
+    expect(p.plan.calls[1].awaitsCsms).toEqual([0]);
+    // idle time since the previous CALL is kept for the timeline
+    expect(p.plan.calls[1].sincePreviousCallMs).toBe(60_500);
+  });
+});

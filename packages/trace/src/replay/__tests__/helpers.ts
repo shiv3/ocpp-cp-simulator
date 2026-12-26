@@ -81,6 +81,7 @@ export const baseOptions: ReplayOptions = {
   keepTimestamps: false,
   onUnexpectedCall: "not-implemented",
   replyTimeoutMs: 5000,
+  csmsCallTimeoutMs: 10_000,
   settleMs: 1000,
 };
 

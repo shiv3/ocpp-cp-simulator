@@ -23,8 +23,10 @@ export type CallOutcome =
   | "different"
   /** No reply within the reply timeout. */
   | "no-reply"
-  /** The recording has no reply to this CALL; nothing to compare. */
-  | "no-recorded-reply";
+  /** The recording has no reply to this CALL; nothing to compare (not a divergence). */
+  | "no-recorded-reply"
+  /** The replay stopped before the reply came ({@link ReplayVerdict.aborted}). */
+  | "abandoned";
 
 export interface CallVerdict {
   readonly index: number;
@@ -67,6 +69,7 @@ export interface ReplayVerdict {
     readonly different: number;
     readonly noReply: number;
     readonly noRecordedReply: number;
+    readonly abandoned: number;
     readonly csmsMatched: number;
     readonly csmsOutOfOrder: number;
     readonly csmsExtra: number;
@@ -140,6 +143,7 @@ export function buildVerdict(input: {
     different: count("different"),
     noReply: count("no-reply"),
     noRecordedReply: count("no-recorded-reply"),
+    abandoned: count("abandoned"),
     csmsMatched: csms("matched"),
     csmsOutOfOrder: csms("out-of-order"),
     csmsExtra: csms("extra"),
@@ -181,7 +185,7 @@ export function formatVerdict(v: ReplayVerdict, maxShown = 20): string {
           (v.aborted !== undefined ? ` (stopped: ${v.aborted})` : ""),
   );
   lines.push(
-    `  CALLs: ${s.equal} equal, ${s.different} different, ${s.noReply} without reply, ${s.noRecordedReply} without recorded reply`,
+    `  CALLs: ${s.equal} equal, ${s.different} different, ${s.noReply} without reply, ${s.noRecordedReply} without recorded reply, ${s.abandoned} abandoned`,
     `  CSMS CALLs: ${s.csmsMatched} matched, ${s.csmsOutOfOrder} out of order, ${s.csmsExtra} extra, ${s.csmsMissing} missing`,
   );
   const problems: string[] = [];

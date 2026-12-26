@@ -280,6 +280,8 @@ describe("trace replay, OCPP 1.6", () => {
       "--no-wait",
       "--settle",
       "300",
+      "--csms-call-timeout",
+      "300",
     ]);
     expect(missing.code).toBe(1);
     expect(missing.stdout).toContain("never sent by the CSMS");
@@ -303,6 +305,61 @@ describe("trace replay, OCPP 1.6", () => {
     ]);
     expect(extra.code).toBe(1);
     expect(JSON.parse(extra.stdout).summary.csmsExtra).toBe(1);
+  });
+
+  test("Basic Auth: refused without it, accepted with it, the password is never printed or traced", async () => {
+    const secret = "s3cret-pass-w0rd";
+    const guarded = csmsWith({
+      ...recordingCsms,
+      transactionId: 9001,
+      basicAuth: { user: "REPLAYCP", pass: secret },
+    });
+    const refused = await replay([
+      recorded,
+      "--csms",
+      guarded.url,
+      "--no-wait",
+      "--connect-timeout",
+      "3000",
+    ]);
+    expect(refused.code).toBe(2);
+    expect(refused.stderr).toContain("cannot connect");
+
+    const replayed = join(dir, "replay-auth.jsonl");
+    const ok = await replay([
+      recorded,
+      "--csms",
+      guarded.url,
+      "--basic-auth-pass",
+      secret,
+      "--no-wait",
+      "--trace-output",
+      replayed,
+    ]);
+    expect(ok.stdout).toContain("REPRODUCED");
+    expect(ok.code).toBe(0);
+    const wrong = await replay([
+      recorded,
+      "--csms",
+      guarded.url.replace("ws://", "ws://REPLAYCP:wrong-pw-1@"),
+      "--basic-auth-pass",
+      "wrong-pw-2",
+      "--no-wait",
+      "--connect-timeout",
+      "3000",
+    ]);
+    expect(wrong.code).toBe(2);
+    for (const text of [
+      ok.stdout,
+      ok.stderr,
+      refused.stderr,
+      wrong.stdout,
+      wrong.stderr,
+      readFileSync(replayed, "utf8"),
+    ]) {
+      expect(text).not.toContain(secret);
+      expect(text).not.toContain("wrong-pw");
+    }
   });
 
   test("exit 2: bad input, several stations, an unreachable CSMS", async () => {

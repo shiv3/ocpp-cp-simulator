@@ -119,15 +119,15 @@ describe("runReplay", () => {
     expect(
       (transport.sent[3][3] as { transactionId: number }).transactionId,
     ).toBe(901);
-    // the recorded gaps after each reply are kept: 1.95 s + 9.95 s + 9.95 s
-    expect(elapsed).toBe(21_850);
+    // the recorded time between the CALLs is kept: 2 s + 10 s + 10 s
+    expect(elapsed).toBe(22_000);
   });
 
   it("shifts timestamps to the send time, and keeps them on request", async () => {
     const { transport } = await play(session, csms());
     const start = transport.sent[1][3] as { timestamp: string };
-    // virtual clock epoch + 1.95 s of recorded gap after the reply: the shifted time, not the recorded one
-    expect(Date.parse(start.timestamp)).toBe(1_001_950);
+    // virtual clock epoch + 2 s of recorded time: the shifted time, not the recorded one
+    expect(Date.parse(start.timestamp)).toBe(1_002_000);
     const kept = await play(session, csms(), { keepTimestamps: true });
     expect((kept.transport.sent[1][3] as { timestamp: string }).timestamp).toBe(
       "2026-01-01T10:00:02.000Z",
@@ -328,5 +328,194 @@ describe("runReplay", () => {
     expect(transportError).toBe("1006");
     expect(verdict.aborted).toContain("connection closed");
     expect(verdict.reproduced).toBe(false);
+  });
+});
+
+describe("runReplay: real-station behaviour", () => {
+  it("a repeated message id in flight (raw) is answered in order", async () => {
+    const rec1 = (at: string) =>
+      rec({
+        direction: "cp-to-csms",
+        messageType: "CALL",
+        messageId: "1",
+        action: "Heartbeat",
+        payload: {},
+        timestamp: at,
+      });
+    const records: ReplayRecord[] = [
+      rec1("2026-01-01T10:00:00.000Z"),
+      rec1("2026-01-01T10:00:00.010Z"),
+      rec({
+        direction: "csms-to-cp",
+        messageType: "CALLRESULT",
+        messageId: "1",
+        payload: {},
+        timestamp: "2026-01-01T10:00:00.100Z",
+      }),
+    ];
+    const held: Array<(f: unknown[]) => void> = [];
+    const handler: FakeCsmsHandler = (_frame, send) => {
+      held.push(send as never);
+      if (held.length === 2) for (const s of held) s([3, "1", {}]);
+    };
+    const { result } = await play(records, handler, { raw: true });
+    expect(result.verdict.summary.noReply).toBe(0);
+    expect(result.verdict.calls).toHaveLength(2);
+  });
+
+  it("a station CALL waits for the CSMS CALL recorded before it, and keeps the idle time", async () => {
+    const records: ReplayRecord[] = [
+      ...exchange("h", "Heartbeat", {}, {}, "2026-01-01T10:00:00.000Z"),
+      rec({
+        direction: "csms-to-cp",
+        messageType: "CALL",
+        messageId: "s1",
+        action: "RemoteStartTransaction",
+        payload: {},
+        timestamp: "2026-01-01T10:01:00.000Z",
+      }),
+      rec({
+        direction: "cp-to-csms",
+        messageType: "CALLRESULT",
+        messageId: "s1",
+        payload: { status: "Accepted" },
+        timestamp: "2026-01-01T10:01:00.100Z",
+      }),
+      ...exchange(
+        "st",
+        "StartTransaction",
+        { connectorId: 1 },
+        { transactionId: 1, idTagInfo: { status: "Accepted" } },
+        "2026-01-01T10:01:00.500Z",
+      ),
+    ];
+    // the CSMS sends its CALL 5 s after the Heartbeat reply
+    const clock = new VirtualClock();
+    let heartbeatAt = 0;
+    const transport = new FakeTransport((frame, send) => {
+      csms()(frame, send);
+      if (frame[2] === "Heartbeat") {
+        heartbeatAt = clock.now();
+        void clock
+          .sleep(5000)
+          .then(() => send([2, "c1", "RemoteStartTransaction", {}]));
+      }
+    });
+    const sentAt: number[] = [];
+    const orig = transport.send.bind(transport);
+    transport.send = (t: string) => {
+      sentAt.push(clock.now());
+      orig(t);
+    };
+    const { verdict } = await clock.run(
+      runReplay(plan(records), transport, clock, {
+        ...baseOptions,
+        newId: sequentialIds(),
+      }),
+    );
+    expect(transport.sent.map((f) => (f[0] === 3 ? "reply" : f[2]))).toEqual([
+      "Heartbeat",
+      "reply",
+      "StartTransaction",
+    ]);
+    // StartTransaction not before the CSMS CALL (5 s), and not before the recorded 60.5 s
+    expect(sentAt[2] - heartbeatAt).toBe(60_500);
+    expect(verdict.reproduced).toBe(true);
+  });
+
+  it("with --no-wait the station CALL still goes after the CSMS CALL", async () => {
+    const records: ReplayRecord[] = [
+      ...exchange("h", "Heartbeat", {}, {}, "2026-01-01T10:00:00.000Z"),
+      rec({
+        direction: "csms-to-cp",
+        messageType: "CALL",
+        messageId: "s1",
+        action: "RemoteStartTransaction",
+        payload: {},
+        timestamp: "2026-01-01T10:00:01.000Z",
+      }),
+      rec({
+        direction: "cp-to-csms",
+        messageType: "CALLRESULT",
+        messageId: "s1",
+        payload: {},
+        timestamp: "2026-01-01T10:00:01.100Z",
+      }),
+      ...exchange(
+        "st",
+        "StartTransaction",
+        {},
+        { idTagInfo: { status: "Accepted" } },
+        "2026-01-01T10:00:01.500Z",
+      ),
+    ];
+    const handler: FakeCsmsHandler = (frame, send) => {
+      csms()(frame, send);
+      if (frame[2] === "Heartbeat")
+        send([2, "c1", "RemoteStartTransaction", {}]);
+    };
+    const { transport } = await play(records, handler, { speed: 0 });
+    expect(transport.sent.map((f) => (f[0] === 3 ? "reply" : f[2]))).toEqual([
+      "Heartbeat",
+      "reply",
+      "StartTransaction",
+    ]);
+  });
+
+  it("a CSMS CALL that never comes is waited for once, reported missing, and the replay goes on", async () => {
+    const records: ReplayRecord[] = [
+      ...exchange("h", "Heartbeat", {}, {}, "2026-01-01T10:00:00.000Z"),
+      rec({
+        direction: "csms-to-cp",
+        messageType: "CALL",
+        messageId: "s1",
+        action: "Reset",
+        payload: {},
+        timestamp: "2026-01-01T10:00:01.000Z",
+      }),
+      ...exchange("b", "BootNotification", {}, {}, "2026-01-01T10:00:02.000Z"),
+      ...exchange("b2", "Heartbeat", {}, {}, "2026-01-01T10:00:03.000Z"),
+    ];
+    const { result, elapsed } = await play(records, csms(), {
+      csmsCallTimeoutMs: 4000,
+      speed: 0,
+    });
+    expect(result.verdict.missingCsmsCalls).toEqual([
+      { index: 0, action: "Reset" },
+    ]);
+    expect(result.verdict.calls).toHaveLength(3);
+    expect(elapsed).toBe(4000); // once, not once per later CALL
+  });
+
+  it("no reply on either side is not a divergence", async () => {
+    const records: ReplayRecord[] = [
+      rec({
+        direction: "cp-to-csms",
+        messageType: "CALL",
+        messageId: "a",
+        action: "Heartbeat",
+        payload: {},
+        timestamp: "2026-01-01T10:00:00.000Z",
+      }),
+    ];
+    const { result } = await play(records, () => {}, { replyTimeoutMs: 100 });
+    expect(result.verdict.calls[0].outcome).toBe("no-recorded-reply");
+    expect(result.verdict.reproduced).toBe(true);
+  });
+
+  it("--on-unexpected-call fail ends at once, without waiting for outstanding replies", async () => {
+    const records: ReplayRecord[] = [
+      ...exchange("h", "Heartbeat", {}, {}, "2026-01-01T10:00:00.000Z"),
+      ...exchange("h2", "Heartbeat", {}, {}, "2026-01-01T10:00:00.010Z"),
+    ];
+    const handler: FakeCsmsHandler = (frame, send) => {
+      if (frame[2] === "Heartbeat") send([2, "c1", "ClearCache", {}]); // and never answers
+    };
+    const { result, elapsed } = await play(records, handler, {
+      onUnexpectedCall: "fail",
+      replyTimeoutMs: 30000,
+    });
+    expect(result.verdict.aborted).toContain("ClearCache");
+    expect(elapsed).toBeLessThan(100);
   });
 });

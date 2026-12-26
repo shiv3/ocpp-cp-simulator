@@ -43,6 +43,10 @@ export interface PlannedCall {
   readonly gapMs: number;
   /** Earlier CALLs whose recorded reply came before this CALL: wait for them. */
   readonly awaits: readonly number[];
+  /** Recorded CSMS CALLs (indices in `csmsCalls`) that came before this CALL: wait for them. */
+  readonly awaitsCsms: readonly number[];
+  /** Recorded time since the previous station CALL: the idle time the timeline keeps. */
+  readonly sincePreviousCallMs: number;
   /** What the CSMS answered, if the recording has it. */
   readonly recordedReply?: RecordedReply;
 }

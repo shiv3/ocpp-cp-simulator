@@ -6,7 +6,7 @@
  * that could not be made or was lost.
  */
 import { readFileSync } from "node:fs";
-import { buildOcppWebSocketUrl } from "@ocpp-cp-simulator/core/cp/infrastructure/transport/wsUrlWithBasic";
+import { openOcppWebSocket } from "@ocpp-cp-simulator/core/cp/infrastructure/transport/wsUrlWithBasic";
 import { readTraceText } from "@ocpp-cp-simulator/trace/invariants/readTraceText";
 import {
   planReplay,
@@ -28,12 +28,18 @@ export interface TraceReplayIo {
   readonly stdout: (text: string) => void;
   readonly stderr: (text: string) => void;
   /** Opens the connection; resolves once it is open. */
-  readonly connect: (
-    url: string,
-    subprotocol: string,
-    timeoutMs: number,
-  ) => Promise<ConnectedSocket>;
+  readonly connect: (target: ConnectTarget) => Promise<ConnectedSocket>;
   readonly clock: ReplayClock;
+}
+
+export interface ConnectTarget {
+  /** The CSMS endpoint, without the station identity. */
+  readonly baseUrl: string;
+  readonly identity: string;
+  /** "1.6", "2.0.1" or "2.1". */
+  readonly ocppVersion: string;
+  readonly basicAuth: { username: string; password: string } | null;
+  readonly timeoutMs: number;
 }
 
 export interface ConnectedSocket extends ReplayTransport {
@@ -57,57 +63,85 @@ const wallClock: ReplayClock = {
     }),
 };
 
-/** Opens a WebSocket with the OCPP subprotocol and waits for it to open. */
+const CORE_VERSION: Record<string, string> = {
+  "1.6": "OCPP-1.6J",
+  "2.0.1": "OCPP-2.0.1",
+  "2.1": "OCPP-2.1",
+};
+
+/**
+ * A URL for messages: no user name, password or query (a token can ride in
+ * either). The replay never prints what it was given for authentication.
+ */
+export function redactUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    u.username = "";
+    u.password = "";
+    u.search = u.search === "" ? "" : "?...";
+    return u.toString();
+  } catch {
+    return "<invalid URL>";
+  }
+}
+
+/** Opens the WebSocket the way the station does and waits for it to open. */
 export function connectWebSocket(
-  url: string,
-  subprotocol: string,
-  timeoutMs: number,
+  target: ConnectTarget,
 ): Promise<ConnectedSocket> {
+  const subprotocol = `ocpp${target.ocppVersion}`;
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(url, [subprotocol]);
     let messageHandler: (text: string) => void = () => {};
     let closeHandler: (reason: string) => void = () => {};
     let opened = false;
+    const ws = openOcppWebSocket({
+      baseUrl: target.baseUrl,
+      chargePointId: target.identity,
+      basicAuth: target.basicAuth,
+      ocppVersion: CORE_VERSION[target.ocppVersion],
+      onopen: () => {
+        opened = true;
+        clearTimeout(timer);
+        if (ws.protocol !== subprotocol) {
+          ws.close();
+          reject(
+            new Error(
+              `the CSMS selected the subprotocol "${ws.protocol}", not "${subprotocol}"`,
+            ),
+          );
+          return;
+        }
+        resolve({
+          send: (text) => ws.send(text),
+          onMessage: (h) => {
+            messageHandler = h;
+          },
+          onClose: (h) => {
+            closeHandler = h;
+          },
+          close: () => ws.close(),
+        });
+      },
+      onmessage: (e) => messageHandler(String(e.data)),
+      onerror: () => {
+        if (!opened) {
+          clearTimeout(timer);
+          reject(new Error("the WebSocket connection failed"));
+        }
+      },
+      onclose: (e) => {
+        if (!opened) {
+          clearTimeout(timer);
+          reject(
+            new Error(`the connection closed (${e.code}) before it opened`),
+          );
+        } else closeHandler(String(e.code));
+      },
+    });
     const timer = setTimeout(() => {
-      reject(new Error(`no connection within ${timeoutMs} ms`));
+      reject(new Error(`no connection within ${target.timeoutMs} ms`));
       ws.close();
-    }, timeoutMs);
-    ws.addEventListener("open", () => {
-      opened = true;
-      clearTimeout(timer);
-      if (ws.protocol !== subprotocol) {
-        ws.close();
-        reject(
-          new Error(
-            `the CSMS selected the subprotocol "${ws.protocol}", not "${subprotocol}"`,
-          ),
-        );
-        return;
-      }
-      resolve({
-        send: (text) => ws.send(text),
-        onMessage: (h) => {
-          messageHandler = h;
-        },
-        onClose: (h) => {
-          closeHandler = h;
-        },
-        close: () => ws.close(),
-      });
-    });
-    ws.addEventListener("message", (e) => messageHandler(String(e.data)));
-    ws.addEventListener("error", () => {
-      if (!opened) {
-        clearTimeout(timer);
-        reject(new Error("the WebSocket connection failed"));
-      }
-    });
-    ws.addEventListener("close", (e) => {
-      if (!opened) {
-        clearTimeout(timer);
-        reject(new Error(`the connection closed (${e.code}) before it opened`));
-      } else closeHandler(String(e.code));
-    });
+    }, target.timeoutMs);
   });
 }
 
@@ -152,17 +186,14 @@ export async function runTraceReplay(
     );
     return 2;
   }
-  let url: string;
   try {
-    url = buildOcppWebSocketUrl({
-      baseUrl: args.csms,
-      chargePointId: args.identity ?? plan.chargePointId,
-      basicAuth: null,
-    });
+    new URL(args.csms);
   } catch {
-    io.stderr(`Error: --csms is not a valid URL: ${args.csms}\n`);
+    io.stderr(`Error: --csms is not a valid URL\n`);
     return 2;
   }
+  const identity = args.identity ?? plan.chargePointId;
+  const shown = redactUrl(args.csms);
   let tap:
     | ((d: "cp-to-csms" | "csms-to-cp", t: string, at: number) => void)
     | undefined;
@@ -184,10 +215,22 @@ export async function runTraceReplay(
 
   let socket: ConnectedSocket;
   try {
-    socket = await io.connect(url, subprotocol, args.connectTimeoutMs);
+    socket = await io.connect({
+      baseUrl: args.csms,
+      identity,
+      ocppVersion: version,
+      basicAuth:
+        args.basicAuthUser !== undefined || args.basicAuthPass !== undefined
+          ? {
+              username: args.basicAuthUser ?? identity,
+              password: args.basicAuthPass ?? "",
+            }
+          : null,
+      timeoutMs: args.connectTimeoutMs,
+    });
   } catch (err) {
     io.stderr(
-      `Error: cannot connect to ${url}: ${err instanceof Error ? err.message : String(err)}\n`,
+      `Error: cannot connect to ${shown}: ${err instanceof Error ? err.message : String(err)}\n`,
     );
     return 2;
   }
@@ -200,6 +243,7 @@ export async function runTraceReplay(
       onUnexpectedCall: args.onUnexpectedCall,
       replyTimeoutMs: args.replyTimeoutMs,
       settleMs: args.settleMs,
+      csmsCallTimeoutMs: args.csmsCallTimeoutMs,
       ...(tap ? { tap } : {}),
     });
     io.stdout(

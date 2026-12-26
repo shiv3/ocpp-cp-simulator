@@ -13,8 +13,9 @@ export interface ScriptedCsmsOptions {
   readonly after?: Readonly<
     Record<string, ReadonlyArray<{ action: string; payload: Payload }>>
   >;
-  /** Frames to send in this order instead of the usual CALLs, on request. */
   readonly transactionId?: number;
+  /** Refuse the upgrade (401) unless this Basic Auth is presented. */
+  readonly basicAuth?: { readonly user: string; readonly pass: string };
 }
 
 export interface ScriptedCsms {
@@ -64,6 +65,11 @@ export function startScriptedCsms(options: ScriptedCsmsOptions): ScriptedCsms {
     hostname: LOOPBACK,
     fetch(req, srv) {
       paths.push(new URL(req.url).pathname);
+      if (options.basicAuth) {
+        const expected = `Basic ${btoa(`${options.basicAuth.user}:${options.basicAuth.pass}`)}`;
+        if (req.headers.get("authorization") !== expected)
+          return new Response("unauthorized", { status: 401 });
+      }
       return srv.upgrade(req, {
         headers: { "Sec-WebSocket-Protocol": options.subprotocol },
       })

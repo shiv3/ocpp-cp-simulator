@@ -108,6 +108,7 @@ describe("formatVerdict", () => {
         different: 1,
         noReply: 0,
         noRecordedReply: 0,
+        abandoned: 0,
         csmsMatched: 0,
         csmsOutOfOrder: 0,
         csmsExtra: 0,

@@ -615,13 +615,13 @@ export class ChargePoint {
     this._timeline = timeline.timeline;
     this._timelineProjector = timeline.projector;
 
-    // Constructed last: `defaultConfiguration(cp)` reads `this`. Hot-reactive
-    // keys are wired here so ChangeConfiguration.req takes effect at once.
+    // Constructed last: the default configuration reads `this`.
     this._configuration = ConfigurationStore.forChargePoint(
       this,
       this._store,
       this._stationState,
       stored.configuration,
+      transportOptions.chargerCapabilities?.configuration,
     );
     completeConstruction(this._parts, this._ctx, {
       securityProfile,

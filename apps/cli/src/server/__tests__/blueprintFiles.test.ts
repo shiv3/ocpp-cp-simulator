@@ -38,6 +38,35 @@ describe("loadBlueprintFiles (#331)", () => {
     expect(a).toEqual(B("a"));
   });
 
+  it("keeps a seeded configuration block and names the path of a bad one", () => {
+    const seeded = {
+      ...B("seeded"),
+      params: {
+        ...B("seeded").params,
+        chargerCapabilities: {
+          connectors: [],
+          configuration: {
+            keys: [{ key: "HeartbeatInterval", value: 120, min: 10 }],
+            unsupported: ["LocalPreAuthorize"],
+          },
+        },
+      },
+    };
+    const [loaded] = loadBlueprintFiles(
+      ["a.json"],
+      reader({ "a.json": JSON.stringify(seeded) }),
+    );
+    expect(loaded).toEqual(seeded);
+    const bad = structuredClone(seeded);
+    (bad.params.chargerCapabilities.configuration.keys[0] as object) = {
+      key: "HeartbeatInterval",
+      mininum: 10,
+    };
+    expect(() =>
+      loadBlueprintFiles(["a.json"], reader({ "a.json": JSON.stringify(bad) })),
+    ).toThrow(/^--blueprint a\.json: params\.chargerCapabilities/);
+  });
+
   it("reads a real file from disk", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bp-file-"));
     try {

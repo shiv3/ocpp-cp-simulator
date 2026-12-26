@@ -2665,6 +2665,110 @@
               },
               "additionalProperties": false
             },
+            "configuration": {
+              "description": "The configuration the station starts with: values, read-only keys, ranges, allowed values, vendor-specific keys and keys it does not support. Precedence: built-in defaults, then this block, then values the CSMS changed and the state database kept, then the station options that name a key (webSocketPingInterval, securityProfile, authorizationKey, cpoName). Absent: the built-in configuration",
+              "type": "object",
+              "properties": {
+                "keys": {
+                  "description": "Keys to seed, in the order GetConfiguration lists new ones",
+                  "maxItems": 512,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 50,
+                        "pattern": "^[\\x21-\\x7e]+$",
+                        "description": "Key name, CiString50 (case-sensitive, as on the wire)"
+                      },
+                      "value": {
+                        "description": "Starting value, in the key's own type (integer, string, boolean, or a list of strings for a CSL key). Optional for a built-in key (it keeps its default), required for a vendor-specific one",
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "string",
+                            "maxLength": 500
+                          },
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "maxItems": 256,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "maxLength": 500
+                            }
+                          }
+                        ]
+                      },
+                      "readonly": {
+                        "description": "true: ChangeConfiguration answers Rejected and SetVariables answers Rejected with reasonCode ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
+                        "type": "boolean"
+                      },
+                      "type": {
+                        "description": "Value type. Inferred from `value` when absent; for a built-in key it must be the key's own type",
+                        "type": "string",
+                        "enum": [
+                          "integer",
+                          "string",
+                          "boolean",
+                          "array"
+                        ]
+                      },
+                      "min": {
+                        "description": "Smallest accepted value of an integer key (inclusive)",
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "max": {
+                        "description": "Largest accepted value of an integer key (inclusive)",
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "allowed": {
+                        "description": "The only values a string key accepts, or the only items a list key may hold (for example the measurands a station reports)",
+                        "maxItems": 256,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 500
+                        }
+                      },
+                      "maxItems": {
+                        "description": "Most items a list key accepts",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "key"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "unsupported": {
+                  "description": "Keys the station does not have: GetConfiguration lists them under unknownKey and ChangeConfiguration answers NotSupported",
+                  "maxItems": 512,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 50
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
             "tariffCost": {
               "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
               "type": "object",
@@ -3784,6 +3888,110 @@
                         "valueA"
                       ],
                       "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "configuration": {
+                  "description": "The configuration the station starts with: values, read-only keys, ranges, allowed values, vendor-specific keys and keys it does not support. Precedence: built-in defaults, then this block, then values the CSMS changed and the state database kept, then the station options that name a key (webSocketPingInterval, securityProfile, authorizationKey, cpoName). Absent: the built-in configuration",
+                  "type": "object",
+                  "properties": {
+                    "keys": {
+                      "description": "Keys to seed, in the order GetConfiguration lists new ones",
+                      "maxItems": 512,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 50,
+                            "pattern": "^[\\x21-\\x7e]+$",
+                            "description": "Key name, CiString50 (case-sensitive, as on the wire)"
+                          },
+                          "value": {
+                            "description": "Starting value, in the key's own type (integer, string, boolean, or a list of strings for a CSL key). Optional for a built-in key (it keeps its default), required for a vendor-specific one",
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "string",
+                                "maxLength": 500
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "maxItems": 256,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 500
+                                }
+                              }
+                            ]
+                          },
+                          "readonly": {
+                            "description": "true: ChangeConfiguration answers Rejected and SetVariables answers Rejected with reasonCode ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
+                            "type": "boolean"
+                          },
+                          "type": {
+                            "description": "Value type. Inferred from `value` when absent; for a built-in key it must be the key's own type",
+                            "type": "string",
+                            "enum": [
+                              "integer",
+                              "string",
+                              "boolean",
+                              "array"
+                            ]
+                          },
+                          "min": {
+                            "description": "Smallest accepted value of an integer key (inclusive)",
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "max": {
+                            "description": "Largest accepted value of an integer key (inclusive)",
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "allowed": {
+                            "description": "The only values a string key accepts, or the only items a list key may hold (for example the measurands a station reports)",
+                            "maxItems": 256,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "maxLength": 500
+                            }
+                          },
+                          "maxItems": {
+                            "description": "Most items a list key accepts",
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "key"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "unsupported": {
+                      "description": "Keys the station does not have: GetConfiguration lists them under unknownKey and ChangeConfiguration answers NotSupported",
+                      "maxItems": 512,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 50
+                      }
                     }
                   },
                   "additionalProperties": false
@@ -5156,6 +5364,110 @@
                                     "valueA"
                                   ],
                                   "additionalProperties": false
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "configuration": {
+                              "description": "The configuration the station starts with: values, read-only keys, ranges, allowed values, vendor-specific keys and keys it does not support. Precedence: built-in defaults, then this block, then values the CSMS changed and the state database kept, then the station options that name a key (webSocketPingInterval, securityProfile, authorizationKey, cpoName). Absent: the built-in configuration",
+                              "type": "object",
+                              "properties": {
+                                "keys": {
+                                  "description": "Keys to seed, in the order GetConfiguration lists new ones",
+                                  "maxItems": 512,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "key": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 50,
+                                        "pattern": "^[\\x21-\\x7e]+$",
+                                        "description": "Key name, CiString50 (case-sensitive, as on the wire)"
+                                      },
+                                      "value": {
+                                        "description": "Starting value, in the key's own type (integer, string, boolean, or a list of strings for a CSL key). Optional for a built-in key (it keeps its default), required for a vendor-specific one",
+                                        "anyOf": [
+                                          {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          {
+                                            "type": "string",
+                                            "maxLength": 500
+                                          },
+                                          {
+                                            "type": "boolean"
+                                          },
+                                          {
+                                            "maxItems": 256,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string",
+                                              "maxLength": 500
+                                            }
+                                          }
+                                        ]
+                                      },
+                                      "readonly": {
+                                        "description": "true: ChangeConfiguration answers Rejected and SetVariables answers Rejected with reasonCode ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
+                                        "type": "boolean"
+                                      },
+                                      "type": {
+                                        "description": "Value type. Inferred from `value` when absent; for a built-in key it must be the key's own type",
+                                        "type": "string",
+                                        "enum": [
+                                          "integer",
+                                          "string",
+                                          "boolean",
+                                          "array"
+                                        ]
+                                      },
+                                      "min": {
+                                        "description": "Smallest accepted value of an integer key (inclusive)",
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "max": {
+                                        "description": "Largest accepted value of an integer key (inclusive)",
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "allowed": {
+                                        "description": "The only values a string key accepts, or the only items a list key may hold (for example the measurands a station reports)",
+                                        "maxItems": 256,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "maxLength": 500
+                                        }
+                                      },
+                                      "maxItems": {
+                                        "description": "Most items a list key accepts",
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "key"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "unsupported": {
+                                  "description": "Keys the station does not have: GetConfiguration lists them under unknownKey and ChangeConfiguration answers NotSupported",
+                                  "maxItems": 512,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 50
+                                  }
                                 }
                               },
                               "additionalProperties": false
@@ -8345,6 +8657,110 @@
               },
               "additionalProperties": false
             },
+            "configuration": {
+              "description": "The configuration the station starts with: values, read-only keys, ranges, allowed values, vendor-specific keys and keys it does not support. Precedence: built-in defaults, then this block, then values the CSMS changed and the state database kept, then the station options that name a key (webSocketPingInterval, securityProfile, authorizationKey, cpoName). Absent: the built-in configuration",
+              "type": "object",
+              "properties": {
+                "keys": {
+                  "description": "Keys to seed, in the order GetConfiguration lists new ones",
+                  "maxItems": 512,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 50,
+                        "pattern": "^[\\x21-\\x7e]+$",
+                        "description": "Key name, CiString50 (case-sensitive, as on the wire)"
+                      },
+                      "value": {
+                        "description": "Starting value, in the key's own type (integer, string, boolean, or a list of strings for a CSL key). Optional for a built-in key (it keeps its default), required for a vendor-specific one",
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "string",
+                            "maxLength": 500
+                          },
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "maxItems": 256,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "maxLength": 500
+                            }
+                          }
+                        ]
+                      },
+                      "readonly": {
+                        "description": "true: ChangeConfiguration answers Rejected and SetVariables answers Rejected with reasonCode ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
+                        "type": "boolean"
+                      },
+                      "type": {
+                        "description": "Value type. Inferred from `value` when absent; for a built-in key it must be the key's own type",
+                        "type": "string",
+                        "enum": [
+                          "integer",
+                          "string",
+                          "boolean",
+                          "array"
+                        ]
+                      },
+                      "min": {
+                        "description": "Smallest accepted value of an integer key (inclusive)",
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "max": {
+                        "description": "Largest accepted value of an integer key (inclusive)",
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "allowed": {
+                        "description": "The only values a string key accepts, or the only items a list key may hold (for example the measurands a station reports)",
+                        "maxItems": 256,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 500
+                        }
+                      },
+                      "maxItems": {
+                        "description": "Most items a list key accepts",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "key"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "unsupported": {
+                  "description": "Keys the station does not have: GetConfiguration lists them under unknownKey and ChangeConfiguration answers NotSupported",
+                  "maxItems": 512,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 50
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
             "tariffCost": {
               "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
               "type": "object",
@@ -9551,6 +9967,110 @@
                     "valueA"
                   ],
                   "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            },
+            "configuration": {
+              "description": "The configuration the station starts with: values, read-only keys, ranges, allowed values, vendor-specific keys and keys it does not support. Precedence: built-in defaults, then this block, then values the CSMS changed and the state database kept, then the station options that name a key (webSocketPingInterval, securityProfile, authorizationKey, cpoName). Absent: the built-in configuration",
+              "type": "object",
+              "properties": {
+                "keys": {
+                  "description": "Keys to seed, in the order GetConfiguration lists new ones",
+                  "maxItems": 512,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 50,
+                        "pattern": "^[\\x21-\\x7e]+$",
+                        "description": "Key name, CiString50 (case-sensitive, as on the wire)"
+                      },
+                      "value": {
+                        "description": "Starting value, in the key's own type (integer, string, boolean, or a list of strings for a CSL key). Optional for a built-in key (it keeps its default), required for a vendor-specific one",
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "string",
+                            "maxLength": 500
+                          },
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "maxItems": 256,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "maxLength": 500
+                            }
+                          }
+                        ]
+                      },
+                      "readonly": {
+                        "description": "true: ChangeConfiguration answers Rejected and SetVariables answers Rejected with reasonCode ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
+                        "type": "boolean"
+                      },
+                      "type": {
+                        "description": "Value type. Inferred from `value` when absent; for a built-in key it must be the key's own type",
+                        "type": "string",
+                        "enum": [
+                          "integer",
+                          "string",
+                          "boolean",
+                          "array"
+                        ]
+                      },
+                      "min": {
+                        "description": "Smallest accepted value of an integer key (inclusive)",
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "max": {
+                        "description": "Largest accepted value of an integer key (inclusive)",
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "allowed": {
+                        "description": "The only values a string key accepts, or the only items a list key may hold (for example the measurands a station reports)",
+                        "maxItems": 256,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 500
+                        }
+                      },
+                      "maxItems": {
+                        "description": "Most items a list key accepts",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "key"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "unsupported": {
+                  "description": "Keys the station does not have: GetConfiguration lists them under unknownKey and ChangeConfiguration answers NotSupported",
+                  "maxItems": 512,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 50
+                  }
                 }
               },
               "additionalProperties": false
@@ -10782,6 +11302,110 @@
                     "valueA"
                   ],
                   "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            },
+            "configuration": {
+              "description": "The configuration the station starts with: values, read-only keys, ranges, allowed values, vendor-specific keys and keys it does not support. Precedence: built-in defaults, then this block, then values the CSMS changed and the state database kept, then the station options that name a key (webSocketPingInterval, securityProfile, authorizationKey, cpoName). Absent: the built-in configuration",
+              "type": "object",
+              "properties": {
+                "keys": {
+                  "description": "Keys to seed, in the order GetConfiguration lists new ones",
+                  "maxItems": 512,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 50,
+                        "pattern": "^[\\x21-\\x7e]+$",
+                        "description": "Key name, CiString50 (case-sensitive, as on the wire)"
+                      },
+                      "value": {
+                        "description": "Starting value, in the key's own type (integer, string, boolean, or a list of strings for a CSL key). Optional for a built-in key (it keeps its default), required for a vendor-specific one",
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "string",
+                            "maxLength": 500
+                          },
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "maxItems": 256,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "maxLength": 500
+                            }
+                          }
+                        ]
+                      },
+                      "readonly": {
+                        "description": "true: ChangeConfiguration answers Rejected and SetVariables answers Rejected with reasonCode ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
+                        "type": "boolean"
+                      },
+                      "type": {
+                        "description": "Value type. Inferred from `value` when absent; for a built-in key it must be the key's own type",
+                        "type": "string",
+                        "enum": [
+                          "integer",
+                          "string",
+                          "boolean",
+                          "array"
+                        ]
+                      },
+                      "min": {
+                        "description": "Smallest accepted value of an integer key (inclusive)",
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "max": {
+                        "description": "Largest accepted value of an integer key (inclusive)",
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "allowed": {
+                        "description": "The only values a string key accepts, or the only items a list key may hold (for example the measurands a station reports)",
+                        "maxItems": 256,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 500
+                        }
+                      },
+                      "maxItems": {
+                        "description": "Most items a list key accepts",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "key"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "unsupported": {
+                  "description": "Keys the station does not have: GetConfiguration lists them under unknownKey and ChangeConfiguration answers NotSupported",
+                  "maxItems": 512,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 50
+                  }
                 }
               },
               "additionalProperties": false
@@ -13360,6 +13984,110 @@
               },
               "additionalProperties": false
             },
+            "configuration": {
+              "description": "The configuration the station starts with: values, read-only keys, ranges, allowed values, vendor-specific keys and keys it does not support. Precedence: built-in defaults, then this block, then values the CSMS changed and the state database kept, then the station options that name a key (webSocketPingInterval, securityProfile, authorizationKey, cpoName). Absent: the built-in configuration",
+              "type": "object",
+              "properties": {
+                "keys": {
+                  "description": "Keys to seed, in the order GetConfiguration lists new ones",
+                  "maxItems": 512,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 50,
+                        "pattern": "^[\\x21-\\x7e]+$",
+                        "description": "Key name, CiString50 (case-sensitive, as on the wire)"
+                      },
+                      "value": {
+                        "description": "Starting value, in the key's own type (integer, string, boolean, or a list of strings for a CSL key). Optional for a built-in key (it keeps its default), required for a vendor-specific one",
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "string",
+                            "maxLength": 500
+                          },
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "maxItems": 256,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "maxLength": 500
+                            }
+                          }
+                        ]
+                      },
+                      "readonly": {
+                        "description": "true: ChangeConfiguration answers Rejected and SetVariables answers Rejected with reasonCode ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
+                        "type": "boolean"
+                      },
+                      "type": {
+                        "description": "Value type. Inferred from `value` when absent; for a built-in key it must be the key's own type",
+                        "type": "string",
+                        "enum": [
+                          "integer",
+                          "string",
+                          "boolean",
+                          "array"
+                        ]
+                      },
+                      "min": {
+                        "description": "Smallest accepted value of an integer key (inclusive)",
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "max": {
+                        "description": "Largest accepted value of an integer key (inclusive)",
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "allowed": {
+                        "description": "The only values a string key accepts, or the only items a list key may hold (for example the measurands a station reports)",
+                        "maxItems": 256,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 500
+                        }
+                      },
+                      "maxItems": {
+                        "description": "Most items a list key accepts",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "key"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "unsupported": {
+                  "description": "Keys the station does not have: GetConfiguration lists them under unknownKey and ChangeConfiguration answers NotSupported",
+                  "maxItems": 512,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 50
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
             "tariffCost": {
               "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
               "type": "object",
@@ -14286,6 +15014,110 @@
                     "valueA"
                   ],
                   "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            },
+            "configuration": {
+              "description": "The configuration the station starts with: values, read-only keys, ranges, allowed values, vendor-specific keys and keys it does not support. Precedence: built-in defaults, then this block, then values the CSMS changed and the state database kept, then the station options that name a key (webSocketPingInterval, securityProfile, authorizationKey, cpoName). Absent: the built-in configuration",
+              "type": "object",
+              "properties": {
+                "keys": {
+                  "description": "Keys to seed, in the order GetConfiguration lists new ones",
+                  "maxItems": 512,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 50,
+                        "pattern": "^[\\x21-\\x7e]+$",
+                        "description": "Key name, CiString50 (case-sensitive, as on the wire)"
+                      },
+                      "value": {
+                        "description": "Starting value, in the key's own type (integer, string, boolean, or a list of strings for a CSL key). Optional for a built-in key (it keeps its default), required for a vendor-specific one",
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "string",
+                            "maxLength": 500
+                          },
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "maxItems": 256,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "maxLength": 500
+                            }
+                          }
+                        ]
+                      },
+                      "readonly": {
+                        "description": "true: ChangeConfiguration answers Rejected and SetVariables answers Rejected with reasonCode ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
+                        "type": "boolean"
+                      },
+                      "type": {
+                        "description": "Value type. Inferred from `value` when absent; for a built-in key it must be the key's own type",
+                        "type": "string",
+                        "enum": [
+                          "integer",
+                          "string",
+                          "boolean",
+                          "array"
+                        ]
+                      },
+                      "min": {
+                        "description": "Smallest accepted value of an integer key (inclusive)",
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "max": {
+                        "description": "Largest accepted value of an integer key (inclusive)",
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "allowed": {
+                        "description": "The only values a string key accepts, or the only items a list key may hold (for example the measurands a station reports)",
+                        "maxItems": 256,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 500
+                        }
+                      },
+                      "maxItems": {
+                        "description": "Most items a list key accepts",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "key"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "unsupported": {
+                  "description": "Keys the station does not have: GetConfiguration lists them under unknownKey and ChangeConfiguration answers NotSupported",
+                  "maxItems": 512,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 50
+                  }
                 }
               },
               "additionalProperties": false
@@ -16205,6 +17037,110 @@
                   },
                   "additionalProperties": false
                 },
+                "configuration": {
+                  "description": "The configuration the station starts with: values, read-only keys, ranges, allowed values, vendor-specific keys and keys it does not support. Precedence: built-in defaults, then this block, then values the CSMS changed and the state database kept, then the station options that name a key (webSocketPingInterval, securityProfile, authorizationKey, cpoName). Absent: the built-in configuration",
+                  "type": "object",
+                  "properties": {
+                    "keys": {
+                      "description": "Keys to seed, in the order GetConfiguration lists new ones",
+                      "maxItems": 512,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 50,
+                            "pattern": "^[\\x21-\\x7e]+$",
+                            "description": "Key name, CiString50 (case-sensitive, as on the wire)"
+                          },
+                          "value": {
+                            "description": "Starting value, in the key's own type (integer, string, boolean, or a list of strings for a CSL key). Optional for a built-in key (it keeps its default), required for a vendor-specific one",
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "string",
+                                "maxLength": 500
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "maxItems": 256,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 500
+                                }
+                              }
+                            ]
+                          },
+                          "readonly": {
+                            "description": "true: ChangeConfiguration answers Rejected and SetVariables answers Rejected with reasonCode ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
+                            "type": "boolean"
+                          },
+                          "type": {
+                            "description": "Value type. Inferred from `value` when absent; for a built-in key it must be the key's own type",
+                            "type": "string",
+                            "enum": [
+                              "integer",
+                              "string",
+                              "boolean",
+                              "array"
+                            ]
+                          },
+                          "min": {
+                            "description": "Smallest accepted value of an integer key (inclusive)",
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "max": {
+                            "description": "Largest accepted value of an integer key (inclusive)",
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "allowed": {
+                            "description": "The only values a string key accepts, or the only items a list key may hold (for example the measurands a station reports)",
+                            "maxItems": 256,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "maxLength": 500
+                            }
+                          },
+                          "maxItems": {
+                            "description": "Most items a list key accepts",
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "key"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "unsupported": {
+                      "description": "Keys the station does not have: GetConfiguration lists them under unknownKey and ChangeConfiguration answers NotSupported",
+                      "maxItems": 512,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 50
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                },
                 "tariffCost": {
                   "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
                   "type": "object",
@@ -17578,6 +18514,110 @@
                                     "valueA"
                                   ],
                                   "additionalProperties": false
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "configuration": {
+                              "description": "The configuration the station starts with: values, read-only keys, ranges, allowed values, vendor-specific keys and keys it does not support. Precedence: built-in defaults, then this block, then values the CSMS changed and the state database kept, then the station options that name a key (webSocketPingInterval, securityProfile, authorizationKey, cpoName). Absent: the built-in configuration",
+                              "type": "object",
+                              "properties": {
+                                "keys": {
+                                  "description": "Keys to seed, in the order GetConfiguration lists new ones",
+                                  "maxItems": 512,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "key": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 50,
+                                        "pattern": "^[\\x21-\\x7e]+$",
+                                        "description": "Key name, CiString50 (case-sensitive, as on the wire)"
+                                      },
+                                      "value": {
+                                        "description": "Starting value, in the key's own type (integer, string, boolean, or a list of strings for a CSL key). Optional for a built-in key (it keeps its default), required for a vendor-specific one",
+                                        "anyOf": [
+                                          {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          {
+                                            "type": "string",
+                                            "maxLength": 500
+                                          },
+                                          {
+                                            "type": "boolean"
+                                          },
+                                          {
+                                            "maxItems": 256,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string",
+                                              "maxLength": 500
+                                            }
+                                          }
+                                        ]
+                                      },
+                                      "readonly": {
+                                        "description": "true: ChangeConfiguration answers Rejected and SetVariables answers Rejected with reasonCode ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
+                                        "type": "boolean"
+                                      },
+                                      "type": {
+                                        "description": "Value type. Inferred from `value` when absent; for a built-in key it must be the key's own type",
+                                        "type": "string",
+                                        "enum": [
+                                          "integer",
+                                          "string",
+                                          "boolean",
+                                          "array"
+                                        ]
+                                      },
+                                      "min": {
+                                        "description": "Smallest accepted value of an integer key (inclusive)",
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "max": {
+                                        "description": "Largest accepted value of an integer key (inclusive)",
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "allowed": {
+                                        "description": "The only values a string key accepts, or the only items a list key may hold (for example the measurands a station reports)",
+                                        "maxItems": 256,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "maxLength": 500
+                                        }
+                                      },
+                                      "maxItems": {
+                                        "description": "Most items a list key accepts",
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "key"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "unsupported": {
+                                  "description": "Keys the station does not have: GetConfiguration lists them under unknownKey and ChangeConfiguration answers NotSupported",
+                                  "maxItems": 512,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 50
+                                  }
                                 }
                               },
                               "additionalProperties": false

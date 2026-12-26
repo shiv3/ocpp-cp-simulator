@@ -13,7 +13,7 @@ import type {
   StringConfigurationKey,
   StringConfigurationValue,
 } from "./Configuration";
-import { ConfigurationKeys, defaultConfiguration } from "./Configuration";
+import { ConfigurationKeys } from "./Configuration";
 import type { ChargePoint } from "./ChargePoint";
 import { StationState } from "../services/StationState";
 import {
@@ -24,6 +24,7 @@ import {
   type VariablesState,
 } from "../../../station-kernel/variables";
 import { CHARGE_POINT_IDENTITY_KEY } from "./chargePointIdentity";
+import { KeyDefinitions } from "./keyDefinitions";
 import { ConfigurationChangeInterceptors } from "./configurationChangeInterceptors";
 import {
   isSignedMeterMode,
@@ -39,21 +40,19 @@ import {
   parseValue,
 } from "./configurationValueParsing";
 import { ACCESS_KEYS, ACCESS_KEY_NAMES } from "./configurationAccessKeys";
+import { seededDefaults, type ConfigurationSeed } from "./configurationSeed";
 import {
   isWriteOnlyConfigurationKey,
   redactConfigurationValue,
 } from "./configurationRedaction";
 
-/**
- * Status returned from a ChangeConfiguration.req attempt. Mirrors
- * OCPP 1.6 §5.3 / §7.22 ConfigurationStatus.
- */
 /** A check of a new value of one key: `false` refuses it. */
 export type ChangeGuard = (
   current: ConfigurationValue["value"],
   next: ConfigurationValue["value"],
 ) => boolean;
 
+/** Status of a ChangeConfiguration.req attempt (OCPP 1.6 §5.3 / §7.22). */
 export type ConfigurationChangeStatus =
   "Accepted" | "Rejected" | "RebootRequired" | "NotSupported";
 
@@ -105,7 +104,7 @@ export class ConfigurationStore {
    *  value a key has now is the Actual value in the `variables` slice of the
    *  station document when one was set, else this one: see {@link entryOf}. */
   private readonly store: StationStore;
-  private readonly defs = new Map<string, ConfigurationValue>();
+  private readonly defs = new KeyDefinitions(() => this.changeInterceptors);
   private readonly listeners = new Set<ConfigurationChangeListener>();
   /** Keys published by `defineRuntimeKey` / `defineRuntimeIntegerKey`. */
   readonly runtimeKeys = new Set<string>();
@@ -157,9 +156,10 @@ export class ConfigurationStore {
     store?: StationStore | null,
     station?: StationState,
     stored?: readonly StoredConfigurationOverride[],
+    seed?: ConfigurationSeed,
   ): ConfigurationStore {
     return new ConfigurationStore(
-      defaultConfiguration(cp),
+      seededDefaults(cp, seed),
       store,
       station,
       stored,

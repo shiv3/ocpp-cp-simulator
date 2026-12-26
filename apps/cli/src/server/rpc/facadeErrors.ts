@@ -4,6 +4,7 @@ import {
   ConfigurationWriteRejectedError,
   UnknownConfigurationKeyError,
 } from "@ocpp-cp-simulator/core/cp/domain/charge-point/configurationAccess";
+import { ConfigurationSeedError } from "@ocpp-cp-simulator/core/cp/domain/charge-point/configurationSeed";
 import { InvalidAuthorizationCacheSeedError } from "@ocpp-cp-simulator/core/cp/domain/auth/AuthorizationCacheSeed";
 import { OcppSecurityProfileConfigError } from "@ocpp-cp-simulator/core/cp/infrastructure/transport/wsUrlWithBasic";
 import { ScenarioRunStateError } from "@ocpp-cp-simulator/core/cp/domain/errors/ScenarioRunStateError";
@@ -72,6 +73,10 @@ export function classifyFacadeError(err: unknown): RpcFailure | null {
   }
   // #452: a cache seed refused before anything was written.
   if (err instanceof InvalidAuthorizationCacheSeedError) {
+    return new RpcFailure("invalid_params", err.message);
+  }
+  // chargerCapabilities.configuration names a key this station cannot take.
+  if (err instanceof ConfigurationSeedError) {
     return new RpcFailure("invalid_params", err.message);
   }
   // A scenario that cannot run as written, refused before it started: the

@@ -116,6 +116,61 @@ describe("chargerCapabilities over the control plane (#327)", () => {
     }
   });
 
+  it("cp.create seeds the configuration; a seed the station cannot take is refused", async () => {
+    const server = await startTestServer();
+    servers.push(server);
+    const socket = await connectTestClient(server);
+    try {
+      const configuration = {
+        keys: [
+          { key: "HeartbeatInterval", value: 90, min: 10 },
+          { key: "VendorMode", value: "eco", readonly: true },
+        ],
+        unsupported: ["LocalPreAuthorize"],
+      };
+      const created = await emitRpc(socket, {
+        method: "cp.create",
+        params: {
+          cpId: "SEED1",
+          ...BASE,
+          chargerCapabilities: { connectors: [], configuration },
+        },
+      });
+      expect(created.ok).toBe(true);
+      const cp = chargePointOf(server.registry.get("SEED1"));
+      expect(cp.configuration.getInteger("HeartbeatInterval")).toBe(90);
+      expect(cp.configuration.applyChange("HeartbeatInterval", "5")).toBe(
+        "Rejected",
+      );
+      expect(cp.configuration.applyChange("VendorMode", "x")).toBe("Rejected");
+      expect(cp.configuration.applyChange("LocalPreAuthorize", "true")).toBe(
+        "NotSupported",
+      );
+
+      for (const bad of [
+        { keys: [{ key: "VendorKey" }] },
+        { keys: [{ key: "HeartbeatInterval", type: "string", value: "x" }] },
+        { keys: [{ key: "NumberOfConnectors", readonly: false }] },
+        { keys: [{ key: "SecurityProfile", value: 1 }] },
+        { keys: [{ key: "A", value: 1 }], unsupported: ["A"] },
+      ]) {
+        const ack = await emitRpc(socket, {
+          method: "cp.create",
+          params: {
+            cpId: "SEEDBAD",
+            ...BASE,
+            chargerCapabilities: { connectors: [], configuration: bad },
+          },
+        });
+        expect(ack.ok).toBe(false);
+        expect(ack.error.code).toBe("invalid_params");
+        expect(server.registry.get("SEEDBAD")).toBeUndefined();
+      }
+    } finally {
+      socket.disconnect();
+    }
+  });
+
   it("a built-in blueprint caps every connector of a fleet at its rating", async () => {
     const server = await startTestServer();
     servers.push(server);

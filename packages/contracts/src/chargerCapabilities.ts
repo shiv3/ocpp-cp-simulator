@@ -202,6 +202,91 @@ export const csmsUrlChangeCapabilitySchema = z.object({}).strict();
 export const networkFailoverCapabilitySchema = z.object({}).strict();
 
 /**
+ * One configuration key a station starts with (OCPP 1.6 configuration keys;
+ * on 2.x the store key behind a Device Model variable). Names a built-in key
+ * to change its starting value or rules, or declares a vendor-specific one.
+ */
+export const configurationKeySeedSchema = z
+  .object({
+    key: z
+      .string()
+      .min(1)
+      .max(50)
+      .regex(/^[\x21-\x7e]+$/, "printable ASCII without spaces")
+      .describe("Key name, CiString50 (case-sensitive, as on the wire)"),
+    value: z
+      .union([
+        z.number().int(),
+        z.string().max(500),
+        z.boolean(),
+        z.array(z.string().max(500)).max(256),
+      ])
+      .optional()
+      .describe(
+        "Starting value, in the key's own type (integer, string, boolean, or a list of strings for a CSL key). Optional for a built-in key (it keeps its default), required for a vendor-specific one",
+      ),
+    readonly: z
+      .boolean()
+      .optional()
+      .describe(
+        "true: ChangeConfiguration answers Rejected and SetVariables answers Rejected with reasonCode ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
+      ),
+    type: z
+      .enum(["integer", "string", "boolean", "array"])
+      .optional()
+      .describe(
+        "Value type. Inferred from `value` when absent; for a built-in key it must be the key's own type",
+      ),
+    min: z
+      .number()
+      .int()
+      .optional()
+      .describe("Smallest accepted value of an integer key (inclusive)"),
+    max: z
+      .number()
+      .int()
+      .optional()
+      .describe("Largest accepted value of an integer key (inclusive)"),
+    allowed: z
+      .array(z.string().max(500))
+      .max(256)
+      .optional()
+      .describe(
+        "The only values a string key accepts, or the only items a list key may hold (for example the measurands a station reports)",
+      ),
+    maxItems: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .describe("Most items a list key accepts"),
+  })
+  .strict();
+
+/**
+ * The starting configuration of the station (OCPP 1.6 section 9; on 2.x the
+ * store keys behind the Device Model variables). Applied to the station's
+ * real configuration store, so GetConfiguration, ChangeConfiguration,
+ * GetVariables and SetVariables enforce it and the station acts on it.
+ */
+export const configurationSeedSchema = z
+  .object({
+    keys: z
+      .array(configurationKeySeedSchema)
+      .max(512)
+      .optional()
+      .describe("Keys to seed, in the order GetConfiguration lists new ones"),
+    unsupported: z
+      .array(z.string().min(1).max(50))
+      .max(512)
+      .optional()
+      .describe(
+        "Keys the station does not have: GetConfiguration lists them under unknownKey and ChangeConfiguration answers NotSupported",
+      ),
+  })
+  .strict();
+
+/**
  * What the charger hardware delivers (#327): the charger side of "vehicle
  * demand ∩ charger capability ∩ CSMS allocation". Per connector, in watts;
  * the station aggregate is `powerSharing` (#608), absent by default.
@@ -242,6 +327,11 @@ export const chargerCapabilitiesSchema = z
       ),
     mainMeter: mainMeterSchema.optional(),
     powerSharing: powerSharingSchema.optional(),
+    configuration: configurationSeedSchema
+      .optional()
+      .describe(
+        "The configuration the station starts with: values, read-only keys, ranges, allowed values, vendor-specific keys and keys it does not support. Precedence: built-in defaults, then this block, then values the CSMS changed and the state database kept, then the station options that name a key (webSocketPingInterval, securityProfile, authorizationKey, cpoName). Absent: the built-in configuration",
+      ),
     tariffCost: tariffCostCapabilitySchema
       .optional()
       .describe(
@@ -283,6 +373,17 @@ export interface ReadonlyChargerCapabilities {
   }>;
   readonly mainMeter?: z.infer<typeof mainMeterSchema>;
   readonly powerSharing?: z.infer<typeof powerSharingSchema>;
+  readonly configuration?: {
+    readonly keys?: ReadonlyArray<
+      Readonly<
+        Omit<z.infer<typeof configurationKeySeedSchema>, "allowed" | "value">
+      > & {
+        readonly value?: string | number | boolean | readonly string[];
+        readonly allowed?: readonly string[];
+      }
+    >;
+    readonly unsupported?: readonly string[];
+  };
   readonly tariffCost?: z.infer<typeof tariffCostCapabilitySchema>;
   readonly displayMessages?: z.infer<typeof displayMessagesCapabilitySchema>;
   readonly externalLimits?: z.infer<typeof externalLimitsCapabilitySchema>;

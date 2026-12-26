@@ -14,6 +14,10 @@ import {
   type PowerSharingConfig,
 } from "./PowerSharing";
 import {
+  configurationSeedProblem,
+  type ConfigurationSeed,
+} from "./configurationSeed";
+import {
   tariffCostCapabilityProblem,
   type TariffCostCapability,
 } from "./tariffCostKeys";
@@ -37,6 +41,11 @@ export interface ChargerCapabilities {
   /** The station's power budget and how it is divided between connectors
    *  (#608). Opt-in: absent means connectors are never clamped to a sum. */
   readonly powerSharing?: PowerSharingConfig;
+  /** The configuration the station starts with: values, read-only keys,
+   *  ranges, allowed values, vendor-specific keys and unsupported keys. Opt-in:
+   *  absent means the built-in configuration. Precedence and rules:
+   *  `configurationSeed.ts`. */
+  readonly configuration?: ConfigurationSeed;
   /** OCPP 2.x block I: the station shows tariff and cost and publishes
    *  TariffCostCtrlr. Opt-in: absent means no TariffCostCtrlr variable. */
   readonly tariffCost?: TariffCostCapability;
@@ -180,6 +189,11 @@ export function chargerCapabilitiesProblem(value: unknown): string | null {
   const powerSharing = (value as { powerSharing?: unknown }).powerSharing;
   if (powerSharing !== undefined) {
     const problem = powerSharingProblem(powerSharing);
+    if (problem) return `chargerCapabilities ${problem}`;
+  }
+  const configuration = (value as { configuration?: unknown }).configuration;
+  if (configuration !== undefined) {
+    const problem = configurationSeedProblem(configuration);
     if (problem) return `chargerCapabilities ${problem}`;
   }
   const tariffCost = (value as { tariffCost?: unknown }).tariffCost;

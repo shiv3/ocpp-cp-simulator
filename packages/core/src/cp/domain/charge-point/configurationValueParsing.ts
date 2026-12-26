@@ -62,6 +62,13 @@ export function isConfigurationValueValid(
   key: ConfigurationKey,
   value: ConfigurationValueType,
 ): boolean {
+  if (Array.isArray(value)) {
+    const { allowed, maxItems } = key;
+    return (
+      (maxItems === undefined || value.length <= maxItems) &&
+      (allowed === undefined || value.every((item) => allowed.includes(item)))
+    );
+  }
   if (typeof value === "string" && key.allowed)
     return key.allowed.includes(value);
   if (typeof value !== "number") return true;

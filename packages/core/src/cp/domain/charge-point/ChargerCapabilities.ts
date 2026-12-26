@@ -22,6 +22,7 @@ import {
   smartChargingProblem,
   type SmartChargingPolicy,
 } from "./smartChargingPolicy";
+import { bootPolicyProblem, type BootPolicy } from "./bootPolicy";
 import {
   tariffCostCapabilityProblem,
   type TariffCostCapability,
@@ -58,6 +59,9 @@ export interface ChargerCapabilities {
    *  a CSMS sends. Absent: the standard behaviour. Rules:
    *  `smartChargingPolicy.ts`. */
   readonly smartCharging?: SmartChargingPolicy;
+  /** When the BootNotification of a socket open is sent. Absent: at once.
+   *  Rules: `bootPolicy.ts`. */
+  readonly boot?: BootPolicy;
   /** OCPP 2.x block I: the station shows tariff and cost and publishes
    *  TariffCostCtrlr. Opt-in: absent means no TariffCostCtrlr variable. */
   readonly tariffCost?: TariffCostCapability;
@@ -216,6 +220,11 @@ export function chargerCapabilitiesProblem(value: unknown): string | null {
   const smartCharging = (value as { smartCharging?: unknown }).smartCharging;
   if (smartCharging !== undefined) {
     const problem = smartChargingProblem(smartCharging);
+    if (problem) return `chargerCapabilities ${problem}`;
+  }
+  const boot = (value as { boot?: unknown }).boot;
+  if (boot !== undefined) {
+    const problem = bootPolicyProblem(boot);
     if (problem) return `chargerCapabilities ${problem}`;
   }
   const tariffCost = (value as { tariffCost?: unknown }).tariffCost;

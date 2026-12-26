@@ -2924,6 +2924,27 @@
               },
               "additionalProperties": false
             },
+            "boot": {
+              "description": "When the BootNotification of a socket open is sent: at once (default), after delayMs, or only when the CSMS triggers it. Resets, firmware updates and TriggerMessage send it as before. Absent: at once",
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "description": "normal (default): the BootNotification follows the socket open. untilTrigger: none is sent on its own; the station waits for a CSMS TriggerMessage(BootNotification)",
+                  "type": "string",
+                  "enum": [
+                    "normal",
+                    "untilTrigger"
+                  ]
+                },
+                "delayMs": {
+                  "description": "Wait this long (station clock) after the socket open before the BootNotification; not with untilTrigger",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3600000
+                }
+              },
+              "additionalProperties": false
+            },
             "tariffCost": {
               "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
               "type": "object",
@@ -4302,6 +4323,27 @@
                           "transactionEnd:all"
                         ]
                       }
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "boot": {
+                  "description": "When the BootNotification of a socket open is sent: at once (default), after delayMs, or only when the CSMS triggers it. Resets, firmware updates and TriggerMessage send it as before. Absent: at once",
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "description": "normal (default): the BootNotification follows the socket open. untilTrigger: none is sent on its own; the station waits for a CSMS TriggerMessage(BootNotification)",
+                      "type": "string",
+                      "enum": [
+                        "normal",
+                        "untilTrigger"
+                      ]
+                    },
+                    "delayMs": {
+                      "description": "Wait this long (station clock) after the socket open before the BootNotification; not with untilTrigger",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 3600000
                     }
                   },
                   "additionalProperties": false
@@ -5933,6 +5975,27 @@
                                       "transactionEnd:all"
                                     ]
                                   }
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "boot": {
+                              "description": "When the BootNotification of a socket open is sent: at once (default), after delayMs, or only when the CSMS triggers it. Resets, firmware updates and TriggerMessage send it as before. Absent: at once",
+                              "type": "object",
+                              "properties": {
+                                "mode": {
+                                  "description": "normal (default): the BootNotification follows the socket open. untilTrigger: none is sent on its own; the station waits for a CSMS TriggerMessage(BootNotification)",
+                                  "type": "string",
+                                  "enum": [
+                                    "normal",
+                                    "untilTrigger"
+                                  ]
+                                },
+                                "delayMs": {
+                                  "description": "Wait this long (station clock) after the socket open before the BootNotification; not with untilTrigger",
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 3600000
                                 }
                               },
                               "additionalProperties": false
@@ -9381,6 +9444,27 @@
               },
               "additionalProperties": false
             },
+            "boot": {
+              "description": "When the BootNotification of a socket open is sent: at once (default), after delayMs, or only when the CSMS triggers it. Resets, firmware updates and TriggerMessage send it as before. Absent: at once",
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "description": "normal (default): the BootNotification follows the socket open. untilTrigger: none is sent on its own; the station waits for a CSMS TriggerMessage(BootNotification)",
+                  "type": "string",
+                  "enum": [
+                    "normal",
+                    "untilTrigger"
+                  ]
+                },
+                "delayMs": {
+                  "description": "Wait this long (station clock) after the socket open before the BootNotification; not with untilTrigger",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3600000
+                }
+              },
+              "additionalProperties": false
+            },
             "tariffCost": {
               "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
               "type": "object",
@@ -10846,6 +10930,27 @@
                       "transactionEnd:all"
                     ]
                   }
+                }
+              },
+              "additionalProperties": false
+            },
+            "boot": {
+              "description": "When the BootNotification of a socket open is sent: at once (default), after delayMs, or only when the CSMS triggers it. Resets, firmware updates and TriggerMessage send it as before. Absent: at once",
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "description": "normal (default): the BootNotification follows the socket open. untilTrigger: none is sent on its own; the station waits for a CSMS TriggerMessage(BootNotification)",
+                  "type": "string",
+                  "enum": [
+                    "normal",
+                    "untilTrigger"
+                  ]
+                },
+                "delayMs": {
+                  "description": "Wait this long (station clock) after the socket open before the BootNotification; not with untilTrigger",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3600000
                 }
               },
               "additionalProperties": false
@@ -12336,6 +12441,27 @@
                       "transactionEnd:all"
                     ]
                   }
+                }
+              },
+              "additionalProperties": false
+            },
+            "boot": {
+              "description": "When the BootNotification of a socket open is sent: at once (default), after delayMs, or only when the CSMS triggers it. Resets, firmware updates and TriggerMessage send it as before. Absent: at once",
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "description": "normal (default): the BootNotification follows the socket open. untilTrigger: none is sent on its own; the station waits for a CSMS TriggerMessage(BootNotification)",
+                  "type": "string",
+                  "enum": [
+                    "normal",
+                    "untilTrigger"
+                  ]
+                },
+                "delayMs": {
+                  "description": "Wait this long (station clock) after the socket open before the BootNotification; not with untilTrigger",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3600000
                 }
               },
               "additionalProperties": false
@@ -15173,6 +15299,27 @@
               },
               "additionalProperties": false
             },
+            "boot": {
+              "description": "When the BootNotification of a socket open is sent: at once (default), after delayMs, or only when the CSMS triggers it. Resets, firmware updates and TriggerMessage send it as before. Absent: at once",
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "description": "normal (default): the BootNotification follows the socket open. untilTrigger: none is sent on its own; the station waits for a CSMS TriggerMessage(BootNotification)",
+                  "type": "string",
+                  "enum": [
+                    "normal",
+                    "untilTrigger"
+                  ]
+                },
+                "delayMs": {
+                  "description": "Wait this long (station clock) after the socket open before the BootNotification; not with untilTrigger",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3600000
+                }
+              },
+              "additionalProperties": false
+            },
             "tariffCost": {
               "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
               "type": "object",
@@ -16358,6 +16505,27 @@
                       "transactionEnd:all"
                     ]
                   }
+                }
+              },
+              "additionalProperties": false
+            },
+            "boot": {
+              "description": "When the BootNotification of a socket open is sent: at once (default), after delayMs, or only when the CSMS triggers it. Resets, firmware updates and TriggerMessage send it as before. Absent: at once",
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "description": "normal (default): the BootNotification follows the socket open. untilTrigger: none is sent on its own; the station waits for a CSMS TriggerMessage(BootNotification)",
+                  "type": "string",
+                  "enum": [
+                    "normal",
+                    "untilTrigger"
+                  ]
+                },
+                "delayMs": {
+                  "description": "Wait this long (station clock) after the socket open before the BootNotification; not with untilTrigger",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3600000
                 }
               },
               "additionalProperties": false
@@ -18536,6 +18704,27 @@
                   },
                   "additionalProperties": false
                 },
+                "boot": {
+                  "description": "When the BootNotification of a socket open is sent: at once (default), after delayMs, or only when the CSMS triggers it. Resets, firmware updates and TriggerMessage send it as before. Absent: at once",
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "description": "normal (default): the BootNotification follows the socket open. untilTrigger: none is sent on its own; the station waits for a CSMS TriggerMessage(BootNotification)",
+                      "type": "string",
+                      "enum": [
+                        "normal",
+                        "untilTrigger"
+                      ]
+                    },
+                    "delayMs": {
+                      "description": "Wait this long (station clock) after the socket open before the BootNotification; not with untilTrigger",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 3600000
+                    }
+                  },
+                  "additionalProperties": false
+                },
                 "tariffCost": {
                   "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
                   "type": "object",
@@ -20168,6 +20357,27 @@
                                       "transactionEnd:all"
                                     ]
                                   }
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "boot": {
+                              "description": "When the BootNotification of a socket open is sent: at once (default), after delayMs, or only when the CSMS triggers it. Resets, firmware updates and TriggerMessage send it as before. Absent: at once",
+                              "type": "object",
+                              "properties": {
+                                "mode": {
+                                  "description": "normal (default): the BootNotification follows the socket open. untilTrigger: none is sent on its own; the station waits for a CSMS TriggerMessage(BootNotification)",
+                                  "type": "string",
+                                  "enum": [
+                                    "normal",
+                                    "untilTrigger"
+                                  ]
+                                },
+                                "delayMs": {
+                                  "description": "Wait this long (station clock) after the socket open before the BootNotification; not with untilTrigger",
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 3600000
                                 }
                               },
                               "additionalProperties": false

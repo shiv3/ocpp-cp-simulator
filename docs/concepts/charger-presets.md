@@ -12,6 +12,7 @@ sources:
   - packages/core/src/cp/domain/charge-point/configurationSeed.ts
   - packages/core/src/cp/domain/charge-point/wireFaults.ts
   - packages/core/src/cp/domain/charge-point/smartChargingPolicy.ts
+  - packages/core/src/cp/domain/charge-point/bootPolicy.ts
   - "issue #331"
   - "issue #241"
 related:
@@ -281,6 +282,43 @@ Not in this block yet: shaping the applied limit (`currentStepsA`,
 `--state-db` restores when the process starts (they stay until the station
 resets, reboots or loses power; a reset of the running station and a power
 loss followed by power-on do drop them).
+
+## Boot timing
+
+`params.chargerCapabilities.boot` is an optional, strictly validated block for
+when a station sends the BootNotification that follows a socket open. Absent,
+the boot follows the open at once and no default wire frame changes. It lives
+in the same `chargerCapabilities` JSON as `configuration`.
+
+```json
+"boot": { "mode": "normal", "delayMs": 5000 }
+```
+
+| Field     | Meaning                                                                                                                                                                                                         |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mode`    | `normal` (default): the boot follows the open. `untilTrigger`: none is sent on its own, on any connection; the station waits for a CSMS `TriggerMessage(BootNotification)`, which it then answers and boots for |
+| `delayMs` | Wait this long on the station clock (so on a simulated clock too) after the open, 0 to 3,600,000. Not with `untilTrigger`                                                                                       |
+
+What is shaped is the automatic boot of an open: the first connect, a
+reconnect that boots (every one on 1.6, and on 2.x those where the boot data
+changed or `BootOnReconnect` is on), and the reconnect after a local reset. A
+CSMS `Reset` (which boots straight), a firmware update and a `TriggerMessage`
+send it as before, and the boot gate (B02 Pending and Rejected) is unchanged.
+A close during the delay cancels nothing: when the delay ends and the station
+is offline, the boot waits for the next open.
+
+**Refused when the station is made** (`cp.create` fails with `invalid_params`):
+an unknown field, a `mode` that is not one of the two, a `delayMs` that is not
+an integer from 0 to 3,600,000, and `delayMs` with `untilTrigger`.
+
+Not in this block yet: `statusFirst` (a StatusNotification before the
+BootNotification would break the boot gate: §4.2 allows no other CALL before
+the boot is Accepted, so it needs a decision on how the gate is bypassed),
+`onReconnect` (the existing `BootOnReconnect` configuration key already makes a
+2.x station boot on every reconnect, and 1.6 does so always; seed it with the
+[configuration block](#seeded-configuration)), and `loop` (the
+[scripted faults](#scripted-faults) say it as a `sent:` fault
+with `silence` and `dropConnection`).
 
 ## Provenance: `source` and the sources file
 

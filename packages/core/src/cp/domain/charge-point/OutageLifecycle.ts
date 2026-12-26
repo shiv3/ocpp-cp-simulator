@@ -257,7 +257,7 @@ export class OutageLifecycle {
       return this.resumeAfterReconnect();
     }
     this.clearOutage();
-    this.host.chargePoint.boot();
+    this.host.boot().bootOnOpen();
     return null;
   }
 

@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import { realClock } from "@ocpp-cp-simulator/core/cp/shared/clock";
 import { CPRegistry } from "../CPRegistry";
 import { EventBus } from "../eventBus";
 import { createRuntimeDeps, runRpc } from "../socketServer";
@@ -57,6 +58,33 @@ describe("clock.get / clock.set", () => {
       params: {},
     })) as { clock?: { kind: string; scale: number } };
     expect(server.clock).toMatchObject({ kind: "scaled", scale: 240 });
+  });
+
+  it("reports the origin the clock was built with, however much wall time passes before it is read", async () => {
+    // One wall millisecond per read of the platform clock: at x10000 any read
+    // of the scaled clock after it is built is ten seconds off.
+    let wall = Date.parse("2026-12-26T00:00:00Z");
+    const spy = spyOn(realClock, "now").mockImplementation(() => wall++);
+    try {
+      setProcessTimeScale(10_000, Date.parse("2031-02-03T04:05:06Z"));
+      const given = (await runRpc(setup(), {
+        method: "clock.get",
+        params: {},
+      })) as { origin: string };
+      expect(given.origin).toBe("2031-02-03T04:05:06.000Z");
+
+      setProcessTimeScale(10_000);
+      const unset = (await runRpc(setup(), {
+        method: "clock.get",
+        params: {},
+      })) as { origin: string };
+      // The wall time of the build, not a reading taken later.
+      expect(Date.parse(unset.origin)).toBeLessThan(
+        Date.parse("2026-12-26T00:00:00Z") + 5,
+      );
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("moves the shared clock: a new scale, then a jump", async () => {

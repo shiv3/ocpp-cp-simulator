@@ -41,6 +41,8 @@ Records without a `messageType` (frames a recorder could not parse as OCPP-J,
 recording carried them in TransactionEvent Updated; that difference is listed
 too.
 
+A CALLERROR in the recording (either direction; the record carries it in `error`) is listed with its codes: the scenario drives the station only, so the CSMS decides its answers.
+
 | Exit | Meaning                                                                                                         |
 | ---- | --------------------------------------------------------------------------------------------------------------- |
 | 0    | The scenario was written                                                                                        |

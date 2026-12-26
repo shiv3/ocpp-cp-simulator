@@ -420,6 +420,17 @@ export function extractSteps(
     notExpressed.push(
       "a meter step sends a MeterValues message; the recording carried these readings in TransactionEvent Updated",
     );
+  const callErrors = new Map<string, number>();
+  for (const r of records)
+    if (r.messageType === "CALLERROR") {
+      const code =
+        (r as { error?: { code?: string } }).error?.code ?? "unknown code";
+      callErrors.set(code, (callErrors.get(code) ?? 0) + 1);
+    }
+  if (callErrors.size > 0)
+    notExpressed.push(
+      `${[...callErrors.values()].reduce((a, b) => a + b, 0)} message(s) answered with a CALLERROR (${tally(callErrors)}): the scenario only drives the station, the CSMS decides its answers`,
+    );
   if ((options.skippedRecords ?? 0) > 0)
     notExpressed.push(
       `${options.skippedRecords} record(s) without a messageType (frames that were not OCPP-J, meta.malformed) that the reader left out`,

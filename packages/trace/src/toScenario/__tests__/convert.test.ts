@@ -509,3 +509,26 @@ describe("convertTraceToScenario: what real stations send", () => {
     );
   });
 });
+
+describe("convertTraceToScenario: CALLERROR", () => {
+  it("lists the CALLERRORs of the recording and still converts", () => {
+    const withError: InvariantRecord[] = [
+      ...call(1, "Authorize", { idTag: "T1" }).map((r) =>
+        r.messageType === "CALLRESULT"
+          ? ({
+              ...r,
+              messageType: "CALLERROR",
+              payload: undefined,
+              error: { code: "NotSupported", description: "no", details: {} },
+            } as InvariantRecord)
+          : r,
+      ),
+      ...v16,
+    ];
+    const r = convertTraceToScenario(withError);
+    if (!r.ok) throw new Error(r.message);
+    expect(r.report.notExpressed.join("\n")).toContain(
+      "1 message(s) answered with a CALLERROR (1 x NotSupported)",
+    );
+  });
+});

@@ -3,7 +3,11 @@ import type { TimerHandle } from "../../shared/clock";
 
 /** Thrown into a behavior's waits when it is unloaded or its connection ends. */
 export class BehaviorStopped extends Error {
-  constructor(message = "The behavior was stopped") {
+  constructor(
+    message = "The behavior was stopped",
+    /** Tells the station of a rejection nobody handled (see `containBehaviorRejection`). */
+    readonly report?: (message: string) => void,
+  ) {
     super(message);
     this.name = "BehaviorStopped";
   }
@@ -27,14 +31,26 @@ export class Scope {
   stopping = false;
   /** Waits reject: the work is cut off. A scope can be stopping a while before. */
   cancelled = false;
-  private readonly cancels = new Map<TimerHandle, () => void>();
+  /**
+   * How many handlers, hooks, follow-ups or `main` runs of the owner are
+   * between their start and their end. A wait that is cut off while one runs
+   * rejects, which unwinds the awaiting code. With none running nobody awaits
+   * the wait, only work the behavior left un-awaited: it is dropped quietly
+   * (and reported through `onAbandoned`) instead of rejecting into the void.
+   */
+  activeRuns = 0;
+  /** Told how many waits were dropped when the scope was cut off with no run active. */
+  onAbandoned?: (waits: number) => void;
+  /** Tells the station of a stop nobody handled. */
+  report?: (message: string) => void;
+  private readonly cancels = new Map<TimerHandle, (abandon: boolean) => void>();
 
   constructor(
     readonly behaviorId: string,
     public connectionBound: boolean,
   ) {}
 
-  track(handle: TimerHandle, cancel: () => void): void {
+  track(handle: TimerHandle, cancel: (abandon: boolean) => void): void {
     this.cancels.set(handle, cancel);
   }
 
@@ -50,8 +66,21 @@ export class Scope {
   cancel(): void {
     this.stopping = true;
     this.cancelled = true;
-    for (const cancel of [...this.cancels.values()]) cancel();
+    const abandon = this.activeRuns === 0;
+    const waits = [...this.cancels.values()];
+    for (const cancel of waits) cancel(abandon);
     this.cancels.clear();
+    if (abandon && waits.length > 0) this.onAbandoned?.(waits.length);
+  }
+
+  /** Run `work` as one of the owner's runs: a cut-off wait rejects while it runs. */
+  async run<T>(work: () => T | PromiseLike<T>): Promise<T> {
+    this.activeRuns++;
+    try {
+      return await work();
+    } finally {
+      this.activeRuns--;
+    }
   }
 }
 

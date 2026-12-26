@@ -33,7 +33,7 @@ related:
   - ../analyses/scenario-or-behavior.md
   - ../analyses/charger-engine-migration.md
   - ../analyses/testing-strategy.md
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # Charger engine
@@ -469,6 +469,23 @@ fails a test instead of being lost. The row survives `cp.update`.
 
 Payloads of `callResult` / `callReceived` are copies. A hook that throws or rejects is a warning and the charger
 carries on. Delivery is in the table above.
+
+### Work a behavior does not await
+
+A handler, a hook or `main` owns the work it awaits. Anything it starts and does not await
+(`void (async () => { await ctx.sleep(5000); ... })()`) **ends with the handler**: when the handler's scope ends (its
+answer settled, the behavior was unloaded, the connection closed), the waits of that work are dropped, not rejected, so
+nothing is thrown into the void and the rest of the station and of the daemon is untouched. The station's log says so
+(`N wait(s) it left running when its handler ended were cancelled`). A wait that is cut off while one of the behavior's
+handlers, hooks or `main` is still running rejects with `BehaviorStopped`, which unwinds the awaiting code as before.
+
+For a follow-up message after an answer use `after` of the outcome, or send it from `on.callReceived` /
+`main`, which live as long as the behavior does; do not start it from the handler without awaiting it.
+
+An error the behavior's own un-awaited code throws (no wait involved) is an unhandled rejection in the runtime. The CLI
+and daemon contain one that comes from a behavior file (its stack names the loaded bundle): it is logged on the stations
+that run behaviors and the process goes on. Anything else still fails the process, as the runtime does, or through the
+error reporter when one is installed. Catch the error in the behavior to report it precisely.
 
 ### Send interception (`Behavior.beforeSend`)
 

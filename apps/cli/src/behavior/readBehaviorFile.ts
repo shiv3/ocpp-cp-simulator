@@ -5,6 +5,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Behavior } from "@ocpp-cp-simulator/contracts/behavior";
 import { behaviorsOfModule } from "@ocpp-cp-simulator/core/cp/application/engine/behaviorModule";
+import { registerBehaviorSource } from "@ocpp-cp-simulator/core/cp/application/engine/detachedWork";
 import { bundleBehavior } from "./bundleBehavior";
 import { missingCapabilityProblem } from "./ctxUse";
 
@@ -47,6 +48,8 @@ export async function readBehaviorFile(
   if (hash === options.previousHash) {
     return { behaviors: [], unchanged: true, hash };
   }
+  // The behavior's code shows this directory in a stack trace.
+  registerBehaviorSource(`${path.sep}ocpp-behavior-`);
   const dir = mkdtempSync(path.join(tmpdir(), "ocpp-behavior-"));
   try {
     const out = path.join(dir, "behavior.mjs");

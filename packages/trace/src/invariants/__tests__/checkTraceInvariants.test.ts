@@ -583,13 +583,11 @@ describe("checkTraceInvariants", () => {
     });
 
     it("leaves any other late sample a violation", () => {
-      // A late sample of another context in Ended, and a begin reading that
-      // an Updated event repeats.
+      // A late sample of a context that is neither the begin reading nor the
+      // sampled history (Sample.Periodic / Sample.Clock) in Ended, and a begin
+      // reading that an Updated event repeats.
       expect(
-        messages(
-          session([[30, "Sample.Clock", 1050], END]),
-          "meter.timestamps",
-        ),
+        messages(session([[30, "Trigger", 1050], END]), "meter.timestamps"),
       ).toEqual([expect.stringContaining("reported after")]);
       expect(
         messages(
@@ -601,6 +599,47 @@ describe("checkTraceInvariants", () => {
           "meter.timestamps",
         ),
       ).toContainEqual(expect.stringContaining("reported after"));
+    });
+
+    it("accepts the sampled history Ended carries for TxEndedInterval (E06)", () => {
+      // TxEndedInterval 30 s against a 60 s TxUpdatedInterval: Ended repeats
+      // the transaction's history, older than what Updated events reported.
+      const b = session([
+        [0, "Transaction.Begin", 1000],
+        [30, "Sample.Periodic", 1050],
+        [60, "Sample.Periodic", 1100],
+        [90, "Sample.Periodic", 1150],
+        [120, "Sample.Periodic", 1200],
+        END,
+      ]);
+      expect(messages(b, "meter.timestamps")).toEqual([]);
+      expect(messages(b, "energy.monotonic")).toEqual([]);
+      expect(checkTraceInvariants(b.records).violations).toEqual([]);
+    });
+
+    it("accepts the aligned history of TxEndedAlignedInterval, but keeps it in order", () => {
+      expect(
+        messages(
+          session([
+            [0, "Transaction.Begin", 1000],
+            [30, "Sample.Clock", 1050],
+            [90, "Sample.Clock", 1150],
+            END,
+          ]),
+          "meter.timestamps",
+        ),
+      ).toEqual([]);
+      expect(
+        messages(
+          session([
+            [0, "Transaction.Begin", 1000],
+            [90, "Sample.Periodic", 1150],
+            [30, "Sample.Periodic", 1050],
+            END,
+          ]),
+          "meter.timestamps",
+        ),
+      ).toEqual([expect.stringContaining("reported after")]);
     });
 
     it("is not excused when other readings share its meter value", () => {

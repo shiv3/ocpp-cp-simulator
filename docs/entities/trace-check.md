@@ -97,6 +97,15 @@ held to this instead:
 - when a begin reading was already reported, its registers are the same, in Wh
   and with the wire rounding of both (`energy.monotonic`).
 
+`Ended` also carries the sampled history `SampledDataCtrlr.TxEndedInterval`
+(context `Sample.Periodic`) and `TxEndedAlignedInterval` (`Sample.Clock`) ask
+for (2.0.1 E06): taken during the transaction and reported at its end. A meter
+value in `Ended` whose readings are all of those contexts is that history. It
+is older than the Updated events before it by design and spaced by the Ended
+interval, so it is neither held to the order of earlier messages nor to the
+`MeterValueSampleInterval` spacing, only to time order inside `Ended`
+(`meter.timestamps`).
+
 Any other sample older than one already reported is a violation, also inside
 `Ended`. 1.6 StopTransaction `transactionData` is a history by definition and is
 not part of the order check.

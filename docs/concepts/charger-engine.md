@@ -199,7 +199,7 @@ export interface Behavior {
 
 export type CallBehavior = {
   mode: "replace" | "extend";
-  match?: Record<string, unknown>; // deepPartialMatch
+  match?: Record<string, unknown>; // deepPartialMatch; a value may be a `$match` matcher
   onBusy?: CallAnswer; // default: CALLERROR GenericError
   handle(
     req: unknown,
@@ -216,6 +216,13 @@ export type CallOutcome =
   | { noResponse: true; after?: () => Promise<void> };
 ```
 
+- **`match`** is a deep partial match against the request payload: a key must be present with an equal value, extra
+  keys are ignored, an array must be equal as a whole. A value may be a matcher, `{ "$match": { ... } }`, with the
+  operators of a scenario [`switch` case](../concepts/scenario-format.md#switch-match-cases-schema-17): `{ "key": { "$match": { "exists": false } } }`
+  selects a CALL that has no `key` (an unrestricted GetConfiguration), `{ "connectorId": 0 }` the CALLs for
+  connector 0, `{ "connectorId": { "$match": { "gte": 1 } } }` every real connector. A matcher with an unknown
+  operator or an argument of the wrong type refuses the behavior at load, naming the path. Matchers count in a code
+  behavior's `match` only; the payload condition of a scenario `csmsCallTrigger` is still compared literally.
 - **`replace`:** the handler is the whole answer; the default does not run. **`extend`:** the handler may call
   `ctx.defaultBehavior(req)`, which returns the default response and registers its follow-up; calling it commits
   to that follow-up (a handler that then answers something else still gets the default's effect). The request is
@@ -516,6 +523,11 @@ error reporter when one is installed. Catch the error in the behavior to report 
   rewrites its own output, and **the answer is matched with the CALL as built**: rewriting an `Authorize` token or
   a `StartTransaction` `idTag` does not cut the CALL from its answer. A CALL handed over while the socket is down is
   not transmitted, so `beforeSend` does not see it until it is replayed.
+- **The transaction id is the one the CSMS assigned.** A 1.6 `StopTransaction` or `MeterValues` of a transaction whose
+  `StartTransaction` is still unanswered when the message is built (queued behind it, §4.1.1) reaches `beforeSend`
+  only when its turn comes, after the conf: `payload.transactionId` is then the id of that conf, the one on the wire,
+  instead of the placeholder `0`. Such a message is intercepted later than its neighbours, in queue order. 2.x
+  `transactionId` is the station's own string and was never a placeholder.
 - **Dropped CALL.** Nothing is queued, nothing is written, whoever waits is told (`OcppCallNoAnswerError("dropped")`).
   A dropped replayed `TransactionEvent` or `NotifyEvent` is spent: its row leaves the offline queue and does not
   block the ones behind it. A dropped Heartbeat still re-arms the idle timer. A dropped `StartTransaction` leaves

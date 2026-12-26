@@ -1,4 +1,4 @@
-import { isMatcher, matchCase, MISSING } from "./valueMatch";
+import { isMatcher, matcherProblem, matchCase, MISSING } from "./valueMatch";
 
 export interface PartialMatchOptions {
   /**
@@ -49,6 +49,31 @@ export function deepPartialMatch(
   return Object.keys(subsetObj).every((key) =>
     deepPartialMatch(subsetObj[key], actualObj[key], options),
   );
+}
+
+/**
+ * Why a subset cannot be evaluated with `matchers: true`: the first matcher in
+ * it that names an operator nobody knows or gives one an argument of the wrong
+ * type, with its path. Null when every matcher in it can be evaluated.
+ */
+export function partialMatchProblem(subset: unknown, path = ""): string | null {
+  if (isMatcher(subset)) {
+    const problem = matcherProblem(subset);
+    return problem
+      ? `${path === "" ? "match" : path}: ${problem.message}`
+      : null;
+  }
+  if (typeof subset !== "object" || subset === null) return null;
+  const entries = Array.isArray(subset)
+    ? subset.map((item, i) => [`${path}[${i}]`, item] as const)
+    : Object.entries(subset).map(
+        ([key, item]) => [path === "" ? key : `${path}.${key}`, item] as const,
+      );
+  for (const [where, item] of entries) {
+    const problem = partialMatchProblem(item, where);
+    if (problem) return problem;
+  }
+  return null;
 }
 
 /** Where {@link deepPartialMatch} fails first: the path and what differs. */

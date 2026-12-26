@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { findForbiddenSyntax, type SyntaxProblem } from "./syntaxGuard";
@@ -45,6 +45,25 @@ function isK6ModuleDiagnostic(d: ts.Diagnostic): boolean {
   return /'k6(\/[^']*)?'/.test(text);
 }
 
+const CONTRACTS = "@ocpp-cp-simulator/contracts";
+
+/**
+ * Where this CLI keeps the contract types a behavior imports
+ * (`@ocpp-cp-simulator/contracts/behavior`). A behavior file outside the
+ * simulator's tree has no `node_modules` that holds them, so the type check
+ * resolves the package from here instead. Undefined when this CLI does not
+ * carry them as sources (a bundled build): the file's own resolution applies.
+ */
+export function contractsSourceDir(): string | undefined {
+  try {
+    const entry = import.meta.resolve(`${CONTRACTS}/behavior`);
+    const file = entry.startsWith("file:") ? new URL(entry).pathname : entry;
+    return existsSync(file) ? path.dirname(file) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Type-check `file` with the strictest settings a behavior has to meet: ES2017
  * libraries only (so `AbortController`, `structuredClone`, `performance` and
@@ -53,7 +72,9 @@ function isK6ModuleDiagnostic(d: ts.Diagnostic): boolean {
  */
 export function typecheckBehavior(file: string): string[] {
   if (!/\.[cm]?tsx?$/.test(file)) return [];
+  const contracts = contractsSourceDir();
   const program = ts.createProgram([file], {
+    ...(contracts && { paths: { [`${CONTRACTS}/*`]: [`${contracts}/*`] } }),
     target: ts.ScriptTarget.ES2017,
     lib: ["lib.es2017.d.ts"],
     module: ts.ModuleKind.ESNext,

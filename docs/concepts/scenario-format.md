@@ -56,7 +56,7 @@ related:
   - ../entities/cli.md
   - vehicle-profiles.md
   - charger-engine.md
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # Scenario File Format (v1.17)
@@ -240,6 +240,9 @@ instead of reading as done:
 - `notification` with a `messageType` other than `Heartbeat` or
   `StatusNotification`, or a `StatusNotification` without `payload.status`:
   nothing would be sent. Send other messages with an `ocppCall` node.
+- `statusChange` with an `errorCode`, `info`, `vendorErrorCode` or `vendorId`: the node moves the connector to
+  `status` and reports it with `errorCode: "NoError"`; these fields were never read, so a Faulted report with a
+  fault code was sent without it. Use a `statusNotification` node to send a status with an error code.
 - `transaction` `stop` when the connector has no transaction and no
   `transaction` `start` node ran before it in the run.
 - `meterValue` with `autoIncrement` and a value bound (`maxValue`,

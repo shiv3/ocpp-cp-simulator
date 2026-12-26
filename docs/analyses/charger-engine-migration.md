@@ -368,7 +368,9 @@ loading behavior code. Decisions the design left open:
   shows a `load_scenario` full of code-like fields is data.
 - **`behavior build`.** First the syntax check (`for await`, async generators, `using`, over every non-library
   source of the TypeScript program), then the type check (strict, `lib.es2017.d.ts` only, no ambient types, so
-  `AbortController`, `structuredClone`, `performance` are errors; `k6` and `k6/*` imports need no types), then
+  `AbortController`, `structuredClone`, `performance` are errors; `k6` and `k6/*` imports need no types; a file
+  outside the simulator's tree gets `@ocpp-cp-simulator/contracts/*` resolved from the CLI's own sources, so it
+  needs no `node_modules` of its own), then
   `Bun.build` with a plugin that lowers every project source with `ts.transpileModule` to ES2017 (Bun itself
   does not lower) and checks the syntax again for `.js` sources. The syntax check goes first because the ES2017
   library reports the same constructs as "cannot find name".

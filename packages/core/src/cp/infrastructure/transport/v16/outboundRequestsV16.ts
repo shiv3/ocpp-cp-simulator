@@ -159,6 +159,9 @@ export interface SerialEntry {
    *  `wire` is what they made of it). A held entry that was intercepted goes
    *  back to the serial queue as it is: one transmission, one interception. */
   intercepted?: boolean;
+  /** A Stop / MeterValues queued behind its still unanswered StartTransaction.req:
+   *  beforeSend has not seen it; it does at the pump, with the id the conf gave. */
+  awaitsStartId?: boolean;
 }
 
 /** Whether a request is the StartTransaction.req that `ref` stands for. */

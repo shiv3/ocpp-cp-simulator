@@ -14,10 +14,27 @@ import { passOverWithoutTransaction } from "./noTransaction";
 /**
  * Execute status change node
  */
+const STATUS_REPORT_FIELDS = [
+  "errorCode",
+  "info",
+  "vendorErrorCode",
+  "vendorId",
+] as const;
+
 export async function executeStatusChange(
   ctx: NodeRunContext,
   data: StatusChangeNodeData,
 ): Promise<void> {
+  // The report fields belong to `statusNotification`. A `statusChange` that
+  // carried them used to send a StatusNotification without them.
+  const stray = STATUS_REPORT_FIELDS.filter(
+    (key) => (data as Record<string, unknown>)[key] !== undefined,
+  );
+  if (stray.length > 0) {
+    throw new Error(
+      `statusChange does not take ${stray.join(", ")}: it only moves the connector to a status and reports it with errorCode NoError. Use a statusNotification node to report a status with an errorCode`,
+    );
+  }
   if (ctx.callbacks.onStatusChange) {
     // Schema 1.11 (#618): the explicit override is passed only when set,
     // so a plain status change calls back exactly as before.

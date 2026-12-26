@@ -1,6 +1,7 @@
 import type { CallAnswer } from "@ocpp-cp-simulator/contracts/behavior";
 import { behaviorActionMatches } from "../../domain/types/csmsActionNames";
 import { deepPartialMatch } from "../../../scenario/deepPartialMatch";
+import { MatcherError } from "../../../scenario/valueMatch";
 import type {
   BehaviorCall,
   BehaviorResolution,
@@ -139,9 +140,21 @@ export class BehaviorRegistry implements ChargePointBehaviorRegistry {
       if (!behaviorActionMatches(rule.action, call.action, version)) {
         return false;
       }
-      return (
-        rule.match === undefined || deepPartialMatch(rule.match, call.payload)
-      );
+      if (rule.match === undefined) return true;
+      try {
+        // A code behavior's `match` may hold `$match` matchers (an absent
+        // field: `{ "$match": { "exists": false } }`); it was checked when the
+        // behavior loaded. A scenario's payload condition stays literal.
+        return deepPartialMatch(rule.match, call.payload, {
+          matchers: rule.owner.kind === "code",
+        });
+      } catch (error) {
+        if (!(error instanceof MatcherError)) throw error;
+        this.options.warn?.(
+          `${call.action}: ${ruleOwnerKey(rule.owner)} has a match that cannot be evaluated (${error.message}); the rule does not apply`,
+        );
+        return false;
+      }
     });
     if (candidates.length === 0) return DEFAULT_RESOLUTION;
 

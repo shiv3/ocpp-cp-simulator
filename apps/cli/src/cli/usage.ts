@@ -418,6 +418,15 @@ Options:
                            recorded. Exits 0 when reproduced, 1 when it
                            diverged, 2 on bad input or a connection error.
                            See docs/entities/trace-replay.md for every flag.
+  trace to-scenario <trace.jsonl | -> [--cp-id <id>] [--connector <n>] [--max-gap <s>]
+          [--output <scenario.json>] [--json]
+                           Turn a recorded session into a scenario that drives
+                           the real station engine through the same visible
+                           steps (plug, token, start, energy register, stop,
+                           unplug; the station's writable configuration keys):
+                           the scenario file goes to --output or stdout, and
+                           stderr lists what a scenario cannot express (#1618).
+                           See docs/entities/trace-to-scenario.md.
   export-k6 (--scenario <file.json> | --behavior <file>...) [-o <dir>] [--chargers-per-vu <n>] [--ocpp-version 1.6] [--force]
                            Export a scenario and/or behavior code (OCPP 1.6J)
                            as a runnable k6 load-test bundle: the simulator's

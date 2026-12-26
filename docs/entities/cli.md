@@ -30,6 +30,7 @@ sources:
   - apps/cli/src/behavior/
   - apps/cli/src/traceCheck/
   - apps/cli/src/traceReplay/
+  - apps/cli/src/traceToScenario/
   - apps/cli/src/suite/
   - packages/suite/
   - "issue #1165"
@@ -46,6 +47,7 @@ related:
   - ../concepts/scenario-format.md
   - ../concepts/trace-format.md
   - trace-replay.md
+  - trace-to-scenario.md
   - open-ev-directory.md
   - ../concepts/charging-sessions.md
   - ../concepts/log-format.md
@@ -878,6 +880,15 @@ recorded gaps, the recorded replies to the CSMS's CALLs) and prints whether the
 CSMS did what it did when recorded: exit 0 reproduced, 1 diverged, 2 bad input
 or connection error. It does not run the station engine. It has its own page:
 [trace replay](trace-replay.md).
+
+### trace to-scenario
+
+`ocpp-cp-sim trace to-scenario <trace.jsonl>` writes one connector's recorded
+session as a [scenario](../concepts/scenario-format.md) that drives the real
+station engine through the same visible steps (plug, token, start, the recorded
+energy register of each meter value, stop reason, unplug), and lists on stderr
+and in the scenario's `description` what a scenario cannot express. It has its
+own page: [trace to-scenario](trace-to-scenario.md).
 
 ### cp probe
 

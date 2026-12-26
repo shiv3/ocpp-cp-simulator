@@ -17,6 +17,7 @@ related:
   - ../entities/cli.md
   - ../entities/trace-check.md
   - ../entities/trace-replay.md
+  - ../entities/trace-to-scenario.md
 updated: 2026-12-24
 ---
 
@@ -37,7 +38,9 @@ integration that was originally deferred), and
 [`trace check`](../entities/trace-check.md) checks it for physical and
 protocol invariants (#1227), and
 [`trace replay`](../entities/trace-replay.md) plays the station side of a
-recording against a live CSMS (#1618).
+recording against a live CSMS (#1618), and
+[`trace to-scenario`](../entities/trace-to-scenario.md) turns it into a
+scenario for the station engine.
 
 ## Status & scope
 

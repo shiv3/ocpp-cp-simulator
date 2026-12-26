@@ -16,6 +16,7 @@ related:
   - scenario-format.md
   - ../entities/cli.md
   - ../entities/trace-check.md
+  - ../entities/trace-replay.md
 updated: 2026-12-24
 ---
 
@@ -34,7 +35,9 @@ files at runtime via `--trace-output <path>` (see [CLI](../entities/cli.md)); th
 [`analyze` subcommand](../entities/analyze.md) consumes it (the DebugKit
 integration that was originally deferred), and
 [`trace check`](../entities/trace-check.md) checks it for physical and
-protocol invariants (#1227).
+protocol invariants (#1227), and
+[`trace replay`](../entities/trace-replay.md) plays the station side of a
+recording against a live CSMS (#1618).
 
 ## Status & scope
 

@@ -37,6 +37,7 @@ import { runSuiteCommand } from "./suite/suiteCommand";
 import { setDefaultLogMaxRowsPerCp } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/LogRepository";
 import { parseTraceCheckArgs } from "./traceCheck/parseTraceCheckArgs";
 import { runTraceCheck } from "./traceCheck/runTraceCheck";
+import { parseTraceReplayArgs } from "./traceReplay/parseTraceReplayArgs";
 import {
   vehicleCatalogConfigOrExit,
   resolveCorsPolicy,
@@ -126,6 +127,19 @@ async function main(): Promise<void> {
       process.exit(help ? 0 : 2);
     }
     process.exit(runTraceCheck(parsed.args));
+  }
+
+  // `trace replay` (#1618): plays the station side of a recorded trace
+  // against a live CSMS; no charge point engine.
+  if (process.argv[2] === "trace" && process.argv[3] === "replay") {
+    const parsed = parseTraceReplayArgs(process.argv.slice(4));
+    if (!parsed.ok) {
+      const help = parsed.message.startsWith("Usage:");
+      (help ? process.stdout : process.stderr).write(`${parsed.message}\n`);
+      process.exit(help ? 0 : 2);
+    }
+    const { runTraceReplay } = await import("./traceReplay/runTraceReplay");
+    process.exit(await runTraceReplay(parsed.args));
   }
 
   // `vehicle import` (#458): one catalog vehicle to a profile file, offline

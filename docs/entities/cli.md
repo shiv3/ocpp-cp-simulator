@@ -29,6 +29,7 @@ sources:
   - "issue #886"
   - apps/cli/src/behavior/
   - apps/cli/src/traceCheck/
+  - apps/cli/src/traceReplay/
   - apps/cli/src/suite/
   - packages/suite/
   - "issue #1165"
@@ -44,6 +45,7 @@ related:
   - ../concepts/control-plane.md
   - ../concepts/scenario-format.md
   - ../concepts/trace-format.md
+  - trace-replay.md
   - open-ev-directory.md
   - ../concepts/charging-sessions.md
   - ../concepts/log-format.md
@@ -867,6 +869,15 @@ charging profiles in force, phase currents vs power and voltage, meter
 timestamps and sample interval, transaction message order, StatusNotification
 transitions — and exits 1 on a violation (`--json` for one JSON object). It
 has its own page: [trace check](trace-check.md).
+
+### trace replay
+
+`ocpp-cp-sim trace replay <trace.jsonl> --csms <ws-url>` plays the station side
+of a recorded session against a CSMS (the recorded CALLs in order with the
+recorded gaps, the recorded replies to the CSMS's CALLs) and prints whether the
+CSMS did what it did when recorded: exit 0 reproduced, 1 diverged, 2 bad input
+or connection error. It does not run the station engine. It has its own page:
+[trace replay](trace-replay.md).
 
 ### cp probe
 

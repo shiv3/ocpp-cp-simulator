@@ -6,7 +6,12 @@
 import type { InvariantRecord } from "./types";
 
 export type ReadTraceResult =
-  | { readonly ok: true; readonly records: InvariantRecord[] }
+  | {
+      readonly ok: true;
+      readonly records: InvariantRecord[];
+      /** Records left out by `lenient` (always 0 otherwise). */
+      readonly skipped: number;
+    }
   | { readonly ok: false; readonly message: string };
 
 function isRecord(v: unknown): v is InvariantRecord {
@@ -15,7 +20,21 @@ function isRecord(v: unknown): v is InvariantRecord {
   return typeof r.direction === "string" && typeof r.messageType === "string";
 }
 
-export function readTraceText(text: string): ReadTraceResult {
+export interface ReadTraceOptions {
+  /**
+   * Leave out a record that has no `direction` or `messageType` instead of
+   * failing the file. A recorder writes such a line for a frame that is not
+   * OCPP-J (`meta.malformed`); the count is returned. A line that is not JSON
+   * still fails.
+   */
+  readonly lenient?: boolean;
+}
+
+export function readTraceText(
+  text: string,
+  options: ReadTraceOptions = {},
+): ReadTraceResult {
+  let skipped = 0;
   const trimmed = text.trim();
   if (trimmed.startsWith("[")) {
     let parsed: unknown;
@@ -29,13 +48,15 @@ export function readTraceText(text: string): ReadTraceResult {
     }
     if (!Array.isArray(parsed))
       return { ok: false, message: "expected an array of trace records" };
-    const bad = parsed.findIndex((r) => !isRecord(r));
+    const bad = options.lenient ? -1 : parsed.findIndex((r) => !isRecord(r));
     if (bad >= 0)
       return {
         ok: false,
         message: `element ${bad} is not a trace record (direction and messageType are required)`,
       };
-    return { ok: true, records: parsed as InvariantRecord[] };
+    const all = parsed as unknown[];
+    const records = all.filter(isRecord);
+    return { ok: true, records, skipped: all.length - records.length };
   }
   const records: InvariantRecord[] = [];
   const lines = text.split(/\r?\n/);
@@ -48,6 +69,10 @@ export function readTraceText(text: string): ReadTraceResult {
     } catch {
       return { ok: false, message: `line ${i + 1}: not JSON` };
     }
+    if (!isRecord(parsed) && options.lenient && typeof parsed === "object") {
+      skipped++;
+      continue;
+    }
     if (!isRecord(parsed)) {
       return {
         ok: false,
@@ -56,5 +81,5 @@ export function readTraceText(text: string): ReadTraceResult {
     }
     records.push(parsed);
   }
-  return { ok: true, records };
+  return { ok: true, records, skipped };
 }

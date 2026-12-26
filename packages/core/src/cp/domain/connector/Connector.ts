@@ -53,6 +53,7 @@ import {
   type OperatingPoint,
 } from "./OperatingPoint";
 import { evConnectionOf, type EvConnectionState } from "./EvConnection";
+import { energyFlowsByTransaction } from "./energyFlow";
 import { externalTermOf } from "./ExternalLimit";
 import type {
   VehicleBehaviorSpec,
@@ -405,7 +406,8 @@ export class Connector {
     const now = this.nowDate();
     return resolveOperatingPoint({
       at: now.getTime(),
-      charging: this.status === OCPPStatus.Charging,
+      charging:
+        this.status === OCPPStatus.Charging || energyFlowsByTransaction(this),
       soc: this.soc,
       schedule: this.scheduleLimiter.scheduleTerm(now),
       vehicle: vehicleTermOf(this._evSettings),
@@ -433,6 +435,7 @@ export class Connector {
         offering:
           this.hasRunningTransaction &&
           (this.status === OCPPStatus.Charging ||
+            energyFlowsByTransaction(this) ||
             (this.status === OCPPStatus.SuspendedEV &&
               this.evConnection !== "disconnected")),
         energyOfferSuspended: this.energyOfferSuspended,
@@ -819,7 +822,7 @@ export class Connector {
     return true;
   }
 
-  private invalidIdAllowanceUsedUp(): boolean {
+  invalidIdAllowanceUsedUp(): boolean {
     if (this.energyHeld) return true;
     if (this.invalidIdHoldAtWh === null) return false;
     if (this.meterValueWh < this.invalidIdHoldAtWh) return false;

@@ -3,6 +3,7 @@ import type { ChargePointCapabilityProfile } from "../../../domain/charge-point/
 // mock CSMS (#348 DataTransfer, #389 expert calls).
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import type { ChargerCapabilities } from "../../../domain/charge-point/ChargerCapabilities";
+import type { SimClock } from "../../../shared/clock";
 import { createChargePoint } from "../../charge-point/createChargePoint";
 import type { Database } from "../../../domain/persistence/Database";
 import type { StationTopologyConfig } from "../../../domain/topology/stationTopologyConfig";
@@ -25,6 +26,8 @@ export interface StationOptions {
   readonly chargerCapabilities?: ChargerCapabilities;
   /** How the connectors group into EVSEs (#628). */
   readonly topology?: StationTopologyConfig;
+  /** The station's clock (a shared simulated one); the platform's when absent. */
+  readonly clock?: SimClock;
 }
 
 /** A charge point pointed at `csms`, not connected yet. */
@@ -54,6 +57,11 @@ export function stationFor(
       }),
       ...(options.topology && { topology: options.topology }),
     },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    options.clock ? { clock: options.clock } : {},
   );
   cp.events.on("error", () => undefined);
   return cp;

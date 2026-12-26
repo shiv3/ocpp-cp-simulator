@@ -130,6 +130,23 @@ export function parseCpFlag(
       cur.i++;
       break;
     }
+    case "--time-origin": {
+      const text = requireFlagValue("--time-origin", next);
+      // A zone is required: "2031-02-03T04:05:06" would be read in the local
+      // zone of whoever starts the daemon.
+      const value = /(Z|[+-]\d{2}:?\d{2})$/i.test(text)
+        ? Date.parse(text)
+        : Number.NaN;
+      if (!Number.isFinite(value)) {
+        process.stderr.write(
+          "Error: --time-origin must be an ISO 8601 date-time with a zone, e.g. 2031-02-03T04:05:06Z\n",
+        );
+        process.exit(1);
+      }
+      s.timeOrigin = value;
+      cur.i++;
+      break;
+    }
     case "--metrics":
       s.metrics = true;
       break;

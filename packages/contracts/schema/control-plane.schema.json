@@ -3,7 +3,7 @@
   "$id": "https://github.com/shiv3/ocpp-cp-simulator/packages/contracts/schema/control-plane.schema.json",
   "title": "OCPP CP Simulator control plane",
   "description": "Generated from packages/contracts by scripts/control-plane-schema.ts; do not edit. Socket.IO: emit \"rpc\" with rpc.request and receive rpc.ack, whose result matches the method's result; pushes arrive as \"event\" with event.envelope.",
-  "x-contractVersion": "2.1",
+  "x-contractVersion": "2.2",
   "x-methods": [
     {
       "method": "connect",
@@ -1620,6 +1620,28 @@
       },
       "result": {
         "$ref": "#/definitions/fault.list.result"
+      }
+    },
+    {
+      "method": "clock.get",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/clock.get.params"
+      },
+      "result": {
+        "$ref": "#/definitions/clock.get.result"
+      }
+    },
+    {
+      "method": "clock.set",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/clock.set.params"
+      },
+      "result": {
+        "$ref": "#/definitions/clock.set.result"
       }
     }
   ],
@@ -12492,6 +12514,38 @@
         "cpId"
       ]
     },
+    "clock.get.params": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "clock.set.params": {
+      "type": "object",
+      "properties": {
+        "scale": {
+          "description": "New pace; the time stays continuous across the change",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 10000
+        },
+        "now": {
+          "description": "Move the clock to this instant. Timers due by then fire at once, in due order",
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            },
+            {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "output.CpListItem": {
       "type": "object",
       "properties": {
@@ -20797,6 +20851,13 @@
         "contractVersion": {
           "type": "string",
           "pattern": "^\\d+\\.\\d+$"
+        },
+        "clock": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/clock.get.result"
+            }
+          ]
         }
       },
       "required": [
@@ -22579,6 +22640,50 @@
             "error"
           ],
           "additionalProperties": false
+        }
+      ]
+    },
+    "clock.get.result": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "real",
+            "scaled"
+          ],
+          "description": "`real`: the platform clock (no --time-scale / --time-origin); `scaled`: the shared simulated clock"
+        },
+        "scale": {
+          "type": "number",
+          "description": "Simulated seconds per wall second; 1 on the platform clock"
+        },
+        "now": {
+          "type": "string",
+          "description": "The clock's time now, ISO 8601 UTC"
+        },
+        "wallNow": {
+          "type": "string",
+          "description": "The wall clock now, ISO 8601 UTC"
+        },
+        "origin": {
+          "type": "string",
+          "description": "The instant the clock started at (--time-origin, else the wall time of the start), ISO 8601 UTC"
+        }
+      },
+      "required": [
+        "kind",
+        "scale",
+        "now",
+        "wallNow",
+        "origin"
+      ],
+      "additionalProperties": false
+    },
+    "clock.set.result": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/clock.get.result"
         }
       ]
     }

@@ -227,6 +227,10 @@ export const METHOD_PERMISSIONS: Record<RpcMethodName, AccessRequirement> = {
   "fault.clear": "cp:operate",
   "fault.list": "cp:read",
   "cp.monitors.get": "cp:read",
+  // The shared simulated clock: reading it is a station fact, moving it
+  // changes the time of every station of the daemon.
+  "clock.get": "cp:read",
+  "clock.set": "server:manage",
 };
 
 /**

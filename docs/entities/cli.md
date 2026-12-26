@@ -824,6 +824,7 @@ and keeps real I/O out).
 
 ```bash
 ocpp-cp-sim --ws-url ws://localhost:9000/ocpp --cp-id CP001 --json --time-scale 20
+ocpp-cp-sim --daemon --time-scale 240 --time-origin 2031-02-03T04:05:06Z
 ```
 
 Limits, all consequences of only the charge point's clock being accelerated:
@@ -837,14 +838,16 @@ Limits, all consequences of only the charge point's clock being accelerated:
 - **CSMS-side timeouts do not accelerate**, the charge point's do: its own wait for an answer (the call timeout of the
   serial CALL queue, retry intervals) shrinks to `ms / N` real milliseconds, so a CSMS that answers
   slowly looks unresponsive at a high N. Keep N small (20 or less) against a real CSMS; a local mock tolerates more.
-- **The transport layer stays on the wall clock**: the WebSocket reconnect back-off (up to its 30 s cap), the handshake
-  timeout, network-simulation delays and periodic disconnects, and a fault rule's `reconnectDelayMs` do not shrink. A
-  scenario that drops the link and waits for the reconnect with a station-time timeout needs that timeout to cover the
-  real back-off: at N = 20 a 30 s back-off is 600 station seconds.
+- **Peers and the transport stay on the wall clock where they talk to a real peer**: the handshake timeout, the
+  WebSocket ping, TLS and network-simulation delays do not shrink. The WebSocket reconnect back-off, a fault rule's
+  `reconnectDelayMs` and the station's own CALL timeout and retry timers do follow the station clock.
 - Scenario `forSeconds` loops, `delay` nodes, wait timeouts and `maxDurationSeconds` count station time, so they speed up
   with it. The run history's `startedAt` / `endedAt` and `durationMs` are wall-clock. `scenario_status`'s `currentNodeStartedAt`
   is station time, so the console's elapsed and remaining time of a wait is off at N other than 1.
-- It is read once at startup; there is no command to change it while the process runs.
+- Every charge point of the process reads the **same** clock. `--time-origin <ISO>` starts it at a given instant (alone it
+  runs at scale 1), and the control plane reads and moves it afterwards: `clock.get`, `clock.set { scale?, now? }`
+  ([Control plane](../concepts/control-plane.md#daemon-methods)). The full list of what follows the clock and what does not
+  is [Simulated and accelerated time](../concepts/simulated-time.md).
 
 ## Subcommands
 
@@ -1718,6 +1721,7 @@ the OCPP answer are unchanged.
 | `--no-connect-restored`                     | No       | off                                     | Restore the charge points of `--state-db` without dialling them; connect with `connect` / `cp.bulk`.                                                                                                                                                                                                                                                                                                                                                                                          |
 | `--cp-bulk-wait-ms <ms>`                    | No       | `10000`                                 | Per-charge-point wait of `cp.bulk`, `cp.scenario.run` and `cp.network_sim.save` ([Control plane](../concepts/control-plane.md#charge-point-labels)).                                                                                                                                                                                                                                                                                                                                          |
 | `--time-scale <N>`                          | No       | `1`                                     | Run every charge point's clock N times faster than the wall clock (0 < N <= 10000; process-wide, not persisted): a 5-minute scenario takes 5 / N minutes. See [Time scale](#time-scale).                                                                                                                                                                                                                                                                                                      |
+| `--time-origin <ISO>`                       | No       | the wall time of the start              | Start the shared process clock at this instant (ISO 8601 with a zone); alone it runs at scale 1. Process-wide, not persisted. See [Time scale](#time-scale) and [Simulated time](../concepts/simulated-time.md).                                                                                                                                                                                                                                                                              |
 | `--trace-output <path>`                     | No       | -                                       | Append each OCPP-J (WebSocket) wire message as a JSONL trace record ([Trace format](../concepts/trace-format.md)) in REPL, JSON, and daemon modes; SOAP transport is not captured yet.                                                                                                                                                                                                                                                                                                        |
 | `--health-path <path>`                      | No       | `/v1/healthz`                           | Absolute path for the unauthenticated health-check JSON. The browser UI build must use matching `VITE_HEALTH_PATH` when this changes.                                                                                                                                                                                                                                                                                                                                                         |
 | `--metrics`                                 | No       | off                                     | Server mode: serve `GET /metrics` (Prometheus text exposition). See [Daemon → Metrics](daemon.md#metrics)                                                                                                                                                                                                                                                                                                                                                                                     |

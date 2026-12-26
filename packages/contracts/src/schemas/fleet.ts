@@ -6,6 +6,7 @@ import {
   STR_1K,
   STR_64K,
 } from "../limits";
+import { clockInfoSchema } from "../methods/clockMethods";
 import { vehicleCatalogInfoSchema } from "../vehicle";
 import { labelsSchema } from "../labels";
 import { NON_EMPTY_STR, OBJ } from "./common";
@@ -328,6 +329,9 @@ export const serverInfoSchema = z.object({
     .string()
     .regex(/^\d+\.\d+$/)
     .optional(),
+  /** The clock the stations run on (`clock.get`'s answer). Absent from older
+   *  daemons. */
+  clock: clockInfoSchema.optional(),
 });
 export type ServerInfo = z.infer<typeof serverInfoSchema>;
 

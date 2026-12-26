@@ -52,6 +52,7 @@ function runParseArgs(args: string[]) {
     "  authorizationKey: options.authorizationKey ?? null,",
     "  cpoName: options.cpoName ?? null,",
     "  timeScale: options.timeScale ?? null,",
+    "  timeOrigin: options.timeOrigin ?? null,",
     "  tls: options.tls ?? null,",
     "  tlsCaPath: options.tlsCaPath ?? null,",
     "  tlsCertPath: options.tlsCertPath ?? null,",
@@ -313,6 +314,27 @@ describe("parseArgs OCPP 1.6 security flags", () => {
     expect(bad.status).toBe(1);
     expect(bad.stderr).toContain("--time-scale must be");
   });
+
+  it("--time-origin carries the instant the clock starts at", () => {
+    const run = runParseArgs([
+      ...TIME_SCALE_BASE,
+      "--time-origin",
+      "2031-02-03T04:05:06Z",
+    ]);
+    expect(run.status).toBe(0);
+    expect(JSON.parse(run.stdout)).toMatchObject({
+      timeOrigin: Date.parse("2031-02-03T04:05:06Z"),
+    });
+  });
+
+  it.each(["2031-02-03T04:05:06", "soon"])(
+    "refuses a --time-origin without a zone or that is not a date (%s)",
+    (text) => {
+      const bad = runParseArgs([...TIME_SCALE_BASE, "--time-origin", text]);
+      expect(bad.status).toBe(1);
+      expect(bad.stderr).toContain("--time-origin must be");
+    },
+  );
 
   // One runParseArgs per test (#783): an "on" and an "off" case in one test
   // is the shape that timed out.

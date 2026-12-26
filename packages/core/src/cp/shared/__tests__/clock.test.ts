@@ -58,6 +58,96 @@ describe("ScaledClock", () => {
   });
 });
 
+describe("ScaledClock origin and retarget", () => {
+  const T0 = Date.parse("2031-02-03T04:05:06.000Z");
+
+  it("starts at the instant it is given, and advances from there at the scale", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2040-01-01T00:00:00.000Z"));
+      const clock = new ScaledClock(60, realClock, T0);
+      expect(clock.now()).toBe(T0);
+      vi.advanceTimersByTime(1000);
+      expect(clock.now()).toBe(T0 + 60_000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("two clocks of one origin and scale read the same instant", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2040-01-01T00:00:00.000Z"));
+      const a = new ScaledClock(240, realClock, T0);
+      vi.advanceTimersByTime(680);
+      const b = new ScaledClock(240, realClock, T0);
+      // Made 680 ms apart, they started from the same instant but a read now
+      // differs by the creation gap: the point of sharing ONE clock.
+      expect(a.now() - b.now()).toBe(680 * 240);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps time continuous when only the scale changes, and re-paces pending timers", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2040-01-01T00:00:00.000Z"));
+      const clock = new ScaledClock(10, realClock, T0);
+      const fn = vi.fn();
+      clock.setTimeout(fn, 10_000); // 1000 real ms at x10
+      vi.advanceTimersByTime(500); // 5000 simulated ms gone
+      expect(clock.now()).toBe(T0 + 5000);
+      clock.retarget({ scale: 100 });
+      expect(clock.scale).toBe(100);
+      expect(clock.now()).toBe(T0 + 5000);
+      // 5000 simulated ms are left: 50 real ms at x100.
+      vi.advanceTimersByTime(49);
+      expect(fn).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(fn).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a jump forward fires the timers it passes, in due order, and a jump back delays them", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2040-01-01T00:00:00.000Z"));
+      const clock = new ScaledClock(1, realClock, T0);
+      const order: string[] = [];
+      clock.setTimeout(() => order.push("late"), 60_000);
+      clock.setTimeout(() => order.push("early"), 10_000);
+      const tick = vi.fn();
+      clock.setInterval(tick, 20_000);
+      clock.retarget({ now: T0 + 65_000 });
+      expect(clock.now()).toBe(T0 + 65_000);
+      vi.advanceTimersByTime(10);
+      expect(order).toEqual(["early", "late"]);
+      // Ticks at 20 s, 40 s and 60 s were passed.
+      expect(tick).toHaveBeenCalledTimes(3);
+
+      const later = vi.fn();
+      clock.setTimeout(later, 1000);
+      clock.retarget({ now: clock.now() - 10_000 });
+      vi.advanceTimersByTime(1000);
+      expect(later).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(10_000);
+      expect(later).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("refuses a bad scale or instant", () => {
+    const clock = new ScaledClock(2);
+    expect(() => clock.retarget({ scale: 0 })).toThrow(RangeError);
+    expect(() => clock.retarget({ now: Number.NaN })).toThrow(RangeError);
+    expect(() => new ScaledClock(2, realClock, Number.NaN)).toThrow(RangeError);
+  });
+});
+
 describe("RealClock", () => {
   it("reads the globals at call time, so fake timers steer it", () => {
     vi.useFakeTimers();

@@ -43,9 +43,11 @@ export function setProcessTimeScale(scale: number, originMs?: number): void {
     sharedOrigin = null;
     return;
   }
-  const clock = new ScaledClock(scale, realClock, originMs);
-  sharedClock = clock;
-  sharedOrigin = clock.now();
+  // The origin is what the clock is built with, read once: asking the clock
+  // afterwards would add the wall time that passed times the scale.
+  const origin = originMs ?? realClock.now();
+  sharedClock = new ScaledClock(scale, realClock, origin);
+  sharedOrigin = origin;
 }
 
 /** The `simulation` argument of a new charge point: the process clock when sped up, else none. */

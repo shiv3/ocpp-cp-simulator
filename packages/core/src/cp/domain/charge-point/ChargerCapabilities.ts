@@ -17,6 +17,7 @@ import {
   configurationSeedProblem,
   type ConfigurationSeed,
 } from "./configurationSeed";
+import { bootPolicyProblem, type BootPolicy } from "./bootPolicy";
 import {
   tariffCostCapabilityProblem,
   type TariffCostCapability,
@@ -46,6 +47,9 @@ export interface ChargerCapabilities {
    *  absent means the built-in configuration. Precedence and rules:
    *  `configurationSeed.ts`. */
   readonly configuration?: ConfigurationSeed;
+  /** When the BootNotification of a socket open is sent. Absent: at once.
+   *  Rules: `bootPolicy.ts`. */
+  readonly boot?: BootPolicy;
   /** OCPP 2.x block I: the station shows tariff and cost and publishes
    *  TariffCostCtrlr. Opt-in: absent means no TariffCostCtrlr variable. */
   readonly tariffCost?: TariffCostCapability;
@@ -194,6 +198,11 @@ export function chargerCapabilitiesProblem(value: unknown): string | null {
   const configuration = (value as { configuration?: unknown }).configuration;
   if (configuration !== undefined) {
     const problem = configurationSeedProblem(configuration);
+    if (problem) return `chargerCapabilities ${problem}`;
+  }
+  const boot = (value as { boot?: unknown }).boot;
+  if (boot !== undefined) {
+    const problem = bootPolicyProblem(boot);
     if (problem) return `chargerCapabilities ${problem}`;
   }
   const tariffCost = (value as { tariffCost?: unknown }).tariffCost;

@@ -287,6 +287,33 @@ export const configurationSeedSchema = z
   .strict();
 
 /**
+ * When the station sends the BootNotification that follows a socket open
+ * (`chargerCapabilities.boot`).
+ */
+export const bootPolicySchema = z
+  .object({
+    mode: z
+      .enum(["normal", "untilTrigger"])
+      .optional()
+      .describe(
+        "normal (default): the BootNotification follows the socket open. untilTrigger: none is sent on its own; the station waits for a CSMS TriggerMessage(BootNotification)",
+      ),
+    delayMs: z
+      .number()
+      .int()
+      .min(0)
+      .max(3_600_000)
+      .optional()
+      .describe(
+        "Wait this long (station clock) after the socket open before the BootNotification; not with untilTrigger",
+      ),
+  })
+  .strict()
+  .refine((b) => !(b.mode === "untilTrigger" && (b.delayMs ?? 0) > 0), {
+    message: "delayMs does not go with mode untilTrigger",
+  });
+
+/**
  * What the charger hardware delivers (#327): the charger side of "vehicle
  * demand ∩ charger capability ∩ CSMS allocation". Per connector, in watts;
  * the station aggregate is `powerSharing` (#608), absent by default.
@@ -331,6 +358,11 @@ export const chargerCapabilitiesSchema = z
       .optional()
       .describe(
         "The configuration the station starts with: values, read-only keys, ranges, allowed values, vendor-specific keys and keys it does not support. Precedence: built-in defaults, then this block, then values the CSMS changed and the state database kept, then the station options that name a key (webSocketPingInterval, securityProfile, authorizationKey, cpoName). Absent: the built-in configuration",
+      ),
+    boot: bootPolicySchema
+      .optional()
+      .describe(
+        "When the BootNotification of a socket open is sent: at once (default), after delayMs, or only when the CSMS triggers it. Resets, firmware updates and TriggerMessage send it as before. Absent: at once",
       ),
     tariffCost: tariffCostCapabilitySchema
       .optional()
@@ -384,6 +416,7 @@ export interface ReadonlyChargerCapabilities {
     >;
     readonly unsupported?: readonly string[];
   };
+  readonly boot?: z.infer<typeof bootPolicySchema>;
   readonly tariffCost?: z.infer<typeof tariffCostCapabilitySchema>;
   readonly displayMessages?: z.infer<typeof displayMessagesCapabilitySchema>;
   readonly externalLimits?: z.infer<typeof externalLimitsCapabilitySchema>;

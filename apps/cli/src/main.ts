@@ -142,6 +142,21 @@ async function main(): Promise<void> {
     process.exit(await runTraceReplay(parsed.args));
   }
 
+  // `trace to-scenario` (#1618): a recorded session as a scenario file.
+  if (process.argv[2] === "trace" && process.argv[3] === "to-scenario") {
+    const { parseTraceToScenarioArgs } =
+      await import("./traceToScenario/parseTraceToScenarioArgs");
+    const { runTraceToScenario } =
+      await import("./traceToScenario/runTraceToScenario");
+    const parsed = parseTraceToScenarioArgs(process.argv.slice(4));
+    if (!parsed.ok) {
+      const help = parsed.message.startsWith("Usage:");
+      (help ? process.stdout : process.stderr).write(`${parsed.message}\n`);
+      process.exit(help ? 0 : 2);
+    }
+    process.exit(runTraceToScenario(parsed.args));
+  }
+
   // `vehicle import` (#458): one catalog vehicle to a profile file, offline
   // or fetched; no charge point, no server.
   if (process.argv[2] === "vehicle") {

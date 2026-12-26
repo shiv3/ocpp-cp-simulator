@@ -22,15 +22,20 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   startScriptedCsms,
   type ScriptedCsms,
   type ScriptedCsmsOptions,
 } from "../traceReplay/__tests__/scriptedCsms";
+import {
+  calls,
+  driveStation,
+  records,
+  runCli,
+  type CliRun,
+  type Command,
+} from "../traceReplay/__tests__/sessionHarness";
 
-const repoRoot = fileURLToPath(new URL("../../../..", import.meta.url));
-const main = join(repoRoot, "apps/cli/src/main.ts");
 const dir = mkdtempSync(join(tmpdir(), "trace-replay-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -44,101 +49,16 @@ const csmsWith = (options: ScriptedCsmsOptions): ScriptedCsms => {
   return s;
 };
 
-type Command = readonly [string, Record<string, unknown>?];
-
-/** Runs the simulator as a station, feeding it commands, and records its trace. */
-async function recordSession(
+const recordSession = (
   csms: ScriptedCsms,
   ocppVersion: "OCPP-1.6J" | "OCPP-2.0.1",
   commands: readonly Command[],
   traceFile: string,
-): Promise<void> {
-  const proc = Bun.spawn(
-    [
-      process.execPath,
-      main,
-      "--json",
-      "--ws-url",
-      csms.url,
-      "--cp-id",
-      "REPLAYCP",
-      "--connectors",
-      "1",
-      "--ocpp-version",
-      ocppVersion,
-      "--trace-output",
-      traceFile,
-    ],
-    { cwd: repoRoot, stdin: "pipe", stdout: "pipe", stderr: "ignore" },
-  );
-  const lines: string[] = [];
-  void (async () => {
-    const decoder = new TextDecoder();
-    let buffer = "";
-    const reader = proc.stdout.getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) return;
-      buffer += decoder.decode(value, { stream: true });
-      let nl: number;
-      while ((nl = buffer.indexOf("\n")) >= 0) {
-        lines.push(buffer.slice(0, nl));
-        buffer = buffer.slice(nl + 1);
-      }
-    }
-  })();
-  const answered = async (id: string): Promise<string> => {
-    for (let waited = 0; waited < 15_000; waited += 20) {
-      const hit = lines.find((l) => l.startsWith(`{"id":"${id}"`));
-      if (hit !== undefined) return hit;
-      await Bun.sleep(20);
-    }
-    throw new Error(`no answer to ${id}; saw:\n${lines.join("\n")}`);
-  };
-  let i = 0;
-  for (const [command, params] of commands) {
-    const id = `t${i++}`;
-    proc.stdin.write(
-      `${JSON.stringify({ id, command, ...(params ? { params } : {}) })}\n`,
-    );
-    await proc.stdin.flush();
-    expect(await answered(id)).toContain('"ok":true');
-    await Bun.sleep(150); // the CSMS's answer and the follow-up frames
-  }
-  await proc.stdin.end();
-  expect(await proc.exited).toBe(0);
-}
+): Promise<string[]> =>
+  driveStation({ csmsUrl: csms.url, ocppVersion, commands, traceFile });
 
-interface ReplayRun {
-  readonly code: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}
-
-async function replay(args: readonly string[]): Promise<ReplayRun> {
-  const proc = Bun.spawn([process.execPath, main, "trace", "replay", ...args], {
-    cwd: repoRoot,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  return { code, stdout, stderr };
-}
-
-const records = (file: string): Array<Record<string, unknown>> =>
-  readFileSync(file, "utf8")
-    .split("\n")
-    .filter((l) => l !== "")
-    .map((l) => JSON.parse(l) as Record<string, unknown>);
-
-const calls = (file: string, direction = "cp-to-csms"): string[] =>
-  records(file)
-    .filter((r) => r.messageType === "CALL" && r.direction === direction)
-    .map((r) => String(r.action));
+const replay = (args: readonly string[]): Promise<CliRun> =>
+  runCli(["trace", "replay", ...args]);
 
 const v16: readonly Command[] = [
   ["connect"],

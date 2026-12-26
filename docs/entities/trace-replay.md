@@ -11,6 +11,7 @@ sources:
 related:
   - cli.md
   - trace-check.md
+  - trace-to-scenario.md
   - analyze.md
   - ../concepts/trace-format.md
 updated: 2026-12-26
@@ -36,7 +37,8 @@ recording against a CSMS, so the recorded behaviour can be reproduced and a CSMS
 regression-tested with traffic from the field (#1618). It is a **wire-level
 player**: it does not start the station engine, has no connectors, meter or
 state, and sends what the recording says. To drive the real engine instead, use
-a [scenario](../concepts/scenario-format.md). The command needs none of the
+a [scenario](../concepts/scenario-format.md), which
+[`trace to-scenario`](trace-to-scenario.md) can write from a recording. The command needs none of the
 optional `@open-ocpp-trace/*` packages; only `--trace-output` of the replay
 (below) does.
 

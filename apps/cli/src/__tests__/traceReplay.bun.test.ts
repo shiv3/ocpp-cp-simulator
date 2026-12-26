@@ -3,8 +3,23 @@
 // as a subprocess, against a fresh CSMS (reproduced), a CSMS that answers one
 // call differently (diverged, names the call) and a CSMS that never speaks
 // where the recording had it speak (a missing CALL).
-import { afterAll, afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  test,
+} from "bun:test";
+import {
+  linkSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -145,8 +160,17 @@ describe("trace replay, OCPP 1.6", () => {
     after: { StartTransaction: [{ action: "GetConfiguration", payload: {} }] },
   } as const;
 
+  // Every test of the block reads the recording: made once, whichever tests run.
+  beforeAll(async () => {
+    const csms = startScriptedCsms(recordingCsms);
+    try {
+      await recordSession(csms, "OCPP-1.6J", v16, recorded);
+    } finally {
+      await csms.stop();
+    }
+  }, 60_000);
+
   test("records a session, then reproduces it against a fresh CSMS", async () => {
-    await recordSession(csmsWith(recordingCsms), "OCPP-1.6J", v16, recorded);
     expect(calls(recorded)).toContain("StartTransaction");
     expect(calls(recorded, "csms-to-cp")).toEqual(["GetConfiguration"]);
 
@@ -377,6 +401,109 @@ describe("trace replay, OCPP 1.6", () => {
     expect(r.stderr).toContain("1 record(s) without a messageType");
     expect(r.stdout).toContain("REPRODUCED");
     expect(r.code).toBe(0);
+  });
+
+  test("--trace-output that is the input file is refused before anything is touched", async () => {
+    const copy = join(dir, "own16.jsonl");
+    writeFileSync(copy, readFileSync(recorded));
+    const link = join(dir, "own16.symlink.jsonl");
+    const hard = join(dir, "own16.hardlink.jsonl");
+    symlinkSync(copy, link);
+    linkSync(copy, hard);
+    const before = readFileSync(copy, "utf8");
+    // The CSMS address is unreachable on purpose: the check comes first.
+    for (const out of [copy, link, hard]) {
+      const r = await replay([
+        copy,
+        "--csms",
+        "ws://127.0.0.1:1",
+        "--trace-output",
+        out,
+      ]);
+      expect(r.code).toBe(2);
+      expect(r.stderr).toContain("same file");
+      expect(readFileSync(copy, "utf8")).toBe(before);
+      expect(statSync(copy).size).toBeGreaterThan(0);
+    }
+    // The other way round: the input reached through the alias.
+    const r = await replay([
+      link,
+      "--csms",
+      "ws://127.0.0.1:1",
+      "--trace-output",
+      copy,
+    ]);
+    expect(r.code).toBe(2);
+    expect(readFileSync(copy, "utf8")).toBe(before);
+  });
+
+  test("a CALLERROR in either direction is reproduced, and a different answer is a divergence", async () => {
+    const withErrors = {
+      subprotocol: "ocpp1.6",
+      callErrors: {
+        Authorize: {
+          code: "NotSupported",
+          description: "no authorization here",
+          details: { why: "test" },
+        },
+      },
+      after: { Authorize: [{ action: "NoSuchAction", payload: {} }] },
+    } as const;
+    const file = join(dir, "rec16-error.jsonl");
+    const original = csmsWith(withErrors);
+    await recordSession(
+      original,
+      "OCPP-1.6J",
+      [["connect"], ["authorize", { tagId: "TAG1" }]],
+      file,
+    );
+    const errors = records(file).filter((x) => x.messageType === "CALLERROR");
+    // One from the CSMS to the station CALL, one from the station to the CSMS CALL.
+    expect(errors.map((x) => x.direction).sort()).toEqual([
+      "cp-to-csms",
+      "csms-to-cp",
+    ]);
+
+    const same = await replay([
+      file,
+      "--csms",
+      csmsWith(withErrors).url,
+      "--no-wait",
+      "--json",
+    ]);
+    expect(same.code).toBe(0);
+    const verdict = JSON.parse(same.stdout) as {
+      summary: Record<string, number>;
+    };
+    expect(verdict.summary.different).toBe(0);
+    expect(verdict.summary.csmsMatched).toBe(1);
+
+    // The station answered the live CSMS CALL with the recorded CALLERROR.
+    const out = join(dir, "replay16-error.jsonl");
+    await replay([
+      file,
+      "--csms",
+      csmsWith(withErrors).url,
+      "--no-wait",
+      "--trace-output",
+      out,
+    ]);
+    const answered = records(out).find(
+      (x) => x.messageType === "CALLERROR" && x.direction === "cp-to-csms",
+    ) as { error: { code: string } };
+    const recordedAnswer = errors.find((x) => x.direction === "cp-to-csms") as {
+      error: { code: string };
+    };
+    expect(answered.error.code).toBe(recordedAnswer.error.code);
+
+    const accepting = await replay([
+      file,
+      "--csms",
+      csmsWith({ subprotocol: "ocpp1.6" }).url,
+      "--no-wait",
+    ]);
+    expect(accepting.code).toBe(1);
+    expect(accepting.stdout).toContain("Authorize");
   });
 
   test("exit 2: bad input, several stations, an unreachable CSMS", async () => {

@@ -40,11 +40,11 @@ a [scenario](../concepts/scenario-format.md). The command needs none of the
 optional `@open-ocpp-trace/*` packages; only `--trace-output` of the replay
 (below) does.
 
-| Exit | Meaning                                                                                                        |
-| ---- | -------------------------------------------------------------------------------------------------------------- |
-| 0    | Reproduced: every CALL was answered with the recorded status fields, every recorded CSMS CALL arrived in order |
-| 1    | Diverged (listed), or stopped early by `--on-unexpected-call fail`                                             |
-| 2    | Bad flags, unreadable or unusable trace, a CSMS that cannot be reached or a connection lost mid-replay         |
+| Exit | Meaning                                                                                                                                                                                                                                                                    |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0    | Reproduced: every reply that could be compared (the recording had one, and so did the live run) has the recorded status fields, and every recorded CSMS CALL arrived in order. A CALL the recording has no reply for is not compared (counted as "without recorded reply") |
+| 1    | Diverged (listed), or stopped early by `--on-unexpected-call fail`                                                                                                                                                                                                         |
+| 2    | Bad flags, unreadable or unusable trace, a CSMS that cannot be reached or a connection lost mid-replay                                                                                                                                                                     |
 
 ## What it does
 
@@ -89,7 +89,7 @@ optional `@open-ocpp-trace/*` packages; only `--trace-output` of the replay
      a divergence, and the replay goes on. `--on-unexpected-call fail` and a lost
      connection stop the replay at once; the CALLs still waiting for a reply are
      reported `abandoned` (the verdict says why it stopped).
-4. **Answers the CSMS's CALLs** from the recording ([matching](#matching-the-csms-calls)).
+4. **Answers the CSMS's CALLs** from the recording ([matching](#matching-the-csmss-calls)).
 5. **Compares** the live CSMS with the recording and prints the
    [verdict](#verdict).
 
@@ -136,9 +136,12 @@ The list is short and fixed. Everything else is sent as recorded.
 | `--keep-timestamps`   | Turns the timestamp rewrite off.                                                                                                                                                                                                                                                               |
 | `--raw`               | Sends every frame exactly as recorded (`raw` text when the record has it, else rebuilt from the payload): no `transactionId` and no timestamp rewrite, and CALLs keep their **recorded** message ids. The only change is the message id of a reply to a CSMS CALL, which must be the live one. |
 
-Because timestamps follow the send time, `--speed 10` compresses the timeline the
-CSMS sees by ten, like the simulator's `--time-scale`, and `--no-wait` puts all
-timestamps close together.
+Timestamps follow the send time. `--speed` divides the recorded waits between
+CALLs, but the player still waits for the live replies and CSMS CALLs a CALL
+depends on, and timestamps inside one frame keep their recorded differences; so
+the timeline the CSMS sees is shorter, not exactly `speed` times shorter.
+`--no-wait` sends without recorded waits, which puts the timestamps close
+together.
 
 ## Verdict
 
@@ -180,6 +183,12 @@ same format and with the same adapter as `--trace-output` of a station run. The
 replay's trace and the recording can be compared with `diff` after masking ids
 and times, or with [`trace check`](trace-check.md) and
 [`analyze`](analyze.md).
+
+The file is **emptied when the replay opens it**, before the connection is
+made, even when the connection then fails: unlike `--trace-output` of a station
+run, it does not append. Choose a new path. A path that is the recording itself
+(the same path, a symlink or a hard link to it) is refused with exit 2 before
+anything is read or written.
 
 ## Records that are not OCPP-J
 

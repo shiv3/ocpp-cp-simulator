@@ -15,6 +15,20 @@ export interface ReplayTraceWriter {
   ): void;
 }
 
+/**
+ * True when both paths name the same file: the same path, a symlink or a hard
+ * link to it. A path that does not exist (yet) is not the same as anything.
+ */
+export function isSameFile(a: string, b: string): boolean {
+  try {
+    const x = fs.statSync(a);
+    const y = fs.statSync(b);
+    return x.dev === y.dev && x.ino === y.ino;
+  } catch {
+    return false;
+  }
+}
+
 export async function openReplayTraceWriter(
   filePath: string,
   chargePointId: string,

@@ -10,9 +10,12 @@ import type { InvariantRecord } from "../invariants/types";
 /** The fields of a trace record the replay reads; `raw` is the original frame. */
 export interface ReplayRecord extends InvariantRecord {
   readonly raw?: string;
-  readonly errorCode?: string;
-  readonly errorDescription?: string;
-  readonly errorDetails?: unknown;
+  /** Present on a CALLERROR record (trace format v1.1). */
+  readonly error?: {
+    readonly code?: string;
+    readonly description?: string;
+    readonly details?: unknown;
+  };
 }
 
 export type ReplyKind = "CALLRESULT" | "CALLERROR";

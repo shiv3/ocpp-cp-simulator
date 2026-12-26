@@ -114,8 +114,7 @@ describe("planReplay", () => {
         direction: "cp-to-csms",
         messageType: "CALLERROR",
         messageId: "s1",
-        errorCode: "NotSupported",
-        errorDescription: "no",
+        error: { code: "NotSupported", description: "no" },
         payload: undefined,
       }),
       rec({

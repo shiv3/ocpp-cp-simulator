@@ -13,6 +13,10 @@ export interface ScriptedCsmsOptions {
   readonly after?: Readonly<
     Record<string, ReadonlyArray<{ action: string; payload: Payload }>>
   >;
+  /** Answers an action with a CALLERROR instead of a CALLRESULT. */
+  readonly callErrors?: Readonly<
+    Record<string, { code: string; description: string; details?: unknown }>
+  >;
   readonly transactionId?: number;
   /** Refuse the upgrade (401) unless this Basic Auth is presented. */
   readonly basicAuth?: { readonly user: string; readonly pass: string };
@@ -84,14 +88,28 @@ export function startScriptedCsms(options: ScriptedCsmsOptions): ScriptedCsms {
         if (frame[0] !== 2) return;
         const action = String(frame[2]);
         const payload = (frame[3] ?? {}) as Payload;
-        const answer =
-          options.answers?.[action]?.(payload) ??
-          defaultAnswer(
-            action,
-            options.subprotocol === "ocpp2.0.1",
-            options.transactionId ?? 42,
-          );
-        ws.send(JSON.stringify([3, frame[1], answer]));
+        const failure = options.callErrors?.[action];
+        const answer = failure
+          ? undefined
+          : (options.answers?.[action]?.(payload) ??
+            defaultAnswer(
+              action,
+              options.subprotocol === "ocpp2.0.1",
+              options.transactionId ?? 42,
+            ));
+        ws.send(
+          JSON.stringify(
+            failure
+              ? [
+                  4,
+                  frame[1],
+                  failure.code,
+                  failure.description,
+                  failure.details ?? {},
+                ]
+              : [3, frame[1], answer],
+          ),
+        );
         for (const call of options.after?.[action] ?? [])
           ws.send(
             JSON.stringify([

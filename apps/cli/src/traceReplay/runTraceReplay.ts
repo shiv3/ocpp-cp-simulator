@@ -19,7 +19,7 @@ import {
 } from "@ocpp-cp-simulator/trace/replay/player";
 import { formatVerdict } from "@ocpp-cp-simulator/trace/replay/verdict";
 import type { ReplayRecord } from "@ocpp-cp-simulator/trace/replay/types";
-import { openReplayTraceWriter } from "./traceOut";
+import { isSameFile, openReplayTraceWriter } from "./traceOut";
 import type { TraceReplayArgs } from "./parseTraceReplayArgs";
 
 export interface TraceReplayIo {
@@ -158,6 +158,17 @@ export async function runTraceReplay(
   args: TraceReplayArgs,
   io: TraceReplayIo = defaultIo,
 ): Promise<number> {
+  // The output is emptied when it opens: never when it is the recording itself.
+  if (
+    args.traceOutput !== undefined &&
+    args.file !== "-" &&
+    isSameFile(args.file, args.traceOutput)
+  ) {
+    io.stderr(
+      `Error: --trace-output ${args.traceOutput} is the same file as the recording ${args.file}; choose another path\n`,
+    );
+    return 2;
+  }
   let text: string;
   try {
     text = args.file === "-" ? io.readStdin() : io.readFile(args.file);

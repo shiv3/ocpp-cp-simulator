@@ -32,11 +32,13 @@ function toReply(r: ReplayRecord): RecordedReply {
   return {
     kind: r.messageType === "CALLERROR" ? "CALLERROR" : "CALLRESULT",
     payload: r.payload,
-    ...(r.errorCode !== undefined ? { errorCode: r.errorCode } : {}),
-    ...(r.errorDescription !== undefined
-      ? { errorDescription: r.errorDescription }
+    ...(r.error?.code !== undefined ? { errorCode: r.error.code } : {}),
+    ...(r.error?.description !== undefined
+      ? { errorDescription: r.error.description }
       : {}),
-    ...(r.errorDetails !== undefined ? { errorDetails: r.errorDetails } : {}),
+    ...(r.error?.details !== undefined
+      ? { errorDetails: r.error.details }
+      : {}),
     ...(r.raw !== undefined ? { raw: r.raw } : {}),
     ...(time(r) !== undefined ? { timestampMs: time(r) } : {}),
   };

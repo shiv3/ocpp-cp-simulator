@@ -16,6 +16,7 @@ import { bootNotificationFor } from "../modem/bootIdentifiers";
 import { isOcpp2Version } from "../types/OcppVersion";
 import type { BootNotification } from "../types/OcppTypes";
 import type { CellularLinkController } from "./CellularLinkController";
+import type { BootPolicy } from "./bootPolicy";
 import type { ChargePoint } from "./ChargePoint";
 import type { ConnectorStatusControl } from "./ConnectorStatusControl";
 import type {
@@ -226,6 +227,41 @@ export class BootLifecycle {
    * the boot is Accepted, so the retry after a Rejected answer repeats it;
    * an Accepted boot falls back to PowerUp, the reason of a plain reconnect.
    */
+  /** `chargerCapabilities.boot`; absent, the boot follows every open at once. */
+  bootPolicy: BootPolicy | undefined;
+  private bootDelayRegistered = false;
+
+  /**
+   * The automatic boot of a socket open, under `chargerCapabilities.boot`:
+   * at once (default), after `delayMs`, or not at all until the CSMS triggers
+   * it.
+   */
+  bootOnOpen(): void {
+    const policy = this.bootPolicy;
+    if (policy?.mode === "untilTrigger") {
+      this.host
+        .logger()
+        .info(
+          "No BootNotification until the CSMS triggers it (boot.mode)",
+          LogType.OCPP,
+        );
+      return;
+    }
+    const delayMs = policy?.delayMs ?? 0;
+    if (delayMs <= 0) {
+      this.host.chargePoint.boot();
+      return;
+    }
+    const timers = this.host.timers();
+    if (!this.bootDelayRegistered) {
+      this.bootDelayRegistered = true;
+      timers.register("bootDelay", () => {
+        if (this.host.chargePoint.isOnline()) this.host.chargePoint.boot();
+      });
+    }
+    timers.arm("bootDelay", delayMs);
+  }
+
   sendBootNotification(reason?: BootReason): void {
     this.host.assertPowered();
     // This boot supersedes an automatic re-send still waiting (#1390).

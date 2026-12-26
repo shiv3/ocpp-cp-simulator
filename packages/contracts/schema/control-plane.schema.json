@@ -2769,6 +2769,182 @@
               },
               "additionalProperties": false
             },
+            "faults": {
+              "description": "Faults the station applies at its transport edge, tried in order: malformed or truncated frames, silence, a reboot or a dropped connection after a given answer or message, no reconnect. OCPP-J only. Absent: none",
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "when": {
+                    "type": "object",
+                    "properties": {
+                      "on": {
+                        "type": "string",
+                        "pattern": "^((reply|sent):[A-Za-z][A-Za-z0-9]{0,63}|dropped)$",
+                        "description": "reply:<Action> (the station answers that CSMS CALL), sent:<Action> (the station sends that CALL) or dropped (the connection closed)"
+                      },
+                      "nth": {
+                        "description": "The n-th match fires (1-based, default 1)",
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "match": {
+                        "description": "Partial match on the payload of the frame (objects as a subset); reply and sent triggers only",
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "on"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "do": {
+                    "type": "string",
+                    "enum": [
+                      "malformedJson",
+                      "truncateFrame",
+                      "silence",
+                      "reboot",
+                      "dropConnection",
+                      "noReconnect"
+                    ],
+                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                  },
+                  "every": {
+                    "description": "Fire on every match from nth on, not once",
+                    "type": "boolean"
+                  },
+                  "afterMs": {
+                    "description": "reboot, dropConnection, noReconnect: delay of the effect",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400000
+                  },
+                  "forMs": {
+                    "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400000
+                  }
+                },
+                "required": [
+                  "when",
+                  "do"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "smartCharging": {
+              "description": "What the station accepts, applies and forgets of the charging profiles a CSMS sends (stack levels, purposes, kinds, rate units, whether a limit reaches the vehicle, when profiles are lost). Absent: the standard behaviour",
+              "type": "object",
+              "properties": {
+                "acceptStackLevels": {
+                  "description": "Stack levels the station takes (inclusive); a profile outside is Rejected (2.x reasonCode InvalidStackLevel)",
+                  "type": "object",
+                  "properties": {
+                    "min": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "max": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "acceptPurposes": {
+                  "description": "Purposes the station takes; another is Rejected (2.x reasonCode UnsupportedPurpose)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "ChargePointMaxProfile",
+                      "ChargingStationMaxProfile",
+                      "TxDefaultProfile",
+                      "TxProfile"
+                    ]
+                  }
+                },
+                "acceptKinds": {
+                  "description": "Kinds the station takes; another is Rejected (2.x reasonCode UnsupportedKind)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "Absolute",
+                      "Recurring",
+                      "Relative"
+                    ]
+                  }
+                },
+                "acceptRateUnits": {
+                  "description": "Rate units the station takes; another is Rejected (2.x reasonCode UnsupportedRateUnit)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "A",
+                      "W"
+                    ]
+                  }
+                },
+                "applyLimit": {
+                  "description": "acceptedNotApplied: a profile is stored and answered Accepted, but its limit never reaches the vehicle. Default applied",
+                  "type": "string",
+                  "enum": [
+                    "applied",
+                    "acceptedNotApplied"
+                  ]
+                },
+                "profilesLostOn": {
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "boot",
+                      "transactionEnd",
+                      "transactionEnd:all"
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "boot": {
+              "description": "When the BootNotification of a socket open is sent: at once (default), after delayMs, or only when the CSMS triggers it. Resets, firmware updates and TriggerMessage send it as before. Absent: at once",
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "description": "normal (default): the BootNotification follows the socket open. untilTrigger: none is sent on its own; the station waits for a CSMS TriggerMessage(BootNotification)",
+                  "type": "string",
+                  "enum": [
+                    "normal",
+                    "untilTrigger"
+                  ]
+                },
+                "delayMs": {
+                  "description": "Wait this long (station clock) after the socket open before the BootNotification; not with untilTrigger",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3600000
+                }
+              },
+              "additionalProperties": false
+            },
             "tariffCost": {
               "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
               "type": "object",
@@ -3992,6 +4168,182 @@
                         "minLength": 1,
                         "maxLength": 50
                       }
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "faults": {
+                  "description": "Faults the station applies at its transport edge, tried in order: malformed or truncated frames, silence, a reboot or a dropped connection after a given answer or message, no reconnect. OCPP-J only. Absent: none",
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "when": {
+                        "type": "object",
+                        "properties": {
+                          "on": {
+                            "type": "string",
+                            "pattern": "^((reply|sent):[A-Za-z][A-Za-z0-9]{0,63}|dropped)$",
+                            "description": "reply:<Action> (the station answers that CSMS CALL), sent:<Action> (the station sends that CALL) or dropped (the connection closed)"
+                          },
+                          "nth": {
+                            "description": "The n-th match fires (1-based, default 1)",
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991
+                          },
+                          "match": {
+                            "description": "Partial match on the payload of the frame (objects as a subset); reply and sent triggers only",
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {}
+                          }
+                        },
+                        "required": [
+                          "on"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "do": {
+                        "type": "string",
+                        "enum": [
+                          "malformedJson",
+                          "truncateFrame",
+                          "silence",
+                          "reboot",
+                          "dropConnection",
+                          "noReconnect"
+                        ],
+                        "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                      },
+                      "every": {
+                        "description": "Fire on every match from nth on, not once",
+                        "type": "boolean"
+                      },
+                      "afterMs": {
+                        "description": "reboot, dropConnection, noReconnect: delay of the effect",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 86400000
+                      },
+                      "forMs": {
+                        "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 86400000
+                      }
+                    },
+                    "required": [
+                      "when",
+                      "do"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "smartCharging": {
+                  "description": "What the station accepts, applies and forgets of the charging profiles a CSMS sends (stack levels, purposes, kinds, rate units, whether a limit reaches the vehicle, when profiles are lost). Absent: the standard behaviour",
+                  "type": "object",
+                  "properties": {
+                    "acceptStackLevels": {
+                      "description": "Stack levels the station takes (inclusive); a profile outside is Rejected (2.x reasonCode InvalidStackLevel)",
+                      "type": "object",
+                      "properties": {
+                        "min": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "max": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "acceptPurposes": {
+                      "description": "Purposes the station takes; another is Rejected (2.x reasonCode UnsupportedPurpose)",
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "ChargePointMaxProfile",
+                          "ChargingStationMaxProfile",
+                          "TxDefaultProfile",
+                          "TxProfile"
+                        ]
+                      }
+                    },
+                    "acceptKinds": {
+                      "description": "Kinds the station takes; another is Rejected (2.x reasonCode UnsupportedKind)",
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "Absolute",
+                          "Recurring",
+                          "Relative"
+                        ]
+                      }
+                    },
+                    "acceptRateUnits": {
+                      "description": "Rate units the station takes; another is Rejected (2.x reasonCode UnsupportedRateUnit)",
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "A",
+                          "W"
+                        ]
+                      }
+                    },
+                    "applyLimit": {
+                      "description": "acceptedNotApplied: a profile is stored and answered Accepted, but its limit never reaches the vehicle. Default applied",
+                      "type": "string",
+                      "enum": [
+                        "applied",
+                        "acceptedNotApplied"
+                      ]
+                    },
+                    "profilesLostOn": {
+                      "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "boot",
+                          "transactionEnd",
+                          "transactionEnd:all"
+                        ]
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "boot": {
+                  "description": "When the BootNotification of a socket open is sent: at once (default), after delayMs, or only when the CSMS triggers it. Resets, firmware updates and TriggerMessage send it as before. Absent: at once",
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "description": "normal (default): the BootNotification follows the socket open. untilTrigger: none is sent on its own; the station waits for a CSMS TriggerMessage(BootNotification)",
+                      "type": "string",
+                      "enum": [
+                        "normal",
+                        "untilTrigger"
+                      ]
+                    },
+                    "delayMs": {
+                      "description": "Wait this long (station clock) after the socket open before the BootNotification; not with untilTrigger",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 3600000
                     }
                   },
                   "additionalProperties": false
@@ -5468,6 +5820,182 @@
                                     "minLength": 1,
                                     "maxLength": 50
                                   }
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "faults": {
+                              "description": "Faults the station applies at its transport edge, tried in order: malformed or truncated frames, silence, a reboot or a dropped connection after a given answer or message, no reconnect. OCPP-J only. Absent: none",
+                              "maxItems": 100,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "when": {
+                                    "type": "object",
+                                    "properties": {
+                                      "on": {
+                                        "type": "string",
+                                        "pattern": "^((reply|sent):[A-Za-z][A-Za-z0-9]{0,63}|dropped)$",
+                                        "description": "reply:<Action> (the station answers that CSMS CALL), sent:<Action> (the station sends that CALL) or dropped (the connection closed)"
+                                      },
+                                      "nth": {
+                                        "description": "The n-th match fires (1-based, default 1)",
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "match": {
+                                        "description": "Partial match on the payload of the frame (objects as a subset); reply and sent triggers only",
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "type": "string"
+                                        },
+                                        "additionalProperties": {}
+                                      }
+                                    },
+                                    "required": [
+                                      "on"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "do": {
+                                    "type": "string",
+                                    "enum": [
+                                      "malformedJson",
+                                      "truncateFrame",
+                                      "silence",
+                                      "reboot",
+                                      "dropConnection",
+                                      "noReconnect"
+                                    ],
+                                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                                  },
+                                  "every": {
+                                    "description": "Fire on every match from nth on, not once",
+                                    "type": "boolean"
+                                  },
+                                  "afterMs": {
+                                    "description": "reboot, dropConnection, noReconnect: delay of the effect",
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 86400000
+                                  },
+                                  "forMs": {
+                                    "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 86400000
+                                  }
+                                },
+                                "required": [
+                                  "when",
+                                  "do"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "smartCharging": {
+                              "description": "What the station accepts, applies and forgets of the charging profiles a CSMS sends (stack levels, purposes, kinds, rate units, whether a limit reaches the vehicle, when profiles are lost). Absent: the standard behaviour",
+                              "type": "object",
+                              "properties": {
+                                "acceptStackLevels": {
+                                  "description": "Stack levels the station takes (inclusive); a profile outside is Rejected (2.x reasonCode InvalidStackLevel)",
+                                  "type": "object",
+                                  "properties": {
+                                    "min": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "max": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "acceptPurposes": {
+                                  "description": "Purposes the station takes; another is Rejected (2.x reasonCode UnsupportedPurpose)",
+                                  "minItems": 1,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "ChargePointMaxProfile",
+                                      "ChargingStationMaxProfile",
+                                      "TxDefaultProfile",
+                                      "TxProfile"
+                                    ]
+                                  }
+                                },
+                                "acceptKinds": {
+                                  "description": "Kinds the station takes; another is Rejected (2.x reasonCode UnsupportedKind)",
+                                  "minItems": 1,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "Absolute",
+                                      "Recurring",
+                                      "Relative"
+                                    ]
+                                  }
+                                },
+                                "acceptRateUnits": {
+                                  "description": "Rate units the station takes; another is Rejected (2.x reasonCode UnsupportedRateUnit)",
+                                  "minItems": 1,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "A",
+                                      "W"
+                                    ]
+                                  }
+                                },
+                                "applyLimit": {
+                                  "description": "acceptedNotApplied: a profile is stored and answered Accepted, but its limit never reaches the vehicle. Default applied",
+                                  "type": "string",
+                                  "enum": [
+                                    "applied",
+                                    "acceptedNotApplied"
+                                  ]
+                                },
+                                "profilesLostOn": {
+                                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                                  "minItems": 1,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "boot",
+                                      "transactionEnd",
+                                      "transactionEnd:all"
+                                    ]
+                                  }
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "boot": {
+                              "description": "When the BootNotification of a socket open is sent: at once (default), after delayMs, or only when the CSMS triggers it. Resets, firmware updates and TriggerMessage send it as before. Absent: at once",
+                              "type": "object",
+                              "properties": {
+                                "mode": {
+                                  "description": "normal (default): the BootNotification follows the socket open. untilTrigger: none is sent on its own; the station waits for a CSMS TriggerMessage(BootNotification)",
+                                  "type": "string",
+                                  "enum": [
+                                    "normal",
+                                    "untilTrigger"
+                                  ]
+                                },
+                                "delayMs": {
+                                  "description": "Wait this long (station clock) after the socket open before the BootNotification; not with untilTrigger",
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 3600000
                                 }
                               },
                               "additionalProperties": false
@@ -8761,6 +9289,182 @@
               },
               "additionalProperties": false
             },
+            "faults": {
+              "description": "Faults the station applies at its transport edge, tried in order: malformed or truncated frames, silence, a reboot or a dropped connection after a given answer or message, no reconnect. OCPP-J only. Absent: none",
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "when": {
+                    "type": "object",
+                    "properties": {
+                      "on": {
+                        "type": "string",
+                        "pattern": "^((reply|sent):[A-Za-z][A-Za-z0-9]{0,63}|dropped)$",
+                        "description": "reply:<Action> (the station answers that CSMS CALL), sent:<Action> (the station sends that CALL) or dropped (the connection closed)"
+                      },
+                      "nth": {
+                        "description": "The n-th match fires (1-based, default 1)",
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "match": {
+                        "description": "Partial match on the payload of the frame (objects as a subset); reply and sent triggers only",
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "on"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "do": {
+                    "type": "string",
+                    "enum": [
+                      "malformedJson",
+                      "truncateFrame",
+                      "silence",
+                      "reboot",
+                      "dropConnection",
+                      "noReconnect"
+                    ],
+                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                  },
+                  "every": {
+                    "description": "Fire on every match from nth on, not once",
+                    "type": "boolean"
+                  },
+                  "afterMs": {
+                    "description": "reboot, dropConnection, noReconnect: delay of the effect",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400000
+                  },
+                  "forMs": {
+                    "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400000
+                  }
+                },
+                "required": [
+                  "when",
+                  "do"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "smartCharging": {
+              "description": "What the station accepts, applies and forgets of the charging profiles a CSMS sends (stack levels, purposes, kinds, rate units, whether a limit reaches the vehicle, when profiles are lost). Absent: the standard behaviour",
+              "type": "object",
+              "properties": {
+                "acceptStackLevels": {
+                  "description": "Stack levels the station takes (inclusive); a profile outside is Rejected (2.x reasonCode InvalidStackLevel)",
+                  "type": "object",
+                  "properties": {
+                    "min": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "max": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "acceptPurposes": {
+                  "description": "Purposes the station takes; another is Rejected (2.x reasonCode UnsupportedPurpose)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "ChargePointMaxProfile",
+                      "ChargingStationMaxProfile",
+                      "TxDefaultProfile",
+                      "TxProfile"
+                    ]
+                  }
+                },
+                "acceptKinds": {
+                  "description": "Kinds the station takes; another is Rejected (2.x reasonCode UnsupportedKind)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "Absolute",
+                      "Recurring",
+                      "Relative"
+                    ]
+                  }
+                },
+                "acceptRateUnits": {
+                  "description": "Rate units the station takes; another is Rejected (2.x reasonCode UnsupportedRateUnit)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "A",
+                      "W"
+                    ]
+                  }
+                },
+                "applyLimit": {
+                  "description": "acceptedNotApplied: a profile is stored and answered Accepted, but its limit never reaches the vehicle. Default applied",
+                  "type": "string",
+                  "enum": [
+                    "applied",
+                    "acceptedNotApplied"
+                  ]
+                },
+                "profilesLostOn": {
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "boot",
+                      "transactionEnd",
+                      "transactionEnd:all"
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "boot": {
+              "description": "When the BootNotification of a socket open is sent: at once (default), after delayMs, or only when the CSMS triggers it. Resets, firmware updates and TriggerMessage send it as before. Absent: at once",
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "description": "normal (default): the BootNotification follows the socket open. untilTrigger: none is sent on its own; the station waits for a CSMS TriggerMessage(BootNotification)",
+                  "type": "string",
+                  "enum": [
+                    "normal",
+                    "untilTrigger"
+                  ]
+                },
+                "delayMs": {
+                  "description": "Wait this long (station clock) after the socket open before the BootNotification; not with untilTrigger",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3600000
+                }
+              },
+              "additionalProperties": false
+            },
             "tariffCost": {
               "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
               "type": "object",
@@ -10071,6 +10775,182 @@
                     "minLength": 1,
                     "maxLength": 50
                   }
+                }
+              },
+              "additionalProperties": false
+            },
+            "faults": {
+              "description": "Faults the station applies at its transport edge, tried in order: malformed or truncated frames, silence, a reboot or a dropped connection after a given answer or message, no reconnect. OCPP-J only. Absent: none",
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "when": {
+                    "type": "object",
+                    "properties": {
+                      "on": {
+                        "type": "string",
+                        "pattern": "^((reply|sent):[A-Za-z][A-Za-z0-9]{0,63}|dropped)$",
+                        "description": "reply:<Action> (the station answers that CSMS CALL), sent:<Action> (the station sends that CALL) or dropped (the connection closed)"
+                      },
+                      "nth": {
+                        "description": "The n-th match fires (1-based, default 1)",
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "match": {
+                        "description": "Partial match on the payload of the frame (objects as a subset); reply and sent triggers only",
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "on"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "do": {
+                    "type": "string",
+                    "enum": [
+                      "malformedJson",
+                      "truncateFrame",
+                      "silence",
+                      "reboot",
+                      "dropConnection",
+                      "noReconnect"
+                    ],
+                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                  },
+                  "every": {
+                    "description": "Fire on every match from nth on, not once",
+                    "type": "boolean"
+                  },
+                  "afterMs": {
+                    "description": "reboot, dropConnection, noReconnect: delay of the effect",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400000
+                  },
+                  "forMs": {
+                    "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400000
+                  }
+                },
+                "required": [
+                  "when",
+                  "do"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "smartCharging": {
+              "description": "What the station accepts, applies and forgets of the charging profiles a CSMS sends (stack levels, purposes, kinds, rate units, whether a limit reaches the vehicle, when profiles are lost). Absent: the standard behaviour",
+              "type": "object",
+              "properties": {
+                "acceptStackLevels": {
+                  "description": "Stack levels the station takes (inclusive); a profile outside is Rejected (2.x reasonCode InvalidStackLevel)",
+                  "type": "object",
+                  "properties": {
+                    "min": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "max": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "acceptPurposes": {
+                  "description": "Purposes the station takes; another is Rejected (2.x reasonCode UnsupportedPurpose)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "ChargePointMaxProfile",
+                      "ChargingStationMaxProfile",
+                      "TxDefaultProfile",
+                      "TxProfile"
+                    ]
+                  }
+                },
+                "acceptKinds": {
+                  "description": "Kinds the station takes; another is Rejected (2.x reasonCode UnsupportedKind)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "Absolute",
+                      "Recurring",
+                      "Relative"
+                    ]
+                  }
+                },
+                "acceptRateUnits": {
+                  "description": "Rate units the station takes; another is Rejected (2.x reasonCode UnsupportedRateUnit)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "A",
+                      "W"
+                    ]
+                  }
+                },
+                "applyLimit": {
+                  "description": "acceptedNotApplied: a profile is stored and answered Accepted, but its limit never reaches the vehicle. Default applied",
+                  "type": "string",
+                  "enum": [
+                    "applied",
+                    "acceptedNotApplied"
+                  ]
+                },
+                "profilesLostOn": {
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "boot",
+                      "transactionEnd",
+                      "transactionEnd:all"
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "boot": {
+              "description": "When the BootNotification of a socket open is sent: at once (default), after delayMs, or only when the CSMS triggers it. Resets, firmware updates and TriggerMessage send it as before. Absent: at once",
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "description": "normal (default): the BootNotification follows the socket open. untilTrigger: none is sent on its own; the station waits for a CSMS TriggerMessage(BootNotification)",
+                  "type": "string",
+                  "enum": [
+                    "normal",
+                    "untilTrigger"
+                  ]
+                },
+                "delayMs": {
+                  "description": "Wait this long (station clock) after the socket open before the BootNotification; not with untilTrigger",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3600000
                 }
               },
               "additionalProperties": false
@@ -11406,6 +12286,182 @@
                     "minLength": 1,
                     "maxLength": 50
                   }
+                }
+              },
+              "additionalProperties": false
+            },
+            "faults": {
+              "description": "Faults the station applies at its transport edge, tried in order: malformed or truncated frames, silence, a reboot or a dropped connection after a given answer or message, no reconnect. OCPP-J only. Absent: none",
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "when": {
+                    "type": "object",
+                    "properties": {
+                      "on": {
+                        "type": "string",
+                        "pattern": "^((reply|sent):[A-Za-z][A-Za-z0-9]{0,63}|dropped)$",
+                        "description": "reply:<Action> (the station answers that CSMS CALL), sent:<Action> (the station sends that CALL) or dropped (the connection closed)"
+                      },
+                      "nth": {
+                        "description": "The n-th match fires (1-based, default 1)",
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "match": {
+                        "description": "Partial match on the payload of the frame (objects as a subset); reply and sent triggers only",
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "on"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "do": {
+                    "type": "string",
+                    "enum": [
+                      "malformedJson",
+                      "truncateFrame",
+                      "silence",
+                      "reboot",
+                      "dropConnection",
+                      "noReconnect"
+                    ],
+                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                  },
+                  "every": {
+                    "description": "Fire on every match from nth on, not once",
+                    "type": "boolean"
+                  },
+                  "afterMs": {
+                    "description": "reboot, dropConnection, noReconnect: delay of the effect",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400000
+                  },
+                  "forMs": {
+                    "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400000
+                  }
+                },
+                "required": [
+                  "when",
+                  "do"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "smartCharging": {
+              "description": "What the station accepts, applies and forgets of the charging profiles a CSMS sends (stack levels, purposes, kinds, rate units, whether a limit reaches the vehicle, when profiles are lost). Absent: the standard behaviour",
+              "type": "object",
+              "properties": {
+                "acceptStackLevels": {
+                  "description": "Stack levels the station takes (inclusive); a profile outside is Rejected (2.x reasonCode InvalidStackLevel)",
+                  "type": "object",
+                  "properties": {
+                    "min": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "max": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "acceptPurposes": {
+                  "description": "Purposes the station takes; another is Rejected (2.x reasonCode UnsupportedPurpose)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "ChargePointMaxProfile",
+                      "ChargingStationMaxProfile",
+                      "TxDefaultProfile",
+                      "TxProfile"
+                    ]
+                  }
+                },
+                "acceptKinds": {
+                  "description": "Kinds the station takes; another is Rejected (2.x reasonCode UnsupportedKind)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "Absolute",
+                      "Recurring",
+                      "Relative"
+                    ]
+                  }
+                },
+                "acceptRateUnits": {
+                  "description": "Rate units the station takes; another is Rejected (2.x reasonCode UnsupportedRateUnit)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "A",
+                      "W"
+                    ]
+                  }
+                },
+                "applyLimit": {
+                  "description": "acceptedNotApplied: a profile is stored and answered Accepted, but its limit never reaches the vehicle. Default applied",
+                  "type": "string",
+                  "enum": [
+                    "applied",
+                    "acceptedNotApplied"
+                  ]
+                },
+                "profilesLostOn": {
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "boot",
+                      "transactionEnd",
+                      "transactionEnd:all"
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "boot": {
+              "description": "When the BootNotification of a socket open is sent: at once (default), after delayMs, or only when the CSMS triggers it. Resets, firmware updates and TriggerMessage send it as before. Absent: at once",
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "description": "normal (default): the BootNotification follows the socket open. untilTrigger: none is sent on its own; the station waits for a CSMS TriggerMessage(BootNotification)",
+                  "type": "string",
+                  "enum": [
+                    "normal",
+                    "untilTrigger"
+                  ]
+                },
+                "delayMs": {
+                  "description": "Wait this long (station clock) after the socket open before the BootNotification; not with untilTrigger",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3600000
                 }
               },
               "additionalProperties": false
@@ -14088,6 +15144,182 @@
               },
               "additionalProperties": false
             },
+            "faults": {
+              "description": "Faults the station applies at its transport edge, tried in order: malformed or truncated frames, silence, a reboot or a dropped connection after a given answer or message, no reconnect. OCPP-J only. Absent: none",
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "when": {
+                    "type": "object",
+                    "properties": {
+                      "on": {
+                        "type": "string",
+                        "pattern": "^((reply|sent):[A-Za-z][A-Za-z0-9]{0,63}|dropped)$",
+                        "description": "reply:<Action> (the station answers that CSMS CALL), sent:<Action> (the station sends that CALL) or dropped (the connection closed)"
+                      },
+                      "nth": {
+                        "description": "The n-th match fires (1-based, default 1)",
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "match": {
+                        "description": "Partial match on the payload of the frame (objects as a subset); reply and sent triggers only",
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "on"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "do": {
+                    "type": "string",
+                    "enum": [
+                      "malformedJson",
+                      "truncateFrame",
+                      "silence",
+                      "reboot",
+                      "dropConnection",
+                      "noReconnect"
+                    ],
+                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                  },
+                  "every": {
+                    "description": "Fire on every match from nth on, not once",
+                    "type": "boolean"
+                  },
+                  "afterMs": {
+                    "description": "reboot, dropConnection, noReconnect: delay of the effect",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400000
+                  },
+                  "forMs": {
+                    "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400000
+                  }
+                },
+                "required": [
+                  "when",
+                  "do"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "smartCharging": {
+              "description": "What the station accepts, applies and forgets of the charging profiles a CSMS sends (stack levels, purposes, kinds, rate units, whether a limit reaches the vehicle, when profiles are lost). Absent: the standard behaviour",
+              "type": "object",
+              "properties": {
+                "acceptStackLevels": {
+                  "description": "Stack levels the station takes (inclusive); a profile outside is Rejected (2.x reasonCode InvalidStackLevel)",
+                  "type": "object",
+                  "properties": {
+                    "min": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "max": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "acceptPurposes": {
+                  "description": "Purposes the station takes; another is Rejected (2.x reasonCode UnsupportedPurpose)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "ChargePointMaxProfile",
+                      "ChargingStationMaxProfile",
+                      "TxDefaultProfile",
+                      "TxProfile"
+                    ]
+                  }
+                },
+                "acceptKinds": {
+                  "description": "Kinds the station takes; another is Rejected (2.x reasonCode UnsupportedKind)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "Absolute",
+                      "Recurring",
+                      "Relative"
+                    ]
+                  }
+                },
+                "acceptRateUnits": {
+                  "description": "Rate units the station takes; another is Rejected (2.x reasonCode UnsupportedRateUnit)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "A",
+                      "W"
+                    ]
+                  }
+                },
+                "applyLimit": {
+                  "description": "acceptedNotApplied: a profile is stored and answered Accepted, but its limit never reaches the vehicle. Default applied",
+                  "type": "string",
+                  "enum": [
+                    "applied",
+                    "acceptedNotApplied"
+                  ]
+                },
+                "profilesLostOn": {
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "boot",
+                      "transactionEnd",
+                      "transactionEnd:all"
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "boot": {
+              "description": "When the BootNotification of a socket open is sent: at once (default), after delayMs, or only when the CSMS triggers it. Resets, firmware updates and TriggerMessage send it as before. Absent: at once",
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "description": "normal (default): the BootNotification follows the socket open. untilTrigger: none is sent on its own; the station waits for a CSMS TriggerMessage(BootNotification)",
+                  "type": "string",
+                  "enum": [
+                    "normal",
+                    "untilTrigger"
+                  ]
+                },
+                "delayMs": {
+                  "description": "Wait this long (station clock) after the socket open before the BootNotification; not with untilTrigger",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3600000
+                }
+              },
+              "additionalProperties": false
+            },
             "tariffCost": {
               "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
               "type": "object",
@@ -15118,6 +16350,182 @@
                     "minLength": 1,
                     "maxLength": 50
                   }
+                }
+              },
+              "additionalProperties": false
+            },
+            "faults": {
+              "description": "Faults the station applies at its transport edge, tried in order: malformed or truncated frames, silence, a reboot or a dropped connection after a given answer or message, no reconnect. OCPP-J only. Absent: none",
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "when": {
+                    "type": "object",
+                    "properties": {
+                      "on": {
+                        "type": "string",
+                        "pattern": "^((reply|sent):[A-Za-z][A-Za-z0-9]{0,63}|dropped)$",
+                        "description": "reply:<Action> (the station answers that CSMS CALL), sent:<Action> (the station sends that CALL) or dropped (the connection closed)"
+                      },
+                      "nth": {
+                        "description": "The n-th match fires (1-based, default 1)",
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "match": {
+                        "description": "Partial match on the payload of the frame (objects as a subset); reply and sent triggers only",
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "on"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "do": {
+                    "type": "string",
+                    "enum": [
+                      "malformedJson",
+                      "truncateFrame",
+                      "silence",
+                      "reboot",
+                      "dropConnection",
+                      "noReconnect"
+                    ],
+                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                  },
+                  "every": {
+                    "description": "Fire on every match from nth on, not once",
+                    "type": "boolean"
+                  },
+                  "afterMs": {
+                    "description": "reboot, dropConnection, noReconnect: delay of the effect",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400000
+                  },
+                  "forMs": {
+                    "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400000
+                  }
+                },
+                "required": [
+                  "when",
+                  "do"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "smartCharging": {
+              "description": "What the station accepts, applies and forgets of the charging profiles a CSMS sends (stack levels, purposes, kinds, rate units, whether a limit reaches the vehicle, when profiles are lost). Absent: the standard behaviour",
+              "type": "object",
+              "properties": {
+                "acceptStackLevels": {
+                  "description": "Stack levels the station takes (inclusive); a profile outside is Rejected (2.x reasonCode InvalidStackLevel)",
+                  "type": "object",
+                  "properties": {
+                    "min": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "max": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "acceptPurposes": {
+                  "description": "Purposes the station takes; another is Rejected (2.x reasonCode UnsupportedPurpose)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "ChargePointMaxProfile",
+                      "ChargingStationMaxProfile",
+                      "TxDefaultProfile",
+                      "TxProfile"
+                    ]
+                  }
+                },
+                "acceptKinds": {
+                  "description": "Kinds the station takes; another is Rejected (2.x reasonCode UnsupportedKind)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "Absolute",
+                      "Recurring",
+                      "Relative"
+                    ]
+                  }
+                },
+                "acceptRateUnits": {
+                  "description": "Rate units the station takes; another is Rejected (2.x reasonCode UnsupportedRateUnit)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "A",
+                      "W"
+                    ]
+                  }
+                },
+                "applyLimit": {
+                  "description": "acceptedNotApplied: a profile is stored and answered Accepted, but its limit never reaches the vehicle. Default applied",
+                  "type": "string",
+                  "enum": [
+                    "applied",
+                    "acceptedNotApplied"
+                  ]
+                },
+                "profilesLostOn": {
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "boot",
+                      "transactionEnd",
+                      "transactionEnd:all"
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "boot": {
+              "description": "When the BootNotification of a socket open is sent: at once (default), after delayMs, or only when the CSMS triggers it. Resets, firmware updates and TriggerMessage send it as before. Absent: at once",
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "description": "normal (default): the BootNotification follows the socket open. untilTrigger: none is sent on its own; the station waits for a CSMS TriggerMessage(BootNotification)",
+                  "type": "string",
+                  "enum": [
+                    "normal",
+                    "untilTrigger"
+                  ]
+                },
+                "delayMs": {
+                  "description": "Wait this long (station clock) after the socket open before the BootNotification; not with untilTrigger",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3600000
                 }
               },
               "additionalProperties": false
@@ -17141,6 +18549,182 @@
                   },
                   "additionalProperties": false
                 },
+                "faults": {
+                  "description": "Faults the station applies at its transport edge, tried in order: malformed or truncated frames, silence, a reboot or a dropped connection after a given answer or message, no reconnect. OCPP-J only. Absent: none",
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "when": {
+                        "type": "object",
+                        "properties": {
+                          "on": {
+                            "type": "string",
+                            "pattern": "^((reply|sent):[A-Za-z][A-Za-z0-9]{0,63}|dropped)$",
+                            "description": "reply:<Action> (the station answers that CSMS CALL), sent:<Action> (the station sends that CALL) or dropped (the connection closed)"
+                          },
+                          "nth": {
+                            "description": "The n-th match fires (1-based, default 1)",
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991
+                          },
+                          "match": {
+                            "description": "Partial match on the payload of the frame (objects as a subset); reply and sent triggers only",
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {}
+                          }
+                        },
+                        "required": [
+                          "on"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "do": {
+                        "type": "string",
+                        "enum": [
+                          "malformedJson",
+                          "truncateFrame",
+                          "silence",
+                          "reboot",
+                          "dropConnection",
+                          "noReconnect"
+                        ],
+                        "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                      },
+                      "every": {
+                        "description": "Fire on every match from nth on, not once",
+                        "type": "boolean"
+                      },
+                      "afterMs": {
+                        "description": "reboot, dropConnection, noReconnect: delay of the effect",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 86400000
+                      },
+                      "forMs": {
+                        "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 86400000
+                      }
+                    },
+                    "required": [
+                      "when",
+                      "do"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "smartCharging": {
+                  "description": "What the station accepts, applies and forgets of the charging profiles a CSMS sends (stack levels, purposes, kinds, rate units, whether a limit reaches the vehicle, when profiles are lost). Absent: the standard behaviour",
+                  "type": "object",
+                  "properties": {
+                    "acceptStackLevels": {
+                      "description": "Stack levels the station takes (inclusive); a profile outside is Rejected (2.x reasonCode InvalidStackLevel)",
+                      "type": "object",
+                      "properties": {
+                        "min": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "max": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "acceptPurposes": {
+                      "description": "Purposes the station takes; another is Rejected (2.x reasonCode UnsupportedPurpose)",
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "ChargePointMaxProfile",
+                          "ChargingStationMaxProfile",
+                          "TxDefaultProfile",
+                          "TxProfile"
+                        ]
+                      }
+                    },
+                    "acceptKinds": {
+                      "description": "Kinds the station takes; another is Rejected (2.x reasonCode UnsupportedKind)",
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "Absolute",
+                          "Recurring",
+                          "Relative"
+                        ]
+                      }
+                    },
+                    "acceptRateUnits": {
+                      "description": "Rate units the station takes; another is Rejected (2.x reasonCode UnsupportedRateUnit)",
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "A",
+                          "W"
+                        ]
+                      }
+                    },
+                    "applyLimit": {
+                      "description": "acceptedNotApplied: a profile is stored and answered Accepted, but its limit never reaches the vehicle. Default applied",
+                      "type": "string",
+                      "enum": [
+                        "applied",
+                        "acceptedNotApplied"
+                      ]
+                    },
+                    "profilesLostOn": {
+                      "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "boot",
+                          "transactionEnd",
+                          "transactionEnd:all"
+                        ]
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "boot": {
+                  "description": "When the BootNotification of a socket open is sent: at once (default), after delayMs, or only when the CSMS triggers it. Resets, firmware updates and TriggerMessage send it as before. Absent: at once",
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "description": "normal (default): the BootNotification follows the socket open. untilTrigger: none is sent on its own; the station waits for a CSMS TriggerMessage(BootNotification)",
+                      "type": "string",
+                      "enum": [
+                        "normal",
+                        "untilTrigger"
+                      ]
+                    },
+                    "delayMs": {
+                      "description": "Wait this long (station clock) after the socket open before the BootNotification; not with untilTrigger",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 3600000
+                    }
+                  },
+                  "additionalProperties": false
+                },
                 "tariffCost": {
                   "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
                   "type": "object",
@@ -18618,6 +20202,182 @@
                                     "minLength": 1,
                                     "maxLength": 50
                                   }
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "faults": {
+                              "description": "Faults the station applies at its transport edge, tried in order: malformed or truncated frames, silence, a reboot or a dropped connection after a given answer or message, no reconnect. OCPP-J only. Absent: none",
+                              "maxItems": 100,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "when": {
+                                    "type": "object",
+                                    "properties": {
+                                      "on": {
+                                        "type": "string",
+                                        "pattern": "^((reply|sent):[A-Za-z][A-Za-z0-9]{0,63}|dropped)$",
+                                        "description": "reply:<Action> (the station answers that CSMS CALL), sent:<Action> (the station sends that CALL) or dropped (the connection closed)"
+                                      },
+                                      "nth": {
+                                        "description": "The n-th match fires (1-based, default 1)",
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "match": {
+                                        "description": "Partial match on the payload of the frame (objects as a subset); reply and sent triggers only",
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "type": "string"
+                                        },
+                                        "additionalProperties": {}
+                                      }
+                                    },
+                                    "required": [
+                                      "on"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "do": {
+                                    "type": "string",
+                                    "enum": [
+                                      "malformedJson",
+                                      "truncateFrame",
+                                      "silence",
+                                      "reboot",
+                                      "dropConnection",
+                                      "noReconnect"
+                                    ],
+                                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                                  },
+                                  "every": {
+                                    "description": "Fire on every match from nth on, not once",
+                                    "type": "boolean"
+                                  },
+                                  "afterMs": {
+                                    "description": "reboot, dropConnection, noReconnect: delay of the effect",
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 86400000
+                                  },
+                                  "forMs": {
+                                    "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 86400000
+                                  }
+                                },
+                                "required": [
+                                  "when",
+                                  "do"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "smartCharging": {
+                              "description": "What the station accepts, applies and forgets of the charging profiles a CSMS sends (stack levels, purposes, kinds, rate units, whether a limit reaches the vehicle, when profiles are lost). Absent: the standard behaviour",
+                              "type": "object",
+                              "properties": {
+                                "acceptStackLevels": {
+                                  "description": "Stack levels the station takes (inclusive); a profile outside is Rejected (2.x reasonCode InvalidStackLevel)",
+                                  "type": "object",
+                                  "properties": {
+                                    "min": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "max": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "acceptPurposes": {
+                                  "description": "Purposes the station takes; another is Rejected (2.x reasonCode UnsupportedPurpose)",
+                                  "minItems": 1,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "ChargePointMaxProfile",
+                                      "ChargingStationMaxProfile",
+                                      "TxDefaultProfile",
+                                      "TxProfile"
+                                    ]
+                                  }
+                                },
+                                "acceptKinds": {
+                                  "description": "Kinds the station takes; another is Rejected (2.x reasonCode UnsupportedKind)",
+                                  "minItems": 1,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "Absolute",
+                                      "Recurring",
+                                      "Relative"
+                                    ]
+                                  }
+                                },
+                                "acceptRateUnits": {
+                                  "description": "Rate units the station takes; another is Rejected (2.x reasonCode UnsupportedRateUnit)",
+                                  "minItems": 1,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "A",
+                                      "W"
+                                    ]
+                                  }
+                                },
+                                "applyLimit": {
+                                  "description": "acceptedNotApplied: a profile is stored and answered Accepted, but its limit never reaches the vehicle. Default applied",
+                                  "type": "string",
+                                  "enum": [
+                                    "applied",
+                                    "acceptedNotApplied"
+                                  ]
+                                },
+                                "profilesLostOn": {
+                                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                                  "minItems": 1,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "boot",
+                                      "transactionEnd",
+                                      "transactionEnd:all"
+                                    ]
+                                  }
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "boot": {
+                              "description": "When the BootNotification of a socket open is sent: at once (default), after delayMs, or only when the CSMS triggers it. Resets, firmware updates and TriggerMessage send it as before. Absent: at once",
+                              "type": "object",
+                              "properties": {
+                                "mode": {
+                                  "description": "normal (default): the BootNotification follows the socket open. untilTrigger: none is sent on its own; the station waits for a CSMS TriggerMessage(BootNotification)",
+                                  "type": "string",
+                                  "enum": [
+                                    "normal",
+                                    "untilTrigger"
+                                  ]
+                                },
+                                "delayMs": {
+                                  "description": "Wait this long (station clock) after the socket open before the BootNotification; not with untilTrigger",
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 3600000
                                 }
                               },
                               "additionalProperties": false

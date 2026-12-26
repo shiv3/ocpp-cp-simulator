@@ -703,6 +703,11 @@ export class OCPPWebSocket implements ChargePointSocket {
     this._controller.applyConfig(resolved);
   }
 
+  /** Rewrite or swallow each upstream frame (`chargerCapabilities.faults`). */
+  public setFrameFault(fault: ((raw: string) => string | null) | null): void {
+    this._controller.setUpstreamFault(fault);
+  }
+
   /**
    * Trigger a manual-disconnect rule by its id.
    * Returns { ok: true } on success, or { ok: false; error } if sim is disabled or rule is not manual-disconnect.

@@ -10,6 +10,9 @@ sources:
   - packages/contracts/src/schemas/fleet.ts (blueprintSchema, blueprintSourceSchema)
   - packages/contracts/src/chargerCapabilities.ts (configurationSeedSchema)
   - packages/core/src/cp/domain/charge-point/configurationSeed.ts
+  - packages/core/src/cp/domain/charge-point/wireFaults.ts
+  - packages/core/src/cp/domain/charge-point/smartChargingPolicy.ts
+  - packages/core/src/cp/domain/charge-point/bootPolicy.ts
   - "issue #331"
   - "issue #241"
 related:
@@ -172,6 +175,150 @@ variables only. A name in `unsupported` that a feature of the station defines la
 accepted (it is unsupported either way). The checks that exist independently of
 the seed still apply on top: a 1.6 interval is non-negative, a measurand list
 names only 1.6 measurands and stays within its `...MaxLength` key.
+
+## Scripted faults
+
+`params.chargerCapabilities.faults` is an optional, strictly validated list of
+faults the station applies at its transport edge, the declarative form of the
+scenario [`rawFrame` and `stationReboot`](scenario-format.md#rawframe-and-stationreboot-notes)
+nodes. It lives in the same `chargerCapabilities` JSON as `configuration`;
+absent, nothing changes and no default wire frame differs. The list is
+OCPP-J only (a SOAP station refuses it at creation) and works on 1.6J and 2.x
+alike.
+
+```json
+"faults": [
+  { "when": { "on": "reply:GetConfiguration" }, "do": "malformedJson" },
+  { "when": { "on": "sent:BootNotification", "nth": 2 }, "do": "reboot", "afterMs": 500 },
+  { "when": { "on": "sent:StatusNotification", "match": { "status": "Faulted" } }, "do": "silence", "forMs": 60000 },
+  { "when": { "on": "dropped" }, "do": "noReconnect" }
+]
+```
+
+| Field        | Meaning                                                                                                                                                                                                                                                        |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `when.on`    | `reply:<Action>`: the station's answer (result or error) to that CSMS CALL. `sent:<Action>`: a CALL the station sends. `dropped`: the connection closed (not by `disconnect()` or on dispose)                                                                  |
+| `when.nth`   | The n-th match fires, 1-based, default 1; each fault counts its own matches                                                                                                                                                                                    |
+| `when.match` | Partial match on the payload of the frame (objects as a subset, arrays whole; a value can be a `{ "$match": ... }` matcher, the same operators as a behavior's `onCall.match`); `reply` and `sent` triggers only. A `reply` match reads the CALLRESULT payload |
+| `every`      | Fire on every match from `nth` on, not once                                                                                                                                                                                                                    |
+| `do`         | See below                                                                                                                                                                                                                                                      |
+| `afterMs`    | `reboot`, `dropConnection`, `noReconnect`: delay of the effect on the station clock, default 0 (the frame that triggered it goes out first)                                                                                                                    |
+| `forMs`      | `silence` (required, at least 1): how long no frame leaves. `dropConnection`: how long the station holds its reconnect back                                                                                                                                    |
+
+| `do`             | Effect                                                                                                                                                        |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `malformedJson`  | The matching frame goes out as text that is not JSON (its closing bracket becomes a brace)                                                                    |
+| `truncateFrame`  | The matching frame goes out cut in half                                                                                                                       |
+| `silence`        | The matching frame goes out, then no frame leaves for `forMs` (frames are lost on the wire; the station believes it wrote them)                               |
+| `reboot`         | A local reset: the connection closes, the station reconnects and boots again (the scenario `stationReboot` path)                                              |
+| `dropConnection` | The connection closes as after a network fault and the station reconnects by its reconnect policy, no earlier than `forMs` after the drop; not with `dropped` |
+| `noReconnect`    | The connection closes (or stays closed) and is not reopened until something calls connect (a control-plane `cp.connect`); the reconnect policy does not run   |
+
+Frame faults (`malformedJson`, `truncateFrame`) need a `reply` or `sent`
+trigger. The list is tried in order and a frame is changed by the first frame
+fault that fires for it; connection faults of the same event all run. A fault
+that fires inside the same frame as an earlier `silence` is not seen (a silent
+station sends nothing, so it matches nothing).
+
+**Refused when the station is made** (`cp.create` fails with `invalid_params`,
+the message names `faults[i]` and the field): an entry that is not an object,
+an unknown field, `when.on` that is not one of the three forms, `nth` below 1,
+`match` on `dropped`, an unknown `do`, a frame fault on `dropped`, `silence`
+without `forMs`, `afterMs` or `forMs` on an action that does not use it,
+`dropConnection` on `dropped`, a delay above one day, more than 100 entries,
+and any list on a SOAP station.
+
+Not in this block yet: a slow or failing reconnect beyond `dropConnection`
+`forMs`, a `boot` trigger, dropping a TLS handshake that carries no client
+certificate, and a suffix on the connection URL. Scenarios keep `rawFrame` and
+`stationReboot` for the imperative form.
+
+## Smart charging policy
+
+`params.chargerCapabilities.smartCharging` is an optional, strictly validated
+block for what a station does with the charging profiles a CSMS sends, where
+the standard leaves it free. Absent, every profile the 1.6 or 2.x validation
+accepts today is accepted and applied as today, and no default wire frame
+changes. It lives in the same `chargerCapabilities` JSON as `configuration`.
+
+```json
+"smartCharging": {
+  "acceptStackLevels": { "min": 0, "max": 3 },
+  "acceptPurposes": ["TxProfile", "TxDefaultProfile"],
+  "acceptKinds": ["Absolute", "Relative"],
+  "acceptRateUnits": ["A"],
+  "applyLimit": "applied",
+  "profilesLostOn": ["boot"]
+}
+```
+
+| Field               | Meaning                                                                                                                                                                                                                                                                                                        |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `acceptStackLevels` | `{ min?, max? }`, inclusive. A profile outside is `Rejected`; on 2.x with `statusInfo.reasonCode` `InvalidStackLevel`                                                                                                                                                                                          |
+| `acceptPurposes`    | Purposes taken (`ChargePointMaxProfile`, `ChargingStationMaxProfile`, its 2.x name, `TxDefaultProfile`, `TxProfile`). Another is `Rejected` / `UnsupportedPurpose`                                                                                                                                             |
+| `acceptKinds`       | `Absolute`, `Recurring`, `Relative`. Another is `Rejected` / `UnsupportedKind`                                                                                                                                                                                                                                 |
+| `acceptRateUnits`   | `A`, `W`. Another is `Rejected` / `UnsupportedRateUnit`                                                                                                                                                                                                                                                        |
+| `applyLimit`        | `applied` (default) or `acceptedNotApplied`: the profile is stored and answered `Accepted`, but the limit never reaches the charging model (the connector does not suspend, the offered power is not capped)                                                                                                   |
+| `profilesLostOn`    | When the station silently forgets profiles: `boot` (every profile, on a reset or reboot of the station, and when power returns after a power loss), `transactionEnd` (the `TxProfile` of the ended transaction, which every station here does already), `transactionEnd:all` (every profile of that connector) |
+
+A request outside the matrix is answered by the real handler, so 1.6 gives
+`Rejected` and nothing is stored; the other checks of the handler (the
+`ChargeProfileMaxStackLevel` key, the allowed rate units key, the transaction
+checks) still apply on top. The matrix is checked after the profile passed the
+handler's own validation. The drop of `profilesLostOn` sends nothing: a later
+`GetCompositeSchedule`, `ClearChargingProfile` (1.6) or `GetChargingProfiles`
+(2.x) sees the store without them. A profile that a remote start carries
+(`RemoteStartTransaction`, `RequestStartTransaction`) goes through the same
+matrix: the start is `Rejected` (2.x with the reason code a `SetChargingProfile`
+gives, for example `InvalidStackLevel`), nothing starts.
+
+**Refused when the station is made** (`cp.create` fails with `invalid_params`):
+an unknown field, `acceptStackLevels` with `min` above `max` or a negative
+bound, an empty list, a value that is not one of the listed names, a value
+listed twice, an unknown `applyLimit`.
+
+Not in this block yet: shaping the applied limit (`currentStepsA`,
+`wholeAmps`, `minCurrentA`, `maxCurrentA`), and dropping profiles that
+`--state-db` restores when the process starts (they stay until the station
+resets, reboots or loses power; a reset of the running station and a power
+loss followed by power-on do drop them).
+
+## Boot timing
+
+`params.chargerCapabilities.boot` is an optional, strictly validated block for
+when a station sends the BootNotification that follows a socket open. Absent,
+the boot follows the open at once and no default wire frame changes. It lives
+in the same `chargerCapabilities` JSON as `configuration`.
+
+```json
+"boot": { "mode": "normal", "delayMs": 5000 }
+```
+
+| Field     | Meaning                                                                                                                                                                                                         |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mode`    | `normal` (default): the boot follows the open. `untilTrigger`: none is sent on its own, on any connection; the station waits for a CSMS `TriggerMessage(BootNotification)`, which it then answers and boots for |
+| `delayMs` | Wait this long on the station clock (so on a simulated clock too) after the open, 0 to 3,600,000. Not with `untilTrigger`                                                                                       |
+
+What is shaped is the automatic boot of an open: the first connect, a
+reconnect that boots (every one on 1.6, and on 2.x those where the boot data
+changed or `BootOnReconnect` is on), and the reconnect after a local reset. A
+CSMS `Reset` (which boots straight), a firmware update and a `TriggerMessage`
+send it as before, and the boot gate (B02 Pending and Rejected) is unchanged.
+A close during the delay cancels nothing: when the delay ends and the station
+is offline, the boot waits for the next open.
+
+**Refused when the station is made** (`cp.create` fails with `invalid_params`):
+an unknown field, a `mode` that is not one of the two, a `delayMs` that is not
+an integer from 0 to 3,600,000, and `delayMs` with `untilTrigger`.
+
+Not in this block yet: `statusFirst` (a StatusNotification before the
+BootNotification would break the boot gate: §4.2 allows no other CALL before
+the boot is Accepted, so it needs a decision on how the gate is bypassed),
+`onReconnect` (the existing `BootOnReconnect` configuration key already makes a
+2.x station boot on every reconnect, and 1.6 does so always; seed it with the
+[configuration block](#seeded-configuration)), and `loop` (the
+[scripted faults](#scripted-faults) say it as a `sent:` fault
+with `silence` and `dropConnection`).
 
 ## Provenance: `source` and the sources file
 

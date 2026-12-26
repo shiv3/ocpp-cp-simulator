@@ -105,6 +105,11 @@ export interface ChargePointSocket {
     ruleId: string,
   ): { ok: true } | { ok: false; error: "sim_disabled" | "rule_not_manual" };
   setPingInterval(seconds: number): void;
+  /** Rewrite (a string) or swallow (`null`) each frame before it is sent;
+   *  `null` removes the hook (`chargerCapabilities.faults`). */
+  setFrameFault(fault: ((raw: string) => string | null) | null): void;
+  /** Close the connection as a network fault would and hold the reconnect back. */
+  simulateConnectionLoss(reconnectDelayMs: number): void;
   /** #930: take the link administratively down (`reason`) or up (`null`). */
   setLinkBlocked(reason: string | null): void;
   /** #930: sustained payload caps in bytes per second, `null` = uncapped. */

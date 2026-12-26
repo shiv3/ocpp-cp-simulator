@@ -103,7 +103,14 @@ export interface CallBehavior {
    * run. `extend`: the handler may call `ctx.defaultBehavior(req)` and wrap it.
    */
   mode: "replace" | "extend";
-  /** A deep partial match against the request payload. */
+  /**
+   * A deep partial match against the request payload: a key must be present
+   * with an equal value, and extra keys are ignored. A value may also be a
+   * matcher, `{ "$match": { ... } }`, with the operators of a scenario
+   * `switch` case: `{ "$match": { "exists": false } }` matches an absent field,
+   * `{ "$match": { "gte": 1 } }` a connector number. A matcher that cannot be
+   * evaluated refuses the behavior when it loads.
+   */
   match?: Record<string, unknown>;
   /**
    * What a second matching CALL gets while the rule still holds an open

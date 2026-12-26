@@ -17,6 +17,12 @@ import {
   configurationSeedProblem,
   type ConfigurationSeed,
 } from "./configurationSeed";
+import { wireFaultsProblem, type WireFault } from "./wireFaults";
+import {
+  smartChargingProblem,
+  type SmartChargingPolicy,
+} from "./smartChargingPolicy";
+import { bootPolicyProblem, type BootPolicy } from "./bootPolicy";
 import {
   tariffCostCapabilityProblem,
   type TariffCostCapability,
@@ -46,6 +52,16 @@ export interface ChargerCapabilities {
    *  absent means the built-in configuration. Precedence and rules:
    *  `configurationSeed.ts`. */
   readonly configuration?: ConfigurationSeed;
+  /** Faults applied to the frames and the connection of the station, in
+   *  order. Absent: none. OCPP-J only. Rules: `wireFaults.ts`. */
+  readonly faults?: readonly WireFault[];
+  /** What the station accepts, applies and forgets of the charging profiles
+   *  a CSMS sends. Absent: the standard behaviour. Rules:
+   *  `smartChargingPolicy.ts`. */
+  readonly smartCharging?: SmartChargingPolicy;
+  /** When the BootNotification of a socket open is sent. Absent: at once.
+   *  Rules: `bootPolicy.ts`. */
+  readonly boot?: BootPolicy;
   /** OCPP 2.x block I: the station shows tariff and cost and publishes
    *  TariffCostCtrlr. Opt-in: absent means no TariffCostCtrlr variable. */
   readonly tariffCost?: TariffCostCapability;
@@ -194,6 +210,21 @@ export function chargerCapabilitiesProblem(value: unknown): string | null {
   const configuration = (value as { configuration?: unknown }).configuration;
   if (configuration !== undefined) {
     const problem = configurationSeedProblem(configuration);
+    if (problem) return `chargerCapabilities ${problem}`;
+  }
+  const faults = (value as { faults?: unknown }).faults;
+  if (faults !== undefined) {
+    const problem = wireFaultsProblem(faults);
+    if (problem) return `chargerCapabilities ${problem}`;
+  }
+  const smartCharging = (value as { smartCharging?: unknown }).smartCharging;
+  if (smartCharging !== undefined) {
+    const problem = smartChargingProblem(smartCharging);
+    if (problem) return `chargerCapabilities ${problem}`;
+  }
+  const boot = (value as { boot?: unknown }).boot;
+  if (boot !== undefined) {
+    const problem = bootPolicyProblem(boot);
     if (problem) return `chargerCapabilities ${problem}`;
   }
   const tariffCost = (value as { tariffCost?: unknown }).tariffCost;

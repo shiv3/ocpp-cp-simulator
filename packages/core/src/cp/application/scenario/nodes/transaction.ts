@@ -1,3 +1,4 @@
+import { STATUS_CHANGE_IGNORED_FIELDS } from "../../../../scenario/scenarioGraphValidator";
 import type {
   ConnectorPlugNodeData,
   DelayNodeData,
@@ -16,8 +17,24 @@ import { passOverWithoutTransaction } from "./noTransaction";
  */
 export async function executeStatusChange(
   ctx: NodeRunContext,
+  nodeId: string,
   data: StatusChangeNodeData,
 ): Promise<void> {
+  // The report fields belong to `statusNotification`; this node never read
+  // them. A saved scenario may carry them, so it still runs: once per run the
+  // log says what was ignored.
+  const ignored = STATUS_CHANGE_IGNORED_FIELDS.filter(
+    (key) => (data as Record<string, unknown>)[key] !== undefined,
+  );
+  const warned = (ctx.runState.statusChangeWarned ??=
+    new Set<string>()) as Set<string>;
+  if (ignored.length > 0 && !warned.has(nodeId)) {
+    warned.add(nodeId);
+    ctx.callbacks.log?.(
+      `statusChange node ${nodeId} ignores ${ignored.join(", ")}: it only moves the connector to ${data.status} and reports it with errorCode NoError. Use a statusNotification node to send an error code`,
+      "warn",
+    );
+  }
   if (ctx.callbacks.onStatusChange) {
     // Schema 1.11 (#618): the explicit override is passed only when set,
     // so a plain status change calls back exactly as before.

@@ -114,7 +114,11 @@ export async function executeNode(
 
   switch (node.type) {
     case ScenarioNodeType.STATUS_CHANGE:
-      await executeStatusChange(ctx, node.data as StatusChangeNodeData);
+      await executeStatusChange(
+        ctx,
+        node.id,
+        node.data as StatusChangeNodeData,
+      );
       break;
 
     case ScenarioNodeType.TRANSACTION:

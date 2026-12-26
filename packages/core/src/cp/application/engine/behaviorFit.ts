@@ -4,6 +4,7 @@ import type {
 } from "@ocpp-cp-simulator/contracts/behavior";
 import { isOcpp2Version, isSoapVersion } from "../../domain/types/OcppVersion";
 import { csmsActionAliases } from "../../domain/types/csmsActionNames";
+import { partialMatchProblem } from "../../../scenario/deepPartialMatch";
 import {
   DEFAULT_ACTIONS,
   STATION_HANDLER_ACTIONS,
@@ -62,6 +63,11 @@ export function behaviorShapeProblem(
   const params = paramsDeclarationProblem(behavior.params);
   if (params) return `Behavior ${behavior.id}: ${params}`;
   for (const [action, call] of Object.entries(behavior.onCall ?? {})) {
+    const match =
+      call.match === undefined ? null : partialMatchProblem(call.match);
+    if (match) {
+      return `Behavior ${behavior.id}: onCall.${action}.match: ${match}`;
+    }
     if (call.mode === "extend" && !hasDefault(action)) {
       return `Behavior ${behavior.id}: onCall.${action} uses mode "extend", but ${action} has no default behavior or station handler to extend; use mode "replace"`;
     }

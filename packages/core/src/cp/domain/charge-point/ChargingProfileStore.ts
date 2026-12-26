@@ -10,6 +10,7 @@ import {
   type ChargingProfileValue,
 } from "../../../station-kernel/chargingProfiles";
 import { StationState } from "../services/StationState";
+import type { SmartChargingPolicy } from "./smartChargingPolicy";
 
 // The pure functions live in the station kernel (`chargingProfiles.ts`);
 // re-exported for the existing import sites.
@@ -48,6 +49,10 @@ export interface ApplyChargingProfileOptions {
  * `getActive` and the resolver, not in the slice.
  */
 export class ChargingProfileStore {
+  /** `chargerCapabilities.smartCharging`: what the station accepts, applies
+   *  and forgets; absent, the standard behaviour. */
+  policy: SmartChargingPolicy | undefined;
+
   constructor(
     private readonly state: StationState = new StationState(),
     /** The connector under which the profiles of `connectorId` are kept: a 2.x
@@ -170,3 +175,9 @@ export class ChargingProfileLayer {
     });
   }
 }
+
+/** The station store as the rest of the station reads it. */
+export type StationProfilesView = Pick<
+  ChargingProfileStore,
+  "all" | "getActive" | "policy"
+>;

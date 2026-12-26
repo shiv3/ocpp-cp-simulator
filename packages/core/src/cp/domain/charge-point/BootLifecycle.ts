@@ -16,6 +16,7 @@ import { bootNotificationFor } from "../modem/bootIdentifiers";
 import { isOcpp2Version } from "../types/OcppVersion";
 import type { BootNotification } from "../types/OcppTypes";
 import type { CellularLinkController } from "./CellularLinkController";
+import type { BootPolicy } from "./bootPolicy";
 import type { ChargePoint } from "./ChargePoint";
 import type { ConnectorStatusControl } from "./ConnectorStatusControl";
 import type {
@@ -221,6 +222,49 @@ export class BootLifecycle {
     });
   }
 
+  /** `chargerCapabilities.boot`; absent, the boot follows every open at once. */
+  bootPolicy: BootPolicy | undefined;
+  private bootDelayRegistered = false;
+  private bootDelayPending = false;
+
+  /**
+   * The automatic boot of a socket open, under `chargerCapabilities.boot`:
+   * at once (default), after `delayMs`, or not at all until the CSMS triggers
+   * it.
+   */
+  bootOnOpen(): void {
+    const policy = this.bootPolicy;
+    if (policy?.mode === "untilTrigger") {
+      this.host
+        .logger()
+        .info(
+          "No BootNotification until the CSMS triggers it (boot.mode)",
+          LogType.OCPP,
+        );
+      return;
+    }
+    const delayMs = policy?.delayMs ?? 0;
+    if (delayMs <= 0) {
+      this.host.chargePoint.boot();
+      return;
+    }
+    const timers = this.host.timers();
+    if (!this.bootDelayRegistered) {
+      this.bootDelayRegistered = true;
+      timers.register("bootDelay", () => {
+        this.bootDelayPending = false;
+        if (!this.host.chargePoint.isOnline()) return;
+        this.host.outage().bootOnNextOpen = false;
+        this.host.chargePoint.boot();
+      });
+    }
+    // A drop before the delay is over leaves the boot owed: the next open
+    // sends it (after the delay again).
+    this.host.outage().bootOnNextOpen = true;
+    this.bootDelayPending = true;
+    timers.arm("bootDelay", delayMs);
+  }
+
   /**
    * Send BootNotification.req. `reason` (2.x B01.FR.09) is remembered until
    * the boot is Accepted, so the retry after a Rejected answer repeats it;
@@ -230,6 +274,15 @@ export class BootLifecycle {
     this.host.assertPowered();
     // This boot supersedes an automatic re-send still waiting (#1390).
     this.host.timers().cancel("bootRetry");
+    // A boot of any other cause (Reset, TriggerMessage) replaces the one the
+    // delay still holds back: one BootNotification goes out.
+    if (this.bootDelayPending) {
+      this.bootDelayPending = false;
+      this.host.timers().cancel("bootDelay");
+      if (this.host.chargePoint.isOnline()) {
+        this.host.outage().bootOnNextOpen = false;
+      }
+    }
     if (reason) this.host.state.bootReason = reason;
     // A boot with a reason of its own is a restart; one the CSMS triggered
     // only repeats the message.

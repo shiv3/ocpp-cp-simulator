@@ -43,6 +43,7 @@ import {
   v201ProfileToDomain,
   type IncomingChargingProfile,
 } from "../../../domain/connector/v2ChargingProfile";
+import { profileRefusal } from "../../../domain/charge-point/smartChargingPolicy";
 import { externalConstraintProfilesV201 } from "./externalLimitsV201";
 import { wireKindOf, wirePeriodOf } from "../v21/v2xProfileWire";
 
@@ -257,6 +258,11 @@ export function handleSetChargingProfileV201(
     return { response: rejected() };
   }
   decorate?.(domain);
+  const refusal = profileRefusal(
+    ctx.chargePoint.stationProfiles.policy,
+    domain,
+  );
+  if (refusal) return { response: rejected(refusal.code) };
 
   if (domain.chargingProfilePurpose === ChargingProfilePurposeType.TxProfile) {
     const reasonCode = txProfileRejection(

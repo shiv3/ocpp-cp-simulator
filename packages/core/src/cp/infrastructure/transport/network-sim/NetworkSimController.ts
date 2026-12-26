@@ -136,10 +136,26 @@ export class NetworkSimController {
     };
   }
 
+  private upstreamFault: ((raw: string) => string | null) | null = null;
+
+  /** Rewrite (a string) or swallow (`null`) each upstream frame: the faults
+   *  of the station (`chargerCapabilities.faults`). A swallowed frame is lost
+   *  on the wire, the sender saw a successful write. */
+  public setUpstreamFault(
+    fault: ((raw: string) => string | null) | null,
+  ): void {
+    this.upstreamFault = fault;
+  }
+
   public sendUpstream(
-    raw: string,
+    frame: string,
     onSettled?: (settlement: Settlement) => void,
   ): boolean {
+    const raw = this.upstreamFault ? this.upstreamFault(frame) : frame;
+    if (raw === null) {
+      onSettled?.({ outcome: "written" });
+      return true;
+    }
     if (this.resolved?.enabled !== true) {
       const throttle = this.bandwidthDelayMs("up", raw);
       if (throttle.delayMs > 0) {

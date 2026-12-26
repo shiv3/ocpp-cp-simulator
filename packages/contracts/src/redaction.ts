@@ -5,6 +5,7 @@ import {
   isSensitiveKeyName,
   normalizeKeyName,
 } from "./sensitiveKeyNames";
+import { redactCutText } from "./cutTextRedaction";
 import { redactXmlText } from "./xmlRedaction";
 
 export {
@@ -426,7 +427,9 @@ const URL_SECRET_QUERY =
   /([?&](?:ocpp_ws_secret|password|passwd|secret|token|access_token|api[-_]?key|auth(?:orization)?[-_]?key)=)([^&#\s"'<>]+)/gi;
 
 export function redactSensitiveText(text: string): string {
-  return redactAssignments(redactXmlText(redactOcppKeyValueText(text)))
+  return redactAssignments(
+    redactXmlText(redactCutText(text, redactOcppKeyValueText)),
+  )
     .replace(URL_USERINFO, `$1:${REDACTED_VALUE}@`)
     .replace(URL_SECRET_QUERY, `$1${REDACTED_VALUE}`)
     .replace(BEARER_TOKEN, `$1${REDACTED_VALUE}`);

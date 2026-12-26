@@ -698,6 +698,7 @@ export function parseArgs(argv: string[]): CLIOptions {
     bootstrapPacing,
     labels,
     ...(s.timeScale === undefined ? {} : { timeScale: s.timeScale }),
+    ...(s.timeOrigin === undefined ? {} : { timeOrigin: s.timeOrigin }),
     metrics: s.metrics,
     metricsNoAuth: s.metricsNoAuth,
     watch: s.watch,

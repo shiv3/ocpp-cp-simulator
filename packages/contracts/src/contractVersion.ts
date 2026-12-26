@@ -9,4 +9,4 @@
 // bump; a removal, a rename past its alias period, a parameter becoming
 // required, or a change that refuses input the daemon used to accept (an
 // undeclared parameter, say) is a MAJOR bump. A client compares the MAJOR part.
-export const CONTROL_PLANE_CONTRACT_VERSION = "2.1";
+export const CONTROL_PLANE_CONTRACT_VERSION = "2.2";

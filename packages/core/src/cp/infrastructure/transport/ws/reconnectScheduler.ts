@@ -2,10 +2,16 @@
 import { LogType } from "../../../shared/Logger";
 import { nextReconnectDelayMs } from "../../../shared/ReconnectPolicy";
 import type { DisconnectRuleType } from "../network-sim";
+import { realClock, type SimClock } from "../../../shared/clock";
 import type { OcppWebSocketHost } from "./socketHost";
 
 export class ReconnectScheduler {
   constructor(private readonly host: OcppWebSocketHost) {}
+
+  /** The station's clock; the platform's for a host that carries none. */
+  private get clock(): SimClock {
+    return this.host.clock ?? realClock;
+  }
 
   /**
    * #930: take the link down (`reason`) or bring it back (`null`).
@@ -28,7 +34,7 @@ export class ReconnectScheduler {
       this.host.linkBlockedReason = reason;
       this.host.resumeOnLinkRestore = this.host.resumeOnLinkRestore || hadLink;
       if (this.host.reconnectTimer) {
-        clearTimeout(this.host.reconnectTimer);
+        this.clock.clearTimeout(this.host.reconnectTimer);
         this.host.reconnectTimer = null;
       }
       this.host.reconnectAttempts = 0;
@@ -59,7 +65,7 @@ export class ReconnectScheduler {
     if (this.host.linkBlockedReason !== null) return;
     // Clear any existing reconnect timer
     if (this.host.reconnectTimer) {
-      clearTimeout(this.host.reconnectTimer);
+      this.clock.clearTimeout(this.host.reconnectTimer);
       this.host.reconnectTimer = null;
     }
 
@@ -90,7 +96,7 @@ export class ReconnectScheduler {
     // Reconnect reservation: the actual scheduled delay is the max of the backoff
     // and the remaining time until reconnectNotBefore
     const reservationDelay = this.host.reconnectNotBefore
-      ? Math.max(0, this.host.reconnectNotBefore - Date.now())
+      ? Math.max(0, this.host.reconnectNotBefore - this.clock.now())
       : 0;
     const actualDelay = Math.max(backoffDelay, reservationDelay);
 
@@ -103,7 +109,7 @@ export class ReconnectScheduler {
       delayMs: actualDelay,
     };
 
-    this.host.reconnectTimer = setTimeout(() => {
+    this.host.reconnectTimer = this.clock.setTimeout(() => {
       this.host.reconnectTimer = null;
 
       // Consume the reservation at socket-open attempt (irreversible consumption point)
@@ -140,7 +146,7 @@ export class ReconnectScheduler {
     });
 
     // FIRST install the reservation BEFORE draining
-    this.host.reconnectNotBefore = Date.now() + reconnectDelayMs;
+    this.host.reconnectNotBefore = this.clock.now() + reconnectDelayMs;
 
     // THEN run the close transaction for a 'simulated' cause
     this.host.runCloseTransaction("simulated");

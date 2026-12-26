@@ -53,6 +53,7 @@ import type {
   TransportObserverEvents,
 } from "../../domain/transport/ChargePointSocket";
 import { EventEmitter } from "../../shared/EventEmitter";
+import { realClock, type SimClock, type TimerHandle } from "../../shared/clock";
 import {
   ClientCertificateState,
   type ClientIdentity,
@@ -141,7 +142,9 @@ export class OCPPWebSocket implements ChargePointSocket {
   private _handshakeTimer: ReturnType<typeof setTimeout> | null = null;
   /** #609: 2.x `RetryBackOff*` variables; null on 1.6. */
   private _retryBackOff: RetryBackOffVariables | null = null;
-  private _reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private _reconnectTimer: TimerHandle | null = null;
+  /** The station's clock, for the reconnect back-off (see {@link setClock}). */
+  private _clock: SimClock = realClock;
   /**
    * #930: why the link is administratively down (a suspended or blocked SIM on
    * a cellular station), or `null`. While set, no socket is opened by any path
@@ -374,6 +377,17 @@ export class OCPPWebSocket implements ChargePointSocket {
     return this._reconnectPolicy;
   }
 
+  /**
+   * The clock the reconnect back-off and a simulated outage's reconnect delay
+   * run on: the station's, so that under `--time-scale` a back-off of 30 s is
+   * 30 simulated seconds, as every other station timer. The handshake timeout,
+   * the WebSocket ping and TLS stay on the wall clock: they talk to a real
+   * peer in real time.
+   */
+  setClock(clock: SimClock): void {
+    this._clock = clock;
+  }
+
   /** #609: OCPP 2.x `RetryBackOffWaitMinimum` / `RandomRange` /
    *  `RepeatTimes`; `null` returns to the policy alone (1.6). */
   setRetryBackOff(variables: RetryBackOffVariables | null): void {
@@ -529,7 +543,7 @@ export class OCPPWebSocket implements ChargePointSocket {
 
     // Clear reconnect timer to prevent reconnection attempts
     if (this._reconnectTimer) {
-      clearTimeout(this._reconnectTimer);
+      this._clock.clearTimeout(this._reconnectTimer);
       this._reconnectTimer = null;
     }
     this._reconnectAttempts = 0;
@@ -590,7 +604,7 @@ export class OCPPWebSocket implements ChargePointSocket {
 
     // Clear reconnect timer
     if (this._reconnectTimer) {
-      clearTimeout(this._reconnectTimer);
+      this._clock.clearTimeout(this._reconnectTimer);
       this._reconnectTimer = null;
     }
     this.clearHandshakeTimer();

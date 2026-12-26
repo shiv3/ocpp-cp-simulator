@@ -23,6 +23,8 @@ export interface ParseState {
   metricsNoAuth: boolean;
   /** `--time-scale` (process-wide clock speed-up); undefined = 1. */
   timeScale: number | undefined;
+  /** `--time-origin` (epoch ms the process clock starts at); undefined = now. */
+  timeOrigin: number | undefined;
   watch: boolean;
   connectors: number;
   jsonMode: boolean;
@@ -146,6 +148,7 @@ export function createParseState(): ParseState {
     metrics: false,
     metricsNoAuth: false,
     timeScale: undefined,
+    timeOrigin: undefined,
     watch: false,
     connectors: 1,
     jsonMode: false,

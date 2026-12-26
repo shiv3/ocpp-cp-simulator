@@ -119,6 +119,8 @@ import {
 } from "./registryEvents";
 import type { FileReloadManager } from "./FileReloadManager";
 import { electricalLimitRpc } from "./rpc/electricalRpcs";
+import { getClock, setClock } from "./rpc/clockRpcs";
+import { processClockInfo } from "../timeScale";
 import {
   deleteScenarioDefinition,
   listScenarioDefinitions,
@@ -632,6 +634,10 @@ export async function dispatchRpcCore(
       return shutdownServer(deps);
     case "server.info":
       return serverInfo(deps);
+    case "clock.get":
+      return getClock();
+    case "clock.set":
+      return setClock(call.params);
     case "vehicle_profiles.list":
       return listVehicleProfiles(deps);
     case "vehicle_profiles.save":
@@ -731,14 +737,17 @@ function shutdownServer(deps: RuntimeSocketIoDeps): { ok: true } {
 }
 
 function serverInfo(deps: RuntimeSocketIoDeps): ServerInfo {
-  return (
-    deps.serverInfo ??
-    buildServerInfo({
-      soapPublicBaseUrl: null,
-      soapPath: DEFAULT_SOAP_PATH,
-      tunnel: null,
-    })
-  );
+  // The clock is the one fact that changes during a daemon's life
+  // (`clock.set`), so it is read now, not when the info was built.
+  return {
+    ...(deps.serverInfo ??
+      buildServerInfo({
+        soapPublicBaseUrl: null,
+        soapPath: DEFAULT_SOAP_PATH,
+        tunnel: null,
+      })),
+    clock: processClockInfo(),
+  };
 }
 
 export function createSocketConfigRepository(

@@ -74,6 +74,7 @@ export type {
   FleetTemplate,
   CpScenarioRunResult,
   ServerInfo,
+  ClockInfo,
 } from "./methods";
 
 /** Every valid rpc method id. */

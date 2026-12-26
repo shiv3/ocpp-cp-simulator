@@ -1,3 +1,4 @@
+import { stationNow } from "../stationNow";
 import {
   DATA_TRANSFER_RESPONSE_TIMEOUT_MS,
   type DataTransferData,
@@ -247,7 +248,7 @@ export class OCPPSoapHandler implements IChargePointMessageHandler {
       connectorId,
       transactionId,
       sampledValue,
-      overrides.timestamp ?? new Date(),
+      overrides.timestamp ?? stationNow(this._chargePoint),
     );
     if (!payload) {
       // The dialect defines none of the configured measurands, so the request
@@ -715,7 +716,9 @@ export class OCPPSoapHandler implements IChargePointMessageHandler {
         status === "Accepted" || status === "Pending" || status === "Rejected"
           ? status
           : "Rejected",
-      currentTime: textValue(payload.currentTime) ?? new Date().toISOString(),
+      currentTime:
+        textValue(payload.currentTime) ??
+        stationNow(this._chargePoint).toISOString(),
       // OCPP 1.2/1.5 name this field "heartbeatInterval"; 1.6 renamed it to
       // "interval" (verified live against SteVe 1.6S). Read whichever is present.
       interval:
@@ -730,7 +733,9 @@ export class OCPPSoapHandler implements IChargePointMessageHandler {
     payload: SoapParsedPayload,
   ): HeartbeatResponseV16 {
     return {
-      currentTime: textValue(payload.currentTime) ?? new Date().toISOString(),
+      currentTime:
+        textValue(payload.currentTime) ??
+        stationNow(this._chargePoint).toISOString(),
     };
   }
 

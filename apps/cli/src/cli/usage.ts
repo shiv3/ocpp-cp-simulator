@@ -324,6 +324,12 @@ Options:
                            clock; CSMS-side timeouts do not accelerate. Keep
                            N modest (about 20 at most) against a real CSMS.
                            Process-wide; not persisted. Default 1.
+  --time-origin <ISO>      Start that shared clock at this instant (ISO 8601
+                           with a zone, e.g. 2031-02-03T04:05:06Z) instead
+                           of the wall time; alone it runs at scale 1. Every
+                           station of the process reads the same clock;
+                           clock.get / clock.set on the control plane
+                           read and move it.
   --trace-output <path>    Append every OCPP wire message as a JSONL trace
                            record (docs/concepts/trace-format.md) — works in REPL,
                            JSON, and daemon modes.

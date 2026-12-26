@@ -18,6 +18,10 @@ import { NETWORK_POWER_METHODS } from "./methods/networkPowerMethods";
 import { DAEMON_METHODS } from "./methods/daemonMethods";
 import { ELECTRICAL_METHODS } from "./methods/electricalMethods";
 import { FAULT_METHODS } from "./methods/faultMethods";
+import { CLOCK_METHODS } from "./methods/clockMethods";
+
+export { clockInfoSchema } from "./methods/clockMethods";
+export type { ClockInfo } from "./methods/clockMethods";
 
 // Re-exports: every schema and type that used to be defined in this file.
 export {
@@ -101,6 +105,8 @@ export const METHODS = {
   ...ELECTRICAL_METHODS,
   // #1154: hardware faults.
   ...FAULT_METHODS,
+  // The shared simulated clock of a --time-scale / --time-origin daemon.
+  ...CLOCK_METHODS,
 } satisfies Record<string, { params: z.ZodTypeAny; result: z.ZodTypeAny }>;
 
 /** The explicit (non-jsonMode) op ids — routed to dedicated server handlers. */
@@ -186,4 +192,6 @@ export const EXPLICIT_METHODS = [
   "fault.clear",
   "fault.list",
   "blueprint.import_oecs",
+  "clock.get",
+  "clock.set",
 ] as const;

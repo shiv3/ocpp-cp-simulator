@@ -122,6 +122,11 @@ export interface CLIOptions {
    * times faster than the wall clock. Absent: 1. Process-wide, not persisted.
    */
   readonly timeScale?: number;
+  /**
+   * `--time-origin <ISO>`: the instant (epoch ms) the process clock starts at;
+   * with no `--time-scale` it runs at 1. Absent: the wall time of the start.
+   */
+  readonly timeOrigin?: number;
   /** Serve `GET /metrics` (Prometheus text exposition) in server mode. */
   readonly metrics: boolean;
   /**

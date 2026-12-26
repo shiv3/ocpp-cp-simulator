@@ -1,6 +1,7 @@
 // Split out of OCPPWebSocket (#877): reaches the socket only through `host`.
 import { WS_READY_STATE } from "./readyState";
 import { LogType } from "../../../shared/Logger";
+import { realClock } from "../../../shared/clock";
 import {
   OcppSecurityProfileConfigError,
   openOcppWebSocket,
@@ -49,7 +50,7 @@ export class ConnectionOpener {
     // A connect during the reconnect backoff supersedes it: left armed, the
     // timer would open another socket over this one and orphan it.
     if (this.host.reconnectTimer) {
-      clearTimeout(this.host.reconnectTimer);
+      (this.host.clock ?? realClock).clearTimeout(this.host.reconnectTimer);
       this.host.reconnectTimer = null;
     }
 

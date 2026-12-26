@@ -5,6 +5,7 @@
  * there); the collaborators hold this object, never the facade itself.
  */
 import type { Logger } from "../../../shared/Logger";
+import type { SimClock, TimerHandle } from "../../../shared/clock";
 import type { WsClientOptions } from "../../../shared/WsClientOptions";
 import type {
   ReconnectPolicy,
@@ -52,7 +53,11 @@ export interface OcppWebSocketFields {
   wsOptions: WsClientOptions;
   handshakeTimer: ReturnType<typeof setTimeout> | null;
   retryBackOff: RetryBackOffVariables | null;
-  reconnectTimer: ReturnType<typeof setTimeout> | null;
+  reconnectTimer: TimerHandle | null;
+  /** The station's clock: the reconnect back-off and a simulated outage run
+   *  on it. The platform clock when absent. The handshake timeout, the WebSocket
+   *  ping and the TLS deadlines stay on the wall: they talk to a real peer. */
+  clock?: SimClock;
   linkBlockedReason: string | null;
   resumeOnLinkRestore: boolean;
   onOpenCallback: (() => void) | null;
@@ -108,7 +113,7 @@ export type OcppWebSocketHost = OcppWebSocketFields & OcppWebSocketCallbacks;
 
 /** Every key of {@link OcppWebSocketFields}, space separated. */
 const FIELD_NAMES =
-  "ws url basicAuth chargePointId logger messageHandler incomingInterceptor pingInterval pingIntervalSeconds reconnectAttempts reconnectPolicy reconnectRandom wsOptions handshakeTimer retryBackOff reconnectTimer linkBlockedReason resumeOnLinkRestore onOpenCallback onCloseCallback isManualDisconnect selfRequestedClose lastConnectOptions refusal extraHeaders extraSubprotocols ocppVersion securityProfile authorizationKey securityProfileFallback credentialsChangedAtRuntime cpoName tls clientCerts connectionClientCertificate controller generationCounter currentGeneration socketToken reconnectNotBefore urlPool onCloseTransactionCallback observers pendingReconnectNotice pendingGaveUp disposed".split(
+  "ws url basicAuth chargePointId logger messageHandler incomingInterceptor pingInterval pingIntervalSeconds reconnectAttempts reconnectPolicy reconnectRandom wsOptions handshakeTimer retryBackOff reconnectTimer clock linkBlockedReason resumeOnLinkRestore onOpenCallback onCloseCallback isManualDisconnect selfRequestedClose lastConnectOptions refusal extraHeaders extraSubprotocols ocppVersion securityProfile authorizationKey securityProfileFallback credentialsChangedAtRuntime cpoName tls clientCerts connectionClientCertificate controller generationCounter currentGeneration socketToken reconnectNotBefore urlPool onCloseTransactionCallback observers pendingReconnectNotice pendingGaveUp disposed".split(
     " ",
   ) as ReadonlyArray<keyof OcppWebSocketFields>;
 

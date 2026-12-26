@@ -189,7 +189,10 @@ async function main(): Promise<void> {
 
   // --time-scale: set before any charge point is built; each one reads the
   // process clock in its constructor.
-  if (options.timeScale !== undefined) setProcessTimeScale(options.timeScale);
+  // --time-origin: the instant that clock starts at (default: the wall time).
+  if (options.timeScale !== undefined || options.timeOrigin !== undefined) {
+    setProcessTimeScale(options.timeScale ?? 1, options.timeOrigin);
+  }
 
   // --trace-output (#188): construct the global TraceWriter before any CP is
   // built (CLIChargePointService.attach()es to it in its constructor, so

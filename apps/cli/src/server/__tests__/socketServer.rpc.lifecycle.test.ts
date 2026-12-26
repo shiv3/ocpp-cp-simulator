@@ -206,6 +206,7 @@ describe("socket.io rpc dispatch", () => {
     const ack = await socket.emitRpc({ method: "server.info", params: {} });
     expect(ack.ok).toBe(true);
     if (!ack.ok) return;
+    // The process clock is reported live next to what the daemon was given.
     expect(ack.result).toEqual({
       version: "1.2.3",
       soap: {
@@ -213,6 +214,7 @@ describe("socket.io rpc dispatch", () => {
         path: "/ocpp/soap",
         tunnel: { provider: "ngrok", mode: "spawn" },
       },
+      clock: expect.objectContaining({ scale: 1 }),
     });
   });
 

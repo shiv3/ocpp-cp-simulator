@@ -343,7 +343,20 @@ c16(
     await r.cp.startTransaction("TAG-A", 1);
     await settle(r);
     r.csms.dropConnection();
-    await r.reconnected();
+    // The back-off runs on the station's clock (a simulated clock must not be
+    // outrun by the wall), so the test moves that clock until the station is back.
+    const back = r.reconnected();
+    for (let i = 0; i < 40; i++) {
+      await memoryReconnectClock.advanceBy(100);
+      if (
+        await Promise.race([
+          back.then(() => true),
+          new Promise((x) => setTimeout(() => x(false), 5)),
+        ])
+      )
+        break;
+    }
+    await back;
     await settle(r);
     await periodic(r, memoryReconnectClock, 65);
     r.cp.stopTransaction(1);

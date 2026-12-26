@@ -116,40 +116,160 @@ export class RealClock implements SimClock {
  * on the wall clock (see docs/entities/cli.md).
  */
 export class ScaledClock implements SimClock {
-  private readonly origin: number;
-  private readonly start: number;
+  private origin: number;
+  private start: number;
+  private factor: number;
+  /** Every timer that has not fired or been cleared, so that a change of the
+   *  scale or of the time can re-arm them against the new pace. */
+  private readonly pending = new Set<ScaledTimer>();
 
+  /**
+   * @param scale how many times faster than the base clock time runs
+   * @param base the clock this one is derived from (the platform clock)
+   * @param startAt the instant (epoch ms) this clock starts at; the base
+   *   clock's own time when omitted
+   */
   constructor(
-    readonly scale: number,
+    scale: number,
     private readonly base: SimClock = realClock,
+    startAt?: number,
   ) {
-    if (!Number.isFinite(scale) || scale <= 0) {
+    assertScale(scale);
+    if (startAt !== undefined && !Number.isFinite(startAt)) {
       throw new RangeError(
-        `ScaledClock: the scale must be a finite number above 0, got ${String(scale)}`,
+        `ScaledClock: the start must be a finite epoch time in ms, got ${String(startAt)}`,
       );
     }
+    this.factor = scale;
     this.origin = base.now();
-    this.start = this.origin;
+    this.start = startAt ?? this.origin;
+  }
+
+  get scale(): number {
+    return this.factor;
   }
 
   now(): number {
-    return this.start + (this.base.now() - this.origin) * this.scale;
+    return this.start + (this.base.now() - this.origin) * this.factor;
+  }
+
+  /**
+   * Change the pace and/or move the time, from now on. Time stays continuous
+   * across a change of `scale` alone; `now` makes it jump to that instant
+   * (forward or back). Timers already armed keep their due instant on this
+   * clock and are re-armed against the new pace, so a timer that is due once
+   * the clock has jumped forward fires at once, in due order: that is how a
+   * long stretch of station time is skipped.
+   */
+  retarget(change: { scale?: number; now?: number }): void {
+    if (change.scale !== undefined) assertScale(change.scale);
+    if (change.now !== undefined && !Number.isFinite(change.now)) {
+      throw new RangeError(
+        `ScaledClock: now must be a finite epoch time in ms, got ${String(change.now)}`,
+      );
+    }
+    const current = this.now();
+    this.origin = this.base.now();
+    this.start = change.now ?? current;
+    this.factor = change.scale ?? this.factor;
+    const due = [...this.pending].sort((a, b) => a.dueAt - b.dueAt);
+    for (const timer of due) {
+      this.base.clearTimeout(timer.link);
+      this.arm(timer);
+    }
   }
 
   setTimeout(fn: () => void, ms: number): TimerHandle {
-    return this.base.setTimeout(fn, ms / this.scale);
+    return this.schedule(fn, ms, null);
   }
 
   clearTimeout(handle: TimerHandle): void {
-    this.base.clearTimeout(handle);
+    this.cancel(handle as unknown as ScaledTimer);
   }
 
   setInterval(fn: () => void, ms: number): TimerHandle {
-    return this.base.setInterval(fn, ms / this.scale);
+    return this.schedule(fn, ms, Math.max(1, ms));
   }
 
   clearInterval(handle: TimerHandle): void {
-    this.base.clearInterval(handle);
+    this.cancel(handle as unknown as ScaledTimer);
+  }
+
+  private schedule(
+    fn: () => void,
+    ms: number,
+    period: number | null,
+  ): TimerHandle {
+    const timer = new ScaledTimer(fn, this.now() + ms, period);
+    this.pending.add(timer);
+    this.arm(timer);
+    return timer as unknown as TimerHandle;
+  }
+
+  private arm(timer: ScaledTimer): void {
+    const left = timer.dueAt - this.now();
+    // NaN (a non-numeric delay) stays NaN: the platform fires it at once.
+    const delay = left > 0 || Number.isNaN(left) ? left / this.factor : 0;
+    timer.link = this.base.setTimeout(() => this.fire(timer), delay);
+    if (timer.isUnrefd) unrefTimerHandle(timer.link);
+  }
+
+  private fire(timer: ScaledTimer): void {
+    if (timer.cancelled) return;
+    if (timer.period === null) {
+      this.pending.delete(timer);
+    } else {
+      // Re-armed before the callback runs, so that it can clear itself. A
+      // stretch of time skipped by `retarget` fires every tick it passed, in
+      // order (a lag of more than MAX_CATCH_UP_TICKS periods is dropped).
+      const next = timer.dueAt + timer.period;
+      timer.dueAt =
+        this.now() - next > MAX_CATCH_UP_TICKS * timer.period
+          ? this.now()
+          : next;
+      this.arm(timer);
+    }
+    timer.fn();
+  }
+
+  private cancel(timer: ScaledTimer | undefined): void {
+    if (!timer || !(timer instanceof ScaledTimer)) return;
+    timer.cancelled = true;
+    this.pending.delete(timer);
+    this.base.clearTimeout(timer.link);
+  }
+}
+
+/** The ticks of an interval a jump of the clock may replay one by one. */
+const MAX_CATCH_UP_TICKS = 1000;
+
+function assertScale(scale: number): void {
+  if (!Number.isFinite(scale) || scale <= 0) {
+    throw new RangeError(
+      `ScaledClock: the scale must be a finite number above 0, got ${String(scale)}`,
+    );
+  }
+}
+
+/** A timer of a {@link ScaledClock}: due at an instant of that clock. */
+class ScaledTimer {
+  link!: TimerHandle;
+  cancelled = false;
+  private unrefd = false;
+
+  constructor(
+    readonly fn: () => void,
+    public dueAt: number,
+    readonly period: number | null,
+  ) {}
+
+  unref(): void {
+    this.unrefd = true;
+    unrefTimerHandle(this.link);
+  }
+
+  get isUnrefd(): boolean {
+    return this.unrefd;
   }
 }
 

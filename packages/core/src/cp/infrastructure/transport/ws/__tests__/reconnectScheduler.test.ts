@@ -6,6 +6,7 @@ import {
   resolveReconnectPolicy,
   type ReconnectPolicy,
 } from "../../../../shared/ReconnectPolicy";
+import { ScaledClock, realClock } from "../../../../shared/clock";
 import { ReconnectScheduler } from "../reconnectScheduler";
 
 function host(policy: Partial<ReconnectPolicy> = {}) {
@@ -56,6 +57,31 @@ describe("ReconnectScheduler.attemptReconnect", () => {
     vi.advanceTimersByTime(1);
     expect(h.connect).toHaveBeenCalledTimes(1);
     expect(h.reconnectTimer).toBeNull();
+  });
+
+  it("runs the back-off and a simulated outage on the station's clock (--time-scale)", () => {
+    const { h, scheduler } = host({ baseDelayMs: 30_000, maxDelayMs: 30_000 });
+    // x60: the 30 s back-off is 500 wall ms.
+    (h as { clock?: unknown }).clock = new ScaledClock(60, realClock);
+    scheduler.attemptReconnect();
+    expect(h.pendingReconnectNotice).toEqual({ attempt: 1, delayMs: 30_000 });
+    vi.advanceTimersByTime(499);
+    expect(h.connect).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(h.connect).toHaveBeenCalledTimes(1);
+
+    // A simulated outage of 10 simulated minutes reserves the reconnect for
+    // 10 s of wall time, not 600 s.
+    h.connect.mockClear();
+    scheduler.simulateConnectionLoss(600_000);
+    expect(h.reconnectNotBefore).not.toBeNull();
+    // The close the outage causes asks for the reconnect.
+    scheduler.attemptReconnect();
+    expect(h.pendingReconnectNotice?.delayMs).toBeGreaterThan(599_000);
+    vi.advanceTimersByTime(9_999);
+    expect(h.connect).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(h.connect).toHaveBeenCalledTimes(1);
   });
 
   it("doubles the wait on each failed attempt up to the cap", () => {

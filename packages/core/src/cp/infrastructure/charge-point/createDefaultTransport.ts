@@ -62,6 +62,8 @@ export function createDefaultTransport(
     ctx.cpoName,
     ctx.tls,
   );
+  // The reconnect back-off and a simulated outage run on the station's clock.
+  socket.setClock(cp.clock);
   const rawFrames = new RawFrameSender(socket, () => cp.clock);
   const supervisionUrls = transportOptions.supervisionUrls;
   if (supervisionUrls && supervisionUrls.length > 1) {

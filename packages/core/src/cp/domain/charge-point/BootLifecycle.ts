@@ -222,14 +222,10 @@ export class BootLifecycle {
     });
   }
 
-  /**
-   * Send BootNotification.req. `reason` (2.x B01.FR.09) is remembered until
-   * the boot is Accepted, so the retry after a Rejected answer repeats it;
-   * an Accepted boot falls back to PowerUp, the reason of a plain reconnect.
-   */
   /** `chargerCapabilities.boot`; absent, the boot follows every open at once. */
   bootPolicy: BootPolicy | undefined;
   private bootDelayRegistered = false;
+  private bootDelayPending = false;
 
   /**
    * The automatic boot of a socket open, under `chargerCapabilities.boot`:
@@ -256,16 +252,37 @@ export class BootLifecycle {
     if (!this.bootDelayRegistered) {
       this.bootDelayRegistered = true;
       timers.register("bootDelay", () => {
-        if (this.host.chargePoint.isOnline()) this.host.chargePoint.boot();
+        this.bootDelayPending = false;
+        if (!this.host.chargePoint.isOnline()) return;
+        this.host.outage().bootOnNextOpen = false;
+        this.host.chargePoint.boot();
       });
     }
+    // A drop before the delay is over leaves the boot owed: the next open
+    // sends it (after the delay again).
+    this.host.outage().bootOnNextOpen = true;
+    this.bootDelayPending = true;
     timers.arm("bootDelay", delayMs);
   }
 
+  /**
+   * Send BootNotification.req. `reason` (2.x B01.FR.09) is remembered until
+   * the boot is Accepted, so the retry after a Rejected answer repeats it;
+   * an Accepted boot falls back to PowerUp, the reason of a plain reconnect.
+   */
   sendBootNotification(reason?: BootReason): void {
     this.host.assertPowered();
     // This boot supersedes an automatic re-send still waiting (#1390).
     this.host.timers().cancel("bootRetry");
+    // A boot of any other cause (Reset, TriggerMessage) replaces the one the
+    // delay still holds back: one BootNotification goes out.
+    if (this.bootDelayPending) {
+      this.bootDelayPending = false;
+      this.host.timers().cancel("bootDelay");
+      if (this.host.chargePoint.isOnline()) {
+        this.host.outage().bootOnNextOpen = false;
+      }
+    }
     if (reason) this.host.state.bootReason = reason;
     // A boot with a reason of its own is a restart; one the CSMS triggered
     // only repeats the message.

@@ -69,6 +69,44 @@ describe.each(["1.6", "2.0.1"] as const)("OCPP %s", (version) => {
     expect(Date.now() - opened).toBeGreaterThanOrEqual(700);
   });
 
+  it("a boot the CSMS triggers during the delay replaces the delayed one", async () => {
+    const rig = await station({ delayMs: 1_500 }, version);
+    rig.cp.connect();
+    await rig.csms.waitForConnection();
+    await sleep(300);
+    await rig.csms.call("TriggerMessage", {
+      requestedMessage: "BootNotification",
+    });
+    await rig.csms.waitForCall("BootNotification");
+    await sleep(2_000);
+    expect(boots(rig)).toHaveLength(1);
+  }, 20_000);
+
+  it("a local reset during the delay replaces the delayed boot", async () => {
+    const rig = await station({ delayMs: 1_500 }, version);
+    rig.cp.connect();
+    await rig.csms.waitForConnection();
+    await sleep(300);
+    rig.cp.reset("LocalReset");
+    await rig.csms.waitForCall("BootNotification", { timeoutMs: 20_000 });
+    await sleep(2_500);
+    expect(boots(rig)).toHaveLength(1);
+  }, 30_000);
+
+  it("a drop during the delay: the next open boots again, after the delay", async () => {
+    const rig = await station({ delayMs: 1_500 }, version);
+    rig.cp.connect();
+    await rig.csms.waitForConnection();
+    await sleep(300);
+    rig.csms.dropConnection();
+    while (rig.csms.openCount < 2) await sleep(100);
+    const reopened = Date.now();
+    expect(boots(rig)).toHaveLength(0);
+    await rig.csms.waitForCall("BootNotification", { timeoutMs: 20_000 });
+    expect(Date.now() - reopened).toBeGreaterThanOrEqual(1_300);
+    expect(boots(rig)).toHaveLength(1);
+  }, 40_000);
+
   it("the standard block values boot at once", async () => {
     const rig = await station({ mode: "normal", delayMs: 0 }, version);
     rig.cp.connect();

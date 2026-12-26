@@ -3,7 +3,6 @@ import type {
   BehaviorEvents,
   BehaviorParamsProjection,
   BehaviorContext,
-  CallBehavior,
   ChargerSnapshot,
   ConnectorSnapshot,
   JsonObject,
@@ -24,7 +23,6 @@ import { RESERVED_PREFIX } from "./behaviorFit";
 import { announceStatus } from "./connectorStatusEffects";
 import { LogType } from "../../shared/Logger";
 import type { SimClock } from "../../shared/clock";
-import { csmsActionAliases } from "../../domain/types/csmsActionNames";
 import type { RuleOwner } from "../behavior/BehaviorRegistry";
 import {
   assertJsonSerializable,
@@ -43,7 +41,7 @@ import type {
   LoadBehaviorOptions,
   StationHandlers,
 } from "../../domain/engine/ChargePointEngine";
-import { STATION_HANDLER_ACTIONS } from "./behaviors/defaultActions";
+import { DefaultBehaviors } from "./defaultBehaviors";
 import { isSessionOpen } from "../../../station-kernel/session";
 import { joinedTransactionOf } from "../../domain/connector/sessionWire";
 import type { TransactionRecord } from "../../domain/connector/TransactionRecord";
@@ -107,12 +105,7 @@ export class ChargerEngine implements ChargePointEngine {
   /** A reload waiting out the grace time of the old `main`: cancels the wait. */
   private readonly pendingMains = new Map<string, () => void>();
   private readonly callScopes = new Set<Scope>();
-  private readonly defaults = new Map<
-    string,
-    { behavior: Behavior; call: CallBehavior }
-  >();
-  /** The default behaviors by id (the action table above is keyed by action). */
-  private readonly defaultsById = new Map<string, Behavior>();
+  private readonly defaultBehaviors = new DefaultBehaviors();
   /**
    * Params the station's selection set, per behavior id (default or loaded).
    * Set by `cp.behaviors.set`, `cp.create` and `--behavior-params`.
@@ -163,7 +156,7 @@ export class ChargerEngine implements ChargePointEngine {
       mainRuns: this.mainRuns,
       pendingMains: this.pendingMains,
       callScopes: this.callScopes,
-      defaultsById: this.defaultsById,
+      defaultsById: this.defaultBehaviors.byId,
       selectionParams: this.selectionParams,
       paramLayers: this.paramLayers,
       hookContexts: this.hookContexts,
@@ -171,7 +164,7 @@ export class ChargerEngine implements ChargePointEngine {
       disposed: () => this.disposed,
       dispatch: (event) => this.dispatch(event),
       warn: (message) => this.warn(message),
-      hasDefaultFor: (action) => this.hasDefaultFor(action),
+      hasDefaultFor: (action) => this.defaultBehaviors.hasFor(action),
       isIdle: (id) => this.isIdle(id),
       refreshHooked: () => this.refreshHooked(),
       adoptState: (id, data) => this.adoptState(id, data),
@@ -184,7 +177,7 @@ export class ChargerEngine implements ChargePointEngine {
     this.calls = new CallRunner({
       host: this.host,
       callScopes: this.callScopes,
-      defaults: this.defaults,
+      defaults: this.defaultBehaviors.byAction,
       touch: () => this.touch(),
       warn: (message) => this.warn(message),
       endScope: (scope) => this.endScope(scope),
@@ -977,32 +970,21 @@ export class ChargerEngine implements ChargePointEngine {
 
   /** Register the behaviors that answer when no user behavior does. */
   registerDefault(behavior: Behavior): void {
-    this.defaultsById.set(behavior.id, behavior);
-    for (const [action, call] of Object.entries(behavior.onCall ?? {})) {
-      this.defaults.set(action, { behavior, call });
-    }
+    this.defaultBehaviors.add(behavior);
     this.dispatch({ type: "behavior.loaded", behaviorId: behavior.id });
   }
 
   /** Does a default behavior answer `action`? */
   hasDefault(action: string): boolean {
-    return this.defaults.has(action);
+    return this.defaultBehaviors.has(action);
   }
 
-  /** Does a default behavior or the station's own handler answer `action`? */
-  private hasDefaultFor(action: string): boolean {
-    return csmsActionAliases(action).some(
-      (name) => this.defaults.has(name) || STATION_HANDLER_ACTIONS.has(name),
-    );
-  }
-
-  private stationHandlers: StationHandlers | null = null;
   setStationHandlers(handlers: StationHandlers | null): void {
-    this.stationHandlers = handlers;
+    this.defaultBehaviors.setStationHandlers(handlers);
   }
+
   runStationHandler(action: string, payload: unknown) {
-    if (!this.stationHandlers) throw new Error(`No handler for ${action}`);
-    return this.stationHandlers.run(action, payload);
+    return this.defaultBehaviors.runStationHandler(action, payload);
   }
 
   /**
@@ -1029,7 +1011,7 @@ export class ChargerEngine implements ChargePointEngine {
         readState: () => this._state,
         runDefault: (action, req) => this.runDefault(action, req),
         runStationHandler: (action, req) => this.runStationHandler(action, req),
-        hasDefault: (action) => this.defaults.has(action),
+        hasDefault: (action) => this.hasDefault(action),
         snapshotCharger: () => this.snapshotCharger(),
         snapshotConnector: (id) => this.snapshotConnector(id),
         loadedBehavior: (id) => this.loaded.get(id),

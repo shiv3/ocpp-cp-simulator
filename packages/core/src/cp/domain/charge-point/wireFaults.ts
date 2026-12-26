@@ -7,6 +7,7 @@ import {
   deepPartialMatch,
   partialMatchProblem,
 } from "../../shared/deepPartialMatch";
+import { redactSensitiveText } from "../../shared/redaction";
 import type { SimClock } from "../../shared/clock";
 import type { StationTimers } from "../services/StationTimers";
 import type { ChargePointSocket } from "../transport/ChargePointSocket";
@@ -216,7 +217,7 @@ export class WireFaults {
 
   private outgoing(raw: string): FrameDecision {
     if (this.host.clock.now() < this.silentUntil) {
-      this.host.log(`fault: silence swallowed ${describe(raw)}`);
+      this.host.log(`fault: silence swallowed ${describeFrame(raw)}`);
       return null;
     }
     const frame = parseFrame(raw);
@@ -250,7 +251,7 @@ export class WireFaults {
     }
     if (out !== raw) {
       this.host.log(
-        `fault: ${name} went out altered; original ${describe(raw)}, sent ${describe(out)}`,
+        `fault: ${name} went out altered; original ${describeFrame(raw)}, sent ${describeFrame(out)}`,
       );
     }
     return out;
@@ -295,9 +296,11 @@ export class WireFaults {
   }
 }
 
-/** A frame for a log line: short, one line. */
-function describe(raw: string): string {
-  return raw.length > 200 ? `${raw.slice(0, 200)}...` : raw;
+/** A frame for a log line: redacted first, then cut short, so a cut never
+ *  falls inside a secret it no longer shows. */
+export function describeFrame(raw: string): string {
+  const safe = redactSensitiveText(raw);
+  return safe.length > 200 ? `${safe.slice(0, 200)}...` : safe;
 }
 
 function parseFrame(raw: string): unknown[] | null {

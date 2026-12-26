@@ -180,6 +180,10 @@ export interface CreateChargePointParams {
    *  create parameter goes to be silently dropped. */
   idTagFile?: string;
   idTagDistribution?: IdTagDistribution;
+  /** `cp.create` only: seed the built-in Essential CP Behavior scenario on
+   *  every connector (default true). `false`: an empty station. Ignored by
+   *  services that never seed (a restore, the browser's local mode). */
+  seedDefaultScenario?: boolean;
   centralSystemUrl?: string;
   soapCallbackUrl?: string;
   soapPath?: string;

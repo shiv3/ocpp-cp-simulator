@@ -236,6 +236,12 @@ export const cpParamsBaseSchema = z.object({
     .describe(
       "Connect to the CSMS immediately after the call (cp.update reconnects)",
     ),
+  seedDefaultScenario: z
+    .boolean()
+    .optional()
+    .describe(
+      "cp.create only. Defaults to true: every connector of a new station is seeded with the built-in Essential CP Behavior scenario, which plugs a vehicle in on connect and takes over the meter of the first remote start. false creates a station that does only what the caller tells it (an empty bay)",
+    ),
   // #446. On cp.update an omitted map keeps the current labels and a given one
   // replaces it whole; cp.labels.set changes them without rebuilding the CP.
   labels: labelsSchema.optional(),

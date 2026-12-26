@@ -46,8 +46,7 @@ import {
  *
  * Split out of `createCp` so `cp.create_many` runs the identical path — the
  * SOAP callback warning, the facade error classification and the fire-and-
- * forget autoConnect included. A bulk-created charge point that behaved even
- * slightly differently from a singly-created one would be a trap.
+ * forget autoConnect included. A bulk-created station must not differ.
  */
 export async function createOneCp(
   deps: RuntimeSocketIoDeps,
@@ -62,9 +61,10 @@ export async function createOneCp(
     }
   }
   await runFacadeOperation(() =>
-    deps.chargePointService.createChargePoint(
-      init as unknown as CreateChargePointParams,
-    ),
+    deps.chargePointService.createChargePoint({
+      ...(init as unknown as CreateChargePointParams),
+      seedDefaultScenario: params.seedDefaultScenario,
+    }),
   );
   if (params.autoConnect === true) {
     void deps.chargePointService.connect(init.cpId).catch((err) => {

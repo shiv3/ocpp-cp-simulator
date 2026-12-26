@@ -130,7 +130,6 @@ import {
   toChargePointSnapshot,
   toMembershipSnapshot,
 } from "./registryWireMapping";
-
 /** `--shutdown-wait-ms`'s default. */
 const DEFAULT_STOP_WAIT_MS = 5000;
 
@@ -196,7 +195,8 @@ export class RegistryChargePointService implements ChargePointService {
 
   async createChargePoint(params: CreateChargePointParams): Promise<void> {
     refuseProfileOnSoap(params);
-    this.registry.create(toInitOptions(params));
+    const seed = { seedDefault: params.seedDefaultScenario !== false };
+    this.registry.create(toInitOptions(params), seed);
   }
 
   async updateChargePoint(params: CreateChargePointParams): Promise<void> {

@@ -617,14 +617,6 @@ function checkCalls(origin: GraphNodeLike, program: Program): GraphIssue[] {
   return [...found.values()];
 }
 
-/**
- * The `$match` cases of every switch (schema 1.7): an operator the executor
- * does not know, an argument of the wrong type, and a case that an earlier one
- * makes unreachable (an identical one, or one that matches every present
- * value). Per case, not per path; conservative on purpose. A missing value is
- * picked up by a `{ "exists": false }` case only, so that one is never
- * reported as shadowed by an always-true matcher.
- */
 /** The report fields a `statusChange` node never read (they belong to `statusNotification`). */
 export const STATUS_CHANGE_IGNORED_FIELDS = [
   "errorCode",
@@ -655,6 +647,14 @@ function checkStatusChangeFields(
   return issues;
 }
 
+/**
+ * The `$match` cases of every switch (schema 1.7): an operator the executor
+ * does not know, an argument of the wrong type, and a case that an earlier one
+ * makes unreachable (an identical one, or one that matches every present
+ * value). Per case, not per path; conservative on purpose. A missing value is
+ * picked up by a `{ "exists": false }` case only, so that one is never
+ * reported as shadowed by an always-true matcher.
+ */
 function checkSwitchCases(nodes: readonly GraphNodeLike[]): GraphIssue[] {
   const issues: GraphIssue[] = [];
   for (const node of nodes) {

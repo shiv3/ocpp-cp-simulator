@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { findForbiddenSyntax, type SyntaxProblem } from "./syntaxGuard";
 import { isBun } from "../runtime";
@@ -57,7 +58,7 @@ const CONTRACTS = "@ocpp-cp-simulator/contracts";
 export function contractsSourceDir(): string | undefined {
   try {
     const entry = import.meta.resolve(`${CONTRACTS}/behavior`);
-    const file = entry.startsWith("file:") ? new URL(entry).pathname : entry;
+    const file = entry.startsWith("file:") ? fileURLToPath(entry) : entry;
     return existsSync(file) ? path.dirname(file) : undefined;
   } catch {
     return undefined;

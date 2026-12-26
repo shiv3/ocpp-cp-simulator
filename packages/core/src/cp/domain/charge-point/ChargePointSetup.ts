@@ -303,7 +303,6 @@ function installWireFaults(
       parts.authorizationFlow.forgetAuthorizedParents();
       parts.outage.reset("LocalReset");
     },
-    connect: () => parts.outage.connect(),
     disconnect: () => parts.outage.disconnect(),
     log: (message) => ctx.logger().info(message, LogType.WEBSOCKET),
   }).install();

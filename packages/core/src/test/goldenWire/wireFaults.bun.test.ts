@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 
 import type { WireFault } from "../../cp/domain/charge-point/wireFaults";
+import { LogType } from "../../cp/shared/Logger";
 import { Rig } from "./rig";
 
 /**
@@ -192,4 +193,81 @@ describe("connection faults", () => {
       timeoutMs: 40_000,
     });
   }, 45_000);
+});
+
+describe("matchers in a trigger", () => {
+  it("a $match value picks the frame", async () => {
+    const rig = await faulty([
+      {
+        when: {
+          on: "reply:ChangeConfiguration",
+          match: { status: { $match: { in: ["Rejected", "NotSupported"] } } },
+        },
+        do: "malformedJson",
+      },
+    ]);
+    // Accepted: not picked.
+    const ok = await rig.csms.call("ChangeConfiguration", {
+      key: "HeartbeatInterval",
+      value: "30",
+    });
+    expect(ok.kind).toBe("result");
+    rig.csms.callNoWait("ChangeConfiguration", {
+      key: "NoSuchKey",
+      value: "1",
+    });
+    await rig.csms.waitForFrame((f) => f.kind === "raw");
+    expect(rawFrames(rig)).toHaveLength(1);
+  });
+});
+
+describe("what the station records about a changed frame", () => {
+  const sentLines = (rig: Rig): string[] =>
+    rig.cp.logger.getLogs().filter((l) => l.includes("Sent: "));
+  const watchSent = (rig: Rig): string[] => {
+    const seen: string[] = [];
+    rig.cp.logger.enableTypes(LogType.WEBSOCKET);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- private transport state, observers only
+    (rig.cp as any)._webSocket.observers.on(
+      "frameSent",
+      ({ raw }: { raw: string }) => seen.push(raw),
+    );
+    return seen;
+  };
+
+  it("a malformed frame is logged and observed as the bytes that went out, with a fault line", async () => {
+    const rig = await faulty([
+      { when: { on: "reply:ClearCache" }, do: "malformedJson" },
+    ]);
+    const seen = watchSent(rig);
+    rig.csms.callNoWait("ClearCache", {});
+    await rig.csms.waitForFrame((f) => f.kind === "raw");
+    await sleep(50);
+    const wire = rawFrames(rig)[0].payload as string;
+    expect(seen).toEqual([wire]);
+    expect(sentLines(rig).some((l) => l.includes(`Sent: ${wire}`))).toBe(true);
+    const logs = rig.cp.logger.getLogs();
+    expect(
+      logs.some((l) => l.includes("reply:ClearCache went out altered")),
+    ).toBe(true);
+  });
+
+  it("a swallowed frame is never logged or observed as sent, and says it was swallowed", async () => {
+    const rig = await faulty([
+      { when: { on: "reply:ClearCache" }, do: "silence", forMs: 400 },
+    ]);
+    const seen = watchSent(rig);
+    rig.csms.callNoWait("ClearCache", {});
+    await sleep(100);
+    rig.csms.callNoWait("ClearCache", {});
+    await sleep(100);
+    // The first answer left (the fault starts after it); the second is lost.
+    expect(seen).toHaveLength(1);
+    expect(sentLines(rig).filter((l) => l.includes("Sent: [3,"))).toHaveLength(
+      1,
+    );
+    expect(
+      rig.cp.logger.getLogs().filter((l) => l.includes("silence swallowed")),
+    ).toHaveLength(1);
+  });
 });

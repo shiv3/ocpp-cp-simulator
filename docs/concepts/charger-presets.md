@@ -193,15 +193,15 @@ alike.
 ]
 ```
 
-| Field        | Meaning                                                                                                                                                                                       |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `when.on`    | `reply:<Action>`: the station's answer (result or error) to that CSMS CALL. `sent:<Action>`: a CALL the station sends. `dropped`: the connection closed (not by `disconnect()` or on dispose) |
-| `when.nth`   | The n-th match fires, 1-based, default 1; each fault counts its own matches                                                                                                                   |
-| `when.match` | Partial match on the payload of the frame (objects as a subset, arrays whole); `reply` and `sent` triggers only. A `reply` match reads the CALLRESULT payload                                 |
-| `every`      | Fire on every match from `nth` on, not once                                                                                                                                                   |
-| `do`         | See below                                                                                                                                                                                     |
-| `afterMs`    | `reboot`, `dropConnection`, `noReconnect`: delay of the effect on the station clock, default 0 (the frame that triggered it goes out first)                                                   |
-| `forMs`      | `silence` (required, at least 1): how long no frame leaves. `dropConnection`: how long the station holds its reconnect back                                                                   |
+| Field        | Meaning                                                                                                                                                                                                                                                        |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `when.on`    | `reply:<Action>`: the station's answer (result or error) to that CSMS CALL. `sent:<Action>`: a CALL the station sends. `dropped`: the connection closed (not by `disconnect()` or on dispose)                                                                  |
+| `when.nth`   | The n-th match fires, 1-based, default 1; each fault counts its own matches                                                                                                                                                                                    |
+| `when.match` | Partial match on the payload of the frame (objects as a subset, arrays whole; a value can be a `{ "$match": ... }` matcher, the same operators as a behavior's `onCall.match`); `reply` and `sent` triggers only. A `reply` match reads the CALLRESULT payload |
+| `every`      | Fire on every match from `nth` on, not once                                                                                                                                                                                                                    |
+| `do`         | See below                                                                                                                                                                                                                                                      |
+| `afterMs`    | `reboot`, `dropConnection`, `noReconnect`: delay of the effect on the station clock, default 0 (the frame that triggered it goes out first)                                                                                                                    |
+| `forMs`      | `silence` (required, at least 1): how long no frame leaves. `dropConnection`: how long the station holds its reconnect back                                                                                                                                    |
 
 | `do`             | Effect                                                                                                                                                        |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |

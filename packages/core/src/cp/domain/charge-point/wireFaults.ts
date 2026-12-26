@@ -3,6 +3,10 @@
 // and `stationReboot` nodes. A fault names what it waits for (`when`), what it
 // does (`do`) and how often. The list is tried in order; a frame is changed by
 // the first frame fault that fires for it.
+import {
+  deepPartialMatch,
+  partialMatchProblem,
+} from "../../shared/deepPartialMatch";
 import type { SimClock } from "../../shared/clock";
 import type { StationTimers } from "../services/StationTimers";
 import type { ChargePointSocket } from "../transport/ChargePointSocket";
@@ -23,7 +27,8 @@ export interface WireFault {
     readonly on: string;
     /** The n-th match fires (1-based, default 1). */
     readonly nth?: number;
-    /** Partial match on the payload of the frame (objects as a subset). */
+    /** Partial match on the payload of the frame (objects as a subset; a
+     *  value may be a `$match` matcher as in a behavior's `onCall.match`). */
     readonly match?: Record<string, unknown>;
   };
   readonly do: WireFaultAction;
@@ -111,6 +116,8 @@ function faultProblem(fault: unknown): string | null {
     ) {
       return "when.match must be an object";
     }
+    const matchProblem = partialMatchProblem(w.match);
+    if (matchProblem !== null) return `when.${matchProblem}`;
   }
   const action = f.do;
   if (typeof action !== "string") return "do must be a string";
@@ -156,7 +163,6 @@ export interface WireFaultsHost {
   readonly timers: StationTimers;
   /** `LocalReset`: close, reconnect, boot again. */
   readonly reboot: () => void;
-  readonly connect: () => void;
   readonly disconnect: () => void;
   readonly log: (message: string) => void;
 }
@@ -200,13 +206,19 @@ export class WireFaults {
     const frame = parseFrame(raw);
     if (frame?.[0] !== 2 || typeof frame[1] !== "string") return;
     if (typeof frame[2] === "string") {
-      if (this.requestActions.size > 256) this.requestActions.clear();
+      if (this.requestActions.size >= 256) {
+        const oldest = this.requestActions.keys().next();
+        if (oldest.done !== true) this.requestActions.delete(oldest.value);
+      }
       this.requestActions.set(frame[1], frame[2]);
     }
   }
 
   private outgoing(raw: string): FrameDecision {
-    if (this.host.clock.now() < this.silentUntil) return null;
+    if (this.host.clock.now() < this.silentUntil) {
+      this.host.log(`fault: silence swallowed ${describe(raw)}`);
+      return null;
+    }
     const frame = parseFrame(raw);
     if (frame === null) return raw;
     let name: string | undefined;
@@ -236,6 +248,11 @@ export class WireFaults {
         this.act(fault, name);
       }
     }
+    if (out !== raw) {
+      this.host.log(
+        `fault: ${name} went out altered; original ${describe(raw)}, sent ${describe(out)}`,
+      );
+    }
     return out;
   }
 
@@ -250,7 +267,7 @@ export class WireFaults {
       if (fault.when.on !== name) return;
       if (
         fault.when.match !== undefined &&
-        !deepPartialMatch(fault.when.match, payload)
+        !deepPartialMatch(fault.when.match, payload, { matchers: true })
       ) {
         return;
       }
@@ -278,27 +295,9 @@ export class WireFaults {
   }
 }
 
-/** Objects match as a subset, arrays must be equal item by item. */
-function deepPartialMatch(subset: unknown, actual: unknown): boolean {
-  if (subset === actual) return true;
-  if (
-    typeof subset !== "object" ||
-    subset === null ||
-    typeof actual !== "object" ||
-    actual === null ||
-    Array.isArray(subset) !== Array.isArray(actual)
-  ) {
-    return false;
-  }
-  if (Array.isArray(subset) && Array.isArray(actual)) {
-    return (
-      subset.length === actual.length &&
-      subset.every((item, i) => deepPartialMatch(item, actual[i]))
-    );
-  }
-  const want = subset as Record<string, unknown>;
-  const have = actual as Record<string, unknown>;
-  return Object.keys(want).every((k) => deepPartialMatch(want[k], have[k]));
+/** A frame for a log line: short, one line. */
+function describe(raw: string): string {
+  return raw.length > 200 ? `${raw.slice(0, 200)}...` : raw;
 }
 
 function parseFrame(raw: string): unknown[] | null {

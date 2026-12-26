@@ -8,6 +8,22 @@ import { chargerCapabilitiesSchema } from "@ocpp-cp-simulator/contracts/chargerC
 
 const problem = (fault: unknown) => wireFaultsProblem([fault]);
 
+describe("chargerCapabilities.faults: matchers", () => {
+  it("accepts a $match matcher and refuses an unknown operator", () => {
+    const fault = (match: unknown) => ({
+      when: { on: "sent:StatusNotification", match },
+      do: "silence",
+      forMs: 10,
+    });
+    expect(
+      problem(fault({ status: { $match: { startsWith: "Fault" } } })),
+    ).toBeNull();
+    expect(problem(fault({ status: { $match: { nope: 1 } } }))).toContain(
+      "when.",
+    );
+  });
+});
+
 describe("chargerCapabilities.faults: what is refused when the station is made", () => {
   it("accepts a well-formed list", () => {
     expect(

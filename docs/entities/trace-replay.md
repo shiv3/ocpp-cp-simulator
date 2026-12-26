@@ -181,6 +181,13 @@ replay's trace and the recording can be compared with `diff` after masking ids
 and times, or with [`trace check`](trace-check.md) and
 [`analyze`](analyze.md).
 
+## Records that are not OCPP-J
+
+A recorder writes a line for a frame that did not parse as an OCPP-J array, with
+`meta.malformed` and no `messageType`. `trace replay` leaves such records out,
+prints a warning with their count on stderr and replays the rest; the file as a
+whole is not refused (`trace check` still is, as before).
+
 ## Not covered
 
 - Client certificates and `wss://` options beyond the runtime's defaults; SOAP

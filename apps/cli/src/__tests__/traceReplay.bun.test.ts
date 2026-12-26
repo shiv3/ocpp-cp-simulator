@@ -4,7 +4,7 @@
 // call differently (diverged, names the call) and a CSMS that never speaks
 // where the recording had it speak (a missing CALL).
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -360,6 +360,23 @@ describe("trace replay, OCPP 1.6", () => {
       expect(text).not.toContain(secret);
       expect(text).not.toContain("wrong-pw");
     }
+  });
+
+  test("a record without a messageType (a frame that was not OCPP-J) is left out with a warning", async () => {
+    const odd = join(dir, "odd.jsonl");
+    const oddLine = JSON.stringify({
+      schemaVersion: "1.1",
+      direction: "cp-to-csms",
+      chargePointId: "REPLAYCP",
+      raw: "not an array",
+      meta: { malformed: "not JSON" },
+    });
+    writeFileSync(odd, `${oddLine}\n${readFileSync(recorded, "utf8")}`);
+    const csms = csmsWith({ ...recordingCsms, transactionId: 9001 });
+    const r = await replay([odd, "--csms", csms.url, "--no-wait"]);
+    expect(r.stderr).toContain("1 record(s) without a messageType");
+    expect(r.stdout).toContain("REPRODUCED");
+    expect(r.code).toBe(0);
   });
 
   test("exit 2: bad input, several stations, an unreachable CSMS", async () => {

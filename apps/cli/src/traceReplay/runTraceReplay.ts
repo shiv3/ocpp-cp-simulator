@@ -167,11 +167,15 @@ export async function runTraceReplay(
     );
     return 2;
   }
-  const parsed = readTraceText(text);
+  const parsed = readTraceText(text, { lenient: true });
   if (!parsed.ok) {
     io.stderr(`Error: ${args.file}: ${parsed.message}\n`);
     return 2;
   }
+  if (parsed.skipped > 0)
+    io.stderr(
+      `Warning: ${parsed.skipped} record(s) without a messageType (frames that were not OCPP-J, meta.malformed) cannot be replayed and were left out\n`,
+    );
   const planned = planReplay(parsed.records as ReplayRecord[], args.cpId);
   if (!planned.ok) {
     io.stderr(`Error: ${planned.message}\n`);

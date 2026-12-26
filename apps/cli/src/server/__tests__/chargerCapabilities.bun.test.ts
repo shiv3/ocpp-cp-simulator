@@ -116,6 +116,39 @@ describe("chargerCapabilities over the control plane (#327)", () => {
     }
   });
 
+  it("cp.create takes a fault list; a malformed one is refused with invalid_params", async () => {
+    const server = await startTestServer();
+    servers.push(server);
+    const socket = await connectTestClient(server);
+    try {
+      const create = (cpId: string, faults: unknown) =>
+        emitRpc(socket, {
+          method: "cp.create",
+          params: {
+            cpId,
+            ...BASE,
+            chargerCapabilities: { connectors: [], faults },
+          },
+        });
+      const ok = await create("FAULT1", [
+        { when: { on: "reply:GetConfiguration" }, do: "malformedJson" },
+      ]);
+      expect(ok.ok).toBe(true);
+      for (const bad of [
+        [{ when: { on: "reply:Reset" }, do: "explode" }],
+        [{ when: { on: "dropped" }, do: "truncateFrame" }],
+        [{ when: { on: "reply:Reset" }, do: "silence" }],
+      ]) {
+        const ack = await create("FAULTBAD", bad);
+        expect(ack.ok).toBe(false);
+        expect(ack.error.code).toBe("invalid_params");
+        expect(server.registry.get("FAULTBAD")).toBeUndefined();
+      }
+    } finally {
+      socket.disconnect();
+    }
+  });
+
   it("cp.create seeds the configuration; a seed the station cannot take is refused", async () => {
     const server = await startTestServer();
     servers.push(server);

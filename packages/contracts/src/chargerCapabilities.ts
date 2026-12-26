@@ -287,6 +287,69 @@ export const configurationSeedSchema = z
   .strict();
 
 /**
+ * One scripted fault of the station (`chargerCapabilities.faults`): what it
+ * waits for, what it does to the frame or the connection, and how often.
+ */
+export const wireFaultSchema = z
+  .object({
+    when: z
+      .object({
+        on: z
+          .string()
+          .regex(/^((reply|sent):[A-Za-z][A-Za-z0-9]{0,63}|dropped)$/)
+          .describe(
+            "reply:<Action> (the station answers that CSMS CALL), sent:<Action> (the station sends that CALL) or dropped (the connection closed)",
+          ),
+        nth: z
+          .number()
+          .int()
+          .min(1)
+          .optional()
+          .describe("The n-th match fires (1-based, default 1)"),
+        match: z
+          .record(z.string(), z.unknown())
+          .optional()
+          .describe(
+            "Partial match on the payload of the frame (objects as a subset); reply and sent triggers only",
+          ),
+      })
+      .strict(),
+    do: z
+      .enum([
+        "malformedJson",
+        "truncateFrame",
+        "silence",
+        "reboot",
+        "dropConnection",
+        "noReconnect",
+      ])
+      .describe(
+        "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect",
+      ),
+    every: z
+      .boolean()
+      .optional()
+      .describe("Fire on every match from nth on, not once"),
+    afterMs: z
+      .number()
+      .int()
+      .min(0)
+      .max(86_400_000)
+      .optional()
+      .describe("reboot, dropConnection, noReconnect: delay of the effect"),
+    forMs: z
+      .number()
+      .int()
+      .min(0)
+      .max(86_400_000)
+      .optional()
+      .describe(
+        "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+      ),
+  })
+  .strict();
+
+/**
  * What the charger hardware delivers (#327): the charger side of "vehicle
  * demand ∩ charger capability ∩ CSMS allocation". Per connector, in watts;
  * the station aggregate is `powerSharing` (#608), absent by default.
@@ -331,6 +394,13 @@ export const chargerCapabilitiesSchema = z
       .optional()
       .describe(
         "The configuration the station starts with: values, read-only keys, ranges, allowed values, vendor-specific keys and keys it does not support. Precedence: built-in defaults, then this block, then values the CSMS changed and the state database kept, then the station options that name a key (webSocketPingInterval, securityProfile, authorizationKey, cpoName). Absent: the built-in configuration",
+      ),
+    faults: z
+      .array(wireFaultSchema)
+      .max(100)
+      .optional()
+      .describe(
+        "Faults the station applies at its transport edge, tried in order: malformed or truncated frames, silence, a reboot or a dropped connection after a given answer or message, no reconnect. OCPP-J only. Absent: none",
       ),
     tariffCost: tariffCostCapabilitySchema
       .optional()
@@ -384,6 +454,7 @@ export interface ReadonlyChargerCapabilities {
     >;
     readonly unsupported?: readonly string[];
   };
+  readonly faults?: ReadonlyArray<z.infer<typeof wireFaultSchema>>;
   readonly tariffCost?: z.infer<typeof tariffCostCapabilitySchema>;
   readonly displayMessages?: z.infer<typeof displayMessagesCapabilitySchema>;
   readonly externalLimits?: z.infer<typeof externalLimitsCapabilitySchema>;

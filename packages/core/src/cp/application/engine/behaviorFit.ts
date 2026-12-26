@@ -21,6 +21,9 @@ const CAPABILITIES: ReadonlySet<string> = new Set([
 /** The id prefix of the built-in behaviors; a user behavior may not use it. */
 export const RESERVED_PREFIX = "default.";
 
+const isDefaultAction = (action: string): boolean =>
+  csmsActionAliases(action).some((name) => DEFAULT_ACTIONS.has(name));
+
 /** Does a default behavior answer `action` or one of its spellings (any version)? */
 export function hasDefaultAction(action: string): boolean {
   return csmsActionAliases(action).some(
@@ -99,6 +102,14 @@ export function behaviorFitProblem(
 ): string | null {
   if (behavior.beforeSend && isSoapVersion(station.ocppVersion)) {
     return `Behavior ${behavior.id} uses beforeSend, which needs an OCPP-J station; ${station.ocppVersion} is SOAP`;
+  }
+  if (isSoapVersion(station.ocppVersion)) {
+    // Only the OCPP-J transports hand the engine their handlers.
+    for (const [action, call] of Object.entries(behavior.onCall ?? {})) {
+      if (call.mode === "extend" && !isDefaultAction(action)) {
+        return `Behavior ${behavior.id}: onCall.${action} extends the station's own handler, which needs an OCPP-J station; ${station.ocppVersion} is SOAP (only the actions with a default behavior can be extended there)`;
+      }
+    }
   }
   for (const capability of behavior.requires ?? []) {
     const problem = unmetCapability(capability, station);

@@ -237,6 +237,8 @@ answer, which the handler may change or veto. The rules are those of the default
   CSMS gets that CALLERROR. A handler that is asynchronous makes `ctx.defaultBehavior` return a promise: `await` it.
 - The request is not schema-checked first (as for the defaults).
 - `behavior.list` still lists only the actions that have a default behavior.
+- A SOAP station (OCPP-1.6S) has only the default behaviors: `extend` on one of the station's own handlers is refused when the
+  behavior is loaded for it (`behaviorFitProblem`), naming the action.
 
 | Group                        | OCPP 1.6                                                                                     | OCPP 2.x                                                                                                                                                                                                |
 | ---------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

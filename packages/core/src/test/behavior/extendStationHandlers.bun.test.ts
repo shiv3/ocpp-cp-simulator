@@ -5,6 +5,7 @@ import { DEFAULT_ACTIONS } from "../../cp/application/engine/behaviors/defaultAc
 import { buildV16CallHandlerRegistry } from "../../cp/infrastructure/transport/handlers/buildV16CallHandlerRegistry";
 import { buildV201InboundRegistry } from "../../cp/infrastructure/transport/v201/inboundRegistryV201";
 import { buildV21InboundRegistry } from "../../cp/infrastructure/transport/v21/inboundRegistryV21";
+import { behaviorFitProblem } from "../../cp/application/engine/behaviorFit";
 import { runBehavior, type BehaviorRun } from "./runBehavior";
 
 let run: BehaviorRun | undefined;
@@ -303,5 +304,40 @@ describe("2.0.1: ctx.defaultBehavior wraps the station's own handler", () => {
     expect(answer.payload.status).toBe("Accepted");
     await run.advance(1000);
     expect(run.callsOf("Heartbeat").length).toBeGreaterThan(0);
+  });
+});
+
+describe("a SOAP station has no handler registry to extend", () => {
+  const extending = (action: string): Behavior => ({
+    api: 1,
+    id: "soap-extend",
+    onCall: {
+      [action]: {
+        mode: "extend",
+        handle: (req, ctx) => ({ response: ctx.defaultBehavior(req) }),
+      },
+    },
+  });
+
+  test("extend on a station handler is refused for OCPP-1.6S with a clear message", () => {
+    const problem = behaviorFitProblem(extending("GetConfiguration"), {
+      ocppVersion: "OCPP-1.6S",
+    });
+    expect(problem).toMatch(
+      /soap-extend.*onCall\.GetConfiguration.*extend.*OCPP-J.*OCPP-1\.6S/,
+    );
+    expect(
+      behaviorFitProblem(extending("GetConfiguration"), {
+        ocppVersion: "OCPP-1.6J",
+      }),
+    ).toBeNull();
+  });
+
+  test("the original default actions still extend on a SOAP station", () => {
+    expect(
+      behaviorFitProblem(extending("UpdateFirmware"), {
+        ocppVersion: "OCPP-1.6S",
+      }),
+    ).toBeNull();
   });
 });

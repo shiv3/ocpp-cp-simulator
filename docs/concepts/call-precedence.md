@@ -24,7 +24,7 @@ related:
   - scenario-format.md
   - ../analyses/scenario-or-behavior.md
   - ../entities/default-behaviors.md
-updated: 2026-11-25
+updated: 2026-12-26
 ---
 
 # Who answers an inbound CALL
@@ -226,7 +226,7 @@ answered (or suppressed, or abandoned); a returned `after` runs later and does n
 | scenario over code                                    | The scenario answers, though the code behavior was loaded first. When the scenario's rule is gone (answered, run over) the code behavior answers again | same, `BehaviorRegistry.test.ts` |
 | scenario over scenario                                | The newest run (exact connector first)                                                                                                                 | same                             |
 | code over code                                        | The behavior loaded first                                                                                                                              | same                             |
-| code over default                                     | The code behavior; with mode `extend` it can run the default itself (`ctx.defaultBehavior`)                                                            | same                             |
+| code over default                                     | The code behavior; with mode `extend` it can run the default or the station's own handler itself (`ctx.defaultBehavior`)                               | same                             |
 | a connector-less CALL                                 | As above, with no connector step                                                                                                                       | same                             |
 | scenario rule for connector 2, CALL names connector 1 | Still beats code (kind ranks before connector)                                                                                                         | same                             |
 

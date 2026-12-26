@@ -3,12 +3,12 @@ import type { Behavior } from "@ocpp-cp-simulator/contracts/behavior";
 import type { ChargePoint } from "../../cp/domain/charge-point/ChargePoint";
 import { runBehavior } from "./runBehavior";
 
-// GetConfiguration has no default behavior, so `extend` is refused at load.
+// The station has no handler for Heartbeat (a station CALL), so `extend` is refused at load.
 const refused: Behavior = {
   api: 1,
   id: "refused",
   onCall: {
-    GetConfiguration: {
+    Heartbeat: {
       mode: "extend",
       handle: (req, ctx) => ({ response: ctx.defaultBehavior(req) }),
     },
@@ -24,7 +24,7 @@ describe("runBehavior when a behavior is refused at load", () => {
     const before = globalThis.WebSocket;
     await expect(
       runBehavior({ version: "1.6", behaviors: [refused] }),
-    ).rejects.toThrow(/no default behavior to extend/);
+    ).rejects.toThrow(/no default behavior or station handler to extend/);
     expect(globalThis.WebSocket).toBe(before);
   });
 
@@ -38,7 +38,7 @@ describe("runBehavior when a behavior is refused at load", () => {
           station = cp;
         },
       }),
-    ).rejects.toThrow(/no default behavior to extend/);
+    ).rejects.toThrow(/no default behavior or station handler to extend/);
     expect(station?.isOnline()).toBe(false);
   });
 });

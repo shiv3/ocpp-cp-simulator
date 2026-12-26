@@ -41,6 +41,30 @@ export interface DefaultResult {
   };
 }
 
+/** A CALLERROR the station's own handler of an action answers with. */
+export class DefaultCallError extends Error {
+  constructor(
+    readonly errorCode: string,
+    readonly description: string,
+  ) {
+    super(description);
+    this.name = "DefaultCallError";
+  }
+}
+
+/**
+ * The station's own handlers of the inbound actions that have no default
+ * behavior (GetConfiguration, SetChargingProfile, GetVariables, ...). The
+ * transport registers them; `ctx.defaultBehavior` of an `extend` rule runs them.
+ */
+export interface StationHandlers {
+  /** Run the handler of `action` (a wire name) for `payload`; may throw `DefaultCallError`. */
+  run(
+    action: string,
+    payload: unknown,
+  ): DefaultResult | PromiseLike<DefaultResult>;
+}
+
 /**
  * What the transaction defaults need from the station beyond its public API.
  * `ChargePoint` builds one and hands it to the engine.
@@ -110,6 +134,13 @@ export interface ChargePointEngine {
   beforeSend(action: string, payload: unknown): BeforeSendResult;
   /** Run the default behavior of `action` for a CALL on the default path. */
   runDefault(action: string, payload: unknown): DefaultResult;
+  /** Run the station's own handler of an action no default behavior answers. */
+  runStationHandler(
+    action: string,
+    payload: unknown,
+  ): DefaultResult | PromiseLike<DefaultResult>;
+  /** The transport hands over its inbound handlers (null: it is gone). */
+  setStationHandlers(handlers: StationHandlers | null): void;
 
   /** The loaded behavior with this id, if any. */
   behaviorOf(id: string): Behavior | undefined;

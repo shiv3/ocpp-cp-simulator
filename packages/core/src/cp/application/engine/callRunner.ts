@@ -5,7 +5,10 @@ import type {
   CallOutcome,
 } from "@ocpp-cp-simulator/contracts/behavior";
 import type { ChargePoint } from "../../domain/charge-point/ChargePoint";
-import type { DefaultResult } from "../../domain/engine/ChargePointEngine";
+import {
+  DefaultCallError,
+  type DefaultResult,
+} from "../../domain/engine/ChargePointEngine";
 import type { BehaviorCall, HeldExchange } from "../behavior/BehaviorRegistry";
 import { responseProblems } from "./responseValidation";
 import {
@@ -63,7 +66,10 @@ export class CallRunner {
       // A handler cut off while its CALL is still open (the behavior was
       // unloaded after a reload had let go of the rule that held the CALL)
       // answers InternalError, as an unload with the rule in place does.
-      if (exchange.state === "open") {
+      if (exchange.state === "open" && error instanceof DefaultCallError) {
+        // The station's own handler answered a CALLERROR and the behavior let it through.
+        exchange.replyError(error.errorCode, error.description);
+      } else if (exchange.state === "open") {
         exchange.replyError(
           "InternalError",
           stopped

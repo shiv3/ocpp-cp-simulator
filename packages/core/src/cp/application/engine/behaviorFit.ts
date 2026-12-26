@@ -4,7 +4,10 @@ import type {
 } from "@ocpp-cp-simulator/contracts/behavior";
 import { isOcpp2Version, isSoapVersion } from "../../domain/types/OcppVersion";
 import { csmsActionAliases } from "../../domain/types/csmsActionNames";
-import { DEFAULT_ACTIONS } from "./behaviors/defaultActions";
+import {
+  DEFAULT_ACTIONS,
+  STATION_HANDLER_ACTIONS,
+} from "./behaviors/defaultActions";
 import { paramsDeclarationProblem } from "../behavior/paramsSchema";
 
 /** The closed set of `requires` names. */
@@ -20,7 +23,9 @@ export const RESERVED_PREFIX = "default.";
 
 /** Does a default behavior answer `action` or one of its spellings (any version)? */
 export function hasDefaultAction(action: string): boolean {
-  return csmsActionAliases(action).some((name) => DEFAULT_ACTIONS.has(name));
+  return csmsActionAliases(action).some(
+    (name) => DEFAULT_ACTIONS.has(name) || STATION_HANDLER_ACTIONS.has(name),
+  );
 }
 
 /**
@@ -55,7 +60,7 @@ export function behaviorShapeProblem(
   if (params) return `Behavior ${behavior.id}: ${params}`;
   for (const [action, call] of Object.entries(behavior.onCall ?? {})) {
     if (call.mode === "extend" && !hasDefault(action)) {
-      return `Behavior ${behavior.id}: onCall.${action} uses mode "extend", but ${action} has no default behavior to extend; use mode "replace"`;
+      return `Behavior ${behavior.id}: onCall.${action} uses mode "extend", but ${action} has no default behavior or station handler to extend; use mode "replace"`;
     }
   }
   return null;

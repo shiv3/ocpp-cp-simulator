@@ -422,7 +422,10 @@ export interface BehaviorContext {
   readonly notify: BehaviorNotify;
   /**
    * Only in an `extend` handler: run the default behavior for `req`, register
-   * its effect, and return the default response.
+   * its effect, and return the default response. For an action the station
+   * answers itself with no default behavior (GetConfiguration, ...) it runs the
+   * station's own handler: a state change happens at the call, its follow-up
+   * with the final answer; a promise when the handler is asynchronous.
    */
   defaultBehavior(req: unknown): unknown;
   /**

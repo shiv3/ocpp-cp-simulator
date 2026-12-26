@@ -12,6 +12,10 @@ import { inboundV16Violation } from "../codec/validateV16";
 import { recordInvalidMessage } from "../codec/invalidMessageEvent";
 import { CallExchange } from "../inbound/CallExchange";
 import type { InboundCallGate } from "../inbound/InboundCallGate";
+import {
+  DefaultCallError,
+  type DefaultResult,
+} from "../../../domain/engine/ChargePointEngine";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import type { Logger } from "../../../shared/Logger";
 import { LogType } from "../../../shared/Logger";
@@ -20,6 +24,10 @@ import type {
   OCPPErrorCode,
 } from "../../../domain/types/OcppTypes";
 import type { OcppMessagePayloadCall } from "./payloadTypesV16";
+
+function isThenable<T>(value: T | PromiseLike<T>): value is PromiseLike<T> {
+  return typeof (value as { then?: unknown } | null)?.then === "function";
+}
 
 /** What the inbound CALL handling needs from the 1.6 handler. */
 export interface InboundCallsV16Context {
@@ -47,6 +55,41 @@ export class InboundCallsV16 {
     this._registryOf = context.registry;
     this._gate = context.gate;
     this._responseEffectQueue = context.responseEffectQueue;
+    this._chargePoint.engine?.setStationHandlers?.({
+      run: (action, payload) => this.runForBehavior(action, payload),
+    });
+  }
+
+  /** The handler of `action` as the engine's `ctx.defaultBehavior` runs it. */
+  private runForBehavior(
+    action: string,
+    payload: unknown,
+  ): DefaultResult | PromiseLike<DefaultResult> {
+    const handler = this._registry.getCallHandler(action as OCPPAction);
+    if (!handler) throw new Error(`The station has no handler for ${action}`);
+    const context: HandlerContext = {
+      chargePoint: this._chargePoint,
+      logger: this._logger,
+    };
+    const wrap = (raw: unknown): DefaultResult => {
+      const { payload: response, effect } = normalizeHandlerResult(
+        raw as HandlerResult,
+      );
+      return { response, ...(effect ? { effect } : {}) };
+    };
+    const asCallError = (error: unknown): never => {
+      throw error instanceof HandlerCallError
+        ? new DefaultCallError(error.errorCode, error.description)
+        : error;
+    };
+    try {
+      const raw = handler.handle(payload, context);
+      return isThenable(raw)
+        ? Promise.resolve(raw).then(wrap, asCallError)
+        : wrap(raw);
+    } catch (error) {
+      return asCallError(error);
+    }
   }
 
   private get _registry(): MessageHandlerRegistry {

@@ -4,6 +4,10 @@ import type { Logger } from "../../../shared/Logger";
 import { LogType } from "../../../shared/Logger";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import type { OCPPErrorCode } from "../../../domain/types/OcppTypes";
+import {
+  DefaultCallError,
+  type DefaultResult,
+} from "../../../domain/engine/ChargePointEngine";
 import type { OCPPWebSocket } from "../OCPPWebSocket";
 import { behaviorTapOf } from "../behaviorTap";
 import { inboundV2xViolation } from "../codec/validateV2x";
@@ -76,6 +80,48 @@ export class InboundCallsV201 {
     this._responseEffectQueue = context.responseEffectQueue;
     this._certificates = context.certificates;
     this._host = context.host;
+    this._chargePoint.engine?.setStationHandlers?.({
+      run: (action, payload) => this.runForBehavior(action, payload),
+    });
+  }
+
+  private contextFor(): V201InboundContext {
+    return {
+      chargePoint: this._chargePoint,
+      logger: this._logger,
+      sendCall: (a, p) => this._host.send(a, this._host.generateMessageId(), p),
+      hasTransactionEventsToDeliver: (id) =>
+        this._host.hasTransactionEventsToDeliver(id),
+      certificateSigning: this._certificates.certificateSigning,
+      bootAccepted: () => this._host.bootGate.status.status === "Accepted",
+    };
+  }
+
+  /** The handler of `action` as the engine's `ctx.defaultBehavior` runs it. */
+  private runForBehavior(
+    action: string,
+    payload: unknown,
+  ): DefaultResult | PromiseLike<DefaultResult> {
+    const entry = this._inbound.get(action);
+    if (!entry) throw new Error(`The station has no handler for ${action}`);
+    const wrap = ({
+      response,
+      afterResult,
+      callError,
+    }: V201HandlerResult): DefaultResult => {
+      if (callError) {
+        throw new DefaultCallError(callError.code, callError.description);
+      }
+      const effect =
+        afterResult && TRIGGERING_ACTIONS.has(action)
+          ? () => this._host.bootGate.runTriggered(afterResult)
+          : afterResult;
+      return { response, ...(effect ? { effect } : {}) };
+    };
+    const handled = entry.handle(payload, this.contextFor());
+    return isThenable(handled)
+      ? Promise.resolve(handled).then(wrap)
+      : wrap(handled);
   }
 
   public handleCall(messageId: string, action: string, payload: unknown): void {
@@ -111,16 +157,7 @@ export class InboundCallsV201 {
         return;
       }
 
-      const ctx: V201InboundContext = {
-        chargePoint: this._chargePoint,
-        logger: this._logger,
-        sendCall: (a, p) =>
-          this._host.send(a, this._host.generateMessageId(), p),
-        hasTransactionEventsToDeliver: (id) =>
-          this._host.hasTransactionEventsToDeliver(id),
-        certificateSigning: this._certificates.certificateSigning,
-        bootAccepted: () => this._host.bootGate.status.status === "Accepted",
-      };
+      const ctx = this.contextFor();
       const fail = (error: unknown): void => {
         // The exchange refuses an answer on a connection that changed (and
         // runs no afterResult); that case needs no CALLERROR.

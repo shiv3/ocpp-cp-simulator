@@ -8,6 +8,8 @@ sources:
   - apps/cli/src/server/blueprintFiles.ts
   - apps/cli/src/server/__tests__/blueprintExamples.test.ts
   - packages/contracts/src/schemas/fleet.ts (blueprintSchema, blueprintSourceSchema)
+  - packages/contracts/src/chargerCapabilities.ts (configurationSeedSchema)
+  - packages/core/src/cp/domain/charge-point/configurationSeed.ts
   - "issue #331"
   - "issue #241"
 related:
@@ -16,7 +18,7 @@ related:
   - ../entities/cli.md
   - ../analyses/oecs-as-a-charger-model-source.md
   - fleet-templates.md
-updated: 2026-11-15
+updated: 2026-12-26
 ---
 
 # Documented charger presets
@@ -65,14 +67,101 @@ not state the `chargePointVendor` / `chargePointModel` strings the charger
 sends in BootNotification, and a preset never guesses identity. The charge
 point reports the simulator's defaults until a source for the strings exists.
 
-Everything the documents say that a blueprint cannot express yet is listed in
-the preset's `source.unmapped`, with page: the configuration-key defaults
+Everything the documents say that a blueprint cannot express is listed in
+the preset's `source.unmapped`, with page. The configuration-key defaults
 (`HeartbeatInterval` 120, `MeterValueSampleInterval` 30, read-only
-`GetConfigurationMaxKeys` 20, the reported `SupportedFeatureProfiles`, …),
-the unsupported optional keys, the vendor keys, and behaviour such as
-"`HeartbeatInterval` below 10 is accepted but executed as 10". Seeding
-configuration keys from a blueprint is a separate, later change; until then
-these values are recorded, not applied.
+`GetConfigurationMaxKeys` 20, the reported `SupportedFeatureProfiles`, …), the
+unsupported optional keys and the vendor keys can now be expressed with
+[`chargerCapabilities.configuration`](#seeded-configuration); the shipped ABB
+preset still records them as unmapped until a cited mapping is added. Behaviour
+such as "`HeartbeatInterval` below 10 is accepted but executed as 10" has no
+field.
+
+## Seeded configuration
+
+`params.chargerCapabilities.configuration` (a blueprint's `params`, `cp.create`,
+`cp.update`; with `"connectors": []` when there is no hardware cap) seeds the
+station's **real** configuration store. It is not a replacement answer to
+GetConfiguration: the store it seeds is the one ChangeConfiguration,
+GetConfiguration, GetVariables, SetVariables, the operator's `cp.config_keys.*`
+and every behaviour of the station read, so a seeded `MeterValueSampleInterval`
+sets the sampling cadence and a seeded rule is enforced for every writer.
+
+```json
+{
+  "chargerCapabilities": {
+    "connectors": [],
+    "configuration": {
+      "keys": [
+        { "key": "HeartbeatInterval", "value": 120, "min": 10, "max": 3600 },
+        { "key": "MeterValueSampleInterval", "value": 30 },
+        {
+          "key": "MeterValuesSampledData",
+          "value": ["Energy.Active.Import.Register"],
+          "allowed": [
+            "Energy.Active.Import.Register",
+            "Voltage",
+            "Current.Import"
+          ],
+          "maxItems": 4
+        },
+        { "key": "ConnectionTimeOut", "value": 60, "readonly": true },
+        { "key": "VendorMode", "value": "eco", "allowed": ["eco", "fast"] },
+        { "key": "VendorSerial", "value": "A1", "readonly": true }
+      ],
+      "unsupported": ["LocalPreAuthorize"]
+    }
+  }
+}
+```
+
+| Field               | Meaning                                                                                                                                                                                  |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `keys[].key`        | Key name (CiString50, case-sensitive). A built-in key, or a vendor-specific one (OCPP 1.6 only)                                                                                          |
+| `keys[].value`      | Starting value in the key's type: integer, string, boolean, or a list of strings for a CSL key. Optional for a built-in key (default kept), required for a vendor-specific one           |
+| `keys[].readonly`   | `true`: ChangeConfiguration answers `Rejected`, SetVariables `ReadOnly`, GetConfiguration reports `readonly: true`. `false` makes a vendor key writable (the default for one)            |
+| `keys[].type`       | `integer`, `string`, `boolean` or `array`. Inferred from `value`; for a built-in key it must be the key's own type                                                                       |
+| `keys[].min`, `max` | Inclusive bounds of an integer key; outside them ChangeConfiguration answers `Rejected`                                                                                                  |
+| `keys[].allowed`    | The only values of a string key, or the only items of a list key (the measurands a station reports)                                                                                      |
+| `keys[].maxItems`   | Most items a list key accepts                                                                                                                                                            |
+| `unsupported[]`     | Keys the station does not have: GetConfiguration lists them under `unknownKey`, ChangeConfiguration answers `NotSupported`; on 2.x the variable behind the key answers `UnknownVariable` |
+
+**Precedence**, lowest first, for the value of one key:
+
+1. the built-in default;
+2. the seed (`value`, `readonly`, `min`, `max`, `allowed`, `maxItems`);
+3. a value the CSMS changed that `--state-db` kept: put back only while the
+   seeded key is writable and the value still fits its rules, otherwise the
+   seed value stands (so a changed blueprint is not overridden by a stale
+   value that it now forbids);
+4. the station options that name a key: `ws.pingIntervalSeconds`
+   (`WebSocketPingInterval`), `cpoName`, and the security options.
+
+Command-line flags are options of the station, so they sit at level 4: a
+`--ws-ping-interval` beats a seeded `WebSocketPingInterval`. Only after the
+station is running do CSMS writes (ChangeConfiguration, SetVariables) and, on
+OCPP 1.6, the interval of a BootNotification answer (§4.2) change a value
+again. A seeded `HeartbeatInterval` therefore is the interval until the boot
+answer replaces it (1.6) or, when that answer carries 0, the interval the 2.x
+station heartbeats at.
+
+**What is refused when the station is made** (`cp.create` fails, the CLI exits
+1; nothing is ignored silently): a malformed block; a built-in key given
+another `type`, a `value` of the wrong type or outside its own rules, a bound
+wider than the key's own (a seed narrows, never widens); `readonly: false` on a
+built-in read-only key (the simulator has no behaviour for a write, the #569
+rule), and `readonly` on a key a
+[switch key](local-authorization.md) governs (`AuthorizeRemoteTxRequests`: set
+`AuthorizeRemoteTxRequestsReadOnly`); the keys the station options own
+(`SecurityProfile`, `AuthorizationKey`, `ChargePointIdentity`, `OcppServer`),
+which also cannot be `unsupported`; a key that belongs to a station feature that
+is off or to the other OCPP version (enable the feature through its own
+`chargerCapabilities` block instead); a vendor-specific key without a value,
+and any vendor-specific key on OCPP 2.x, which answers for Device Model
+variables only. A name in `unsupported` that the station never had is
+accepted (it is unsupported either way). The checks that exist independently of
+the seed still apply on top: a 1.6 interval is non-negative, a measurand list
+names only 1.6 measurands and stays within its `...MaxLength` key.
 
 ## Provenance: `source` and the sources file
 

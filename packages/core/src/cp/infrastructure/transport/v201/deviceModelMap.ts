@@ -47,7 +47,8 @@ export function resolveDeviceModelVariable(
   evseExists: (evse: DeviceModelEvse) => boolean = () => false,
   registry: DeviceModelRegistry = DEVICE_MODEL,
   ocppVersion?: string,
-  store?: Pick<ConfigurationStore, "get">,
+  store?: Pick<ConfigurationStore, "get"> &
+    Partial<Pick<ConfigurationStore, "changeInterceptors">>,
 ): DeviceModelResolution {
   const resolution = resolveInRegistry(
     component,
@@ -58,7 +59,8 @@ export function resolveDeviceModelVariable(
   if (resolution.status !== "Found") return resolution;
   const { variable: def, valueKey } = resolution;
   return (def.ocpp21Only === true && ocppVersion !== OCPP_2_1) ||
-    (def.optional === true && store?.get(valueKey) === undefined)
+    (def.optional === true && store?.get(valueKey) === undefined) ||
+    store?.changeInterceptors?.isUnsupported(valueKey) === true
     ? { status: "UnknownVariable" }
     : resolution;
 }

@@ -29,7 +29,7 @@ related:
   - ../concepts/local-authorization.md
   - default-behaviors.md
   - ../sources/github-issues.md
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # Device Model registry
@@ -71,6 +71,16 @@ one value, one validation and one persistence path.
 | `effect`                                       | Required for a writable variable: the simulated behavior that follows from changing it.                                                              |
 | `constant`                                     | A fixed value the station publishes because nothing else defines it.                                                                                 |
 | `ocpp21Only`                                   | New in, or newly required by, OCPP 2.1: a 2.0.1 station does not have it (`UnknownVariable`, not reported).                                          |
+
+## Seeded keys
+
+A station whose `chargerCapabilities.configuration` seeds the store
+([Seeded configuration](../concepts/charger-presets.md#seeded-configuration))
+answers `SetVariables` by the seeded rules: a seeded `readonly` key is
+`ReadOnly` (`effectiveMutability`), a seeded range or allowed list answers
+`Rejected` / `InvalidValue`, and a key reported as unsupported is
+`UnknownVariable` for `GetVariables`, `SetVariables` and monitors. The seed
+never widens the registry: a `ReadOnly` entry stays `ReadOnly`.
 
 ## The #569 rule
 

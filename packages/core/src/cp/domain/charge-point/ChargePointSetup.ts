@@ -143,6 +143,9 @@ export function completeConstruction(
   },
 ): void {
   const configuration = ctx.configuration();
+  configuration.changeInterceptors.markUnsupported(
+    options.chargerCapabilities?.configuration?.unsupported,
+  );
   if (options.securityProfile !== undefined) {
     configuration.applyChange(
       "SecurityProfile",

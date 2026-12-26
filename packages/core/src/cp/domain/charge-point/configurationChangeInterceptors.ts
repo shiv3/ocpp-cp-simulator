@@ -19,6 +19,10 @@ type ChangeInterceptor = (rawValue: string) => ConfigurationChangeStatus;
  */
 export class ConfigurationChangeInterceptors {
   private identityRenamable = false;
+  /** Keys the station is declared not to have (`chargerCapabilities.configuration.unsupported`):
+   *  the store holds no entry for them, and a 2.x Device Model lookup of
+   *  their variable answers UnknownVariable instead of MissingDevModelInfo. */
+  private readonly unsupported = new Set<string>();
   /** #569: keys a host reports read-only while a predicate holds. */
   private readonly readOnlyWhile = new Map<string, () => boolean>();
   private readonly handlers = new Map<string, ChangeInterceptor>([
@@ -41,6 +45,15 @@ export class ConfigurationChangeInterceptors {
     if (name === CHARGE_POINT_IDENTITY_KEY) {
       this.identityRenamable = handler !== null;
     }
+  }
+
+  /** Record the keys the station does not have. */
+  markUnsupported(names: readonly string[] | undefined): void {
+    for (const name of names ?? []) this.unsupported.add(name);
+  }
+
+  isUnsupported(name: string): boolean {
+    return this.unsupported.has(name);
   }
 
   /** Whether the host of this charge point can rename it (#924). Until a

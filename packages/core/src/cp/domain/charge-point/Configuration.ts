@@ -143,8 +143,11 @@ export type ConfigurationKey<T = ConfigurationKeyType> = {
   /** Inclusive bounds of an integer key; out of range → `Rejected`. */
   min?: number;
   max?: number;
-  /** The only values a string key accepts; anything else → `Rejected`. */
+  /** The only values a string key accepts, or the only items a list key may
+   *  hold; anything else → `Rejected`. */
   allowed?: readonly string[];
+  /** Most items a list key accepts; a longer list → `Rejected`. */
+  maxItems?: number;
 };
 export type IntegerConfigurationKey = ConfigurationKey<"integer">;
 export type StringConfigurationKey = ConfigurationKey<"string">;

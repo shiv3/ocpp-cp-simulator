@@ -421,6 +421,13 @@ describe("trace replay, OCPP 1.6", () => {
       "--csms",
       csmsWith({ subprotocol: "ocpp1.6" }).url,
       "--no-wait",
+      // This CSMS never sends the CALL the recording had after Authorize: the
+      // player would wait the default settle (2 s) for it, which is all this
+      // replay does besides starting up. Said as the other replays here say it.
+      "--settle",
+      "300",
+      "--csms-call-timeout",
+      "300",
     ]);
     expect(accepting.code).toBe(1);
     expect(accepting.stdout).toContain("Authorize");

@@ -46,10 +46,11 @@ export interface TransportObserverEvents {
    *  discarded (A02.FR.29 reports it). */
   renewedClientCertificateDiscarded: Record<string, never>;
   /** A text frame left the socket (after the network simulation released it
-   *  and the physical write succeeded). `raw` is the frame as written. */
+   *  and the physical write succeeded). `raw` is the frame as written: the
+   *  wire as it is, not redacted (the log lines and the trace are). */
   frameSent: { raw: string };
   /** A text frame arrived and is about to be parsed (after any simulated
-   *  delay). `raw` is the frame as received. */
+   *  delay). `raw` is the frame as received, not redacted. */
   frameReceived: { raw: string };
 }
 

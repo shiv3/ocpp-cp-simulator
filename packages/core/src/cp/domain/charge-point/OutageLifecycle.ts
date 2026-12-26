@@ -60,6 +60,7 @@ export interface OutageHost {
     | "status"
     | "stopMonitoring"
     | "reportConnectorStatus"
+    | "statusWhenFree"
     | "updateConnectorStatus"
   >;
   /** The boot facts the charge point shares with the boot lifecycle. */
@@ -346,11 +347,16 @@ export class OutageLifecycle {
         // An availability change made while the link was going down is real.
         connector.availability !== "Inoperative"
       ) {
+        // A free connector shows what its cable says now, not what it said at
+        // the drop: a cable plugged or pulled while offline decides
+        // Preparing (Occupied) or Available (1.6 §4.9, 2.0.1 G01).
         const target =
-          made === OCPPStatus.Reserved &&
-          !reserved.has(host.reservationManager().holderOf(connector.id))
-            ? OCPPStatus.Available
-            : made;
+          made === OCPPStatus.Available || made === OCPPStatus.Preparing
+            ? cp.statusWhenFree(connector.id)
+            : made === OCPPStatus.Reserved &&
+                !reserved.has(host.reservationManager().holderOf(connector.id))
+              ? cp.statusWhenFree(connector.id)
+              : made;
         host.writeConnector(connector.id, {
           kind: "status",
           status: target,

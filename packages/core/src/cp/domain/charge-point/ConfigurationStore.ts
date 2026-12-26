@@ -24,6 +24,7 @@ import {
   type VariablesState,
 } from "../../../station-kernel/variables";
 import { CHARGE_POINT_IDENTITY_KEY } from "./chargePointIdentity";
+import { KeyDefinitions } from "./keyDefinitions";
 import { ConfigurationChangeInterceptors } from "./configurationChangeInterceptors";
 import {
   isSignedMeterMode,
@@ -103,7 +104,7 @@ export class ConfigurationStore {
    *  value a key has now is the Actual value in the `variables` slice of the
    *  station document when one was set, else this one: see {@link entryOf}. */
   private readonly store: StationStore;
-  private readonly defs = new Map<string, ConfigurationValue>();
+  private readonly defs = new KeyDefinitions(() => this.changeInterceptors);
   private readonly listeners = new Set<ConfigurationChangeListener>();
   /** Keys published by `defineRuntimeKey` / `defineRuntimeIntegerKey`. */
   readonly runtimeKeys = new Set<string>();

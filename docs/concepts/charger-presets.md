@@ -115,16 +115,16 @@ sets the sampling cadence and a seeded rule is enforced for every writer.
 }
 ```
 
-| Field               | Meaning                                                                                                                                                                                  |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `keys[].key`        | Key name (CiString50, case-sensitive). A built-in key, or a vendor-specific one (OCPP 1.6 only)                                                                                          |
-| `keys[].value`      | Starting value in the key's type: integer, string, boolean, or a list of strings for a CSL key. Optional for a built-in key (default kept), required for a vendor-specific one           |
-| `keys[].readonly`   | `true`: ChangeConfiguration answers `Rejected`, SetVariables `ReadOnly`, GetConfiguration reports `readonly: true`. `false` makes a vendor key writable (the default for one)            |
-| `keys[].type`       | `integer`, `string`, `boolean` or `array`. Inferred from `value`; for a built-in key it must be the key's own type                                                                       |
-| `keys[].min`, `max` | Inclusive bounds of an integer key; outside them ChangeConfiguration answers `Rejected`                                                                                                  |
-| `keys[].allowed`    | The only values of a string key, or the only items of a list key (the measurands a station reports)                                                                                      |
-| `keys[].maxItems`   | Most items a list key accepts                                                                                                                                                            |
-| `unsupported[]`     | Keys the station does not have: GetConfiguration lists them under `unknownKey`, ChangeConfiguration answers `NotSupported`; on 2.x the variable behind the key answers `UnknownVariable` |
+| Field               | Meaning                                                                                                                                                                                                     |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `keys[].key`        | Key name (CiString50, case-sensitive). A built-in key, or a vendor-specific one (OCPP 1.6 only)                                                                                                             |
+| `keys[].value`      | Starting value in the key's type: integer, string, boolean, or a list of strings for a CSL key. Optional for a built-in key (default kept), required for a vendor-specific one                              |
+| `keys[].readonly`   | `true`: ChangeConfiguration answers `Rejected`, SetVariables `Rejected` with `reasonCode: "ReadOnly"`, GetConfiguration reports `readonly: true`. `false` makes a vendor key writable (the default for one) |
+| `keys[].type`       | `integer`, `string`, `boolean` or `array`. Inferred from `value`; for a built-in key it must be the key's own type                                                                                          |
+| `keys[].min`, `max` | Inclusive bounds of an integer key; outside them ChangeConfiguration answers `Rejected`                                                                                                                     |
+| `keys[].allowed`    | The only values of a string key, or the only items of a list key (the measurands a station reports)                                                                                                         |
+| `keys[].maxItems`   | Most items a list key accepts                                                                                                                                                                               |
+| `unsupported[]`     | Keys the station does not have: GetConfiguration lists them under `unknownKey`, ChangeConfiguration answers `NotSupported`; on 2.x the variable behind the key answers `UnknownVariable`                    |
 
 **Precedence**, lowest first, for the value of one key:
 
@@ -135,7 +135,12 @@ sets the sampling cadence and a seeded rule is enforced for every writer.
    seed value stands (so a changed blueprint is not overridden by a stale
    value that it now forbids);
 4. the station options that name a key: `ws.pingIntervalSeconds`
-   (`WebSocketPingInterval`), `cpoName`, and the security options.
+   (`WebSocketPingInterval`), `cpoName`, and the security options. An option
+   also beats the seed's `readonly` flag: the station sets the value, the CSMS
+   still cannot change it (it is not persisted, so it holds on every start). An
+   option the seed's `min`, `max` or `allowed` forbids, or whose key the seed
+   lists as `unsupported`, is a contradiction and `cp.create` refuses it,
+   naming the option and the key.
 
 Command-line flags are options of the station, so they sit at level 4: a
 `--ws-ping-interval` beats a seeded `WebSocketPingInterval`. Only after the
@@ -156,9 +161,14 @@ rule), and `readonly` on a key a
 (`SecurityProfile`, `AuthorizationKey`, `ChargePointIdentity`, `OcppServer`),
 which also cannot be `unsupported`; a key that belongs to a station feature that
 is off or to the other OCPP version (enable the feature through its own
-`chargerCapabilities` block instead); a vendor-specific key without a value,
+`chargerCapabilities` block instead; a key an enabled feature defines, such as
+`TariffCostCurrency`, can be seeded, and the seed applies when the feature
+defines it); `min` or `max` on a key that is not an integer, `allowed` on one
+that is not a string or list, `maxItems` on one that is not a list (also when
+the key's type comes from the built-in definition); an `unsupported` key that
+`powerSharing.currentLimit.key` declares; a vendor-specific key without a value,
 and any vendor-specific key on OCPP 2.x, which answers for Device Model
-variables only. A name in `unsupported` that the station never had is
+variables only. A name in `unsupported` that a feature of the station defines later (`TariffCostCurrency` with `tariffCost` on) stays unknown: the definition is dropped. A name in `unsupported` that the station never had is
 accepted (it is unsupported either way). The checks that exist independently of
 the seed still apply on top: a 1.6 interval is non-negative, a measurand list
 names only 1.6 measurands and stays within its `...MaxLength` key.

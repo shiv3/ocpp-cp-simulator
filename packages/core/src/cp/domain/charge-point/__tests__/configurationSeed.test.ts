@@ -184,6 +184,135 @@ describe("configuration seed: values and rules", () => {
   });
 });
 
+/** A station with extra capability blocks, transport options or a CpoName. */
+function stationWith(
+  seed: ConfigurationSeed,
+  extra: {
+    version?: string;
+    capabilities?: Record<string, unknown>;
+    transport?: Record<string, unknown>;
+    cpoName?: string;
+  },
+): ChargePoint {
+  const cp = createChargePoint(
+    "CP-SEED-X",
+    DefaultBootNotification,
+    1,
+    "ws://csms.example/ocpp",
+    null,
+    null,
+    null,
+    {},
+    [],
+    extra.version ?? "OCPP-1.6J",
+    {
+      ...extra.transport,
+      chargerCapabilities: {
+        connectors: [],
+        configuration: seed,
+        ...extra.capabilities,
+      },
+    },
+    undefined,
+    undefined,
+    extra.cpoName,
+  );
+  cp.events.on("error", () => undefined);
+  return cp;
+}
+
+describe("configuration seed: the station options and the keys a feature defines", () => {
+  it("a station option beats a seeded read-only flag and is applied", () => {
+    const cp = stationWith(
+      { keys: [{ key: "WebSocketPingInterval", value: 5, readonly: true }] },
+      { transport: { ws: { pingIntervalSeconds: 20 } } },
+    );
+    expect(value(cp, "WebSocketPingInterval")).toBe(20);
+    expect(cp.configuration.applyChange("WebSocketPingInterval", "30")).toBe(
+      "Rejected",
+    );
+    cp.dispose();
+  });
+
+  it("refuses a station option the seeded range or allowed values forbid", () => {
+    expect(() =>
+      stationWith(
+        { keys: [{ key: "WebSocketPingInterval", value: 5, max: 10 }] },
+        { transport: { ws: { pingIntervalSeconds: 20 } } },
+      ),
+    ).toThrow(/ws\.pingIntervalSeconds.*WebSocketPingInterval/);
+    expect(() =>
+      stationWith(
+        { keys: [{ key: "CpoName", value: "A", allowed: ["A", "B"] }] },
+        { cpoName: "C" },
+      ),
+    ).toThrow(/cpoName.*CpoName/);
+    expect(() =>
+      stationWith({ unsupported: ["CpoName"] }, { cpoName: "C" }),
+    ).toThrow(/cpoName.*CpoName/);
+  });
+
+  it("a key an enabled feature defines can be seeded", () => {
+    const cp = stationWith(
+      {
+        keys: [
+          { key: "TariffCostCurrency", value: "JPY" },
+          { key: "TariffFallbackMessage", value: "Pay at the desk" },
+        ],
+      },
+      { version: "OCPP-2.0.1", capabilities: { tariffCost: {} } },
+    );
+    expect(value(cp, "TariffCostCurrency")).toBe("JPY");
+    expect(value(cp, "TariffFallbackMessage")).toBe("Pay at the desk");
+    cp.dispose();
+  });
+
+  it("a seeded rule on a feature key holds, and a seed for a feature that is off is refused", () => {
+    const cp = stationWith(
+      {
+        keys: [{ key: "TariffCostCurrency", value: "JPY", readonly: true }],
+      },
+      { version: "OCPP-2.0.1", capabilities: { tariffCost: {} } },
+    );
+    expect(cp.configuration.applyChange("TariffCostCurrency", "USD")).toBe(
+      "Rejected",
+    );
+    cp.dispose();
+    expect(() =>
+      stationWith(
+        { keys: [{ key: "TariffCostCurrency", value: "JPY" }] },
+        { version: "OCPP-2.0.1" },
+      ),
+    ).toThrow(/station feature that is off/);
+  });
+
+  it("a key reported unsupported stays unknown when a feature defines it later", () => {
+    const cp = stationWith(
+      { unsupported: ["TariffCostCurrency"] },
+      { version: "OCPP-2.0.1", capabilities: { tariffCost: {} } },
+    );
+    expect(cp.configuration.get("TariffCostCurrency")).toBeUndefined();
+    expect(cp.configuration.applyChange("TariffCostCurrency", "USD")).toBe(
+      "NotSupported",
+    );
+    expect(cp.configuration.get("TariffFallbackMessage")).toBeDefined();
+    cp.dispose();
+  });
+
+  it("refuses an unsupported key that powerSharing declares as its limit", () => {
+    expect(() =>
+      stationWith(
+        { unsupported: ["SiteLimit"] },
+        {
+          capabilities: {
+            powerSharing: { currentLimit: { key: "SiteLimit", valueA: 32 } },
+          },
+        },
+      ),
+    ).toThrow(/SiteLimit.*unsupported/);
+  });
+});
+
 describe("configuration seed: what is refused (no silent ignoring)", () => {
   const refuses = (
     seed: ConfigurationSeed,
@@ -213,6 +342,25 @@ describe("configuration seed: what is refused (no silent ignoring)", () => {
     refuses(
       { keys: [{ key: "HeartbeatInterval", value: 5, min: 10 }] },
       /breaks the key's own range/,
+    );
+  });
+
+  it("a constraint that does not fit the built-in type of the key", () => {
+    refuses(
+      { keys: [{ key: "HeartbeatInterval", allowed: ["1", "2"] }] },
+      /allowed applies to a string or list key/,
+    );
+    refuses(
+      { keys: [{ key: "AuthorizeRemoteTxRequests", min: 0 }] },
+      /min applies to an integer key/,
+    );
+    refuses(
+      { keys: [{ key: "HeartbeatInterval", maxItems: 3 }] },
+      /maxItems applies to a list key/,
+    );
+    refuses(
+      { keys: [{ key: "SignedMeterDataMode", max: 5 }] },
+      /max applies to an integer key/,
     );
   });
 

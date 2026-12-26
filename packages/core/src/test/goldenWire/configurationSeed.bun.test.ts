@@ -176,7 +176,7 @@ describe("OCPP 2.0.1: GetVariables and SetVariables", () => {
         ],
       }),
     ).setVariableResult[0];
-    expect(set.attributeStatus).not.toBe("Accepted");
+    expect(set.attributeStatus).toBe("UnknownVariable");
   });
 });
 

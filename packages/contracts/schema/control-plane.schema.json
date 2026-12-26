@@ -2709,7 +2709,7 @@
                         ]
                       },
                       "readonly": {
-                        "description": "true: ChangeConfiguration answers Rejected and SetVariables ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
+                        "description": "true: ChangeConfiguration answers Rejected and SetVariables answers Rejected with reasonCode ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
                         "type": "boolean"
                       },
                       "type": {
@@ -3936,7 +3936,7 @@
                             ]
                           },
                           "readonly": {
-                            "description": "true: ChangeConfiguration answers Rejected and SetVariables ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
+                            "description": "true: ChangeConfiguration answers Rejected and SetVariables answers Rejected with reasonCode ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
                             "type": "boolean"
                           },
                           "type": {
@@ -5412,7 +5412,7 @@
                                         ]
                                       },
                                       "readonly": {
-                                        "description": "true: ChangeConfiguration answers Rejected and SetVariables ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
+                                        "description": "true: ChangeConfiguration answers Rejected and SetVariables answers Rejected with reasonCode ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
                                         "type": "boolean"
                                       },
                                       "type": {
@@ -8701,7 +8701,7 @@
                         ]
                       },
                       "readonly": {
-                        "description": "true: ChangeConfiguration answers Rejected and SetVariables ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
+                        "description": "true: ChangeConfiguration answers Rejected and SetVariables answers Rejected with reasonCode ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
                         "type": "boolean"
                       },
                       "type": {
@@ -10015,7 +10015,7 @@
                         ]
                       },
                       "readonly": {
-                        "description": "true: ChangeConfiguration answers Rejected and SetVariables ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
+                        "description": "true: ChangeConfiguration answers Rejected and SetVariables answers Rejected with reasonCode ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
                         "type": "boolean"
                       },
                       "type": {
@@ -11350,7 +11350,7 @@
                         ]
                       },
                       "readonly": {
-                        "description": "true: ChangeConfiguration answers Rejected and SetVariables ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
+                        "description": "true: ChangeConfiguration answers Rejected and SetVariables answers Rejected with reasonCode ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
                         "type": "boolean"
                       },
                       "type": {
@@ -14028,7 +14028,7 @@
                         ]
                       },
                       "readonly": {
-                        "description": "true: ChangeConfiguration answers Rejected and SetVariables ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
+                        "description": "true: ChangeConfiguration answers Rejected and SetVariables answers Rejected with reasonCode ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
                         "type": "boolean"
                       },
                       "type": {
@@ -15062,7 +15062,7 @@
                         ]
                       },
                       "readonly": {
-                        "description": "true: ChangeConfiguration answers Rejected and SetVariables ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
+                        "description": "true: ChangeConfiguration answers Rejected and SetVariables answers Rejected with reasonCode ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
                         "type": "boolean"
                       },
                       "type": {
@@ -17081,7 +17081,7 @@
                             ]
                           },
                           "readonly": {
-                            "description": "true: ChangeConfiguration answers Rejected and SetVariables ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
+                            "description": "true: ChangeConfiguration answers Rejected and SetVariables answers Rejected with reasonCode ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
                             "type": "boolean"
                           },
                           "type": {
@@ -18562,7 +18562,7 @@
                                         ]
                                       },
                                       "readonly": {
-                                        "description": "true: ChangeConfiguration answers Rejected and SetVariables ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
+                                        "description": "true: ChangeConfiguration answers Rejected and SetVariables answers Rejected with reasonCode ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
                                         "type": "boolean"
                                       },
                                       "type": {

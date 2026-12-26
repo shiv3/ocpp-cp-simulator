@@ -266,15 +266,11 @@ export function seedConfiguration(
             key: STANDARD_UNLISTED.get(name) as ConfigurationKey,
             value: undefined as unknown as ConfigurationValueType,
           });
-    if (existing === undefined && reserved.has(name)) {
-      throw new ConfigurationSeedError(
-        `${name} belongs to a station feature that is off or to another OCPP version; enable the feature instead of seeding the key`,
-      );
-    }
-    if (existing === undefined && options.ocpp2) {
-      throw new ConfigurationSeedError(
-        `${name} is not a variable of this OCPP 2.x station; vendor-specific keys exist on OCPP 1.6 only`,
-      );
+    // A key of a station feature, or one that does not exist: the features
+    // define their keys when the station is built, and the seed applies then
+    // (ConfigurationChangeInterceptors); a key nobody defines is refused.
+    if (existing === undefined && (reserved.has(name) || options.ocpp2)) {
+      continue;
     }
     byName.set(name, existing ? refine(existing, entry) : vendorKey(entry));
   }
@@ -322,7 +318,7 @@ function vendorKey(entry: ConfigurationKeySeed): ConfigurationValue {
   return { key, value } as ConfigurationValue;
 }
 
-function refine(
+export function refine(
   existing: ConfigurationValue,
   entry: ConfigurationKeySeed,
 ): ConfigurationValue {
@@ -331,6 +327,27 @@ function refine(
   if (entry.type !== undefined && entry.type !== def.type) {
     throw new ConfigurationSeedError(
       `${name} is a ${def.type} key, not ${entry.type}`,
+    );
+  }
+  for (const bound of ["min", "max"] as const) {
+    if (entry[bound] !== undefined && def.type !== "integer") {
+      throw new ConfigurationSeedError(
+        `${name}: ${bound} applies to an integer key, and ${name} is a ${def.type} key`,
+      );
+    }
+  }
+  if (
+    entry.allowed !== undefined &&
+    def.type !== "string" &&
+    def.type !== "array"
+  ) {
+    throw new ConfigurationSeedError(
+      `${name}: allowed applies to a string or list key, and ${name} is a ${def.type} key`,
+    );
+  }
+  if (entry.maxItems !== undefined && def.type !== "array") {
+    throw new ConfigurationSeedError(
+      `${name}: maxItems applies to a list key, and ${name} is a ${def.type} key`,
     );
   }
   if (entry.readonly !== undefined && ACCESS_KEYS.has(name)) {

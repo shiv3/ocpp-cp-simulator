@@ -38,6 +38,11 @@ import type {
   StationContext,
 } from "./ChargePointCollaborators";
 import type { ChargerCapabilities } from "./ChargerCapabilities";
+import {
+  applyStationOption,
+  assertSeedApplied,
+  assertSeedFitsFeatures,
+} from "./seedOptions";
 import { defineTariffCostKeys } from "./tariffCostKeys";
 import { defineDisplayMessageKeys } from "./displayMessageKeys";
 import { defineExternalLimitKeys } from "./externalLimitKeys";
@@ -143,8 +148,11 @@ export function completeConstruction(
   },
 ): void {
   const configuration = ctx.configuration();
-  configuration.changeInterceptors.markUnsupported(
-    options.chargerCapabilities?.configuration?.unsupported,
+  const seed = options.chargerCapabilities?.configuration;
+  assertSeedFitsFeatures(seed, options.chargerCapabilities?.powerSharing);
+  configuration.changeInterceptors.applySeed(
+    seed,
+    (name) => configuration.get(name) !== undefined,
   );
   if (options.securityProfile !== undefined) {
     configuration.applyChange(
@@ -156,14 +164,23 @@ export function completeConstruction(
     configuration.applyChange("AuthorizationKey", options.authorizationKey);
   }
   if (options.cpoName !== undefined) {
-    configuration.applyChange("CpoName", options.cpoName);
+    applyStationOption(
+      configuration,
+      seed,
+      "cpoName",
+      "CpoName",
+      options.cpoName,
+    );
   }
   if (options.webSocketPingIntervalSeconds !== undefined) {
     // Through the key, so GetConfiguration reports it and the ping timer (set
     // below from the stored value) runs from the first open (#1093). A value
     // already stored by --state-db or ChangeConfiguration is replaced: the
     // operator asked for this one at start.
-    configuration.applyChange(
+    applyStationOption(
+      configuration,
+      seed,
+      "ws.pingIntervalSeconds",
       "WebSocketPingInterval",
       String(options.webSocketPingIntervalSeconds),
     );
@@ -238,6 +255,7 @@ export function completeConstruction(
     // Block I: follow the transactions the tariff and cost belong to.
     parts.tariffCost.wire();
   }
+  assertSeedApplied(configuration, isOcpp2Version(ctx.ocppVersion()));
   // A persisted override never fires onChange; the scheduler only runs
   // once a boot is Accepted (#454).
   ctx

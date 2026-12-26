@@ -77,7 +77,8 @@ one value, one validation and one persistence path.
 A station whose `chargerCapabilities.configuration` seeds the store
 ([Seeded configuration](../concepts/charger-presets.md#seeded-configuration))
 answers `SetVariables` by the seeded rules: a seeded `readonly` key is
-`ReadOnly` (`effectiveMutability`), a seeded range or allowed list answers
+`ReadOnly` (`effectiveMutability`) and a write to it answers
+`attributeStatus: "Rejected"` with `reasonCode: "ReadOnly"`, a seeded range or allowed list answers
 `Rejected` / `InvalidValue`, and a key reported as unsupported is
 `UnknownVariable` for `GetVariables`, `SetVariables` and monitors. The seed
 never widens the registry: a `ReadOnly` entry stays `ReadOnly`.

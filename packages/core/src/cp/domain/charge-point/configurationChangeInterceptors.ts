@@ -3,6 +3,12 @@ import {
   CHARGE_POINT_IDENTITY_KEY,
   PENDING_IDENTITY_OVERRIDE,
 } from "./chargePointIdentity";
+import type { ConfigurationValue } from "./Configuration";
+import {
+  refine,
+  type ConfigurationKeySeed,
+  type ConfigurationSeed,
+} from "./configurationSeed";
 import type {
   ConfigurationChangeStatus,
   ConfigurationStore,
@@ -23,6 +29,9 @@ export class ConfigurationChangeInterceptors {
    *  the store holds no entry for them, and a 2.x Device Model lookup of
    *  their variable answers UnknownVariable instead of MissingDevModelInfo. */
   private readonly unsupported = new Set<string>();
+  /** The seed's rules for keys a station feature defines after the store is
+   *  built: applied when the key is first defined. */
+  private readonly lateSeeds = new Map<string, ConfigurationKeySeed>();
   /** #569: keys a host reports read-only while a predicate holds. */
   private readonly readOnlyWhile = new Map<string, () => boolean>();
   private readonly handlers = new Map<string, ChangeInterceptor>([
@@ -50,6 +59,38 @@ export class ConfigurationChangeInterceptors {
   /** Record the keys the station does not have. */
   markUnsupported(names: readonly string[] | undefined): void {
     for (const name of names ?? []) this.unsupported.add(name);
+  }
+
+  /**
+   * `chargerCapabilities.configuration`: the keys the station does not have,
+   * and the keys the seed sets that no entry has yet (`isDefined` false): a
+   * feature defines them later, and {@link admit} applies the seed then.
+   */
+  applySeed(
+    seed: ConfigurationSeed | undefined,
+    isDefined: (name: string) => boolean,
+  ): void {
+    this.markUnsupported(seed?.unsupported);
+    for (const entry of seed?.keys ?? []) {
+      if (!isDefined(entry.key)) this.lateSeeds.set(entry.key, entry);
+    }
+  }
+
+  /** What to store for a key being defined for the first time: `null` when
+   *  the station is declared not to have it, else the entry under the seed. */
+  admit(entry: ConfigurationValue): ConfigurationValue | null {
+    const name = entry.key.name;
+    if (this.unsupported.has(name)) return null;
+    const late = this.lateSeeds.get(name);
+    if (late === undefined) return entry;
+    this.lateSeeds.delete(name);
+    return refine(entry, late);
+  }
+
+  /** Seeded keys no feature defined: the seed names a key this station
+   *  does not have. */
+  unmetSeedKeys(): string[] {
+    return [...this.lateSeeds.keys()];
   }
 
   isUnsupported(name: string): boolean {

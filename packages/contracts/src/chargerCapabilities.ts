@@ -229,7 +229,7 @@ export const configurationKeySeedSchema = z
       .boolean()
       .optional()
       .describe(
-        "true: ChangeConfiguration answers Rejected and SetVariables ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
+        "true: ChangeConfiguration answers Rejected and SetVariables answers Rejected with reasonCode ReadOnly. false makes a vendor-specific key writable; a built-in read-only key cannot be made writable",
       ),
     type: z
       .enum(["integer", "string", "boolean", "array"])

@@ -401,6 +401,17 @@ Options:
                            offending records (--json: one JSON object); exits
                            0 when none, 1 on violations, 2 on unreadable input.
                            See docs/entities/trace-check.md for every flag.
+  trace replay <trace.jsonl | -> --csms <ws-url> [--cp-id <id>] [--speed <f> | --no-wait]
+          [--max-gap <ms>] [--keep-timestamps] [--raw] [--on-unexpected-call not-implemented|fail]
+          [--ocpp-version 1.6|2.0.1|2.1] [--json] [--trace-output <path>]
+                           Play the station side of a recorded session
+                           (--trace-output file) against a CSMS (#1618): send
+                           the recorded CALLs in order with the recorded gaps,
+                           answer the CSMS's CALLs with the recorded replies,
+                           and print whether the CSMS did what it did when
+                           recorded. Exits 0 when reproduced, 1 when it
+                           diverged, 2 on bad input or a connection error.
+                           See docs/entities/trace-replay.md for every flag.
   export-k6 (--scenario <file.json> | --behavior <file>...) [-o <dir>] [--chargers-per-vu <n>] [--ocpp-version 1.6] [--force]
                            Export a scenario and/or behavior code (OCPP 1.6J)
                            as a runnable k6 load-test bundle: the simulator's

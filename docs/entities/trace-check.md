@@ -10,6 +10,7 @@ sources:
   - "issue #1227"
 related:
   - cli.md
+  - trace-replay.md
   - analyze.md
   - ../concepts/trace-format.md
   - ../concepts/meter-realism.md

@@ -114,6 +114,22 @@ describe("bundled scenarios satisfy the trace invariants (#1227)", () => {
     expectChecked(result, INVARIANT_IDS);
   }, 60_000);
 
+  test("AC 11 kW on OCPP 2.0.1: a scenario start with the cable in samples power while the register moves", async () => {
+    session = await recordTemplate("full-charging-cycle-201", {
+      version: "2.0.1",
+      runMs: 320_000,
+      beforeConnect: ac11,
+      transportOptions: charger(11_000),
+      setup: sampling201,
+    });
+    const result = checkTraceInvariants(session.records, {
+      batteryCapacityWh: CAPACITY_WH,
+      maxPowerW: 11_000,
+    });
+    expect(violations(result)).toEqual([]);
+    expectChecked(result, ["energy.integral"]);
+  }, 60_000);
+
   test("DC 150 kW into 60 kWh, tapering from 20 % SoC", async () => {
     session = await recordTemplate("full-charging-cycle", {
       version: "1.6",
@@ -259,19 +275,6 @@ describe("known violations (#1227): checked without the failing invariant", () =
         beforeConnect: ac11,
         transportOptions: charger(22_000),
         setup: sampling16,
-      }),
-    60_000,
-  );
-
-  test(
-    "OCPP 2.0.1: a scenario start leaves the connector Preparing, so the samples read 0 W while the register moves",
-    () =>
-      known("full-charging-cycle-201", "energy.integral", {
-        version: "2.0.1",
-        runMs: 320_000,
-        beforeConnect: ac11,
-        transportOptions: charger(11_000),
-        setup: sampling201,
       }),
     60_000,
   );

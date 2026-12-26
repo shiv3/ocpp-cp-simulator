@@ -25,6 +25,15 @@ export interface Sample {
    * it is sent.
    */
   readonly repeatsBegin?: true;
+  /**
+   * A reading of the history TransactionEvent(Ended) carries when
+   * `SampledDataCtrlr.TxEndedInterval` / `TxEndedAlignedInterval` ask for it
+   * (2.0.1 E06; contexts `Sample.Periodic` / `Sample.Clock`): taken during
+   * the transaction at those intervals and reported at its end, so it is older
+   * than the Updated events before it and spaced by the Ended interval, not by
+   * the sample interval of the Updated events.
+   */
+  readonly endedHistory?: true;
 }
 
 export interface StatusReport {
@@ -186,18 +195,27 @@ function samplesOf(
     if (!entry) continue;
     const readings = readSampledValues(entry.sampledValue);
     const time = timeOf(entry.timestamp);
+    const context = readings[0]?.context ?? "Sample.Periodic";
     out.push({
       ref,
       connectorId,
       ...(transactionId !== undefined ? { transactionId } : {}),
       ...(time !== undefined ? { time } : {}),
-      context: readings[0]?.context ?? "Sample.Periodic",
+      context,
       readings,
       source,
       ...(ended &&
       readings.length > 0 &&
       readings.every((r) => r.context === "Transaction.Begin")
         ? { repeatsBegin: true as const }
+        : {}),
+      ...(ended &&
+      source === "TransactionEvent" &&
+      readings.length > 0 &&
+      readings.every(
+        (r) => r.context === "Sample.Periodic" || r.context === "Sample.Clock",
+      )
+        ? { endedHistory: true as const }
         : {}),
     });
   }

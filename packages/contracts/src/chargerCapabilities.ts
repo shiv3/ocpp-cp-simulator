@@ -287,6 +287,72 @@ export const configurationSeedSchema = z
   .strict();
 
 /**
+ * What the station does with the charging profiles a CSMS sends where the
+ * standard leaves it free (`chargerCapabilities.smartCharging`).
+ */
+export const smartChargingPolicySchema = z
+  .object({
+    acceptStackLevels: z
+      .object({
+        min: z.number().int().min(0).optional(),
+        max: z.number().int().min(0).optional(),
+      })
+      .strict()
+      .refine(
+        (l) => l.min === undefined || l.max === undefined || l.min <= l.max,
+        {
+          message: "min is above max",
+        },
+      )
+      .optional()
+      .describe(
+        "Stack levels the station takes (inclusive); a profile outside is Rejected (2.x reasonCode InvalidStackLevel)",
+      ),
+    acceptPurposes: z
+      .array(
+        z.enum([
+          "ChargePointMaxProfile",
+          "ChargingStationMaxProfile",
+          "TxDefaultProfile",
+          "TxProfile",
+        ]),
+      )
+      .min(1)
+      .optional()
+      .describe(
+        "Purposes the station takes; another is Rejected (2.x reasonCode UnsupportedPurpose)",
+      ),
+    acceptKinds: z
+      .array(z.enum(["Absolute", "Recurring", "Relative"]))
+      .min(1)
+      .optional()
+      .describe(
+        "Kinds the station takes; another is Rejected (2.x reasonCode UnsupportedKind)",
+      ),
+    acceptRateUnits: z
+      .array(z.enum(["A", "W"]))
+      .min(1)
+      .optional()
+      .describe(
+        "Rate units the station takes; another is Rejected (2.x reasonCode UnsupportedRateUnit)",
+      ),
+    applyLimit: z
+      .enum(["applied", "acceptedNotApplied"])
+      .optional()
+      .describe(
+        "acceptedNotApplied: a profile is stored and answered Accepted, but its limit never reaches the vehicle. Default applied",
+      ),
+    profilesLostOn: z
+      .array(z.enum(["boot", "transactionEnd", "transactionEnd:all"]))
+      .min(1)
+      .optional()
+      .describe(
+        "When the station silently forgets its profiles: boot (all of them, when it reboots), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+      ),
+  })
+  .strict();
+
+/**
  * What the charger hardware delivers (#327): the charger side of "vehicle
  * demand ∩ charger capability ∩ CSMS allocation". Per connector, in watts;
  * the station aggregate is `powerSharing` (#608), absent by default.
@@ -331,6 +397,11 @@ export const chargerCapabilitiesSchema = z
       .optional()
       .describe(
         "The configuration the station starts with: values, read-only keys, ranges, allowed values, vendor-specific keys and keys it does not support. Precedence: built-in defaults, then this block, then values the CSMS changed and the state database kept, then the station options that name a key (webSocketPingInterval, securityProfile, authorizationKey, cpoName). Absent: the built-in configuration",
+      ),
+    smartCharging: smartChargingPolicySchema
+      .optional()
+      .describe(
+        "What the station accepts, applies and forgets of the charging profiles a CSMS sends (stack levels, purposes, kinds, rate units, whether a limit reaches the vehicle, when profiles are lost). Absent: the standard behaviour",
       ),
     tariffCost: tariffCostCapabilitySchema
       .optional()
@@ -383,6 +454,19 @@ export interface ReadonlyChargerCapabilities {
       }
     >;
     readonly unsupported?: readonly string[];
+  };
+  readonly smartCharging?: {
+    readonly acceptStackLevels?: {
+      readonly min?: number;
+      readonly max?: number;
+    };
+    readonly acceptPurposes?: readonly string[];
+    readonly acceptKinds?: readonly string[];
+    readonly acceptRateUnits?: readonly string[];
+    readonly applyLimit?: "applied" | "acceptedNotApplied";
+    readonly profilesLostOn?: ReadonlyArray<
+      "boot" | "transactionEnd" | "transactionEnd:all"
+    >;
   };
   readonly tariffCost?: z.infer<typeof tariffCostCapabilitySchema>;
   readonly displayMessages?: z.infer<typeof displayMessagesCapabilitySchema>;

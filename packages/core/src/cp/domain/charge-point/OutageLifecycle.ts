@@ -497,6 +497,10 @@ export class OutageLifecycle {
   reset(reason: BootReason): void {
     const host = this.host;
     host.state.bootReason = reason;
+    // `smartCharging.profilesLostOn: boot`: the profiles do not survive it.
+    if (host.stationProfiles().policy?.profilesLostOn?.includes("boot")) {
+      host.chargePoint.clearChargingProfiles(undefined, {}, "StationReboot");
+    }
     cancelPendingStarts(host.connectors().values(), host.writeConnector);
     // The reset's own boot goes out at the next open, even when the link is
     // down and the connect below is deferred (#930).

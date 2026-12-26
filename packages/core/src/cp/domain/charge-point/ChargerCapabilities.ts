@@ -18,6 +18,10 @@ import {
   type ConfigurationSeed,
 } from "./configurationSeed";
 import {
+  smartChargingProblem,
+  type SmartChargingPolicy,
+} from "./smartChargingPolicy";
+import {
   tariffCostCapabilityProblem,
   type TariffCostCapability,
 } from "./tariffCostKeys";
@@ -46,6 +50,10 @@ export interface ChargerCapabilities {
    *  absent means the built-in configuration. Precedence and rules:
    *  `configurationSeed.ts`. */
   readonly configuration?: ConfigurationSeed;
+  /** What the station accepts, applies and forgets of the charging profiles
+   *  a CSMS sends. Absent: the standard behaviour. Rules:
+   *  `smartChargingPolicy.ts`. */
+  readonly smartCharging?: SmartChargingPolicy;
   /** OCPP 2.x block I: the station shows tariff and cost and publishes
    *  TariffCostCtrlr. Opt-in: absent means no TariffCostCtrlr variable. */
   readonly tariffCost?: TariffCostCapability;
@@ -194,6 +202,11 @@ export function chargerCapabilitiesProblem(value: unknown): string | null {
   const configuration = (value as { configuration?: unknown }).configuration;
   if (configuration !== undefined) {
     const problem = configurationSeedProblem(configuration);
+    if (problem) return `chargerCapabilities ${problem}`;
+  }
+  const smartCharging = (value as { smartCharging?: unknown }).smartCharging;
+  if (smartCharging !== undefined) {
+    const problem = smartChargingProblem(smartCharging);
     if (problem) return `chargerCapabilities ${problem}`;
   }
   const tariffCost = (value as { tariffCost?: unknown }).tariffCost;

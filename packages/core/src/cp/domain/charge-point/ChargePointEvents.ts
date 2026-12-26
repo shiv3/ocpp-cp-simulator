@@ -52,7 +52,8 @@ export type ChargingProfileClearReason =
   | "ClearChargingProfile"
   | "TransactionEnded"
   | "ConnectionClosed"
-  | "ConnectorRemoved";
+  | "ConnectorRemoved"
+  | "StationReboot";
 
 /** Profiles removed from one scope: a connector, or the station store
  *  (`connectorId` 0). */

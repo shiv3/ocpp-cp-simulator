@@ -121,6 +121,7 @@ import {
   ChargingProfileStore,
   type ApplyChargingProfileOptions,
   type ProfileRemoveCriteria,
+  type StationProfilesView,
 } from "./ChargingProfileStore";
 import { CertificateStore } from "../security/CertificateStore";
 import {
@@ -323,7 +324,6 @@ export class ChargePoint {
   private readonly _timeline: ChargePointTimeline;
   private readonly _timelineProjector: ChargePointTimelineProjector;
   private readonly _logSink: LogSink;
-  /** #878: the stores this charge point persists its own state through. */
   private readonly _repositories: ChargePointRepositories;
   private readonly _store: RepositoryStationStore;
   readonly diagnostics: StationDiagnostics; // #925-#927: uploaders, sources
@@ -989,7 +989,7 @@ export class ChargePoint {
 
   /** Read-only: install and remove profiles with `applyChargingProfile` /
    *  `clearChargingProfiles`, which report the change (#469). */
-  get stationProfiles(): Pick<ChargingProfileStore, "all" | "getActive"> {
+  get stationProfiles(): StationProfilesView {
     return this._stationProfiles;
   }
 

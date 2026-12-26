@@ -2769,6 +2769,90 @@
               },
               "additionalProperties": false
             },
+            "smartCharging": {
+              "description": "What the station accepts, applies and forgets of the charging profiles a CSMS sends (stack levels, purposes, kinds, rate units, whether a limit reaches the vehicle, when profiles are lost). Absent: the standard behaviour",
+              "type": "object",
+              "properties": {
+                "acceptStackLevels": {
+                  "description": "Stack levels the station takes (inclusive); a profile outside is Rejected (2.x reasonCode InvalidStackLevel)",
+                  "type": "object",
+                  "properties": {
+                    "min": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "max": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "acceptPurposes": {
+                  "description": "Purposes the station takes; another is Rejected (2.x reasonCode UnsupportedPurpose)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "ChargePointMaxProfile",
+                      "ChargingStationMaxProfile",
+                      "TxDefaultProfile",
+                      "TxProfile"
+                    ]
+                  }
+                },
+                "acceptKinds": {
+                  "description": "Kinds the station takes; another is Rejected (2.x reasonCode UnsupportedKind)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "Absolute",
+                      "Recurring",
+                      "Relative"
+                    ]
+                  }
+                },
+                "acceptRateUnits": {
+                  "description": "Rate units the station takes; another is Rejected (2.x reasonCode UnsupportedRateUnit)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "A",
+                      "W"
+                    ]
+                  }
+                },
+                "applyLimit": {
+                  "description": "acceptedNotApplied: a profile is stored and answered Accepted, but its limit never reaches the vehicle. Default applied",
+                  "type": "string",
+                  "enum": [
+                    "applied",
+                    "acceptedNotApplied"
+                  ]
+                },
+                "profilesLostOn": {
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "boot",
+                      "transactionEnd",
+                      "transactionEnd:all"
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
             "tariffCost": {
               "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
               "type": "object",
@@ -3991,6 +4075,90 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 50
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "smartCharging": {
+                  "description": "What the station accepts, applies and forgets of the charging profiles a CSMS sends (stack levels, purposes, kinds, rate units, whether a limit reaches the vehicle, when profiles are lost). Absent: the standard behaviour",
+                  "type": "object",
+                  "properties": {
+                    "acceptStackLevels": {
+                      "description": "Stack levels the station takes (inclusive); a profile outside is Rejected (2.x reasonCode InvalidStackLevel)",
+                      "type": "object",
+                      "properties": {
+                        "min": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "max": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "acceptPurposes": {
+                      "description": "Purposes the station takes; another is Rejected (2.x reasonCode UnsupportedPurpose)",
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "ChargePointMaxProfile",
+                          "ChargingStationMaxProfile",
+                          "TxDefaultProfile",
+                          "TxProfile"
+                        ]
+                      }
+                    },
+                    "acceptKinds": {
+                      "description": "Kinds the station takes; another is Rejected (2.x reasonCode UnsupportedKind)",
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "Absolute",
+                          "Recurring",
+                          "Relative"
+                        ]
+                      }
+                    },
+                    "acceptRateUnits": {
+                      "description": "Rate units the station takes; another is Rejected (2.x reasonCode UnsupportedRateUnit)",
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "A",
+                          "W"
+                        ]
+                      }
+                    },
+                    "applyLimit": {
+                      "description": "acceptedNotApplied: a profile is stored and answered Accepted, but its limit never reaches the vehicle. Default applied",
+                      "type": "string",
+                      "enum": [
+                        "applied",
+                        "acceptedNotApplied"
+                      ]
+                    },
+                    "profilesLostOn": {
+                      "description": "When the station silently forgets its profiles: boot (all of them, when it reboots), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "boot",
+                          "transactionEnd",
+                          "transactionEnd:all"
+                        ]
                       }
                     }
                   },
@@ -5467,6 +5635,90 @@
                                     "type": "string",
                                     "minLength": 1,
                                     "maxLength": 50
+                                  }
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "smartCharging": {
+                              "description": "What the station accepts, applies and forgets of the charging profiles a CSMS sends (stack levels, purposes, kinds, rate units, whether a limit reaches the vehicle, when profiles are lost). Absent: the standard behaviour",
+                              "type": "object",
+                              "properties": {
+                                "acceptStackLevels": {
+                                  "description": "Stack levels the station takes (inclusive); a profile outside is Rejected (2.x reasonCode InvalidStackLevel)",
+                                  "type": "object",
+                                  "properties": {
+                                    "min": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "max": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "acceptPurposes": {
+                                  "description": "Purposes the station takes; another is Rejected (2.x reasonCode UnsupportedPurpose)",
+                                  "minItems": 1,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "ChargePointMaxProfile",
+                                      "ChargingStationMaxProfile",
+                                      "TxDefaultProfile",
+                                      "TxProfile"
+                                    ]
+                                  }
+                                },
+                                "acceptKinds": {
+                                  "description": "Kinds the station takes; another is Rejected (2.x reasonCode UnsupportedKind)",
+                                  "minItems": 1,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "Absolute",
+                                      "Recurring",
+                                      "Relative"
+                                    ]
+                                  }
+                                },
+                                "acceptRateUnits": {
+                                  "description": "Rate units the station takes; another is Rejected (2.x reasonCode UnsupportedRateUnit)",
+                                  "minItems": 1,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "A",
+                                      "W"
+                                    ]
+                                  }
+                                },
+                                "applyLimit": {
+                                  "description": "acceptedNotApplied: a profile is stored and answered Accepted, but its limit never reaches the vehicle. Default applied",
+                                  "type": "string",
+                                  "enum": [
+                                    "applied",
+                                    "acceptedNotApplied"
+                                  ]
+                                },
+                                "profilesLostOn": {
+                                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                                  "minItems": 1,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "boot",
+                                      "transactionEnd",
+                                      "transactionEnd:all"
+                                    ]
                                   }
                                 }
                               },
@@ -8761,6 +9013,90 @@
               },
               "additionalProperties": false
             },
+            "smartCharging": {
+              "description": "What the station accepts, applies and forgets of the charging profiles a CSMS sends (stack levels, purposes, kinds, rate units, whether a limit reaches the vehicle, when profiles are lost). Absent: the standard behaviour",
+              "type": "object",
+              "properties": {
+                "acceptStackLevels": {
+                  "description": "Stack levels the station takes (inclusive); a profile outside is Rejected (2.x reasonCode InvalidStackLevel)",
+                  "type": "object",
+                  "properties": {
+                    "min": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "max": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "acceptPurposes": {
+                  "description": "Purposes the station takes; another is Rejected (2.x reasonCode UnsupportedPurpose)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "ChargePointMaxProfile",
+                      "ChargingStationMaxProfile",
+                      "TxDefaultProfile",
+                      "TxProfile"
+                    ]
+                  }
+                },
+                "acceptKinds": {
+                  "description": "Kinds the station takes; another is Rejected (2.x reasonCode UnsupportedKind)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "Absolute",
+                      "Recurring",
+                      "Relative"
+                    ]
+                  }
+                },
+                "acceptRateUnits": {
+                  "description": "Rate units the station takes; another is Rejected (2.x reasonCode UnsupportedRateUnit)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "A",
+                      "W"
+                    ]
+                  }
+                },
+                "applyLimit": {
+                  "description": "acceptedNotApplied: a profile is stored and answered Accepted, but its limit never reaches the vehicle. Default applied",
+                  "type": "string",
+                  "enum": [
+                    "applied",
+                    "acceptedNotApplied"
+                  ]
+                },
+                "profilesLostOn": {
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "boot",
+                      "transactionEnd",
+                      "transactionEnd:all"
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
             "tariffCost": {
               "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
               "type": "object",
@@ -10070,6 +10406,90 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 50
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "smartCharging": {
+              "description": "What the station accepts, applies and forgets of the charging profiles a CSMS sends (stack levels, purposes, kinds, rate units, whether a limit reaches the vehicle, when profiles are lost). Absent: the standard behaviour",
+              "type": "object",
+              "properties": {
+                "acceptStackLevels": {
+                  "description": "Stack levels the station takes (inclusive); a profile outside is Rejected (2.x reasonCode InvalidStackLevel)",
+                  "type": "object",
+                  "properties": {
+                    "min": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "max": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "acceptPurposes": {
+                  "description": "Purposes the station takes; another is Rejected (2.x reasonCode UnsupportedPurpose)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "ChargePointMaxProfile",
+                      "ChargingStationMaxProfile",
+                      "TxDefaultProfile",
+                      "TxProfile"
+                    ]
+                  }
+                },
+                "acceptKinds": {
+                  "description": "Kinds the station takes; another is Rejected (2.x reasonCode UnsupportedKind)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "Absolute",
+                      "Recurring",
+                      "Relative"
+                    ]
+                  }
+                },
+                "acceptRateUnits": {
+                  "description": "Rate units the station takes; another is Rejected (2.x reasonCode UnsupportedRateUnit)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "A",
+                      "W"
+                    ]
+                  }
+                },
+                "applyLimit": {
+                  "description": "acceptedNotApplied: a profile is stored and answered Accepted, but its limit never reaches the vehicle. Default applied",
+                  "type": "string",
+                  "enum": [
+                    "applied",
+                    "acceptedNotApplied"
+                  ]
+                },
+                "profilesLostOn": {
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "boot",
+                      "transactionEnd",
+                      "transactionEnd:all"
+                    ]
                   }
                 }
               },
@@ -11405,6 +11825,90 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 50
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "smartCharging": {
+              "description": "What the station accepts, applies and forgets of the charging profiles a CSMS sends (stack levels, purposes, kinds, rate units, whether a limit reaches the vehicle, when profiles are lost). Absent: the standard behaviour",
+              "type": "object",
+              "properties": {
+                "acceptStackLevels": {
+                  "description": "Stack levels the station takes (inclusive); a profile outside is Rejected (2.x reasonCode InvalidStackLevel)",
+                  "type": "object",
+                  "properties": {
+                    "min": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "max": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "acceptPurposes": {
+                  "description": "Purposes the station takes; another is Rejected (2.x reasonCode UnsupportedPurpose)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "ChargePointMaxProfile",
+                      "ChargingStationMaxProfile",
+                      "TxDefaultProfile",
+                      "TxProfile"
+                    ]
+                  }
+                },
+                "acceptKinds": {
+                  "description": "Kinds the station takes; another is Rejected (2.x reasonCode UnsupportedKind)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "Absolute",
+                      "Recurring",
+                      "Relative"
+                    ]
+                  }
+                },
+                "acceptRateUnits": {
+                  "description": "Rate units the station takes; another is Rejected (2.x reasonCode UnsupportedRateUnit)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "A",
+                      "W"
+                    ]
+                  }
+                },
+                "applyLimit": {
+                  "description": "acceptedNotApplied: a profile is stored and answered Accepted, but its limit never reaches the vehicle. Default applied",
+                  "type": "string",
+                  "enum": [
+                    "applied",
+                    "acceptedNotApplied"
+                  ]
+                },
+                "profilesLostOn": {
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "boot",
+                      "transactionEnd",
+                      "transactionEnd:all"
+                    ]
                   }
                 }
               },
@@ -14088,6 +14592,90 @@
               },
               "additionalProperties": false
             },
+            "smartCharging": {
+              "description": "What the station accepts, applies and forgets of the charging profiles a CSMS sends (stack levels, purposes, kinds, rate units, whether a limit reaches the vehicle, when profiles are lost). Absent: the standard behaviour",
+              "type": "object",
+              "properties": {
+                "acceptStackLevels": {
+                  "description": "Stack levels the station takes (inclusive); a profile outside is Rejected (2.x reasonCode InvalidStackLevel)",
+                  "type": "object",
+                  "properties": {
+                    "min": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "max": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "acceptPurposes": {
+                  "description": "Purposes the station takes; another is Rejected (2.x reasonCode UnsupportedPurpose)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "ChargePointMaxProfile",
+                      "ChargingStationMaxProfile",
+                      "TxDefaultProfile",
+                      "TxProfile"
+                    ]
+                  }
+                },
+                "acceptKinds": {
+                  "description": "Kinds the station takes; another is Rejected (2.x reasonCode UnsupportedKind)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "Absolute",
+                      "Recurring",
+                      "Relative"
+                    ]
+                  }
+                },
+                "acceptRateUnits": {
+                  "description": "Rate units the station takes; another is Rejected (2.x reasonCode UnsupportedRateUnit)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "A",
+                      "W"
+                    ]
+                  }
+                },
+                "applyLimit": {
+                  "description": "acceptedNotApplied: a profile is stored and answered Accepted, but its limit never reaches the vehicle. Default applied",
+                  "type": "string",
+                  "enum": [
+                    "applied",
+                    "acceptedNotApplied"
+                  ]
+                },
+                "profilesLostOn": {
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "boot",
+                      "transactionEnd",
+                      "transactionEnd:all"
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
             "tariffCost": {
               "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
               "type": "object",
@@ -15117,6 +15705,90 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 50
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "smartCharging": {
+              "description": "What the station accepts, applies and forgets of the charging profiles a CSMS sends (stack levels, purposes, kinds, rate units, whether a limit reaches the vehicle, when profiles are lost). Absent: the standard behaviour",
+              "type": "object",
+              "properties": {
+                "acceptStackLevels": {
+                  "description": "Stack levels the station takes (inclusive); a profile outside is Rejected (2.x reasonCode InvalidStackLevel)",
+                  "type": "object",
+                  "properties": {
+                    "min": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "max": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "acceptPurposes": {
+                  "description": "Purposes the station takes; another is Rejected (2.x reasonCode UnsupportedPurpose)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "ChargePointMaxProfile",
+                      "ChargingStationMaxProfile",
+                      "TxDefaultProfile",
+                      "TxProfile"
+                    ]
+                  }
+                },
+                "acceptKinds": {
+                  "description": "Kinds the station takes; another is Rejected (2.x reasonCode UnsupportedKind)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "Absolute",
+                      "Recurring",
+                      "Relative"
+                    ]
+                  }
+                },
+                "acceptRateUnits": {
+                  "description": "Rate units the station takes; another is Rejected (2.x reasonCode UnsupportedRateUnit)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "A",
+                      "W"
+                    ]
+                  }
+                },
+                "applyLimit": {
+                  "description": "acceptedNotApplied: a profile is stored and answered Accepted, but its limit never reaches the vehicle. Default applied",
+                  "type": "string",
+                  "enum": [
+                    "applied",
+                    "acceptedNotApplied"
+                  ]
+                },
+                "profilesLostOn": {
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "boot",
+                      "transactionEnd",
+                      "transactionEnd:all"
+                    ]
                   }
                 }
               },
@@ -17141,6 +17813,90 @@
                   },
                   "additionalProperties": false
                 },
+                "smartCharging": {
+                  "description": "What the station accepts, applies and forgets of the charging profiles a CSMS sends (stack levels, purposes, kinds, rate units, whether a limit reaches the vehicle, when profiles are lost). Absent: the standard behaviour",
+                  "type": "object",
+                  "properties": {
+                    "acceptStackLevels": {
+                      "description": "Stack levels the station takes (inclusive); a profile outside is Rejected (2.x reasonCode InvalidStackLevel)",
+                      "type": "object",
+                      "properties": {
+                        "min": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "max": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "acceptPurposes": {
+                      "description": "Purposes the station takes; another is Rejected (2.x reasonCode UnsupportedPurpose)",
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "ChargePointMaxProfile",
+                          "ChargingStationMaxProfile",
+                          "TxDefaultProfile",
+                          "TxProfile"
+                        ]
+                      }
+                    },
+                    "acceptKinds": {
+                      "description": "Kinds the station takes; another is Rejected (2.x reasonCode UnsupportedKind)",
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "Absolute",
+                          "Recurring",
+                          "Relative"
+                        ]
+                      }
+                    },
+                    "acceptRateUnits": {
+                      "description": "Rate units the station takes; another is Rejected (2.x reasonCode UnsupportedRateUnit)",
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "A",
+                          "W"
+                        ]
+                      }
+                    },
+                    "applyLimit": {
+                      "description": "acceptedNotApplied: a profile is stored and answered Accepted, but its limit never reaches the vehicle. Default applied",
+                      "type": "string",
+                      "enum": [
+                        "applied",
+                        "acceptedNotApplied"
+                      ]
+                    },
+                    "profilesLostOn": {
+                      "description": "When the station silently forgets its profiles: boot (all of them, when it reboots), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "boot",
+                          "transactionEnd",
+                          "transactionEnd:all"
+                        ]
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                },
                 "tariffCost": {
                   "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
                   "type": "object",
@@ -18617,6 +19373,90 @@
                                     "type": "string",
                                     "minLength": 1,
                                     "maxLength": 50
+                                  }
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "smartCharging": {
+                              "description": "What the station accepts, applies and forgets of the charging profiles a CSMS sends (stack levels, purposes, kinds, rate units, whether a limit reaches the vehicle, when profiles are lost). Absent: the standard behaviour",
+                              "type": "object",
+                              "properties": {
+                                "acceptStackLevels": {
+                                  "description": "Stack levels the station takes (inclusive); a profile outside is Rejected (2.x reasonCode InvalidStackLevel)",
+                                  "type": "object",
+                                  "properties": {
+                                    "min": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "max": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "acceptPurposes": {
+                                  "description": "Purposes the station takes; another is Rejected (2.x reasonCode UnsupportedPurpose)",
+                                  "minItems": 1,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "ChargePointMaxProfile",
+                                      "ChargingStationMaxProfile",
+                                      "TxDefaultProfile",
+                                      "TxProfile"
+                                    ]
+                                  }
+                                },
+                                "acceptKinds": {
+                                  "description": "Kinds the station takes; another is Rejected (2.x reasonCode UnsupportedKind)",
+                                  "minItems": 1,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "Absolute",
+                                      "Recurring",
+                                      "Relative"
+                                    ]
+                                  }
+                                },
+                                "acceptRateUnits": {
+                                  "description": "Rate units the station takes; another is Rejected (2.x reasonCode UnsupportedRateUnit)",
+                                  "minItems": 1,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "A",
+                                      "W"
+                                    ]
+                                  }
+                                },
+                                "applyLimit": {
+                                  "description": "acceptedNotApplied: a profile is stored and answered Accepted, but its limit never reaches the vehicle. Default applied",
+                                  "type": "string",
+                                  "enum": [
+                                    "applied",
+                                    "acceptedNotApplied"
+                                  ]
+                                },
+                                "profilesLostOn": {
+                                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                                  "minItems": 1,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "boot",
+                                      "transactionEnd",
+                                      "transactionEnd:all"
+                                    ]
                                   }
                                 }
                               },

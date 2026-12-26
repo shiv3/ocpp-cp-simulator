@@ -383,6 +383,7 @@ export function validateScenarioGraph(def: {
     issues.push(...checkCalls(origin, program));
   }
   issues.push(...checkSwitchCases(def.nodes));
+  issues.push(...checkStatusChangeFields(def.nodes));
 
   const flowNode = def.nodes.find(
     (n) =>
@@ -624,6 +625,36 @@ function checkCalls(origin: GraphNodeLike, program: Program): GraphIssue[] {
  * picked up by a `{ "exists": false }` case only, so that one is never
  * reported as shadowed by an always-true matcher.
  */
+/** The report fields a `statusChange` node never read (they belong to `statusNotification`). */
+export const STATUS_CHANGE_IGNORED_FIELDS = [
+  "errorCode",
+  "info",
+  "vendorErrorCode",
+  "vendorId",
+] as const;
+
+function checkStatusChangeFields(
+  nodes: readonly GraphNodeLike[],
+): GraphIssue[] {
+  const issues: GraphIssue[] = [];
+  for (const node of nodes) {
+    if (node.type !== ScenarioNodeType.STATUS_CHANGE) continue;
+    const data = (node.data ?? {}) as Record<string, unknown>;
+    const fields = STATUS_CHANGE_IGNORED_FIELDS.filter(
+      (key) => data[key] !== undefined,
+    );
+    if (fields.length > 0) {
+      issues.push({
+        code: "statusChangeFieldIgnored",
+        nodeId: node.id,
+        severity: "warning",
+        data: { fields },
+      });
+    }
+  }
+  return issues;
+}
+
 function checkSwitchCases(nodes: readonly GraphNodeLike[]): GraphIssue[] {
   const issues: GraphIssue[] = [];
   for (const node of nodes) {

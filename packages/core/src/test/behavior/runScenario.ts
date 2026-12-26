@@ -78,13 +78,18 @@ export interface ScenarioRun {
 export function startScenario(
   run: BehaviorRun,
   def: ScenarioDefinition,
+  /** Callbacks the embedder adds to the station's (a `log` to read the run's log). */
+  extra: { log?: (message: string, level?: string) => void } = {},
 ): ScenarioRun {
   const connector = run.cp.getConnector(def.targetId ?? 1);
   if (!connector) throw new Error("no such connector");
-  const callbacks = createScenarioExecutorCallbacks({
-    chargePoint: run.cp,
-    connector,
-  });
+  const callbacks = {
+    ...createScenarioExecutorCallbacks({
+      chargePoint: run.cp,
+      connector,
+    }),
+    ...extra,
+  } as ReturnType<typeof createScenarioExecutorCallbacks>;
   const events = new EventEmitter<ScenarioEvents>();
   let state: "running" | "completed" | "error" = "running";
   let error: string | undefined;

@@ -316,6 +316,11 @@ export type GraphIssueCode =
    *  identical or matches every present value (schema 1.7). `data.handle` is
    *  the unreachable case, `data.shadowedBy` the earlier one's handle. */
   | "unreachableCase"
+  /** A `statusChange` node carries `errorCode`, `info`, `vendorErrorCode` or
+   *  `vendorId`: the node never read them, so the StatusNotification goes out
+   *  with `errorCode: "NoError"`. Use a `statusNotification` node. `data.fields`
+   *  lists them. */
+  | "statusChangeFieldIgnored"
   /** An edge with `kind: "timeout"` (schema 1.8) out of a node that is not
    *  a trigger wait (or that ends its branch): it is never followed. */
   | "timeoutEdgeOnNonWait"

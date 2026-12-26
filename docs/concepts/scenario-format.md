@@ -232,6 +232,14 @@ A trigger's `timeout` is in seconds; `0` or absent waits forever. A `delay` need
 `Preparing`, `Charging`, `SuspendedEVSE`, `SuspendedEV`, `Finishing`,
 `Reserved`, `Unavailable`, `Faulted`.
 
+### `statusChange` ignores `errorCode`
+
+A `statusChange` node moves the connector to `status` and reports it with `errorCode: "NoError"`. `errorCode`, `info`,
+`vendorErrorCode` and `vendorId` belong to the `statusNotification` node and are not read here. A saved scenario that
+carries them still runs, as it always did; the run's log warns once per node, and the validation reports
+`statusChangeFieldIgnored` (a warning, `data.fields` lists them). Use a `statusNotification` node to send a status with an
+error code.
+
 ### Steps that cannot do what they say
 
 A step that would do nothing fails the run (state `error`, verdict BLOCKED)
@@ -240,9 +248,6 @@ instead of reading as done:
 - `notification` with a `messageType` other than `Heartbeat` or
   `StatusNotification`, or a `StatusNotification` without `payload.status`:
   nothing would be sent. Send other messages with an `ocppCall` node.
-- `statusChange` with an `errorCode`, `info`, `vendorErrorCode` or `vendorId`: the node moves the connector to
-  `status` and reports it with `errorCode: "NoError"`; these fields were never read, so a Faulted report with a
-  fault code was sent without it. Use a `statusNotification` node to send a status with an error code.
 - `transaction` `stop` when the connector has no transaction and no
   `transaction` `start` node ran before it in the run.
 - `meterValue` with `autoIncrement` and a value bound (`maxValue`,
@@ -866,6 +871,8 @@ counts, so a node only a `duplicateHandle` edge leads to is unreachable), and, f
   purpose is `callResponse` with `kind: "none"`.
 - `unknownMatcher`, `badMatcherArgument`, `unreachableCase` (warnings, on a `switch`, with `data.handle` naming
   the `case-<n>`; not path-dependent) — see [`$match` cases](#switch-match-cases-schema-17).
+- `statusChangeFieldIgnored` (warning, on a `statusChange` node, `data.fields`) — it carries `errorCode`, `info`,
+  `vendorErrorCode` or `vendorId`, which that node never reads; see [`statusChange` ignores `errorCode`](#statuschange-ignores-errorcode).
 - `edgeIntoStart` (warning) — an edge back into a Start that fans out. It is
   followed, but Start then runs as a step: the run goes on along its first
   edge only. Into a Start with one edge it is an ordinary loop.

@@ -1,3 +1,4 @@
+import { STATUS_CHANGE_IGNORED_FIELDS } from "../../../../scenario/scenarioGraphValidator";
 import type {
   ConnectorPlugNodeData,
   DelayNodeData,
@@ -14,25 +15,24 @@ import { passOverWithoutTransaction } from "./noTransaction";
 /**
  * Execute status change node
  */
-const STATUS_REPORT_FIELDS = [
-  "errorCode",
-  "info",
-  "vendorErrorCode",
-  "vendorId",
-] as const;
-
 export async function executeStatusChange(
   ctx: NodeRunContext,
+  nodeId: string,
   data: StatusChangeNodeData,
 ): Promise<void> {
-  // The report fields belong to `statusNotification`. A `statusChange` that
-  // carried them used to send a StatusNotification without them.
-  const stray = STATUS_REPORT_FIELDS.filter(
+  // The report fields belong to `statusNotification`; this node never read
+  // them. A saved scenario may carry them, so it still runs: once per run the
+  // log says what was ignored.
+  const ignored = STATUS_CHANGE_IGNORED_FIELDS.filter(
     (key) => (data as Record<string, unknown>)[key] !== undefined,
   );
-  if (stray.length > 0) {
-    throw new Error(
-      `statusChange does not take ${stray.join(", ")}: it only moves the connector to a status and reports it with errorCode NoError. Use a statusNotification node to report a status with an errorCode`,
+  const warned = (ctx.runState.statusChangeWarned ??=
+    new Set<string>()) as Set<string>;
+  if (ignored.length > 0 && !warned.has(nodeId)) {
+    warned.add(nodeId);
+    ctx.callbacks.log?.(
+      `statusChange node ${nodeId} ignores ${ignored.join(", ")}: it only moves the connector to ${data.status} and reports it with errorCode NoError. Use a statusNotification node to send an error code`,
+      "warn",
     );
   }
   if (ctx.callbacks.onStatusChange) {

@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import type { Behavior } from "@ocpp-cp-simulator/contracts/behavior";
 import { OCPPStatus } from "../../cp/domain/types/OcppTypes";
 import { runBehavior, type BehaviorRun } from "./runBehavior";
+import { validateScenarioGraph } from "../../scenario/scenarioGraphValidator";
 import { definition, startScenario } from "./runScenario";
 
 let run: BehaviorRun | undefined;
@@ -30,17 +31,40 @@ const faulted = (extra: Record<string, unknown> = {}) =>
     },
   ]);
 
-test("a statusChange that carries an errorCode fails the run and sends nothing", async () => {
+test("a saved statusChange that carries an errorCode still runs: it warns once and sends NoError", async () => {
   run = await runBehavior({ version: "1.6", behaviors: [driver] });
   await run.advanceInSteps(3_000, 500);
-  const before = run.callsOf("StatusNotification").length;
-  const s = startScenario(run, faulted({ errorCode: "GroundFailure" }));
+  const logged: Array<[string, string | undefined]> = [];
+  const s = startScenario(run, faulted({ errorCode: "GroundFailure" }), {
+    log: (message, level) => logged.push([message, level]),
+  });
   await run.advanceInSteps(2_000, 500);
-  expect(s.state()).toBe("error");
-  expect(s.error()).toContain("statusChange does not take errorCode");
-  expect(s.error()).toContain("statusNotification");
-  expect(run.callsOf("StatusNotification")).toHaveLength(before);
-  expect(run.cp.getConnector(1)!.status).toBe(OCPPStatus.Charging);
+  expect(s.state()).toBe("completed");
+  expect(run.callsOf("StatusNotification").at(-1)!.payload).toEqual({
+    connectorId: 1,
+    errorCode: "NoError",
+    status: "Faulted",
+  });
+  const warnings = logged.filter(
+    ([m, l]) => l === "warn" && /ignores errorCode/.test(m),
+  );
+  expect(warnings).toHaveLength(1);
+  expect(warnings[0]![0]).toContain("statusNotification");
+});
+
+test("the validation reports the ignored fields of a statusChange node", () => {
+  const issues = validateScenarioGraph(
+    faulted({ errorCode: "GroundFailure", info: "x" }),
+  );
+  expect(issues).toContainEqual({
+    code: "statusChangeFieldIgnored",
+    nodeId: "f",
+    severity: "warning",
+    data: { fields: ["errorCode", "info"] },
+  });
+  expect(validateScenarioGraph(faulted())).not.toContainEqual(
+    expect.objectContaining({ code: "statusChangeFieldIgnored" }),
+  );
 });
 
 test("a plain statusChange to Faulted still reports Faulted with NoError and stays Faulted", async () => {

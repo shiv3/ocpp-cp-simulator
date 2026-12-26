@@ -2769,6 +2769,77 @@
               },
               "additionalProperties": false
             },
+            "faults": {
+              "description": "Faults the station applies at its transport edge, tried in order: malformed or truncated frames, silence, a reboot or a dropped connection after a given answer or message, no reconnect. OCPP-J only. Absent: none",
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "when": {
+                    "type": "object",
+                    "properties": {
+                      "on": {
+                        "type": "string",
+                        "pattern": "^((reply|sent):[A-Za-z][A-Za-z0-9]{0,63}|dropped)$",
+                        "description": "reply:<Action> (the station answers that CSMS CALL), sent:<Action> (the station sends that CALL) or dropped (the connection closed)"
+                      },
+                      "nth": {
+                        "description": "The n-th match fires (1-based, default 1)",
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "match": {
+                        "description": "Partial match on the payload of the frame (objects as a subset); reply and sent triggers only",
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "on"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "do": {
+                    "type": "string",
+                    "enum": [
+                      "malformedJson",
+                      "truncateFrame",
+                      "silence",
+                      "reboot",
+                      "dropConnection",
+                      "noReconnect"
+                    ],
+                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                  },
+                  "every": {
+                    "description": "Fire on every match from nth on, not once",
+                    "type": "boolean"
+                  },
+                  "afterMs": {
+                    "description": "reboot, dropConnection, noReconnect: delay of the effect",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400000
+                  },
+                  "forMs": {
+                    "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400000
+                  }
+                },
+                "required": [
+                  "when",
+                  "do"
+                ],
+                "additionalProperties": false
+              }
+            },
             "tariffCost": {
               "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
               "type": "object",
@@ -3995,6 +4066,77 @@
                     }
                   },
                   "additionalProperties": false
+                },
+                "faults": {
+                  "description": "Faults the station applies at its transport edge, tried in order: malformed or truncated frames, silence, a reboot or a dropped connection after a given answer or message, no reconnect. OCPP-J only. Absent: none",
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "when": {
+                        "type": "object",
+                        "properties": {
+                          "on": {
+                            "type": "string",
+                            "pattern": "^((reply|sent):[A-Za-z][A-Za-z0-9]{0,63}|dropped)$",
+                            "description": "reply:<Action> (the station answers that CSMS CALL), sent:<Action> (the station sends that CALL) or dropped (the connection closed)"
+                          },
+                          "nth": {
+                            "description": "The n-th match fires (1-based, default 1)",
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991
+                          },
+                          "match": {
+                            "description": "Partial match on the payload of the frame (objects as a subset); reply and sent triggers only",
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {}
+                          }
+                        },
+                        "required": [
+                          "on"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "do": {
+                        "type": "string",
+                        "enum": [
+                          "malformedJson",
+                          "truncateFrame",
+                          "silence",
+                          "reboot",
+                          "dropConnection",
+                          "noReconnect"
+                        ],
+                        "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                      },
+                      "every": {
+                        "description": "Fire on every match from nth on, not once",
+                        "type": "boolean"
+                      },
+                      "afterMs": {
+                        "description": "reboot, dropConnection, noReconnect: delay of the effect",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 86400000
+                      },
+                      "forMs": {
+                        "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 86400000
+                      }
+                    },
+                    "required": [
+                      "when",
+                      "do"
+                    ],
+                    "additionalProperties": false
+                  }
                 },
                 "tariffCost": {
                   "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
@@ -5471,6 +5613,77 @@
                                 }
                               },
                               "additionalProperties": false
+                            },
+                            "faults": {
+                              "description": "Faults the station applies at its transport edge, tried in order: malformed or truncated frames, silence, a reboot or a dropped connection after a given answer or message, no reconnect. OCPP-J only. Absent: none",
+                              "maxItems": 100,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "when": {
+                                    "type": "object",
+                                    "properties": {
+                                      "on": {
+                                        "type": "string",
+                                        "pattern": "^((reply|sent):[A-Za-z][A-Za-z0-9]{0,63}|dropped)$",
+                                        "description": "reply:<Action> (the station answers that CSMS CALL), sent:<Action> (the station sends that CALL) or dropped (the connection closed)"
+                                      },
+                                      "nth": {
+                                        "description": "The n-th match fires (1-based, default 1)",
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "match": {
+                                        "description": "Partial match on the payload of the frame (objects as a subset); reply and sent triggers only",
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "type": "string"
+                                        },
+                                        "additionalProperties": {}
+                                      }
+                                    },
+                                    "required": [
+                                      "on"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "do": {
+                                    "type": "string",
+                                    "enum": [
+                                      "malformedJson",
+                                      "truncateFrame",
+                                      "silence",
+                                      "reboot",
+                                      "dropConnection",
+                                      "noReconnect"
+                                    ],
+                                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                                  },
+                                  "every": {
+                                    "description": "Fire on every match from nth on, not once",
+                                    "type": "boolean"
+                                  },
+                                  "afterMs": {
+                                    "description": "reboot, dropConnection, noReconnect: delay of the effect",
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 86400000
+                                  },
+                                  "forMs": {
+                                    "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 86400000
+                                  }
+                                },
+                                "required": [
+                                  "when",
+                                  "do"
+                                ],
+                                "additionalProperties": false
+                              }
                             },
                             "tariffCost": {
                               "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
@@ -8761,6 +8974,77 @@
               },
               "additionalProperties": false
             },
+            "faults": {
+              "description": "Faults the station applies at its transport edge, tried in order: malformed or truncated frames, silence, a reboot or a dropped connection after a given answer or message, no reconnect. OCPP-J only. Absent: none",
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "when": {
+                    "type": "object",
+                    "properties": {
+                      "on": {
+                        "type": "string",
+                        "pattern": "^((reply|sent):[A-Za-z][A-Za-z0-9]{0,63}|dropped)$",
+                        "description": "reply:<Action> (the station answers that CSMS CALL), sent:<Action> (the station sends that CALL) or dropped (the connection closed)"
+                      },
+                      "nth": {
+                        "description": "The n-th match fires (1-based, default 1)",
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "match": {
+                        "description": "Partial match on the payload of the frame (objects as a subset); reply and sent triggers only",
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "on"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "do": {
+                    "type": "string",
+                    "enum": [
+                      "malformedJson",
+                      "truncateFrame",
+                      "silence",
+                      "reboot",
+                      "dropConnection",
+                      "noReconnect"
+                    ],
+                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                  },
+                  "every": {
+                    "description": "Fire on every match from nth on, not once",
+                    "type": "boolean"
+                  },
+                  "afterMs": {
+                    "description": "reboot, dropConnection, noReconnect: delay of the effect",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400000
+                  },
+                  "forMs": {
+                    "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400000
+                  }
+                },
+                "required": [
+                  "when",
+                  "do"
+                ],
+                "additionalProperties": false
+              }
+            },
             "tariffCost": {
               "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
               "type": "object",
@@ -10074,6 +10358,77 @@
                 }
               },
               "additionalProperties": false
+            },
+            "faults": {
+              "description": "Faults the station applies at its transport edge, tried in order: malformed or truncated frames, silence, a reboot or a dropped connection after a given answer or message, no reconnect. OCPP-J only. Absent: none",
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "when": {
+                    "type": "object",
+                    "properties": {
+                      "on": {
+                        "type": "string",
+                        "pattern": "^((reply|sent):[A-Za-z][A-Za-z0-9]{0,63}|dropped)$",
+                        "description": "reply:<Action> (the station answers that CSMS CALL), sent:<Action> (the station sends that CALL) or dropped (the connection closed)"
+                      },
+                      "nth": {
+                        "description": "The n-th match fires (1-based, default 1)",
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "match": {
+                        "description": "Partial match on the payload of the frame (objects as a subset); reply and sent triggers only",
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "on"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "do": {
+                    "type": "string",
+                    "enum": [
+                      "malformedJson",
+                      "truncateFrame",
+                      "silence",
+                      "reboot",
+                      "dropConnection",
+                      "noReconnect"
+                    ],
+                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                  },
+                  "every": {
+                    "description": "Fire on every match from nth on, not once",
+                    "type": "boolean"
+                  },
+                  "afterMs": {
+                    "description": "reboot, dropConnection, noReconnect: delay of the effect",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400000
+                  },
+                  "forMs": {
+                    "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400000
+                  }
+                },
+                "required": [
+                  "when",
+                  "do"
+                ],
+                "additionalProperties": false
+              }
             },
             "tariffCost": {
               "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
@@ -11409,6 +11764,77 @@
                 }
               },
               "additionalProperties": false
+            },
+            "faults": {
+              "description": "Faults the station applies at its transport edge, tried in order: malformed or truncated frames, silence, a reboot or a dropped connection after a given answer or message, no reconnect. OCPP-J only. Absent: none",
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "when": {
+                    "type": "object",
+                    "properties": {
+                      "on": {
+                        "type": "string",
+                        "pattern": "^((reply|sent):[A-Za-z][A-Za-z0-9]{0,63}|dropped)$",
+                        "description": "reply:<Action> (the station answers that CSMS CALL), sent:<Action> (the station sends that CALL) or dropped (the connection closed)"
+                      },
+                      "nth": {
+                        "description": "The n-th match fires (1-based, default 1)",
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "match": {
+                        "description": "Partial match on the payload of the frame (objects as a subset); reply and sent triggers only",
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "on"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "do": {
+                    "type": "string",
+                    "enum": [
+                      "malformedJson",
+                      "truncateFrame",
+                      "silence",
+                      "reboot",
+                      "dropConnection",
+                      "noReconnect"
+                    ],
+                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                  },
+                  "every": {
+                    "description": "Fire on every match from nth on, not once",
+                    "type": "boolean"
+                  },
+                  "afterMs": {
+                    "description": "reboot, dropConnection, noReconnect: delay of the effect",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400000
+                  },
+                  "forMs": {
+                    "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400000
+                  }
+                },
+                "required": [
+                  "when",
+                  "do"
+                ],
+                "additionalProperties": false
+              }
             },
             "tariffCost": {
               "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
@@ -14088,6 +14514,77 @@
               },
               "additionalProperties": false
             },
+            "faults": {
+              "description": "Faults the station applies at its transport edge, tried in order: malformed or truncated frames, silence, a reboot or a dropped connection after a given answer or message, no reconnect. OCPP-J only. Absent: none",
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "when": {
+                    "type": "object",
+                    "properties": {
+                      "on": {
+                        "type": "string",
+                        "pattern": "^((reply|sent):[A-Za-z][A-Za-z0-9]{0,63}|dropped)$",
+                        "description": "reply:<Action> (the station answers that CSMS CALL), sent:<Action> (the station sends that CALL) or dropped (the connection closed)"
+                      },
+                      "nth": {
+                        "description": "The n-th match fires (1-based, default 1)",
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "match": {
+                        "description": "Partial match on the payload of the frame (objects as a subset); reply and sent triggers only",
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "on"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "do": {
+                    "type": "string",
+                    "enum": [
+                      "malformedJson",
+                      "truncateFrame",
+                      "silence",
+                      "reboot",
+                      "dropConnection",
+                      "noReconnect"
+                    ],
+                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                  },
+                  "every": {
+                    "description": "Fire on every match from nth on, not once",
+                    "type": "boolean"
+                  },
+                  "afterMs": {
+                    "description": "reboot, dropConnection, noReconnect: delay of the effect",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400000
+                  },
+                  "forMs": {
+                    "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400000
+                  }
+                },
+                "required": [
+                  "when",
+                  "do"
+                ],
+                "additionalProperties": false
+              }
+            },
             "tariffCost": {
               "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
               "type": "object",
@@ -15121,6 +15618,77 @@
                 }
               },
               "additionalProperties": false
+            },
+            "faults": {
+              "description": "Faults the station applies at its transport edge, tried in order: malformed or truncated frames, silence, a reboot or a dropped connection after a given answer or message, no reconnect. OCPP-J only. Absent: none",
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "when": {
+                    "type": "object",
+                    "properties": {
+                      "on": {
+                        "type": "string",
+                        "pattern": "^((reply|sent):[A-Za-z][A-Za-z0-9]{0,63}|dropped)$",
+                        "description": "reply:<Action> (the station answers that CSMS CALL), sent:<Action> (the station sends that CALL) or dropped (the connection closed)"
+                      },
+                      "nth": {
+                        "description": "The n-th match fires (1-based, default 1)",
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "match": {
+                        "description": "Partial match on the payload of the frame (objects as a subset); reply and sent triggers only",
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "on"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "do": {
+                    "type": "string",
+                    "enum": [
+                      "malformedJson",
+                      "truncateFrame",
+                      "silence",
+                      "reboot",
+                      "dropConnection",
+                      "noReconnect"
+                    ],
+                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                  },
+                  "every": {
+                    "description": "Fire on every match from nth on, not once",
+                    "type": "boolean"
+                  },
+                  "afterMs": {
+                    "description": "reboot, dropConnection, noReconnect: delay of the effect",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400000
+                  },
+                  "forMs": {
+                    "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 86400000
+                  }
+                },
+                "required": [
+                  "when",
+                  "do"
+                ],
+                "additionalProperties": false
+              }
             },
             "tariffCost": {
               "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
@@ -17141,6 +17709,77 @@
                   },
                   "additionalProperties": false
                 },
+                "faults": {
+                  "description": "Faults the station applies at its transport edge, tried in order: malformed or truncated frames, silence, a reboot or a dropped connection after a given answer or message, no reconnect. OCPP-J only. Absent: none",
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "when": {
+                        "type": "object",
+                        "properties": {
+                          "on": {
+                            "type": "string",
+                            "pattern": "^((reply|sent):[A-Za-z][A-Za-z0-9]{0,63}|dropped)$",
+                            "description": "reply:<Action> (the station answers that CSMS CALL), sent:<Action> (the station sends that CALL) or dropped (the connection closed)"
+                          },
+                          "nth": {
+                            "description": "The n-th match fires (1-based, default 1)",
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991
+                          },
+                          "match": {
+                            "description": "Partial match on the payload of the frame (objects as a subset); reply and sent triggers only",
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {}
+                          }
+                        },
+                        "required": [
+                          "on"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "do": {
+                        "type": "string",
+                        "enum": [
+                          "malformedJson",
+                          "truncateFrame",
+                          "silence",
+                          "reboot",
+                          "dropConnection",
+                          "noReconnect"
+                        ],
+                        "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                      },
+                      "every": {
+                        "description": "Fire on every match from nth on, not once",
+                        "type": "boolean"
+                      },
+                      "afterMs": {
+                        "description": "reboot, dropConnection, noReconnect: delay of the effect",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 86400000
+                      },
+                      "forMs": {
+                        "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 86400000
+                      }
+                    },
+                    "required": [
+                      "when",
+                      "do"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
                 "tariffCost": {
                   "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",
                   "type": "object",
@@ -18621,6 +19260,77 @@
                                 }
                               },
                               "additionalProperties": false
+                            },
+                            "faults": {
+                              "description": "Faults the station applies at its transport edge, tried in order: malformed or truncated frames, silence, a reboot or a dropped connection after a given answer or message, no reconnect. OCPP-J only. Absent: none",
+                              "maxItems": 100,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "when": {
+                                    "type": "object",
+                                    "properties": {
+                                      "on": {
+                                        "type": "string",
+                                        "pattern": "^((reply|sent):[A-Za-z][A-Za-z0-9]{0,63}|dropped)$",
+                                        "description": "reply:<Action> (the station answers that CSMS CALL), sent:<Action> (the station sends that CALL) or dropped (the connection closed)"
+                                      },
+                                      "nth": {
+                                        "description": "The n-th match fires (1-based, default 1)",
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "match": {
+                                        "description": "Partial match on the payload of the frame (objects as a subset); reply and sent triggers only",
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "type": "string"
+                                        },
+                                        "additionalProperties": {}
+                                      }
+                                    },
+                                    "required": [
+                                      "on"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "do": {
+                                    "type": "string",
+                                    "enum": [
+                                      "malformedJson",
+                                      "truncateFrame",
+                                      "silence",
+                                      "reboot",
+                                      "dropConnection",
+                                      "noReconnect"
+                                    ],
+                                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                                  },
+                                  "every": {
+                                    "description": "Fire on every match from nth on, not once",
+                                    "type": "boolean"
+                                  },
+                                  "afterMs": {
+                                    "description": "reboot, dropConnection, noReconnect: delay of the effect",
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 86400000
+                                  },
+                                  "forMs": {
+                                    "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 86400000
+                                  }
+                                },
+                                "required": [
+                                  "when",
+                                  "do"
+                                ],
+                                "additionalProperties": false
+                              }
                             },
                             "tariffCost": {
                               "description": "OCPP 2.x: the station shows tariff and cost (TariffCostCtrlr); absent: the variables are not published",

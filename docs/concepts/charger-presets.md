@@ -10,6 +10,7 @@ sources:
   - packages/contracts/src/schemas/fleet.ts (blueprintSchema, blueprintSourceSchema)
   - packages/contracts/src/chargerCapabilities.ts (configurationSeedSchema)
   - packages/core/src/cp/domain/charge-point/configurationSeed.ts
+  - packages/core/src/cp/domain/charge-point/wireFaults.ts
   - "issue #331"
   - "issue #241"
 related:
@@ -172,6 +173,63 @@ variables only. A name in `unsupported` that a feature of the station defines la
 accepted (it is unsupported either way). The checks that exist independently of
 the seed still apply on top: a 1.6 interval is non-negative, a measurand list
 names only 1.6 measurands and stays within its `...MaxLength` key.
+
+## Scripted faults
+
+`params.chargerCapabilities.faults` is an optional, strictly validated list of
+faults the station applies at its transport edge, the declarative form of the
+scenario [`rawFrame` and `stationReboot`](scenario-format.md#rawframe-and-stationreboot-notes)
+nodes. It lives in the same `chargerCapabilities` JSON as `configuration`;
+absent, nothing changes and no default wire frame differs. The list is
+OCPP-J only (a SOAP station refuses it at creation) and works on 1.6J and 2.x
+alike.
+
+```json
+"faults": [
+  { "when": { "on": "reply:GetConfiguration" }, "do": "malformedJson" },
+  { "when": { "on": "sent:BootNotification", "nth": 2 }, "do": "reboot", "afterMs": 500 },
+  { "when": { "on": "sent:StatusNotification", "match": { "status": "Faulted" } }, "do": "silence", "forMs": 60000 },
+  { "when": { "on": "dropped" }, "do": "noReconnect" }
+]
+```
+
+| Field        | Meaning                                                                                                                                                                                                                                                        |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `when.on`    | `reply:<Action>`: the station's answer (result or error) to that CSMS CALL. `sent:<Action>`: a CALL the station sends. `dropped`: the connection closed (not by `disconnect()` or on dispose)                                                                  |
+| `when.nth`   | The n-th match fires, 1-based, default 1; each fault counts its own matches                                                                                                                                                                                    |
+| `when.match` | Partial match on the payload of the frame (objects as a subset, arrays whole; a value can be a `{ "$match": ... }` matcher, the same operators as a behavior's `onCall.match`); `reply` and `sent` triggers only. A `reply` match reads the CALLRESULT payload |
+| `every`      | Fire on every match from `nth` on, not once                                                                                                                                                                                                                    |
+| `do`         | See below                                                                                                                                                                                                                                                      |
+| `afterMs`    | `reboot`, `dropConnection`, `noReconnect`: delay of the effect on the station clock, default 0 (the frame that triggered it goes out first)                                                                                                                    |
+| `forMs`      | `silence` (required, at least 1): how long no frame leaves. `dropConnection`: how long the station holds its reconnect back                                                                                                                                    |
+
+| `do`             | Effect                                                                                                                                                        |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `malformedJson`  | The matching frame goes out as text that is not JSON (its closing bracket becomes a brace)                                                                    |
+| `truncateFrame`  | The matching frame goes out cut in half                                                                                                                       |
+| `silence`        | The matching frame goes out, then no frame leaves for `forMs` (frames are lost on the wire; the station believes it wrote them)                               |
+| `reboot`         | A local reset: the connection closes, the station reconnects and boots again (the scenario `stationReboot` path)                                              |
+| `dropConnection` | The connection closes as after a network fault and the station reconnects by its reconnect policy, no earlier than `forMs` after the drop; not with `dropped` |
+| `noReconnect`    | The connection closes (or stays closed) and is not reopened until something calls connect (a control-plane `cp.connect`); the reconnect policy does not run   |
+
+Frame faults (`malformedJson`, `truncateFrame`) need a `reply` or `sent`
+trigger. The list is tried in order and a frame is changed by the first frame
+fault that fires for it; connection faults of the same event all run. A fault
+that fires inside the same frame as an earlier `silence` is not seen (a silent
+station sends nothing, so it matches nothing).
+
+**Refused when the station is made** (`cp.create` fails with `invalid_params`,
+the message names `faults[i]` and the field): an entry that is not an object,
+an unknown field, `when.on` that is not one of the three forms, `nth` below 1,
+`match` on `dropped`, an unknown `do`, a frame fault on `dropped`, `silence`
+without `forMs`, `afterMs` or `forMs` on an action that does not use it,
+`dropConnection` on `dropped`, a delay above one day, more than 100 entries,
+and any list on a SOAP station.
+
+Not in this block yet: a slow or failing reconnect beyond `dropConnection`
+`forMs`, a `boot` trigger, dropping a TLS handshake that carries no client
+certificate, and a suffix on the connection URL. Scenarios keep `rawFrame` and
+`stationReboot` for the imperative form.
 
 ## Provenance: `source` and the sources file
 

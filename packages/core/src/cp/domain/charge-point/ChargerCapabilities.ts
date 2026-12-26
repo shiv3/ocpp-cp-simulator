@@ -17,6 +17,7 @@ import {
   configurationSeedProblem,
   type ConfigurationSeed,
 } from "./configurationSeed";
+import { wireFaultsProblem, type WireFault } from "./wireFaults";
 import {
   tariffCostCapabilityProblem,
   type TariffCostCapability,
@@ -46,6 +47,9 @@ export interface ChargerCapabilities {
    *  absent means the built-in configuration. Precedence and rules:
    *  `configurationSeed.ts`. */
   readonly configuration?: ConfigurationSeed;
+  /** Faults applied to the frames and the connection of the station, in
+   *  order. Absent: none. OCPP-J only. Rules: `wireFaults.ts`. */
+  readonly faults?: readonly WireFault[];
   /** OCPP 2.x block I: the station shows tariff and cost and publishes
    *  TariffCostCtrlr. Opt-in: absent means no TariffCostCtrlr variable. */
   readonly tariffCost?: TariffCostCapability;
@@ -194,6 +198,11 @@ export function chargerCapabilitiesProblem(value: unknown): string | null {
   const configuration = (value as { configuration?: unknown }).configuration;
   if (configuration !== undefined) {
     const problem = configurationSeedProblem(configuration);
+    if (problem) return `chargerCapabilities ${problem}`;
+  }
+  const faults = (value as { faults?: unknown }).faults;
+  if (faults !== undefined) {
+    const problem = wireFaultsProblem(faults);
     if (problem) return `chargerCapabilities ${problem}`;
   }
   const tariffCost = (value as { tariffCost?: unknown }).tariffCost;

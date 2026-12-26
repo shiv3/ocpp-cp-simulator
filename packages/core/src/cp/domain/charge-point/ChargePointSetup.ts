@@ -3,7 +3,7 @@ import {
   publishFeatureAvailability,
 } from "../device-model/variablesFeatureCtrlrs";
 import type { EventEmitter } from "../../shared/EventEmitter";
-import type { Logger } from "../../shared/Logger";
+import { LogType, type Logger } from "../../shared/Logger";
 import type { ReconnectPolicy } from "../../shared/ReconnectPolicy";
 import type { WsClientOptions } from "../../shared/WsClientOptions";
 import {
@@ -38,6 +38,7 @@ import type {
   StationContext,
 } from "./ChargePointCollaborators";
 import type { ChargerCapabilities } from "./ChargerCapabilities";
+import { WireFaults, WireFaultsError, type WireFault } from "./wireFaults";
 import {
   applyStationOption,
   assertSeedApplied,
@@ -256,6 +257,7 @@ export function completeConstruction(
     parts.tariffCost.wire();
   }
   assertSeedApplied(configuration, isOcpp2Version(ctx.ocppVersion()));
+  installWireFaults(parts, ctx, options.chargerCapabilities?.faults);
   // A persisted override never fires onChange; the scheduler only runs
   // once a boot is Accepted (#454).
   ctx
@@ -278,6 +280,32 @@ export function completeConstruction(
   // #930: a suspended SIM on a cellular station keeps the link down from
   // the very first connect, also after a restart.
   ctx.cellular().reevaluateCellularLink();
+}
+
+/** `chargerCapabilities.faults`: hook the faults to the socket (OCPP-J only). */
+function installWireFaults(
+  parts: ChargePointCollaborators,
+  ctx: StationContext,
+  faults: readonly WireFault[] | undefined,
+): void {
+  if (faults === undefined || faults.length === 0) return;
+  const socket = ctx.webSocket();
+  if (socket === null) {
+    throw new WireFaultsError(
+      "faults act on the OCPP-J connection; this station is SOAP",
+    );
+  }
+  new WireFaults(faults, {
+    socket,
+    clock: ctx.clock(),
+    timers: ctx.timers(),
+    reboot: () => {
+      parts.authorizationFlow.forgetAuthorizedParents();
+      parts.outage.reset("LocalReset");
+    },
+    disconnect: () => parts.outage.disconnect(),
+    log: (message) => ctx.logger().info(message, LogType.WEBSOCKET),
+  }).install();
 }
 
 /**

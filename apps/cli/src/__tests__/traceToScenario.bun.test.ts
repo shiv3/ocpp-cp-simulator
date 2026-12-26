@@ -3,7 +3,14 @@
 // fresh station against a fresh CSMS through the same visible steps: the
 // token, the transaction start, the energy register of every meter value and
 // the stop reason.
-import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  setDefaultTimeout,
+  test,
+} from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -93,6 +100,9 @@ const session16: readonly Command[] = [
   ["stop_transaction", { connector: 1, reason: "EVDisconnected" }],
   ["ev_disconnected", { connector: 1 }],
 ];
+
+// Each test starts several real stations and a CSMS; a loaded runner needs time.
+setDefaultTimeout(30_000);
 
 describe("trace to-scenario", () => {
   test("a recorded 1.6 session becomes a scenario that repeats its visible steps", async () => {

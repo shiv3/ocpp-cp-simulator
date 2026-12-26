@@ -35,6 +35,12 @@ The scenario goes to `--output` (or stdout); the report goes to stderr (one JSON
 object with `--json`) and is also the second half of the scenario's
 `description` ("Not expressed:"), so it travels with the file.
 
+Records without a `messageType` (frames a recorder could not parse as OCPP-J,
+`meta.malformed`) are left out; the count is listed under "Not expressed". For
+2.x, the engine reports meter values with a MeterValues message where the
+recording carried them in TransactionEvent Updated; that difference is listed
+too.
+
 | Exit | Meaning                                                                                                         |
 | ---- | --------------------------------------------------------------------------------------------------------------- |
 | 0    | The scenario was written                                                                                        |

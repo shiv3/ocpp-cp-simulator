@@ -60,6 +60,7 @@ export interface OutageHost {
     | "status"
     | "stopMonitoring"
     | "reportConnectorStatus"
+    | "statusWhenFree"
     | "updateConnectorStatus"
   >;
   /** The boot facts the charge point shares with the boot lifecycle. */

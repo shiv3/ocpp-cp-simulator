@@ -176,6 +176,12 @@ describe("convertTraceToScenario, 1.6", () => {
     expect(r.scenario.description).toContain("Not expressed:");
     expect(r.report.identity).toMatchObject({ vendor: "Acme", model: "X1" });
   });
+  it("lists the records the reader had to leave out", () => {
+    const c = convertTraceToScenario(v16, { skippedRecords: 2 });
+    expect(c.ok && c.report.notExpressed.join("\n")).toContain(
+      "2 record(s) without a messageType",
+    );
+  });
   it("caps a gap with maxGapSeconds", () => {
     const c = convertTraceToScenario(v16, { maxGapSeconds: 5 });
     if (!c.ok) throw new Error(c.message);
@@ -303,6 +309,12 @@ describe("convertTraceToScenario, errors and 2.0.1", () => {
     }),
     ...status(62, "Available"),
   ];
+  it("2.0.1: says that a meter step is a MeterValues message, not a TransactionEvent", () => {
+    const c = convertTraceToScenario(v201);
+    expect(c.ok && c.report.notExpressed.join("\n")).toContain(
+      "TransactionEvent Updated",
+    );
+  });
   it("converts a 2.0.1 session", () => {
     const r = convertTraceToScenario(v201);
     if (!r.ok) throw new Error(r.message);
@@ -333,5 +345,167 @@ describe("convertTraceToScenario, errors and 2.0.1", () => {
       r.scenario.nodes.find((x) => x.data.action === "stop")?.data.stopReason,
     ).toBe("Local");
     expect(r.scenario.ocppVersions).toEqual(["2.0.1"]);
+  });
+});
+
+describe("convertTraceToScenario: what real stations send", () => {
+  const ev = (s: number, payload: unknown) =>
+    call(s, "TransactionEvent", payload, { ocppVersion: "2.0.1" });
+  const reading = (wh: number, context = "Sample.Periodic") => [
+    {
+      timestamp: at(0),
+      sampledValue: [
+        { value: wh, context, measurand: "Energy.Active.Import.Register" },
+      ],
+    },
+  ];
+  const started = (s: number, tx: string, evse: unknown) =>
+    ev(s, {
+      eventType: "Started",
+      ...(evse ? { evse } : {}),
+      idToken: { idToken: "T1", type: "ISO14443" },
+      transactionInfo: { transactionId: tx },
+      meterValue: reading(10, "Transaction.Begin"),
+    });
+  const notExpressed = (r: ReturnType<typeof convertTraceToScenario>) =>
+    r.ok ? r.report.notExpressed.join("\n") : "";
+
+  it("2.0.1: Updated and Ended without evse follow their Started", () => {
+    const r = convertTraceToScenario([
+      ...started(1, "tx1", { id: 1, connectorId: 1 }),
+      ...ev(31, {
+        eventType: "Updated",
+        transactionInfo: { transactionId: "tx1" },
+        meterValue: reading(400),
+      }),
+      ...ev(61, {
+        eventType: "Ended",
+        transactionInfo: { transactionId: "tx1", stoppedReason: "Local" },
+        meterValue: reading(900, "Transaction.End"),
+      }),
+    ]);
+    expect(types(r)).toEqual(
+      expect.arrayContaining(["transaction:start", "transaction:stop"]),
+    );
+    if (!r.ok) throw new Error(r.message);
+    expect(
+      r.scenario.nodes
+        .filter((x) => x.type === "meterValue")
+        .map((x) => x.data.value),
+    ).toEqual([10, 400, 900]);
+    expect(
+      r.scenario.nodes.find((x) => x.data.action === "stop")?.data.stopReason,
+    ).toBe("Local");
+  });
+
+  it("2.0.1: a Started without evse is listed, and so are messages of a transaction it never saw", () => {
+    const r = convertTraceToScenario([
+      ...started(1, "tx1", { id: 1 }),
+      ...started(5, "tx2", undefined),
+      ...ev(31, {
+        eventType: "Updated",
+        transactionInfo: { transactionId: "tx2" },
+        meterValue: reading(400),
+      }),
+      ...ev(41, {
+        eventType: "Updated",
+        transactionInfo: { transactionId: "old" },
+        meterValue: reading(500),
+      }),
+      ...ev(61, {
+        eventType: "Ended",
+        transactionInfo: { transactionId: "old", stoppedReason: "Local" },
+      }),
+    ]);
+    const text = notExpressed(r);
+    expect(text).toContain("1 TransactionEvent Started without evse");
+    expect(text).toContain(
+      "3 TransactionEvent Updated/Ended message(s) of a transaction whose connector is unknown",
+    );
+  });
+
+  it("1.6: a reused message id does not give a start the reply of another", () => {
+    const withId = (id: string, rs: InvariantRecord[]) =>
+      rs.map((x) => ({ ...x, messageId: id }));
+    const rec: InvariantRecord[] = [
+      ...withId(
+        "5",
+        call(1, "StartTransaction", {
+          connectorId: 1,
+          idTag: "A",
+          meterStart: 0,
+        }),
+      ).slice(0, 1),
+      {
+        ocppVersion: "1.6",
+        chargePointId: "CP1",
+        timestamp: at(1),
+        direction: "csms-to-cp",
+        messageType: "CALLRESULT",
+        messageId: "5",
+        payload: { transactionId: 7, idTagInfo: { status: "Accepted" } },
+      },
+      ...call(20, "StopTransaction", {
+        transactionId: 7,
+        meterStop: 100,
+        reason: "Local",
+      }),
+      // reboot: the counter restarts
+      ...withId(
+        "5",
+        call(100, "StartTransaction", {
+          connectorId: 2,
+          idTag: "B",
+          meterStart: 0,
+        }),
+      ).slice(0, 1),
+      {
+        ocppVersion: "1.6",
+        chargePointId: "CP1",
+        timestamp: at(100),
+        direction: "csms-to-cp",
+        messageType: "CALLRESULT",
+        messageId: "5",
+        payload: { transactionId: 9, idTagInfo: { status: "Accepted" } },
+      },
+      ...call(120, "StopTransaction", {
+        transactionId: 9,
+        meterStop: 50,
+        reason: "Remote",
+      }),
+    ];
+    const r = convertTraceToScenario(rec, { connectorId: 1 });
+    expect(types(r)).toContain("transaction:stop");
+    if (!r.ok) throw new Error(r.message);
+    expect(
+      r.scenario.nodes.find((x) => x.data.action === "stop")?.data.stopReason,
+    ).toBe("Local");
+  });
+
+  it("1.6: a stop or meter value of a transaction started before the recording is listed", () => {
+    const r = convertTraceToScenario([
+      ...v16,
+      ...call(95, "MeterValues", {
+        connectorId: 1,
+        transactionId: 99,
+        meterValue: [{ timestamp: at(95), sampledValue: [sv("5")] }],
+      }),
+      ...call(96, "MeterValues", {
+        connectorId: 1,
+        meterValue: [{ timestamp: at(96), sampledValue: [sv("6")] }],
+      }),
+      ...call(97, "StopTransaction", {
+        transactionId: 98,
+        meterStop: 5,
+        reason: "Local",
+      }),
+    ]);
+    const text = notExpressed(r);
+    expect(text).toContain(
+      "1 StopTransaction message(s) of a transaction that was not started in the recording",
+    );
+    expect(text).toContain(
+      "2 MeterValues message(s) outside a transaction of the converted connector",
+    );
   });
 });

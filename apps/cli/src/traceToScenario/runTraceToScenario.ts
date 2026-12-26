@@ -57,12 +57,13 @@ export function runTraceToScenario(
     );
     return 2;
   }
-  const parsed = readTraceText(text);
+  const parsed = readTraceText(text, { lenient: true });
   if (!parsed.ok) {
     io.stderr(`Error: ${args.file}: ${parsed.message}\n`);
     return 2;
   }
   const result = convertTraceToScenario(parsed.records, {
+    skippedRecords: parsed.skipped,
     ...(args.cpId !== undefined ? { cpId: args.cpId } : {}),
     ...(args.connectorId !== undefined
       ? { connectorId: args.connectorId }

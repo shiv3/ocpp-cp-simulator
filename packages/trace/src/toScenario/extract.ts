@@ -3,6 +3,7 @@
  * in, token, start, energy register, stop, plug out. Whatever the scenario
  * cannot say is collected in `notExpressed`, never dropped silently.
  */
+import { pairReplies } from "../replay/pairing";
 import { stationIds } from "../replay/plan";
 import { readSampledValues } from "../invariants/sampledValues";
 import type {
@@ -141,15 +142,9 @@ export function extractSteps(
     );
 
   const steps: Step[] = [];
-  const reply = new Map<string, InvariantRecord>(); // CSMS reply by message id
-  for (const r of records)
-    if (
-      r.direction === "csms-to-cp" &&
-      r.messageType !== "CALL" &&
-      r.messageId !== undefined
-    )
-      reply.set(r.messageId, r);
-
+  // The reply of every CALL: one pairing rule with the replay planner, so a
+  // reused message id (a reboot restarts the counter) answers the right CALL.
+  const replyAt = pairReplies(records);
   // 1.6: transaction id -> connector, from StartTransaction.conf.
   const txConnector = new Map<unknown, number>();
   // Authorize waiting for the start it belongs to (the engine sends its own).
@@ -158,6 +153,14 @@ export function extractSteps(
   let plugged = false;
   let active = false;
   let skippedMeter = 0;
+  let startWithoutEvse = 0;
+  let unknownStop = 0;
+  let meterOutside = 0;
+  let unknownTxEvents = 0;
+  /** A start of the connector whose StartTransaction.conf is not in the recording. */
+  let startWithoutConf = false;
+  /** 2.x: transactionInfo.transactionId -> evse id, from Started. */
+  const v2TxEvse = new Map<string, number>();
   let startWithoutAuthorize = 0;
   const ignoredStatus = new Map<string, number>();
   const otherCalls = new Map<string, number>();
@@ -165,7 +168,12 @@ export function extractSteps(
   let identity: BootIdentity = {};
   const config: ConfigKey[] = [];
 
-  for (const r of records) {
+  /** 1.6: the transaction started on the converted connector in the recording. */
+  const ownsTransaction = (id: unknown): boolean =>
+    id !== undefined
+      ? txConnector.get(id) === connector || (startWithoutConf && active)
+      : false;
+  for (const [index, r] of records.entries()) {
     const at = time(r);
     if (r.direction === "csms-to-cp" && r.messageType === "CALL") {
       count(otherCalls, `${action(r)} (from the CSMS)`);
@@ -226,13 +234,22 @@ export function extractSteps(
           steps.push({ kind: "register", atMs: at, wh: meterStart });
         steps.push({ kind: "start", atMs: at, tagId: tag });
         active = true;
-        const conf = obj(reply.get(r.messageId ?? "")?.payload);
+        const replyIndex = replyAt.get(index);
+        const conf =
+          replyIndex === undefined
+            ? undefined
+            : obj(records[replyIndex].payload);
         if (conf?.transactionId !== undefined)
           txConnector.set(conf.transactionId, connector);
+        else startWithoutConf = true;
         break;
       }
       case "MeterValues": {
         if (num(p.connectorId) !== connector) break;
+        if (!ownsTransaction(p.transactionId)) {
+          meterOutside++;
+          break;
+        }
         for (const e of Array.isArray(p.meterValue) ? p.meterValue : [])
           for (const s of readSampledValues(obj(e)?.sampledValue))
             if (s.measurand !== "Energy.Active.Import.Register" || s.phase)
@@ -243,8 +260,10 @@ export function extractSteps(
         break;
       }
       case "StopTransaction": {
-        const owner = txConnector.get(p.transactionId);
-        if (owner !== connector) break;
+        if (!ownsTransaction(p.transactionId)) {
+          if (!txConnector.has(p.transactionId)) unknownStop++;
+          break;
+        }
         const meterStop = num(p.meterStop);
         if (meterStop !== undefined)
           steps.push({ kind: "register", atMs: at, wh: meterStop });
@@ -254,11 +273,25 @@ export function extractSteps(
       }
       case "TransactionEvent": {
         const evse = obj(p.evse);
-        const id = num(evse?.id) ?? num(evse?.connectorId);
-        if (id !== connector) break;
-        const type = str(p.eventType);
-        const tag = str(obj(p.idToken)?.idToken);
         const info = obj(p.transactionInfo);
+        const txId = str(info?.transactionId);
+        const type = str(p.eventType);
+        let id = num(evse?.id) ?? num(evse?.connectorId);
+        if (type === "Started") {
+          if (id === undefined) {
+            startWithoutEvse++;
+            break;
+          }
+          if (txId !== undefined) v2TxEvse.set(txId, id);
+        } else if (id === undefined && txId !== undefined) {
+          id = v2TxEvse.get(txId);
+        }
+        if (id === undefined) {
+          unknownTxEvents++;
+          break;
+        }
+        if (id !== connector) break;
+        const tag = str(obj(p.idToken)?.idToken);
         if (type === "Started") {
           const authorize = [...authorizeSteps]
             .reverse()
@@ -275,7 +308,7 @@ export function extractSteps(
         } else if (type === "Updated") {
           const wh = energyWh(p.meterValue, (c) => c !== "Transaction.Begin");
           if (wh !== undefined) steps.push({ kind: "meter", atMs: at, wh });
-          else if (Array.isArray(p.meterValue)) skippedMeter++;
+          else skippedMeter++;
         } else if (type === "Ended") {
           const end = energyWh(p.meterValue, (c) => c !== "Transaction.Begin");
           if (end !== undefined)
@@ -351,9 +384,25 @@ export function extractSteps(
     notExpressed.push(
       `${startWithoutAuthorize} transaction start(s) without a recorded Authorize: the station engine decides itself whether it authorizes first`,
     );
+  if (startWithoutEvse > 0)
+    notExpressed.push(
+      `${startWithoutEvse} TransactionEvent Started without evse (the connector of the transaction is unknown, so it cannot be converted)`,
+    );
+  if (unknownTxEvents > 0)
+    notExpressed.push(
+      `${unknownTxEvents} TransactionEvent Updated/Ended message(s) of a transaction whose connector is unknown (it started before the recording, or without evse)`,
+    );
+  if (unknownStop > 0)
+    notExpressed.push(
+      `${unknownStop} StopTransaction message(s) of a transaction that was not started in the recording`,
+    );
+  if (meterOutside > 0)
+    notExpressed.push(
+      `${meterOutside} MeterValues message(s) outside a transaction of the converted connector (no transaction id, or one not started in the recording)`,
+    );
   if (skippedMeter > 0)
     notExpressed.push(
-      `${skippedMeter} meter value message(s) without an Energy.Active.Import.Register reading`,
+      `${skippedMeter} meter value message(s) of the transaction without an Energy.Active.Import.Register reading`,
     );
   if (periodic.size > 0)
     notExpressed.push(
@@ -366,6 +415,14 @@ export function extractSteps(
   if (otherCalls.size > 0)
     notExpressed.push(
       `messages that are not station steps (${tally(otherCalls)}): CSMS CALLs come from the CSMS, and the rest is sent by the engine when its own rules say so`,
+    );
+  if (v2 && kept.some((s) => s.kind === "meter"))
+    notExpressed.push(
+      "a meter step sends a MeterValues message; the recording carried these readings in TransactionEvent Updated",
+    );
+  if ((options.skippedRecords ?? 0) > 0)
+    notExpressed.push(
+      `${options.skippedRecords} record(s) without a messageType (frames that were not OCPP-J, meta.malformed) that the reader left out`,
     );
   notExpressed.push(
     "message ids, wire timestamps and the replies the station gave to the CSMS (replay the trace with `trace replay` for those)",

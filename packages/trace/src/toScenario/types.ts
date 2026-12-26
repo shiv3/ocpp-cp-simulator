@@ -12,6 +12,8 @@ export interface ToScenarioOptions {
   readonly connectorId?: number;
   /** Longest `delay` written, in seconds. */
   readonly maxGapSeconds?: number;
+  /** Records the reader left out (no messageType); listed in the report. */
+  readonly skippedRecords?: number;
 }
 
 /** One visible step, in recorded order, with the recorded time of its record. */

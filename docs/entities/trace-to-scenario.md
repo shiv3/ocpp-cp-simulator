@@ -86,6 +86,16 @@ nothing is dropped silently:
 - message ids, wire timestamps and the replies the station gave to the CSMS: use
   [`trace replay`](trace-replay.md) when those matter.
 
+Transactions are followed by their ids, not by guesswork: a reply is paired with
+its CALL by the [same rule as the replay](trace-replay.md#pairing-calls-with-replies)
+(a station that restarts its message id counter after a reboot, or uses one id,
+does not mix up its transactions), and a 2.0.1 `Updated` / `Ended` without
+`evse` (the usual case) belongs to the connector its `Started` named, through
+`transactionInfo.transactionId`. What cannot be attributed is listed, never
+dropped: a `Started` without `evse`, `Updated` / `Ended` of a transaction whose
+connector is unknown, a 1.6 StopTransaction or MeterValues of a transaction that
+did not start in the recording (or MeterValues outside any transaction).
+
 A recording whose station behaved differently from the simulator's engine (a
 real charger that sends MeterValues on its own rhythm, extra StatusNotifications)
 is reproduced in its **visible steps**, not message for message. Compare the

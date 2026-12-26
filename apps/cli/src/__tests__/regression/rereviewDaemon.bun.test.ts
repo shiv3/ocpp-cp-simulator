@@ -27,12 +27,12 @@ afterEach(async () => {
 const rpc = (s: Socket, method: string, params: unknown): Promise<any> =>
   new Promise((r) => s.emit("rpc", { method, params }, r));
 
-// Every engine refuses it: extend on an action no default answers.
+// Every engine refuses it: extend on an action the station has no handler for.
 const badExtend = {
   api: 1,
   id: "badExtend",
   onCall: {
-    GetConfiguration: { mode: "extend", handle: () => undefined },
+    Heartbeat: { mode: "extend", handle: () => undefined },
   },
 } as unknown as Behavior;
 const ok: Behavior = { api: 1, id: "ok" };
@@ -120,7 +120,7 @@ const until = async (f: () => boolean, ms = 3000) => {
 describe("N2/N4: a behavior every engine refuses never reaches a station", () => {
   it("the library refuses it when the file loads", () => {
     expect(() => BehaviorLibrary.of([ok, badExtend])).toThrow(
-      /no default behavior to extend/,
+      /no default behavior or station handler to extend/,
     );
     for (const id of ["default.x", "constructor", "__proto__", "toString"]) {
       expect(() =>

@@ -430,15 +430,15 @@ describe("extend without a default", () => {
     },
   });
   for (const [v, action] of [
-    ["1.6", "GetConfiguration"],
-    ["1.6", "TriggerMessage"],
-    ["2.0.1", "GetVariables"],
-    ["2.0.1", "TriggerMessage"],
+    ["1.6", "Heartbeat"],
+    ["1.6", "BootNotification"],
+    ["2.0.1", "Heartbeat"],
+    ["2.0.1", "TransactionEvent"],
   ] as const)
-    test(`E11 ${v} ${action}: extend is refused at load, there is no default to extend`, async () => {
+    test(`E11 ${v} ${action}: extend is refused at load, the station has no handler to extend`, async () => {
       await expect(
         start({ version: v, behaviors: [extend(action)], seed: "x" }),
-      ).rejects.toThrow(/no default behavior to extend/);
+      ).rejects.toThrow(/no default behavior or station handler to extend/);
     });
   for (const [v, action, payload] of [
     ["2.0.1", "ChangeAvailability", { operationalStatus: "Operative" }],

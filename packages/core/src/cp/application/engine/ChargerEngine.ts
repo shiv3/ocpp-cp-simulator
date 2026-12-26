@@ -41,7 +41,9 @@ import type {
   DefaultResult,
   EngineObservation,
   LoadBehaviorOptions,
+  StationHandlers,
 } from "../../domain/engine/ChargePointEngine";
+import { STATION_HANDLER_ACTIONS } from "./behaviors/defaultActions";
 import { isSessionOpen } from "../../../station-kernel/session";
 import { joinedTransactionOf } from "../../domain/connector/sessionWire";
 import type { TransactionRecord } from "../../domain/connector/TransactionRecord";
@@ -987,9 +989,20 @@ export class ChargerEngine implements ChargePointEngine {
     return this.defaults.has(action);
   }
 
-  /** Does a default behavior answer `action` or one of its spellings? */
+  /** Does a default behavior or the station's own handler answer `action`? */
   private hasDefaultFor(action: string): boolean {
-    return csmsActionAliases(action).some((name) => this.defaults.has(name));
+    return csmsActionAliases(action).some(
+      (name) => this.defaults.has(name) || STATION_HANDLER_ACTIONS.has(name),
+    );
+  }
+
+  private stationHandlers: StationHandlers | null = null;
+  setStationHandlers(handlers: StationHandlers | null): void {
+    this.stationHandlers = handlers;
+  }
+  runStationHandler(action: string, payload: unknown) {
+    if (!this.stationHandlers) throw new Error(`No handler for ${action}`);
+    return this.stationHandlers.run(action, payload);
   }
 
   /**
@@ -1015,6 +1028,8 @@ export class ChargerEngine implements ChargePointEngine {
         warn: (message) => this.warn(message),
         readState: () => this._state,
         runDefault: (action, req) => this.runDefault(action, req),
+        runStationHandler: (action, req) => this.runStationHandler(action, req),
+        hasDefault: (action) => this.defaults.has(action),
         snapshotCharger: () => this.snapshotCharger(),
         snapshotConnector: (id) => this.snapshotConnector(id),
         loadedBehavior: (id) => this.loaded.get(id),

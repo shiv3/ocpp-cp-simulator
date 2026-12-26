@@ -4,7 +4,10 @@ import type {
 } from "@ocpp-cp-simulator/contracts/behavior";
 import { isOcpp2Version, isSoapVersion } from "../../domain/types/OcppVersion";
 import { csmsActionAliases } from "../../domain/types/csmsActionNames";
-import { DEFAULT_ACTIONS } from "./behaviors/defaultActions";
+import {
+  DEFAULT_ACTIONS,
+  STATION_HANDLER_ACTIONS,
+} from "./behaviors/defaultActions";
 import { paramsDeclarationProblem } from "../behavior/paramsSchema";
 
 /** The closed set of `requires` names. */
@@ -18,9 +21,14 @@ const CAPABILITIES: ReadonlySet<string> = new Set([
 /** The id prefix of the built-in behaviors; a user behavior may not use it. */
 export const RESERVED_PREFIX = "default.";
 
+const isDefaultAction = (action: string): boolean =>
+  csmsActionAliases(action).some((name) => DEFAULT_ACTIONS.has(name));
+
 /** Does a default behavior answer `action` or one of its spellings (any version)? */
 export function hasDefaultAction(action: string): boolean {
-  return csmsActionAliases(action).some((name) => DEFAULT_ACTIONS.has(name));
+  return csmsActionAliases(action).some(
+    (name) => DEFAULT_ACTIONS.has(name) || STATION_HANDLER_ACTIONS.has(name),
+  );
 }
 
 /**
@@ -55,7 +63,7 @@ export function behaviorShapeProblem(
   if (params) return `Behavior ${behavior.id}: ${params}`;
   for (const [action, call] of Object.entries(behavior.onCall ?? {})) {
     if (call.mode === "extend" && !hasDefault(action)) {
-      return `Behavior ${behavior.id}: onCall.${action} uses mode "extend", but ${action} has no default behavior to extend; use mode "replace"`;
+      return `Behavior ${behavior.id}: onCall.${action} uses mode "extend", but ${action} has no default behavior or station handler to extend; use mode "replace"`;
     }
   }
   return null;
@@ -94,6 +102,14 @@ export function behaviorFitProblem(
 ): string | null {
   if (behavior.beforeSend && isSoapVersion(station.ocppVersion)) {
     return `Behavior ${behavior.id} uses beforeSend, which needs an OCPP-J station; ${station.ocppVersion} is SOAP`;
+  }
+  if (isSoapVersion(station.ocppVersion)) {
+    // Only the OCPP-J transports hand the engine their handlers.
+    for (const [action, call] of Object.entries(behavior.onCall ?? {})) {
+      if (call.mode === "extend" && !isDefaultAction(action)) {
+        return `Behavior ${behavior.id}: onCall.${action} extends the station's own handler, which needs an OCPP-J station; ${station.ocppVersion} is SOAP (only the actions with a default behavior can be extended there)`;
+      }
+    }
   }
   for (const capability of behavior.requires ?? []) {
     const problem = unmetCapability(capability, station);

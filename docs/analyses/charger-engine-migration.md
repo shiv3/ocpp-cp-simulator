@@ -31,7 +31,7 @@ related:
   - ../concepts/scenario-format.md
   - ../entities/cli.md
   - ../sources/bench-readme.md
-updated: 2026-11-24
+updated: 2026-12-26
 ---
 
 # Charger engine: migration history
@@ -136,7 +136,8 @@ collide). Decisions the design left open:
   follow-up: a handler that then answers something else still gets the default's effect. The request is
   not schema-checked first (the registry runs before 2.x validation, so a behavior can own a malformed
   CALL); a default that cannot read a malformed `req` fails and the CSMS gets `InternalError`. The
-  tests are `packages/core/src/test/behavior/extend.bun.test.ts`.
+  tests are `packages/core/src/test/behavior/extend.bun.test.ts` and `extendStationHandlers.bun.test.ts` (the
+  station's own handlers).
 - **Response checking.** A `response` is checked against the bundled JSON schema of the action's
   response (`<action>Response<V16|V201|V21>`), using the wire spelling of the CALL. A violation answers
   CALLERROR `InternalError` and logs a warning; `skipValidation: true` sends it as given. An action with
@@ -570,8 +571,10 @@ Decisions the design left open:
 - **Ids.** A behavior id starting with `default.` is refused at load (the prefix belongs to the built-in
   behaviors), and so is an id that names a member of every object (`constructor`, `toString`, `__proto__`).
   Stored state is looked up by own property and copied with `defineProperty`.
-- **`mode: "extend"` needs a default.** An `onCall` entry that extends an action no default behavior answers
-  (`GetConfiguration`, `TriggerMessage`, `GetVariables`, ...) is refused at load, with the action named.
+- **`mode: "extend"` needs a handler.** An `onCall` entry that extends an action the station does not handle at
+  all is refused at load, with the action named. Since #1631 the actions the station answers without a default
+  behavior (`GetConfiguration`, `TriggerMessage`, `GetVariables`, ...) can be extended: `ctx.defaultBehavior` runs
+  the station's own handler (see [default behaviors](../entities/default-behaviors.md#actions-with-no-default)).
 - **Spelling.** On a 1.6 station the 2.x spelling of a one-to-one pair (`RequestStartTransaction`,
   `RequestStopTransaction`, `SetVariables`, `GetVariables`) names the 1.6 action in an `onCall` key. The folded
   pairs (`GetLog`, `UpdateFirmware`, `TriggerMessage`) are distinct messages on 1.6 and are not translated.

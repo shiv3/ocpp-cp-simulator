@@ -1,7 +1,7 @@
 ---
 title: Default behaviors
 type: entity
-summary: What the station does by default for each inbound CSMS action, per OCPP version — the ten built-in behaviors (nine answer CALLs, `default.lifecycle` holds the station's timings), the follow-up each one runs, what ends it, the params seven of them take (firmware and logs add the opt-in lifecycles of #600 and #601), and the actions that have no default and can only be replaced.
+summary: What the station does by default for each inbound CSMS action, per OCPP version — the ten built-in behaviors (nine answer CALLs, `default.lifecycle` holds the station's timings), the follow-up each one runs, what ends it, the params seven of them take (firmware and logs add the opt-in lifecycles of #600 and #601), and the actions that have no default (the station's own handlers, which a code behavior can wrap too).
 sources:
   - packages/core/src/cp/application/engine/behaviors/
   - packages/core/src/cp/application/behavior/paramsSchema.ts
@@ -34,7 +34,7 @@ related:
   - cli.md
   - ../concepts/scenario-format.md
   - ../concepts/diagnostics-and-log-upload.md
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # Default behaviors
@@ -47,12 +47,11 @@ behavior, in
 Read the file to read the behavior; this page is the map.
 
 Ask a running daemon for the list with `behavior.list` (its `defaults` member: each id with the actions it
-answers and, for the ones with knobs, the [params](#params) schema and defaults; MCP `behavior_list`). The same list is the set of actions a code behavior may `extend`.
+answers and, for the ones with knobs, the [params](#params) schema and defaults; MCP `behavior_list`). A code behavior may `extend` these and, since #1631, every action of [the station's own handlers](#actions-with-no-default) too.
 
 Why it matters to you: **you override a default with `onCall` mode `replace`** (the default does not run) or
 **`extend`** (your handler wraps it: `ctx.defaultBehavior(req)` returns the default response and registers
-its follow-up). An action that has no default can only be replaced, and `extend` on it is refused when the file
-loads. See [Scenario or behavior?](../analyses/scenario-or-behavior.md) for recipes.
+its follow-up). `extend` is refused only for an action the station has no handler for (the file does not load). See [Scenario or behavior?](../analyses/scenario-or-behavior.md) for recipes.
 
 ## The behaviors
 
@@ -223,10 +222,23 @@ without a [`topology`](../concepts/evse-topology.md).
 These actions are answered directly by the OCPP handlers of
 [1.6](../../packages/core/src/cp/infrastructure/transport/handlers/buildV16CallHandlerRegistry.ts) or
 [2.x](../../packages/core/src/cp/infrastructure/transport/v201/inboundRegistryV201.ts). A code behavior or a
-scenario can **replace** them (mode `replace`, `callResponse`), but there is no default to extend: `mode:
-"extend"` for one of them is refused when the behavior loads, naming the action. To change one in a small
-way you rebuild the answer by hand (for `Accepted` / `Rejected`, `ctx.accepted(action)` and
-`ctx.rejected(action)` give the valid answer of the station's version).
+scenario can **replace** them (mode `replace`, `callResponse`). A code behavior can also **extend** them: in an
+`extend` handler `ctx.defaultBehavior(req)` runs the station's own handler (for example `GetConfiguration`,
+`ChangeConfiguration`, `SetChargingProfile`, `GetVariables`, `SetVariables`, `TriggerMessage`) and returns its
+answer, which the handler may change or veto. The rules are those of the defaults above:
+
+- A handler that answers **without** calling `ctx.defaultBehavior` leaves no side effect: the station's handler
+  never ran (a vetoed `ChangeConfiguration` changes nothing, a vetoed `SetChargingProfile` stores nothing).
+- Calling it **commits**: the handler's state change (the new configuration value, the stored profile) happens
+  at that moment, and its follow-up (a triggered message, a reconnect after a security profile change) runs when
+  the final answer settles, **whatever that answer says**. A handler that calls it and then answers `Rejected`,
+  a CALLERROR or no response keeps the effects. Each call runs the handler again.
+- A CALLERROR the station's handler answers (`NotSupported`, ...) is thrown by `ctx.defaultBehavior`; uncaught, the
+  CSMS gets that CALLERROR. A handler that is asynchronous makes `ctx.defaultBehavior` return a promise: `await` it.
+- The request is not schema-checked first (as for the defaults).
+- `behavior.list` still lists only the actions that have a default behavior.
+- A SOAP station (OCPP-1.6S) has only the default behaviors: `extend` on one of the station's own handlers is refused when the
+  behavior is loaded for it (`behaviorFitProblem`), naming the action.
 
 | Group                        | OCPP 1.6                                                                                     | OCPP 2.x                                                                                                                                                                                                |
 | ---------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

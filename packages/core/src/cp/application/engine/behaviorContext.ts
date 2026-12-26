@@ -21,6 +21,7 @@ import {
   BehaviorStopped,
   BehaviorTimeout,
   describe,
+  isThenable,
   type CallEnv,
   type Scope,
 } from "./scope";
@@ -32,6 +33,12 @@ export interface BehaviorContextEngine {
   warn(message: string): void;
   readState(): ChargerState;
   runDefault(action: string, payload: unknown): DefaultResult;
+  runStationHandler(
+    action: string,
+    payload: unknown,
+  ): DefaultResult | PromiseLike<DefaultResult>;
+  /** Does a default behavior (not a station handler) answer this action? */
+  hasDefault(action: string): boolean;
   snapshotCharger(): ChargerSnapshot;
   snapshotConnector(id: number): ConnectorSnapshot | undefined;
   loadedBehavior(id: string): Behavior | undefined;
@@ -254,6 +261,18 @@ export function makeBehaviorContext(
         throw new Error(
           "ctx.defaultBehavior is only available in an extend handler",
         );
+      }
+      if (!engine.hasDefault(env.action)) {
+        // An action the station answers itself, no default behavior: its
+        // state changes happen now; the follow-up runs with the answer.
+        const run = (result: DefaultResult): unknown => {
+          if (result.effect) env.defaultEffects.push(result.effect);
+          return result.response;
+        };
+        const handled = engine.runStationHandler(env.action, req);
+        return isThenable(handled)
+          ? Promise.resolve(handled).then(run)
+          : run(handled);
       }
       const result = runDefault(env.action, req);
       if (result.effect) env.defaultEffects.push(result.effect);

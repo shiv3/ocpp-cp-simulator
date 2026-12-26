@@ -153,6 +153,17 @@ export class ScheduleLimiter {
       start,
       now,
     );
+    // `smartCharging.applyLimit: acceptedNotApplied`: the profile is stored
+    // and answered, the vehicle never sees it.
+    if (
+      this.host.stationProfiles()?.policy?.applyLimit === "acceptedNotApplied"
+    ) {
+      return {
+        watts: Infinity,
+        activePhases: resolveActivePhases(this.host.evSettings(), undefined),
+        txProfile,
+      };
+    }
     return {
       watts: resolved.watts,
       activePhases: resolveActivePhases(

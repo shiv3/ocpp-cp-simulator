@@ -9,6 +9,7 @@ import { OCPPStatus } from "../../../domain/types/OcppTypes";
 import { isOcpp2Version } from "../../../domain/types/OcppVersion";
 import { evseBusyWith } from "../../../domain/topology/evseExclusion";
 import { LogType } from "../../../shared/Logger";
+import { profileRefusal } from "../../../domain/charge-point/smartChargingPolicy";
 import { startRefusalByReservation } from "../../../domain/reservation/reservationModel";
 import { decideRemoteStart } from "./remoteStartValidation";
 import { isFaulted, whileStartPends } from "./pendingStart";
@@ -119,6 +120,23 @@ export function transactionBehavior(cp: ChargePoint): Behavior {
           if (profileProblem) {
             cp.logger.warn(
               `RemoteStartTransaction rejected: ${profileProblem} (§5.11, errata 3.41)`,
+              LogType.OCPP,
+            );
+            return { response: { status: "Rejected" } };
+          }
+          // A profile SetChargingProfile would refuse for the station's
+          // `smartCharging` acceptance matrix is as unusable here.
+          const refusal = profile
+            ? profileRefusal(cp.stationProfiles.policy, {
+                stackLevel: profile.stackLevel,
+                chargingProfilePurpose: profile.chargingProfilePurpose,
+                chargingProfileKind: profile.chargingProfileKind,
+                chargingRateUnit: profile.chargingSchedule.chargingRateUnit,
+              })
+            : null;
+          if (refusal) {
+            cp.logger.warn(
+              `RemoteStartTransaction rejected: ${refusal.message} (smartCharging policy)`,
               LogType.OCPP,
             );
             return { response: { status: "Rejected" } };

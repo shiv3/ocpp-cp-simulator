@@ -175,6 +175,14 @@ export function stopTransaction(
     );
   }
 
+  // `smartCharging.profilesLostOn: transactionEnd:all`: this connector's
+  // other profiles go with the transaction.
+  if (
+    cp.stationProfiles.policy?.profilesLostOn?.includes("transactionEnd:all")
+  ) {
+    cp.clearChargingProfiles(connector.id, {}, "TransactionEnded");
+  }
+
   cleanTransaction(cp, connector);
   connector.stopTransaction();
   // §5.2: if ChangeAvailability arrived while this transaction was running we

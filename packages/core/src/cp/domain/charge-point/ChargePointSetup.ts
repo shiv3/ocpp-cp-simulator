@@ -258,6 +258,7 @@ export function completeConstruction(
   }
   assertSeedApplied(configuration, isOcpp2Version(ctx.ocppVersion()));
   installWireFaults(parts, ctx, options.chargerCapabilities?.faults);
+  ctx.stationProfiles().policy = options.chargerCapabilities?.smartCharging;
   // A persisted override never fires onChange; the scheduler only runs
   // once a boot is Accepted (#454).
   ctx

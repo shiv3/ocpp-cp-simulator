@@ -19,6 +19,10 @@ import {
 } from "./configurationSeed";
 import { wireFaultsProblem, type WireFault } from "./wireFaults";
 import {
+  smartChargingProblem,
+  type SmartChargingPolicy,
+} from "./smartChargingPolicy";
+import {
   tariffCostCapabilityProblem,
   type TariffCostCapability,
 } from "./tariffCostKeys";
@@ -50,6 +54,10 @@ export interface ChargerCapabilities {
   /** Faults applied to the frames and the connection of the station, in
    *  order. Absent: none. OCPP-J only. Rules: `wireFaults.ts`. */
   readonly faults?: readonly WireFault[];
+  /** What the station accepts, applies and forgets of the charging profiles
+   *  a CSMS sends. Absent: the standard behaviour. Rules:
+   *  `smartChargingPolicy.ts`. */
+  readonly smartCharging?: SmartChargingPolicy;
   /** OCPP 2.x block I: the station shows tariff and cost and publishes
    *  TariffCostCtrlr. Opt-in: absent means no TariffCostCtrlr variable. */
   readonly tariffCost?: TariffCostCapability;
@@ -203,6 +211,11 @@ export function chargerCapabilitiesProblem(value: unknown): string | null {
   const faults = (value as { faults?: unknown }).faults;
   if (faults !== undefined) {
     const problem = wireFaultsProblem(faults);
+    if (problem) return `chargerCapabilities ${problem}`;
+  }
+  const smartCharging = (value as { smartCharging?: unknown }).smartCharging;
+  if (smartCharging !== undefined) {
+    const problem = smartChargingProblem(smartCharging);
     if (problem) return `chargerCapabilities ${problem}`;
   }
   const tariffCost = (value as { tariffCost?: unknown }).tariffCost;

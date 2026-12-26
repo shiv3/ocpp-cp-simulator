@@ -11,6 +11,7 @@ sources:
   - packages/contracts/src/chargerCapabilities.ts (configurationSeedSchema)
   - packages/core/src/cp/domain/charge-point/configurationSeed.ts
   - packages/core/src/cp/domain/charge-point/wireFaults.ts
+  - packages/core/src/cp/domain/charge-point/smartChargingPolicy.ts
   - "issue #331"
   - "issue #241"
 related:
@@ -230,6 +231,56 @@ Not in this block yet: a slow or failing reconnect beyond `dropConnection`
 `forMs`, a `boot` trigger, dropping a TLS handshake that carries no client
 certificate, and a suffix on the connection URL. Scenarios keep `rawFrame` and
 `stationReboot` for the imperative form.
+
+## Smart charging policy
+
+`params.chargerCapabilities.smartCharging` is an optional, strictly validated
+block for what a station does with the charging profiles a CSMS sends, where
+the standard leaves it free. Absent, every profile the 1.6 or 2.x validation
+accepts today is accepted and applied as today, and no default wire frame
+changes. It lives in the same `chargerCapabilities` JSON as `configuration`.
+
+```json
+"smartCharging": {
+  "acceptStackLevels": { "min": 0, "max": 3 },
+  "acceptPurposes": ["TxProfile", "TxDefaultProfile"],
+  "acceptKinds": ["Absolute", "Relative"],
+  "acceptRateUnits": ["A"],
+  "applyLimit": "applied",
+  "profilesLostOn": ["boot"]
+}
+```
+
+| Field               | Meaning                                                                                                                                                                                                                                                                                                        |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `acceptStackLevels` | `{ min?, max? }`, inclusive. A profile outside is `Rejected`; on 2.x with `statusInfo.reasonCode` `InvalidStackLevel`                                                                                                                                                                                          |
+| `acceptPurposes`    | Purposes taken (`ChargePointMaxProfile`, `ChargingStationMaxProfile`, its 2.x name, `TxDefaultProfile`, `TxProfile`). Another is `Rejected` / `UnsupportedPurpose`                                                                                                                                             |
+| `acceptKinds`       | `Absolute`, `Recurring`, `Relative`. Another is `Rejected` / `UnsupportedKind`                                                                                                                                                                                                                                 |
+| `acceptRateUnits`   | `A`, `W`. Another is `Rejected` / `UnsupportedRateUnit`                                                                                                                                                                                                                                                        |
+| `applyLimit`        | `applied` (default) or `acceptedNotApplied`: the profile is stored and answered `Accepted`, but the limit never reaches the charging model (the connector does not suspend, the offered power is not capped)                                                                                                   |
+| `profilesLostOn`    | When the station silently forgets profiles: `boot` (every profile, on a reset or reboot of the station, and when power returns after a power loss), `transactionEnd` (the `TxProfile` of the ended transaction, which every station here does already), `transactionEnd:all` (every profile of that connector) |
+
+A request outside the matrix is answered by the real handler, so 1.6 gives
+`Rejected` and nothing is stored; the other checks of the handler (the
+`ChargeProfileMaxStackLevel` key, the allowed rate units key, the transaction
+checks) still apply on top. The matrix is checked after the profile passed the
+handler's own validation. The drop of `profilesLostOn` sends nothing: a later
+`GetCompositeSchedule`, `ClearChargingProfile` (1.6) or `GetChargingProfiles`
+(2.x) sees the store without them. A profile that a remote start carries
+(`RemoteStartTransaction`, `RequestStartTransaction`) goes through the same
+matrix: the start is `Rejected` (2.x with the reason code a `SetChargingProfile`
+gives, for example `InvalidStackLevel`), nothing starts.
+
+**Refused when the station is made** (`cp.create` fails with `invalid_params`):
+an unknown field, `acceptStackLevels` with `min` above `max` or a negative
+bound, an empty list, a value that is not one of the listed names, a value
+listed twice, an unknown `applyLimit`.
+
+Not in this block yet: shaping the applied limit (`currentStepsA`,
+`wholeAmps`, `minCurrentA`, `maxCurrentA`), and dropping profiles that
+`--state-db` restores when the process starts (they stay until the station
+resets, reboots or loses power; a reset of the running station and a power
+loss followed by power-on do drop them).
 
 ## Provenance: `source` and the sources file
 

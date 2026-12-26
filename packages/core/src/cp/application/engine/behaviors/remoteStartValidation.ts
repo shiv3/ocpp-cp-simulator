@@ -5,6 +5,7 @@ import {
   v201ProfileToDomain,
   type IncomingChargingProfile,
 } from "../../../domain/connector/v2ChargingProfile";
+import { profileRefusal } from "../../../domain/charge-point/smartChargingPolicy";
 import { startRefusalByReservation } from "../../../domain/reservation/reservationModel";
 import { evseBusyWith } from "../../../domain/topology/evseExclusion";
 import { OCPPStatus } from "../../../domain/types/OcppTypes";
@@ -121,7 +122,8 @@ function checkIdToken(
  * - F01.FR.09 / F01.FR.11 / F01.FR.26: a `chargingProfile` SHALL be a
  *   `TxProfile` and SHALL NOT carry a `transactionId`; the rejection carries
  *   `InvalidProfile`. K05.FR.05: a profile SetChargingProfile would refuse
- *   (the K01 schedule rules, or one the station cannot represent) is
+ *   (the K01 schedule rules, one the station cannot represent, or one outside
+ *   the station's `smartCharging` acceptance matrix) is
  *   Rejected too, with `InvalidSchedule` or `InvalidProfile`. An accepted one
  *   comes back mapped to the chosen connector, to install as the
  *   transaction's TxProfile (F01.FR.10, K05.FR.03).
@@ -187,12 +189,17 @@ export function decideRemoteStart(
         "chargingProfile does not meet the K01 schedule rules",
       );
     }
-    if (!v201ProfileToDomain(profile as IncomingChargingProfile, 0)) {
+    const probe = v201ProfileToDomain(profile as IncomingChargingProfile, 0);
+    if (!probe) {
       return reject(
         "InvalidProfile",
         "chargingProfile cannot be applied by this station",
       );
     }
+    // `chargerCapabilities.smartCharging`: the profile SetChargingProfile
+    // would refuse for the station's acceptance matrix is refused here too.
+    const refusal = profileRefusal(cp.stationProfiles.policy, probe);
+    if (refusal) return reject(refusal.code, refusal.message);
   }
   const accept = (connectorId: number): RemoteStartDecision => {
     const chargingProfile = profile

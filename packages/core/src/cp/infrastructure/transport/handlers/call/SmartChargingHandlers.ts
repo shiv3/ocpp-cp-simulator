@@ -42,6 +42,7 @@ import {
   RecurrencyKindType,
 } from "../../../../domain/types/OcppTypes";
 import { LogType } from "../../../../shared/Logger";
+import { profileRefusal } from "../../../../domain/charge-point/smartChargingPolicy";
 import { isUnknownConnector } from "./OtherCallHandlers";
 import { upsertProfile } from "../../../../domain/charge-point/ChargingProfileStore";
 import { resumeAfterEvseSuspension } from "../../../../domain/charge-point/resumeAfterEvseSuspension";
@@ -257,7 +258,14 @@ function exceedsMaxInstalled(
     : null;
 }
 
-function isCurrentlyPaused(connector: Connector): boolean {
+function isCurrentlyPaused(
+  connector: Connector,
+  chargePoint: HandlerContext["chargePoint"],
+): boolean {
+  // A limit the station accepts but does not apply pauses nothing.
+  if (chargePoint.stationProfiles.policy?.applyLimit === "acceptedNotApplied") {
+    return false;
+  }
   const active = connector.getActiveChargingProfile();
   if (!active) return false;
   return active.chargingSchedulePeriods.every((p) => p.limit === 0);
@@ -267,7 +275,7 @@ function applyProfileStatus(
   connector: Connector,
   chargePoint: HandlerContext["chargePoint"],
 ): void {
-  const paused = isCurrentlyPaused(connector);
+  const paused = isCurrentlyPaused(connector, chargePoint);
   if (paused && connector.status === OCPPStatus.Charging) {
     chargePoint.updateConnectorStatus(connector.id, OCPPStatus.SuspendedEVSE);
   } else if (
@@ -356,6 +364,21 @@ export class SetChargingProfileHandler implements CallHandler<
     if (!validation.valid) {
       context.logger.warn(
         `SetChargingProfile rejected: ${validation.reason}`,
+        LogType.OCPP,
+      );
+      return { status: "Rejected" };
+    }
+
+    // `chargerCapabilities.smartCharging`: what this station takes at all.
+    const refusal = profileRefusal(context.chargePoint.stationProfiles.policy, {
+      stackLevel: csChargingProfiles.stackLevel,
+      chargingProfilePurpose: csChargingProfiles.chargingProfilePurpose,
+      chargingProfileKind: csChargingProfiles.chargingProfileKind,
+      chargingRateUnit: csChargingProfiles.chargingSchedule.chargingRateUnit,
+    });
+    if (refusal) {
+      context.logger.warn(
+        `SetChargingProfile rejected: ${refusal.message}`,
         LogType.OCPP,
       );
       return { status: "Rejected" };

@@ -81,17 +81,29 @@ export class CallRunner {
       }
     };
     let handled: CallOutcome | Promise<CallOutcome>;
+    scope.activeRuns++;
     try {
       handled = call.handle(info.payload, ctx);
     } catch (error) {
+      scope.activeRuns--;
       fail(error);
       return;
     }
     // Only a real promise defers the answer: a synchronous handler answers in
     // the turn the CALL arrived (#456).
     if (isThenable(handled)) {
-      Promise.resolve(handled).then(finish, fail);
+      Promise.resolve(handled).then(
+        (outcome) => {
+          scope.activeRuns--;
+          finish(outcome);
+        },
+        (error: unknown) => {
+          scope.activeRuns--;
+          fail(error);
+        },
+      );
     } else {
+      scope.activeRuns--;
       finish(handled);
     }
   }
@@ -183,6 +195,7 @@ export class CallRunner {
     // Started in the turn the response settled (as the effects it replaces
     // were), up to its first wait.
     let running: Promise<void>;
+    scope.activeRuns++;
     try {
       running = Promise.resolve(after());
     } catch (error) {
@@ -196,6 +209,7 @@ export class CallRunner {
         );
       })
       .finally(() => {
+        scope.activeRuns--;
         this.e.touch();
         this.e.endScope(scope);
       });

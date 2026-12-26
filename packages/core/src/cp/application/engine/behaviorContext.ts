@@ -66,12 +66,21 @@ export function makeBehaviorContext(
       );
     }
   };
-  const stopped = (): Promise<never> => Promise.reject(new BehaviorStopped());
+  scope.report ??= warn;
+  scope.onAbandoned ??= (waits) =>
+    warn(
+      `Behavior ${behaviorId}: ${waits} wait(s) it left running when its handler ended were cancelled; work that is not awaited ends with the handler (send follow-up messages from on.callReceived)`,
+    );
+  const stop = (): BehaviorStopped =>
+    new BehaviorStopped("The behavior was stopped", (message) =>
+      warn(`Behavior ${behaviorId}: ${message}`),
+    );
+  const stopped = (): Promise<never> => Promise.reject(stop());
   // A context outlives its scope in a closure the behavior kept: once the
   // scope was cut off (unload, a grace time over, a closed connection for a
   // CALL's handler) it may no longer act on the station.
   const live = (): void => {
-    if (scope.cancelled) throw new BehaviorStopped();
+    if (scope.cancelled) throw stop();
   };
   const connectorSnapshot = (id: number): ConnectorSnapshot | undefined =>
     engine.snapshotConnector(id);
@@ -85,9 +94,9 @@ export function makeBehaviorContext(
           scope.untrack(handle);
           resolve();
         }, ms);
-        scope.track(handle, () => {
+        scope.track(handle, (abandon) => {
           clock.clearTimeout(handle);
-          reject(new BehaviorStopped());
+          if (!abandon) reject(stop());
         });
       });
     },
@@ -99,9 +108,9 @@ export function makeBehaviorContext(
           scope.untrack(handle);
           reject(new BehaviorTimeout(opts.ms));
         }, opts.ms);
-        scope.track(handle, () => {
+        scope.track(handle, (abandon) => {
           clock.clearTimeout(handle);
-          reject(new BehaviorStopped());
+          if (!abandon) reject(stop());
         });
         promise.then(
           (value) => {

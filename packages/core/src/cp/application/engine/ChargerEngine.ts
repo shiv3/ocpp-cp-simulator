@@ -47,6 +47,7 @@ import { joinedTransactionOf } from "../../domain/connector/sessionWire";
 import type { TransactionRecord } from "../../domain/connector/TransactionRecord";
 import { registerDefaultBehaviors } from "./behaviors";
 import { EMPTY_PARAMS } from "../behavior/paramsSchema";
+import { trackBehaviorStation } from "./detachedWork";
 import {
   BehaviorStopped,
   BehaviorTimeout,
@@ -143,6 +144,11 @@ export class ChargerEngine implements ChargePointEngine {
     string,
     { scope: Scope; ctx: BehaviorContext }
   >();
+
+  private readonly untrackStation = trackBehaviorStation({
+    warn: (message) => this.warn(message),
+    hasBehaviors: () => this.loaded.size > 0,
+  });
 
   constructor(private readonly host: ChargePoint) {
     this.lifecycle = new BehaviorLifecycle({
@@ -563,6 +569,7 @@ export class ChargerEngine implements ChargePointEngine {
 
   dispose(): void {
     if (this.disposed) return;
+    this.untrackStation();
     this.dispatch({ type: "disposed" });
     this.host.behaviors.release((owner) => owner.kind === "code");
     this.loaded.clear();
@@ -760,14 +767,21 @@ export class ChargerEngine implements ChargePointEngine {
       const hook = behavior.on?.[name] as
         ((event: unknown, ctx: BehaviorContext) => unknown) | undefined;
       if (typeof hook !== "function") continue;
-      const { ctx } = this.hookContext(behavior);
+      const { ctx, scope } = this.hookContext(behavior);
+      scope.activeRuns++;
+      let counted = true;
       try {
         const returned = hook.call(behavior.on, event, ctx);
         if (isThenable(returned)) {
+          counted = false;
           // State written after the hook's last await settles with it.
           returned.then(
-            () => this.touch(),
+            () => {
+              scope.activeRuns--;
+              this.touch();
+            },
             (error: unknown) => {
+              scope.activeRuns--;
               this.touch();
               if (error instanceof BehaviorStopped) return;
               this.warn(
@@ -780,6 +794,8 @@ export class ChargerEngine implements ChargePointEngine {
         this.warn(
           `Behavior ${behavior.id}: ${name} hook failed: ${describe(error)}`,
         );
+      } finally {
+        if (counted) scope.activeRuns--;
       }
       this.touch();
     }
@@ -947,7 +963,7 @@ export class ChargerEngine implements ChargePointEngine {
   ): Promise<void> {
     const ctx = this.makeContext(behaviorId, scope);
     return Promise.resolve()
-      .then(() => run(ctx))
+      .then(() => scope.run(() => run(ctx)))
       .catch((error: unknown) => {
         if (error instanceof BehaviorStopped) return;
         this.warn(`Behavior ${behaviorId} failed: ${describe(error)}`);

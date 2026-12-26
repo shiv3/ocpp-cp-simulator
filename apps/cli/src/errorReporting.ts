@@ -8,6 +8,7 @@ import {
   resolveErrorReporterName,
   scrubErrorReport,
 } from "@ocpp-cp-simulator/contracts/errorReporting";
+import { containBehaviorRejection } from "@ocpp-cp-simulator/core/cp/application/engine/detachedWork";
 import { appVersion } from "./appVersion";
 
 /** How long a fatal exit waits for the report to leave. */
@@ -124,6 +125,14 @@ function installProcessHandlers(proc: ErrorReportingProcess): void {
   const fail =
     (mechanism: "unhandledRejection" | "uncaughtException") =>
     (error: unknown): void => {
+      // A behavior's un-awaited work that failed or was cut off is reported
+      // on its station and does not end the process.
+      if (
+        mechanism === "unhandledRejection" &&
+        containBehaviorRejection(error)
+      ) {
+        return;
+      }
       proc.stderr.write(`${describeForStderr(error)}\n`);
       // A second failure while the first one is being flushed: printed, but
       // the exit is already on its way.
@@ -239,4 +248,23 @@ export async function reportFatalError(err: unknown): Promise<void> {
 export function resetErrorReportingForTests(): void {
   active = null;
   fatalInProgress = false;
+}
+
+/**
+ * A behavior's un-awaited work that fails, or that is cut off with its
+ * handler, would otherwise fail the process and every station in it. This
+ * reports it on the station and goes on; any other unhandled rejection still
+ * fails the process as the runtime would (or through the reporter's handler,
+ * when one is installed).
+ */
+export function installBehaviorRejectionGuard(proc: {
+  on(event: "unhandledRejection", listener: (reason: unknown) => void): unknown;
+  listenerCount(event: string): number;
+}): void {
+  proc.on("unhandledRejection", (reason) => {
+    if (containBehaviorRejection(reason)) return;
+    // The runtime fails on an unhandled rejection only while nobody listens:
+    // our listener must not turn that off for the rest.
+    if (proc.listenerCount("unhandledRejection") === 1) throw reason;
+  });
 }

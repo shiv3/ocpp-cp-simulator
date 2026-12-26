@@ -14,7 +14,11 @@ import { parseAnalyzeArgs } from "./analyze/parseAnalyzeArgs";
 import { buildBehaviorFile, parseBehaviorArgs } from "./behavior/buildBehavior";
 import { parseExportK6Args } from "./exportK6/parseExportK6Args";
 import { runExportK6 } from "./exportK6/runExportK6";
-import { initErrorReporting, reportFatalError } from "./errorReporting";
+import {
+  initErrorReporting,
+  installBehaviorRejectionGuard,
+  reportFatalError,
+} from "./errorReporting";
 import {
   startServer,
   DEFAULT_HTTP_PORT,
@@ -55,6 +59,7 @@ export { buildBootstrap } from "./cli/serverOptions";
 async function main(): Promise<void> {
   // Opt-in (#794): a no-op without OCPP_SIM_ERROR_REPORTER. First, so every
   // mode reports.
+  installBehaviorRejectionGuard(process);
   await initErrorReporting();
 
   // `analyze` is a subcommand, not a flag combination: it never bootstraps a

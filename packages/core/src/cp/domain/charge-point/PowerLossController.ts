@@ -10,6 +10,7 @@ import type { StationState } from "../services/StationState";
 import type { StationTimers } from "../services/StationTimers";
 import { LogType, type Logger } from "../../shared/Logger";
 import type { EventEmitter } from "../../shared/EventEmitter";
+import type { ChargingProfileStore } from "./ChargingProfileStore";
 import type { Connector } from "../connector/Connector";
 import type { ConnectorWrite } from "../connector/ConnectorRecord";
 import type { TransactionStopTriggerReason } from "../connector/Transaction";
@@ -35,6 +36,7 @@ export interface PowerLossHost {
    *  them. */
   readonly chargePoint: Pick<
     ChargePoint,
+    | "clearChargingProfiles"
     | "connect"
     | "getConnector"
     | "isSoapChargePoint"
@@ -42,6 +44,7 @@ export interface PowerLossHost {
     | "stopTransaction"
   >;
   readonly stationState: () => StationState;
+  readonly stationProfiles: () => Pick<ChargingProfileStore, "policy">;
   readonly timers: () => StationTimers;
   readonly connectors: () => Map<number, Connector>;
   readonly events: () => EventEmitter<ChargePointEvents>;
@@ -175,6 +178,14 @@ export class PowerLossController {
     // Power returning is a start of the device: the Accepted boot that follows
     // reports StartupOfTheDevice again (#734, A04.FR.01).
     this.host.markStartupEventPending();
+    // `smartCharging.profilesLostOn: boot`: power returning is a boot too.
+    if (this.host.stationProfiles().policy?.profilesLostOn?.includes("boot")) {
+      this.host.chargePoint.clearChargingProfiles(
+        undefined,
+        {},
+        "StationReboot",
+      );
+    }
     const recovery = this.planPowerRecovery(loss, outageMs, options);
     this.host.stationState().apply("power", (current) => ({
       next: restoreNow(

@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 
 import type { SmartChargingPolicy } from "../../cp/domain/charge-point/smartChargingPolicy";
+import { externalLimitsOf } from "../../cp/domain/charge-point/ExternalLimitStore";
 import { OCPPStatus } from "../../cp/domain/types/OcppTypes";
 import { Rig } from "./rig";
 
@@ -133,9 +134,68 @@ describe("acceptance matrix", () => {
   });
 });
 
+const pauseTxProfile = (rig: Rig) =>
+  set16(rig, { purpose: "TxProfile", unit: "W", limit: 0, stackLevel: 0 });
+
+describe("a profile carried by a remote start", () => {
+  const LEVELS: SmartChargingPolicy = { acceptStackLevels: { min: 0, max: 0 } };
+
+  it("OCPP 1.6: the matrix refuses it like a SetChargingProfile, the start is Rejected", async () => {
+    const rig = await station(LEVELS);
+    const start = async (stackLevel: number) =>
+      payloadOf(
+        await rig.csms.call("RemoteStartTransaction", {
+          idTag: "TAG-1",
+          connectorId: 1,
+          chargingProfile: {
+            chargingProfileId: 5,
+            stackLevel,
+            chargingProfilePurpose: "TxProfile",
+            chargingProfileKind: "Absolute",
+            chargingSchedule: {
+              chargingRateUnit: "A",
+              chargingSchedulePeriod: [{ startPeriod: 0, limit: 10 }],
+            },
+          },
+        }),
+      );
+    expect((await start(3)).status).toBe("Rejected");
+    expect(rig.cp.getConnector(1)?.transaction).toBeFalsy();
+    expect((await start(0)).status).toBe("Accepted");
+  });
+
+  it("OCPP 2.0.1: Rejected with the reason code SetChargingProfile gives", async () => {
+    const rig = await station(LEVELS, "2.0.1");
+    const start = async (stackLevel: number) =>
+      payloadOf(
+        await rig.csms.call("RequestStartTransaction", {
+          remoteStartId: stackLevel + 1,
+          evseId: 1,
+          idToken: { idToken: "TAG-1", type: "Central" },
+          chargingProfile: {
+            id: 5,
+            stackLevel,
+            chargingProfilePurpose: "TxProfile",
+            chargingProfileKind: "Absolute",
+            chargingSchedule: [
+              {
+                id: 1,
+                chargingRateUnit: "A",
+                chargingSchedulePeriod: [{ startPeriod: 0, limit: 10 }],
+              },
+            ],
+          },
+        }),
+      );
+    const refused = await start(3);
+    expect(refused.status).toBe("Rejected");
+    expect(refused.statusInfo.reasonCode).toBe("InvalidStackLevel");
+    expect((await start(0)).status).toBe("Accepted");
+  });
+});
+
 describe("applyLimit", () => {
-  const pauseTx = (rig: Rig) =>
-    set16(rig, { purpose: "TxProfile", unit: "W", limit: 0, stackLevel: 0 });
+  const pauseTx = pauseTxProfile;
 
   it("applied (default): a zero limit suspends the charging connector", async () => {
     const rig = await station(undefined);
@@ -161,6 +221,33 @@ describe("applyLimit", () => {
   });
 });
 
+describe("applyLimit: acceptedNotApplied leaves the other limits alone", () => {
+  it("the hardware cap and an external limit still bound the connector", async () => {
+    const rig = await station({ applyLimit: "acceptedNotApplied" });
+    const connector = rig.cp.getConnector(1)!;
+    rig.plugIn();
+    await rig.startLocal();
+    expect((await pauseTxProfile(rig)).status).toBe("Accepted");
+    expect(connector.operatingPoint().scheduleLimitW).toBe(Infinity);
+    expect(connector.operatingPoint().boundW).toBe(Infinity);
+
+    connector.setMaxDeliveryPowerW(5_000);
+    expect(connector.operatingPoint().chargerCapW).toBe(5_000);
+    expect(connector.operatingPoint().boundW).toBe(5_000);
+
+    externalLimitsOf(rig.cp).set({
+      connectorId: 1,
+      source: "grid-test",
+      maxPowerW: 3_000,
+      side: "vehicle",
+    });
+    const point = connector.operatingPoint();
+    expect(point.externalCapW).toBe(3_000);
+    expect(point.boundW).toBe(3_000);
+    expect(point.offeredW).toBeLessThanOrEqual(3_000);
+  });
+});
+
 describe("profilesLostOn", () => {
   it("boot: a reboot drops every profile, silently", async () => {
     const rig = await station({ profilesLostOn: ["boot"] });
@@ -175,6 +262,24 @@ describe("profilesLostOn", () => {
         .slice(from)
         .filter((f) => f.dir === "CP>" && f.action === "ClearChargingProfile"),
     ).toHaveLength(0);
+  });
+
+  it("boot: a power loss followed by power-on drops them too", async () => {
+    const rig = await station({ profilesLostOn: ["boot"] });
+    await set16(rig);
+    rig.cp.powerLoss();
+    expect(rig.cp.getConnector(1)?.chargingProfiles).toHaveLength(1);
+    rig.cp.restorePower();
+    expect(rig.cp.getConnector(1)?.chargingProfiles).toHaveLength(0);
+    await rig.csms.waitForCall("BootNotification", { nth: 2 });
+  });
+
+  it("without boot in the list a power loss keeps the profiles", async () => {
+    const rig = await station({ profilesLostOn: ["transactionEnd"] });
+    await set16(rig);
+    rig.cp.powerLoss();
+    rig.cp.restorePower();
+    expect(rig.cp.getConnector(1)?.chargingProfiles).toHaveLength(1);
   });
 
   it("without boot in the list a reboot keeps the profiles", async () => {

@@ -347,7 +347,7 @@ export const smartChargingPolicySchema = z
       .min(1)
       .optional()
       .describe(
-        "When the station silently forgets its profiles: boot (all of them, when it reboots), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+        "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
       ),
   })
   .strict();

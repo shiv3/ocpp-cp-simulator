@@ -92,12 +92,7 @@ export class ChargerEngine implements ChargePointEngine {
   private readonly loaded = new Map<string, Behavior>();
   /** Ids of behaviors loaded `dormant`. */
   private readonly dormant = new Set<string>();
-  /**
-   * Owners (by key) that selected a dormant behavior, per behavior id. A
-   * dormant behavior is fully active, with its `onCall` rules, `main`, `on`
-   * hooks and `beforeSend`, while at least one owner holds it, and fully idle
-   * otherwise (`onResume` aside: a dormant behavior never resumes).
-   */
+  /** Owners that selected a dormant behavior, per id: active while one holds it. */
   private readonly holders = new Map<string, Map<string, RuleOwner>>();
   private readonly mainScopes = new Map<string, Scope>();
   /** The scope of each behavior's `onResume`. */
@@ -113,15 +108,9 @@ export class ChargerEngine implements ChargePointEngine {
   >();
   /** The default behaviors by id (the action table above is keyed by action). */
   private readonly defaultsById = new Map<string, Behavior>();
-  /**
-   * Params the station's selection set, per behavior id (default or loaded).
-   * Set by `cp.behaviors.set`, `cp.create` and `--behavior-params`.
-   */
+  /** Params the station's selection set, per behavior id. */
   private readonly selectionParams = new Map<string, JsonObject>();
-  /**
-   * Params a scenario run set with `useBehavior`, per behavior id and owner,
-   * oldest first. They sit on top of the selection's and end with the run.
-   */
+  /** Params a scenario run set with `useBehavior`, oldest first; they end with the run. */
   private readonly paramLayers = new Map<
     string,
     Map<string, { owner: RuleOwner; params: JsonObject }>
@@ -1005,11 +994,7 @@ export class ChargerEngine implements ChargePointEngine {
     return this.stationHandlers.run(action, payload);
   }
 
-  /**
-   * Run the default behavior of `action` for a request that reached the
-   * default path. Written for the handlers: the response, and the effect that
-   * starts the follow-up once the response settled.
-   */
+  /** Run the default behavior of `action` for a request that reached the default path. */
   runDefault(action: string, payload: unknown): DefaultResult {
     return this.calls.runDefault(action, payload);
   }

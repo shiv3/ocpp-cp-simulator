@@ -134,6 +134,7 @@ import {
 import {
   CONFIG_EVENTS_SCOPE,
   FILE_RELOAD_EVENTS_SCOPE,
+  TRANSACTIONS_EVENTS_SCOPE,
   SCENARIO_DEFINITIONS_EVENTS_SCOPE,
 } from "./eventScopes";
 export const SOCKET_IO_PATH = "/socket.io/";
@@ -868,7 +869,8 @@ async function captureSubscribeSnapshot(
   const wantsPerCp =
     scope !== CONFIG_EVENTS_SCOPE &&
     scope !== SCENARIO_DEFINITIONS_EVENTS_SCOPE &&
-    scope !== FILE_RELOAD_EVENTS_SCOPE;
+    scope !== FILE_RELOAD_EVENTS_SCOPE &&
+    scope !== TRANSACTIONS_EVENTS_SCOPE;
   const snapshots = await chargePointService.listChargePoints();
 
   const perCp: Record<string, StatusWire> = {};

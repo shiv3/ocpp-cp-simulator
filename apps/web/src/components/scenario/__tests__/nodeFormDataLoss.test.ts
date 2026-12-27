@@ -162,6 +162,7 @@ const FULL: Record<ScenarioNodeType | ScenarioFlowNodeType, ScenarioNodeData> =
       ...base,
       key: "HeartbeatInterval",
       value: "30",
+      failIfRefused: true,
     } satisfies Required<ConfigSetNodeData>,
     [ScenarioNodeType.DATA_TRANSFER]: {
       ...base,

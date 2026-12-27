@@ -21,7 +21,7 @@ related:
   - ../entities/cli.md
   - ../analyses/oecs-as-a-charger-model-source.md
   - fleet-templates.md
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 # Documented charger presets
@@ -83,8 +83,8 @@ field.
 ## Seeded configuration
 
 `params.chargerCapabilities.configuration` (a blueprint's `params`, `cp.create`,
-`cp.update`; with `"connectors": []` when there is no hardware cap) seeds the
-station's **real** configuration store. It is not a replacement answer to
+`cp.update`; `connectors` may be left out when there is no hardware cap) seeds
+the station's **real** configuration store. It is not a replacement answer to
 GetConfiguration: the store it seeds is the one ChangeConfiguration,
 GetConfiguration, GetVariables, SetVariables, the operator's `cp.config_keys.*`
 and every behaviour of the station read, so a seeded `MeterValueSampleInterval`
@@ -93,7 +93,6 @@ sets the sampling cadence and a seeded rule is enforced for every writer.
 ```json
 {
   "chargerCapabilities": {
-    "connectors": [],
     "configuration": {
       "keys": [
         { "key": "HeartbeatInterval", "value": 120, "min": 10, "max": 3600 },
@@ -117,6 +116,28 @@ sets the sampling cadence and a seeded rule is enforced for every writer.
   }
 }
 ```
+
+**A starting value of one key** (a station that starts locally without asking
+the CSMS, say) is a seed entry, in a blueprint's `params` or in `cp.create`, and
+nothing else is needed. The keys of the simulator itself are keys like any
+other:
+
+```json
+{
+  "chargerCapabilities": {
+    "configuration": {
+      "keys": [{ "key": "AuthorizeBeforeLocalStart", "value": false }]
+    }
+  }
+}
+```
+
+The seed is the place for a start value. A behavior reads the configuration but
+does not set it. A scenario's `configSet` node changes a key while the run goes
+and puts it back when the run ends ([Scenario format](scenario-format.md)); its
+`failIfRefused` option ends the run when the station refuses the write. A value
+that is not valid for a built-in key, or a secret (`AuthorizationKey`,
+`SecurityProfile`), is refused when the station is made, naming the key.
 
 | Field               | Meaning                                                                                                                                                                                                     |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

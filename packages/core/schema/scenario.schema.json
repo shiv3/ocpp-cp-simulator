@@ -1125,7 +1125,8 @@
                 "required": ["key", "value"],
                 "properties": {
                   "key": { "type": "string" },
-                  "value": { "type": "string" }
+                  "value": { "type": "string" },
+                  "failIfRefused": { "type": "boolean" }
                 }
               }
             }

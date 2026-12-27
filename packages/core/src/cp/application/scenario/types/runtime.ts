@@ -379,7 +379,11 @@ export interface ScenarioExecutorCallbacks {
    *  run ends to clean up any quirks armed during the run. */
   onClearCertificateQuirks?: () => void;
   /** §5.3: apply a Configuration key change locally. */
-  onConfigSet?: (key: string, value: string) => void;
+  onConfigSet?: (
+    key: string,
+    value: string,
+    options?: { readonly failIfRefused?: boolean },
+  ) => void;
   /** #389: send an expert OCPP call; resolves with the CSMS's answer and
    *  rejects when the call is refused or gets no answer. */
   onSendOcppCall?: (

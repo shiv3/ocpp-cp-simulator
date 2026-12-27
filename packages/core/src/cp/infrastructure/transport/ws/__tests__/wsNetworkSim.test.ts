@@ -111,6 +111,43 @@ describe.each([V16, V201, V21])("dispatchIncomingFrame on %s", (version) => {
     expect(intercepted).toEqual([[2, "m1", "Reset"]]);
   });
 
+  // Review of #1745: the interceptor (#393) takes precedence over the SDK's
+  // verdict and over the station's signed-CALL policy. Every malformed array
+  // of 3 to 5 elements above, and a signed CALL, that it consumes is neither
+  // answered nor handled.
+  it.each(
+    MALFORMED.map(([raw]) => raw)
+      .filter((raw) => {
+        const value: unknown = (() => {
+          try {
+            return JSON.parse(raw);
+          } catch {
+            return undefined;
+          }
+        })();
+        return Array.isArray(value) && value.length >= 3 && value.length <= 5;
+      })
+      .concat('[2,"m1",{},"Reset-Signed",{}]'),
+  )("lets the interceptor consume %s before any verdict", (raw) => {
+    const replies: string[] = [];
+    const handled: unknown[][] = [];
+    const intercepted: unknown[][] = [];
+    dispatchIncomingFrame(raw, {
+      logger: new Logger(LogLevel.ERROR),
+      ocppVersion: version,
+      intercept: (frame) => {
+        intercepted.push(frame);
+        return true;
+      },
+      handler: () => (type, id, action, payload) =>
+        handled.push([type, id, action, payload]),
+      reply: (frame) => replies.push(frame),
+    });
+    expect(intercepted).toEqual([JSON.parse(raw)]);
+    expect(replies).toEqual([]);
+    expect(handled).toEqual([]);
+  });
+
   it("logs an interceptor that throws and does not let it escape", () => {
     const logger = new Logger(LogLevel.ERROR);
     const replies: string[] = [];

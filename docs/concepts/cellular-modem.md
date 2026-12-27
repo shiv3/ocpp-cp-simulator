@@ -15,7 +15,7 @@ related:
   - state-persistence.md
   - ../entities/mcp-endpoint.md
   - ocpp-versions-and-transports.md
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # Cellular modem and SIM
@@ -141,11 +141,12 @@ firmware update, a reconnect that boots).
 - **Changes take effect at the next boot, never cause one.** Insert, remove,
   replace and policy changes alter the _next_ BootNotification (real or
   triggered). They do not reboot the station, do not send a BootNotification,
-  and a reconnect alone does not either. On OCPP 2.x a pure reconnect still
+  and a reconnect alone does not either. On a WebSocket station a pure reconnect
   follows #702: it resumes without a BootNotification while the boot data is
   unchanged, and sends one when the projected data changed (a swap; a
-  subscription change does not change it); the `BootOnReconnect` switch keeps
-  its meaning. OCPP 1.6 sends a BootNotification on every connect, as before.
+  subscription change does not change it); the `bootOnReconnect` option keeps
+  its meaning (`"always"` boots on every connect). OCPP 1.6J follows it too
+  since the default changed.
 
 ## Privacy policy for ICCID / IMSI
 

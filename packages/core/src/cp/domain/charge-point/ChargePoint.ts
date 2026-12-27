@@ -15,6 +15,7 @@ import type {
 } from "./CapabilityProfile";
 import {
   createCollaborators,
+  WireRuleHandle,
   type StationContext,
 } from "./ChargePointCollaborators";
 import {
@@ -135,6 +136,7 @@ import type { MonitorEvaluation } from "../monitoring/MonitorEvaluation";
 import type { OcmfMeter } from "../connector/SignedMeterData";
 import type { IdTagDistribution, IdTagTypes } from "../auth/IdTagPool";
 import { assertWsClientOptions } from "../../shared/WsClientOptions";
+import type { BootOnReconnectMode } from "./bootOnReconnect";
 import { meterQuirksOf, type MeterQuirks } from "../connector/meterQuirks";
 import {
   resolveReconnectPolicy,
@@ -295,6 +297,7 @@ export class ChargePoint {
     writeConnector: (connectorId, write) =>
       this.writeConnector(connectorId, write),
   };
+  readonly wireRules = new WireRuleHandle(); // scenario-armed frame rules
   private readonly _parts = createCollaborators(this, this._ctx);
   readonly identityRename = this._parts.identityRename; // #924 rename
   readonly tariffCost = this._parts.tariffCost; // block I (TariffCostDisplay)
@@ -367,6 +370,8 @@ export class ChargePoint {
 
   /** See {@link Ocpp2StatusCadence}. */
   readonly ocpp2StatusCadence: Ocpp2StatusCadence;
+  /** When a reconnect boots (see {@link BootOnReconnectMode}). */
+  readonly bootOnReconnect: BootOnReconnectMode;
   private _inboundValidation: InboundValidationMode;
   private readonly _capabilityGate: CapabilityGate;
 
@@ -453,6 +458,7 @@ export class ChargePoint {
     // Before any state is built: a refused option leaves nothing behind.
     const wsClientOptions = assertWsClientOptions(transportOptions.ws);
     this.meterQuirks = meterQuirksOf(_ocppVersion, transportOptions);
+    this.bootOnReconnect = transportOptions.bootOnReconnect ?? "spec";
     this.ocppIdentity = transportOptions.ocppIdentity ?? this._id;
     this._rngSource = rngSourceOf(simulation.seed);
     this._autoMeterValueSetting = autoMeterValueSetting;
@@ -871,11 +877,6 @@ export class ChargePoint {
   /** #448: operational timeline of this charge point. */
   get timeline(): ChargePointTimeline {
     return this._timeline;
-  }
-
-  /** Uploads the GetDiagnostics file (#575: injected through deps). */
-  get fileUploader() {
-    return this.diagnostics.fileUploader;
   }
 
   get logger(): Logger {
@@ -1334,10 +1335,8 @@ export class ChargePoint {
     return this._parts.messaging.sendOcppSend(request);
   }
 
-  /**
-   * Expert raw frame (#393, level C of #389): one text frame written to the
-   * WebSocket as given, outside the 1.6 serial CALL queue.
-   */
+  /** Expert raw frame (#393, level C of #389): one text frame written to the
+   *  WebSocket as given, outside the 1.6 serial CALL queue. */
   sendRawFrame(request: RawFrameRequest): Promise<RawFrameOutcome> {
     return this._parts.messaging.sendRawFrame(request);
   }

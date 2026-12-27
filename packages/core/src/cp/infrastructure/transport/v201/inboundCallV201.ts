@@ -247,7 +247,14 @@ export class InboundCallsV201 {
         this._chargePoint.notifyIncomingCallCompleted(completion),
       writeResult: (payload, gen, onSettled) =>
         this._webSocket.sendResult(messageId, payload, gen, onSettled),
-      writeError: (errorCode, errorDescription, gen, onSettled, details) =>
+      writeError: (
+        errorCode,
+        errorDescription,
+        gen,
+        onSettled,
+        details,
+        encoding,
+      ) =>
         this._webSocket.sendError(
           messageId,
           {
@@ -257,6 +264,7 @@ export class InboundCallsV201 {
           },
           gen,
           onSettled,
+          encoding,
         ),
       writeRaw: (frame, gen, onSettled) =>
         this._webSocket.sendRaw(frame, gen, onSettled),

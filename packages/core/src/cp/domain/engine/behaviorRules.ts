@@ -38,6 +38,9 @@ export interface HeldAnswerOptions {
   readonly effect?: () => void;
   /** Told once if `effect` will not run. */
   readonly onEffectDropped?: (reason: string) => void;
+  /** A CALLERROR whose code a user chose, written as given (the transport's
+   *  `AnswerOptions.expert`). */
+  readonly expert?: boolean;
 }
 
 /** How an observed answer ended; always resolves. */

@@ -484,7 +484,10 @@ export class CLIChargePointService {
         cpoName: init.cpoName,
         tls: init.tls,
       },
-      { database: this.database, simulation: processSimulationOptions() },
+      {
+        database: this.database,
+        simulation: processSimulationOptions(init.cpId),
+      },
     );
     this._chargePoint = this._runtime.chargePoint;
     // #925 / #927: what the diagnostic bundle and the OCPP scenario read

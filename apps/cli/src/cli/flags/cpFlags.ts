@@ -130,6 +130,18 @@ export function parseCpFlag(
       cur.i++;
       break;
     }
+    case "--time-mode": {
+      const value = requireFlagValue("--time-mode", next);
+      if (value !== "stepped" && value !== "real") {
+        process.stderr.write(
+          'Error: --time-mode must be "stepped" (time moves only on clock.advance) or "real"\n',
+        );
+        process.exit(1);
+      }
+      s.timeMode = value;
+      cur.i++;
+      break;
+    }
     case "--time-origin": {
       const text = requireFlagValue("--time-origin", next);
       // A zone is required: "2031-02-03T04:05:06" would be read in the local

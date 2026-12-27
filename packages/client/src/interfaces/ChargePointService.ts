@@ -84,6 +84,7 @@ import type {
 } from "@ocpp-cp-simulator/core/cp/infrastructure/transport/network-sim/config";
 import type {
   ServerInfo,
+  ClockInfo,
   SimulatorConfigInput,
   WireSimulatorConfig,
 } from "@ocpp-cp-simulator/contracts/index";
@@ -152,6 +153,8 @@ export interface ChargePointService {
    *  charge point created without a callback URL derives one from (#183).
    *  Remote only; local mode has no daemon and no callback endpoint. */
   getServerInfo?(): Promise<ServerInfo | null>;
+  /** The daemon's shared simulated clock (`clock.get`); remote only. */
+  getClock?(): Promise<ClockInfo | null>;
 
   /** Wipe every simulator-owned table in the backing SQLite store
    *  (scenarios, connector settings, charging profiles, configuration

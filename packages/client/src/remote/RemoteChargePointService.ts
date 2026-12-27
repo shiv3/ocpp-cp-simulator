@@ -1041,6 +1041,10 @@ export class RemoteChargePointService implements ChargePointService {
     return this.rpc("server.info", {});
   }
 
+  async getClock(): Promise<Result<"clock.get">> {
+    return this.rpc("clock.get", {});
+  }
+
   async listVehicleProfiles(): Promise<VehicleProfile[]> {
     return this.rpc("vehicle_profiles.list", {});
   }

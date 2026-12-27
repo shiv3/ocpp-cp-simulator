@@ -427,6 +427,11 @@ export class VirtualClock implements SimClock {
     return this.firedCount;
   }
 
+  /** The instant of the earliest armed timer, or `null` when none is armed. */
+  nextDueAt(): number | null {
+    return this.peek()?.time ?? null;
+  }
+
   /** A view of this clock whose timers are owned by `ownerId`. */
   scoped(ownerId: string): SimClock {
     return {

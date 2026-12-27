@@ -84,6 +84,20 @@ describe("withoutUndefinedMembers", () => {
     });
   });
 
+  it("stops at the first cycle, even one that many branches share", () => {
+    const leaf: Record<string, unknown> = { a: undefined };
+    leaf.self = leaf;
+    let shared: Record<string, unknown> = leaf;
+    for (let i = 0; i < 40; i++) shared = { left: shared, right: shared };
+    const started = performance.now();
+    expect(withoutUndefinedMembers(shared)).toBe(shared);
+    expect(encodeCall(V16, "m1", "DataTransfer", shared)).toMatchObject({
+      ok: false,
+      reason: "invalid-payload",
+    });
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
   it("never throws on a deep payload: past its limit the SDK decides", () => {
     let deep: Record<string, unknown> = { leaf: true };
     for (let i = 0; i < 100_000; i++) deep = { next: deep };

@@ -337,8 +337,26 @@ describe("InboundCallGate response override modes", () => {
     const { rec, overrides, gate } = setup();
     overrides.armResponse("Reset", { mode: "callResult", payload: { x: 1 } });
     gate.admit(exchangeFor("Reset", rec), {});
-    expect(rec.frames).toEqual(['result:{"x":1}']);
+    expect(rec.frames).toEqual(['raw:[3,"m-1",{"x":1}]']);
   });
+
+  it.each([[[]], [42], ["text"], [null]])(
+    "callResult writes a %j payload as given, after a delay too",
+    (payload) => {
+      const { rec, overrides, gate } = setup();
+      overrides.armResponse("Reset", {
+        mode: "callResult",
+        payload,
+        delayMs: 1,
+      });
+      const ex = exchangeFor("Reset", rec);
+      gate.admit(ex, {});
+      expect(rec.frames).toEqual([]);
+      rec.timers[0].run();
+      expect(rec.frames).toEqual([`raw:[3,"m-1",${JSON.stringify(payload)}]`]);
+      expect(rec.events).toEqual(["announce:CallResult"]);
+    },
+  );
 
   it("raw writes the frame as given", () => {
     const { rec, overrides, gate } = setup();
@@ -421,7 +439,7 @@ describe("InboundCallGate response override modes", () => {
       payload: { setVariableResult: [] },
     });
     gate.admit(exchangeFor("SetVariables", rec), {});
-    expect(rec.frames).toEqual(['result:{"setVariableResult":[]}']);
+    expect(rec.frames).toEqual(['raw:[3,"m-1",{"setVariableResult":[]}]']);
   });
 });
 

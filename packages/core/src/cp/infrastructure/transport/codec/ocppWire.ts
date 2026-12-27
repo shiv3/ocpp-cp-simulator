@@ -85,8 +85,8 @@ export const NORMALIZE_DEPTH_LIMIT = 256;
  * - a `Date`, a class instance or a plain object with a `toJSON` (JSON
  *   writes what `toJSON` returns): only plain objects are walked, and the
  *   SDK refuses a callable `toJSON` wherever it is;
- * - a cycle (JSON throws): an object met again on its own path is returned
- *   as it is.
+ * - a cycle (JSON throws): at the first object met again on its own path,
+ *   the whole payload is returned as it is, unwalked.
  *
  * Total: it never throws, at any depth (beyond
  * {@link NORMALIZE_DEPTH_LIMIT} it stops copying). Only the branches that
@@ -94,12 +94,23 @@ export const NORMALIZE_DEPTH_LIMIT = 256;
  * returned as it is.
  */
 export function withoutUndefinedMembers<T>(value: T): T {
-  return normalize(value, new Set(), 0) as T;
+  try {
+    return normalize(value, new Set(), 0) as T;
+  } catch (error) {
+    if (error === CYCLE) return value;
+    throw error;
+  }
 }
+
+/** Thrown inside {@link normalize} at the first cycle: the payload cannot be
+ *  encoded, so it is not walked further (a cycle shared by many siblings
+ *  would otherwise be walked once per path to it). */
+const CYCLE = Symbol("cycle");
 
 function normalize(value: unknown, path: Set<object>, depth: number): unknown {
   if (value === null || typeof value !== "object") return value;
-  if (depth >= NORMALIZE_DEPTH_LIMIT || path.has(value)) return value;
+  if (path.has(value)) throw CYCLE;
+  if (depth >= NORMALIZE_DEPTH_LIMIT) return value;
   const isArray = Array.isArray(value);
   if (!isArray && !isPayload(value)) return value;
   path.add(value);

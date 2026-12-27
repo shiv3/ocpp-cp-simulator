@@ -373,17 +373,18 @@ Lines) is `{ started, denialStatus?, refusal? }`, the REPL prints the reason, an
 a scenario's Transaction node logs it and goes on. `denialStatus` is the
 authorization status that was not `Accepted`; `refusal` is one of:
 
-| `refusal`     | The connector                                                 |
-| ------------- | ------------------------------------------------------------- |
-| `inSession`   | has a transaction                                             |
-| `starting`    | has another start that waits for its authorization            |
-| `evseBusy`    | shares its [EVSE](evse-topology.md) with one that is in use   |
-| `inoperative` | is Inoperative                                                |
-| `faulted`     | became `Faulted` during the wait                              |
-| `cancelled`   | restarted, or lost the transaction the tag was for, meanwhile |
+| `refusal`          | The connector                                                       |
+| ------------------ | ------------------------------------------------------------------- |
+| `inSession`        | has a transaction                                                   |
+| `starting`         | has another start that waits for its authorization                  |
+| `evseBusy`         | shares its [EVSE](evse-topology.md) with one that is in use         |
+| `inoperative`      | is Inoperative                                                      |
+| `faulted`          | became `Faulted` during the wait                                    |
+| `cancelled`        | restarted, or lost the transaction the tag was for, meanwhile       |
+| `reservedForOther` | is reserved for another tag                                         |
+| `noConnectorLeft`  | is the last one a reservation without a connector keeps for its tag |
 
-Neither is there for a start that another rule stopped (a reservation, a master
-pass) or that waits for the cable; the log names those. A remote start that is
+Neither is there for a start that another rule stopped (a master pass) or that waits for the cable; the log names those. A remote start that is
 refused after it was `Accepted` sends nothing more, as before.
 
 ## EV-side disconnect and connection loss
@@ -406,7 +407,9 @@ WebSocket closes ([#488](https://github.com/shiv3/ocpp-cp-simulator/issues/488))
   With `false` the session stays `active` and the energy offer stops: the
   energy register no longer rises, while the periodic MeterValues keep going
   out, and the derived power is zero outside `Charging`. A second unplug
-  while so suspended sends nothing. Plugging the cable back in resumes the
+  while so suspended sends nothing. A vehicle that stopped asking for energy
+  is `SuspendedEV` too but still on the cable: its unplug follows the table (on
+  1.6 with `false` nothing is sent, the status does not change). Plugging the cable back in resumes the
   transaction: the connector goes `Charging` again (1.6 §4.10, "If the EV is
   reconnected, energy transfer is allowed again"; 2.x E10, after the
   `Updated` with `triggerReason` `CablePluggedIn`, then `chargingState`

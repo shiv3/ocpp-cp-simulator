@@ -11,6 +11,7 @@ import {
   readIdentity,
   readIdTagPool,
   readLabels,
+  readOcppIdentity,
   readOcppVersion,
   readSecurity,
   readTls,
@@ -69,6 +70,7 @@ export function parseCreateBody(
   const bootNotification = readBootNotification(body);
   const { behaviors, behaviorParams } = readBehaviors(body);
   const labels = readLabels(body);
+  const ocppIdentity = readOcppIdentity(body);
   return {
     cpId,
     wsUrl,
@@ -78,6 +80,7 @@ export function parseCreateBody(
     model,
     basicAuth,
     ocppVersion,
+    ...(ocppIdentity !== undefined ? { ocppIdentity } : {}),
     ...(soapCallbackUrl ? { soapCallbackUrl } : {}),
     ...(soapPath ? { soapPath } : {}),
     ...(supervisionUrls && supervisionUrls.length > 1

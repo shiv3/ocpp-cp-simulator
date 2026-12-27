@@ -58,6 +58,7 @@ function createMockChargePoint(
 ): ChargePoint {
   return {
     id: "test-cp",
+    ocppIdentity: "test-cp",
     getConnector: () => connector,
     notifyOutgoingCall: () => {},
     error: undefined,

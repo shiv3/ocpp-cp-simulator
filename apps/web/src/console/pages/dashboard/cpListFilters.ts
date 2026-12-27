@@ -4,6 +4,7 @@ import type {
   ConnectorSnapshot,
 } from "@ocpp-cp-simulator/client/interfaces/ChargePointService";
 import type { LiveRunState } from "../../lib/scenarioRunState";
+import { csmsOf } from "./cpRowFormat";
 import { matchesLabelSelector } from "@ocpp-cp-simulator/contracts/labels";
 
 /** One charge point of the list with everything the three views and the
@@ -44,6 +45,8 @@ export interface CpListFilters {
   /** Label selector as typed (`?label=`, #446): comma-separated `key=value`
    *  pairs, all of which must match; a bare `key` asks for the key only. */
   label: string;
+  /** The CSMS (`host[:port]` of the station's URL) or "" for any (`?csms=`). */
+  csms: string;
   connected: boolean;
   /** Only connectors with an active scenario run. */
   scenario: boolean;
@@ -73,6 +76,7 @@ export function parseCpListFilters(params: URLSearchParams): CpListFilters {
     status: Object.values(OCPPStatus).find((value) => value === status) ?? "",
     version: params.get("version") ?? "",
     label: params.get("label") ?? "",
+    csms: params.get("csms") ?? "",
     connected: params.get("connected") === "1",
     scenario: params.get("scenario") === "1",
   };
@@ -153,6 +157,7 @@ export function filterChargePoints(
   for (const row of rows) {
     if (q && !row.cp.id.toLowerCase().includes(q)) continue;
     if (filters.version && row.ocppVersion !== filters.version) continue;
+    if (filters.csms && csmsOf(row.cp.config?.wsUrl) !== filters.csms) continue;
     // Exact pairs through the daemon's own `cp.list` matcher; the bare-key
     // form is the console's addition.
     const labels = row.cp.config?.labels;

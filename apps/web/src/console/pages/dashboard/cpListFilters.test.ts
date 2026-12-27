@@ -5,6 +5,7 @@ import type {
   ChargePointSnapshot,
   ConnectorSnapshot,
 } from "@ocpp-cp-simulator/client/interfaces/ChargePointService";
+import { csmsOf } from "./cpRowFormat";
 import {
   filterChargePoints,
   parseCpListFilters,
@@ -96,12 +97,13 @@ describe("parseCpListFilters", () => {
       status: "",
       version: "",
       label: "",
+      csms: "",
       connected: false,
       scenario: false,
     });
     const parsed = parseCpListFilters(
       new URLSearchParams(
-        "q=alp&conn=2&tx=42&status=Charging&version=2.0.1&label=site%3Ds1&connected=1&scenario=1",
+        "q=alp&conn=2&tx=42&status=Charging&version=2.0.1&label=site%3Ds1&csms=csms-a.example%3A443&connected=1&scenario=1",
       ),
     );
     expect(parsed).toEqual({
@@ -111,6 +113,7 @@ describe("parseCpListFilters", () => {
       status: OCPPStatus.Charging,
       version: "2.0.1",
       label: "site=s1",
+      csms: "csms-a.example:443",
       connected: true,
       scenario: true,
     });
@@ -123,6 +126,41 @@ describe("parseCpListFilters", () => {
     expect(parsed.status).toBe("");
     expect(parsed.connected).toBe(false);
     expect(parsed.scenario).toBe(false);
+  });
+});
+
+describe("the CSMS filter and column", () => {
+  const at = (id: string, wsUrl: string, ocppIdentity?: string): CpListRow => {
+    const base = row(id, [connector(1)], {}, {});
+    return {
+      ...base,
+      cp: {
+        ...base.cp,
+        config: { ...base.cp.config!, wsUrl, ocppIdentity },
+      },
+    };
+  };
+  const fleet = [
+    at("A-1", "wss://user:secret@csms-a.example:443/ocpp?token=x"),
+    at("A-2", "wss://csms-a.example:443/ocpp/X", "SAME"),
+    at("B-1", "ws://csms-b.example:9000/ocpp"),
+  ];
+
+  it("names the host and port only, never the credentials, path or query", () => {
+    expect(csmsOf("wss://user:secret@csms-a.example:443/ocpp?token=x")).toBe(
+      "csms-a.example",
+    );
+    expect(csmsOf("ws://csms-b.example:9000/ocpp")).toBe("csms-b.example:9000");
+    expect(csmsOf("user:secret@csms-c.example/ocpp")).toBe("csms-c.example");
+    expect(csmsOf(undefined)).toBe("");
+  });
+
+  it("keeps only the stations of the chosen CSMS", () => {
+    const only = (csms: string) =>
+      ids(filterChargePoints(fleet, { ...NONE, csms }));
+    expect(only("csms-a.example")).toEqual(["A-1", "A-2"]);
+    expect(only("csms-b.example:9000")).toEqual(["B-1"]);
+    expect(only("")).toEqual(["A-1", "A-2", "B-1"]);
   });
 });
 

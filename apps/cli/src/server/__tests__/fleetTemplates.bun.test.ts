@@ -388,6 +388,56 @@ describe("fleet templates over the control plane (#445)", () => {
     }
   });
 
+  it("a group names its CSMS once: blueprint < call < group csms < line, with a separate identity per line", async () => {
+    const server = await start();
+    const socket = await connectTestClient(server);
+    try {
+      const saved = await rpc(socket, "fleet.template.save", {
+        template: {
+          id: "two-csms",
+          name: "Two CSMSs",
+          groups: [
+            {
+              name: "a",
+              csms: { wsUrl: "ws://csms-a.example/ocpp/" },
+              members: [
+                { cpId: "A-1", ocppIdentity: "CP001", blueprintId: "ac-22kw" },
+                {
+                  cpId: "A-2",
+                  blueprintId: "ac-22kw",
+                  ocppIdentity: "CP002",
+                  overrides: { wsUrl: "ws://line.example/ocpp/" },
+                },
+              ],
+            },
+            {
+              name: "b",
+              csms: { wsUrl: "ws://csms-b.example/ocpp/" },
+              members: [
+                { cpId: "B-1", ocppIdentity: "CP001", blueprintId: "ac-22kw" },
+              ],
+            },
+          ],
+        },
+      });
+      const ack = await rpc(socket, "fleet.create", {
+        templateId: "two-csms",
+        wsUrl: "ws://call.example/ocpp/",
+      });
+      expect(saved.ok).not.toBe(false);
+      expect(ack.result.created).toEqual(["A-1", "A-2", "B-1"]);
+      const init = (id: string) => server.registry.get(id)?.getInit();
+      expect(init("A-1")?.wsUrl).toBe("ws://csms-a.example/ocpp/");
+      expect(init("A-2")?.wsUrl).toBe("ws://line.example/ocpp/");
+      expect(init("B-1")?.wsUrl).toBe("ws://csms-b.example/ocpp/");
+      // The same wire identity on two CSMSs; cpId stays the key.
+      expect(init("A-1")?.ocppIdentity).toBe("CP001");
+      expect(init("B-1")?.ocppIdentity).toBe("CP001");
+    } finally {
+      socket.disconnect();
+    }
+  });
+
   it("creates nothing when a member's networkSimulation is not a valid layer config", async () => {
     const template = {
       id: "bad-net",

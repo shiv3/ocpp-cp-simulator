@@ -299,6 +299,30 @@ export class ConnectorStatusControl {
   }
 
   /**
+   * Writes the statuses of a boot, then ends the reservations the result
+   * leaves without a usable connector (H01.FR.16/17). Judged one connector at
+   * a time, an EVSE of two connectors whose first is Inoperative would lose
+   * its reservation while the second still waits for its own status.
+   */
+  writeBootStatuses(write: () => void): void {
+    const held = this.resetting;
+    this.resetting = true;
+    try {
+      write();
+    } finally {
+      this.resetting = held;
+    }
+    for (const connector of this.host.connectors().values()) {
+      if (
+        connector.status === OCPPStatus.Faulted ||
+        connector.status === OCPPStatus.Unavailable
+      ) {
+        this.terminateReservationsOf(connector.id);
+      }
+    }
+  }
+
+  /**
    * Reset one EVSE (2.x B11.FR.08, B12.FR.12/14): its connectors are reported
    * Unavailable and each returns to the state it had, which stays Unavailable for an
    * Inoperative EVSE (B11.FR.02) and Reserved for a reserved one (B11.FR.05).

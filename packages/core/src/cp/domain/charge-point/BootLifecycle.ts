@@ -554,47 +554,49 @@ export class BootLifecycle {
     // reboot would suggest energy flowed after the restart, so the recovery's
     // own Finishing / Available is the first thing the CSMS hears (#811).
     const ending = this.host.power().connectorsEndedByPowerRecovery();
-    this.host.chargePoint.connectors.forEach((connector) => {
-      if (ending.has(connector.id)) return;
-      // Reset to its free status only when this is a fresh post-boot state —
-      // i.e. autoReset is enabled AND no transaction is in flight. A
-      // connector that was restored from `connector_runtime` with an
-      // active transaction must keep its persisted status (typically
-      // Preparing → Charging) so the CSMS-side view stays consistent
-      // with the resumed transaction id; otherwise the CSMS sees us
-      // bounce Charging → Available and the transaction is orphaned.
-      // (See `restoreConnectorRuntimeFromDatabase` for the persisted
-      // shape and `Connector.restoreRuntimeSnapshot` for how the
-      // private fields are restored ahead of this StatusNotification.)
-      if (
-        connector.availability !== "Inoperative" &&
-        connector.autoResetToAvailable &&
-        !connector.hasRunningTransaction
-      ) {
-        // A reservation that came through the restart is Reserved again
-        // (2.x B11.FR.05).
-        if (this.host.outage().holdsReservation(connector.id)) {
-          this.host.chargePoint.updateConnectorStatus(
-            connector.id,
-            OCPPStatus.Reserved,
-          );
-          return;
+    this.host.statusControl().writeBootStatuses(() => {
+      this.host.chargePoint.connectors.forEach((connector) => {
+        if (ending.has(connector.id)) return;
+        // Reset to its free status only when this is a fresh post-boot state —
+        // i.e. autoReset is enabled AND no transaction is in flight. A
+        // connector that was restored from `connector_runtime` with an
+        // active transaction must keep its persisted status (typically
+        // Preparing → Charging) so the CSMS-side view stays consistent
+        // with the resumed transaction id; otherwise the CSMS sees us
+        // bounce Charging → Available and the transaction is orphaned.
+        // (See `restoreConnectorRuntimeFromDatabase` for the persisted
+        // shape and `Connector.restoreRuntimeSnapshot` for how the
+        // private fields are restored ahead of this StatusNotification.)
+        if (
+          connector.availability !== "Inoperative" &&
+          connector.autoResetToAvailable &&
+          !connector.hasRunningTransaction
+        ) {
+          // A reservation that came through the restart is Reserved again
+          // (2.x B11.FR.05).
+          if (this.host.outage().holdsReservation(connector.id)) {
+            this.host.chargePoint.updateConnectorStatus(
+              connector.id,
+              OCPPStatus.Reserved,
+            );
+            return;
+          }
+          // With a cable in it is not Available: Preparing (1.6 §4.9 A2, 2.x
+          // Occupied), or still Reserved while a reservation holds it.
+          const free = this.host.chargePoint.statusWhenFree(connector.id);
+          const reserved =
+            free !== OCPPStatus.Available &&
+            connector.status === OCPPStatus.Reserved &&
+            this.host.chargePoint.reservationManager.hasReservationOn(
+              connector.id,
+            );
+          if (!reserved) {
+            this.host.chargePoint.updateConnectorStatus(connector.id, free);
+            return;
+          }
         }
-        // With a cable in it is not Available: Preparing (1.6 §4.9 A2, 2.x
-        // Occupied), or still Reserved while a reservation holds it.
-        const free = this.host.chargePoint.statusWhenFree(connector.id);
-        const reserved =
-          free !== OCPPStatus.Available &&
-          connector.status === OCPPStatus.Reserved &&
-          this.host.chargePoint.reservationManager.hasReservationOn(
-            connector.id,
-          );
-        if (!reserved) {
-          this.host.chargePoint.updateConnectorStatus(connector.id, free);
-          return;
-        }
-      }
-      this.host.chargePoint.reportConnectorStatus(connector.id);
+        this.host.chargePoint.reportConnectorStatus(connector.id);
+      });
     });
     this.host.outage().endLapsedReservations();
     // The connector 0 write above already holds an Unavailable station; the

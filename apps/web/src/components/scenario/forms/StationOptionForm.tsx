@@ -9,6 +9,7 @@ const OPTIONS = [
   "meter.emptyMeterValues",
   "status.ocpp2Cadence",
   "smartCharging.profilesLostOn",
+  "reservations.lostOn",
 ] as const;
 
 export default function StationOptionForm({

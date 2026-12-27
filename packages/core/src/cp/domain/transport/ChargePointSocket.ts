@@ -56,6 +56,26 @@ export interface TransportObserverEvents {
   frameReceived: { raw: string };
 }
 
+/** The automatic reconnects of a socket, as a snapshot takes and goes on with
+ *  them. */
+export interface ReconnectControl {
+  /** Connect in `delayMs`, as the automatic reconnect after `attempts`
+   *  attempts does; the callbacks are those of `connect`. */
+  reconnectIn(
+    attempts: number,
+    delayMs: number,
+    onopen: () => void,
+    onclose: (ev: SocketClose, cause: CloseCause) => void,
+  ): void;
+  /** What there is of a connection. `waiting`: the next attempt comes at
+   *  `dueAt` (epoch milliseconds), or one is under way. */
+  linkState(): {
+    readonly link: "open" | "waiting" | "off";
+    readonly attempts: number;
+    readonly dueAt: number;
+  };
+}
+
 /**
  * The OCPP-J socket as the charge point drives it (#575). The OCPP-J
  * transport (`infrastructure/transport/OCPPWebSocket`) implements it; a SOAP
@@ -92,6 +112,8 @@ export interface ChargePointSocket {
     onopen?: (() => void) | null,
     onclose?: ((ev: SocketClose, cause: CloseCause) => void) | null,
   ): void;
+  /** The automatic reconnects, for a snapshot. */
+  readonly reconnects: ReconnectControl;
   disconnect(): void;
   disconnectInternal(): void;
   dispose(): void;

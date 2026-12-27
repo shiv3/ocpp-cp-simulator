@@ -17,6 +17,7 @@ const SWITCHES = new Set([
   "--keep-waiting-messages",
   "--keep-reservations",
   "--keep-charging-profiles",
+  "--keep-connection",
 ]);
 
 /**
@@ -26,7 +27,7 @@ const SWITCHES = new Set([
  *   cp snapshot export --cp-id <id> [--out <file>] [--include-secrets]
  *   cp snapshot import --cp-id <id> --file <file> [--replace]
  *       [--keep-open-session] [--keep-waiting-messages]
- *       [--keep-reservations] [--keep-charging-profiles]
+ *       [--keep-reservations] [--keep-charging-profiles] [--keep-connection]
  *
  * `export` writes the snapshot file to `--out`, or to stdout. `import` writes
  * a file into an existing, disconnected station; it prints what was left out.
@@ -103,6 +104,7 @@ export async function runCpSnapshotCommand(argv: string[]): Promise<number> {
       ...(switches.has("--keep-charging-profiles")
         ? { keepChargingProfiles: true }
         : {}),
+      ...(switches.has("--keep-connection") ? { keepConnection: true } : {}),
     })) as {
       missingSecrets: string[];
       notRestored: string[];
@@ -112,7 +114,14 @@ export async function runCpSnapshotCommand(argv: string[]): Promise<number> {
       lapsedReservations: number;
       droppedProfiles: number;
     };
-    process.stdout.write(`imported into ${cpId}; it is disconnected\n`);
+    process.stdout.write(
+      `imported into ${cpId}; ${
+        switches.has("--keep-connection") &&
+        !report.notRestored.includes("connection")
+          ? "it goes on with the connection of the file"
+          : "it is disconnected"
+      }\n`,
+    );
     const left = [
       report.missingSecrets.length > 0 &&
         `secrets not in the file (the station has none of them now): ${report.missingSecrets.join(", ")}`,

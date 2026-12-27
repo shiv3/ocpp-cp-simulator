@@ -1034,12 +1034,19 @@ Instead the station resumes what an accepted boot starts (B04, E11):
   `ReservationStatusUpdate(Expired)` goes out (H04.FR.01, steps 4-6, #839).
   A `Reset` still
   drops them, as before: persisting a reservation across a reboot is not
-  modeled. Station-level charging profiles (connectorId 0) are cleared by the
-  teardown (`ConnectionClosed`) but restored by the resume, minus those whose
-  `validTo` passed during the outage (#799): without a boot the CSMS has no cue
-  to push its limits again. A connection loss that ends in a boot (first
-  start, `Reset`, a changed boot data or `bootOnReconnect: "always"`) still leaves them
-  cleared; connector and transaction profiles stay.
+  modeled. Station-level charging profiles (connectorId 0) stay installed and
+  in force while the station is offline (1.6 §3.13.6, K06.FR.01, K07.FR.01):
+  a connection loss, `disconnect()` and the network simulation do not touch
+  them, and `validTo` and the schedule periods go on running, so the draw
+  stays under the limit during the outage. A `Reset` drops them, as a power
+  loss does (nothing is drawn without power; what survives a boot is the
+  boot's business). `chargerCapabilities.smartCharging.profilesLostOn`
+  `connectionLoss` is the station that forgets them as the link goes (the
+  simulator's behaviour before this was a quirk): they are then restored by a
+  resume without a boot, minus those whose `validTo` passed (#799), and stay
+  cleared when the loss ends in a boot (first start, `Reset`, a changed boot
+  data or `bootOnReconnect: "always"`). Connector and transaction profiles
+  stay either way.
 - The heartbeat timer (with the interval in force), the clock-aligned samples
   and the variable-monitoring reports are re-armed.
 - The [E11 queue](#e11-offline-queue-for-transactionevent) is replayed after

@@ -15,6 +15,8 @@ const SWITCHES = new Set([
   "--replace",
   "--keep-open-session",
   "--keep-waiting-messages",
+  "--keep-reservations",
+  "--keep-charging-profiles",
 ]);
 
 /**
@@ -24,6 +26,7 @@ const SWITCHES = new Set([
  *   cp snapshot export --cp-id <id> [--out <file>] [--include-secrets]
  *   cp snapshot import --cp-id <id> --file <file> [--replace]
  *       [--keep-open-session] [--keep-waiting-messages]
+ *       [--keep-reservations] [--keep-charging-profiles]
  *
  * `export` writes the snapshot file to `--out`, or to stdout. `import` writes
  * a file into an existing, disconnected station; it prints what was left out.
@@ -94,12 +97,20 @@ export async function runCpSnapshotCommand(argv: string[]): Promise<number> {
       ...(switches.has("--keep-waiting-messages")
         ? { keepWaitingMessages: true }
         : {}),
+      ...(switches.has("--keep-reservations")
+        ? { keepReservations: true }
+        : {}),
+      ...(switches.has("--keep-charging-profiles")
+        ? { keepChargingProfiles: true }
+        : {}),
     })) as {
       missingSecrets: string[];
       notRestored: string[];
       droppedOpenSessions: number[];
       appliedAvailability: number[];
       droppedMessages: number;
+      lapsedReservations: number;
+      droppedProfiles: number;
     };
     process.stdout.write(`imported into ${cpId}; it is disconnected\n`);
     const left = [
@@ -111,6 +122,10 @@ export async function runCpSnapshotCommand(argv: string[]): Promise<number> {
         `an availability change scheduled for the end of a dropped transaction took effect at once on connectors ${report.appliedAvailability.join(", ")}`,
       report.droppedMessages > 0 &&
         `${report.droppedMessages} waiting messages dropped (--keep-waiting-messages keeps them)`,
+      report.lapsedReservations > 0 &&
+        `${report.lapsedReservations} kept reservations had lapsed and are gone`,
+      report.droppedProfiles > 0 &&
+        `${report.droppedProfiles} charging profiles left out (over, or a TxProfile whose session is not restored)`,
       report.notRestored.length > 0 &&
         `not restored, as after a restart: ${report.notRestored.join(", ")}`,
     ].filter((line): line is string => line !== false);

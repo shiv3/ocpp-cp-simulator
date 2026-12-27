@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { BunSqliteDatabase } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/BunSqliteDatabase";
 import { migration0036ConnectorFacts } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/migrations/0036-connector-facts";
 import { SCHEMA_VERSION } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/schema";
+import type { ChargePoint } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
 import type { Connector } from "@ocpp-cp-simulator/core/cp/domain/connector/Connector";
 import { OCPPStatus } from "@ocpp-cp-simulator/core/cp/domain/types/OcppTypes";
 import { CLIChargePointService } from "../service";
@@ -24,6 +25,12 @@ const TRANSACTION = JSON.stringify({
   stopTime: null,
   meterSent: false,
 });
+
+/** A moved register is stored at the next checkpoint. */
+function storeOf(service: CLIChargePointService) {
+  return (service as unknown as { _chargePoint: ChargePoint })._chargePoint
+    .stationStore;
+}
 
 function connectorOf(service: CLIChargePointService): Connector {
   return (
@@ -81,6 +88,7 @@ describe("the connector's facts across a daemon restart", () => {
           expect(connector.transaction?.id).toBe(transaction ? 41 : undefined);
 
           connector.meterValue = 1600;
+          storeOf(service).checkpoint();
           expect(storedRow(db).facts_json).not.toBeNull();
           expect(storedRow(db).status).toBe(status);
           // Now the facts decide, not the status beside them.
@@ -105,7 +113,9 @@ describe("the connector's facts across a daemon restart", () => {
         availability: "Operative",
         transaction: TRANSACTION,
       });
-      connectorOf(restart(db)).meterValue = 1600;
+      const service = restart(db);
+      connectorOf(service).meterValue = 1600;
+      storeOf(service).checkpoint();
       expect(JSON.parse(storedRow(db).facts_json!).inSession).toBe(true);
       db.run("UPDATE connector_runtime SET transaction_json = ?", [stored]);
 

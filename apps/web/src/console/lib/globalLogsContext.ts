@@ -19,6 +19,12 @@ export interface UseGlobalLogsResult {
   /** Empties the buffer, or only the entries of `cpIds` when the list is not
    *  empty (the Message Log page clears the charge points it has selected). */
   clear: (cpIds?: readonly string[]) => void;
+  /** With a daemon that has many charge points only the ones asked for are
+   *  followed ({@link follow}); false while every charge point is. */
+  followsOnRequest: boolean;
+  /** Collects the log of these charge points until the returned function is
+   *  called; see `useFollowedLogs`. */
+  follow: (cpIds: readonly string[]) => () => void;
 }
 
 /** Populated by `<GlobalLogsProvider>` (see `./GlobalLogsProvider.tsx`) —

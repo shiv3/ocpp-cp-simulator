@@ -28,6 +28,7 @@ import type { MeterSampling } from "./MeterSampling";
 import { connectorsHeldWith } from "../topology/evseConnectors";
 import { VehicleBehaviorDriver } from "./VehicleBehaviorDriver";
 import { resumeAfterEvseSuspension } from "./resumeAfterEvseSuspension";
+import { isCharging } from "../connector/energyFlow";
 
 /** What the connector wiring needs from its charge point. */
 export interface ConnectorWiringHost {
@@ -140,7 +141,7 @@ export class ConnectorWiring {
       // SuspendedEVSE so the CSMS sees the pause.
       connector.events.on("scheduleLimitChange", ({ paused, watts }) => {
         if (!connector.transaction) return;
-        if (paused && connector.status === OCPPStatus.Charging) {
+        if (paused && isCharging(connector)) {
           this.host
             .logger()
             .info(

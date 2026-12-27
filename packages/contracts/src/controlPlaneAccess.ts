@@ -266,6 +266,7 @@ export const FIXED_EVENT_SCOPES = [
   "scenario-definitions",
   "file-reload",
   "transactions",
+  "summaries",
 ] as const;
 export type FixedEventScope = (typeof FIXED_EVENT_SCOPES)[number];
 
@@ -286,6 +287,7 @@ export const EVENT_SCOPE_PERMISSIONS: Record<
   "scenario-definitions": "scenario:read",
   "file-reload": "config:read",
   transactions: "events:all",
+  summaries: "cp:read",
   cp: "cp:read",
 };
 

@@ -17,7 +17,7 @@ related:
   - ocpp-versions-and-transports.md
   - ../entities/scenario-templates.md
   - ../entities/mcp-endpoint.md
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # Power loss and transaction recovery
@@ -60,9 +60,12 @@ messages that could not be delivered (also persisted with `--state-db`, see
 [State persistence](state-persistence.md)), configuration, the Local
 Authorization List and availability. What a real power cut would erase is
 cleared as for any disconnect: pending in-flight CALLs go to the queue,
-station-level charging profiles (connectorId 0) are cleared (`ConnectionClosed`;
-connector and transaction profiles survive; 2.1 E17 does not require `TxProfile`
-persistence), and the meter ticker stops. Scenario runs are the simulated
+station-level charging profiles (connectorId 0) are cleared at the loss
+(`ConnectionClosed`; unlike a plain connection loss, which keeps them in force,
+1.6 §3.13.6 and K06.FR.01: without power nothing is drawn, and what a station
+remembers over its power-on boot is the boot's business, see
+`smartCharging.profilesLostOn: boot`; connector and transaction profiles
+survive; 2.1 E17 does not require `TxProfile` persistence), and the meter ticker stops. Scenario runs are the simulated
 operator's script and keep running; a `connectionTrigger` wait survives the
 outage by design.
 

@@ -110,6 +110,16 @@ describe("OCPP 1.6J reconnect and BootNotification (section 5.4)", () => {
     expect(boots(csms)).toBe(2);
   }, 30_000);
 
+  it("boots again when the wire identity changed while offline", async () => {
+    const csms = startMockCsms();
+    cleanups.push(() => csms.stop());
+    const cp = await started(csms, undefined);
+    (cp as unknown as { ocppIdentity: string }).ocppIdentity = "OTHER-IDENTITY";
+    csms.closeCurrentConnection(1006);
+    await reconnected(csms, 2);
+    expect(boots(csms)).toBe(2);
+  }, 30_000);
+
   it("always boots at every reconnect; never does not, even with changed data", async () => {
     for (const [mode, expected] of [
       ["always", 2],

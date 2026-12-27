@@ -125,7 +125,7 @@ export interface BootLifecycleHost {
     | "connectors"
     | "error"
     | "isOnline"
-    | "id"
+    | "ocppIdentity"
     | "wsUrl"
     | "reservationManager"
     | "statusWhenFree"
@@ -193,13 +193,13 @@ export class BootLifecycle {
    * never causes one by itself.
    */
   /**
-   * What the CSMS was told by a boot: the payload, and where and as whom it
+   * What the CSMS was told by a boot: the payload, and where and as whom (the wire identity, `ocppIdentity`) it
    * was sent. A reconnect that changes any of them boots again (OCPP-J 1.6
    * §5.4: an element changed; another CSMS does not know the station).
    */
   bootFingerprint(): string {
     const cp = this.host.chargePoint;
-    return JSON.stringify([this.bootPayload(), cp.wsUrl, cp.id]);
+    return JSON.stringify([this.bootPayload(), cp.wsUrl, cp.ocppIdentity]);
   }
 
   bootPayload(): BootNotification {

@@ -7,7 +7,7 @@ import {
   type OCPPMessageType,
 } from "../../../domain/types/OcppTypes";
 import type { OcppSocket } from "../wsUrlWithBasic";
-import type { MessageHandler, OcppMessagePayload } from "../OCPPWebSocket";
+import type { OcppMessagePayload } from "../OCPPWebSocket";
 import { decodeIncoming, encodeCallError } from "../codec/ocppWire";
 
 /**
@@ -32,6 +32,16 @@ export function writeUpstreamPhysical(
   ws.send(raw);
   logger.info(`Sent: ${raw}`, LogType.WEBSOCKET);
 }
+
+/** Receives every frame the station handles. `refusal`: the codec's reply to
+ *  a CALL it refused, the CALL's default answer. */
+export type MessageHandler = (
+  messageType: OCPPMessageType,
+  messageId: string,
+  action: OCPPAction,
+  payload: OcppMessagePayload,
+  refusal?: string,
+) => void;
 
 /** What `dispatchIncomingFrame` needs from the socket. */
 export interface IncomingDispatchContext {
@@ -59,6 +69,19 @@ export const SIGNED_CALL_POLICY = Object.freeze({
   errorDescription: "CALL does not have 4 elements",
 });
 
+/** A refused frame shaped as a CALL whose id and action can be read. */
+function isReadableCall(
+  value: unknown,
+): value is [OCPPMessageType, string, OCPPAction, OcppMessagePayload] {
+  return (
+    Array.isArray(value) &&
+    value.length === 4 &&
+    value[0] === 2 &&
+    typeof value[1] === "string" &&
+    typeof value[2] === "string"
+  );
+}
+
 /**
  * Dispatch incoming message through the normal parse/validate path.
  * This is what the ControllerHost.dispatchDownstream calls after any delay.
@@ -72,7 +95,10 @@ export const SIGNED_CALL_POLICY = Object.freeze({
  *    text is parsed once; the interceptor is handed the parsed array.
  * 3. A frame the SDK refused is logged and answered with the CALLERROR (or,
  *    on 2.1, CALLRESULTERROR) the SDK says it is owed, if any
- *    (docs/analyses/ocpp-protocol-stack.md#malformed-frames).
+ *    (docs/analyses/ocpp-protocol-stack.md#malformed-frames). A refused CALL
+ *    whose id and action can be read goes to the message handler with that
+ *    reply as its default answer, so the station's inbound policy and
+ *    response override apply first.
  * 4. A signed CALL is answered per {@link SIGNED_CALL_POLICY}.
  * 5. Any other frame reaches the message handler.
  */
@@ -99,7 +125,18 @@ export function dispatchIncomingFrame(
       `Invalid message format: ${incoming.reason}`,
       LogType.WEBSOCKET,
     );
-    if (incoming.reply !== null) ctx.reply(incoming.reply);
+    if (incoming.reply === null) return;
+    const handler = ctx.handler();
+    const value = incoming.value;
+    if (handler && isReadableCall(value)) {
+      // A CALL whose id and action can be read is the station's to answer:
+      // its policies and overrides come first, as before the SDK, and the
+      // SDK's reply is the default answer.
+      const [type, messageId, action, payload] = value;
+      handler(type, messageId, action, payload, incoming.reply);
+      return;
+    }
+    ctx.reply(incoming.reply);
     return;
   }
   const { frame } = incoming;

@@ -64,6 +64,37 @@ describe("OCPP 2.0.1 inbound policy / response override / csmsCallTrigger (#349)
     }
   });
 
+  it("a policy applies before the codec's verdict on a CALL whose payload is not an object", async () => {
+    const csms = startMockCsms();
+    const cp = await bootedV201ChargePoint(csms, "CP201-POLICY-SCALAR");
+    try {
+      // No policy: the SDK's ProtocolError is the answer.
+      csms.send([2, "scalar-1", "Reset", 42]);
+      const refused = await csms.waitForFrame(answerTo("scalar-1"));
+      expect(refused[0]).toBe(4);
+      expect(refused[2]).toBe("ProtocolError");
+
+      cp.setInboundCallPolicy("Reset", { kind: "ignore" });
+      csms.send([2, "scalar-2", "Reset", 42]);
+      await expect(
+        csms.waitForFrame(answerTo("scalar-2"), 300),
+      ).rejects.toThrow();
+
+      cp.setInboundCallPolicy("Reset", {
+        kind: "callerror",
+        errorCode: "NotSupported",
+        errorDescription: "policy under test",
+      });
+      csms.send([2, "scalar-3", "Reset", "text"]);
+      const chosen = await csms.waitForFrame(answerTo("scalar-3"));
+      expect(chosen[0]).toBe(4);
+      expect(chosen[2]).toBe("NotSupported");
+    } finally {
+      cp.disconnect();
+      await csms.stop();
+    }
+  });
+
   it("an inboundPolicy of kind ignore answers nothing", async () => {
     const csms = startMockCsms();
     const cp = await bootedV201ChargePoint(csms, "CP201-POLICY-IGNORE");

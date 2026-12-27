@@ -109,6 +109,22 @@ describe("checkpoints of the connector rows", () => {
     expect(stored()).toEqual([["A", 3]]);
   });
 
+  it("tries a change again that could not be written, though nothing moves any more", async () => {
+    const { wall, connectorRuntime, store, stored } = setup();
+    const save = spyOn(connectorRuntime, "save").mockImplementationOnce(() => {
+      throw new Error("disk full");
+    });
+    restore.push(() => save.mockRestore());
+    const a = store("A");
+    expect(() =>
+      a.changed({ slice: "connector", connectorId: 1, runtime: runtime(4) }),
+    ).toThrow("disk full");
+    expect(stored()).toEqual([]);
+    await wall.advanceBy(CHECKPOINT_WITHIN_MS);
+    expect(stored()).toEqual([["A", 4]]);
+    expect(wall.pending).toBe(0);
+  });
+
   it("keeps every row when the common commit fails", async () => {
     quietWarnings();
     const { db, wall, schedule, store, stored } = setup();

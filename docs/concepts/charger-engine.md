@@ -33,7 +33,7 @@ related:
   - ../analyses/scenario-or-behavior.md
   - ../analyses/charger-engine-migration.md
   - ../analyses/testing-strategy.md
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 # Charger engine
@@ -436,8 +436,10 @@ the CSMS is told as well: `true` also runs the connection-timeout timer and the 
 reached through `engine.runDefault(action, payload)`, which returns `{ response, effect }`; the effect starts the
 behavior's `after` once the response settled, through `ResponseEffectQueue`. What each does, per version, is in
 [Default behaviors](../entities/default-behaviors.md). A follow-up binds to the connection when it _starts_,
-not when the CALL arrives, and only the firmware trains end on a close (the upload behaviors and the rest are
-not tied to the socket), because that is the behavior of the code the engine replaced. When the response queue
+not when the CALL arrives, and only the firmware trains are tied to the station (the upload behaviors and the rest
+are not): a reboot or a power loss ends them. A lost connection ends one only with `onConnectionLoss: stop`; by
+default the update goes on (a deliberate change of the former rule, because no specification ends an update with the
+connection, see [Firmware update and a lost connection](../entities/default-behaviors.md#firmware-update-and-a-lost-connection)). When the response queue
 drops the effect (a close the station made, a stale generation, a dispose), the follow-up's scope ends with it.
 
 **Lifecycle of a code behavior.**

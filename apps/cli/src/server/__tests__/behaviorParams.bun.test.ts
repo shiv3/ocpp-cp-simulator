@@ -86,6 +86,7 @@ describe("cp.create / cp.update", () => {
       connectorsUnavailable: false,
       reboot: "none",
       jitterMs: 0,
+      onConnectionLoss: "continue",
       bumpVersion: false,
     });
     const list = (await rpc(socket, "cp.list", {})).result as any[];
@@ -104,6 +105,7 @@ describe("cp.create / cp.update", () => {
       connectorsUnavailable: false,
       reboot: "none",
       jitterMs: 0,
+      onConnectionLoss: "continue",
       bumpVersion: false,
     });
     expect(paramsOf(server, "D", "knob")).toEqual({ count: 1, label: "a" });
@@ -226,6 +228,7 @@ describe("persistence", () => {
       expect(paramsOf(second.server, "P", "default.signedFirmware")).toEqual({
         stepMs: 10,
         bumpVersion: false,
+        onConnectionLoss: "continue",
       });
     } finally {
       await closeAll();
@@ -321,6 +324,7 @@ describe("behavior.list", () => {
       connectorsUnavailable: false,
       reboot: "none",
       jitterMs: 0,
+      onConnectionLoss: "continue",
       bumpVersion: false,
     });
     expect(fw.params.schema.properties.failAt.enum).toEqual([

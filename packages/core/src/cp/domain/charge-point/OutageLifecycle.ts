@@ -407,7 +407,7 @@ export class OutageLifecycle {
    * reservation manager so no timers / event handlers keep running against
    * a dead socket.
    */
-  teardownAfterClose(): void {
+  teardownAfterClose(cause: "link" | "station" = "link"): void {
     const host = this.host;
     const connectors = host.connectors();
     host.state.bootAccepted = false;
@@ -482,7 +482,7 @@ export class OutageLifecycle {
     // The engine ends the follow-up of answers a behavior of the user gave
     // (they are bound to the connection). The follow-up of a default behavior,
     // such as the firmware status train, goes on: it did before the engine.
-    host.engine().connectionClosed();
+    host.engine().connectionClosed(cause);
     host.scenarioCalls().clear();
     // Issue #110: stale response overrides must not survive a
     // disconnect — they would silently answer the next real CSMS call.
@@ -515,7 +515,7 @@ export class OutageLifecycle {
     if (webSocket) {
       // WebSocket CP: use cause-aware internal reset (preserves reconnect reservation)
       webSocket.disconnectInternal(); // drains, does NOT set manual, does NOT clear reservation
-      this.teardownAfterClose(); // drain-before-teardown order preserved
+      this.teardownAfterClose("station"); // drain-before-teardown order preserved
     } else {
       // SOAP CP: fallback to the old disconnect+connect semantics
       host.chargePoint.disconnect();

@@ -86,5 +86,5 @@ export type EngineEvent =
     }
   | { readonly type: "behavior.loaded"; readonly behaviorId: string }
   | { readonly type: "behavior.unloaded"; readonly behaviorId: string }
-  | { readonly type: "connection.closed" }
+  | { readonly type: "connection.closed"; readonly cause?: "link" | "station" }
   | { readonly type: "disposed" };

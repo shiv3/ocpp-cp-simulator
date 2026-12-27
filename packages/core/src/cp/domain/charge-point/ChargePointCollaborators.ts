@@ -235,7 +235,7 @@ export function createCollaborators(
         markStartupEventPending: () => {
           c.boot.startupEventPending = true;
         },
-        teardownAfterClose: () => c.outage.teardownAfterClose(),
+        teardownAfterClose: () => c.outage.teardownAfterClose("station"),
       }),
     ),
     profileControl: new ChargingProfileControl(

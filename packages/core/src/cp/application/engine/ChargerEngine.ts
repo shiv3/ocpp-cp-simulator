@@ -531,7 +531,10 @@ export class ChargerEngine implements ChargePointEngine {
         break;
       case "connection.closed":
         for (const scope of [...this.callScopes]) {
-          if (scope.connectionBound) this.endScope(scope);
+          if (!scope.connectionBound) continue;
+          // A link loss does not end an update that goes on or restarts.
+          if (event.cause !== "station" && scope.survivesLinkLoss) continue;
+          this.endScope(scope);
         }
         break;
       case "disposed":
@@ -558,8 +561,8 @@ export class ChargerEngine implements ChargePointEngine {
   }
 
   /** The connection ended: the work that followed its answers stops. */
-  connectionClosed(): void {
-    this.dispatch({ type: "connection.closed" });
+  connectionClosed(cause: "link" | "station" = "link"): void {
+    this.dispatch({ type: "connection.closed", cause });
   }
 
   dispose(): void {

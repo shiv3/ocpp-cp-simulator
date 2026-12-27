@@ -7,9 +7,19 @@ import type {
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import { isOcpp2Version } from "../../../domain/types/OcppVersion";
 import { checkFirmwareSigningCertificate } from "../../../domain/security/signingCertificate";
-import { OCPPStatus } from "../../../domain/types/OcppTypes";
+import type { FirmwareStatus } from "../../../domain/types/FirmwareLogStatus";
 import { LogType } from "../../../shared/Logger";
 import { deriveFirmwareVersion } from "./firmwareVersion";
+import { connectorHold, heldIds, type ConnectorHold } from "./firmwareHold";
+import {
+  ON_CONNECTION_LOSS_PARAM,
+  RestartDownload,
+  statusReporter,
+  waitUntilBack,
+  watchLinkLoss,
+  type OutageWatch,
+  type StatusReporter,
+} from "./firmwareOutage";
 
 /**
  * The knobs of the 1.6 simulated update (docs/entities/default-behaviors.md).
@@ -72,6 +82,7 @@ const PARAMS: BehaviorParams = {
         description:
           "none: no reboot. beforeInstalled: send BootNotification after Installing and report Installed once the CSMS accepted it (OCPP 1.6 §5.19 automatic reboot; 2.x L01.FR.32 a, with InstallRebooting). afterInstalled: report Installed, then send BootNotification (L01.FR.32 b)",
       },
+      onConnectionLoss: ON_CONNECTION_LOSS_PARAM,
       jitterMs: {
         type: "integer",
         minimum: 0,
@@ -96,6 +107,7 @@ const PARAMS: BehaviorParams = {
     waitForTransactions: false,
     connectorsUnavailable: false,
     reboot: "none",
+    onConnectionLoss: "continue",
     jitterMs: 0,
     bumpVersion: false,
   },
@@ -126,96 +138,12 @@ const POLL_MS = 1000;
 /** `failAt` values that exist on OCPP 2.x only. */
 const FAIL_AT_V2_ONLY = ["InvalidSignature", "InstallVerificationFailed"];
 
-/** Connectors this update made Unavailable, in `ctx.state`. */
-const HELD = "heldConnectors";
-
 /** One status interval: `stepMs`, plus a seeded draw when `jitterMs` is set. */
 function stepPause(ctx: BehaviorContext): Promise<void> {
   const params: Params = ctx.params;
   const jitterMs = params.jitterMs as number;
   const extra = jitterMs > 0 ? ctx.random("firmware").int(0, jitterMs) : 0;
   return ctx.sleep((params.stepMs as number) + extra);
-}
-
-function heldIds(ctx: BehaviorContext): number[] {
-  const held = ctx.state[HELD];
-  return Array.isArray(held)
-    ? held.filter((id): id is number => typeof id === "number")
-    : [];
-}
-
-/** Holds idle connectors Unavailable during an update, and gives them back. */
-interface ConnectorHold {
-  hold(ctx: BehaviorContext): void;
-  release(ctx: BehaviorContext): void;
-}
-
-/**
- * OCPP 1.6 §5.19 / 2.x L01.FR.07: connectors that are not in use are set
- * Unavailable while the station waits for the sessions to end, and one that
- * becomes available meanwhile follows. Neither the availability nor the status
- * is persisted by the hold itself (a ChangeAvailability meanwhile saves
- * Operative for a held connector, #1069); `release` undoes it.
- *
- * An availability written on a held connector after the hold took it (a
- * ChangeAvailability, even to the same Inoperative) is not the hold's any
- * more: the connector leaves the held list and `release` leaves it alone
- * (#846). The watches live with the behavior instance, so a train that
- * replaces another keeps the connectors the first one held.
- */
-function connectorHold(cp: ChargePoint): ConnectorHold {
-  const watches = new Map<number, () => void>();
-  const unwatch = (id: number): void => {
-    watches.get(id)?.();
-    watches.delete(id);
-  };
-  return {
-    hold(ctx) {
-      const held = heldIds(ctx);
-      for (const connector of cp.connectors.values()) {
-        if (
-          held.includes(connector.id) ||
-          connector.transaction ||
-          connector.availability !== "Operative" ||
-          connector.status !== OCPPStatus.Available
-        ) {
-          continue;
-        }
-        cp.updateConnectorStatus(connector.id, OCPPStatus.Unavailable, {
-          with: [{ kind: "availability", availability: "Inoperative" }],
-        });
-        held.push(connector.id);
-        // #1069: the hold is no availability level, so it is never stored.
-        const id = connector.id;
-        unwatch(id);
-        watches.set(
-          id,
-          connector.events.on("availabilityChange", () => {
-            unwatch(id);
-            ctx.state[HELD] = heldIds(ctx).filter((other) => other !== id);
-          }),
-        );
-      }
-      ctx.state[HELD] = held;
-    },
-    release(ctx) {
-      const held = heldIds(ctx);
-      // Before the writes below, or the release would hear itself.
-      for (const id of [...watches.keys()]) unwatch(id);
-      for (const id of held) {
-        const connector = cp.getConnector(id);
-        if (!connector) continue;
-        if (connector.status === OCPPStatus.Unavailable) {
-          cp.updateConnectorStatus(id, cp.statusWhenFree(id), {
-            with: [{ kind: "availability", availability: "Operative" }],
-          });
-        } else {
-          connector.availability = "Operative";
-        }
-      }
-      ctx.state[HELD] = [];
-    },
-  };
 }
 
 /**
@@ -446,68 +374,41 @@ export function firmwareBehavior(cp: ChargePoint): Behavior {
                 return;
               }
               ctx.state.inFlight = true;
+              const watch = watchLinkLoss(cp, ctx.params);
+              const reporter = statusReporter(cp, (status) =>
+                cp.sendFirmwareStatusNotification(status as FirmwareStatus),
+              );
               try {
                 const failureMode = resolveFailure(cp, ctx, false);
                 await ctx.sleep(Math.max(0, startsAt - ctx.now()));
-                // §6.53: `retries` is how many times the download is tried
-                // again before giving up (as GetDiagnostics reads it, #743),
-                // `retryInterval` the seconds between the attempts.
-                const attempts = 1 + Math.max(0, Math.trunc(req.retries ?? 0));
-                for (let attempt = 1; ; attempt += 1) {
-                  ctx.notify.firmwareStatus("Downloading");
-                  await stepPause(ctx);
-                  if (failureMode !== "DownloadFailed") break;
-                  if (attempt >= attempts) {
-                    ctx.notify.firmwareStatus("DownloadFailed");
-                    return;
-                  }
-                  await ctx.sleep(Math.max(0, req.retryInterval ?? 0) * 1000);
-                }
-                for (const step of ["Downloaded", "Installing", "Installed"]) {
-                  if (
-                    step === "Installing" &&
-                    // Nothing asked: no extra turn, the former timing.
-                    (ctx.params.waitForTransactions === true ||
-                      ctx.params.connectorsUnavailable === true) &&
-                    !(await prepareInstall(
+                // A loss before the download began is not a download lost.
+                watch.clear();
+                for (;;) {
+                  try {
+                    await train1(
                       cp,
                       connectors,
                       ctx,
-                      () => ctx.stopping,
-                    ))
-                  ) {
+                      req,
+                      failureMode,
+                      watch,
+                      reporter,
+                    );
                     return;
-                  }
-                  if (
-                    step === "Installed" &&
-                    failureMode === "InstallationFailed"
-                  ) {
-                    ctx.notify.firmwareStatus("InstallationFailed");
-                    return;
-                  }
-                  if (
-                    step === "Installed" &&
-                    ctx.params.reboot === "beforeInstalled"
-                  ) {
-                    // §5.19 "automatic reboot": Installed follows the boot.
+                  } catch (error) {
+                    if (!(error instanceof RestartDownload)) throw error;
+                    cp.logger.info(
+                      "UpdateFirmware: the connection was lost; the update starts again from the download",
+                      LogType.OCPP,
+                    );
                     connectors.release(ctx);
-                    installVersion(cp, ctx, req.location);
-                    if (!(await rebootAndWait(cp, ctx))) return;
-                    ctx.notify.firmwareStatus("Installed");
-                    await stepPause(ctx);
-                    return;
+                    await waitUntilBack(cp, ctx);
+                    watch.clear();
                   }
-                  ctx.notify.firmwareStatus(step);
-                  if (step === "Installed") {
-                    installVersion(cp, ctx, req.location);
-                  }
-                  await stepPause(ctx);
-                }
-                if (ctx.params.reboot === "afterInstalled") {
-                  connectors.release(ctx);
-                  cp.boot("FirmwareUpdate");
                 }
               } finally {
+                watch.stop();
+                reporter.finish(!ctx.stopping);
                 ctx.state.inFlight = false;
                 if (heldIds(ctx).length > 0) connectors.release(ctx);
               }
@@ -517,6 +418,76 @@ export function firmwareBehavior(cp: ChargePoint): Behavior {
       },
     },
   };
+}
+
+/**
+ * One pass of the 1.6 status train, from Downloading. Throws
+ * {@link RestartDownload} (mode `restart`) when the link dropped meanwhile.
+ */
+async function train1(
+  cp: ChargePoint,
+  connectors: ConnectorHold,
+  ctx: BehaviorContext,
+  req: UpdateFirmwareRequest,
+  failureMode: string | undefined,
+  watch: OutageWatch,
+  reporter: StatusReporter,
+): Promise<void> {
+  const pause = async (): Promise<void> => {
+    await stepPause(ctx);
+    watch.check();
+  };
+  // §6.53: `retries` is how many times the download is tried again before
+  // giving up (as GetDiagnostics reads it, #743), `retryInterval` the seconds
+  // between the attempts.
+  const attempts = 1 + Math.max(0, Math.trunc(req.retries ?? 0));
+  for (let attempt = 1; ; attempt += 1) {
+    reporter.report("Downloading");
+    await pause();
+    if (failureMode !== "DownloadFailed") break;
+    if (attempt >= attempts) {
+      reporter.report("DownloadFailed");
+      return;
+    }
+    await ctx.sleep(Math.max(0, req.retryInterval ?? 0) * 1000);
+    watch.check();
+  }
+  for (const step of ["Downloaded", "Installing", "Installed"]) {
+    if (
+      step === "Installing" &&
+      // Nothing asked: no extra turn, the former timing.
+      (ctx.params.waitForTransactions === true ||
+        ctx.params.connectorsUnavailable === true) &&
+      !(await prepareInstall(cp, connectors, ctx, () => ctx.stopping))
+    ) {
+      return;
+    }
+    watch.check();
+    if (step === "Installed" && failureMode === "InstallationFailed") {
+      reporter.report("InstallationFailed");
+      return;
+    }
+    if (step === "Installed" && ctx.params.reboot === "beforeInstalled") {
+      // §5.19 "automatic reboot": Installed follows the boot.
+      connectors.release(ctx);
+      installVersion(cp, ctx, req.location);
+      if (!(await rebootAndWait(cp, ctx))) return;
+      watch.check();
+      reporter.report("Installed");
+      await stepPause(ctx);
+      return;
+    }
+    reporter.report(step);
+    if (step === "Installed") {
+      installVersion(cp, ctx, req.location);
+    }
+    // After Installed the update is over: a loss now restarts nothing.
+    await (step === "Installed" ? stepPause(ctx) : pause());
+  }
+  if (ctx.params.reboot === "afterInstalled") {
+    connectors.release(ctx);
+    cp.boot("FirmwareUpdate");
+  }
 }
 
 /** How long a reboot waits for the CSMS to accept the BootNotification. */
@@ -587,22 +558,75 @@ async function train2(
   ctx.state.inFlight = true;
   const cancelled = (): boolean =>
     ctx.stopping || ctx.state.generation !== generation;
-  const status = (value: string): void =>
-    ctx.notify.firmwareStatus(value, { requestId: req.requestId });
+  const watch = watchLinkLoss(cp, ctx.params);
+  const reporter = statusReporter(cp, (value) =>
+    cp.sendFirmwareStatusNotification(value as FirmwareStatus, req.requestId),
+  );
   const failure = resolveFailure(cp, ctx, true);
   const firmware = req.firmware ?? {};
   try {
     const startsAt = startTime(ctx, firmware.retrieveDateTime);
-    if (startsAt > ctx.now()) status("DownloadScheduled"); // L01.FR.13
+    if (startsAt > ctx.now()) reporter.report("DownloadScheduled"); // L01.FR.13
     await ctx.sleep(Math.max(0, startsAt - ctx.now()));
     if (cancelled()) return;
+    // A loss before the download began is not a download lost.
+    watch.clear();
+    for (;;) {
+      try {
+        await pass2(
+          cp,
+          connectors,
+          ctx,
+          req,
+          failure,
+          cancelled,
+          watch,
+          reporter,
+        );
+        return;
+      } catch (error) {
+        if (!(error instanceof RestartDownload)) throw error;
+        cp.logger.info(
+          "UpdateFirmware: the connection was lost; the update starts again from the download",
+          LogType.OCPP,
+        );
+        connectors.release(ctx);
+        await waitUntilBack(cp, ctx);
+        if (cancelled()) return;
+        watch.clear();
+      }
+    }
+  } finally {
+    watch.stop();
+    reporter.finish(!cancelled());
+    if (ctx.state.generation === generation) {
+      ctx.state.inFlight = false;
+      if (heldIds(ctx).length > 0) connectors.release(ctx);
+    }
+  }
+}
 
+/** One pass of the 2.x status train from Downloading; see {@link train2}. */
+async function pass2(
+  cp: ChargePoint,
+  connectors: ConnectorHold,
+  ctx: BehaviorContext,
+  req: UpdateFirmwareRequest,
+  failure: string | undefined,
+  cancelled: () => boolean,
+  watch: OutageWatch,
+  reporter: StatusReporter,
+): Promise<void> {
+  const status = (value: string): void => reporter.report(value);
+  const firmware = req.firmware ?? {};
+  {
     // Downloading, with the retries of the request (L01.FR.30).
     const attempts = 1 + Math.max(0, req.retries ?? 0);
     for (let attempt = 1; ; attempt += 1) {
       status("Downloading");
       await stepPause(ctx);
       if (cancelled()) return;
+      watch.check();
       if (failure !== "DownloadFailed") break;
       if (attempt >= attempts) {
         status("DownloadFailed");
@@ -610,10 +634,12 @@ async function train2(
       }
       await ctx.sleep(Math.max(0, req.retryInterval ?? 0) * 1000);
       if (cancelled()) return;
+      watch.check();
     }
     status("Downloaded");
     await stepPause(ctx);
     if (cancelled()) return;
+    watch.check();
 
     // L01.FR.04: the signature is checked when the request has one.
     const signed =
@@ -627,6 +653,7 @@ async function train2(
       status("SignatureVerified");
       await stepPause(ctx);
       if (cancelled()) return;
+      watch.check();
     }
 
     // L01.FR.05, FR.16: not before installDateTime.
@@ -655,9 +682,11 @@ async function train2(
       return;
     }
 
+    watch.check();
     status("Installing");
     await stepPause(ctx);
     if (cancelled()) return;
+    watch.check();
     if (
       failure === "InstallationFailed" ||
       failure === "InstallVerificationFailed"
@@ -676,6 +705,7 @@ async function train2(
       connectors.release(ctx);
       installVersion(cp, ctx, firmware.location);
       if (!(await rebootAndWait(cp, ctx)) || cancelled()) return;
+      watch.check();
       status("Installed");
       reportFirmwareUpdated(cp);
       return;
@@ -693,11 +723,6 @@ async function train2(
         return;
       connectors.release(ctx);
       cp.boot("FirmwareUpdate"); // L01.FR.32 b, B01.FR.09
-    }
-  } finally {
-    if (ctx.state.generation === generation) {
-      ctx.state.inFlight = false;
-      if (heldIds(ctx).length > 0) connectors.release(ctx);
     }
   }
 }

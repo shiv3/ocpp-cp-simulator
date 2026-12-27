@@ -114,6 +114,44 @@ describe("stationOption node", () => {
     await sc.stop();
   });
 
+  test("as long as the run lasts: a reset or a power loss does not end the layer, the end of the run does", async () => {
+    const run = await station("2.0.1");
+    const sc = await launch(
+      run,
+      [setOption("o", "boot.onReconnect", "never"), wait("w", 3000)],
+      "a",
+    );
+    await run.call("Reset", { type: "Immediate" });
+    await run.advanceInSteps(10_000, 2_000);
+    expect(mode(run)).toBe("never");
+    run.cp.powerLoss({ restoreAfterMs: 5_000 });
+    await run.advanceInSteps(30_000, 2_000);
+    expect(mode(run)).toBe("never");
+    // The reboots did not end the run; stopping it does.
+    expect(sc.state()).toBe("running");
+    await sc.stop();
+    expect(mode(run)).toBe("spec");
+  });
+
+  test("a run that ends after its station was taken down touches no other station", async () => {
+    const old = await station("2.0.1");
+    const successor = await station("2.0.1");
+    successor.cp.stationOptions.set("runtime", {
+      boot: { onReconnect: "always" },
+    });
+    const sc = await launch(
+      old,
+      [setOption("o", "boot.onReconnect", "never"), wait("w", 3000)],
+      "late",
+    );
+    old.cp.dispose();
+    // The late end of the run releases on its own station only.
+    await sc.stop();
+    expect(mode(old)).toBe("spec");
+    expect(mode(successor)).toBe("always");
+    expect(source(successor)).toBe("runtime");
+  });
+
   test("two runs: the later write wins, the older shows again when it ends", async () => {
     const run = await station("2.0.1");
     const a = await launch(

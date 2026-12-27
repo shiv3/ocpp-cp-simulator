@@ -298,10 +298,14 @@ Rules:
   `Started` reports `Idle` without one (ChargingStateEnumType: "no connection
   between EV and EVSE"; E02.FR.13 gives every `Started` a state), `Charging`
   with one in, `SuspendedEV` when the EV is not ready (#871, also on 1.6:
-  `Preparing` to `SuspendedEV`, §4.9 B4). The plug-in that follows an `Idle`
-  start reports `EVConnected`, then `Charging`.
-- On 2.x `ev_ready(false)` also suspends a transaction whose `Started` event said
-  `Charging` while the connector still shows `Preparing` (2.0.1 E02.FR.13, #1717).
+  `Preparing` to `SuspendedEV`, §4.9 B4). On 2.x a limit of 0 W already in
+  force makes it `SuspendedEVSE`, whether or not the EV is ready (#1721). The
+  plug-in that follows an `Idle` start reports `EVConnected`, then `Charging`.
+- A 2.x session charges from its `Started` event on, also while the connector
+  still shows `Preparing`. A pause then is reported like one from `Charging`
+  (2.0.1 E02.FR.13): `ev_ready(false)` as `SuspendedEV` (#1717), a charging limit
+  of 0 W, from a profile or a schedule period, as `SuspendedEVSE` (#1721). What
+  counts is the `chargingState` last reported.
 - `ev_ready(false)` during `SuspendedEVSE` is only recorded: "SuspendedEVSE
   SHALL have precedence over status SuspendedEV" (1.6 §4.9). When the charging
   limit then lifts from 0 (a schedule period crossing, or Set/Clear

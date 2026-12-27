@@ -45,6 +45,14 @@ const okUploader =
     return { ok: true, status: 200 };
   };
 
+/** Keeps the file; the test reads it. */
+const keepFile =
+  (files: File[]): FileUploader =>
+  async (_url, file) => {
+    files.push(file);
+    return { ok: true, status: 200 };
+  };
+
 const getLog = (requestId: number, extra: Record<string, unknown> = {}) => ({
   logType: "DiagnosticsLog",
   requestId,
@@ -235,6 +243,39 @@ describe.each(["1.6", "2.0.1", "2.1"] as const)(
       expect(uploads[0]!.text).not.toContain("inside the window");
     });
 
+    test("a window in station time selects the lines the station wrote then (#1739)", async () => {
+      const files: File[] = [];
+      run = await station(version, keepFile(files));
+      run.cp.logger.enableTypes(LogType.GENERAL);
+      run.cp.logger.info("before the window", LogType.GENERAL);
+      await run.advance(3_600_000);
+      const from = run.cp.nowDate().toISOString();
+      run.cp.logger.info("in the window", LogType.GENERAL);
+      await run.advance(60_000);
+      const to = run.cp.nowDate().toISOString();
+      await run.advance(3_600_000);
+      run.cp.logger.info("after the window", LogType.GENERAL);
+      await run.call(
+        "GetLog",
+        getLog(16, {
+          log: {
+            remoteLocation: "https://csms.example/logs/up",
+            oldestTimestamp: from,
+            latestTimestamp: to,
+          },
+        }),
+      );
+      await run.advance(100);
+      const text = await files[0]!.text();
+      expect(text).toContain("in the window");
+      expect(text).not.toContain("before the window");
+      expect(text).not.toContain("after the window");
+      const line = JSON.parse(
+        text.split("\n").find((l) => l.includes("in the window"))!,
+      ) as { timestamp: string };
+      expect(line.timestamp).toBe(from);
+    });
+
     test("a replaced upload is cancelled: AcceptedCanceled, and the first never reports Uploaded", async () => {
       let release: (() => void) | undefined;
       let n = 0;
@@ -295,6 +336,31 @@ describe("GetLog without the opt-in is unchanged (#926)", () => {
       expect(uploads).toEqual([]);
     },
   );
+
+  test("a GetDiagnostics window is station time too (#1739)", async () => {
+    const files: File[] = [];
+    run = await runBehavior({
+      version: "1.6",
+      beforeConnect: (cp: ChargePoint) => {
+        Object.defineProperty(cp.diagnostics, "fileUploader", {
+          get: () => keepFile(files),
+        });
+      },
+    });
+    run.cp.logger.enableTypes(LogType.GENERAL);
+    run.cp.logger.info("an hour ago", LogType.GENERAL);
+    await run.advance(3_600_000);
+    const startTime = run.cp.nowDate().toISOString();
+    run.cp.logger.info("just now", LogType.GENERAL);
+    await run.call("GetDiagnostics", {
+      location: "https://csms.example/diag",
+      startTime,
+    });
+    await run.advance(100);
+    const text = await files[0]!.text();
+    expect(text).toContain("just now");
+    expect(text).not.toContain("an hour ago");
+  });
 
   test("the CSMS cannot switch RealLogUpload on (ChangeConfiguration is Rejected)", async () => {
     run = await runBehavior({ version: "1.6" });

@@ -61,7 +61,7 @@ export function restoreFromDatabase(
   const rows = ctx.database.all<ChargePointRow>(
     "SELECT cp_id, ws_url, supervision_urls, url_distribution, " +
       "id_tags, id_tag_distribution, id_tag_file, " +
-      "connectors, vendor, model, ocpp_version, " +
+      "connectors, vendor, model, ocpp_version, ocpp_identity, " +
       "central_system_url, soap_callback_url, soap_path, " +
       "security_profile, authorization_key, cpo_name, " +
       "tls_ca_path, tls_trust, tls_cert_path, tls_key_path, " +
@@ -138,6 +138,7 @@ export function restoreFromDatabase(
       vendor: row.vendor,
       model: row.model,
       ocppVersion: row.ocpp_version ?? "OCPP-1.6J",
+      ...(row.ocpp_identity ? { ocppIdentity: row.ocpp_identity } : {}),
       centralSystemUrl: row.central_system_url ?? row.ws_url,
       soapCallbackUrl: row.soap_callback_url ?? undefined,
       soapPath: row.soap_path ?? undefined,

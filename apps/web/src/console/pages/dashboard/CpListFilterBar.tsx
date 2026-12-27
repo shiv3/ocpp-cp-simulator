@@ -10,7 +10,7 @@ import {
   type CpListFilters,
   type CpListRow,
 } from "./cpListFilters";
-import { cpStatus } from "./cpRowFormat";
+import { cpStatus, csmsOf } from "./cpRowFormat";
 
 export interface CpListFilterBarProps {
   filters: CpListFilters;
@@ -94,6 +94,17 @@ const CpListFilterBar: React.FC<CpListFilterBarProps> = ({
     return [...found].sort();
   }, [rows, filters.version]);
 
+  // Every CSMS the list dials, host and port only.
+  const csmsHosts = useMemo(() => {
+    const found = new Set<string>();
+    for (const row of rows) {
+      const host = csmsOf(row.cp.config?.wsUrl);
+      if (host) found.add(host);
+    }
+    if (filters.csms) found.add(filters.csms);
+    return [...found].sort();
+  }, [rows, filters.csms]);
+
   return (
     <div className="mb-4 flex flex-wrap items-center gap-2">
       <Combobox
@@ -157,6 +168,19 @@ const CpListFilterBar: React.FC<CpListFilterBarProps> = ({
         {versions.map((version) => (
           <option key={version} value={version}>
             {version}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label={t("dashboard.filter.csms")}
+        value={filters.csms}
+        onChange={(event) => onChange({ csms: event.target.value })}
+        className={FILTER_SELECT_CLASS}
+      >
+        <option value="">{t("dashboard.filter.anyCsms")}</option>
+        {csmsHosts.map((host) => (
+          <option key={host} value={host}>
+            {host}
           </option>
         ))}
       </select>

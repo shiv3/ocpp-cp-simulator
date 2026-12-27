@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 import { startRepl } from "./repl";
+import { setRpcRatePerSec } from "./server/socketServer";
 import { startJsonMode } from "./jsonMode";
 import { routeLogsToStderr } from "./jsonLines";
 import { resolveClientLocation } from "./clientLocation";
@@ -319,6 +320,9 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (options.rpcRatePerSec !== undefined) {
+    setRpcRatePerSec(options.rpcRatePerSec);
+  }
   // Retention of persisted log rows per charge point; unset keeps 10,000.
   if (options.logDbMaxRowsPerCp !== undefined) {
     setDefaultLogMaxRowsPerCp(options.logDbMaxRowsPerCp);

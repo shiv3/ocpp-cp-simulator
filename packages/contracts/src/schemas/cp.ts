@@ -100,6 +100,15 @@ export const cpParamsBaseSchema = z.object({
   soapPath: STR_64K.optional().describe(
     "SOAP only: path prefix this daemon serves the ChargePointService under (default /ocpp/soap)",
   ),
+  ocppIdentity: z
+    .string()
+    .min(1)
+    .max(48)
+    .regex(/^[A-Za-z0-9._~-]+$/)
+    .optional()
+    .describe(
+      "The identity this station uses towards its CSMS (URL path segment, Basic username, SOAP chargeBoxIdentity, ChargePointIdentity) when it differs from cpId, the process-wide key. Lets two stations of one process use the same identity on two CSMSs. Absent: cpId is the identity",
+    ),
   ocppVersion: STR_64K.optional().describe(
     'OCPP version: "OCPP-1.6J" (default), "OCPP-2.0.1", "OCPP-2.1", "OCPP-1.2", "OCPP-1.5", or "OCPP-1.6S"',
   ),

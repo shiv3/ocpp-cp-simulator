@@ -92,7 +92,6 @@ import {
   type Get15118EVCertificateRequest,
   type Get15118EVCertificateResult,
 } from "../security/get15118EVCertificate";
-import type { StoredPendingMessage } from "../persistence/PendingMessageRepository";
 import type { ChargePointRepositories } from "../persistence/ChargePointRepositories";
 import type { LogSink } from "../persistence/LogSink";
 import {
@@ -223,6 +222,9 @@ export class ChargePoint {
   /** The deadlines of every timer of this station, and what arms them. */
   readonly timers: StationTimers;
   private readonly _reconnectPolicy: ReconnectPolicy;
+  /** The name used on the wire (URL path, auth user, SOAP identity); the id
+   *  unless the station was given a separate one. */
+  readonly ocppIdentity: string;
 
   /** The resolved reconnect policy (#609), read by the 2.x `RetryBackOff*`. */
   get reconnectPolicy(): ReconnectPolicy {
@@ -451,6 +453,7 @@ export class ChargePoint {
     // Before any state is built: a refused option leaves nothing behind.
     const wsClientOptions = assertWsClientOptions(transportOptions.ws);
     this.meterQuirks = meterQuirksOf(_ocppVersion, transportOptions);
+    this.ocppIdentity = transportOptions.ocppIdentity ?? this._id;
     this._rngSource = rngSourceOf(simulation.seed);
     this._autoMeterValueSetting = autoMeterValueSetting;
     this._transportUrl = transportOptions.centralSystemUrl ?? wsUrl;
@@ -900,11 +903,6 @@ export class ChargePoint {
     return this._outbox.callsAwaitingAnswer();
   }
 
-  /** The messages waiting for delivery, from the queue itself. */
-  get outboxRows(): StoredPendingMessage[] {
-    return this._outbox.pendingRows();
-  }
-
   /** The port the stored state goes through. */
   get stationStore(): RepositoryStationStore {
     return this._store;
@@ -912,7 +910,8 @@ export class ChargePoint {
 
   /** The station as a snapshot (M11); secrets stay out unless asked for. */
   snapshot(includeSecrets = false): StationSnapshot {
-    return snapshotOf(this, this._configuration, includeSecrets);
+    const rows = this._outbox.pendingRows();
+    return snapshotOf(this, this._configuration, includeSecrets, rows);
   }
 
   get localAuthListManager(): LocalAuthListManager {

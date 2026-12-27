@@ -10,6 +10,7 @@ import {
   type SimulatorConfigInput,
 } from "@ocpp-cp-simulator/contracts/index";
 import type { ScenarioDefinition } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioTypes";
+import { TRANSACTIONS_EVENTS_SCOPE } from "./eventScopes";
 import type { FileReloadEvent } from "./FileReloadManager";
 import type { CPRegistry } from "./CPRegistry";
 import type { EventBus, EventEnvelope as BusEventEnvelope } from "./eventBus";
@@ -77,6 +78,11 @@ function maybeEmitUpdated(
   lastSummaryByCp: Map<string, string>,
   cpId: string,
 ): void {
+  if (!heard(io, "registry", "*")) {
+    // What was sent last says nothing to somebody who joins later.
+    lastSummaryByCp.delete(cpId);
+    return;
+  }
   const service = registry.get(cpId);
   if (!service) {
     lastSummaryByCp.delete(cpId);
@@ -90,7 +96,22 @@ function maybeEmitUpdated(
   emitRegistry(io, "updated", cpForWire(cpId, service));
 }
 
+/** Whether anybody would get an event sent to these rooms. */
+function heard(io: SocketIoServer, ...rooms: string[]): boolean {
+  const joined = io.of("/").adapter.rooms;
+  return rooms.some((room) => joined.has(room));
+}
+
+const TRANSACTION_EVENTS: ReadonlySet<string> = new Set([
+  "transaction_started",
+  "transaction_stopped",
+]);
+
 function emitCp(io: SocketIoServer, env: BusEventEnvelope): void {
+  const rooms = [env.cpId, "*"];
+  if (TRANSACTION_EVENTS.has(env.evt.event))
+    rooms.push(TRANSACTIONS_EVENTS_SCOPE);
+  if (!heard(io, ...rooms)) return;
   const envelope = eventEnvelopeSchema.parse({
     kind: "cp",
     cpId: env.cpId,
@@ -98,7 +119,7 @@ function emitCp(io: SocketIoServer, env: BusEventEnvelope): void {
     // Only when the daemon runs with --event-seq: without it the key is absent.
     ...(env.seq === undefined ? {} : { seq: env.seq }),
   });
-  io.to(env.cpId).to("*").emit("event", envelope);
+  io.to(rooms).emit("event", envelope);
 }
 
 function emitRegistry(
@@ -176,6 +197,7 @@ function cpForWire(cpId: string, service: CLIChargePointService): FullCp {
       model: init.model,
       basicAuth: init.basicAuth,
       ocppVersion: init.ocppVersion,
+      ocppIdentity: init.ocppIdentity,
       bootNotification: init.bootNotification ?? null,
       labels: init.labels,
       ...(init.behaviors === undefined

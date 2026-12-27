@@ -270,6 +270,8 @@ export interface CLIOptions {
    *  point cap of persisted log rows. Unset keeps the 10,000 default; values
    *  below 100 are raised to 100. */
   readonly logDbMaxRowsPerCp?: number;
+  /** `--rpc-rate-limit`: control-plane calls per second of one connection. */
+  readonly rpcRatePerSec?: number;
   /** Console log format. `"plain"` (default) writes the legacy
    *  `[timestamp] [LEVEL] [TYPE] message` lines; `"json"` writes one JSON
    *  object per line for structured-log collectors. */
@@ -324,6 +326,14 @@ export interface CLIOptions {
 
 export interface ChargePointInitOptions {
   readonly cpId: string;
+  /**
+   * The identity this station uses towards its CSMS (URL path segment, Basic
+   * username, SOAP chargeBoxIdentity, `ChargePointIdentity`) when it differs
+   * from `cpId`, the process-wide key. It lets two stations that two operators
+   * know under the same identity run in one process. Absent: `cpId` is the
+   * identity, exactly as before.
+   */
+  readonly ocppIdentity?: string;
   /**
    * The supervision URL in play. When `supervisionUrls` is set this is the
    * first of them; the transport picks per connection attempt, so this is what
@@ -535,6 +545,7 @@ export interface ChargePointStatus {
     /** See ChargePointInitOptions.soapCallbackUrlDerived. */
     readonly soapCallbackUrlDerived?: boolean;
     readonly soapPath?: string;
+    readonly ocppIdentity?: string;
     readonly securityProfile?: OcppSecurityProfile;
     readonly cpoName?: string;
     readonly txUpdatedMeterValues?: boolean;

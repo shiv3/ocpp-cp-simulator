@@ -9,8 +9,11 @@ vi.mock("@socket.io/bun-engine", () => ({
 
 import { CPRegistry } from "../CPRegistry";
 import { EventBus } from "../eventBus";
-import { registerSocketHandlers } from "../socketServer";
-import { STR_64K_MAX } from "@ocpp-cp-simulator/contracts/index";
+import { registerSocketHandlers, setRpcRatePerSec } from "../socketServer";
+import {
+  RPC_RATE_PER_SEC,
+  STR_64K_MAX,
+} from "@ocpp-cp-simulator/contracts/index";
 import {
   FakeIo,
   FakeSocket,
@@ -46,6 +49,41 @@ describe("socket.io rpc dispatch", () => {
         }),
       });
     } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("--rpc-rate-limit sets the size and the refill of the bucket", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      setRpcRatePerSec(3);
+      const bus = new EventBus();
+      const io = new FakeIo();
+      const socket = new FakeSocket();
+      registerSocketHandlers(io as never, {
+        registry: new CPRegistry(bus, null),
+        bus,
+        database: null,
+      });
+      io.connect(socket);
+      const call = async () =>
+        (await socket.emitRpc({ method: "scenario.templates", params: {} })).ok;
+
+      expect([await call(), await call(), await call(), await call()]).toEqual([
+        true,
+        true,
+        true,
+        false,
+      ]);
+      vi.setSystemTime(Date.now() + 1_000);
+      expect([await call(), await call(), await call(), await call()]).toEqual([
+        true,
+        true,
+        true,
+        false,
+      ]);
+    } finally {
+      setRpcRatePerSec(RPC_RATE_PER_SEC);
       vi.useRealTimers();
     }
   });

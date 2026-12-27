@@ -59,12 +59,24 @@ function toWire(result: SteppedResult): Result<"clock.advance"> {
       ? {
           outstanding: result.outstanding.map((o) => ({
             cpId: o.cpId,
+            direction: o.direction,
             messageId: o.messageId,
             action: o.action,
-            sentAt: iso(o.sentAt),
+            since: iso(o.since),
+            gaveUp: o.gaveUp,
           })),
         }
       : {}),
+  };
+}
+
+function stepOptions(params: {
+  budgetMs?: number | undefined;
+  quietMs?: number | undefined;
+}): { budgetMs?: number; quietMs?: number } {
+  return {
+    ...(params.budgetMs === undefined ? {} : { budgetMs: params.budgetMs }),
+    ...(params.quietMs === undefined ? {} : { quietMs: params.quietMs }),
   };
 }
 
@@ -94,7 +106,7 @@ export async function advanceClock(
     return toWire(
       await time.advance(
         to === undefined ? { by: params.by as number } : { to },
-        params.budgetMs === undefined ? {} : { budgetMs: params.budgetMs },
+        stepOptions(params),
       ),
     );
   } catch (err) {
@@ -109,9 +121,5 @@ export async function advanceClock(
 export async function settleClock(
   params: Params<"clock.settle">,
 ): Promise<Result<"clock.settle">> {
-  return toWire(
-    await stepped().settle(
-      params.budgetMs === undefined ? {} : { budgetMs: params.budgetMs },
-    ),
-  );
+  return toWire(await stepped().settle(stepOptions(params)));
 }

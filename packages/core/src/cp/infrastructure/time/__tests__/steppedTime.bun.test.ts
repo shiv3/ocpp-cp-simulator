@@ -263,4 +263,148 @@ describe("stepped time over a real WebSocket", () => {
     expect((await a).now).toBe(ORIGIN + 1000);
     expect((await b).now).toBe(ORIGIN + 2000);
   });
+
+  it("does not stop time for good on one unanswered CALL: it is given up, times out on the clock, and other stations go on", async () => {
+    const dead = startCsms(null);
+    const live = startCsms(0);
+    stop.push(dead.stop, live.stop);
+    const time = createSteppedTime({ start: ORIGIN });
+    const a = station(time, "CP-DEAD", dead.url);
+    const b = station(time, "CP-LIVE", live.url);
+    a.connect();
+    b.connect();
+    const first = await time.settle({ budgetMs: 150 });
+    expect(first.settled).toBe(false);
+    const stuck = first.outstanding?.find((o) => o.cpId === "CP-DEAD");
+    expect(stuck).toMatchObject({
+      direction: "outbound",
+      action: "BootNotification",
+      gaveUp: false,
+    });
+    // The budget was spent twice on it: it is given up, and time moves.
+    const second = await time.advance({ by: 60_000 }, { budgetMs: 150 });
+    expect(second.settled).toBe(false);
+    const started = Date.now();
+    let now = second.now;
+    for (let i = 0; i < 6; i++) {
+      const r = await time.advance({ by: 60_000 }, { budgetMs: 2000 });
+      expect(r.settled).toBe(true);
+      now = r.now;
+    }
+    // Neither the dead station nor the later calls cost another budget.
+    expect(Date.now() - started).toBeLessThan(1500);
+    expect(now).toBeGreaterThanOrEqual(ORIGIN + 6 * 60_000);
+    // The call timed out on the simulated clock: the station went on.
+    const left = (await time.settle()).outstanding ?? [];
+    expect(left.some((o) => o.messageId === stuck?.messageId)).toBe(false);
+    // The other station kept working through all of it.
+    expect(
+      live.calls.filter((c) => c.frame[2] === "Heartbeat").length,
+    ).toBeGreaterThan(0);
+    expect(b.isOnline()).toBe(true);
+  }, 30_000);
+
+  it("a second advance to the same target after settled=false writes the frames of one uninterrupted advance", async () => {
+    const run = async (budgetMs: number, loop: boolean): Promise<string[]> => {
+      const csms = startCsms(15);
+      const time = createSteppedTime({ start: ORIGIN });
+      const cp = station(time, "CP-SPLIT", csms.url);
+      cp.connect();
+      await time.settle({ budgetMs: 10_000 });
+      cp.startTransaction("TAG-1", 1);
+      await time.settle({ budgetMs: 10_000 });
+      const to = ORIGIN + 10 * 60_000;
+      let r = await time.advance({ to }, { budgetMs, giveUpAfter: 1000 });
+      let rounds = 1;
+      while (loop && !(r.settled && r.now === to)) {
+        r = await time.advance({ to }, { budgetMs, giveUpAfter: 1000 });
+        rounds++;
+      }
+      if (loop) expect(rounds).toBeGreaterThan(1);
+      expect(r.now).toBe(to);
+      const raw = csms.calls.map((c) => JSON.stringify(c.frame));
+      csms.stop();
+      return raw;
+    };
+    const whole = await run(60_000, false);
+    const split = await run(6, true);
+    expect(split).toEqual(whole);
+  }, 60_000);
+
+  it("counts a CALL the station received and has not answered as not quiet, and gives it up like an outbound one", async () => {
+    const listeners: Array<(d: "sent" | "received", raw: string) => void> = [];
+    const fake = {
+      id: "FAKE",
+      isOnline: () => true,
+      isWebSocketConnected: true,
+      callsAwaitingAnswer: [] as string[],
+      onWireFrame: (l: (d: "sent" | "received", raw: string) => void) => {
+        listeners.push(l);
+        return () => listeners.splice(listeners.indexOf(l), 1);
+      },
+    };
+    const time = createSteppedTime({ start: ORIGIN });
+    time.attach(fake);
+    const emit = (d: "sent" | "received", raw: string) =>
+      listeners.forEach((l) => l(d, raw));
+    // A handler that takes wall time to answer.
+    emit("received", JSON.stringify([2, "in-1", "Reset", {}]));
+    setTimeout(() => emit("sent", JSON.stringify([3, "in-1", {}])), 60);
+    const started = Date.now();
+    const r = await time.settle({ budgetMs: 5000 });
+    expect(r.settled).toBe(true);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(55);
+    // One that is never answered: two budgets, then given up and not waited for.
+    emit("received", JSON.stringify([2, "in-2", "Reset", {}]));
+    const one = await time.settle({ budgetMs: 40 });
+    expect(one.settled).toBe(false);
+    expect(one.outstanding?.[0]).toMatchObject({
+      direction: "inbound",
+      messageId: "in-2",
+      gaveUp: false,
+    });
+    const two = await time.settle({ budgetMs: 40 });
+    expect(two.settled).toBe(false);
+    const three = await time.advance({ by: 1000 }, { budgetMs: 5000 });
+    expect(three.settled).toBe(true);
+    expect(three.now).toBe(ORIGIN + 1000);
+    expect(three.outstanding?.[0]).toMatchObject({
+      messageId: "in-2",
+      gaveUp: true,
+    });
+    emit("sent", JSON.stringify([3, "in-2", {}]));
+    expect((await time.settle()).outstanding).toBeUndefined();
+  });
+
+  it("detaching an older station does not drop the tracking of a newer one under the same id", async () => {
+    const make = () => {
+      const listeners: Array<(d: "sent" | "received", raw: string) => void> =
+        [];
+      return {
+        listeners,
+        station: {
+          id: "SAME",
+          isOnline: () => true,
+          isWebSocketConnected: true,
+          callsAwaitingAnswer: [] as string[],
+          onWireFrame: (l: (d: "sent" | "received", raw: string) => void) => {
+            listeners.push(l);
+            return () => undefined;
+          },
+        },
+      };
+    };
+    const time = createSteppedTime({ start: ORIGIN });
+    const older = make();
+    const detachOlder = time.attach(older.station);
+    const newer = make();
+    time.attach(newer.station);
+    newer.listeners.forEach((l) =>
+      l("received", JSON.stringify([2, "x-1", "Reset", {}])),
+    );
+    detachOlder();
+    const r = await time.settle({ budgetMs: 30 });
+    expect(r.settled).toBe(false);
+    expect(r.outstanding?.[0]?.messageId).toBe("x-1");
+  });
 });

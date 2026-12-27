@@ -41,22 +41,31 @@ export interface SteppedAdvanceOptions {
   /**
    * Wall-clock window, after the stations look quiet, in which a frame that
    * is still on its way to them (a CALL the CSMS has just written) can arrive.
-   * Default 0: one turn of the event loop.
+   * Default 0: one turn of the event loop. Bounded by the budget.
    */
   readonly quietMs?: number;
+  /**
+   * How many calls, in a row, may spend their budget waiting for the same
+   * CALL or handshake before it is given up (default {@link GIVE_UP_AFTER}).
+   */
+  readonly giveUpAfter?: number;
 }
 
-/** A CALL a station sent that has no answer yet. */
+/** What a station is still busy with. */
 export interface SteppedOutstanding {
   readonly cpId: string;
+  /** `outbound`: a CALL the station sent; `inbound`: a CALL it received and has not answered; `connect`: a handshake. */
+  readonly direction: "outbound" | "inbound" | "connect";
   readonly messageId: string;
   readonly action: string;
-  /** Simulated time the CALL was sent at, epoch ms. */
-  readonly sentAt: number;
+  /** Simulated time it began at, epoch ms. */
+  readonly since: number;
+  /** Given up: later advances no longer wait for it (nor for the station's other work) until it is answered, times out or the station disconnects. */
+  readonly gaveUp: boolean;
 }
 
 export interface SteppedResult {
-  /** The clock after the call, epoch ms. */
+  /** The clock after the call, epoch ms. Where the call stopped when `settled` is false. */
   readonly now: number;
   /** Timers fired during the call. */
   readonly fired: number;
@@ -64,26 +73,48 @@ export interface SteppedResult {
   readonly sent: number;
   /** Frames the stations read during the call. */
   readonly received: number;
-  /** Everything due has run, every CALL is answered, nothing is queued. */
+  /**
+   * The call reached its target and nothing it waits for is outstanding: every
+   * CALL (both ways) of every station that is not given up is answered and no
+   * station is mid-handshake. A given-up station does not make a call
+   * unsettled; it is listed in `outstanding`.
+   */
   readonly settled: boolean;
   /** The earliest timer still armed, epoch ms, or `null`. */
   readonly nextDueAt: number | null;
-  /** The unanswered CALLs, when `settled` is false. */
+  /** Everything still outstanding, given-up items marked; absent when empty. */
   readonly outstanding?: readonly SteppedOutstanding[];
 }
 
 export const DEFAULT_BUDGET_MS = 10_000;
 export const MAX_BUDGET_MS = 600_000;
+/**
+ * A CALL or handshake that held this many calls to their whole budget is given
+ * up: a slow CSMS gets a second window (so a repeated advance continues where
+ * the first stopped, with the same frames), a dead one stops costing budgets.
+ */
+export const GIVE_UP_AFTER = 2;
 
-interface Sent {
+interface Tracked {
   readonly action: string;
-  readonly sentAt: number;
+  readonly since: number;
+}
+
+interface Entry extends SteppedOutstanding {
+  readonly key: string;
 }
 
 export class SteppedTime {
   readonly clock: VirtualClock;
   private readonly stations = new Map<string, SteppedStation>();
-  private readonly calls = new Map<string, Map<string, Sent>>();
+  /** Unanswered inbound CALLs per station, by message id. */
+  private readonly inbound = new Map<string, Map<string, Tracked>>();
+  /** Sent CALLs' actions and times per station, by message id. */
+  private readonly outbound = new Map<string, Map<string, Tracked>>();
+  private readonly connecting = new Map<string, number>();
+  /** Budgets each outstanding item has used up, by key. */
+  private readonly strikes = new Map<string, number>();
+  private giveUpAfter = GIVE_UP_AFTER;
   private sentFrames = 0;
   private receivedFrames = 0;
   private activity = 0;
@@ -115,26 +146,40 @@ export class SteppedTime {
   attach(station: SteppedStation): () => void {
     const id = station.id;
     this.stations.set(id, station);
-    const calls = new Map<string, Sent>();
-    this.calls.set(id, calls);
+    const inbound = new Map<string, Tracked>();
+    const outbound = new Map<string, Tracked>();
+    this.inbound.set(id, inbound);
+    this.outbound.set(id, outbound);
     const off = station.onWireFrame((direction, raw) => {
       this.activity++;
       if (direction === "sent") this.sentFrames++;
       else this.receivedFrames++;
       const head = frameHead(raw);
       if (head !== null) {
-        if (direction === "sent" && head.type === 2) {
-          calls.set(head.id, { action: head.action, sentAt: this.clock.now() });
-        } else if (direction === "received" && head.type !== 2) {
-          calls.delete(head.id);
+        const at = this.clock.now();
+        if (direction === "sent") {
+          if (head.type === 2) {
+            outbound.set(head.id, { action: head.action, since: at });
+          } else {
+            inbound.delete(head.id);
+          }
+        } else if (head.type === 2) {
+          inbound.set(head.id, { action: head.action, since: at });
+        } else {
+          outbound.delete(head.id);
         }
       }
       this.notify();
     });
     return () => {
       off();
-      if (this.stations.get(id) === station) this.stations.delete(id);
-      this.calls.delete(id);
+      // A newer station under the same id owns the entries now.
+      if (this.stations.get(id) === station) {
+        this.stations.delete(id);
+        this.inbound.delete(id);
+        this.outbound.delete(id);
+        this.connecting.delete(id);
+      }
       this.notify();
     };
   }
@@ -166,7 +211,8 @@ export class SteppedTime {
     const target = targetOf(step, this.clock.now());
     const budgetMs = options.budgetMs ?? DEFAULT_BUDGET_MS;
     const deadline = realClock.now() + budgetMs;
-    const quietMs = options.quietMs ?? 0;
+    const quietMs = Math.min(options.quietMs ?? 0, budgetMs);
+    this.giveUpAfter = options.giveUpAfter ?? GIVE_UP_AFTER;
     const fired0 = this.clock.fired;
     const sent0 = this.sentFrames;
     const received0 = this.receivedFrames;
@@ -182,6 +228,7 @@ export class SteppedTime {
       await this.clock.advanceTo(target);
       settled = await this.quiet(deadline, quietMs);
     }
+    const left = this.entries();
     return {
       now: this.clock.now(),
       fired: this.clock.fired - fired0,
@@ -189,17 +236,23 @@ export class SteppedTime {
       received: this.receivedFrames - received0,
       settled,
       nextDueAt: this.clock.nextDueAt(),
-      ...(settled ? {} : { outstanding: this.outstanding() }),
+      ...(left.length > 0 ? { outstanding: left.map(publicEntry) } : {}),
     };
   }
 
   /** True when the stations are quiet at the current instant, false at the budget. */
   private async quiet(deadline: number, quietMs: number): Promise<boolean> {
     for (;;) {
-      if (realClock.now() >= deadline) return false;
+      if (realClock.now() >= deadline) {
+        // The budget went to what is waited for: one strike each.
+        for (const e of this.waitable()) {
+          this.strikes.set(e.key, (this.strikes.get(e.key) ?? 0) + 1);
+        }
+        return false;
+      }
       // Timers due at this very instant, and what they set off.
       await this.clock.advanceTo(this.clock.now());
-      if (this.outstanding().length > 0) {
+      if (this.waitable().length > 0) {
         await this.waitForFrame(deadline);
         continue;
       }
@@ -214,34 +267,73 @@ export class SteppedTime {
     return next !== null && next <= this.clock.now();
   }
 
-  /** The CALLs a connected station sent that are still waiting for an answer. */
-  outstanding(): SteppedOutstanding[] {
-    const out: SteppedOutstanding[] = [];
+  /** Everything the online stations are busy with; strikes of resolved items are dropped. */
+  private entries(): Entry[] {
+    const out: Entry[] = [];
     for (const [cpId, station] of this.stations) {
       if (!station.isOnline()) {
-        // Mid-handshake: the open event is not a frame, so name it.
+        this.inbound.get(cpId)?.clear();
         if (station.isWebSocketConnected) {
-          out.push({
-            cpId,
-            messageId: "",
-            action: "(connecting)",
-            sentAt: this.clock.now(),
-          });
+          // Mid-handshake: the open event is not a frame, so name it.
+          const since = this.connecting.get(cpId) ?? this.clock.now();
+          this.connecting.set(cpId, since);
+          out.push(this.entry(cpId, "connect", "", "(connecting)", since));
+        } else {
+          this.connecting.delete(cpId);
         }
         continue;
       }
-      const known = this.calls.get(cpId);
+      this.connecting.delete(cpId);
+      const known = this.outbound.get(cpId);
       for (const messageId of station.callsAwaitingAnswer) {
         const call = known?.get(messageId);
-        out.push({
-          cpId,
-          messageId,
-          action: call?.action ?? "",
-          sentAt: call?.sentAt ?? this.clock.now(),
-        });
+        out.push(
+          this.entry(
+            cpId,
+            "outbound",
+            messageId,
+            call?.action ?? "",
+            call?.since ?? this.clock.now(),
+          ),
+        );
+      }
+      for (const [messageId, call] of this.inbound.get(cpId) ?? []) {
+        out.push(
+          this.entry(cpId, "inbound", messageId, call.action, call.since),
+        );
       }
     }
+    const keys = new Set(out.map((e) => e.key));
+    for (const key of this.strikes.keys()) {
+      if (!keys.has(key)) this.strikes.delete(key);
+    }
     return out;
+  }
+
+  private entry(
+    cpId: string,
+    direction: SteppedOutstanding["direction"],
+    messageId: string,
+    action: string,
+    since: number,
+  ): Entry {
+    const key = `${cpId}|${direction}|${messageId}`;
+    return {
+      key,
+      cpId,
+      direction,
+      messageId,
+      action,
+      since,
+      gaveUp: (this.strikes.get(key) ?? 0) >= this.giveUpAfter,
+    };
+  }
+
+  /** What a call waits for: outstanding work of stations with nothing given up. */
+  private waitable(): Entry[] {
+    const all = this.entries();
+    const blocked = new Set(all.filter((e) => e.gaveUp).map((e) => e.cpId));
+    return all.filter((e) => !blocked.has(e.cpId));
   }
 
   private notify(): void {
@@ -272,6 +364,11 @@ export class SteppedTime {
       });
     }
   }
+}
+
+function publicEntry(e: Entry): SteppedOutstanding {
+  const { key: _key, ...rest } = e;
+  return rest;
 }
 
 function targetOf(step: SteppedAdvance, now: number): number {

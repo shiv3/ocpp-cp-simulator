@@ -14269,6 +14269,12 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 600000
+        },
+        "quietMs": {
+          "description": "Wall-clock ms to wait after the stations look quiet for a frame still on its way, e.g. a CALL the CSMS starts (default 0: one event-loop turn; capped by budgetMs)",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 600000
         }
       },
       "additionalProperties": false
@@ -14280,6 +14286,12 @@
           "description": "Wall-clock budget in ms for the whole call (default 10000). When it runs out the reply has settled=false and names what is outstanding",
           "type": "integer",
           "minimum": 1,
+          "maximum": 600000
+        },
+        "quietMs": {
+          "description": "Wall-clock ms to wait after the stations look quiet for a frame still on its way, e.g. a CALL the CSMS starts (default 0: one event-loop turn; capped by budgetMs)",
+          "type": "integer",
+          "minimum": 0,
           "maximum": 600000
         }
       },
@@ -25569,7 +25581,7 @@
         },
         "settled": {
           "type": "boolean",
-          "description": "Everything due has run, every CALL a station sent is answered or timed out, nothing is queued"
+          "description": "The target is reached and nothing this call waits for is outstanding: every CALL, both ways, of every station not given up is answered and no station is mid-handshake. A given-up station is listed in outstanding but does not make a call unsettled"
         },
         "nextDueAt": {
           "description": "The earliest timer still armed, ISO 8601 UTC, or null",
@@ -25579,7 +25591,7 @@
           ]
         },
         "outstanding": {
-          "description": "When settled is false: the CALLs still waiting for an answer",
+          "description": "What is still outstanding, given-up items marked; absent when nothing is",
           "type": "array",
           "items": {
             "type": "object",
@@ -25587,22 +25599,37 @@
               "cpId": {
                 "type": "string"
               },
+              "direction": {
+                "type": "string",
+                "enum": [
+                  "outbound",
+                  "inbound",
+                  "connect"
+                ],
+                "description": "outbound: a CALL the station sent; inbound: a CALL it received and has not answered; connect: a handshake"
+              },
               "messageId": {
                 "type": "string"
               },
               "action": {
                 "type": "string"
               },
-              "sentAt": {
+              "since": {
                 "type": "string",
-                "description": "Simulated send time, ISO 8601 UTC"
+                "description": "Simulated time it began at, ISO 8601 UTC"
+              },
+              "gaveUp": {
+                "type": "boolean",
+                "description": "Later calls no longer wait for it, nor for the station's other work, until it is answered, times out or the station disconnects"
               }
             },
             "required": [
               "cpId",
+              "direction",
               "messageId",
               "action",
-              "sentAt"
+              "since",
+              "gaveUp"
             ],
             "additionalProperties": false
           }

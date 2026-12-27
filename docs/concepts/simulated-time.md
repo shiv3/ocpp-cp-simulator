@@ -64,11 +64,11 @@ when told to**; with no `--time-origin` it starts at the wall time of the start.
 ocpp-cp-sim --daemon --time-mode stepped --time-origin 2031-02-03T04:00:00Z
 ```
 
-| Call                              | Effect                                                                                                                                                                                                 |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `clock.advance { by }` / `{ to }` | Move the clock by `by` ms (0 or more) or to the instant `to`; a target before the clock's time is `invalid_params`. Optional `budgetMs` (1 to 600000, default 10000) bounds the wall time of the call. |
-| `clock.settle`                    | `clock.advance { by: 0 }`: run what is due now and wait for quiet, without moving time. Use it after `connect`, a command or an edit.                                                                  |
-| `clock.get`                       | Adds `nextDueAt` (the earliest armed timer, ISO 8601 or null) and `pendingTimers`.                                                                                                                     |
+| Call                              | Effect                                                                                                                                                                                                                                                                                                 |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `clock.advance { by }` / `{ to }` | Move the clock by `by` ms (0 or more) or to the instant `to`; a target before the clock's time is `invalid_params`. Optional `budgetMs` (1 to 600000, default 10000) bounds the wall time of the call; optional `quietMs` (0 to 600000) is the wall-clock window to wait for a frame still on its way. |
+| `clock.settle`                    | `clock.advance { by: 0 }`: run what is due now and wait for quiet, without moving time. Use it after `connect`, a command or an edit.                                                                                                                                                                  |
+| `clock.get`                       | Adds `nextDueAt` (the earliest armed timer, ISO 8601 or null) and `pendingTimers`.                                                                                                                                                                                                                     |
 
 An advance returns `{ now, fired, sent, received, settled, nextDueAt, outstanding? }`:
 the timers that fired, the frames the stations wrote and read, and whether the
@@ -82,12 +82,30 @@ is run before time moves on, so the call loops until quiet. Two runs from one or
 against a CSMS that answers the same way write the same frames: message ids and jitter
 come from a per-station seeded generator. Concurrent calls are serialised.
 
+What a call waits for, per online station: CALLs it sent and has no answer to (or
+timeout of its own `MessageTimeout`), CALLs it **received** and has not answered yet (a
+handler that awaits real I/O), and a WebSocket handshake in progress. `quietMs` (default 0,
+capped by the budget) adds a wall-clock window after everything looks quiet for a frame
+still on its way, such as a CALL the CSMS starts.
+
 The wait is bounded by `budgetMs` of wall time. When it runs out, `settled` is false,
-`now` is the instant the call stopped at, and `outstanding` lists the CALLs still
-waiting (`cpId`, `messageId`, `action`, `sentAt`; a station still connecting shows
-`action: "(connecting)"`). A CSMS that never answers a CALL therefore holds the
-advance at that instant until the budget; use a short `budgetMs` to probe, then
-advance past the station's own `MessageTimeout` to see the call time out.
+`now` is the instant the call stopped at (the caller repeats the call, with the same
+target if it likes: a second advance to the same `to` writes the same frames as one
+uninterrupted advance), and `outstanding` lists what is still open: `cpId`, `direction`
+(`outbound`, `inbound`, `connect`), `messageId`, `action` (`(connecting)` for a handshake),
+`since` and `gaveUp`.
+
+A CSMS that never answers must not stop time. An item that held **two calls in a row** to
+their whole budget (`GIVE_UP_AFTER`; the in-process `giveUpAfter` option) is **given up**:
+later calls no longer wait for it, nor for any other work of that station, until it is
+answered, its `MessageTimeout` fires on the simulated clock, or the station disconnects.
+Time moves on, the station's own timeout runs and it goes on (a dead CSMS costs two
+budgets once, not one per call). A given-up item stays in `outstanding` with
+`gaveUp: true`. **`settled`** is true when the target is reached and nothing the call waits
+for is outstanding; a given-up station does not make a call unsettled, so a driver that
+wants to know checks `outstanding` for `gaveUp` items. A slow CSMS (answers within two
+budgets) is therefore waited for, a dead one is not, and other stations of the process
+keep working in both cases.
 
 A station created after the clock moved starts at the current time, as does one
 that reconnects: the clock is process-wide state, not part of a station. Persisted
@@ -180,7 +198,7 @@ cache, id suffixes in scenario templates and the form-filler's default `date-tim
 `steppedTime.bun.test.ts` (a real WebSocket CSMS that answers after a delay): a 1.6 session across three
 hours with the wire stamps and meter spacing as expected and the same frames on a second run, a 2.0.1
 session across two hours, `settled: false` naming the unanswered call, several stations firing in due order,
-a past target refused and concurrent advances serialised. `clockAdvanceRpc.bun.test.ts` covers the RPCs.
+a past target refused, concurrent advances serialised, a dead CSMS that is given up while other stations go on and the timeout fires on the clock, a split advance writing the frames of an uninterrupted one, inbound CALLs counted as not quiet and given up like outbound ones, and detaching an older station not dropping a newer one's tracking. `clockAdvanceRpc.bun.test.ts` covers the RPCs.
 
 `simulatedTime.bun.test.ts`: two stations created 700 ms apart at x240 stamp the same moment
 within a few wall milliseconds of each other (one clock per station gave 168 s of drift), and

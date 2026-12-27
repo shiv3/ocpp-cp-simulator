@@ -54,6 +54,16 @@ const budgetMs = z
     "Wall-clock budget in ms for the whole call (default 10000). When it runs out the reply has settled=false and names what is outstanding",
   );
 
+const quietMs = z
+  .number()
+  .int()
+  .min(0)
+  .max(600_000)
+  .optional()
+  .describe(
+    "Wall-clock ms to wait after the stations look quiet for a frame still on its way, e.g. a CALL the CSMS starts (default 0: one event-loop turn; capped by budgetMs)",
+  );
+
 export const steppedResultSchema = z
   .object({
     now: z.string().describe("The clock after the call, ISO 8601 UTC"),
@@ -63,7 +73,7 @@ export const steppedResultSchema = z
     settled: z
       .boolean()
       .describe(
-        "Everything due has run, every CALL a station sent is answered or timed out, nothing is queued",
+        "The target is reached and nothing this call waits for is outstanding: every CALL, both ways, of every station not given up is answered and no station is mid-handshake. A given-up station is listed in outstanding but does not make a call unsettled",
       ),
     nextDueAt: z
       .string()
@@ -74,14 +84,28 @@ export const steppedResultSchema = z
         z
           .object({
             cpId: z.string(),
+            direction: z
+              .enum(["outbound", "inbound", "connect"])
+              .describe(
+                "outbound: a CALL the station sent; inbound: a CALL it received and has not answered; connect: a handshake",
+              ),
             messageId: z.string(),
             action: z.string(),
-            sentAt: z.string().describe("Simulated send time, ISO 8601 UTC"),
+            since: z
+              .string()
+              .describe("Simulated time it began at, ISO 8601 UTC"),
+            gaveUp: z
+              .boolean()
+              .describe(
+                "Later calls no longer wait for it, nor for the station's other work, until it is answered, times out or the station disconnects",
+              ),
           })
           .strict(),
       )
       .optional()
-      .describe("When settled is false: the CALLs still waiting for an answer"),
+      .describe(
+        "What is still outstanding, given-up items marked; absent when nothing is",
+      ),
   })
   .strict();
 export type SteppedResult = z.infer<typeof steppedResultSchema>;
@@ -104,6 +128,7 @@ export const CLOCK_METHODS = {
             "Move to this instant; before the clock's time is an error",
           ),
         budgetMs,
+        quietMs,
       })
       .strict()
       .refine((p) => (p.by === undefined) !== (p.to === undefined), {
@@ -112,7 +137,7 @@ export const CLOCK_METHODS = {
     result: steppedResultSchema,
   },
   "clock.settle": {
-    params: z.object({ budgetMs }).strict(),
+    params: z.object({ budgetMs, quietMs }).strict(),
     result: steppedResultSchema,
   },
   "clock.get": { params: z.object({}).strict(), result: clockInfoSchema },

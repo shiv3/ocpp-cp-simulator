@@ -1,6 +1,7 @@
 import { OCPPStatus } from "../types/OcppTypes";
 import type { Transaction } from "./Transaction";
 import type { EvConnectionState } from "./EvConnection";
+import type { OperatingPoint } from "./OperatingPoint";
 
 /** What {@link energyFlowsByTransaction} reads off a connector. */
 export interface EnergyFlowSource {
@@ -37,4 +38,21 @@ export function energyFlowsByTransaction(c: EnergyFlowSource): boolean {
     !c.energyOfferSuspended &&
     !c.invalidIdAllowanceUsedUp()
   );
+}
+
+/**
+ * Whether the CSMS takes the session to be `Charging`: the connector says so,
+ * or on 2.x the transaction does while the connector still shows `Preparing`.
+ * A pause, by the vehicle or by the EVSE, is a change from this (E02.FR.13).
+ */
+export function isCharging(c: EnergyFlowSource): boolean {
+  return c.status === OCPPStatus.Charging || energyFlowsByTransaction(c);
+}
+
+/** Whether a charging limit of 0 W is in force: the EVSE holds the energy
+ *  back. A V2X period that discharges has an import cap of 0 and is not a pause
+ *  (#1159). */
+export function heldByLimit(c: { operatingPoint(): OperatingPoint }): boolean {
+  const { scheduleLimitW, dischargeRequestW } = c.operatingPoint();
+  return scheduleLimitW <= 0 && dischargeRequestW <= 0;
 }

@@ -6,11 +6,12 @@ import type {
   StartTransactionOutcome,
 } from "../../../domain/charge-point/ChargePoint";
 import type { Connector } from "../../../domain/connector/Connector";
-import type { Transaction } from "../../../domain/connector/Transaction";
-import {
-  startChargingStateOf,
-  type EvConnectionState,
-} from "../../../domain/connector/EvConnection";
+import type {
+  Transaction,
+  TransactionChargingState,
+} from "../../../domain/connector/Transaction";
+import { heldByLimit } from "../../../domain/connector/energyFlow";
+import { startChargingStateOf } from "../../../domain/connector/EvConnection";
 import { OCPPStatus } from "../../../domain/types/OcppTypes";
 import { isOcpp2Version } from "../../../domain/types/OcppVersion";
 import type { TransactionPorts } from "../../../domain/engine/ChargePointEngine";
@@ -434,8 +435,15 @@ export async function startTransaction(
     }
     // The other connectors of the reserved EVSE are free again (2.x).
     if (reservation) releaseReserved(cp, connectorId);
-    if (ocpp2 && options.chargingState === undefined && cablePluggedBefore) {
-      followEvReadiness(connector, evConnection);
+    if (
+      ocpp2 &&
+      options.chargingState === undefined &&
+      cablePluggedBefore &&
+      connector.evConnection !== "disconnected"
+    ) {
+      connector.patchTransaction({
+        startChargingState: stateWithCable(connector),
+      });
     }
     ports.sendTransactionEvent({
       phase: "started",
@@ -461,14 +469,20 @@ export async function startTransaction(
       }
     }
   }
-  // 2.x: the Started event already said SuspendedEV (1.6 waits for the conf).
-  // A state the caller named (#335) is wire only: the EV decides the hold.
+  // 2.x: the Started event already said who holds back (1.6 waits for the
+  // conf). A state the caller named (#335) is wire only: the EV decides the
+  // hold.
   if (
     ocpp2 &&
     connector.evConnection === "connected-not-ready" &&
     live.startChargingState === "SuspendedEV"
   ) {
     holdForNotReadyEv(cp, connector);
+  } else if (
+    options.chargingState === undefined &&
+    live.startChargingState === "SuspendedEVSE"
+  ) {
+    cp.updateConnectorStatus(connectorId, OCPPStatus.SuspendedEVSE);
   }
 
   cp.events.emit("transactionStarted", {
@@ -538,10 +552,10 @@ async function authorizeAwaitingTransaction(
       ? { remoteStartId: options.remoteStartId }
       : {}),
   });
-  const evNotReady = connector.evConnection === "connected-not-ready";
+  const chargingState = stateWithCable(connector);
   cp.sendTransactionUpdate(connector.id, {
     triggerReason: remote ? "RemoteStart" : "Authorized",
-    chargingState: evNotReady ? "SuspendedEV" : "Charging",
+    chargingState,
     idToken: {
       tagId,
       ...(options.idTokenType !== undefined
@@ -552,8 +566,10 @@ async function authorizeAwaitingTransaction(
       ? { remoteStartId: options.remoteStartId }
       : {}),
   });
-  if (evNotReady) holdForNotReadyEv(cp, connector);
-  else if (connector.status === OCPPStatus.Preparing) {
+  if (chargingState === "SuspendedEV") holdForNotReadyEv(cp, connector);
+  else if (chargingState === "SuspendedEVSE") {
+    cp.updateConnectorStatus(connector.id, OCPPStatus.SuspendedEVSE);
+  } else if (connector.status === OCPPStatus.Preparing) {
     cp.updateConnectorStatus(connector.id, OCPPStatus.Charging);
   }
   cp.events.emit("transactionStarted", {
@@ -584,17 +600,15 @@ function installRequestStartProfile(
 }
 
 /**
- * The EV paused, or asked again, since the transaction began (a listener of the
- * begin, a vehicle behavior): the Started event, which is built next, reports
- * the state as it is now (E02.FR.13).
+ * The 2.x `chargingState` of an authorized transaction with the cable in, as
+ * things are now (E02.FR.13). The EV may have paused, or asked again, since the
+ * transaction began. A limit of 0 W goes first: `SuspendedEVSE` has precedence.
  */
-function followEvReadiness(
-  connector: Connector,
-  atBegin: EvConnectionState,
-): void {
-  const now = connector.evConnection;
-  if (now === atBegin || now === "disconnected") return;
-  connector.patchTransaction({ startChargingState: startChargingStateOf(now) });
+function stateWithCable(connector: Connector): TransactionChargingState {
+  if (heldByLimit(connector)) return "SuspendedEVSE";
+  return connector.evConnection === "connected-not-ready"
+    ? "SuspendedEV"
+    : "Charging";
 }
 
 /**

@@ -53,7 +53,7 @@ import {
   type OperatingPoint,
 } from "./OperatingPoint";
 import { evConnectionOf, type EvConnectionState } from "./EvConnection";
-import { energyFlowsByTransaction } from "./energyFlow";
+import { isCharging } from "./energyFlow";
 import { externalTermOf } from "./ExternalLimit";
 import type {
   VehicleBehaviorSpec,
@@ -269,7 +269,8 @@ export class Connector {
     stationProfiles: () => this.stationProfilesProvider(),
     evSettings: () => this._evSettings,
     transaction: () => this.transaction,
-    status: () => this.status,
+    canPause: () =>
+      isCharging(this) || this.status === OCPPStatus.SuspendedEVSE,
     emitScheduleLimitChange: (e) =>
       this.eventsEmitter.emit("scheduleLimitChange", e),
   });
@@ -406,8 +407,7 @@ export class Connector {
     const now = this.nowDate();
     return resolveOperatingPoint({
       at: now.getTime(),
-      charging:
-        this.status === OCPPStatus.Charging || energyFlowsByTransaction(this),
+      charging: isCharging(this),
       soc: this.soc,
       schedule: this.scheduleLimiter.scheduleTerm(now),
       vehicle: vehicleTermOf(this._evSettings),
@@ -434,8 +434,7 @@ export class Connector {
         // the cable flag is set.
         offering:
           this.hasRunningTransaction &&
-          (this.status === OCPPStatus.Charging ||
-            energyFlowsByTransaction(this) ||
+          (isCharging(this) ||
             (this.status === OCPPStatus.SuspendedEV &&
               this.evConnection !== "disconnected")),
         energyOfferSuspended: this.energyOfferSuspended,

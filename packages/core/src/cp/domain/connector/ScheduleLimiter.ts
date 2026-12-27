@@ -1,4 +1,4 @@
-import { OCPPStatus, ChargingProfilePurposeType } from "../types/OcppTypes";
+import { ChargingProfilePurposeType } from "../types/OcppTypes";
 import type { ChargingProfileStore } from "../charge-point/ChargingProfileStore";
 import {
   resolveEffectiveLimitWatts,
@@ -18,7 +18,9 @@ export interface ScheduleLimiterHost {
   stationProfiles(): ChargingProfileStore | null;
   evSettings(): EVSettings;
   transaction(): Transaction | null;
-  status(): OCPPStatus;
+  /** The session is charging or held by the EVSE: a limit of 0 can pause it,
+   *  or its end resume it. */
+  canPause(): boolean;
   emitScheduleLimitChange(event: { paused: boolean; watts: number }): void;
   /** The connector's hardware can discharge a vehicle (#1159). */
   canDischarge?(): boolean;
@@ -61,7 +63,8 @@ export class ScheduleLimiter {
    * and the difference cost a real defect: a crossing seen while the connector
    * is `Preparing` cannot move it anywhere, so latching it there consumed the
    * only edge that would ever be announced. The announcement is therefore
-   * skipped entirely outside `Charging` / `SuspendedEVSE`, latch included. Mid-tick crossings of a period
+   * skipped entirely outside `Charging` / `SuspendedEVSE`, latch included. (A
+   * 2.x session can be charging in `Preparing`: `isCharging`.) Mid-tick crossings of a period
    * boundary inside a Recurring or Absolute profile are picked up this way
    * without needing an extra timer.
    */
@@ -239,12 +242,7 @@ export class ScheduleLimiter {
     // which is a different thing from being safe against a crossing nobody
     // could act on. Leaving the latch untouched here means the first resolve
     // that *can* act announces it (#301).
-    if (
-      this.host.status() !== OCPPStatus.Charging &&
-      this.host.status() !== OCPPStatus.SuspendedEVSE
-    ) {
-      return;
-    }
+    if (!this.host.canPause()) return;
 
     const paused = watts === 0 && !this.discharging();
     if (

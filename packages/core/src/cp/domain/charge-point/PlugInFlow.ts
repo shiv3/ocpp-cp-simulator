@@ -2,7 +2,7 @@ import { LogType, type Logger } from "../../shared/Logger";
 import type { Outbox } from "../transport/Outbox";
 import { OCPPStatus } from "../types/OcppTypes";
 import { assertEvseFree } from "../topology/evseExclusion";
-import { energyFlowsByTransaction } from "../connector/energyFlow";
+import { isCharging } from "../connector/energyFlow";
 import { isOcpp2Version } from "../types/OcppVersion";
 import type { ChargePoint } from "./ChargePoint";
 import type { StartTransactionOptions } from "./ChargePointTypes";
@@ -331,9 +331,7 @@ export class PlugInFlow {
     if (connector.evConnection === "disconnected") {
       throw new Error(`Connector ${connectorId} has no EV plugged in`);
     }
-    const charging =
-      connector.status === OCPPStatus.Charging ||
-      energyFlowsByTransaction(connector);
+    const charging = isCharging(connector);
     connector.markEvReady(ready);
     if (!connector.hasRunningTransaction) return;
     if (!ready) {

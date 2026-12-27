@@ -114,7 +114,7 @@ export async function preflight(
   // Before the banner and before anything is created, because this is the one
   // condition under which `--allow-existing` cannot run at all: the bench's
   // `events.subscribe` ack carries the daemon's whole registry through a
-  // 1000-element schema cap. Discovered here it names the condition; discovered
+  // 10,000-element schema cap. Discovered here it names the condition; discovered
   // inside `FleetWatcher.open` it was a Zod error about `snapshot.cps`.
   // `preExisting` is the `ocppcp_charge_points` gauge total, used here as a
   // stand-in for `snapshot.cps.length`. The stand-in is **exact**, not

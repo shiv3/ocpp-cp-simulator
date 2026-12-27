@@ -209,6 +209,10 @@ export function parseCpFlag(
       s.webConsoleBasicAuthRole = next ?? "";
       cur.i++;
       break;
+    case "--web-console-basic-auth-users-file":
+      s.webConsoleBasicAuthUsersFile = requireFlagValue(arg, next);
+      cur.i++;
+      break;
     case "--http-basic-auth-user":
       s.httpBasicAuthUser = requireFlagValue(arg, next);
       cur.i++;

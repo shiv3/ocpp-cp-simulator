@@ -1,4 +1,4 @@
-import type { RolePreset } from "@ocpp-cp-simulator/contracts/controlPlaneAccess";
+import type { WebConsoleBasicAuth } from "./server/basicAuthUsers";
 import type { BootstrapPacing } from "./server/bootstrapPacing";
 import type { TariffCostView } from "@ocpp-cp-simulator/contracts/tariffCost";
 import type { VehicleStatusWire } from "@ocpp-cp-simulator/contracts/events";
@@ -179,12 +179,7 @@ export interface CLIOptions {
    *  server returns 401 + `WWW-Authenticate: Basic realm="..."` so
    *  browsers prompt for credentials. Socket.IO authenticates in its
    *  handshake. */
-  readonly webConsoleBasicAuth: {
-    readonly username: string;
-    readonly password: string;
-    /** #979: `--web-console-basic-auth-role`; absent = admin. */
-    readonly role?: RolePreset;
-  } | null;
+  readonly webConsoleBasicAuth: WebConsoleBasicAuth | null;
   readonly vendor: string;
   /** Overrides of the BootNotification fields (a `suite run` profile's `station.serial`); absent: the defaults. */
   readonly bootNotification?: { readonly chargePointSerialNumber?: string };

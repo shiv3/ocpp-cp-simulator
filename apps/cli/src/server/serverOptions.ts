@@ -1,4 +1,4 @@
-import type { RolePreset } from "@ocpp-cp-simulator/contracts/controlPlaneAccess";
+import type { WebConsoleBasicAuth } from "./basicAuthUsers";
 import type { ChargePointInitOptions, SoapTunnelConfig } from "../types";
 import type { BehaviorLibrary } from "../behavior/BehaviorLibrary";
 import type { Behavior } from "@ocpp-cp-simulator/contracts/behavior";
@@ -121,12 +121,7 @@ export interface ServerOptions {
   /** Optional Basic Auth credentials for the inbound HTTP server (web
    *  console / non-health HTTP). Health path is exempt. Null = no
    *  auth. Plumbed straight through to `createHttpHandlers`. */
-  readonly webConsoleBasicAuth: {
-    readonly username: string;
-    readonly password: string;
-    /** #979: `--web-console-basic-auth-role`; absent = admin. */
-    readonly role?: RolePreset;
-  } | null;
+  readonly webConsoleBasicAuth: WebConsoleBasicAuth | null;
   readonly insecureTlsKeyPerms: boolean;
   /**
    * #620: Host allowlist, trusted proxies, TLS requirement and per-IP rate

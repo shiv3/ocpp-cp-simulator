@@ -178,6 +178,11 @@ Options:
                            admin, every permission). Socket.IO, MCP and
                            /metrics all act as it. Needs
                            --web-console-basic-auth-user/pass.
+  --web-console-basic-auth-users-file <path>
+                           Users for INCOMING HTTP from a JSON file: a list
+                           of { "username", "password", "role" }. With or
+                           without the pair above; keeps passwords out of
+                           the process list.
   --http-basic-auth-user <u>
                            Basic auth user the CLIENT modes (--send / --stop /
                            --events) send to a daemon protected by

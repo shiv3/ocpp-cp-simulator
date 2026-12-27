@@ -157,7 +157,10 @@ export function stationOptionFromText(
       throw new Error(`${path}: expected true or false, got "${text}"`);
     }
     value = trimmed === "true";
-  } else if (path === "smartCharging.profilesLostOn") {
+  } else if (
+    path === "smartCharging.profilesLostOn" ||
+    path === "reservations.lostOn"
+  ) {
     value = trimmed === "" ? [] : trimmed.split(",").map((v) => v.trim());
   }
   const parsed = stationOptionsSchema.safeParse({ [group]: { [name]: value } });

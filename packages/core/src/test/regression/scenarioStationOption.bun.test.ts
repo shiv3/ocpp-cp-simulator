@@ -267,4 +267,39 @@ describe("stationOption node", () => {
     await run.advanceInSteps(10_000, 5_000);
     expect(run.callsOf("BootNotification")).toHaveLength(1);
   });
+
+  test("reservations.lostOn: a run makes the station forget its reservations at the reboot, and not after", async () => {
+    const run = await station("2.0.1");
+    const expiry = new Date(run.clock.now() + 600_000).toISOString();
+    const reserve = async () => {
+      const { payload } = await run.call("ReserveNow", {
+        id: 7,
+        expiryDateTime: expiry,
+        idToken: { idToken: "TAG", type: "ISO14443" },
+        evseId: 1,
+      });
+      expect((payload as { status: string }).status).toBe("Accepted");
+    };
+    const held = () => run.cp.reservationManager.getAllReservations().length;
+    await reserve();
+    const sc = await launch(
+      run,
+      [setOption("o", "reservations.lostOn", "boot"), wait("w", 300)],
+      "a",
+    );
+    expect(run.cp.stationOptions.view().options.reservations.lostOn).toEqual([
+      "boot",
+    ]);
+    await run.call("Reset", { type: "Immediate" });
+    await run.advanceInSteps(30_000, 2_000);
+    expect(held()).toBe(0);
+    await sc.stop();
+    expect(run.cp.stationOptions.view().options.reservations.lostOn).toEqual(
+      [],
+    );
+    await reserve();
+    await run.call("Reset", { type: "Immediate" });
+    await run.advanceInSteps(30_000, 2_000);
+    expect(held()).toBe(1);
+  });
 });

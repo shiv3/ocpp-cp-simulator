@@ -245,6 +245,29 @@ describe("reservations across a reboot that is not Accepted at once", () => {
     expect(removals(run)).toEqual(["Removed"]);
   });
 
+  test("2.0.1: a fault raised before the carried reservation is back: the carried reservation ends once after the boot, the connector stays Faulted (H01.FR.16)", async () => {
+    answer = "Accepted";
+    const run = await station(
+      "2.0.1",
+      boots() as Parameters<typeof station>[1],
+    );
+    await reserve(run, 10 * 60_000);
+    // The boot after the power loss is Pending: the reservation is carried,
+    // not yet back, when the fault arrives.
+    answer = "Pending";
+    run.cp.powerLoss({ restoreAfterMs: 5_000 });
+    await run.advanceInSteps(20_000, 2_000);
+    expect(run.cp.bootAccepted).toBe(false);
+    run.cp.faults.raise({ connectorId: 1, errorCode: "GroundFailure" });
+    answer = "Accepted";
+    await run.advanceInSteps(40_000, 2_000);
+    expect(run.cp.bootAccepted).toBe(true);
+    expect(held(run)).toEqual([]);
+    expect(status(run)).toBe("Faulted");
+    expect(reported(run).at(-1)).toBe("Faulted");
+    expect(removals(run)).toEqual(["Removed"]);
+  });
+
   test("2.0.1: an EVSE of two connectors with one Inoperative keeps its reservation across a reboot (H01.FR.17 speaks of the EVSE)", async () => {
     answer = "Accepted";
     const run = await runBehavior({

@@ -14,6 +14,7 @@ import { useServerInfo } from "../../data/hooks/useServerInfo";
 import { useProbeConnection } from "../../data/hooks/useProbeConnection";
 import { useDataContext } from "../../data/providers/DataProvider";
 import EmptyState from "../components/EmptyState";
+import Pager from "../components/Pager";
 import PageHeader from "../components/PageHeader";
 import SidePanel from "../components/SidePanel";
 import { useNow } from "../lib/useNow";
@@ -35,6 +36,9 @@ import { useCpListRows } from "./dashboard/useCpListRows";
 /** The scenario view's Graph / Steps parameter; `view` is the list's own. */
 const PANEL_VIEW_PARAM = "pview";
 
+/** Charge points shown at a time; the filters and counters see all. */
+const ROWS_PER_PAGE = 100;
+
 const DashboardPage: React.FC = () => {
   const { t } = useTranslation();
   const { mode } = useDataContext();
@@ -48,7 +52,8 @@ const DashboardPage: React.FC = () => {
   // Ticks, so the relative Heartbeat times stay current between heartbeats.
   const now = useNow();
 
-  const { view, filters, setView, setFilters } = useCpListParams();
+  const list = useCpListParams();
+  const { view, filters, setPage, setView, setFilters } = list;
   // Local-mode snapshots don't carry `config` (the browser owns config, not
   // the service) — fall back to the shared local config's ocppVersion so the
   // version still shows in local mode.
@@ -59,6 +64,12 @@ const DashboardPage: React.FC = () => {
   const shownRows = useMemo(
     () => filterChargePoints(rows, filters),
     [rows, filters],
+  );
+  const pages = Math.max(1, Math.ceil(shownRows.length / ROWS_PER_PAGE));
+  const page = Math.min(list.page, pages);
+  const pageRows = useMemo(
+    () => shownRows.slice((page - 1) * ROWS_PER_PAGE, page * ROWS_PER_PAGE),
+    [shownRows, page],
   );
   const shownConnectorCount = shownRows.reduce(
     (sum, row) => sum + row.connectors.length,
@@ -93,6 +104,12 @@ const DashboardPage: React.FC = () => {
   const scrolledToInitial = useRef(false);
   useEffect(() => {
     if (!initialCpId.current || scrolledToInitial.current) return;
+    const at = shownRows.findIndex((row) => row.cp.id === initialCpId.current);
+    const itsPage = Math.floor(at / ROWS_PER_PAGE) + 1;
+    if (complete && at >= 0 && itsPage !== page) {
+      setPage(itsPage);
+      return;
+    }
     const target = Array.from(
       listRef.current?.querySelectorAll<HTMLElement>("[data-cp-id]") ?? [],
     ).find((el) => el.dataset.cpId === initialCpId.current);
@@ -100,7 +117,7 @@ const DashboardPage: React.FC = () => {
     scrolledToInitial.current = true;
     // jsdom has no scrollIntoView.
     target.scrollIntoView?.({ block: "nearest" });
-  }, [shownRows]);
+  }, [shownRows, complete, page, setPage]);
 
   // A click on the page itself (not a row, not a control) closes the panel.
   // Portalled content (the Add dialog) bubbles through React but is not in
@@ -195,7 +212,7 @@ const DashboardPage: React.FC = () => {
                 className="overflow-hidden rounded-[10px] border border-cx-border bg-cx-card shadow-[0_1px_2px_rgba(20,20,30,0.05)] dark:shadow-none"
               >
                 {view === "hierarchy" &&
-                  shownRows.map((row) => (
+                  pageRows.map((row) => (
                     <CpHierarchyRow
                       key={row.cp.id}
                       row={row}
@@ -204,10 +221,20 @@ const DashboardPage: React.FC = () => {
                       onToggleCollapse={() => toggleCollapsed(row.cp.id)}
                     />
                   ))}
-                {view === "cp" && <CpTable rows={shownRows} now={now} />}
-                {view === "connectors" && <ConnectorTable rows={shownRows} />}
+                {view === "cp" && <CpTable rows={pageRows} now={now} />}
+                {view === "connectors" && <ConnectorTable rows={pageRows} />}
               </div>
             )}
+            <Pager
+              page={page}
+              pages={pages}
+              onChange={(next) => {
+                setPage(next);
+                // The buttons are under the list: the next page is read from
+                // its top.
+                listRef.current?.scrollIntoView?.({ block: "start" });
+              }}
+            />
           </>
         )}
         {/* Report each charge point's live row up to this page; render nothing. */}

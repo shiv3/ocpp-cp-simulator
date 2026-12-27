@@ -105,7 +105,7 @@ export interface FleetGauge {
   /** Every registered charge point, whatever its state. */
   readonly total: number;
   /** Those past boot — the settle criterion, and bounded/cheap where
-   *  `cp.list` is neither (its result schema caps at 1000 entries, so polling
+   *  `cp.list` is neither (its result schema caps at 10,000 entries, so polling
    *  it past that size fails validation and the RPC answers `internal`). */
   readonly connected: number;
 }
@@ -227,18 +227,18 @@ export function assertDaemonEmpty(
 /** The most charge points an `events.subscribe` ack can carry.
  *
  *  `subscribeResultSchema` (`packages/contracts/src/envelope.ts`) puts `snapshot.cps`
- *  through `ARRAY_1000` (`packages/contracts/src/limits.ts`), and
- *  `captureSubscribeSnapshot` (`apps/cli/src/server/socketServer.ts`) fills that
+ *  through `PER_STATION` (`packages/contracts/src/limits.ts`), and
+ *  `captureSubscribeSnapshot` (`apps/cli/src/server/subscribeSnapshot.ts`) fills that
  *  snapshot with the daemon's whole registry **regardless of the requested
  *  scope** — the client uses it unconditionally to refresh its cache. So there
- *  is no narrower subscription the bench could ask for instead: over 1000
+ *  is no narrower subscription the bench could ask for instead: over 10,000
  *  charge points, every subscribe fails schema validation.
  *
  *  A bounded array size is a control-plane invariant, not an oversight, so the
  *  refusal belongs here. Asserted in the unit tests so a change to the
  *  daemon-side cap fails loudly on this side rather than turning back into a
  *  schema error mid-sweep. */
-export const SUBSCRIBE_SNAPSHOT_CAP = 1000;
+export const SUBSCRIBE_SNAPSHOT_CAP = 10_000;
 
 /** Whether a daemon holding `total` charge points can still answer the
  *  bench's `events.subscribe`. */

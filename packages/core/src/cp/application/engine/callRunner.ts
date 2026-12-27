@@ -264,6 +264,8 @@ export class CallRunner {
     }
     const effect = (): void => {
       scope.connectionBound = CONNECTION_BOUND_DEFAULTS.has(entry.behavior.id);
+      scope.survivesLinkLoss =
+        scope.connectionBound && ctx.params.onConnectionLoss !== "stop";
       this.runAfter(entry.behavior.id, scope, ctx, after);
     };
     // The response queue drops an effect on a close the station made, a stale

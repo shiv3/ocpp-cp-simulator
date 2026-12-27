@@ -446,7 +446,7 @@ export class OutageLifecycle {
    * reservation manager so no timers / event handlers keep running against
    * a dead socket.
    */
-  teardownAfterClose(): void {
+  teardownAfterClose(cause: "link" | "station" = "link"): void {
     const host = this.host;
     const connectors = host.connectors();
     host.state.bootAccepted = false;
@@ -462,7 +462,9 @@ export class OutageLifecycle {
         ),
       ]);
       this._reservationsAtDrop = host.reservationManager().getAllReservations();
-      this._stationProfilesAtDrop = [...host.stationProfiles().all()];
+      this._stationProfilesAtDrop = this.dropsProfilesOnConnectionLoss()
+        ? [...host.stationProfiles().all()]
+        : [];
     }
     // A `triggerOn: "connect"` scenario is armed once per connect, recorded on
     // `Connector.lastAutoStartedScenarioKey` so re-emitting Available doesn't
@@ -519,11 +521,14 @@ export class OutageLifecycle {
     // The Local Authorization List is kept: it is what authorizes while the
     // connection is down (§3.5.3, LocalAuthorizeOffline), so a connection
     // loss must not empty it (#534). Only dispose() drops it.
-    host.chargePoint.clearChargingProfiles(0, {}, "ConnectionClosed");
+    // 1.6 3.13.6, K06.FR.01: an offline station goes on using the profiles it
+    // has. Only `profilesLostOn: connectionLoss` forgets the station-wide ones
+    // here; a reset, a power loss and dispose drop them where they happen.
+    if (this.dropsProfilesOnConnectionLoss()) this.dropStationProfiles();
     // The engine ends the follow-up of answers a behavior of the user gave
     // (they are bound to the connection). The follow-up of a default behavior,
     // such as the firmware status train, goes on: it did before the engine.
-    host.engine().connectionClosed();
+    host.engine().connectionClosed(cause);
     host.scenarioCalls().clear();
     // Issue #110: stale response overrides must not survive a
     // disconnect — they would silently answer the next real CSMS call.
@@ -539,6 +544,19 @@ export class OutageLifecycle {
     // Flush any buffered log lines so the operator can still see the
     // last seconds of activity after the CP went down.
     host.logSink().flush();
+  }
+
+  private dropsProfilesOnConnectionLoss(): boolean {
+    return (
+      this.host
+        .stationProfiles()
+        .policy?.profilesLostOn?.includes("connectionLoss") === true
+    );
+  }
+
+  /** The station-wide charging profiles go (`ConnectionClosed`). */
+  dropStationProfiles(): void {
+    this.host.chargePoint.clearChargingProfiles(0, {}, "ConnectionClosed");
   }
 
   /** What a restart of the station does before its connection comes back:
@@ -563,11 +581,13 @@ export class OutageLifecycle {
     if (webSocket) {
       // WebSocket CP: use cause-aware internal reset (preserves reconnect reservation)
       webSocket.disconnectInternal(); // drains, does NOT set manual, does NOT clear reservation
-      this.teardownAfterClose(); // drain-before-teardown order preserved
+      this.teardownAfterClose("station"); // drain-before-teardown order preserved
     } else {
       // SOAP CP: fallback to the old disconnect+connect semantics
       host.chargePoint.disconnect();
     }
+    // A reboot forgets the station-wide profiles, as it always did.
+    this.dropStationProfiles();
     host.chargePoint.connect();
   }
 
@@ -588,6 +608,7 @@ export class OutageLifecycle {
     host.txEndedAligned().disable();
     host.webSocket()?.dispose(); // terminal: shuts controller down, clears reservation, closes socket
     this.teardownAfterClose(); // final CP-side teardown
+    this.dropStationProfiles();
     host.engine().dispose();
     // Last: whatever the steps above left armed goes with the station.
     host.timers().dispose();

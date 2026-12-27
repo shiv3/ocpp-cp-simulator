@@ -8,6 +8,8 @@
   "dashboard.page.noMatch.hint": "Modifiez ou effacez un filtre ci-dessus.",
   "dashboard.page.panelLabel": "Borne",
   "dashboard.logs.title": "Journal des messages",
+  "dashboard.logs.onRequest": "Bornes nombreuses ({{total}}) : le journal ne suit que celles choisies. Suivies : {{selected}}",
+  "dashboard.logs.follow": "Suivre une borne",
   "dashboard.logs.pause": "Pause",
   "dashboard.logs.resume": "Reprendre",
   "dashboard.logs.downloadFailed": "Impossible de télécharger les journaux : {{error}}",

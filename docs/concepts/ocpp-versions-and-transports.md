@@ -1038,7 +1038,13 @@ Instead the station resumes what an accepted boot starts (B04, E11):
   `Reset`, a power loss or a reboot ends in an Accepted boot that puts the
   reservations back with their expiry running through the restart and reports
   the connectors `Reserved`; one that expired meanwhile ends after the status
-  reports, through the expiry path. The station option
+  reports, through the expiry path. An expiry that falls between the
+  BootNotification and its Accepted answer is held at the boot gate
+  (B01.FR.08) and goes out once the boot is Accepted; it lives in memory
+  only, so a second loss of power, or a snapshot taken while the boot is still
+  Pending, does not carry it. A reservation ends with `Removed` when its EVSE
+  becomes Faulted or Unavailable (H01.FR.16/17), a boot included; an EVSE of
+  two connectors keeps it while one of them is usable. The station option
   `reservations.lostOn: ["boot"]` is the station that forgets them at its
   boot (settable at run time and from a scenario). OCPP 1.6 has no such rule
   and a hard reset drops them there, as before. Station-level charging profiles (connectorId 0) stay installed and

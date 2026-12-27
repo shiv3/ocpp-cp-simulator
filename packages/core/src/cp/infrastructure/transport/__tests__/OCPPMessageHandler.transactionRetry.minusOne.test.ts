@@ -23,8 +23,8 @@ describe("OCPP 1.6 transaction messages without a CSMS id carry -1 (#727)", () =
   const idOf = (w: { payload: unknown }) =>
     (w.payload as { transactionId?: number }).transactionId;
 
-  it("a StartTransaction.req that timed out: the Stop built after it, and the Stop queued behind it, carry -1", async () => {
-    const { socket, connector, handler } = setup();
+  it("a StartTransaction.req whose last attempt timed out: the Stop built after it, and the Stop queued behind it, carry -1", async () => {
+    const { socket, connector, handler } = setup({ attempts: 1 });
     connector.transaction = transaction({ startUnanswered: true });
     handler.publish({
       kind: "transaction",
@@ -50,7 +50,7 @@ describe("OCPP 1.6 transaction messages without a CSMS id carry -1 (#727)", () =
     expect(socket.of("StartTransaction")).toHaveLength(1);
     expect(socket.of("StopTransaction").map(idOf)).toEqual([-1]);
 
-    // Built after the timeout: no Start is on its way any more.
+    // Built after the discard: no Start is on its way any more.
     socket.callResult(socket.last().id, { idTagInfo: { status: "Accepted" } });
     handler.publish({
       kind: "transaction",
@@ -187,7 +187,7 @@ describe("OCPP 1.6 transaction messages without a CSMS id carry -1 (#727)", () =
   });
 
   it("a conf for a transaction that no longer runs and nothing waits on is not recorded", async () => {
-    const { socket, connector, handler } = setup();
+    const { socket, connector, handler } = setup({ attempts: 1 });
     connector.transaction = transaction({ startUnanswered: true });
     handler.publish({
       kind: "transaction",
@@ -218,7 +218,7 @@ describe("OCPP 1.6 transaction messages without a CSMS id carry -1 (#727)", () =
     const outcomes = (
       handler as unknown as { _startOutcomes: Map<string, number> }
     )._startOutcomes;
-    // The Stop consumed the timeout's -1; the late conf adds nothing.
+    // The Stop consumed the discard's -1; the late conf adds nothing.
     expect(outcomes.size).toBe(0);
   });
 
@@ -252,8 +252,8 @@ describe("OCPP 1.6 transaction messages without a CSMS id carry -1 (#727)", () =
     expect(socket.of("StopTransaction").map(idOf)).toEqual([9]);
   });
 
-  it("a timed-out Start leaves no outcome behind once the Stop built after it went out", async () => {
-    const { socket, connector, handler } = setup();
+  it("a discarded Start leaves no outcome behind once the Stop built after it went out", async () => {
+    const { socket, connector, handler } = setup({ attempts: 1 });
     connector.transaction = transaction({ startUnanswered: true });
     handler.publish({
       kind: "transaction",

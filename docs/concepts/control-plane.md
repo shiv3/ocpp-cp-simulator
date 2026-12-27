@@ -1440,6 +1440,17 @@ own monitors, monitoring level and base are read with `cp.monitors.get`; the
 CSMS-side `SetVariableMonitoring` / `ClearVariableMonitoring` stay the only way
 to change them.
 
+### Reading power and the register
+
+`meter_value` and `connector_status` events carry `powerW` on Socket.IO: the active
+import power of the connector at that instant, from the operating point that
+`Power.Active.Import` is reported from. The status has it as `connectors[].metering`
+`{ powerW, meterStartWh, energyFromPower }`, present while a transaction runs
+(`meterStartWh`: the register at its start) and on a connector whose register
+integrates the reported power ([`meter.energyFromPower`](meter-realism.md)). So a client
+need not derive the power from two readings and its own clock, and one that connects
+during a session knows both at once. JSON Lines output has neither.
+
 ### External electrical limits (#931)
 
 A site energy or load management system that is not the CSMS caps a
@@ -1528,11 +1539,14 @@ CP event envelope (the `evt` payloads are the CLI [event list](../entities/cli.m
   "cpId": "CP001",
   "evt": {
     "event": "transaction_started",
-    "data": { "connectorId": 1, "transactionId": 1234, "tagId": "TAG001" },
-    "timestamp": "2026-05-25T10:00:00.000Z"
+    "data": { "connectorId": 1, "transactionId": 1234, "tagId": "TAG001" }
   }
 }
 ```
+
+A daemon on a [simulated clock](simulated-time.md) adds `evt.timestamp`, the stations'
+time of the event (ISO 8601 UTC): what it is compared with is `clock.get`, never the
+receiver's own clock. On the platform clock it is absent.
 
 With `--event-seq` the daemon adds `"seq": N` to every `kind: "cp"` envelope: per
 charge point, 1 for the first event published for it and one more for each later

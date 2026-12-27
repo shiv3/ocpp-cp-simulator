@@ -81,6 +81,16 @@ export class StationTimers {
     this.schedule(name, this.clock.now() + periodMs, periodMs);
   }
 
+  /**
+   * Move the next deadline of `name`, armed every `periodMs`, to `dueAt`; the
+   * later ones follow on that phase. Nothing happens when it is not armed, or
+   * armed with another period.
+   */
+  moveEvery(name: string, dueAt: number, periodMs: number): void {
+    if (this.state.deadlines[name]?.periodMs !== periodMs) return;
+    this.schedule(name, dueAt, periodMs);
+  }
+
   private schedule(
     name: string,
     dueAt: number,

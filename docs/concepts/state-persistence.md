@@ -222,7 +222,8 @@ the topology (the connector ids, by EVSE when an EVSE has several, #628),
 not portable and what identifies something, and the snapshot: the station's
 settings (configuration, variables, monitors, modem, local authorization list
 and authorization cache, charging profiles, reservations), its connectors (status,
-meter, open transaction with its wire ids and sequence number), the messages
+meter, open transaction with its wire ids and sequence number, the vehicle and
+its plug-in time, how far the register has integrated the power), the messages
 waiting for the CSMS in order, and the behavior engine's `ctx.state`.
 `protocol.state` is empty on purpose: what else the protocol adapters hold is
 in flight (calls, retries) and is not portable, and the transaction ids and
@@ -303,6 +304,17 @@ written. The report lists `droppedOpenSessions`, `appliedAvailability` and
 `droppedMessages`. `--keep-open-session` and
 `--keep-waiting-messages` keep them, for moving the same station (the
 equivalence test does so and compares the frames).
+
+**With `keepOpenSession` the session goes on where it was.** What no row holds
+is put into the rebuilt station from the file: the vehicle at each connector
+(EV settings, plug-in time), the due time of the next periodic sample, and the
+fraction of a watt-hour the register had reached (`meter.energyFromPower`). A
+sample whose time has passed is not sent late: the next one is the first on the
+same phase after now. The time the station was away delivers no energy, except
+when it is under a second, which is a station that goes on where it was. The
+vehicle is `connectors.vehicle` in `notRestored` when the session is dropped,
+and when the file comes from a build that did not write it. A daemon restart
+after the import loses the vehicle settings, as it does without an import.
 
 The control plane carries a file of up to 900,000 bytes; a larger station state
 cannot go through it.

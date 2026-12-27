@@ -45,8 +45,8 @@ const DashboardPage: React.FC = () => {
   const probeConnection = useProbeConnection();
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [bulkReport, setBulkReport] = useState<string | null>(null);
-  // Re-render so the relative Heartbeat times stay current between heartbeats.
-  useNow();
+  // Ticks, so the relative Heartbeat times stay current between heartbeats.
+  const now = useNow();
 
   const { view, filters, setView, setFilters } = useCpListParams();
   // Local-mode snapshots don't carry `config` (the browser owns config, not
@@ -199,11 +199,12 @@ const DashboardPage: React.FC = () => {
                     <CpHierarchyRow
                       key={row.cp.id}
                       row={row}
+                      now={now}
                       collapsed={collapsed.has(row.cp.id)}
                       onToggleCollapse={() => toggleCollapsed(row.cp.id)}
                     />
                   ))}
-                {view === "cp" && <CpTable rows={shownRows} />}
+                {view === "cp" && <CpTable rows={shownRows} now={now} />}
                 {view === "connectors" && <ConnectorTable rows={shownRows} />}
               </div>
             )}

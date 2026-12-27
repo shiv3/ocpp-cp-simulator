@@ -7,6 +7,13 @@ import { project16Status } from "../../../station-kernel/projections";
 import type { MonitorValue } from "../../../station-kernel/monitoring";
 import type { OutboxEntry } from "../transport/outboxPart";
 import type { ConnectorSnapshot } from "../connector/connectorsPart";
+import type {
+  LiveConnectorState,
+  VehicleAtConnector,
+} from "../connector/ConnectorLiveState";
+import { assertRequiredFieldsKept } from "../connector/EVSettings";
+import { withNormalizedChargingCurve } from "../connector/ChargingCurve";
+import { VEHICLE_NOT_RESTORED } from "./continueConnectors";
 import type { PersistedEngineState } from "../engine/ChargerState";
 import type { VariableMonitor } from "../monitoring/VariableMonitor";
 import { parseMonitoringBase } from "../monitoring/MonitoringStore";
@@ -55,7 +62,9 @@ const NOT_STORED_SLICES = [
  *  or replay messages that belong to a transaction its CSMS never saw. */
 export interface RestoreOptions {
   /** Keep a connector's open transaction. Off: the connector comes back
-   *  without it, idle (Preparing with the cable in, else Available). */
+   *  without it, idle (Preparing with the cable in, else Available). On, the
+   *  caller also puts back what no row holds, with `continueConnectors`, once
+   *  the station runs. */
   readonly keepOpenSession?: boolean;
   /** Keep the messages waiting for delivery. Off: the outbox comes back
    *  empty. */
@@ -75,6 +84,9 @@ export interface RestorePlan {
   readonly availability: readonly StoredAvailability[];
   readonly engine: PersistedEngineState | null;
   readonly outbox: OutboxEntry[] | null;
+  /** What no row holds, for `continueConnectors`; absent when the open sessions
+   *  are left out. */
+  readonly live?: readonly [number, LiveConnectorState][];
   readonly report: RestoreReport;
 }
 
@@ -112,9 +124,11 @@ export function planRestore(
   const rows = outboxRows(snapshot);
   const outbox = options.keepWaitingMessages || !rows ? rows : [];
   const { station } = snapshot;
+  const live = liveConnectors(snapshot);
   return {
     snapshot,
     connectors,
+    ...(options.keepOpenSession && { live }),
     availability:
       (topology && !topology.isIdentity) ||
       (isOcpp2Version(version) && station.availability)
@@ -146,7 +160,9 @@ export function planRestore(
       missingSecrets: snapshot.withheld,
       notRestored: [
         ...NOT_STORED_SLICES.filter((name) => station[name] !== undefined),
-        ...(connectors.length > 0 ? ["connectors.error"] : []),
+        ...(connectors.length > 0
+          ? ["connectors.error", VEHICLE_NOT_RESTORED]
+          : []),
       ],
       droppedOpenSessions,
       appliedAvailability,
@@ -373,6 +389,55 @@ function connectorRows(
       },
     ];
   });
+}
+
+/** The vehicle and the metering of each connector, checked. */
+function liveConnectors(
+  snapshot: StationSnapshot,
+): [number, LiveConnectorState][] {
+  const data = (snapshot.connectors?.data ?? {}) as Record<
+    string,
+    ConnectorSnapshot
+  >;
+  return Object.entries(data).map(([id, { vehicle, metering }]) => {
+    if (vehicle !== undefined && !isVehicle(vehicle)) {
+      return bad(`connector ${id} has a vehicle this build cannot read`);
+    }
+    if (
+      metering !== undefined &&
+      !(
+        Number.isFinite(metering?.integratedAt) &&
+        Math.abs(metering.carryWh) <= 1
+      )
+    ) {
+      return bad(`connector ${id} has a metering state that is not one`);
+    }
+    return [Number(id), { vehicle, metering }];
+  });
+}
+
+function isVehicle(vehicle: VehicleAtConnector): boolean {
+  const settings = vehicle?.settings;
+  if (
+    typeof settings?.modelName !== "string" ||
+    ![
+      settings.batteryCapacityKwh,
+      settings.maxChargingPowerKw,
+      settings.initialSoc,
+      settings.targetSoc,
+    ].every(Number.isFinite) ||
+    typeof vehicle.overridden !== "boolean" ||
+    !(vehicle.connectedAt === null || Number.isFinite(vehicle.connectedAt))
+  ) {
+    return false;
+  }
+  try {
+    assertRequiredFieldsKept(settings);
+    withNormalizedChargingCurve(settings);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** The transaction with its dates back as dates. */

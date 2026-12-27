@@ -64,6 +64,10 @@ export class Outbox implements IChargePointMessageHandler {
     return this.handler.queueUnansweredTransactionCall?.() ?? false;
   }
 
+  onTransactionCallSettled(done: (how: "settled" | "closed") => void): boolean {
+    return this.handler.onTransactionCallSettled?.(done) ?? false;
+  }
+
   hasTransactionMessagesInFlight(): boolean {
     return this.handler.hasTransactionMessagesInFlight?.() ?? false;
   }

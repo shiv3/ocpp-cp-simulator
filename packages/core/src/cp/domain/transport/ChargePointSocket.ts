@@ -109,6 +109,8 @@ export interface ChargePointSocket {
   /** Rewrite (a string) or swallow (`null`) each frame before it is sent;
    *  `null` removes the hook (`chargerCapabilities.faults`). */
   setFrameFault(fault: ((raw: string) => string | null) | null): void;
+  /** Write a text frame as given (the raw-frame path). */
+  sendRaw(raw: string, gen: GenerationToken): void;
   /** Close the connection as a network fault would and hold the reconnect back. */
   simulateConnectionLoss(reconnectDelayMs: number): void;
   /** #930: take the link administratively down (`reason`) or up (`null`). */

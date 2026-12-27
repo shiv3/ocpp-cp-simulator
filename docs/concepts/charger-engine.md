@@ -33,7 +33,7 @@ related:
   - ../analyses/scenario-or-behavior.md
   - ../analyses/charger-engine-migration.md
   - ../analyses/testing-strategy.md
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 # Charger engine
@@ -222,7 +222,7 @@ export type CallOutcome =
   selects a CALL that has no `key` (an unrestricted GetConfiguration), `{ "connectorId": 0 }` the CALLs for
   connector 0, `{ "connectorId": { "$match": { "gte": 1 } } }` every real connector. A matcher with an unknown
   operator or an argument of the wrong type refuses the behavior at load, naming the path. Matchers count in a code
-  behavior's `match` only; the payload condition of a scenario `csmsCallTrigger` is still compared literally.
+  behavior's `match` and in the payload condition of a scenario `csmsCallTrigger` (also with `behavior: "replace"`).
 - **`replace`:** the handler is the whole answer; the default does not run. **`extend`:** the handler may call
   `ctx.defaultBehavior(req)`, which returns the default response and registers its follow-up; calling it commits
   to that follow-up (a handler that then answers something else still gets the default's effect). The request is

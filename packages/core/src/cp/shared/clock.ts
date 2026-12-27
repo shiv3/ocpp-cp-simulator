@@ -406,6 +406,8 @@ export class VirtualClock implements SimClock {
   private readonly heap: VirtualTimer[] = [];
   private live = 0;
   private firedCount = 0;
+  /** Told the owner of every timer that fires, before it runs. */
+  onFire: ((ownerId: string) => void) | undefined;
   /** The advance in progress or last queued; the next one waits for it. */
   private chain: Promise<void> = Promise.resolve();
 
@@ -550,6 +552,7 @@ export class VirtualClock implements SimClock {
       this.live--;
     }
     this.firedCount++;
+    this.onFire?.(timer.owner);
     timer.fn();
     await drainMicrotasks();
   }

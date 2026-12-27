@@ -51,6 +51,17 @@ export class ConnectorVehicle {
     }
   }
 
+  /** When the vehicle connected; `null` without a cable. */
+  connectedAt(): number | null {
+    return this.host.vehicleConnectedAt();
+  }
+
+  /** Go on with a vehicle that had connected at `at`; without a cable there is
+   *  none. */
+  resumeSession(at: number | null): void {
+    if (this.host.evCableConnected()) this.host.setVehicleConnectedAt(at);
+  }
+
   /**
    * What the vehicle wants now, separately from what the connector delivers
    * (#835): its phase, its demand and the state of its objective. `null`

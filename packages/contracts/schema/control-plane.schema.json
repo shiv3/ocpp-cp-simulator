@@ -2839,11 +2839,52 @@
                       "malformedJson",
                       "truncateFrame",
                       "silence",
+                      "rewrite",
+                      "lose",
+                      "delay",
+                      "duplicate",
+                      "sendBefore",
+                      "sendAfter",
                       "reboot",
                       "dropConnection",
                       "noReconnect"
                     ],
-                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                  },
+                  "set": {
+                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "remove": {
+                    "description": "rewrite: payload paths to remove",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "frame": {
+                    "description": "sendBefore / sendAfter: a complete frame as text or as a JSON array",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 65535
+                      },
+                      {
+                        "type": "array",
+                        "items": {}
+                      }
+                    ]
+                  },
+                  "copies": {
+                    "description": "duplicate: extra copies (default 1)",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
                   },
                   "every": {
                     "description": "Fire on every match from nth on, not once",
@@ -2856,7 +2897,7 @@
                     "maximum": 86400000
                   },
                   "forMs": {
-                    "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                    "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; dropConnection: how long the reconnect is held back",
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 86400000
@@ -4249,11 +4290,52 @@
                           "malformedJson",
                           "truncateFrame",
                           "silence",
+                          "rewrite",
+                          "lose",
+                          "delay",
+                          "duplicate",
+                          "sendBefore",
+                          "sendAfter",
                           "reboot",
                           "dropConnection",
                           "noReconnect"
                         ],
-                        "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                        "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                      },
+                      "set": {
+                        "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      },
+                      "remove": {
+                        "description": "rewrite: payload paths to remove",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "frame": {
+                        "description": "sendBefore / sendAfter: a complete frame as text or as a JSON array",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 65535
+                          },
+                          {
+                            "type": "array",
+                            "items": {}
+                          }
+                        ]
+                      },
+                      "copies": {
+                        "description": "duplicate: extra copies (default 1)",
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100
                       },
                       "every": {
                         "description": "Fire on every match from nth on, not once",
@@ -4266,7 +4348,7 @@
                         "maximum": 86400000
                       },
                       "forMs": {
-                        "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                        "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; dropConnection: how long the reconnect is held back",
                         "type": "integer",
                         "minimum": 0,
                         "maximum": 86400000
@@ -6004,11 +6086,52 @@
                                       "malformedJson",
                                       "truncateFrame",
                                       "silence",
+                                      "rewrite",
+                                      "lose",
+                                      "delay",
+                                      "duplicate",
+                                      "sendBefore",
+                                      "sendAfter",
                                       "reboot",
                                       "dropConnection",
                                       "noReconnect"
                                     ],
-                                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                                  },
+                                  "set": {
+                                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {}
+                                  },
+                                  "remove": {
+                                    "description": "rewrite: payload paths to remove",
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "frame": {
+                                    "description": "sendBefore / sendAfter: a complete frame as text or as a JSON array",
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 65535
+                                      },
+                                      {
+                                        "type": "array",
+                                        "items": {}
+                                      }
+                                    ]
+                                  },
+                                  "copies": {
+                                    "description": "duplicate: extra copies (default 1)",
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 100
                                   },
                                   "every": {
                                     "description": "Fire on every match from nth on, not once",
@@ -6021,7 +6144,7 @@
                                     "maximum": 86400000
                                   },
                                   "forMs": {
-                                    "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                                    "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; dropConnection: how long the reconnect is held back",
                                     "type": "integer",
                                     "minimum": 0,
                                     "maximum": 86400000
@@ -9476,11 +9599,52 @@
                       "malformedJson",
                       "truncateFrame",
                       "silence",
+                      "rewrite",
+                      "lose",
+                      "delay",
+                      "duplicate",
+                      "sendBefore",
+                      "sendAfter",
                       "reboot",
                       "dropConnection",
                       "noReconnect"
                     ],
-                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                  },
+                  "set": {
+                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "remove": {
+                    "description": "rewrite: payload paths to remove",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "frame": {
+                    "description": "sendBefore / sendAfter: a complete frame as text or as a JSON array",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 65535
+                      },
+                      {
+                        "type": "array",
+                        "items": {}
+                      }
+                    ]
+                  },
+                  "copies": {
+                    "description": "duplicate: extra copies (default 1)",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
                   },
                   "every": {
                     "description": "Fire on every match from nth on, not once",
@@ -9493,7 +9657,7 @@
                     "maximum": 86400000
                   },
                   "forMs": {
-                    "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                    "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; dropConnection: how long the reconnect is held back",
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 86400000
@@ -10973,11 +11137,52 @@
                       "malformedJson",
                       "truncateFrame",
                       "silence",
+                      "rewrite",
+                      "lose",
+                      "delay",
+                      "duplicate",
+                      "sendBefore",
+                      "sendAfter",
                       "reboot",
                       "dropConnection",
                       "noReconnect"
                     ],
-                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                  },
+                  "set": {
+                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "remove": {
+                    "description": "rewrite: payload paths to remove",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "frame": {
+                    "description": "sendBefore / sendAfter: a complete frame as text or as a JSON array",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 65535
+                      },
+                      {
+                        "type": "array",
+                        "items": {}
+                      }
+                    ]
+                  },
+                  "copies": {
+                    "description": "duplicate: extra copies (default 1)",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
                   },
                   "every": {
                     "description": "Fire on every match from nth on, not once",
@@ -10990,7 +11195,7 @@
                     "maximum": 86400000
                   },
                   "forMs": {
-                    "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                    "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; dropConnection: how long the reconnect is held back",
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 86400000
@@ -12491,11 +12696,52 @@
                       "malformedJson",
                       "truncateFrame",
                       "silence",
+                      "rewrite",
+                      "lose",
+                      "delay",
+                      "duplicate",
+                      "sendBefore",
+                      "sendAfter",
                       "reboot",
                       "dropConnection",
                       "noReconnect"
                     ],
-                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                  },
+                  "set": {
+                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "remove": {
+                    "description": "rewrite: payload paths to remove",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "frame": {
+                    "description": "sendBefore / sendAfter: a complete frame as text or as a JSON array",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 65535
+                      },
+                      {
+                        "type": "array",
+                        "items": {}
+                      }
+                    ]
+                  },
+                  "copies": {
+                    "description": "duplicate: extra copies (default 1)",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
                   },
                   "every": {
                     "description": "Fire on every match from nth on, not once",
@@ -12508,7 +12754,7 @@
                     "maximum": 86400000
                   },
                   "forMs": {
-                    "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                    "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; dropConnection: how long the reconnect is held back",
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 86400000
@@ -12747,7 +12993,7 @@
           "type": "boolean"
         },
         "keepOpenSession": {
-          "description": "Keep a transaction that is open in the file. Off (default): the connector comes back idle, so no other station's transaction is continued here",
+          "description": "Keep a transaction that is open in the file, and go on where it was: with the vehicle, the time of the next sample and the register of the file. Off (default): the connector comes back idle, so no other station's transaction is continued here",
           "type": "boolean"
         },
         "keepWaitingMessages": {
@@ -15420,11 +15666,52 @@
                       "malformedJson",
                       "truncateFrame",
                       "silence",
+                      "rewrite",
+                      "lose",
+                      "delay",
+                      "duplicate",
+                      "sendBefore",
+                      "sendAfter",
                       "reboot",
                       "dropConnection",
                       "noReconnect"
                     ],
-                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                  },
+                  "set": {
+                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "remove": {
+                    "description": "rewrite: payload paths to remove",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "frame": {
+                    "description": "sendBefore / sendAfter: a complete frame as text or as a JSON array",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 65535
+                      },
+                      {
+                        "type": "array",
+                        "items": {}
+                      }
+                    ]
+                  },
+                  "copies": {
+                    "description": "duplicate: extra copies (default 1)",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
                   },
                   "every": {
                     "description": "Fire on every match from nth on, not once",
@@ -15437,7 +15724,7 @@
                     "maximum": 86400000
                   },
                   "forMs": {
-                    "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                    "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; dropConnection: how long the reconnect is held back",
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 86400000
@@ -16634,11 +16921,52 @@
                       "malformedJson",
                       "truncateFrame",
                       "silence",
+                      "rewrite",
+                      "lose",
+                      "delay",
+                      "duplicate",
+                      "sendBefore",
+                      "sendAfter",
                       "reboot",
                       "dropConnection",
                       "noReconnect"
                     ],
-                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                  },
+                  "set": {
+                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "remove": {
+                    "description": "rewrite: payload paths to remove",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "frame": {
+                    "description": "sendBefore / sendAfter: a complete frame as text or as a JSON array",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 65535
+                      },
+                      {
+                        "type": "array",
+                        "items": {}
+                      }
+                    ]
+                  },
+                  "copies": {
+                    "description": "duplicate: extra copies (default 1)",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
                   },
                   "every": {
                     "description": "Fire on every match from nth on, not once",
@@ -16651,7 +16979,7 @@
                     "maximum": 86400000
                   },
                   "forMs": {
-                    "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                    "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; dropConnection: how long the reconnect is held back",
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 86400000
@@ -17327,6 +17655,30 @@
                   "requestedPowerW",
                   "stopRequested",
                   "objective"
+                ],
+                "additionalProperties": false
+              },
+              "metering": {
+                "type": "object",
+                "properties": {
+                  "powerW": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "meterStartWh": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "energyFromPower": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "powerW",
+                  "meterStartWh",
+                  "energyFromPower"
                 ],
                 "additionalProperties": false
               }
@@ -18836,11 +19188,52 @@
                           "malformedJson",
                           "truncateFrame",
                           "silence",
+                          "rewrite",
+                          "lose",
+                          "delay",
+                          "duplicate",
+                          "sendBefore",
+                          "sendAfter",
                           "reboot",
                           "dropConnection",
                           "noReconnect"
                         ],
-                        "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                        "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                      },
+                      "set": {
+                        "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      },
+                      "remove": {
+                        "description": "rewrite: payload paths to remove",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "frame": {
+                        "description": "sendBefore / sendAfter: a complete frame as text or as a JSON array",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 65535
+                          },
+                          {
+                            "type": "array",
+                            "items": {}
+                          }
+                        ]
+                      },
+                      "copies": {
+                        "description": "duplicate: extra copies (default 1)",
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100
                       },
                       "every": {
                         "description": "Fire on every match from nth on, not once",
@@ -18853,7 +19246,7 @@
                         "maximum": 86400000
                       },
                       "forMs": {
-                        "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                        "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; dropConnection: how long the reconnect is held back",
                         "type": "integer",
                         "minimum": 0,
                         "maximum": 86400000
@@ -20597,11 +20990,52 @@
                                       "malformedJson",
                                       "truncateFrame",
                                       "silence",
+                                      "rewrite",
+                                      "lose",
+                                      "delay",
+                                      "duplicate",
+                                      "sendBefore",
+                                      "sendAfter",
                                       "reboot",
                                       "dropConnection",
                                       "noReconnect"
                                     ],
-                                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                                  },
+                                  "set": {
+                                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {}
+                                  },
+                                  "remove": {
+                                    "description": "rewrite: payload paths to remove",
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "frame": {
+                                    "description": "sendBefore / sendAfter: a complete frame as text or as a JSON array",
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 65535
+                                      },
+                                      {
+                                        "type": "array",
+                                        "items": {}
+                                      }
+                                    ]
+                                  },
+                                  "copies": {
+                                    "description": "duplicate: extra copies (default 1)",
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 100
                                   },
                                   "every": {
                                     "description": "Fire on every match from nth on, not once",
@@ -20614,7 +21048,7 @@
                                     "maximum": 86400000
                                   },
                                   "forMs": {
-                                    "description": "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+                                    "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; dropConnection: how long the reconnect is held back",
                                     "type": "integer",
                                     "minimum": 0,
                                     "maximum": 86400000

@@ -70,6 +70,7 @@ export interface OutageHost {
     | "logger"
     | "statusWhenFree"
     | "updateConnectorStatus"
+    | "stationOptions"
   >;
   /** The boot facts the charge point shares with the boot lifecycle. */
   readonly state: BootState;
@@ -605,6 +606,7 @@ export class OutageLifecycle {
    */
   dispose(): void {
     const host = this.host;
+    host.chargePoint.stationOptions.releaseAll();
     cancelPendingStarts(host.connectors().values(), host.writeConnector);
     const drivers = host.vehicleDrivers();
     for (const driver of drivers.values()) driver.dispose();

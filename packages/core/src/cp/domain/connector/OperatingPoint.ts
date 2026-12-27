@@ -493,14 +493,12 @@ export function resolveOperatingPoint(
   const seed = realism?.seed ?? 0;
   const bucket = secondBucket(at);
   const limitA = currentAmpsFor(boundW, vehicle.electrical, activePhases);
-  const exportConfigW = realism?.export?.powerW ?? 0;
   // A discharge setpoint (2.1 block Q, #1159) moves power only when the
   // hardware and the vehicle are both bidirectional, and the vehicle only
   // above its SoC floor. The import side needs no gate here: the period's
   // import cap is already zero (`importLimitOf`).
-  const setpointExportW = setpointExportWOf(inputs);
-  const exporting =
-    inputs.charging && (exportConfigW > 0 || setpointExportW > 0);
+  const exportW = exportPowerW(inputs, terms);
+  const exporting = exportW > 0;
   const curveSoc = resolveSocForCurve(
     inputs.soc,
     session.initialSoc,
@@ -510,11 +508,6 @@ export function resolveOperatingPoint(
     inputs.charging && !exporting
       ? acceptedPowerW(terms, curveSoc, demandW)
       : 0;
-  const exportW = !exporting
-    ? 0
-    : exportConfigW > 0
-      ? Math.min(exportConfigW, chargerCapW, evMaxW)
-      : setpointExportW;
   // The curve describes battery acceptance, not EVSE capability: a 100 kW
   // charger still offers 100 kW to a nearly full battery (#301).
   const offeredW = fault.offering
@@ -617,13 +610,26 @@ export function resolveOperatingPoint(
   };
 }
 
+/** The power the connector gives back in watts (V2X): the forced export of the
+ *  meter, else what a discharge setpoint takes out of the vehicle. */
+export function exportPowerW(
+  inputs: Omit<OperatingPointInputs, "demand">,
+  terms: Pick<DeliveryTerms, "chargerCapW" | "evMaxW">,
+): number {
+  if (!inputs.charging) return 0;
+  const forcedW = inputs.meter.realism?.export?.powerW ?? 0;
+  return forcedW > 0
+    ? Math.min(forcedW, terms.chargerCapW, terms.evMaxW)
+    : setpointExportWOf(inputs);
+}
+
 /**
  * The power a discharge setpoint takes out of the vehicle now, in watts: the
  * schedule's request, capped by the EVSE's and the vehicle's discharge
  * ceilings; 0 unless both are bidirectional, and 0 once the vehicle is at or
  * under its SoC floor. An unknown SoC does not hold the discharge back.
  */
-export function setpointExportWOf(
+function setpointExportWOf(
   inputs: Omit<OperatingPointInputs, "demand">,
 ): number {
   const requestW = dischargeRequestWOf(inputs);

@@ -122,6 +122,8 @@
   "dashboard.filter.anyStatus": "全部状态",
   "dashboard.filter.ocppVersion": "OCPP 版本",
   "dashboard.filter.anyVersion": "全部版本",
+  "dashboard.filter.csms": "CSMS",
+  "dashboard.filter.anyCsms": "全部 CSMS",
   "dashboard.filter.connected": "已连接",
   "dashboard.filter.count": "{{cps}} · {{connectors}}",
   "dashboard.view.label": "视图",

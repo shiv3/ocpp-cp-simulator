@@ -146,6 +146,7 @@ function setup(
   const discarded: Array<ChargePointEvents["transactionMessageDiscarded"]> = [];
   const chargePoint = {
     id: "CP-585",
+    ocppIdentity: "CP-585",
     clock,
     connectors: new Map([[1, connector]]),
     getConnector: () => connector,

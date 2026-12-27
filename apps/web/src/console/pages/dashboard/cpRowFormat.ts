@@ -12,6 +12,23 @@ const BUSY_STATUSES: ReadonlySet<OCPPStatus> = new Set([
   OCPPStatus.Finishing,
 ]);
 
+/**
+ * The CSMS a charge point dials, as `host[:port]` and nothing else: no scheme,
+ * credentials, path (it ends in the identity) or query (it may carry a token).
+ * "" when the URL has none to show.
+ */
+export function csmsOf(wsUrl: string | undefined): string {
+  if (!wsUrl) return "";
+  try {
+    const host = new URL(wsUrl).host;
+    if (host) return host;
+  } catch {
+    // Not a URL: read the host out of the text below.
+  }
+  const rest = wsUrl.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "");
+  return (rest.split(/[/?#]/)[0] ?? "").replace(/^[^@]*@/, "");
+}
+
 /** What the status pill of a charge point shows: a charge point whose
  *  transport is down reads Disconnected, not its last OCPP status. */
 export function cpStatus(row: CpListRow): StatusPillStatus {

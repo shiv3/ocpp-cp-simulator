@@ -104,6 +104,7 @@ export function getStatus(host: CpStatusHost): ChargePointStatus {
       soapCallbackUrlDerived: host.init.soapCallbackUrlDerived,
       soapPath: host.init.soapPath,
       ocppVersion: host.init.ocppVersion ?? "OCPP-1.6J",
+      ocppIdentity: host.init.ocppIdentity,
       securityProfile: host.init.securityProfile,
       cpoName: host.init.cpoName,
       txUpdatedMeterValues: host.init.txUpdatedMeterValues,

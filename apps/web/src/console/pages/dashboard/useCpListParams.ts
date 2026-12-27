@@ -56,6 +56,7 @@ export function useCpListParams(): CpListParams {
       if (patch.status !== undefined) changes.status = patch.status;
       if (patch.version !== undefined) changes.version = patch.version;
       if (patch.label !== undefined) changes.label = patch.label;
+      if (patch.csms !== undefined) changes.csms = patch.csms;
       if (patch.connected !== undefined)
         changes.connected = patch.connected ? "1" : null;
       if (patch.scenario !== undefined)

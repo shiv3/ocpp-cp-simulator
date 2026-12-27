@@ -51,7 +51,7 @@ export function createDefaultTransport(
   }
   const socket = new OCPPWebSocket(
     ctx.wsUrl,
-    cp.id,
+    cp.ocppIdentity,
     ctx.logger,
     ctx.basicAuth,
     ctx.extraWsHeaders,

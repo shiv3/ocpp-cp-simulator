@@ -1,6 +1,7 @@
 // OCPP 1.6 outbound CALLs as the §4.1.1 serial queue tracks them: the
 // entries, the request history and the predicates the delivery shares
 // with OCPPMessageHandler (#877).
+import type { TransactionMessageFailure } from "../../../domain/charge-point/ChargePointEvents";
 import { isCriticalSecurityEvent16 } from "../../../domain/security/securityEvents16";
 import type {
   MeterValuesRequestV16,
@@ -32,16 +33,18 @@ export interface OCPPRequest {
   payload: OcppMessagePayload;
   connectorId?: number | null;
   /** #527: the 1-based transmission of a transaction-related message the
-   *  station resends after a CALLERROR (§3.7.1). Absent on every other CALL,
+   *  station resends after a CALLERROR or a timeout (§3.7.1). Absent on every other CALL,
    *  expert calls included. */
   attempt?: number;
   /** #565: the StartTransaction.req this StopTransaction.req or MeterValues.req
    *  belongs to, to give it the id that request got (or `-1`) when it is sent. */
   startRef?: StartRef;
-  /** #527: its 30 s watchdog expired. A later CALLRESULT still applies, but a
-   *  CALLERROR no longer counts as a failed transmission: 1.6 does not retry
-   *  a timeout, and the station already gave up on this one. */
+  /** #527: its 30 s watchdog expired, which counted as its failure (#1692). A
+   *  later CALLRESULT still applies; a CALLERROR changes nothing. */
   timedOut?: boolean;
+  /** #1692: the message this is a transmission of, one object for all of them.
+   *  Each has a message id of its own; the first CALLRESULT to any settles it. */
+  message?: { answered: boolean };
 }
 
 /**
@@ -153,6 +156,10 @@ export interface SerialEntry {
   attempt?: number;
   /** #527: the CALLERROR that caused this resend, for its discard notice. */
   lastErrorCode?: string;
+  /** #1692: what made the last transmission fail, for the same notice. */
+  lastFailure?: TransactionMessageFailure;
+  /** #1692: see {@link OCPPRequest.message}. */
+  message?: { answered: boolean };
   /** #565: see {@link OCPPRequest.startRef}. */
   startRef?: StartRef;
   /** #565: the behaviors' beforeSend already ran for this transmission (its

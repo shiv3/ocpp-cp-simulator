@@ -23993,11 +23993,11 @@
               "type": "null"
             }
           ],
-          "description": "Older lines a limit has removed since the start or the last `logs.clear`; null when they are not counted (rows in --state-db)"
+          "description": "Older lines a limit has removed since the start or the last `logs.clear`; with --state-db also before a restart. null when that is not known: the rows are from a version that did not count, and none was removed since"
         },
         "cleared": {
           "type": "boolean",
-          "description": "`logs.clear` removed lines since the daemon started"
+          "description": "`logs.clear` removed lines since the daemon started; with --state-db also before"
         },
         "oldestTimestamp": {
           "description": "Time of the first line kept, which on a simulated clock need not be the earliest time; null without lines",
@@ -27291,7 +27291,7 @@
                   "inbound",
                   "connect"
                 ],
-                "description": "outbound: a CALL the station sent; inbound: a CALL it received and has not answered; connect: a handshake"
+                "description": "outbound: a CALL the station sent; inbound: a CALL it received and has not decided how to answer; connect: a handshake"
               },
               "messageId": {
                 "type": "string"

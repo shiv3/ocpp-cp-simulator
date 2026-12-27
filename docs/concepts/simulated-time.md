@@ -18,7 +18,7 @@ related:
   - control-plane.md
   - charger-engine.md
   - meter-realism.md
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 # Simulated and accelerated time
@@ -92,8 +92,11 @@ advance costs: an hour of charging with a sample a minute fires about 200 per co
 each station a client follows.
 
 What a call waits for, per online station: CALLs it sent and has no answer to (or
-timeout of its own `MessageTimeout`), CALLs it **received** and has not answered yet (a
-handler that awaits real I/O), and a WebSocket handshake in progress. `quietMs` (default 0,
+timeout of its own `MessageTimeout`), CALLs it **received** and has not decided how to answer (a
+handler that awaits real I/O), and a WebSocket handshake in progress. A received CALL is settled at the
+moment of the decision: one the station leaves unanswered on purpose (a 1.6 station whose boot was
+`Rejected`, an inbound policy `ignore`, a response override or a behavior without an answer) does not
+hold time, nor does an answer a response override delays, which goes out at its simulated instant. `quietMs` (default 0,
 capped by the budget) adds a wall-clock window after everything looks quiet for a frame
 still on its way, such as a CALL the CSMS starts.
 

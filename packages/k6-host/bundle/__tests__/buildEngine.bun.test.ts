@@ -4,12 +4,26 @@ import { buildEngineInSubprocess as buildEngine } from "../buildEngine";
 describe("k6 engine bundle (#1126)", () => {
   it("is one lean ES module that only imports k6 modules", async () => {
     const { code, stubbed } = await buildEngine();
-    // The full bundle is ~3.8 MB; v2.x schemas, X.509, SOAP and `ws` are out.
+    // The full bundle is ~3.8 MB; v2.x schemas and handlers, X.509, SOAP, `ws`,
+    // the SQLite repositories and zod JSON Schema generation are out.
     expect(code.length).toBeLessThan(1_300_000);
     expect(stubbed).toContain("ws");
     expect(stubbed).toContain("../transport/soap");
     expect(stubbed).toContain("packages/ocpp/src/v201/schemas.ts");
     expect(stubbed).toContain("packages/ocpp/src/v21/schemas.ts");
+    // The OCPP 2.x handler and checks, the SQLite repositories and zod's JSON
+    // Schema generation: unused by a 1.6J station without a database, and
+    // each fails loudly if reached.
+    for (const path of [
+      "packages/core/src/cp/infrastructure/transport/OCPPMessageHandlerV201.ts",
+      "packages/core/src/cp/infrastructure/transport/v21/inboundRegistryV21.ts",
+      "packages/core/src/cp/infrastructure/persistence/SqliteConnectorRuntimeRepository.ts",
+      "node_modules/zod/v4/core/to-json-schema.js",
+    ]) {
+      expect(stubbed).toContain(path);
+    }
+    expect(code).toContain("is not available in the k6 engine");
+    expect(code).toContain("the k6 engine has no database");
 
     const imports = new Bun.Transpiler({ loader: "js" })
       .scanImports(code)

@@ -33,7 +33,7 @@ related:
   - local-authorization.md
   - power-loss.md
   - smart-charging.md
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # Charging sessions
@@ -300,6 +300,8 @@ Rules:
   with one in, `SuspendedEV` when the EV is not ready (#871, also on 1.6:
   `Preparing` to `SuspendedEV`, §4.9 B4). The plug-in that follows an `Idle`
   start reports `EVConnected`, then `Charging`.
+- On 2.x `ev_ready(false)` also suspends a transaction whose `Started` event said
+  `Charging` while the connector still shows `Preparing` (2.0.1 E02.FR.13, #1717).
 - `ev_ready(false)` during `SuspendedEVSE` is only recorded: "SuspendedEVSE
   SHALL have precedence over status SuspendedEV" (1.6 §4.9). When the charging
   limit then lifts from 0 (a schedule period crossing, or Set/Clear

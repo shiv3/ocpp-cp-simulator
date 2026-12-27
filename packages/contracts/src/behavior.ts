@@ -165,6 +165,12 @@ export interface CallResultEvent {
   readonly messageId: string;
   readonly outcome: "result" | "error";
   readonly payload: unknown;
+  /**
+   * The payload of the CALL this answers, as it was sent (after the
+   * `beforeSend` chain): pair an answer with what it answers by this, not by
+   * order, e.g. the `connectorId` of the StartTransaction.
+   */
+  readonly request: unknown;
 }
 
 /** The CSMS sent a CALL. Observation only: it cannot change the answer. */

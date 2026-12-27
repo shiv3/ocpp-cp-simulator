@@ -64,6 +64,18 @@ export const ARRAY_1000 = <T extends z.ZodTypeAny>(schema: T) =>
   z.array(schema).max(ARRAY_MAX_ITEMS);
 
 /**
+ * Max charge points of one daemon in an answer: `cp.list`, a subscribe
+ * snapshot, the reports of the calls that act on a label selector. Above
+ * {@link ARRAY_MAX_ITEMS} because a stepped or scaled clock lets one process
+ * serve thousands of stations.
+ */
+export const STATIONS_MAX = 10_000;
+
+/** One entry per charge point, at most {@link STATIONS_MAX}. */
+export const PER_STATION = <T extends z.ZodTypeAny>(schema: T) =>
+  z.array(schema).max(STATIONS_MAX);
+
+/**
  * Max charge points a single `cp.create_many` call may create.
  *
  * Bulk creation is the one control-plane method that allocates unbounded

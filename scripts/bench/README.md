@@ -101,7 +101,7 @@ diverge from this baseline as N grows.
 | `--csms-url <url>`               | Yes      | —                    | CSMS the benchmarked fleet connects to. **`ws://` or `wss://` only** — OCPP-J. An `http(s)://` URL is rejected; see "Known limitations" for why SOAP is out of scope.                                                                                                                 |
 | `--daemon-url <url>`             | Yes      | —                    | This simulator's daemon control plane (`http(s)://`, no trailing slash needed).                                                                                                                                                                                                       |
 | `--counts <n,n,...>`             | No       | `10,50,100,200`      | Ascending, comma-separated fleet sizes to sweep. Each step creates only the delta since the previous step. Capped at 20 points, each ≤ 2000.                                                                                                                                          |
-| `--allow-existing`               | No       | off                  | Run even though the daemon already holds charge points. Off by default, and the pre-existing count is recorded in the report and in `--out`. **Refused above 1000 pre-existing charge points** — see "Preflight" below.                                                               |
+| `--allow-existing`               | No       | off                  | Run even though the daemon already holds charge points. Off by default, and the pre-existing count is recorded in the report and in `--out`. **Refused above 10,000 pre-existing charge points** — see "Preflight" below.                                                             |
 | `--duration <seconds>`           | No       | `60`                 | Measurement window per step, once that step's new CPs have settled. 5–3600. Must be ≥ 2× `--heartbeat-interval`.                                                                                                                                                                      |
 | `--heartbeat-interval <sec>`     | No       | `5`                  | Heartbeat cadence applied to every CP via `start_heartbeat`, overriding the CSMS's own BootNotification interval so a run is comparable across CSMS peers. **Reapplied after every accepted boot**, not only at creation — see "The heartbeat override survives a reconnect". 1–3600. |
 | `--tx-interval <seconds>`        | No       | `0`                  | `0` = **idle axis**: heartbeat only. `>0` = **active axis**: each CP cycles `start_transaction`/`stop_transaction` on connector 1 at this period, staggered across CPs. Bounded by the pool ceiling: **N ≤ 320 × `--tx-interval`** (see "Why a socket pool").                         |
@@ -195,20 +195,20 @@ bun scripts/bench/fleet-bench.ts --csms-url ... --daemon-url ... --tx-interval 1
    would then not be the curve it claims to be. `--allow-existing` waives the
    refusal and records the pre-existing count in the report and in `--out`.
 
-   **`--allow-existing` is itself refused above 1000 pre-existing charge
+   **`--allow-existing` is itself refused above 10,000 pre-existing charge
    points**, and the preflight says so by name rather than letting the sweep
    die later. The bench subscribes to the daemon's event stream — that
    subscription is what reapplies `--heartbeat-interval` after a reboot and
    what confirms transaction starts — before creating anything, precisely so
    its own fleet stays out of the ack's snapshot. But the ack carries the
-   daemon's **whole** registry through `subscribeResultSchema`'s `ARRAY_1000`
+   daemon's **whole** registry through `subscribeResultSchema`'s `PER_STATION`
    cap regardless of the scope asked for, so a daemon that already holds more
-   than 1000 charge points cannot be subscribed to at all. The cap is a
+   than 10,000 charge points cannot be subscribed to at all. The cap is a
    control-plane invariant, not an oversight, so the bench refuses rather than
    asking for it to be raised: delete the pre-existing charge points, or point
    `--daemon-url` at a dedicated bench daemon. The default mode is unaffected —
    it starts from an empty daemon, and the watcher never re-subscribes
-   (`reconnection` is off on that socket), so a fleet growing past 1000 during
+   (`reconnection` is off on that socket), so a fleet growing past 10,000 during
    the sweep is fine.
 
 2. **Grow, don't reset.** Each step creates only the CPs it needs
@@ -221,7 +221,7 @@ bun scripts/bench/fleet-bench.ts --csms-url ... --daemon-url ... --tx-interval 1
    at least the expected number of charge points report a state other than
    `"Unavailable"` (or the settle timeout elapses), so boot traffic doesn't
    land inside the measurement window. The gauge, not `cp.list`: `cp.list`'s
-   _result_ schema is `ARRAY_1000` (`packages/contracts/src/methods.ts`), so past 1000
+   _result_ schema is `PER_STATION` (`packages/contracts/src/methods.ts`), so past 10,000
    charge points the response fails validation and the RPC answers `internal`
    — which aborted the sweep at exactly the sizes this tool exists to reach.
    The gauge is one bounded number whatever the fleet size, so the documented
@@ -899,7 +899,7 @@ active axis the script opens a **single dedicated event socket**
 (`events.subscribe`, scope `"*"`) to learn when a transaction has actually
 started. It spends none of the pool's rate budget, and it is opened _before the
 first charge point exists_ — the subscribe ack carries a whole-fleet snapshot
-through an `ARRAY_1000` schema, so subscribing later in a 2000-CP sweep would
+through an `PER_STATION` schema, so subscribing later in a 2000-CP sweep would
 fail. It does not reconnect: room membership is per-connection server-side, so
 a re-subscribe would hit that same cap.
 

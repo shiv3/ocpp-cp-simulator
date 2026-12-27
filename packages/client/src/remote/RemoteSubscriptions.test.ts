@@ -80,7 +80,7 @@ describe("charge point subscriptions", () => {
     expect(calls.filter((c) => c.method === "events.subscribe")).toHaveLength(
       1,
     );
-    expect(calls[0].params).toEqual({ scope: "CP1" });
+    expect(calls[0].params).toEqual({ scope: "CP1", snapshot: "scope" });
   });
 
   it("delivers the subscribe snapshot as events to every handler", async () => {

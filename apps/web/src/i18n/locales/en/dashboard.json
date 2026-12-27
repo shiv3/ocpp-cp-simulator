@@ -8,6 +8,8 @@
   "dashboard.page.noMatch.hint": "Change or clear a filter above.",
   "dashboard.page.panelLabel": "Charge point",
   "dashboard.logs.title": "Message Log",
+  "dashboard.logs.onRequest": "Many charge points ({{total}}): the log follows only the selected ones. Following: {{selected}}",
+  "dashboard.logs.follow": "Follow a charge point",
   "dashboard.logs.pause": "Pause",
   "dashboard.logs.resume": "Resume",
   "dashboard.logs.downloadFailed": "Failed to download logs: {{error}}",

@@ -8,6 +8,8 @@
   "dashboard.page.noMatch.hint": "上のフィルターを変更またはクリアしてください。",
   "dashboard.page.panelLabel": "充電器",
   "dashboard.logs.title": "メッセージログ",
+  "dashboard.logs.onRequest": "充電器が多いため({{total}}台)、選んだ充電器のログだけを追います。対象: {{selected}}",
+  "dashboard.logs.follow": "追う充電器を選ぶ",
   "dashboard.logs.pause": "一時停止",
   "dashboard.logs.resume": "再開",
   "dashboard.logs.downloadFailed": "ログのダウンロードに失敗しました: {{error}}",

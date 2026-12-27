@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { EXPLICIT_METHODS, METHODS } from "../methods";
 import { isRpcMethod } from "../index";
+import { STATIONS_MAX } from "../limits";
 
 // The authoritative jsonMode command ids (the `case "..."` labels in
 // apps/cli/src/jsonMode.ts), kept HARD-CODED here on purpose (Step 3c): a runtime
@@ -239,7 +240,7 @@ describe("DoS limits (Sec-4)", () => {
     ).toBe(false);
   });
 
-  it("cp.list result caps the array at 1000", () => {
+  it("cp.list result caps the array at the stations of one daemon", () => {
     const item = {
       wsUrl: "ws://h",
       connectors: 1,
@@ -251,10 +252,13 @@ describe("DoS limits (Sec-4)", () => {
       status: "Available",
     };
     expect(
-      METHODS["cp.list"].result.safeParse(new Array(1000).fill(item)).success,
+      METHODS["cp.list"].result.safeParse(new Array(STATIONS_MAX).fill(item))
+        .success,
     ).toBe(true);
     expect(
-      METHODS["cp.list"].result.safeParse(new Array(1001).fill(item)).success,
+      METHODS["cp.list"].result.safeParse(
+        new Array(STATIONS_MAX + 1).fill(item),
+      ).success,
     ).toBe(false);
   });
 });

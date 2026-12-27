@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ChargePointSnapshot } from "@ocpp-cp-simulator/client/interfaces/ChargePointService";
 import type { RemoteRegistrySubscriptionEvent } from "@ocpp-cp-simulator/client/remote/RemoteChargePointService";
@@ -63,9 +63,13 @@ describe("useChargePoints remote registry subscription", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     vi.resetModules();
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
-  it("populates from snapshot, updates from registry events, and schedules no timer", async () => {
+  it("populates from snapshot, updates from registry events, and does not poll", async () => {
     const harness = createHookHarness();
     let registryHandler:
       ((event: RemoteRegistrySubscriptionEvent) => void) | null = null;
@@ -106,11 +110,14 @@ describe("useChargePoints remote registry subscription", () => {
       harness.state[0].map((item: ChargePointSnapshot) => item.id),
     ).toEqual(["cp-1"]);
 
+    // The first change shows at once, those close behind it together.
     emitRegistry({
       type: "change",
       change: "updated",
       cp: cp("cp-2", "Charging"),
     });
+    expect(harness.state[0]).toHaveLength(1);
+    vi.advanceTimersByTime(200);
     expect(
       harness.state[0].map((item: ChargePointSnapshot) => item.id),
     ).toEqual(["cp-1", "cp-2"]);
@@ -120,6 +127,7 @@ describe("useChargePoints remote registry subscription", () => {
       change: "updated",
       cp: cp("cp-1", "Unavailable"),
     });
+    vi.advanceTimersByTime(200);
     expect(harness.state[0][0].status).toBe("Unavailable");
 
     emitRegistry({
@@ -127,12 +135,18 @@ describe("useChargePoints remote registry subscription", () => {
       change: "removed",
       cp: cp("cp-1"),
     });
+    vi.advanceTimersByTime(200);
     expect(
       harness.state[0].map((item: ChargePointSnapshot) => item.id),
     ).toEqual(["cp-2"]);
 
     emitRegistry({ type: "change", change: "reset" });
+    vi.advanceTimersByTime(200);
     expect(harness.state[0]).toEqual([]);
+    // Nothing runs while nothing changes.
+    vi.advanceTimersByTime(200);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(setIntervalSpy).not.toHaveBeenCalled();
 
     if (typeof cleanup === "function") cleanup();
     expect(unsubscribe).toHaveBeenCalledTimes(1);

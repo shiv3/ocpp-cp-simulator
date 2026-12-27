@@ -22,6 +22,8 @@ import type {
 } from "@ocpp-cp-simulator/contracts/methods";
 import type { VehicleProfile } from "@ocpp-cp-simulator/core/cp/domain/vehicle/VehicleProfile";
 import { io, type Socket } from "socket.io-client";
+import { authFromUrl } from "./authFromUrl";
+import type { StationSummaryHandler } from "./StationSummarySubscription";
 import type {
   DataTransferData,
   DataTransferResult,
@@ -150,24 +152,6 @@ export type RemoteRegistrySubscriptionEvent =
       change: RegistryEventEnvelope["change"];
       cp?: ChargePointSnapshot;
     };
-
-function authFromUrl(
-  serverUrl: string,
-): { username: string; password: string } | undefined {
-  try {
-    const url = new URL(serverUrl);
-    if (url.username || url.password) {
-      return {
-        username: decodeURIComponent(url.username),
-        password: decodeURIComponent(url.password),
-      };
-    }
-  } catch {
-    // Ignore malformed credentials here; socket.io will surface connection
-    // errors through the normal connect_error path.
-  }
-  return undefined;
-}
 
 export class RemoteChargePointService implements ChargePointService {
   private readonly socket: Socket;
@@ -986,6 +970,11 @@ export class RemoteChargePointService implements ChargePointService {
     handler: (event: RemoteRegistrySubscriptionEvent) => void,
   ): () => void {
     return this.subscriptions.subscribeRegistry(handler);
+  }
+
+  /** The live state of every station as a list shows it. */
+  subscribeSummaries(handler: StationSummaryHandler): () => void {
+    return this.subscriptions.subscribeSummaries(handler);
   }
 
   async createChargePoint(params: CreateChargePointParams): Promise<void> {

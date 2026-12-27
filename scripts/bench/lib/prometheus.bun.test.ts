@@ -5,7 +5,7 @@ import { describe, expect, it } from "bun:test";
 import { z } from "zod";
 // The real daemon-side cap the bench's literal stands in for. Imported here,
 // not in lib.ts, which stays zod-free.
-import { ARRAY_1000 } from "../../../packages/contracts/src/limits.ts";
+import { PER_STATION } from "../../../packages/contracts/src/limits.ts";
 import {
   BenchValidationError,
   EVICTIONS_METRIC,
@@ -301,15 +301,15 @@ describe("assertDaemonEmpty", () => {
 });
 
 describe("--allow-existing is refused above the subscription snapshot cap (#302)", () => {
-  it("matches the daemon-side ARRAY_1000 cap it is standing in for", () => {
+  it("matches the daemon-side PER_STATION cap it is standing in for", () => {
     // `lib.ts` is deliberately zod-free, so the cap is a literal there. This
-    // test is what keeps the literal honest: a change to `ARRAY_1000` fails
+    // test is what keeps the literal honest: a change to `PER_STATION` fails
     // here rather than turning back into a Zod error mid-sweep.
-    const parsed = ARRAY_1000(z.string()).safeParse(
+    const parsed = PER_STATION(z.string()).safeParse(
       Array.from({ length: SUBSCRIBE_SNAPSHOT_CAP }, () => "cp"),
     );
     expect(parsed.success).toBe(true);
-    const over = ARRAY_1000(z.string()).safeParse(
+    const over = PER_STATION(z.string()).safeParse(
       Array.from({ length: SUBSCRIBE_SNAPSHOT_CAP + 1 }, () => "cp"),
     );
     expect(over.success).toBe(false);
@@ -325,20 +325,20 @@ describe("--allow-existing is refused above the subscription snapshot cap (#302)
   });
 
   it("names the condition and both numbers, not the schema that failed", () => {
-    // The finding: with more than 1000 pre-existing charge points the wildcard
+    // The finding: with more than 10,000 pre-existing charge points the wildcard
     // `events.subscribe` fails every time, because its ack carries the whole
-    // registry through `ARRAY_1000` regardless of the requested scope. The run
+    // registry through `PER_STATION` regardless of the requested scope. The run
     // died inside a Zod error after the banner. A documented mode that cannot
     // start under a documented condition has to say the condition.
     let message = "";
     try {
-      assertSubscriptionSnapshotFits(1500);
+      assertSubscriptionSnapshotFits(15_000);
     } catch (err) {
       message = String(err);
     }
     expect(message).toContain("--allow-existing");
-    expect(message).toContain("1000");
-    expect(message).toContain("1500");
+    expect(message).toContain("10000");
+    expect(message).toContain("15000");
   });
 });
 

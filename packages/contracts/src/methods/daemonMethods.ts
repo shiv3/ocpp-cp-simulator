@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ARRAY_1000, STR_256, STR_64K } from "../limits";
+import { ARRAY_1000, PER_STATION, STR_256, STR_64K } from "../limits";
 
 /** Largest OECS document `blueprint.import_oecs` takes, in UTF-16 units. */
 export const OECS_DOCUMENT_MAX_CHARS = 524_288;
@@ -8,7 +8,7 @@ import {
   simulatorConfigInputSchema,
   wireSimulatorConfigSchema,
 } from "../events";
-import { subscribeResultSchema } from "../envelope";
+import { subscribeParamsSchema, subscribeResultSchema } from "../envelope";
 import { connectionProbeResultSchema } from "../connectionProbe";
 import {
   tlsRootFingerprintSchema,
@@ -74,7 +74,7 @@ import {
 export const DAEMON_METHODS = {
   "cp.list": {
     params: cpListParamsSchema,
-    result: ARRAY_1000(cpListItemSchema),
+    result: PER_STATION(cpListItemSchema),
   },
   "cp.create": { params: createParamsSchema, result: ANY },
   // #1132: one WebSocket handshake as the station would open it, then closed.
@@ -433,7 +433,7 @@ export const DAEMON_METHODS = {
   // origin) that `cp.create` derives a missing callback URL from (#183).
   "server.info": { params: EMPTY, result: serverInfoSchema },
   "events.subscribe": {
-    params: z.object({ scope: STR_64K }),
+    params: subscribeParamsSchema,
     result: subscribeResultSchema,
   },
   "events.unsubscribe": { params: z.object({ scope: STR_64K }), result: ANY },

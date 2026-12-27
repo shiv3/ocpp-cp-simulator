@@ -37,6 +37,10 @@ function useStableSortedIds(ids: string[]): string[] {
 }
 
 const DEFAULT_MAX = 2000;
+/** Above this many charge points of a daemon only the ones a view asks for are
+ *  followed: a log is a stream of every message, and the buffer would hold a
+ *  few seconds of all of them. */
+const FOLLOW_ALL_UP_TO = 100;
 
 export interface GlobalLogsProviderProps {
   children: React.ReactNode;
@@ -68,7 +72,7 @@ export const GlobalLogsProvider: React.FC<GlobalLogsProviderProps> = ({
   children,
   max = DEFAULT_MAX,
 }) => {
-  const { chargePointService } = useDataContext();
+  const { chargePointService, mode } = useDataContext();
   const { config, isLoading } = useConfig();
   const { chargePoints } = useChargePoints(config, { isLoading });
 
@@ -82,7 +86,20 @@ export const GlobalLogsProvider: React.FC<GlobalLogsProviderProps> = ({
   }, [paused]);
 
   const rawIds = useMemo(() => chargePoints.map((cp) => cp.id), [chargePoints]);
-  const cpIds = useStableSortedIds(rawIds);
+  const [asked, setAsked] = useState<ReadonlyArray<readonly string[]>>([]);
+  const follow = useCallback((ids: readonly string[]) => {
+    const request = [...ids];
+    setAsked((prev) => [...prev, request]);
+    return () => setAsked((prev) => prev.filter((r) => r !== request));
+  }, []);
+  const followsOnRequest =
+    mode === "remote" && rawIds.length > FOLLOW_ALL_UP_TO;
+  const followed = useMemo(() => {
+    if (!followsOnRequest) return rawIds;
+    const wanted = new Set(asked.flat());
+    return rawIds.filter((id) => wanted.has(id));
+  }, [followsOnRequest, rawIds, asked]);
+  const cpIds = useStableSortedIds(followed);
 
   useEffect(() => {
     const unsubscribes = cpIds.map((cpId) =>
@@ -110,8 +127,15 @@ export const GlobalLogsProvider: React.FC<GlobalLogsProviderProps> = ({
   }, []);
 
   const value = useMemo<UseGlobalLogsResult>(
-    () => ({ entries, paused, setPaused, clear }),
-    [entries, paused, setPaused, clear],
+    () => ({
+      entries,
+      paused,
+      setPaused,
+      clear,
+      followsOnRequest,
+      follow,
+    }),
+    [entries, paused, setPaused, clear, followsOnRequest, follow],
   );
 
   return (

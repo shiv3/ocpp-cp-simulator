@@ -3,6 +3,7 @@ import { stationTopologySchema } from "../stationTopology";
 import { z } from "zod";
 import {
   ARRAY_1000,
+  PER_STATION,
   CP_CREATE_MANY_MAX,
   STR_256,
   STR_1K,
@@ -675,9 +676,9 @@ export const cpBulkParamsSchema = z
   .strict();
 
 export const cpBulkResultSchema = z.object({
-  matched: ARRAY_1000(STR_64K),
-  succeeded: ARRAY_1000(STR_64K),
-  failed: ARRAY_1000(z.object({ cpId: STR_64K, reason: STR_64K })),
+  matched: PER_STATION(STR_64K),
+  succeeded: PER_STATION(STR_64K),
+  failed: PER_STATION(z.object({ cpId: STR_64K, reason: STR_64K })),
 });
 export type CpBulkResult = z.infer<typeof cpBulkResultSchema>;
 
@@ -720,10 +721,10 @@ export const cpScenarioRunParamsSchema = z
   .strict();
 
 export const cpScenarioRunResultSchema = z.object({
-  matched: ARRAY_1000(STR_64K),
+  matched: PER_STATION(STR_64K),
   /** One entry per charge point that started the run, with its scenario id. */
-  started: ARRAY_1000(z.object({ cpId: STR_64K, scenarioId: STR_64K })),
-  failed: ARRAY_1000(z.object({ cpId: STR_64K, reason: STR_64K })),
+  started: PER_STATION(z.object({ cpId: STR_64K, scenarioId: STR_64K })),
+  failed: PER_STATION(z.object({ cpId: STR_64K, reason: STR_64K })),
 });
 export type CpScenarioRunResult = z.infer<typeof cpScenarioRunResultSchema>;
 

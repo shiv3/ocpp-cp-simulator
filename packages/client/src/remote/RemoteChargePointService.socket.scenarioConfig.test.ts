@@ -130,7 +130,7 @@ describe("RemoteChargePointService socket.io rpc", () => {
     const subscribeAck = nextAck();
     expect(subscribeAck.request).toEqual({
       method: "events.subscribe",
-      params: { scope: "config" },
+      params: { scope: "config", snapshot: "scope" },
     });
     subscribeAck.resolve({ ok: true, result: subscribeResult("config") });
     await flush();
@@ -248,7 +248,7 @@ describe("RemoteChargePointService socket.io rpc", () => {
     const subscribeAck = nextAck();
     expect(subscribeAck.request).toEqual({
       method: "events.subscribe",
-      params: { scope: "scenario-definitions" },
+      params: { scope: "scenario-definitions", snapshot: "scope" },
     });
     subscribeAck.resolve({
       ok: true,

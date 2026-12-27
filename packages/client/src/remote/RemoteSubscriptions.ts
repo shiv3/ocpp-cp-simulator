@@ -18,6 +18,10 @@ import {
   snapshotToEvents,
   toChargePointSnapshot,
 } from "./snapshotMapping";
+import {
+  StationSummarySubscription,
+  type StationSummaryHandler,
+} from "./StationSummarySubscription";
 import type { RemoteRegistrySubscriptionEvent } from "./RemoteChargePointService";
 
 type CpEventEnvelope = Extract<EventEnvelope, { kind: "cp" }>;
@@ -95,9 +99,21 @@ export class RemoteSubscriptions {
   private scenarioDefinitionsScopeSubscribe: Promise<void> | null = null;
   private reconnectSerial = 0;
 
-  constructor(private readonly host: RemoteSubscriptionsHost) {}
+  private readonly summaries: StationSummarySubscription;
+
+  constructor(private readonly host: RemoteSubscriptionsHost) {
+    this.summaries = new StationSummarySubscription({
+      join: (params) => host.rpc("events.subscribe", params),
+      leave: (params) => host.rpc("events.unsubscribe", params),
+    });
+  }
+
+  subscribeSummaries(handler: StationSummaryHandler): () => void {
+    return this.summaries.subscribe(handler);
+  }
 
   dispose(): void {
+    this.summaries.clear();
     this.subs.clear();
     this.registrySub = null;
     this.configSub = null;
@@ -303,8 +319,9 @@ export class RemoteSubscriptions {
     // Scopes are independent subscriptions; resubscribing to one doesn't
     // depend on another finishing, so run them concurrently instead of
     // paying one polling-transport round trip per scope in series.
-    await Promise.all(
-      scopes.map((scope) =>
+    await Promise.all([
+      ...(this.summaries.active ? [this.summaries.join()] : []),
+      ...scopes.map((scope) =>
         this.subscribeScope(scope).catch((err) => {
           console.warn(
             `[RemoteChargePointService] reconnect resubscribe failed for ${scope}`,
@@ -312,7 +329,7 @@ export class RemoteSubscriptions {
           );
         }),
       ),
-    );
+    ]);
     await this.refetchActiveNonSnapshotViews();
   }
 
@@ -424,14 +441,14 @@ export class RemoteSubscriptions {
   }
 
   private async subscribeScope(scope: string): Promise<void> {
-    const result = await this.host.rpc("events.subscribe", { scope });
+    const result = await this.host.rpc("events.subscribe", {
+      scope,
+      snapshot: "scope",
+    });
     this.applySubscribeResult(scope, result);
   }
 
   private applySubscribeResult(scope: string, result: SubscribeResult): void {
-    const registrySnapshots = result.snapshot.cps.map(cpListItemToSnapshot);
-    this.replaceRegistryCache(registrySnapshots);
-
     for (const [cpId, status] of Object.entries(result.snapshot.perCp)) {
       this.snapshotCache.set(cpId, toChargePointSnapshot(status));
     }
@@ -439,6 +456,7 @@ export class RemoteSubscriptions {
     if (scope === "registry") {
       const registry = this.registrySub;
       if (!registry) return;
+      this.replaceRegistryCache(result.snapshot.cps.map(cpListItemToSnapshot));
       registry.ready = true;
       registry.handlers.forEach((handler) => {
         this.safeRegistryHandler(handler, {
@@ -508,6 +526,11 @@ export class RemoteSubscriptions {
         return;
       }
       this.deliverScenarioDefinitionsEnvelope(envelope, sub);
+      return;
+    }
+
+    if (envelope.kind === "summaries") {
+      this.summaries.apply(envelope.changed);
       return;
     }
 

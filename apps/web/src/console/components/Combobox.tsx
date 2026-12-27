@@ -13,6 +13,9 @@ export interface ComboboxOption {
   dot?: string;
 }
 
+/** Options shown at once; typing narrows a longer list. */
+const MAX_OPTIONS = 100;
+
 export interface ComboboxProps {
   id: string;
   /** The text in the box; the owner keeps it (the list's filters are URL state). */
@@ -61,13 +64,15 @@ const Combobox: React.FC<ComboboxProps> = ({
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, [open]);
 
-  const visible = useMemo(() => {
+  const matching = useMemo(() => {
     const everything =
       showAll || value === "" || options.some((o) => o.value === value);
     if (everything) return options;
     const needle = value.toLowerCase();
     return options.filter((o) => o.value.toLowerCase().includes(needle));
   }, [options, value, showAll]);
+  const visible = useMemo(() => matching.slice(0, MAX_OPTIONS), [matching]);
+  const more = matching.length - visible.length;
 
   const hasClear = value !== "";
   const rowCount = visible.length + (hasClear ? 1 : 0);
@@ -222,6 +227,11 @@ const Combobox: React.FC<ComboboxProps> = ({
               )}
             </OptionButton>
           ))}
+          {more > 0 && (
+            <p className="px-2.5 py-1.5 text-xs text-cx-faint">
+              {t("consoleShared.combobox.more", { more })}
+            </p>
+          )}
           {visible.length === 0 && (
             <div className="px-2 py-1.5 text-cx-faint">
               {t("consoleShared.combobox.noMatch")}

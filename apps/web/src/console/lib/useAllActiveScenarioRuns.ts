@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { ChargePointSnapshot } from "@ocpp-cp-simulator/client/interfaces/ChargePointService";
+import { useStationSummaries } from "../../data/hooks/useStationSummaries";
 import { useDataContext } from "../../data/providers/DataProvider";
 import {
   fetchActiveRuns,
@@ -26,12 +27,23 @@ export interface UseAllActiveScenarioRunsResult {
  * the runs on mount and re-reads (debounced) the charge point whose scenario
  * lifecycle event arrived, so one busy charge point does not re-query the
  * rest. Subscriptions follow the set of charge point ids; a connector added
- * to a charge point re-reads everything.
+ * to a charge point re-reads everything. With a daemon that sends station
+ * summaries only the charge points with a run are read and followed.
  */
 export function useAllActiveScenarioRuns(
   chargePoints: ChargePointSnapshot[],
 ): UseAllActiveScenarioRunsResult {
   const { chargePointService } = useDataContext();
+  const summaries = useStationSummaries();
+  const watched = useMemo(
+    () =>
+      summaries
+        ? chargePoints.filter((cp) =>
+            summaries.get(cp.id)?.connectors.some((c) => c.run),
+          )
+        : chargePoints,
+    [chargePoints, summaries],
+  );
 
   const [runsByCp, setRunsByCp] = useState<Record<string, ActiveScenarioRun[]>>(
     {},
@@ -48,7 +60,7 @@ export function useAllActiveScenarioRuns(
   // content that matters (ids and connector numbers), or each heartbeat would
   // re-read every charge point.
   const layoutKey = JSON.stringify(
-    chargePoints
+    watched
       .map((cp) => [cp.id, cp.connectors.map((c) => c.id)] as const)
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
   );

@@ -49,6 +49,12 @@ export function isCharging(c: EnergyFlowSource): boolean {
   return c.status === OCPPStatus.Charging || energyFlowsByTransaction(c);
 }
 
+/** The session is charging or held by the EVSE: a limit of 0 can pause it, or
+ *  its end resume it. */
+export function limitCanPause(c: EnergyFlowSource): boolean {
+  return isCharging(c) || c.status === OCPPStatus.SuspendedEVSE;
+}
+
 /** Whether a charging limit of 0 W is in force: the EVSE holds the energy
  *  back. A V2X period that discharges has an import cap of 0 and is not a pause
  *  (#1159). */

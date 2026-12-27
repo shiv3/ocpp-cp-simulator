@@ -14,6 +14,14 @@ import type {
   StoredStation,
 } from "./StationStore";
 
+/** A connector whose register moves by itself while it charges, and which
+ *  computes that only when it is asked (`ImportIntegral`). */
+export interface RunningRegister {
+  readonly registerRun: object | null;
+  /** Compute every second that passed. */
+  catchUpRegister(): void;
+}
+
 /**
  * {@link StationStore} over the per-slice repositories of one charge point
  * (the existing tables, no change to them). A write goes to the repository of
@@ -26,6 +34,7 @@ import type {
 export class RepositoryStationStore implements StationStore, CheckpointedStore {
   /** The connectors whose row is behind memory, and how to read each. */
   private readonly behind = new Map<number, () => ConnectorRuntimeSnapshot>();
+  private readonly watched = new Set<RunningRegister>();
   private closed = false;
 
   /** `cpId` keys the rows of the tables that hold several stations. */
@@ -49,16 +58,39 @@ export class RepositoryStationStore implements StationStore, CheckpointedStore {
     checkpoints.note(this);
   }
 
+  /** Ask `register` at every checkpoint whether it moved. Returns the way to
+   *  stop. */
+  watchConnector(register: RunningRegister): () => void {
+    this.watched.add(register);
+    return () => this.watched.delete(register);
+  }
+
   /**
    * Write the rows that are behind memory. Called before every frame the
    * station writes, so that the CSMS never knows a register the database does
    * not. A failure is reported and the rows stay behind, to be tried again.
    */
   checkpoint(): void {
+    this.catchUp();
     if (this.behind.size > 0) this.writeBehind();
   }
 
+  private catchUp(): void {
+    // Each that moved comes back through `connectorMoved`.
+    for (const register of this.watched) register.catchUpRegister();
+  }
+
+  /** A register that runs is behind again as soon as time passes. */
+  private expectNext(): void {
+    const { checkpoints } = this.repositories.connectorRuntime;
+    if (this.closed || !checkpoints) return;
+    for (const { registerRun } of this.watched) {
+      if (registerRun) return checkpoints.note(this);
+    }
+  }
+
   writeBehind(): () => void {
+    this.catchUp();
     const rows = [...this.behind];
     this.behind.clear();
     this.repositories.connectorRuntime.checkpoints?.settled(this);
@@ -73,6 +105,7 @@ export class RepositoryStationStore implements StationStore, CheckpointedStore {
         this.connectorMoved(connectorId, read);
       }
     }
+    this.expectNext();
     return () => {
       for (const [connectorId, read] of rows) {
         this.connectorMoved(connectorId, read);
@@ -169,6 +202,7 @@ export class RepositoryStationStore implements StationStore, CheckpointedStore {
     const r = this.repositories;
     if (change.slice === "connector") this.behind.delete(change.connectorId);
     this.checkpoint();
+    if (change.slice === "connector") this.expectNext();
     switch (change.slice) {
       case "localAuthList":
         if (change.state) r.localAuthList.save(change.state);

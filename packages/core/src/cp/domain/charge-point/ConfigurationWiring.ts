@@ -438,7 +438,17 @@ export class ConfigurationWiring {
       }
     }
     const strategy = config.strategy ?? "equal";
+    // A session that starts or ends, and a new budget, move every share.
+    const around = (change: () => void): void =>
+      [...this.host.connectors().values()].reduceRight<() => void>(
+        (make, c) => () => c.change(make),
+        change,
+      )();
+    this.host.configuration().onChange((key) => {
+      if (key === limit?.key) around(() => undefined);
+    });
     for (const [connectorId, connector] of this.host.connectors()) {
+      connector.aroundSessionChange = around;
       connector.setStationShareProvider(() => {
         const participants: ShareParticipant[] = [];
         for (const [id, c] of this.host.connectors()) {

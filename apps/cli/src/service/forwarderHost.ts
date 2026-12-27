@@ -1,6 +1,5 @@
 import type { ChargePoint } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
-import type { Connector } from "@ocpp-cp-simulator/core/cp/domain/connector/Connector";
-import type { ConnectorRuntimeSnapshot } from "@ocpp-cp-simulator/core/cp/domain/persistence/ConnectorRuntimeRepository";
+import type { ScenarioPositionSnapshot } from "@ocpp-cp-simulator/core/cp/domain/persistence/ConnectorRuntimeRepository";
 import type { AutoTrafficRunner } from "@ocpp-cp-simulator/core/cp/application/services/AutoTrafficRunner";
 import type { ChargePointInitOptions } from "../types";
 import type { CLIEvent, SessionSettledInfo } from "./cliEvents";
@@ -23,11 +22,7 @@ export interface ForwarderHost {
     connector: ReturnType<ChargePoint["connectors"]["get"]>,
     connectorId: number,
   ): void;
-  /** What the connector's stored row would hold now. */
-  runtimeOf(
-    connector: Connector,
-    connectorId: number,
-  ): ConnectorRuntimeSnapshot;
+  readonly scenarioPositionByConnector: Map<number, ScenarioPositionSnapshot>;
   handleConnectAutoStart(): void;
   handleStatusAutoStart(connectorId: number, status: OCPPStatus): void;
   handleStatusChangeAutoTrigger(

@@ -460,6 +460,7 @@ export class BootLifecycle {
         this.bootRetries = 0;
         this.host.logger().info("Boot notification accepted", LogType.OCPP);
         this.host.state.bootedWith = this.host.state.bootSentFingerprint;
+        this.host.outage().keepReservations();
         this.host.clearOutage();
         this.markBootAccepted();
         break;
@@ -554,6 +555,15 @@ export class BootLifecycle {
         connector.autoResetToAvailable &&
         !connector.hasRunningTransaction
       ) {
+        // A reservation that came through the restart is Reserved again
+        // (2.x B11.FR.05).
+        if (this.host.outage().holdsReservation(connector.id)) {
+          this.host.chargePoint.updateConnectorStatus(
+            connector.id,
+            OCPPStatus.Reserved,
+          );
+          return;
+        }
         // With a cable in it is not Available: Preparing (1.6 §4.9 A2, 2.x
         // Occupied), or still Reserved while a reservation holds it.
         const free = this.host.chargePoint.statusWhenFree(connector.id);
@@ -570,6 +580,7 @@ export class BootLifecycle {
       }
       this.host.chargePoint.reportConnectorStatus(connector.id);
     });
+    this.host.outage().endLapsedReservations();
     // The connector 0 write above already holds an Unavailable station; the
     // setter would also cascade it onto the connectors, which a connector named
     // Operative since must keep out of (1.6 §5.2).

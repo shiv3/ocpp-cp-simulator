@@ -42,7 +42,7 @@ related:
   - expert-ocpp-calls.md
   - variable-monitoring.md
   - display-messages.md
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 # OCPP versions and transports
@@ -1022,9 +1022,16 @@ Instead the station resumes what an accepted boot starts (B04, E11):
   expiry passed during the outage ends at the resume through the expiry path:
   the connector is reported `Available` with the status reports, then
   `ReservationStatusUpdate(Expired)` goes out (H04.FR.01, steps 4-6, #839).
-  A `Reset` still
-  drops them, as before: persisting a reservation across a reboot is not
-  modeled. Station-level charging profiles (connectorId 0) stay installed and
+  On OCPP 2.x a
+  restart keeps them too (B01.FR.13: Reserved is persistent across reboots;
+  B11.FR.05: after a reboot of the station the EVSE returns to Reserved): a
+  `Reset`, a power loss or a reboot ends in an Accepted boot that puts the
+  reservations back with their expiry running through the restart and reports
+  the connectors `Reserved`; one that expired meanwhile ends after the status
+  reports, through the expiry path. The station option
+  `reservations.lostOn: ["boot"]` is the station that forgets them at its
+  boot (settable at run time and from a scenario). OCPP 1.6 has no such rule
+  and a hard reset drops them there, as before. Station-level charging profiles (connectorId 0) stay installed and
   in force while the station is offline (1.6 §3.13.6, K06.FR.01, K07.FR.01):
   a connection loss, `disconnect()` and the network simulation do not touch
   them, and `validTo` and the schedule periods go on running, so the draw

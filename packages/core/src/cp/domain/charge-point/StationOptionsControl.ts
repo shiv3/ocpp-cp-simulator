@@ -26,6 +26,7 @@ export interface EffectiveStationOptions {
   readonly smartCharging: {
     readonly profilesLostOn: SmartChargingLoss[];
   };
+  readonly reservations: { readonly lostOn: "boot"[] };
 }
 
 /** A value the station's version refuses, or an unknown option. */
@@ -57,6 +58,7 @@ function defaults(): Values {
     "meter.emptyMeterValues": false,
     "status.ocpp2Cadence": "everyChange",
     "smartCharging.profilesLostOn": [],
+    "reservations.lostOn": [],
   };
 }
 
@@ -190,6 +192,7 @@ export class StationOptionsControl {
           ...(v["smartCharging.profilesLostOn"] as SmartChargingLoss[]),
         ],
       },
+      reservations: { lostOn: [...(v["reservations.lostOn"] as "boot"[])] },
     };
   }
 }

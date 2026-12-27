@@ -231,6 +231,16 @@ async function main(): Promise<void> {
       );
       process.exit(1);
     }
+    if (
+      !options.daemon &&
+      options.httpPort == null &&
+      options.webConsolePort == null
+    ) {
+      process.stderr.write(
+        "Error: --time-mode stepped needs the control plane to move the clock: use it with --daemon (or an HTTP/web console port)\n",
+      );
+      process.exit(1);
+    }
     setProcessSteppedTime(options.timeOrigin);
   } else if (
     options.timeScale !== undefined ||

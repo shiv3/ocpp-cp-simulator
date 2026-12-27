@@ -1,10 +1,13 @@
 ---
 title: Simulated and accelerated time
 type: concept
-summary: What follows a daemon's shared simulated clock (--time-scale, --time-origin, clock.get / clock.set) and what stays on the wall clock, so a test bed can run hours of charging in minutes against a real CSMS; the audit of every direct clock use, and the limits.
+summary: What follows a daemon's shared simulated clock (--time-scale, --time-origin, --time-mode stepped, clock.get / clock.set / clock.advance) and what stays on the wall clock, so a test bed can run hours of charging in minutes against a real CSMS; the audit of every direct clock use, and the limits.
 sources:
   - apps/cli/src/timeScale.ts
   - apps/cli/src/server/rpc/clockRpcs.ts
+  - packages/core/src/cp/infrastructure/time/steppedTime.ts
+  - packages/core/src/cp/infrastructure/time/__tests__/steppedTime.bun.test.ts
+  - scripts/bench/steppedAdvanceBench.ts
   - packages/core/src/cp/shared/clock.ts
   - packages/core/src/cp/infrastructure/transport/ws/reconnectScheduler.ts
   - packages/core/src/cp/infrastructure/transport/__tests__/simulatedTime.bun.test.ts
@@ -15,7 +18,7 @@ related:
   - control-plane.md
   - charger-engine.md
   - meter-realism.md
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 # Simulated and accelerated time
@@ -44,11 +47,74 @@ A daemon without either flag runs on the platform clock and changes nothing.
 stations hold the platform clock itself. Start the daemon with `--time-scale 1`
 (or any `--time-origin`) to have a clock that can move.
 
-A jump forward is not a stepped mode: the timers it fires run on the next turns
-of the event loop, `clock.set` returns before their messages are written, and
-whatever answers a CSMS gives still take wall time. A tick-driven mode that
-returns when everything due has fired and been sent is a larger design (see the
-issue linked from the changelog entry).
+A jump forward with `clock.set` is not a stepped mode: the timers it fires run on
+the next turns of the event loop, `clock.set` returns before their messages are
+written, and whatever answers a CSMS gives still take wall time. For a program that
+supplies the time itself, use the [stepped clock](#stepped-clock).
+
+## Stepped clock
+
+`--time-mode stepped [--time-origin <ISO>]` lets an external program supply the
+time (#1622). Every charge point of the process shares one clock that **moves only
+when told to**; with no `--time-origin` it starts at the wall time of the start.
+`--time-scale` with it is a start-up error, and `clock.set` is refused
+(`invalid_params`, it names `clock.advance`).
+
+```bash
+ocpp-cp-sim --daemon --time-mode stepped --time-origin 2031-02-03T04:00:00Z
+```
+
+| Call                              | Effect                                                                                                                                                                                                 |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `clock.advance { by }` / `{ to }` | Move the clock by `by` ms (0 or more) or to the instant `to`; a target before the clock's time is `invalid_params`. Optional `budgetMs` (1 to 600000, default 10000) bounds the wall time of the call. |
+| `clock.settle`                    | `clock.advance { by: 0 }`: run what is due now and wait for quiet, without moving time. Use it after `connect`, a command or an edit.                                                                  |
+| `clock.get`                       | Adds `nextDueAt` (the earliest armed timer, ISO 8601 or null) and `pendingTimers`.                                                                                                                     |
+
+An advance returns `{ now, fired, sent, received, settled, nextDueAt, outstanding? }`:
+the timers that fired, the frames the stations wrote and read, and whether the
+call finished clean. Its algorithm: the due timers run in due order across all
+stations (ties: station id, then the order they were armed); after **each distinct
+due instant**, and at the target, the call waits until the stations are quiet, that
+is every CALL a station sent has its answer (or timed out on the simulated clock),
+no station is mid-handshake, no frame moved for one more turn of the event loop and
+nothing is due at that instant. An answer that arms work due at or before the target
+is run before time moves on, so the call loops until quiet. Two runs from one origin
+against a CSMS that answers the same way write the same frames: message ids and jitter
+come from a per-station seeded generator. Concurrent calls are serialised.
+
+The wait is bounded by `budgetMs` of wall time. When it runs out, `settled` is false,
+`now` is the instant the call stopped at, and `outstanding` lists the CALLs still
+waiting (`cpId`, `messageId`, `action`, `sentAt`; a station still connecting shows
+`action: "(connecting)"`). A CSMS that never answers a CALL therefore holds the
+advance at that instant until the budget; use a short `budgetMs` to probe, then
+advance past the station's own `MessageTimeout` to see the call time out.
+
+A station created after the clock moved starts at the current time, as does one
+that reconnects: the clock is process-wide state, not part of a station. Persisted
+state keeps the times it was written with (queued messages keep the time they were
+made); the database's own `created_at` / `updated_at` columns are wall-clock
+bookkeeping.
+
+In process (no socket), `createSteppedTime({ start })` from
+`@ocpp-cp-simulator/core/cp/infrastructure/time/steppedTime` gives the same:
+build each station with `{ clock: time.clockFor(id), seed }`, call
+`time.attach(station)`, then `time.advance({ by })` / `time.settle()`. Many stations
+share one `SteppedTime`.
+
+The web console shows the daemon's simulated time in its footer, marked as driven
+externally; its live views update from the events the stations send, so they do
+not need the station clock to tick.
+
+Cost, measured with `scripts/bench/steppedAdvanceBench.ts` (one simulated hour per
+advance, a CSMS that answers at once, real WebSockets on one machine):
+
+| Stations | Idle (Heartbeat only) | Charging (a MeterValues per minute each) |
+| -------- | --------------------- | ---------------------------------------- |
+| 1        | 5 ms (12 frames)      | 34 ms (60 frames)                        |
+| 50       | 37 ms (600 frames)    | 246 ms (3,000 frames)                    |
+| 200      | 127 ms (2,400 frames) | 1,038 ms (12,000 frames)                 |
+
+That is about 0.05 to 0.1 ms per frame once there are many stations.
 
 ## What follows the clock
 
@@ -68,15 +134,15 @@ Everything a station does by itself, and every time it writes:
 
 ## What stays on the wall clock, and why
 
-| What                                                                                                                              | Why                                                                                                                                                            |
-| --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| WebSocket handshake timeout, `WebSocketPingInterval` pings, TLS handshakes and certificate validity                               | They talk to a real peer in real time; a peer's keep-alive does not accelerate.                                                                                |
-| Network-simulation delays and jitter                                                                                              | They model the network, which is real.                                                                                                                         |
-| Transport timeouts of SOAP (HTTP request timeout, DataTransfer response wait)                                                     | The HTTP exchange takes wall time.                                                                                                                             |
-| Control-plane deadlines (`wait_for`, `wait_quiet` timeouts, the `connect` timeout, rate limits), file watchers, graceful shutdown | They belong to the client driving the daemon, not to a station.                                                                                                |
-| Log line times, the run history's `startedAt` / `endedAt` / `durationMs`, `wait_for` result `timestamp`                           | Daemon bookkeeping in wall time.                                                                                                                               |
-| The k6 host (`packages/k6-host`)                                                                                                  | Its own wall-clock load generator.                                                                                                                             |
-| The CSMS                                                                                                                          | A CSMS answers `currentTime` with its own clock; only a CSMS built for simulated time answers with the stations' time. A station that syncs to it jumps there. |
+| What                                                                                                                              | Why                                                                                                                                                                                                                                                                   |
+| --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| WebSocket handshake timeout, `WebSocketPingInterval` pings, TLS handshakes and certificate validity                               | They talk to a real peer in real time; a peer's keep-alive does not accelerate. Certificate validity is a decision: the TLS stack and the trust-root expiry check read the wall clock, so a stepped clock far in the future does not make a valid certificate expire. |
+| Network-simulation delays and jitter                                                                                              | They model the network, which is real.                                                                                                                                                                                                                                |
+| Transport timeouts of SOAP (HTTP request timeout, DataTransfer response wait)                                                     | The HTTP exchange takes wall time.                                                                                                                                                                                                                                    |
+| Control-plane deadlines (`wait_for`, `wait_quiet` timeouts, the `connect` timeout, rate limits), file watchers, graceful shutdown | They belong to the client driving the daemon, not to a station.                                                                                                                                                                                                       |
+| Log line times, the run history's `startedAt` / `endedAt` / `durationMs`, `wait_for` result `timestamp`                           | Daemon bookkeeping in wall time.                                                                                                                                                                                                                                      |
+| The k6 host (`packages/k6-host`)                                                                                                  | Its own wall-clock load generator.                                                                                                                                                                                                                                    |
+| The CSMS                                                                                                                          | A CSMS answers `currentTime` with its own clock; only a CSMS built for simulated time answers with the stations' time. A station that syncs to it jumps there.                                                                                                        |
 
 ## Limits
 
@@ -99,7 +165,22 @@ exemptions) and `scripts/check-station-timers.ts` (every station timer is armed 
 the clock). The reconnect scheduler joined the first list when the back-off moved to the
 station clock.
 
+A stepped clock changes none of the rows above: they stay wall-clock, and an advance
+waits for the real I/O they cause (a network-simulation delay holds the frame in wall
+time, and the advance waits for it). The remaining direct wall-clock uses in the source
+are, by area: the control plane and CLI (rate limits, `wait_for`, graceful shutdown, file
+watchers, soap tunnel, error reporting), the transport (WebSocket handshake timer and
+ping interval, upgrade-refusal diagnostic, connection probe, SOAP HTTP timeouts, network
+simulation), persistence bookkeeping columns, log line times, the vehicle catalogue
+cache, id suffixes in scenario templates and the form-filler's default `date-time`
+(UI helpers, no wire frame).
+
 ## Tests
+
+`steppedTime.bun.test.ts` (a real WebSocket CSMS that answers after a delay): a 1.6 session across three
+hours with the wire stamps and meter spacing as expected and the same frames on a second run, a 2.0.1
+session across two hours, `settled: false` naming the unanswered call, several stations firing in due order,
+a past target refused and concurrent advances serialised. `clockAdvanceRpc.bun.test.ts` covers the RPCs.
 
 `simulatedTime.bun.test.ts`: two stations created 700 ms apart at x240 stamp the same moment
 within a few wall milliseconds of each other (one clock per station gave 168 s of drift), and

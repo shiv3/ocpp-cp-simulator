@@ -3004,13 +3004,14 @@
                   ]
                 },
                 "profilesLostOn": {
-                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                   "minItems": 1,
                   "type": "array",
                   "items": {
                     "type": "string",
                     "enum": [
                       "boot",
+                      "connectionLoss",
                       "transactionEnd",
                       "transactionEnd:all"
                     ]
@@ -4480,13 +4481,14 @@
                       ]
                     },
                     "profilesLostOn": {
-                      "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                      "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                       "minItems": 1,
                       "type": "array",
                       "items": {
                         "type": "string",
                         "enum": [
                           "boot",
+                          "connectionLoss",
                           "transactionEnd",
                           "transactionEnd:all"
                         ]
@@ -6301,13 +6303,14 @@
                                   ]
                                 },
                                 "profilesLostOn": {
-                                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                                   "minItems": 1,
                                   "type": "array",
                                   "items": {
                                     "type": "string",
                                     "enum": [
                                       "boot",
+                                      "connectionLoss",
                                       "transactionEnd",
                                       "transactionEnd:all"
                                     ]
@@ -9839,13 +9842,14 @@
                   ]
                 },
                 "profilesLostOn": {
-                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                   "minItems": 1,
                   "type": "array",
                   "items": {
                     "type": "string",
                     "enum": [
                       "boot",
+                      "connectionLoss",
                       "transactionEnd",
                       "transactionEnd:all"
                     ]
@@ -11402,13 +11406,14 @@
                   ]
                 },
                 "profilesLostOn": {
-                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                   "minItems": 1,
                   "type": "array",
                   "items": {
                     "type": "string",
                     "enum": [
                       "boot",
+                      "connectionLoss",
                       "transactionEnd",
                       "transactionEnd:all"
                     ]
@@ -12986,13 +12991,14 @@
                   ]
                 },
                 "profilesLostOn": {
-                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                   "minItems": 1,
                   "type": "array",
                   "items": {
                     "type": "string",
                     "enum": [
                       "boot",
+                      "connectionLoss",
                       "transactionEnd",
                       "transactionEnd:all"
                     ]
@@ -15987,13 +15993,14 @@
                   ]
                 },
                 "profilesLostOn": {
-                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                   "minItems": 1,
                   "type": "array",
                   "items": {
                     "type": "string",
                     "enum": [
                       "boot",
+                      "connectionLoss",
                       "transactionEnd",
                       "transactionEnd:all"
                     ]
@@ -17266,13 +17273,14 @@
                   ]
                 },
                 "profilesLostOn": {
-                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                   "minItems": 1,
                   "type": "array",
                   "items": {
                     "type": "string",
                     "enum": [
                       "boot",
+                      "connectionLoss",
                       "transactionEnd",
                       "transactionEnd:all"
                     ]
@@ -19558,13 +19566,14 @@
                       ]
                     },
                     "profilesLostOn": {
-                      "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                      "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                       "minItems": 1,
                       "type": "array",
                       "items": {
                         "type": "string",
                         "enum": [
                           "boot",
+                          "connectionLoss",
                           "transactionEnd",
                           "transactionEnd:all"
                         ]
@@ -21385,13 +21394,14 @@
                                   ]
                                 },
                                 "profilesLostOn": {
-                                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                                   "minItems": 1,
                                   "type": "array",
                                   "items": {
                                     "type": "string",
                                     "enum": [
                                       "boot",
+                                      "connectionLoss",
                                       "transactionEnd",
                                       "transactionEnd:all"
                                     ]

@@ -170,3 +170,112 @@ describe("1.6 Pending: retry after the interval is opt-in", () => {
     expect(boots(run)).toBeGreaterThanOrEqual(2);
   });
 });
+
+describe("2.x a boot that gets no usable answer is asked for again", () => {
+  const accepted = {
+    status: "Accepted",
+    currentTime: "2030-01-01T00:00:00.000Z",
+    interval: 300,
+  };
+  const boots = (r: BehaviorRun) => r.callsOf("BootNotification");
+  const lateAnswer = (r: BehaviorRun, id: string) =>
+    (r.csms as unknown as { socket: { send(text: string): void } }).socket.send(
+      JSON.stringify([3, id, accepted]),
+    );
+
+  for (const version of ["2.0.1", "2.1"] as const) {
+    test(`CALLERROR: one retry after 60 s, then the queued events in order (${version})`, async () => {
+      run = await runningTransaction(version);
+      const mark = actions(run).length;
+      run.cp.disconnect();
+      await run.settle();
+      run.csms.responders.BootNotification = () => ({
+        error: { code: "InternalError", description: "boom" },
+      });
+      run.cp.connect();
+      await run.settle();
+      run.cp.stopTransaction(1);
+      await run.advance(59_000);
+      expect(boots(run)).toHaveLength(1);
+      expect(actions(run).slice(mark)).toEqual(["BootNotification"]);
+      delete run.csms.responders.BootNotification;
+      await run.advance(2_000);
+      expect(boots(run)).toHaveLength(2);
+      await run.advance(5_000);
+      const after = actions(run).slice(mark);
+      expect(after.indexOf("TransactionEvent")).toBeGreaterThan(
+        after.lastIndexOf("BootNotification"),
+      );
+      expect(after.filter((a) => a === "TransactionEvent")).toHaveLength(1);
+    });
+
+    test(`a late answer to the first boot cancels the retry (${version})`, async () => {
+      run = await runBehavior({ version });
+      run.cp.disconnect();
+      await run.settle();
+      run.csms.responders.BootNotification = silent;
+      run.cp.connect();
+      await run.settle();
+      const first = boots(run)[0]!.id;
+      await run.advance(31_000); // MessageTimeout: the retry is armed
+      lateAnswer(run, first);
+      await run.settle();
+      await run.advance(120_000);
+      expect(boots(run)).toHaveLength(1);
+      expect(await heartbeat(run)).toBe("sent");
+    });
+
+    test(`an answer without a status is no answer (${version})`, async () => {
+      run = await runBehavior({ version });
+      run.cp.disconnect();
+      await run.settle();
+      run.csms.responders.BootNotification = () => ({ result: {} });
+      run.cp.connect();
+      await run.advance(1_000);
+      delete run.csms.responders.BootNotification;
+      await run.advance(61_000);
+      expect(boots(run)).toHaveLength(2);
+    });
+
+    test(`an answer with an unknown status is Rejected, retried after the interval (${version})`, async () => {
+      run = await runBehavior({ version });
+      run.cp.disconnect();
+      await run.settle();
+      run.csms.responders.BootNotification = () => ({
+        status: "Bogus",
+        currentTime: "2030-01-01T00:00:00.000Z",
+        interval: 10,
+      });
+      run.cp.connect();
+      await run.advance(1_000);
+      delete run.csms.responders.BootNotification;
+      await run.advance(11_000);
+      expect(boots(run)).toHaveLength(2);
+    });
+  }
+
+  test("a boot a behavior dropped is asked for again after 60 s (2.0.1)", async () => {
+    let n = 0;
+    run = await runBehavior({
+      version: "2.0.1",
+      behaviors: [
+        {
+          api: 1,
+          id: "drop-first-boot",
+          beforeSend: {
+            BootNotification: () => (++n === 1 ? { drop: true } : undefined),
+          },
+        },
+      ],
+    });
+    run.cp.disconnect();
+    await run.settle();
+    n = 0;
+    run.cp.connect();
+    await run.advance(1_000);
+    expect(boots(run)).toHaveLength(0);
+    await run.advance(61_000);
+    expect(boots(run)).toHaveLength(1);
+    expect(await heartbeat(run)).toBe("sent");
+  });
+});

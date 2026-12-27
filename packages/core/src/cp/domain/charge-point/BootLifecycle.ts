@@ -185,6 +185,17 @@ export class BootLifecycle {
   constructor(private readonly host: BootLifecycleHost) {}
 
   /**
+   * What the CSMS was told by a boot: the payload, and where and as whom (the
+   * wire identity, `ocppIdentity`) it was sent. A reconnect that changes any of them boots
+   * again (OCPP-J 1.6 §5.4: an element changed; another CSMS does not know the
+   * station).
+   */
+  bootFingerprint(): string {
+    const cp = this.host.chargePoint;
+    return JSON.stringify([this.bootPayload(), cp.wsUrl, cp.ocppIdentity]);
+  }
+
+  /**
    * The BootNotification as it would be sent now (#929): the static boot
    * data, with `iccid` / `imsi` taken from the installed SIM when a modem
    * model is configured. Read at the moment of every boot and of the 2.x
@@ -192,16 +203,6 @@ export class BootLifecycle {
    * therefore shows up in the next real or triggered BootNotification and
    * never causes one by itself.
    */
-  /**
-   * What the CSMS was told by a boot: the payload, and where and as whom (the wire identity, `ocppIdentity`) it
-   * was sent. A reconnect that changes any of them boots again (OCPP-J 1.6
-   * §5.4: an element changed; another CSMS does not know the station).
-   */
-  bootFingerprint(): string {
-    const cp = this.host.chargePoint;
-    return JSON.stringify([this.bootPayload(), cp.wsUrl, cp.ocppIdentity]);
-  }
-
   bootPayload(): BootNotification {
     return bootNotificationFor(
       this.bootNotification,

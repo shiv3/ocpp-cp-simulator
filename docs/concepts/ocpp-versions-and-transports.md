@@ -875,8 +875,10 @@ On 2.0.1 and 2.1 the handler gates by the last BootNotification answer too
   (TransactionEvents queue, critical security events queue, the rest is
   dropped). A plain reconnect that sends no boot (`bootOnReconnect` `spec` or
   `never`) is not a reboot and keeps the gate open; `always` boots without
-  closing it. A BootNotification that gets no answer within `MessageTimeout`
-  is sent again after 60 s (`reconnect.bootRetryLimit` caps the attempts).
+  closing it. A BootNotification that gets no usable answer (`MessageTimeout`, a
+  CALLERROR, an answer without status, `currentTime` or `interval`, or a
+  write that failed with the socket still open) is sent again after 60 s;
+  a late answer to the first boot cancels the retry (`reconnect.bootRetryLimit` caps the attempts).
   `default.lifecycle` `sendBeforeBootAnswer: true` is the station that does not
   wait; `retryBootAfterPending: true` makes a 1.6 station boot again after a
   `Pending` interval.

@@ -9,13 +9,21 @@ import {
 } from "../../shared/deepPartialMatch";
 import { redactSensitiveText } from "../../shared/redaction";
 import type { SimClock } from "../../shared/clock";
+import { applyFrameEdit, frameEditProblem } from "./frameEdit";
 import type { StationTimers } from "../services/StationTimers";
 import type { ChargePointSocket } from "../transport/ChargePointSocket";
+import type { GenerationToken } from "../transport/networkSim";
 
 export type WireFaultAction =
   | "malformedJson"
   | "truncateFrame"
   | "silence"
+  | "rewrite"
+  | "lose"
+  | "delay"
+  | "duplicate"
+  | "sendBefore"
+  | "sendAfter"
   | "reboot"
   | "dropConnection"
   | "noReconnect";
@@ -35,6 +43,16 @@ export interface WireFault {
   readonly do: WireFaultAction;
   /** Fire on every match from `nth` on, not once. */
   readonly every?: boolean;
+  /** `rewrite`: payload fields to set, by path (`idTagInfo.status`); the value
+   *  is any JSON. */
+  readonly set?: Readonly<Record<string, unknown>>;
+  /** `rewrite`: payload paths to remove. */
+  readonly remove?: string[];
+  /** `sendBefore` / `sendAfter`: a complete frame, as text or as a JSON array,
+   *  sent just before or after the frame that fired the rule. */
+  readonly frame?: string | unknown[];
+  /** `duplicate`: extra copies of the frame (default 1). */
+  readonly copies?: number;
   /** `reboot`, `dropConnection`, `noReconnect`: delay of the effect (default 0). */
   readonly afterMs?: number;
   /** `silence`: no frame leaves for this long (required). `dropConnection`:
@@ -54,6 +72,12 @@ const FRAME_ACTIONS: ReadonlySet<string> = new Set([
   "malformedJson",
   "truncateFrame",
   "silence",
+  "rewrite",
+  "lose",
+  "delay",
+  "duplicate",
+  "sendBefore",
+  "sendAfter",
 ]);
 const CONNECTION_ACTIONS: ReadonlySet<string> = new Set([
   "reboot",
@@ -85,7 +109,18 @@ function faultProblem(fault: unknown): string | null {
   }
   const f = fault as Record<string, unknown>;
   const stray = Object.keys(f).find(
-    (k) => !["when", "do", "every", "afterMs", "forMs"].includes(k),
+    (k) =>
+      ![
+        "when",
+        "do",
+        "every",
+        "afterMs",
+        "forMs",
+        "set",
+        "remove",
+        "frame",
+        "copies",
+      ].includes(k),
   );
   if (stray !== undefined) return `${stray} is not a field`;
   const when = f.when;
@@ -138,15 +173,47 @@ function faultProblem(fault: unknown): string | null {
       return `${name} must be an integer from 0 to ${MAX_MS}`;
     }
   }
+  if (action === "rewrite") {
+    const problem = frameEditProblem(f.set, f.remove);
+    if (problem !== null) return problem;
+  } else if (f.set !== undefined || f.remove !== undefined) {
+    return "set and remove apply to rewrite";
+  }
+  if (action === "sendBefore" || action === "sendAfter") {
+    const frame = f.frame;
+    const ok =
+      (typeof frame === "string" && frame.length > 0 && frame.length < 65536) ||
+      Array.isArray(frame);
+    if (!ok) return `${action} needs frame (text or a JSON array)`;
+  } else if (f.frame !== undefined) {
+    return "frame applies to sendBefore and sendAfter";
+  }
+  if (action === "duplicate") {
+    if (
+      f.copies !== undefined &&
+      (typeof f.copies !== "number" ||
+        !Number.isInteger(f.copies) ||
+        f.copies < 1 ||
+        f.copies > 100)
+    ) {
+      return "copies must be an integer from 1 to 100";
+    }
+  } else if (f.copies !== undefined) {
+    return "copies applies to duplicate";
+  }
+  if (action === "delay" && (typeof f.forMs !== "number" || f.forMs < 1)) {
+    return "delay needs forMs of at least 1";
+  }
   if (f.afterMs !== undefined && !CONNECTION_ACTIONS.has(action)) {
     return "afterMs applies to reboot, dropConnection and noReconnect";
   }
   if (
     f.forMs !== undefined &&
     action !== "silence" &&
+    action !== "delay" &&
     action !== "dropConnection"
   ) {
-    return "forMs applies to silence and dropConnection";
+    return "forMs applies to silence, delay and dropConnection";
   }
   if (action === "silence" && (typeof f.forMs !== "number" || f.forMs < 1)) {
     return "silence needs forMs of at least 1";
@@ -165,6 +232,11 @@ export interface WireFaultsHost {
   /** `LocalReset`: close, reconnect, boot again. */
   readonly reboot: () => void;
   readonly disconnect: () => void;
+  /** Writes a frame as given (the raw-frame path of the socket). */
+  readonly sendRaw: (raw: string, gen: GenerationToken) => void;
+  /** The connection a frame leaves on now; a delayed frame keeps the one it
+   *  was due on and is lost with it. */
+  readonly generation: () => GenerationToken;
   readonly log: (message: string) => void;
 }
 
@@ -178,6 +250,10 @@ export class WireFaults {
   /** Effects waiting for their delay, by the key of the timer that runs them. */
   private readonly effects = new Map<string, () => void>();
   private seq = 0;
+  /** The frame this class is writing right now: it passes the rules once,
+   *  unchanged. Set only for the synchronous write, so nothing is left behind
+   *  when the write does not reach the hook. */
+  private writing: string | null = null;
 
   constructor(
     private readonly faults: readonly WireFault[],
@@ -216,9 +292,14 @@ export class WireFaults {
   }
 
   private outgoing(raw: string): FrameDecision {
+    // Silence wins over everything, frames written by a rule included.
     if (this.host.clock.now() < this.silentUntil) {
       this.host.log(`fault: silence swallowed ${describeFrame(raw)}`);
       return null;
+    }
+    if (this.writing === raw) {
+      this.writing = null;
+      return raw;
     }
     const frame = parseFrame(raw);
     if (frame === null) return raw;
@@ -236,9 +317,30 @@ export class WireFaults {
       }
     }
     if (name === undefined) return raw;
-    let out = raw;
+    let out: string = raw;
+    const before: string[] = [];
+    const after: string[] = [];
     for (const fault of this.fired(name, payload)) {
-      if (fault.do === "malformedJson") {
+      if (fault.do === "rewrite") {
+        out = this.rewritten(out, fault);
+      } else if (fault.do === "lose") {
+        this.host.log(`fault: ${name} lost on the way; ${describeFrame(raw)}`);
+        this.flush(before, after);
+        return null;
+      } else if (fault.do === "delay") {
+        this.host.log(`fault: ${name} delayed ${fault.forMs} ms`);
+        this.later(out, fault.forMs ?? 0);
+        this.flush(before, after);
+        return null;
+      } else if (fault.do === "duplicate") {
+        for (let n = 0; n < (fault.copies ?? 1); n++) after.push(out);
+      } else if (fault.do === "sendBefore" || fault.do === "sendAfter") {
+        const text =
+          typeof fault.frame === "string"
+            ? fault.frame
+            : JSON.stringify(fault.frame);
+        (fault.do === "sendBefore" ? before : after).push(text);
+      } else if (fault.do === "malformedJson") {
         if (out === raw) out = `${raw.slice(0, -1)}}`;
       } else if (fault.do === "truncateFrame") {
         if (out === raw) out = raw.slice(0, Math.max(1, raw.length >> 1));
@@ -254,7 +356,44 @@ export class WireFaults {
         `fault: ${name} went out altered; original ${describeFrame(raw)}, sent ${describeFrame(out)}`,
       );
     }
+    for (const frame of before) this.write(frame, this.host.generation());
+    this.later(after, 0);
     return out;
+  }
+
+  /** `before` frames go out now, `after` ones once the held frame is gone. */
+  private flush(before: string[], after: string[]): void {
+    for (const frame of before) this.write(frame, this.host.generation());
+    this.later(after, 0);
+  }
+
+  private write(frame: string, gen: GenerationToken): void {
+    this.writing = frame;
+    try {
+      this.host.sendRaw(frame, gen);
+    } finally {
+      this.writing = null;
+    }
+  }
+
+  private later(frames: string | string[], ms: number): void {
+    const list = typeof frames === "string" ? [frames] : frames;
+    if (list.length === 0) return;
+    const gen = this.host.generation();
+    const key = String((this.seq += 1));
+    this.effects.set(key, () => {
+      for (const frame of list) this.write(frame, gen);
+    });
+    this.host.timers.arm(`wireFault:${key}`, ms);
+  }
+
+  private rewritten(raw: string, fault: WireFault): string {
+    const frame = parseFrame(raw);
+    if (frame === null) return raw;
+    const at = frame[0] === 2 ? 3 : frame[0] === 3 ? 2 : -1;
+    if (at === -1) return raw;
+    frame[at] = applyFrameEdit(frame[at], fault.set, fault.remove);
+    return JSON.stringify(frame);
   }
 
   private fire(name: string, payload: unknown): void {
@@ -288,8 +427,7 @@ export class WireFaults {
         host.socket.simulateConnectionLoss(fault.forMs ?? 0);
       } else if (fault.do === "noReconnect") host.disconnect();
     };
-    if (fault.do === "malformedJson" || fault.do === "truncateFrame") return;
-    if (fault.do === "silence") return;
+    if (FRAME_ACTIONS.has(fault.do)) return;
     const key = String((this.seq += 1));
     this.effects.set(key, run);
     host.timers.arm(`wireFault:${key}`, fault.afterMs ?? 0);

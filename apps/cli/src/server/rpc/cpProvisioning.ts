@@ -35,6 +35,7 @@ import { refuseProvidedBlueprint, runFacadeOperation } from "./facadeErrors";
 export { soapCallbackRouteCpId, stripUndefined };
 import { soapCallbackRouteCpId, stripUndefined } from "./provisioningHelpers";
 import { fleetMemberParams } from "./fleetMemberParams";
+import { keepStoredBasicAuthSecret } from "./basicAuthUpdate";
 import {
   expandSoapUrl,
   expandStationParams,
@@ -779,20 +780,10 @@ function mergeUpdateParams(
   preserveWhenMissing(merged, "tlsKeyPath", init.tlsKeyPath);
   preserveWhenMissing(merged, "tls", init.tls);
   // `behaviors` and `behaviorParams` stay omitted: CPRegistry.update keeps
-  // them (in memory, and the stored columns for a run with fewer behaviors).
-  if (isRecord(merged.basicAuth) && init.basicAuth) {
-    const basicAuth = { ...merged.basicAuth };
-    if (
-      typeof basicAuth.password !== "string" ||
-      basicAuth.password.length === 0
-    ) {
-      basicAuth.password = init.basicAuth.password;
-    }
-    if (typeof basicAuth.username !== "string") {
-      basicAuth.username = init.basicAuth.username;
-    }
-    merged.basicAuth = basicAuth;
-  }
+  // them (in memory and, for a run that holds fewer behaviors than the row
+  // names, the stored columns as they are).
+
+  keepStoredBasicAuthSecret(merged, init.basicAuth);
 
   if (isRecord(merged.tls) && init.tls) {
     merged.tls = { ...init.tls, ...merged.tls };

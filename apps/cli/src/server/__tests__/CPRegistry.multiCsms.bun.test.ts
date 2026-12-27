@@ -1,6 +1,6 @@
 // Runs under `bun test` because it uses `bun:sqlite` and `Bun.serve`.
 import "reflect-metadata";
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
 
 import { BunSqliteDatabase } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/BunSqliteDatabase";
 import { startMockCsms } from "@ocpp-cp-simulator/core/cp/infrastructure/transport/__tests__/mockCsms";
@@ -143,6 +143,52 @@ describe("a separate OCPP identity beside cpId", () => {
     expect(restored.get("site-a-1")?.getInit().ocppIdentity).toBe("CP001");
     expect(chargePointOf(restored, "site-a-1").ocppIdentity).toBe("CP001");
     expect(restored.get("plain-1")?.getInit().ocppIdentity).toBeUndefined();
+  });
+});
+
+describe("the same wire identity on the same CSMS", () => {
+  it("is created, with a warning that names ids and host only", () => {
+    const lines: string[] = [];
+    const stderr = spyOn(process.stderr, "write").mockImplementation(
+      (chunk: unknown) => {
+        lines.push(String(chunk));
+        return true;
+      },
+    );
+    try {
+      const registry = new CPRegistry(new EventBus(), null);
+      registries.push(registry);
+      const url = "ws://user:secret@127.0.0.1:9/ocpp/";
+      registry.create(
+        { cpId: "a-1", ocppIdentity: "CP001", wsUrl: url, ...INIT },
+        { seedDefault: false },
+      );
+      registry.create(
+        { cpId: "a-2", ocppIdentity: "CP001", wsUrl: url, ...INIT },
+        { seedDefault: false },
+      );
+      // Another CSMS, or another identity: no warning.
+      registry.create(
+        {
+          cpId: "b-1",
+          ocppIdentity: "CP001",
+          wsUrl: "ws://127.0.0.1:10/ocpp/",
+          ...INIT,
+        },
+        { seedDefault: false },
+      );
+      registry.create(
+        { cpId: "a-3", ocppIdentity: "CP003", wsUrl: url, ...INIT },
+        { seedDefault: false },
+      );
+    } finally {
+      stderr.mockRestore();
+    }
+    const warnings = lines.filter((l) => l.includes("same CSMS"));
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("a-2 and a-1");
+    expect(warnings[0]).toContain("127.0.0.1:9");
+    expect(warnings[0]).not.toContain("secret");
   });
 });
 

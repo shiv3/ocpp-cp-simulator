@@ -13,6 +13,7 @@ sources:
   - apps/web/src/console/pages/dashboard/cpRowFormat.ts (csmsOf)
   - apps/cli/src/server/__tests__/CPRegistry.multiCsms.bun.test.ts
   - apps/cli/src/server/__tests__/fleetTemplates.bun.test.ts
+  - packages/core/src/cp/infrastructure/time/__tests__/steppedTime.bun.test.ts
 related:
   - fleet-templates.md
   - control-plane.md
@@ -37,7 +38,10 @@ A process can hold stations that dial different CSMSs. Two names are involved:
   (`charge_points.ocpp_identity` is `NULL`).
 
 Two stations may share an `ocppIdentity` as long as they dial different CSMSs;
-their `cpId`s differ. One station connected to several CSMSs at once is not
+their `cpId`s differ. Two stations of one process with the same wire identity
+**and** the same CSMS URL are almost certainly a mistake (the CSMS sees two
+stations with one name): creating the second logs a warning naming both ids and
+the CSMS host, but is not refused, since a test may want it. One station connected to several CSMSs at once is not
 supported.
 
 ## Setting it
@@ -82,4 +86,7 @@ with one URL; stations restored from `--state-db`, created over the control
 plane and fleet-created ones connect independently. The test
 `CPRegistry.multiCsms.bun.test.ts` runs a fast CSMS, a slow one (no answer until
 told), a dead one and the same identity on two of them, and checks that the fast
-stations boot at once.
+stations boot at once. In stepped time (`clock.advance`), `outstanding` names
+the station that blocks `settled` (for the dead CSMS, `BootNotification`), and
+`ignoreUnanswered: [cpId]` lets the others go on; the test
+`steppedTime.bun.test.ts` covers it with the same identity on two CSMSs.

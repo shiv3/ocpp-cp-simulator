@@ -21,7 +21,7 @@ related:
   - ../entities/cli.md
   - ../analyses/oecs-as-a-charger-model-source.md
   - fleet-templates.md
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 # Documented charger presets
@@ -205,18 +205,33 @@ alike.
 | `afterMs`    | `reboot`, `dropConnection`, `noReconnect`: delay of the effect on the station clock, default 0 (the frame that triggered it goes out first)                                                                                                                    |
 | `forMs`      | `silence` (required, at least 1): how long no frame leaves. `dropConnection`: how long the station holds its reconnect back                                                                                                                                    |
 
-| `do`             | Effect                                                                                                                                                        |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `malformedJson`  | The matching frame goes out as text that is not JSON (its closing bracket becomes a brace)                                                                    |
-| `truncateFrame`  | The matching frame goes out cut in half                                                                                                                       |
-| `silence`        | The matching frame goes out, then no frame leaves for `forMs` (frames are lost on the wire; the station believes it wrote them)                               |
-| `reboot`         | A local reset: the connection closes, the station reconnects and boots again (the scenario `stationReboot` path)                                              |
-| `dropConnection` | The connection closes as after a network fault and the station reconnects by its reconnect policy, no earlier than `forMs` after the drop; not with `dropped` |
-| `noReconnect`    | The connection closes (or stays closed) and is not reopened until something calls connect (a control-plane `cp.connect`); the reconnect policy does not run   |
+| `do`                       | Effect                                                                                                                                                                                                                                                                            |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `malformedJson`            | The matching frame goes out as text that is not JSON (its closing bracket becomes a brace)                                                                                                                                                                                        |
+| `truncateFrame`            | The matching frame goes out cut in half                                                                                                                                                                                                                                           |
+| `silence`                  | The matching frame goes out, then no frame leaves for `forMs` (frames are lost on the wire; the station believes it wrote them)                                                                                                                                                   |
+| `rewrite`                  | `set` (path: any JSON value) and `remove` (paths) edit the payload of the CALL or CALLRESULT on the wire; paths are dotted keys with `[i]`, e.g. `idTagInfo.status`, `meterValue[0].sampledValue[1].value`. The station's own state is not told: it believes it sent the original |
+| `lose`                     | The frame is lost on the way. The station waits for the answer, times out and follows its own retry policy (a 1.6 station sends one CALL at a time, so later CALLs wait behind it)                                                                                                |
+| `delay`                    | The frame leaves `forMs` later (on the station clock); the station's state proceeds as if it had gone out                                                                                                                                                                         |
+| `duplicate`                | `copies` (default 1) more copies of the frame follow it, same message id                                                                                                                                                                                                          |
+| `sendBefore` / `sendAfter` | `frame` (text or a JSON array) is written just before or just after the matching frame                                                                                                                                                                                            |
+| `reboot`                   | A local reset: the connection closes, the station reconnects and boots again (the scenario `stationReboot` path)                                                                                                                                                                  |
+| `dropConnection`           | The connection closes as after a network fault and the station reconnects by its reconnect policy, no earlier than `forMs` after the drop; not with `dropped`                                                                                                                     |
+| `noReconnect`              | The connection closes (or stays closed) and is not reopened until something calls connect (a control-plane `cp.connect`); the reconnect policy does not run                                                                                                                       |
 
-Frame faults (`malformedJson`, `truncateFrame`) need a `reply` or `sent`
-trigger. The list is tried in order and a frame is changed by the first frame
-fault that fires for it; connection faults of the same event all run. A fault
+Frame faults (`malformedJson`, `truncateFrame`, `rewrite`, `lose`, `delay`,
+`duplicate`, `sendBefore`, `sendAfter`) need a `reply` or `sent` trigger. The
+list is tried in order: `rewrite` rules compose in list order, `lose` and
+`delay` end the chain for that frame (the extra frames of earlier rules still
+go out), `malformedJson` and `truncateFrame` act on the first fault that fires;
+connection faults of the same event all run. Frames a rule writes itself pass
+the rules once, unchanged, except that `silence` also holds back `delay`,
+`duplicate` and `sendBefore`/`sendAfter` frames (nothing leaves during it). A
+delayed or extra frame is bound to the connection it was due on: if that
+connection closes first, the frame is lost with it and is not sent on the
+reconnected one. A path in `set`/`remove` may not name `__proto__`,
+`constructor` or `prototype`, and an array index is at most 1000; both are
+refused when the station is made. Frame faults apply to OCPP-J only (1.6J, 2.0.1, 2.1). A fault
 that fires inside the same frame as an earlier `silence` is not seen (a silent
 station sends nothing, so it matches nothing).
 

@@ -52,16 +52,18 @@ export class BunSqliteDatabase implements Database {
     this.db.exec(sql);
   }
 
+  // `query` keeps the prepared statement by its text, `prepare` compiles it
+  // again on every call: a third of the time of a write of a connector row.
   run(sql: string, params: SqlParam[] = []): void {
-    this.db.prepare(sql).run(...this.coerce(params));
+    this.db.query(sql).run(...this.coerce(params));
   }
 
   all<T = SqlRow>(sql: string, params: SqlParam[] = []): T[] {
-    return this.db.prepare(sql).all(...this.coerce(params)) as T[];
+    return this.db.query(sql).all(...this.coerce(params)) as T[];
   }
 
   get<T = SqlRow>(sql: string, params: SqlParam[] = []): T | null {
-    return (this.db.prepare(sql).get(...this.coerce(params)) as T) ?? null;
+    return (this.db.query(sql).get(...this.coerce(params)) as T) ?? null;
   }
 
   close(): void {

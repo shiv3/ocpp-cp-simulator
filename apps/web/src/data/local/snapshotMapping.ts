@@ -6,6 +6,7 @@ import { isOneOf } from "@ocpp-cp-simulator/core/cp/domain/types/FirmwareLogStat
 import { RpcFailure } from "@ocpp-cp-simulator/contracts/errors";
 import type { ChargePoint } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
 import { vehicleStatusOf } from "@ocpp-cp-simulator/core/cp/domain/connector/vehicleStatus";
+import { meteringOf } from "@ocpp-cp-simulator/core/cp/domain/connector/metering";
 import type { OCPPStatus } from "@ocpp-cp-simulator/core/cp/domain/types/OcppTypes";
 
 export function toConnectorSnapshot(
@@ -14,6 +15,7 @@ export function toConnectorSnapshot(
   if (!connector) return null;
   const tx = connector.transaction;
   const vehicle = vehicleStatusOf(connector.vehicleSnapshot());
+  const metering = meteringOf(connector);
   return {
     id: connector.id,
     status: connector.status as OCPPStatus,
@@ -32,6 +34,7 @@ export function toConnectorSnapshot(
     transactionBatteryCapacityKwh: tx?.batteryCapacityKwh ?? null,
     evConnection: connector.evConnection,
     ...(vehicle && { vehicle }),
+    ...(metering && { metering }),
   };
 }
 

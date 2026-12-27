@@ -1449,7 +1449,7 @@ export class CLIChargePointService {
 
   cleanup(permanent: boolean = false): void {
     forgetStationSecrets(this);
-    return cleanup(this.serviceLifecycleHost(), permanent);
+    return cleanup(this._lifecycleHost, permanent);
   }
 
   private scenarioCatalogHost(): ScenarioCatalogHost {
@@ -1569,7 +1569,10 @@ export class CLIChargePointService {
     };
   }
 
-  private serviceLifecycleHost(): ServiceLifecycleHost {
+  /** One object for the life of the service: every event asks for it. */
+  private readonly _lifecycleHost = this.createServiceLifecycleHost();
+
+  private createServiceLifecycleHost(): ServiceLifecycleHost {
     const self = (): CLIChargePointService => this;
     return {
       get runtime() {
@@ -1741,18 +1744,16 @@ export class CLIChargePointService {
   }
 
   private recordScenarioOnTimeline(evt: CLIEvent): void {
-    return recordScenarioOnTimeline(this.serviceLifecycleHost(), evt);
+    return recordScenarioOnTimeline(this._lifecycleHost, evt);
   }
 
   private persistConnectorRuntime(
     connector: ReturnType<typeof this._chargePoint.connectors.get>,
     connectorId: number,
   ): void {
-    return persistConnectorRuntime(
-      this.serviceLifecycleHost(),
-      connector,
-      connectorId,
-    );
+    // Nothing to write to: the snapshot itself is most of the cost.
+    if (!this.database) return;
+    return persistConnectorRuntime(this._lifecycleHost, connector, connectorId);
   }
 
   /**
@@ -1931,11 +1932,11 @@ export class CLIChargePointService {
   }
 
   private attachStateHistoryForwarder(): void {
-    return attachStateHistoryForwarder(this.serviceLifecycleHost());
+    return attachStateHistoryForwarder(this._lifecycleHost);
   }
 
   private setupMeterValueCallbacks(): void {
-    return setupMeterValueCallbacks(this.serviceLifecycleHost());
+    return setupMeterValueCallbacks(this._lifecycleHost);
   }
 }
 

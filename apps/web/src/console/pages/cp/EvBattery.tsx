@@ -3,12 +3,13 @@ import React, { useState } from "react";
 
 import { cn } from "@/lib/utils";
 
+import type { ChargeTarget } from "./connectorCardModel";
 import type { BatteryTone } from "./EvBattery.types";
 
 export interface EvBatteryProps {
   /** Live SoC in %, null when the connector reports none. */
   soc: number | null;
-  targetSoc: number;
+  target: ChargeTarget;
   capacityKwh: number;
   /** Current charging power, for the time to target. */
   powerKw: number;
@@ -46,12 +47,13 @@ function formatDuration(minutes: number): string {
  * The EV as a battery: an SVG case with a fill by SoC (coloured by state, a
  * bolt while charging) and a dashed line at the target SoC, the SoC as the hero
  * figure, and under it the target, a straight-line time to it at the current
- * power, and the vehicle. A transparent range input over the battery lets the
+ * power, and the vehicle. The target is a SoC, or the energy the driver asked
+ * for when that ends the session first. A transparent range input over the battery lets the
  * operator drag the SoC; it is sent on release.
  */
 const EvBattery: React.FC<EvBatteryProps> = ({
   soc,
-  targetSoc,
+  target,
   capacityKwh,
   powerKw,
   evName,
@@ -64,7 +66,15 @@ const EvBattery: React.FC<EvBatteryProps> = ({
   const [draft, setDraft] = useState<number | null>(null);
   const shown = draft ?? soc;
   const fillWidth = shown == null ? 0 : Math.round((INNER * shown) / 100);
-  const targetX = CASE.x + PAD + (INNER * targetSoc) / 100;
+  const targetX =
+    target.soc == null ? null : CASE.x + PAD + (INNER * target.soc) / 100;
+  const targetText = (
+    <b className="font-medium text-cx-fg2">
+      {target.energyKwh === undefined
+        ? `${target.soc} %`
+        : `${target.energyKwh.toFixed(1)} kWh`}
+    </b>
+  );
 
   const commit = () => {
     if (draft == null) return;
@@ -80,23 +90,21 @@ const EvBattery: React.FC<EvBatteryProps> = ({
         <b className="font-medium text-cx-fg2">{evName}</b>, {capacityKwh} kWh
       </>
     );
-  } else if (shown >= targetSoc) {
+  } else if (target.reached) {
     detail = (
       <>
-        {t("cpPanels.battery.target")}{" "}
-        <b className="font-medium text-cx-fg2">{targetSoc} %</b>{" "}
+        {t("cpPanels.battery.target")} {targetText}{" "}
         {t("cpPanels.battery.reached")} · {evName}
       </>
     );
   } else {
     const toGo =
-      powerKw > 0
-        ? ((((targetSoc - shown) / 100) * capacityKwh) / powerKw) * 60
+      powerKw > 0 && target.remainingKwh != null
+        ? (target.remainingKwh / powerKw) * 60
         : null;
     detail = (
       <>
-        {t("cpPanels.battery.target")}{" "}
-        <b className="font-medium text-cx-fg2">{targetSoc} %</b>
+        {t("cpPanels.battery.target")} {targetText}
         {toGo != null && (
           <>
             {" "}
@@ -169,16 +177,18 @@ const EvBattery: React.FC<EvBatteryProps> = ({
           height={18}
           rx={2}
         />
-        <line
-          data-testid="battery-target"
-          className="stroke-cx-fg2"
-          strokeWidth={1.5}
-          strokeDasharray="3 3"
-          x1={targetX}
-          y1={CASE.y - 1}
-          x2={targetX}
-          y2={CASE.y + CASE.h + 1}
-        />
+        {targetX != null && (
+          <line
+            data-testid="battery-target"
+            className="stroke-cx-fg2"
+            strokeWidth={1.5}
+            strokeDasharray="3 3"
+            x1={targetX}
+            y1={CASE.y - 1}
+            x2={targetX}
+            y2={CASE.y + CASE.h + 1}
+          />
+        )}
         {tone === "charging" && (
           <path
             data-testid="battery-bolt"

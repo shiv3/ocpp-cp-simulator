@@ -31,6 +31,7 @@ import { printUsage } from "./usage";
 import { createParseState } from "./flags/parseState";
 import { parseCpFlag } from "./flags/cpFlags";
 import { parseBasicAuthRole } from "./basicAuthRole";
+import { withUsersFile } from "./basicAuthUsersFile";
 import { parseServerFlag } from "./flags/serverFlags";
 import { parseSoapSecurityFlag } from "./flags/soapSecurityFlags";
 import { parseConnectionFlag } from "./flags/connectionFlags";
@@ -489,14 +490,16 @@ export function parseArgs(argv: string[]): CLIOptions {
     s.webConsoleBasicAuthRole,
     Boolean(s.webConsoleBasicAuthUser),
   );
-  const webConsoleBasicAuth =
+  const webConsoleBasicAuth = withUsersFile(
     s.webConsoleBasicAuthUser && s.webConsoleBasicAuthPass
       ? {
           username: s.webConsoleBasicAuthUser,
           password: s.webConsoleBasicAuthPass,
           ...(webConsoleBasicAuthRole ? { role: webConsoleBasicAuthRole } : {}),
         }
-      : null;
+      : null,
+    s.webConsoleBasicAuthUsersFile,
+  );
 
   const behaviorProblem = behaviorFlagProblem({
     serverMode: isServerMode,

@@ -5,8 +5,9 @@
 // Lean on purpose: the bundle is evaluated once per VU, and every MB of source
 // costs ~2.7 MB of resident heap per VU on k6's engine (measured in #1126).
 // An OCPP 1.6J station over ws:// does not reach the OCPP 2.0.1 / 2.1 schema
-// registries (1.2 MB), X.509 / ASN.1 (0.5 MB), the SOAP XML parser (0.1 MB) or
-// the Node `ws` client, so they are replaced by stubs that fail loudly if used.
+// registries (1.2 MB), X.509 / ASN.1 (0.5 MB), the SOAP transport and its XML
+// parser (0.1 MB) or the Node `ws` client, so they are replaced by stubs that
+// fail loudly if used.
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -65,6 +66,10 @@ export async function buildEngine(
       build.onResolve({ filter: leanRe }, (args) => {
         stubbed.add(args.path);
         return { path: join(here, "stubs/lean.js") };
+      });
+      build.onResolve({ filter: /\/transport\/soap$/ }, (args) => {
+        stubbed.add(args.path);
+        return { path: join(here, "stubs/soap.js") };
       });
       build.onResolve({ filter: /^ws$/ }, () => {
         stubbed.add("ws");

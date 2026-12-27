@@ -475,26 +475,32 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
       ]);
     });
 
-    it("releases the stop when the resend times out: 1.6 does not retry a timeout", async () => {
+    it("a resend that times out keeps the stop waiting; the last one releases it with -1 (#1692)", async () => {
       const station = retrying();
       stop(station);
+      const { socket } = station;
 
       await vi.advanceTimersByTimeAsync(60_000 + 30_000);
+      expect(socket.of("StopTransaction")).toHaveLength(0);
 
-      expect(station.socket.of("StopTransaction")).toHaveLength(1);
-      expect(station.discarded).toEqual([]);
+      await vi.advanceTimersByTimeAsync(120_000 + 30_000);
+      expect(socket.of("StartTransaction")).toHaveLength(3);
+      expect(socket.of("StopTransaction").map(idOf)).toEqual([-1]);
+      expect(station.discarded).toMatchObject([
+        { action: "StartTransaction", reason: "timeout", attempts: 3 },
+      ]);
     });
 
-    // #839: the timeout of the Start resend released its hold; a conf that
-    // comes late must not release the hold of a newer resend.
+    // #839: the timeout of the last Start resend released its hold; a conf
+    // that comes late must not release the hold of a newer resend.
     it("a late answer to a timed-out resend leaves a newer resend's hold alone", async () => {
       const station = retrying();
       const { socket, handler } = station;
 
-      // The Start's resend (attempt 2) goes out after the interval and times
-      // out: 1.6 does not retry a timeout, so its hold is released.
-      await vi.advanceTimersByTimeAsync(60_000);
-      expect(socket.of("StartTransaction")).toHaveLength(2);
+      // The Start's resends (attempts 2 and 3) go out after their interval and
+      // time out: the message is discarded, so its hold is released.
+      await vi.advanceTimersByTimeAsync(60_000 + 30_000 + 120_000);
+      expect(socket.of("StartTransaction")).toHaveLength(3);
       const lateStart = socket.last();
       await vi.advanceTimersByTimeAsync(30_000);
 
@@ -514,7 +520,7 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
           connectorId: 1,
         },
       });
-      expect(socket.of("StartTransaction")).toHaveLength(2);
+      expect(socket.of("StartTransaction")).toHaveLength(3);
 
       socket.callResult(lateStart.id, {
         transactionId: 99,
@@ -522,7 +528,7 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
       });
 
       // The new Start still waits behind the Stop's resend.
-      expect(socket.of("StartTransaction")).toHaveLength(2);
+      expect(socket.of("StartTransaction")).toHaveLength(3);
     });
 
     it("does not hold a CALL that is not transaction-related", async () => {
@@ -767,7 +773,7 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
     });
   });
 
-  it("a CALLERROR after the CALL timed out changes nothing: 1.6 does not retry a timeout", async () => {
+  it("a CALLERROR after the CALL timed out changes nothing: the transmission failed already (#1692)", async () => {
     const { socket, connector, handler, rejected, discarded } = setup();
     handler.publish({
       kind: "transaction",
@@ -782,14 +788,14 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
 
     socket.callError(first.id);
 
-    expect(rejected).toEqual([]);
+    expect(rejected).toMatchObject([{ reason: "timeout", attempt: 1 }]);
     expect(discarded).toEqual([]);
     expect(connector.transaction?.startCallError).toBeUndefined();
-    await vi.advanceTimersByTimeAsync(600_000);
-    expect(socket.of("StartTransaction")).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(socket.of("StartTransaction")).toHaveLength(2);
   });
 
-  it("a resend's late CALLERROR ends its chain: the next attempt never goes out", async () => {
+  it("a resend's late CALLERROR counts once: the next attempt goes out when it is due (#1692)", async () => {
     const { socket, handler, rejected, discarded } = setup();
     handler.publish({
       kind: "transaction",
@@ -811,10 +817,12 @@ describe("OCPP 1.6 transaction message CALLERROR retry (#527, §3.7.1)", () => {
 
     socket.callError(resend.id);
 
-    expect(rejected.map((r) => r.attempt)).toEqual([1]);
+    expect(rejected.map((r) => r.attempt)).toEqual([1, 2]);
     expect(discarded).toEqual([]);
-    await vi.advanceTimersByTimeAsync(600_000);
+    await vi.advanceTimersByTimeAsync(119_999);
     expect(socket.of("StopTransaction")).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(socket.of("StopTransaction")).toHaveLength(3);
   });
 
   it("a CALLRESULT after the CALL timed out still applies to its transaction", async () => {

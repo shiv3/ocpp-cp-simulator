@@ -62,6 +62,26 @@ unprompted, while `/metrics` exposes fleet size and traffic shape.
 `--metrics-no-auth` lifts the gate for that one path on a trusted network, and
 for nothing else.
 
+### Several users, and passwords out of the process list
+
+A password given as a flag is visible to every local user in the process list.
+`--web-console-basic-auth-users-file <path>` reads the users from a file:
+
+```json
+[
+  { "username": "driver", "password": "...", "role": "admin" },
+  { "username": "guest", "password": "...", "role": "viewer" }
+]
+```
+
+Each user acts with its own role ([presets](#authorization-seam-979)), so a
+program can drive the stations while people look at the same console read-only.
+The file works alone or together with the
+`--web-console-basic-auth-user` / `-pass` pair, whose user stays as it is. It is
+read once, at the start; a file that cannot be used stops the daemon, and the
+message names the entry, not its content. The passwords are in clear text: make
+the file readable for the daemon's user only (mode `0600`).
+
 ### Authenticating to a protected daemon
 
 ```bash
@@ -265,13 +285,14 @@ A `csmsCallTrigger` may name a `hook` ([Scenario format](scenario-format.md#csms
 ## Authorization seam (#979)
 
 Past the gates above, every control-plane call is authorized against a
-**principal**: the identity the caller acts as. Today there is exactly one per
-daemon and it holds every permission, so nothing above changes:
+**principal**: the identity the caller acts as. Without a role or a users file
+there is one per daemon and it holds every permission:
 
 | Authentication mode                         | Principal          | Permissions                                        |
 | ------------------------------------------- | ------------------ | -------------------------------------------------- |
 | No Basic Auth (loopback, `--unsafe-remote`) | `local`            | all                                                |
 | `--web-console-basic-auth-*`                | `basic:<username>` | all, or the `--web-console-basic-auth-role` preset |
+| `--web-console-basic-auth-users-file`       | `basic:<username>` | the preset of the user's `role`                    |
 
 The check runs in one place per entry point, and refuses when there is no
 principal or no entry (fail-closed):
@@ -296,12 +317,12 @@ The table of which permission each RPC method, subscription scope and HTTP
 route needs is `packages/contracts/src/controlPlaneAccess.ts`. It is typed over
 every method in the contracts and a test fails when a method or scope has no
 entry. The role presets there (viewer, operator, editor, admin) are
-provisional. The one way to narrow a principal today is
-`--web-console-basic-auth-role <viewer|operator|editor|admin>` (default
+provisional. A principal is narrowed by the `role` of its user in the users
+file, or by `--web-console-basic-auth-role <viewer|operator|editor|admin>` (default
 `admin`): the shared Basic Auth credential then acts as that preset over
 Socket.IO, MCP and `/metrics` alike, for example to hand out a read-only
-console. It is one role for everyone who knows the credential; per-user
-identities need bearer tokens, a later step.
+console. That flag is one role for everyone who knows the credential of the
+flags; use the users file for several.
 
 | Preset     | Permissions                                                                                                                 |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------- |

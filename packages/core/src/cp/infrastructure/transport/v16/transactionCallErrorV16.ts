@@ -6,6 +6,7 @@ import type { StartTransactionRequestV16 } from "@ocpp-cp-simulator/ocpp/index";
 import type { OcppMessageRequestPayload } from "../OCPPWebSocket";
 import type { Transaction } from "../../../domain/connector/Transaction";
 import { isRunningTransactionStartedBy } from "../../../domain/connector/Transaction";
+import type { TransactionMessageFailure } from "../../../domain/charge-point/ChargePointEvents";
 import { MAX_TIMER_MS } from "../../../shared/timers";
 import type { SimClock } from "../../../shared/clock";
 import { ResendDeadlines } from "../../../domain/services/ResendDeadlines";
@@ -52,10 +53,18 @@ export interface TransactionCallErrorContextV16 {
   ) => void;
 }
 
+/** Why a transmission failed: a CALLERROR, or no answer in time (#1692). */
+export interface TransactionMessageFailureV16 {
+  readonly reason: TransactionMessageFailure;
+  readonly errorCode?: string;
+}
+
 export class TransactionCallErrorV16 {
   /** The resends waiting out their retry interval, as deadlines of the
    *  station's timers. */
   readonly resends: ResendDeadlines<SerialEntry>;
+  /** #1692: the message whose resend the hold was made for. */
+  private heldFor: object | undefined;
 
   constructor(private readonly ctx: TransactionCallErrorContextV16) {
     this.resends = new ResendDeadlines(
@@ -68,7 +77,9 @@ export class TransactionCallErrorV16 {
   /**
    * #527, OCPP 1.6 Part 2 §3.7.1: a CALLERROR answering StartTransaction.req,
    * StopTransaction.req or a MeterValues.req of a transaction is a failure to
-   * process it. The station sends the same message again under a new message
+   * process it. No answer within the CALL timeout is a failure to deliver it
+   * and is handled the same way (#1692, as on 2.x since #529; OCPP-J errata
+   * 3.1 names that retry). The station sends the same message again under a new message
    * id, through the serial queue, waiting `TransactionMessageRetryInterval`
    * seconds times the number of transmissions so far, until
    * `TransactionMessageAttempts` transmissions failed; then it discards the
@@ -94,9 +105,9 @@ export class TransactionCallErrorV16 {
    * ChangeConfiguration applies to the next failure; `discardResendPastLimit`
    * applies the limit to a resend already waiting too.
    */
-  public onTransactionMessageCallError(
+  public onTransactionMessageFailure(
     request: OCPPRequest,
-    errorCode: string,
+    failure: TransactionMessageFailureV16,
   ): void {
     const attempt = request.attempt ?? 1;
     const payload = request.payload as { transactionId?: number };
@@ -107,9 +118,12 @@ export class TransactionCallErrorV16 {
       transactionId: String(payload.transactionId ?? 0),
       action: request.action as
         "StartTransaction" | "StopTransaction" | "MeterValues",
-      reason: "callError" as const,
-      errorCode,
+      ...failure,
     };
+    const why =
+      failure.reason === "timeout"
+        ? "no answer"
+        : `CALLERROR ${failure.errorCode}`;
     // The transaction this StartTransaction.req started, if it still runs:
     // its `0` placeholder is now one the CSMS failed to process (#491).
     let startedTransaction: Transaction | null = null;
@@ -119,7 +133,7 @@ export class TransactionCallErrorV16 {
       const start = request.payload as StartTransactionRequestV16;
       if (connector && isRunningTransactionStartedBy(current, start)) {
         startedTransaction = current;
-        connector.markStartCallError();
+        if (failure.reason === "callError") connector.markStartCallError();
       }
     }
     const config = this.ctx.chargePoint.configuration;
@@ -130,7 +144,7 @@ export class TransactionCallErrorV16 {
         attempt,
       });
       this.ctx.logger.warn(
-        `${request.action} of transaction ${report.transactionId} discarded after ${attempt} attempt(s): ${errorCode}`,
+        `${request.action} of transaction ${report.transactionId} discarded after ${attempt} attempt(s): ${why}`,
         LogType.TRANSACTION,
       );
       this.ctx.chargePoint.notifyTransactionMessageDiscarded({
@@ -160,7 +174,7 @@ export class TransactionCallErrorV16 {
       MAX_TIMER_MS,
     );
     this.ctx.logger.warn(
-      `${request.action} of transaction ${report.transactionId} answered with CALLERROR ${errorCode}; attempt ${attempt + 1}/${attempts} in ${delayMs / 1000}s`,
+      `${request.action} of transaction ${report.transactionId} failed (${why}); attempt ${attempt + 1}/${attempts} in ${delayMs / 1000}s`,
       LogType.TRANSACTION,
     );
     const resend: SerialEntry = {
@@ -169,12 +183,17 @@ export class TransactionCallErrorV16 {
       payload: request.payload as OcppMessageRequestPayload,
       ...(request.connectorId != null && { connectorId: request.connectorId }),
       attempt: attempt + 1,
-      lastErrorCode: errorCode,
+      lastFailure: failure.reason,
+      ...(failure.errorCode !== undefined && {
+        lastErrorCode: failure.errorCode,
+      }),
+      ...(request.message && { message: request.message }),
       ...(request.startRef && { startRef: request.startRef }),
     };
     // #565, §3.7: the messages after this one wait for it. Those already
     // queued behind it in the serial queue join them, in order.
     const held = this.ctx.ensureHeld();
+    this.heldFor = request.message;
     const queued = this.ctx.serialQueue().filter(isRetriedOnCallError);
     if (queued.length > 0) {
       this.ctx.setSerialQueue(
@@ -189,6 +208,31 @@ export class TransactionCallErrorV16 {
       ...report,
       attempt,
     });
+    // Nobody refused it: the transaction goes on, as when the station is
+    // offline, and the answer to the resend decides.
+    if (startedTransaction && failure.reason === "timeout") {
+      this.proceedWithoutStartConf(
+        connectorId,
+        request.payload as StartTransactionRequestV16,
+      );
+    }
+  }
+
+  /**
+   * #1692: a transmission of `message` got its CALLRESULT, maybe after its
+   * timeout: the message is delivered. A resend that is not on the wire yet is
+   * not needed any more, and what waited behind it goes on. The hold of
+   * another message stays (#839).
+   */
+  public messageDelivered(message: object): void {
+    for (const [key, resend] of this.resends.entries())
+      if (resend.message === message) this.resends.cancel(key);
+    this.ctx.setSerialQueue(
+      this.ctx.serialQueue().filter((entry) => entry.message !== message),
+    );
+    if (this.heldFor !== message) return;
+    this.heldFor = undefined;
+    this.ctx.releaseHold();
   }
 
   /** A resend falls due. */
@@ -278,7 +322,7 @@ export class TransactionCallErrorV16 {
       transactionId: String(transactionId ?? 0),
       action: entry.action as
         "StartTransaction" | "StopTransaction" | "MeterValues",
-      reason: "callError" as const,
+      reason: entry.lastFailure ?? ("callError" as const),
     };
     this.ctx.logger.warn(
       `${entry.action} of transaction ${report.transactionId} discarded after ${attempts} attempt(s): TransactionMessageAttempts is now ${limit}`,

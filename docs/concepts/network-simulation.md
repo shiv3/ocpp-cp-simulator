@@ -5,6 +5,7 @@ summary: In-process fault injection for WebSocket charge points — seeded laten
 sources:
   - packages/core/src/cp/infrastructure/transport/network-sim/ (rule engine; issue #242)
   - apps/cli/src/server/__tests__/networkSimMcp.bun.test.ts
+  - packages/core/src/cp/infrastructure/transport/network-sim/simulatedLink.ts (the simulation as an ocpp-ts ClientAdapter; issue #1056)
   - packages/core/src/cp/domain/modem/cellularLink.ts (SIM-scoped link resolution; issue #930)
   - packages/core/src/test/goldenWire/cellularLink.bun.test.ts
 related:
@@ -16,7 +17,7 @@ related:
   - operational-timeline.md
   - power-loss.md
   - cellular-modem.md
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # Network simulation
@@ -314,6 +315,30 @@ sequences (see [Scenario format → connectionTrigger](scenario-format.md#connec
 Since schema 1.16 a scenario can fire such a rule itself with the
 [`networkFault` node](scenario-format.md#station-verb-nodes-schema-116)
 (`action: "trigger"`); the rules are still configured here.
+
+## The simulation as an ocpp-ts link
+
+`simulatedLink(inner, options)` (`network-sim/simulatedLink.ts`, #1056) wraps an
+ocpp-ts `ClientAdapter` in the same `NetworkSimController`, so that an ocpp-ts
+session can run over the simulation. The session owns the RPC correlation; the
+link only delays, throttles, rewrites, drops or duplicates the texts between it
+and the socket. `OCPPWebSocket` does not use it yet: the session lots of the
+migration to ocpp-ts move the station onto it.
+
+What the link tells the session about each text it sends:
+
+| What became of the text                                                                                                                                                                                        | Completion                                              | The session's verdict on a CALL                              |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------ |
+| Written to the inner socket                                                                                                                                                                                    | `done()`                                                | sent, waits for the reply                                    |
+| Lost on the simulated wire (a frame fault drops it)                                                                                                                                                            | `done()`, as a real network gives no proof of loss      | sent, times out                                              |
+| Held, then dropped before the inner socket: the connection closed (`socket_closed`), the link was disposed (`disposed`), the queue was over its budget (`queue_overflow`), or its release found no open socket | `NotTransmittedError` (ocpp-ts#471, in `0.0.1-alpha.7`) | `transport`, not handed over: its sender keeps custody of it |
+| Refused by the inner socket                                                                                                                                                                                    | another error                                           | `outcome-unknown`                                            |
+
+One controller serves every connection the adapter opens, so rules, their seeded
+draws and the bandwidth caps outlive a reconnection, and a text held at a close
+never reaches the next connection. A disconnect rule drops the connection and
+calls `onSimulatedDisconnect(reconnectDelayMs, ruleId, ruleType)`: holding the
+next connection back is the caller's, not the link's.
 
 ## Documented limitations
 

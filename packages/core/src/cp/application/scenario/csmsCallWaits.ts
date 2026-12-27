@@ -62,7 +62,13 @@ export const waitForCsmsCall = (
         }
         // #240: a right-action frame whose payload doesn't match the
         // condition is NOT consumed — keep listening.
-        if (payload && !deepPartialMatch(payload, data.payload)) return;
+        // A value may be a `$match` matcher (as in a behavior's `onCall.match`).
+        if (
+          payload &&
+          !deepPartialMatch(payload, data.payload, { matchers: true })
+        ) {
+          return;
+        }
         // A call for another connector (or none) leaves a scoped wait parked.
         if (scope && !payloadInConnectorScope(scope, data.payload)) return;
         cleanup();

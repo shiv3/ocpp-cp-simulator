@@ -5,9 +5,13 @@ import type {
   StartTransactionOptions,
   StartTransactionOutcome,
 } from "../../../domain/charge-point/ChargePoint";
+import { chargeWhileOffline } from "../../../domain/charge-point/chargeWhileOffline";
 import type { Connector } from "../../../domain/connector/Connector";
 import type { Transaction } from "../../../domain/connector/Transaction";
-import { startChargingStateOf } from "../../../domain/connector/EvConnection";
+import {
+  startChargingStateOf,
+  type EvConnectionState,
+} from "../../../domain/connector/EvConnection";
 import { OCPPStatus } from "../../../domain/types/OcppTypes";
 import { isOcpp2Version } from "../../../domain/types/OcppVersion";
 import type { TransactionPorts } from "../../../domain/engine/ChargePointEngine";
@@ -431,6 +435,9 @@ export async function startTransaction(
     }
     // The other connectors of the reserved EVSE are free again (2.x).
     if (reservation) releaseReserved(cp, connectorId);
+    if (ocpp2 && options.chargingState === undefined && cablePluggedBefore) {
+      followEvReadiness(connector, evConnection);
+    }
     ports.sendTransactionEvent({
       phase: "started",
       transaction: live,
@@ -459,7 +466,7 @@ export async function startTransaction(
   // A state the caller named (#335) is wire only: the EV decides the hold.
   if (
     ocpp2 &&
-    evConnection === "connected-not-ready" &&
+    connector.evConnection === "connected-not-ready" &&
     live.startChargingState === "SuspendedEV"
   ) {
     holdForNotReadyEv(cp, connector);
@@ -471,6 +478,7 @@ export async function startTransaction(
     tagId,
   });
   for (const stop of deferredStops) stop();
+  chargeWhileOffline(cp, connector);
 
   return { started: true };
 }
@@ -575,6 +583,20 @@ function installRequestStartProfile(
     { ...options.chargingProfile, connectorId: connector.id },
     "RequestStartTransaction",
   );
+}
+
+/**
+ * The EV paused, or asked again, since the transaction began (a listener of the
+ * begin, a vehicle behavior): the Started event, which is built next, reports
+ * the state as it is now (E02.FR.13).
+ */
+function followEvReadiness(
+  connector: Connector,
+  atBegin: EvConnectionState,
+): void {
+  const now = connector.evConnection;
+  if (now === atBegin || now === "disconnected") return;
+  connector.patchTransaction({ startChargingState: startChargingStateOf(now) });
 }
 
 /**

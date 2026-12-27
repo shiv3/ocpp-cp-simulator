@@ -81,6 +81,10 @@ export async function growFleet(
       vendor: "ocpp-cp-simulator",
       model: "fleet-bench",
       autoConnect: true,
+      // Every reconnect re-boots, as before OCPP-J 1.6 section 5.4 became the
+      // default: the sweeps and the heartbeat-override accounting measure that
+      // load, and rows stay comparable with earlier runs.
+      bootOnReconnect: "always",
       count: chunk,
       idPattern: benchIdPattern(runId),
       startIndex: index,

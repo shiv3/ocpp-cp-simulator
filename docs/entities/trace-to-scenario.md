@@ -26,7 +26,7 @@ ocpp-cp-sim trace to-scenario <trace.jsonl | -> [--cp-id <id>] [--connector <n>]
 [`trace replay`](trace-replay.md) plays a recording on the wire and never
 touches the station engine. `trace to-scenario` is the other way to reuse a
 recording (#1618): it writes a [scenario file](../concepts/scenario-format.md)
-(schema 1.17) that makes the **real station engine** go through the same
+(schema 1.18) that makes the **real station engine** go through the same
 visible steps of one connector, so the engine, its status notifications and its
 own message building take part. Load the file as any scenario
 (`--scenario`, `run_scenario_file`, the console).

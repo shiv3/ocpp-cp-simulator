@@ -1,9 +1,9 @@
-/** Builds the scenario file (schema 1.17) from the steps of an {@link Extraction}. */
+/** Builds the scenario file (schema 1.18) from the steps of an {@link Extraction}. */
 import { SESSION_CONFIG_KEYS } from "./extract";
 import type { Extraction, Step } from "./types";
 
 /** `SCENARIO_SCHEMA_VERSION` of packages/core; a test keeps the two equal. */
-export const TO_SCENARIO_SCHEMA_VERSION = "1.17";
+export const TO_SCENARIO_SCHEMA_VERSION = "1.18";
 
 export interface ScenarioNode {
   readonly id: string;

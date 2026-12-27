@@ -14,6 +14,7 @@ import type {
 import type {
   CallResponseSpec,
   ExternalLimitNodeData,
+  FrameRuleNodeData,
   NotifyKind,
   RemoteStartDetails,
   ScenarioNodeType,
@@ -391,6 +392,9 @@ export interface ScenarioExecutorCallbacks {
   /** #931: set or clear an external electrical limit (`externalLimit`
    *  node); throws when the limit store refuses the request. */
   onExternalLimit?: (data: ExternalLimitNodeData) => void;
+  /** Schema 1.18: arm, release or disarm wire rules for this run; returns how
+   *  many rules were armed, frames released or rules removed. */
+  onFrameRule?: (data: FrameRuleNodeData) => number;
   /** Schema 1.16 `evReady`: `ev_ready` on the run's connector. Throws when
    *  no EV is plugged in. */
   onSetEvReady?: (ready: boolean) => void;

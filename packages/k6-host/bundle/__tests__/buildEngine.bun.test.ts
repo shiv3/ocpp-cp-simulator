@@ -7,6 +7,7 @@ describe("k6 engine bundle (#1126)", () => {
     // The full bundle is ~3.8 MB; v2.x schemas, X.509, SOAP and `ws` are out.
     expect(code.length).toBeLessThan(1_300_000);
     expect(stubbed).toContain("ws");
+    expect(stubbed).toContain("../transport/soap");
     expect(stubbed).toContain("packages/ocpp/src/v201/schemas.ts");
     expect(stubbed).toContain("packages/ocpp/src/v21/schemas.ts");
 

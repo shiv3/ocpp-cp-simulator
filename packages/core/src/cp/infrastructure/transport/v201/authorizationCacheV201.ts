@@ -1,7 +1,7 @@
 import type {
   IdTokenInfoType,
   IdTokenType,
-} from "@ocpp-cp-simulator/ocpp/v201/types/authorize-response";
+} from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type { CsmsAuthorizationResult } from "../../../domain/auth/StationAuthorization";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 

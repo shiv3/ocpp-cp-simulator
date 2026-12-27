@@ -2,187 +2,189 @@
 
 import { validateOCPPPayload } from "../validate";
 import { v21Schemas } from "./schemas";
-import type { AdjustPeriodicEventStreamRequestV21 } from "./types/adjust-periodic-event-stream-request";
-import type { AdjustPeriodicEventStreamResponseV21 } from "./types/adjust-periodic-event-stream-response";
-import type { AFRRSignalRequestV21 } from "./types/afrr-signal-request";
-import type { AFRRSignalResponseV21 } from "./types/afrr-signal-response";
-import type { AuthorizeRequestV21 } from "./types/authorize-request";
-import type { AuthorizeResponseV21 } from "./types/authorize-response";
-import type { BatterySwapRequestV21 } from "./types/battery-swap-request";
-import type { BatterySwapResponseV21 } from "./types/battery-swap-response";
-import type { BootNotificationRequestV21 } from "./types/boot-notification-request";
-import type { BootNotificationResponseV21 } from "./types/boot-notification-response";
-import type { CancelReservationRequestV21 } from "./types/cancel-reservation-request";
-import type { CancelReservationResponseV21 } from "./types/cancel-reservation-response";
-import type { CertificateSignedRequestV21 } from "./types/certificate-signed-request";
-import type { CertificateSignedResponseV21 } from "./types/certificate-signed-response";
-import type { ChangeAvailabilityRequestV21 } from "./types/change-availability-request";
-import type { ChangeAvailabilityResponseV21 } from "./types/change-availability-response";
-import type { ChangeTransactionTariffRequestV21 } from "./types/change-transaction-tariff-request";
-import type { ChangeTransactionTariffResponseV21 } from "./types/change-transaction-tariff-response";
-import type { ClearCacheRequestV21 } from "./types/clear-cache-request";
-import type { ClearCacheResponseV21 } from "./types/clear-cache-response";
-import type { ClearChargingProfileRequestV21 } from "./types/clear-charging-profile-request";
-import type { ClearChargingProfileResponseV21 } from "./types/clear-charging-profile-response";
-import type { ClearDERControlRequestV21 } from "./types/clear-der-control-request";
-import type { ClearDERControlResponseV21 } from "./types/clear-der-control-response";
-import type { ClearDisplayMessageRequestV21 } from "./types/clear-display-message-request";
-import type { ClearDisplayMessageResponseV21 } from "./types/clear-display-message-response";
-import type { ClearedChargingLimitRequestV21 } from "./types/cleared-charging-limit-request";
-import type { ClearedChargingLimitResponseV21 } from "./types/cleared-charging-limit-response";
-import type { ClearTariffsRequestV21 } from "./types/clear-tariffs-request";
-import type { ClearTariffsResponseV21 } from "./types/clear-tariffs-response";
-import type { ClearVariableMonitoringRequestV21 } from "./types/clear-variable-monitoring-request";
-import type { ClearVariableMonitoringResponseV21 } from "./types/clear-variable-monitoring-response";
-import type { ClosePeriodicEventStreamRequestV21 } from "./types/close-periodic-event-stream-request";
-import type { ClosePeriodicEventStreamResponseV21 } from "./types/close-periodic-event-stream-response";
-import type { CostUpdatedRequestV21 } from "./types/cost-updated-request";
-import type { CostUpdatedResponseV21 } from "./types/cost-updated-response";
-import type { CustomerInformationRequestV21 } from "./types/customer-information-request";
-import type { CustomerInformationResponseV21 } from "./types/customer-information-response";
-import type { DataTransferRequestV21 } from "./types/data-transfer-request";
-import type { DataTransferResponseV21 } from "./types/data-transfer-response";
-import type { DeleteCertificateRequestV21 } from "./types/delete-certificate-request";
-import type { DeleteCertificateResponseV21 } from "./types/delete-certificate-response";
-import type { FirmwareStatusNotificationRequestV21 } from "./types/firmware-status-notification-request";
-import type { FirmwareStatusNotificationResponseV21 } from "./types/firmware-status-notification-response";
-import type { Get15118EVCertificateRequestV21 } from "./types/get15118-ev-certificate-request";
-import type { Get15118EVCertificateResponseV21 } from "./types/get15118-ev-certificate-response";
-import type { GetBaseReportRequestV21 } from "./types/get-base-report-request";
-import type { GetBaseReportResponseV21 } from "./types/get-base-report-response";
-import type { GetCertificateChainStatusRequestV21 } from "./types/get-certificate-chain-status-request";
-import type { GetCertificateChainStatusResponseV21 } from "./types/get-certificate-chain-status-response";
-import type { GetCertificateStatusRequestV21 } from "./types/get-certificate-status-request";
-import type { GetCertificateStatusResponseV21 } from "./types/get-certificate-status-response";
-import type { GetChargingProfilesRequestV21 } from "./types/get-charging-profiles-request";
-import type { GetChargingProfilesResponseV21 } from "./types/get-charging-profiles-response";
-import type { GetCompositeScheduleRequestV21 } from "./types/get-composite-schedule-request";
-import type { GetCompositeScheduleResponseV21 } from "./types/get-composite-schedule-response";
-import type { GetDERControlRequestV21 } from "./types/get-der-control-request";
-import type { GetDERControlResponseV21 } from "./types/get-der-control-response";
-import type { GetDisplayMessagesRequestV21 } from "./types/get-display-messages-request";
-import type { GetDisplayMessagesResponseV21 } from "./types/get-display-messages-response";
-import type { GetInstalledCertificateIdsRequestV21 } from "./types/get-installed-certificate-ids-request";
-import type { GetInstalledCertificateIdsResponseV21 } from "./types/get-installed-certificate-ids-response";
-import type { GetLocalListVersionRequestV21 } from "./types/get-local-list-version-request";
-import type { GetLocalListVersionResponseV21 } from "./types/get-local-list-version-response";
-import type { GetLogRequestV21 } from "./types/get-log-request";
-import type { GetLogResponseV21 } from "./types/get-log-response";
-import type { GetMonitoringReportRequestV21 } from "./types/get-monitoring-report-request";
-import type { GetMonitoringReportResponseV21 } from "./types/get-monitoring-report-response";
-import type { GetPeriodicEventStreamRequestV21 } from "./types/get-periodic-event-stream-request";
-import type { GetPeriodicEventStreamResponseV21 } from "./types/get-periodic-event-stream-response";
-import type { GetReportRequestV21 } from "./types/get-report-request";
-import type { GetReportResponseV21 } from "./types/get-report-response";
-import type { GetTariffsRequestV21 } from "./types/get-tariffs-request";
-import type { GetTariffsResponseV21 } from "./types/get-tariffs-response";
-import type { GetTransactionStatusRequestV21 } from "./types/get-transaction-status-request";
-import type { GetTransactionStatusResponseV21 } from "./types/get-transaction-status-response";
-import type { GetVariablesRequestV21 } from "./types/get-variables-request";
-import type { GetVariablesResponseV21 } from "./types/get-variables-response";
-import type { HeartbeatRequestV21 } from "./types/heartbeat-request";
-import type { HeartbeatResponseV21 } from "./types/heartbeat-response";
-import type { InstallCertificateRequestV21 } from "./types/install-certificate-request";
-import type { InstallCertificateResponseV21 } from "./types/install-certificate-response";
-import type { LogStatusNotificationRequestV21 } from "./types/log-status-notification-request";
-import type { LogStatusNotificationResponseV21 } from "./types/log-status-notification-response";
-import type { MeterValuesRequestV21 } from "./types/meter-values-request";
-import type { MeterValuesResponseV21 } from "./types/meter-values-response";
-import type { NotifyAllowedEnergyTransferRequestV21 } from "./types/notify-allowed-energy-transfer-request";
-import type { NotifyAllowedEnergyTransferResponseV21 } from "./types/notify-allowed-energy-transfer-response";
-import type { NotifyChargingLimitRequestV21 } from "./types/notify-charging-limit-request";
-import type { NotifyChargingLimitResponseV21 } from "./types/notify-charging-limit-response";
-import type { NotifyCustomerInformationRequestV21 } from "./types/notify-customer-information-request";
-import type { NotifyCustomerInformationResponseV21 } from "./types/notify-customer-information-response";
-import type { NotifyDERAlarmRequestV21 } from "./types/notify-der-alarm-request";
-import type { NotifyDERAlarmResponseV21 } from "./types/notify-der-alarm-response";
-import type { NotifyDERStartStopRequestV21 } from "./types/notify-der-start-stop-request";
-import type { NotifyDERStartStopResponseV21 } from "./types/notify-der-start-stop-response";
-import type { NotifyDisplayMessagesRequestV21 } from "./types/notify-display-messages-request";
-import type { NotifyDisplayMessagesResponseV21 } from "./types/notify-display-messages-response";
-import type { NotifyEVChargingNeedsRequestV21 } from "./types/notify-ev-charging-needs-request";
-import type { NotifyEVChargingNeedsResponseV21 } from "./types/notify-ev-charging-needs-response";
-import type { NotifyEVChargingScheduleRequestV21 } from "./types/notify-ev-charging-schedule-request";
-import type { NotifyEVChargingScheduleResponseV21 } from "./types/notify-ev-charging-schedule-response";
-import type { NotifyEventRequestV21 } from "./types/notify-event-request";
-import type { NotifyEventResponseV21 } from "./types/notify-event-response";
-import type { NotifyMonitoringReportRequestV21 } from "./types/notify-monitoring-report-request";
-import type { NotifyMonitoringReportResponseV21 } from "./types/notify-monitoring-report-response";
-import type { NotifyPeriodicEventStreamRequestV21 } from "./types/notify-periodic-event-stream-request";
-import type { NotifyPriorityChargingRequestV21 } from "./types/notify-priority-charging-request";
-import type { NotifyPriorityChargingResponseV21 } from "./types/notify-priority-charging-response";
-import type { NotifyReportRequestV21 } from "./types/notify-report-request";
-import type { NotifyReportResponseV21 } from "./types/notify-report-response";
-import type { NotifySettlementRequestV21 } from "./types/notify-settlement-request";
-import type { NotifySettlementResponseV21 } from "./types/notify-settlement-response";
-import type { NotifyWebPaymentStartedRequestV21 } from "./types/notify-web-payment-started-request";
-import type { NotifyWebPaymentStartedResponseV21 } from "./types/notify-web-payment-started-response";
-import type { OpenPeriodicEventStreamRequestV21 } from "./types/open-periodic-event-stream-request";
-import type { OpenPeriodicEventStreamResponseV21 } from "./types/open-periodic-event-stream-response";
-import type { PublishFirmwareRequestV21 } from "./types/publish-firmware-request";
-import type { PublishFirmwareResponseV21 } from "./types/publish-firmware-response";
-import type { PublishFirmwareStatusNotificationRequestV21 } from "./types/publish-firmware-status-notification-request";
-import type { PublishFirmwareStatusNotificationResponseV21 } from "./types/publish-firmware-status-notification-response";
-import type { PullDynamicScheduleUpdateRequestV21 } from "./types/pull-dynamic-schedule-update-request";
-import type { PullDynamicScheduleUpdateResponseV21 } from "./types/pull-dynamic-schedule-update-response";
-import type { ReportChargingProfilesRequestV21 } from "./types/report-charging-profiles-request";
-import type { ReportChargingProfilesResponseV21 } from "./types/report-charging-profiles-response";
-import type { ReportDERControlRequestV21 } from "./types/report-der-control-request";
-import type { ReportDERControlResponseV21 } from "./types/report-der-control-response";
-import type { RequestBatterySwapRequestV21 } from "./types/request-battery-swap-request";
-import type { RequestBatterySwapResponseV21 } from "./types/request-battery-swap-response";
-import type { RequestStartTransactionRequestV21 } from "./types/request-start-transaction-request";
-import type { RequestStartTransactionResponseV21 } from "./types/request-start-transaction-response";
-import type { RequestStopTransactionRequestV21 } from "./types/request-stop-transaction-request";
-import type { RequestStopTransactionResponseV21 } from "./types/request-stop-transaction-response";
-import type { ReservationStatusUpdateRequestV21 } from "./types/reservation-status-update-request";
-import type { ReservationStatusUpdateResponseV21 } from "./types/reservation-status-update-response";
-import type { ReserveNowRequestV21 } from "./types/reserve-now-request";
-import type { ReserveNowResponseV21 } from "./types/reserve-now-response";
-import type { ResetRequestV21 } from "./types/reset-request";
-import type { ResetResponseV21 } from "./types/reset-response";
-import type { SecurityEventNotificationRequestV21 } from "./types/security-event-notification-request";
-import type { SecurityEventNotificationResponseV21 } from "./types/security-event-notification-response";
-import type { SendLocalListRequestV21 } from "./types/send-local-list-request";
-import type { SendLocalListResponseV21 } from "./types/send-local-list-response";
-import type { SetChargingProfileRequestV21 } from "./types/set-charging-profile-request";
-import type { SetChargingProfileResponseV21 } from "./types/set-charging-profile-response";
-import type { SetDefaultTariffRequestV21 } from "./types/set-default-tariff-request";
-import type { SetDefaultTariffResponseV21 } from "./types/set-default-tariff-response";
-import type { SetDERControlRequestV21 } from "./types/set-der-control-request";
-import type { SetDERControlResponseV21 } from "./types/set-der-control-response";
-import type { SetDisplayMessageRequestV21 } from "./types/set-display-message-request";
-import type { SetDisplayMessageResponseV21 } from "./types/set-display-message-response";
-import type { SetMonitoringBaseRequestV21 } from "./types/set-monitoring-base-request";
-import type { SetMonitoringBaseResponseV21 } from "./types/set-monitoring-base-response";
-import type { SetMonitoringLevelRequestV21 } from "./types/set-monitoring-level-request";
-import type { SetMonitoringLevelResponseV21 } from "./types/set-monitoring-level-response";
-import type { SetNetworkProfileRequestV21 } from "./types/set-network-profile-request";
-import type { SetNetworkProfileResponseV21 } from "./types/set-network-profile-response";
-import type { SetVariableMonitoringRequestV21 } from "./types/set-variable-monitoring-request";
-import type { SetVariableMonitoringResponseV21 } from "./types/set-variable-monitoring-response";
-import type { SetVariablesRequestV21 } from "./types/set-variables-request";
-import type { SetVariablesResponseV21 } from "./types/set-variables-response";
-import type { SignCertificateRequestV21 } from "./types/sign-certificate-request";
-import type { SignCertificateResponseV21 } from "./types/sign-certificate-response";
-import type { StatusNotificationRequestV21 } from "./types/status-notification-request";
-import type { StatusNotificationResponseV21 } from "./types/status-notification-response";
-import type { TransactionEventRequestV21 } from "./types/transaction-event-request";
-import type { TransactionEventResponseV21 } from "./types/transaction-event-response";
-import type { TriggerMessageRequestV21 } from "./types/trigger-message-request";
-import type { TriggerMessageResponseV21 } from "./types/trigger-message-response";
-import type { UnlockConnectorRequestV21 } from "./types/unlock-connector-request";
-import type { UnlockConnectorResponseV21 } from "./types/unlock-connector-response";
-import type { UnpublishFirmwareRequestV21 } from "./types/unpublish-firmware-request";
-import type { UnpublishFirmwareResponseV21 } from "./types/unpublish-firmware-response";
-import type { UpdateDynamicScheduleRequestV21 } from "./types/update-dynamic-schedule-request";
-import type { UpdateDynamicScheduleResponseV21 } from "./types/update-dynamic-schedule-response";
-import type { UpdateFirmwareRequestV21 } from "./types/update-firmware-request";
-import type { UpdateFirmwareResponseV21 } from "./types/update-firmware-response";
-import type { UsePriorityChargingRequestV21 } from "./types/use-priority-charging-request";
-import type { UsePriorityChargingResponseV21 } from "./types/use-priority-charging-response";
-import type { VatNumberValidationRequestV21 } from "./types/vat-number-validation-request";
-import type { VatNumberValidationResponseV21 } from "./types/vat-number-validation-response";
+import type {
+  AdjustPeriodicEventStreamRequest as AdjustPeriodicEventStreamRequestV21,
+  AdjustPeriodicEventStreamResponse as AdjustPeriodicEventStreamResponseV21,
+  AFRRSignalRequest as AFRRSignalRequestV21,
+  AFRRSignalResponse as AFRRSignalResponseV21,
+  AuthorizeRequest as AuthorizeRequestV21,
+  AuthorizeResponse as AuthorizeResponseV21,
+  BatterySwapRequest as BatterySwapRequestV21,
+  BatterySwapResponse as BatterySwapResponseV21,
+  BootNotificationRequest as BootNotificationRequestV21,
+  BootNotificationResponse as BootNotificationResponseV21,
+  CancelReservationRequest as CancelReservationRequestV21,
+  CancelReservationResponse as CancelReservationResponseV21,
+  CertificateSignedRequest as CertificateSignedRequestV21,
+  CertificateSignedResponse as CertificateSignedResponseV21,
+  ChangeAvailabilityRequest as ChangeAvailabilityRequestV21,
+  ChangeAvailabilityResponse as ChangeAvailabilityResponseV21,
+  ChangeTransactionTariffRequest as ChangeTransactionTariffRequestV21,
+  ChangeTransactionTariffResponse as ChangeTransactionTariffResponseV21,
+  ClearCacheRequest as ClearCacheRequestV21,
+  ClearCacheResponse as ClearCacheResponseV21,
+  ClearChargingProfileRequest as ClearChargingProfileRequestV21,
+  ClearChargingProfileResponse as ClearChargingProfileResponseV21,
+  ClearDERControlRequest as ClearDERControlRequestV21,
+  ClearDERControlResponse as ClearDERControlResponseV21,
+  ClearDisplayMessageRequest as ClearDisplayMessageRequestV21,
+  ClearDisplayMessageResponse as ClearDisplayMessageResponseV21,
+  ClearedChargingLimitRequest as ClearedChargingLimitRequestV21,
+  ClearedChargingLimitResponse as ClearedChargingLimitResponseV21,
+  ClearTariffsRequest as ClearTariffsRequestV21,
+  ClearTariffsResponse as ClearTariffsResponseV21,
+  ClearVariableMonitoringRequest as ClearVariableMonitoringRequestV21,
+  ClearVariableMonitoringResponse as ClearVariableMonitoringResponseV21,
+  ClosePeriodicEventStreamRequest as ClosePeriodicEventStreamRequestV21,
+  ClosePeriodicEventStreamResponse as ClosePeriodicEventStreamResponseV21,
+  CostUpdatedRequest as CostUpdatedRequestV21,
+  CostUpdatedResponse as CostUpdatedResponseV21,
+  CustomerInformationRequest as CustomerInformationRequestV21,
+  CustomerInformationResponse as CustomerInformationResponseV21,
+  DataTransferRequest as DataTransferRequestV21,
+  DataTransferResponse as DataTransferResponseV21,
+  DeleteCertificateRequest as DeleteCertificateRequestV21,
+  DeleteCertificateResponse as DeleteCertificateResponseV21,
+  FirmwareStatusNotificationRequest as FirmwareStatusNotificationRequestV21,
+  FirmwareStatusNotificationResponse as FirmwareStatusNotificationResponseV21,
+  Get15118EVCertificateRequest as Get15118EVCertificateRequestV21,
+  Get15118EVCertificateResponse as Get15118EVCertificateResponseV21,
+  GetBaseReportRequest as GetBaseReportRequestV21,
+  GetBaseReportResponse as GetBaseReportResponseV21,
+  GetCertificateChainStatusRequest as GetCertificateChainStatusRequestV21,
+  GetCertificateChainStatusResponse as GetCertificateChainStatusResponseV21,
+  GetCertificateStatusRequest as GetCertificateStatusRequestV21,
+  GetCertificateStatusResponse as GetCertificateStatusResponseV21,
+  GetChargingProfilesRequest as GetChargingProfilesRequestV21,
+  GetChargingProfilesResponse as GetChargingProfilesResponseV21,
+  GetCompositeScheduleRequest as GetCompositeScheduleRequestV21,
+  GetCompositeScheduleResponse as GetCompositeScheduleResponseV21,
+  GetDERControlRequest as GetDERControlRequestV21,
+  GetDERControlResponse as GetDERControlResponseV21,
+  GetDisplayMessagesRequest as GetDisplayMessagesRequestV21,
+  GetDisplayMessagesResponse as GetDisplayMessagesResponseV21,
+  GetInstalledCertificateIdsRequest as GetInstalledCertificateIdsRequestV21,
+  GetInstalledCertificateIdsResponse as GetInstalledCertificateIdsResponseV21,
+  GetLocalListVersionRequest as GetLocalListVersionRequestV21,
+  GetLocalListVersionResponse as GetLocalListVersionResponseV21,
+  GetLogRequest as GetLogRequestV21,
+  GetLogResponse as GetLogResponseV21,
+  GetMonitoringReportRequest as GetMonitoringReportRequestV21,
+  GetMonitoringReportResponse as GetMonitoringReportResponseV21,
+  GetPeriodicEventStreamRequest as GetPeriodicEventStreamRequestV21,
+  GetPeriodicEventStreamResponse as GetPeriodicEventStreamResponseV21,
+  GetReportRequest as GetReportRequestV21,
+  GetReportResponse as GetReportResponseV21,
+  GetTariffsRequest as GetTariffsRequestV21,
+  GetTariffsResponse as GetTariffsResponseV21,
+  GetTransactionStatusRequest as GetTransactionStatusRequestV21,
+  GetTransactionStatusResponse as GetTransactionStatusResponseV21,
+  GetVariablesRequest as GetVariablesRequestV21,
+  GetVariablesResponse as GetVariablesResponseV21,
+  HeartbeatRequest as HeartbeatRequestV21,
+  HeartbeatResponse as HeartbeatResponseV21,
+  InstallCertificateRequest as InstallCertificateRequestV21,
+  InstallCertificateResponse as InstallCertificateResponseV21,
+  LogStatusNotificationRequest as LogStatusNotificationRequestV21,
+  LogStatusNotificationResponse as LogStatusNotificationResponseV21,
+  MeterValuesRequest as MeterValuesRequestV21,
+  MeterValuesResponse as MeterValuesResponseV21,
+  NotifyAllowedEnergyTransferRequest as NotifyAllowedEnergyTransferRequestV21,
+  NotifyAllowedEnergyTransferResponse as NotifyAllowedEnergyTransferResponseV21,
+  NotifyChargingLimitRequest as NotifyChargingLimitRequestV21,
+  NotifyChargingLimitResponse as NotifyChargingLimitResponseV21,
+  NotifyCustomerInformationRequest as NotifyCustomerInformationRequestV21,
+  NotifyCustomerInformationResponse as NotifyCustomerInformationResponseV21,
+  NotifyDERAlarmRequest as NotifyDERAlarmRequestV21,
+  NotifyDERAlarmResponse as NotifyDERAlarmResponseV21,
+  NotifyDERStartStopRequest as NotifyDERStartStopRequestV21,
+  NotifyDERStartStopResponse as NotifyDERStartStopResponseV21,
+  NotifyDisplayMessagesRequest as NotifyDisplayMessagesRequestV21,
+  NotifyDisplayMessagesResponse as NotifyDisplayMessagesResponseV21,
+  NotifyEVChargingNeedsRequest as NotifyEVChargingNeedsRequestV21,
+  NotifyEVChargingNeedsResponse as NotifyEVChargingNeedsResponseV21,
+  NotifyEVChargingScheduleRequest as NotifyEVChargingScheduleRequestV21,
+  NotifyEVChargingScheduleResponse as NotifyEVChargingScheduleResponseV21,
+  NotifyEventRequest as NotifyEventRequestV21,
+  NotifyEventResponse as NotifyEventResponseV21,
+  NotifyMonitoringReportRequest as NotifyMonitoringReportRequestV21,
+  NotifyMonitoringReportResponse as NotifyMonitoringReportResponseV21,
+  NotifyPeriodicEventStream as NotifyPeriodicEventStreamRequestV21,
+  NotifyPriorityChargingRequest as NotifyPriorityChargingRequestV21,
+  NotifyPriorityChargingResponse as NotifyPriorityChargingResponseV21,
+  NotifyReportRequest as NotifyReportRequestV21,
+  NotifyReportResponse as NotifyReportResponseV21,
+  NotifySettlementRequest as NotifySettlementRequestV21,
+  NotifySettlementResponse as NotifySettlementResponseV21,
+  NotifyWebPaymentStartedRequest as NotifyWebPaymentStartedRequestV21,
+  NotifyWebPaymentStartedResponse as NotifyWebPaymentStartedResponseV21,
+  OpenPeriodicEventStreamRequest as OpenPeriodicEventStreamRequestV21,
+  OpenPeriodicEventStreamResponse as OpenPeriodicEventStreamResponseV21,
+  PublishFirmwareRequest as PublishFirmwareRequestV21,
+  PublishFirmwareResponse as PublishFirmwareResponseV21,
+  PublishFirmwareStatusNotificationRequest as PublishFirmwareStatusNotificationRequestV21,
+  PublishFirmwareStatusNotificationResponse as PublishFirmwareStatusNotificationResponseV21,
+  PullDynamicScheduleUpdateRequest as PullDynamicScheduleUpdateRequestV21,
+  PullDynamicScheduleUpdateResponse as PullDynamicScheduleUpdateResponseV21,
+  ReportChargingProfilesRequest as ReportChargingProfilesRequestV21,
+  ReportChargingProfilesResponse as ReportChargingProfilesResponseV21,
+  ReportDERControlRequest as ReportDERControlRequestV21,
+  ReportDERControlResponse as ReportDERControlResponseV21,
+  RequestBatterySwapRequest as RequestBatterySwapRequestV21,
+  RequestBatterySwapResponse as RequestBatterySwapResponseV21,
+  RequestStartTransactionRequest as RequestStartTransactionRequestV21,
+  RequestStartTransactionResponse as RequestStartTransactionResponseV21,
+  RequestStopTransactionRequest as RequestStopTransactionRequestV21,
+  RequestStopTransactionResponse as RequestStopTransactionResponseV21,
+  ReservationStatusUpdateRequest as ReservationStatusUpdateRequestV21,
+  ReservationStatusUpdateResponse as ReservationStatusUpdateResponseV21,
+  ReserveNowRequest as ReserveNowRequestV21,
+  ReserveNowResponse as ReserveNowResponseV21,
+  ResetRequest as ResetRequestV21,
+  ResetResponse as ResetResponseV21,
+  SecurityEventNotificationRequest as SecurityEventNotificationRequestV21,
+  SecurityEventNotificationResponse as SecurityEventNotificationResponseV21,
+  SendLocalListRequest as SendLocalListRequestV21,
+  SendLocalListResponse as SendLocalListResponseV21,
+  SetChargingProfileRequest as SetChargingProfileRequestV21,
+  SetChargingProfileResponse as SetChargingProfileResponseV21,
+  SetDefaultTariffRequest as SetDefaultTariffRequestV21,
+  SetDefaultTariffResponse as SetDefaultTariffResponseV21,
+  SetDERControlRequest as SetDERControlRequestV21,
+  SetDERControlResponse as SetDERControlResponseV21,
+  SetDisplayMessageRequest as SetDisplayMessageRequestV21,
+  SetDisplayMessageResponse as SetDisplayMessageResponseV21,
+  SetMonitoringBaseRequest as SetMonitoringBaseRequestV21,
+  SetMonitoringBaseResponse as SetMonitoringBaseResponseV21,
+  SetMonitoringLevelRequest as SetMonitoringLevelRequestV21,
+  SetMonitoringLevelResponse as SetMonitoringLevelResponseV21,
+  SetNetworkProfileRequest as SetNetworkProfileRequestV21,
+  SetNetworkProfileResponse as SetNetworkProfileResponseV21,
+  SetVariableMonitoringRequest as SetVariableMonitoringRequestV21,
+  SetVariableMonitoringResponse as SetVariableMonitoringResponseV21,
+  SetVariablesRequest as SetVariablesRequestV21,
+  SetVariablesResponse as SetVariablesResponseV21,
+  SignCertificateRequest as SignCertificateRequestV21,
+  SignCertificateResponse as SignCertificateResponseV21,
+  StatusNotificationRequest as StatusNotificationRequestV21,
+  StatusNotificationResponse as StatusNotificationResponseV21,
+  TransactionEventRequest as TransactionEventRequestV21,
+  TransactionEventResponse as TransactionEventResponseV21,
+  TriggerMessageRequest as TriggerMessageRequestV21,
+  TriggerMessageResponse as TriggerMessageResponseV21,
+  UnlockConnectorRequest as UnlockConnectorRequestV21,
+  UnlockConnectorResponse as UnlockConnectorResponseV21,
+  UnpublishFirmwareRequest as UnpublishFirmwareRequestV21,
+  UnpublishFirmwareResponse as UnpublishFirmwareResponseV21,
+  UpdateDynamicScheduleRequest as UpdateDynamicScheduleRequestV21,
+  UpdateDynamicScheduleResponse as UpdateDynamicScheduleResponseV21,
+  UpdateFirmwareRequest as UpdateFirmwareRequestV21,
+  UpdateFirmwareResponse as UpdateFirmwareResponseV21,
+  UsePriorityChargingRequest as UsePriorityChargingRequestV21,
+  UsePriorityChargingResponse as UsePriorityChargingResponseV21,
+  VatNumberValidationRequest as VatNumberValidationRequestV21,
+  VatNumberValidationResponse as VatNumberValidationResponseV21,
+} from "@open-ocpp-stack/ocpp-ts/model/v21";
 
 export const isValidAdjustPeriodicEventStreamRequestV21 = (
   data: unknown,

@@ -23,7 +23,9 @@ const ref: StartRef = {
   startedAt: "2026-01-01T00:00:00Z",
 };
 
-function entry(over: Partial<SerialEntry> & { payload: unknown }): SerialEntry {
+function entry(
+  over: Omit<Partial<SerialEntry>, "payload"> & { payload: unknown },
+): SerialEntry {
   return {
     action: OCPPAction.StopTransaction,
     id: "1",

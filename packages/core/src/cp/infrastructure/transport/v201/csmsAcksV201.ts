@@ -24,7 +24,7 @@ import {
   SEND_LOCAL_LIST_MAX_BYTES,
 } from "../../../domain/auth/LocalAuthList";
 import { LogType } from "../../../shared/Logger";
-import type { SendLocalListStatusEnumType } from "@ocpp-cp-simulator/ocpp/v201/types/send-local-list-response";
+import type { SendLocalListStatusEnumType } from "@open-ocpp-stack/ocpp-ts/model/v201";
 
 type V201AckHandler = (
   payload: unknown,

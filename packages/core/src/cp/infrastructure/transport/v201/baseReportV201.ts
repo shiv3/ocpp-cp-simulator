@@ -99,16 +99,20 @@ export function buildBaseReportData(
         value: String(value),
         mutability: "ReadWrite" as const,
       });
-      datum.variableAttribute = [
-        actual,
-        {
-          type: "Target",
-          ...(target !== undefined && { value: String(target) }),
-          mutability: "ReadWrite",
-        },
-        ...(minSet !== undefined ? [attribute("MinSet", minSet)] : []),
-        ...(maxSet !== undefined ? [attribute("MaxSet", maxSet)] : []),
-      ] as ReportDataType["variableAttribute"];
+      reportData.push({
+        ...datum,
+        variableAttribute: [
+          actual,
+          {
+            type: "Target",
+            ...(target !== undefined && { value: String(target) }),
+            mutability: "ReadWrite",
+          },
+          ...(minSet !== undefined ? [attribute("MinSet", minSet)] : []),
+          ...(maxSet !== undefined ? [attribute("MaxSet", maxSet)] : []),
+        ] as ReportDataType["variableAttribute"],
+      });
+      continue;
     }
     reportData.push(datum);
   }

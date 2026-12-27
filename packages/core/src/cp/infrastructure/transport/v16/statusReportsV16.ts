@@ -2,6 +2,7 @@
 // OCPPMessageHandler: the station event, turned into its CALL (M10).
 import type {
   DiagnosticsStatusNotificationRequestV16,
+  LogStatusNotificationRequestV16,
   SignedFirmwareStatusNotificationRequestV16,
 } from "@ocpp-cp-simulator/ocpp/index";
 import type { StatusReport } from "../../../domain/transport/StationEvent";
@@ -101,10 +102,11 @@ export class StatusReportsV16 {
    */
   private log(status: UploadLogStatus, requestId?: number): void {
     const messageId = this.generateMessageId();
+    // `AcceptedCanceled` is not a 1.6 status: the payload is sent as given.
     const payload = {
       status,
       ...(requestId !== undefined ? { requestId } : {}),
-    };
+    } as LogStatusNotificationRequestV16;
     this.delivery.sendRequest(
       OCPPAction.LogStatusNotification,
       messageId,

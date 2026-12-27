@@ -10,13 +10,10 @@ import {
 import { basename, dirname, join, relative, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { compile } from "json-schema-to-typescript";
-import type { JSONSchema } from "json-schema-to-typescript";
-import { actionInitiators } from "./ocpp-action-directions";
+import { actionCatalog } from "@open-ocpp-stack/ocpp-ts/model";
 
 type Version = "v16" | "v201" | "v21";
 type MessageKind = "Request" | "Response";
-type JsonObject = Record<string, unknown>;
 
 interface MessageSpec {
   action: string;
@@ -24,7 +21,6 @@ interface MessageSpec {
   schemaImportName: string;
   schemaKey: string;
   sourcePath: string;
-  typeFileBase: string;
   typeName: string;
   version: Version;
   versionSuffix: string;
@@ -35,6 +31,12 @@ const versionSuffixes: Record<Version, string> = {
   v16: "V16",
   v201: "V201",
   v21: "V21",
+};
+/** The SDK model entry point and version literal of each version. */
+const sdkVersions: Record<Version, string> = {
+  v16: "1.6",
+  v201: "2.0.1",
+  v21: "2.1",
 };
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const vendorDir = join(rootDir, "packages", "ocpp", "vendor", "ocpp-schemas");
@@ -78,39 +80,8 @@ const nestedV201Exports = [
   "VariableCharacteristicsType",
 ];
 
-function isJsonObject(value: unknown): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-async function readJsonObject(path: string): Promise<JsonObject> {
-  const parsed: unknown = JSON.parse(await readFile(path, "utf8"));
-
-  if (!isJsonObject(parsed)) {
-    throw new Error(`${path} did not contain a JSON object`);
-  }
-
-  return parsed;
-}
-
-function cloneJsonObject(value: JsonObject): JsonObject {
-  const cloned: unknown = JSON.parse(JSON.stringify(value));
-
-  if (!isJsonObject(cloned)) {
-    throw new Error("JSON object clone did not produce an object");
-  }
-
-  return cloned;
-}
-
 function lowerFirst(value: string): string {
   return `${value.charAt(0).toLowerCase()}${value.slice(1)}`;
-}
-
-function kebabCase(value: string): string {
-  return value
-    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1-$2")
-    .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
-    .toLowerCase();
 }
 
 function modulePath(fromDir: string, toPath: string): string {
@@ -152,7 +123,6 @@ async function discoverSpecs(version: Version): Promise<MessageSpec[]> {
         schemaImportName: `${schemaKey}Schema`,
         schemaKey,
         sourcePath: join(versionDir, file),
-        typeFileBase: kebabCase(baseName),
         typeName,
         version,
         versionSuffix,
@@ -166,34 +136,33 @@ async function writeGenerated(path: string, contents: string): Promise<void> {
   await writeFile(path, `${contents.trimEnd()}\n`, "utf8");
 }
 
-function stripSchemaComments(contents: string): string {
-  return contents
-    .replace(/\/\*\*[\s\S]*?\*\/\n?/g, "")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+/**
+ * The payload types are the SDK's (open-ocpp-stack/ocpp-ts#111, lot 3): one
+ * import of `@open-ocpp-stack/ocpp-ts/model/<version>` that names each SDK
+ * type under the simulator's versioned name. A SEND action of 2.1 has no
+ * response, and the SDK names its payload after the action.
+ */
+function sdkName(spec: MessageSpec, specs: MessageSpec[]): string {
+  const answered = specs.some(
+    (other) => other.kind === "Response" && other.action === spec.action,
+  );
+
+  return spec.kind === "Request" && !answered
+    ? spec.action
+    : spec.typeName.slice(0, -spec.versionSuffix.length);
 }
 
-async function writeTypeFile(spec: MessageSpec): Promise<void> {
-  const schema = cloneJsonObject(await readJsonObject(spec.sourcePath));
-  schema.title = spec.typeName;
-
-  const compiled = await compile(schema as JSONSchema, spec.typeName, {
-    bannerComment: "",
-    format: false,
-    style: {
-      semi: true,
-      singleQuote: false,
-      tabWidth: 2,
-      trailingComma: "all",
-    },
-    unknownAny: true,
-    unreachableDefinitions: false,
-  });
-
-  await writeGenerated(
-    join(outputDir, spec.version, "types", `${spec.typeFileBase}.ts`),
-    `${generatedHeader}${stripSchemaComments(compiled)}`,
+function sdkTypeStatement(
+  keyword: "import" | "export",
+  version: Version,
+  specs: MessageSpec[],
+  extra: string[] = [],
+): string {
+  const names = specs.map(
+    (spec) => `${sdkName(spec, specs)} as ${spec.typeName}`,
   );
+
+  return `${keyword} type { ${[...names, ...extra].join(", ")} } from "@open-ocpp-stack/ocpp-ts/model/${version}";`;
 }
 
 async function writeSchemasFile(
@@ -225,9 +194,6 @@ async function writeValidatorsFile(
   specs: MessageSpec[],
 ): Promise<void> {
   const versionDir = join(outputDir, version);
-  const typeImports = specs.map((spec) => {
-    return `import type { ${spec.typeName} } from "./types/${spec.typeFileBase}";`;
-  });
   const validators = specs.map((spec) => {
     return `export const isValid${spec.typeName} = (
   data: unknown,
@@ -243,7 +209,7 @@ async function writeValidatorsFile(
     join(versionDir, "validators.ts"),
     `${generatedHeader}import { validateOCPPPayload } from "../validate";
 import { ${version}Schemas } from "./schemas";
-${typeImports.join("\n")}
+${sdkTypeStatement("import", version, specs)}
 
 ${validators.join("\n\n")}
 
@@ -260,22 +226,14 @@ async function writeVersionIndex(
   version: Version,
   specs: MessageSpec[],
 ): Promise<void> {
-  const typeExports = specs.map((spec) => {
-    if (version === "v201" && spec.typeName === "NotifyReportRequestV201") {
-      return `export type { ${[spec.typeName, ...nestedV201Exports].join(
-        ", ",
-      )} } from "./types/${spec.typeFileBase}";`;
-    }
-
-    return `export type { ${spec.typeName} } from "./types/${spec.typeFileBase}";`;
-  });
+  const nested = version === "v201" ? nestedV201Exports : [];
 
   await writeGenerated(
     join(outputDir, version, "index.ts"),
     `${generatedHeader}export * from "./schemas";
 export * from "./validators";
 export type * from "./actions";
-${typeExports.join("\n")}`,
+${sdkTypeStatement("export", version, specs, nested)}`,
   );
 }
 
@@ -284,73 +242,35 @@ ${typeExports.join("\n")}`,
  * @ocpp-cp-simulator/ocpp-rpc are built on (#1074): every CALL action with
  * its request and response type, every SEND action (a request schema and no
  * response) with its request type, and for each role the actions it sends
- * and the ones it answers. Types only: nothing here exists at run time.
+ * and the ones it answers. Types only, derived from the SDK's action catalog
+ * (open-ocpp-stack/ocpp-ts#111, lot 3), whose directions replace the table
+ * this generator kept; the Local Controller plays the station role. The
+ * generator refuses to run when the catalog and the vendored schemas do not
+ * name the same actions.
  */
 async function writeActionsFile(
   version: Version,
   specs: MessageSpec[],
 ): Promise<void> {
   const suffix = versionSuffixes[version];
-  const initiators = actionInitiators[version];
-  const requests = new Map<string, MessageSpec>();
-  const responses = new Map<string, MessageSpec>();
+  const sdkVersion = JSON.stringify(sdkVersions[version]);
+  const catalog =
+    actionCatalog[sdkVersions[version] as keyof typeof actionCatalog];
+  const schemaActions = new Set(specs.map((spec) => spec.action));
+  const sdkActions = new Set(Object.keys(catalog));
 
-  for (const spec of specs) {
-    (spec.kind === "Request" ? requests : responses).set(spec.action, spec);
-  }
-
-  for (const action of responses.keys()) {
-    if (!requests.has(action)) {
-      throw new Error(`${version} ${action}: a response schema and no request`);
+  for (const action of schemaActions) {
+    if (!sdkActions.has(action)) {
+      throw new Error(`${version} ${action}: a schema and no SDK action`);
     }
   }
 
-  const actions = [...requests.keys()].sort((left, right) =>
-    left.localeCompare(right),
-  );
-
-  for (const action of actions) {
-    if (initiators[action] === undefined) {
-      throw new Error(
-        `${version} ${action}: no initiator in scripts/ocpp-action-directions.ts`,
-      );
+  for (const action of sdkActions) {
+    if (!schemaActions.has(action)) {
+      throw new Error(`${version} ${action}: an SDK action and no schema`);
     }
   }
 
-  for (const action of Object.keys(initiators)) {
-    if (!requests.has(action)) {
-      throw new Error(
-        `${version} ${action}: in scripts/ocpp-action-directions.ts but no schema`,
-      );
-    }
-  }
-
-  const calls = actions.filter((action) => responses.has(action));
-  const sends = actions.filter((action) => !responses.has(action));
-  const imports = specs.map(
-    (spec) =>
-      `import type { ${spec.typeName} } from "./types/${spec.typeFileBase}";`,
-  );
-  const callEntries = calls.map((action) => {
-    const request = requests.get(action)?.typeName;
-    const response = responses.get(action)?.typeName;
-
-    return `  ${action}: { request: ${request}; response: ${response} };`;
-  });
-  const sendEntries = sends.map(
-    (action) => `  ${action}: { request: ${requests.get(action)?.typeName} };`,
-  );
-  const union = (names: string[], from: "station" | "csms"): string => {
-    const picked = names.filter((action) => {
-      const initiator = initiators[action];
-
-      return initiator === from || initiator === "both";
-    });
-
-    return picked.length === 0
-      ? "never"
-      : picked.map((action) => `\n  | ${JSON.stringify(action)}`).join("");
-  };
   const roleType = (
     name: string,
     own: "ChargingStation" | "Csms",
@@ -365,37 +285,48 @@ async function writeActionsFile(
   /** The SENDs the peer sends and this side takes. */
   readonly receives: Pick<Sends${suffix}, ${peer}SendAction${suffix}>;
 }`;
-  const sendsType =
-    sendEntries.length === 0
-      ? `export type Sends${suffix} = Record<never, never>;`
-      : `export interface Sends${suffix} {
-${sendEntries.join("\n")}
-}`;
 
   await writeGenerated(
     join(outputDir, version, "actions.ts"),
-    `${generatedHeader}${imports.join("\n")}
+    `${generatedHeader}import type {
+  ActionRole,
+  CallAction,
+  RequestOf,
+  ResponseOf,
+  SendAction,
+  SendPayloadOf,
+} from "@open-ocpp-stack/ocpp-ts/model";
+
+/** The station side of a link: a Local Controller plays it towards the CSMS. */
+type StationSide = "station" | "local-controller";
 
 /** Every CALL action of this version: its request and response type. */
-export interface Actions${suffix} {
-${callEntries.join("\n")}
-}
+export type Actions${suffix} = {
+  [A in CallAction<${sdkVersion}, ActionRole>]: {
+    request: RequestOf<${sdkVersion}, A>;
+    response: ResponseOf<${sdkVersion}, A>;
+  };
+};
 
 /** Every SEND action of this version (a request schema and no response):
  *  its request type. Empty before OCPP 2.1. */
-${sendsType}
+export type Sends${suffix} = {
+  [A in SendAction<${sdkVersion}, ActionRole>]: {
+    request: SendPayloadOf<${sdkVersion}, A>;
+  };
+};
 
 /** The CALL actions the Charging Station sends (the CSMS answers them). */
-export type ChargingStationCallAction${suffix} = ${union(calls, "station")};
+export type ChargingStationCallAction${suffix} = CallAction<${sdkVersion}, StationSide>;
 
 /** The CALL actions the CSMS sends (the Charging Station answers them). */
-export type CsmsCallAction${suffix} = ${union(calls, "csms")};
+export type CsmsCallAction${suffix} = CallAction<${sdkVersion}, "csms">;
 
 /** The SEND actions the Charging Station sends. */
-export type ChargingStationSendAction${suffix} = ${union(sends, "station")};
+export type ChargingStationSendAction${suffix} = SendAction<${sdkVersion}, StationSide>;
 
 /** The SEND actions the CSMS sends. */
-export type CsmsSendAction${suffix} = ${union(sends, "csms")};
+export type CsmsSendAction${suffix} = SendAction<${sdkVersion}, "csms">;
 
 /** What a Charging Station sends and answers. */
 ${roleType("ChargingStationRole", "ChargingStation", "Csms")}
@@ -890,7 +821,7 @@ export * from "./v21";`,
     join(outputDir, "types", "v201", "notify-report.ts"),
     `${generatedHeader}export type { ${nestedV201Exports.join(
       ", ",
-    )} } from "../../v201/types/notify-report-request";`,
+    )} } from "@open-ocpp-stack/ocpp-ts/model/v201";`,
   );
 }
 
@@ -942,10 +873,6 @@ async function main(): Promise<void> {
 
     if (!specs) {
       throw new Error(`No schema specs discovered for ${version}`);
-    }
-
-    for (const spec of specs) {
-      await writeTypeFile(spec);
     }
 
     await writeSchemasFile(version, specs);

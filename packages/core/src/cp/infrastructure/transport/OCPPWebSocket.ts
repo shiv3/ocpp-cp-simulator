@@ -11,24 +11,9 @@ import type {
 } from "./wsUrlWithBasic";
 import type { OCPPErrorCode } from "../../domain/types/OcppTypes";
 import type {
-  AuthorizeRequestV16,
-  BootNotificationRequestV16,
-  CertificateSignedResponseV16,
-  HeartbeatRequestV16,
-  MeterValuesRequestV16,
-  SecurityEventNotificationRequestV16,
-  SignCertificateRequestV16,
-  StartTransactionRequestV16,
-  StatusNotificationRequestV16,
-  StopTransactionRequestV16,
-  ChangeConfigurationResponseV16,
-  GetConfigurationResponseV16,
-  GetDiagnosticsResponseV16,
-  RemoteStartTransactionResponseV16,
-  RemoteStopTransactionResponseV16,
-  ResetResponseV16,
-  TriggerMessageResponseV16,
-  UnlockConnectorResponseV16,
+  ActionsV16,
+  ChargingStationCallActionV16,
+  CsmsCallActionV16,
 } from "@ocpp-cp-simulator/ocpp/index";
 import {
   NetworkSimController,
@@ -86,27 +71,13 @@ export type OcppMessagePayload =
   | OcppMessageResponsePayload
   | OcppMessageErrorPayload;
 
+/** A request the station sends on OCPP 1.6, any action. */
 export type OcppMessageRequestPayload =
-  | AuthorizeRequestV16
-  | BootNotificationRequestV16
-  | HeartbeatRequestV16
-  | MeterValuesRequestV16
-  | SecurityEventNotificationRequestV16
-  | SignCertificateRequestV16
-  | StartTransactionRequestV16
-  | StatusNotificationRequestV16
-  | StopTransactionRequestV16;
+  ActionsV16[ChargingStationCallActionV16]["request"];
 
+/** A response the station gives on OCPP 1.6, to any CSMS action. */
 export type OcppMessageResponsePayload =
-  | CertificateSignedResponseV16
-  | ChangeConfigurationResponseV16
-  | GetConfigurationResponseV16
-  | GetDiagnosticsResponseV16
-  | RemoteStartTransactionResponseV16
-  | RemoteStopTransactionResponseV16
-  | ResetResponseV16
-  | TriggerMessageResponseV16
-  | UnlockConnectorResponseV16;
+  ActionsV16[CsmsCallActionV16]["response"];
 
 export type OcppMessageErrorPayload = {
   readonly errorCode: OCPPErrorCode;

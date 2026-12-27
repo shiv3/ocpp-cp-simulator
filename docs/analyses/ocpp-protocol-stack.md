@@ -24,7 +24,6 @@ sources:
   - "OCPP 2.0.1 Edition 4 and OCPP 2.1 Edition 2 Part 4 §4.1.3, §4.1.4, §4.2.3, §4.2.4, §4.3, §4.4, errata 2026-09"
   - packages/trace/src/logEntryToTrace.ts
   - packages/ocpp-rpc/src/typed.ts
-  - scripts/ocpp-action-directions.ts
   - packages/core/src/cp/infrastructure/transport/codec/ocppWire.ts
   - packages/core/src/cp/infrastructure/transport/soap/sdkSoapCodec.ts
   - packages/core/src/cp/infrastructure/transport/soap/soapEnvelope.ts
@@ -246,7 +245,8 @@ endpoint. `scripts/generate-ocpp.ts` writes, per version,
 `packages/ocpp/src/<version>/actions.ts` (types only):
 
 - `ActionsV16` / `ActionsV201` / `ActionsV21`: every CALL action with
-  `{ request; response }`, the generated schema types;
+  `{ request; response }`, the SDK's payload types
+  ([the SDK model types](#the-sdk-model-types));
 - `SendsV21`: the OCPP 2.1 SEND actions (a request schema and no response;
   today only `NotifyPeriodicEventStream`), empty before 2.1;
 - per initiator, the action names (`ChargingStationCallActionV201`,
@@ -254,12 +254,13 @@ endpoint. `scripts/generate-ocpp.ts` writes, per version,
   `ChargingStationRole<V>` and `CsmsRole<V>`, each
   `{ calls; answers; sends; receives }`.
 
-The schemas do not say who sends an action, so the initiator comes from
-`scripts/ocpp-action-directions.ts` (OCPP 1.6 §4 and §5 and the 1.6 security
-extension; 2.0.1 and 2.1 Part 2). `DataTransfer` is sent by both sides;
-`PublishFirmware` goes to a Local Controller, which plays the station role. The
-generator stops when an action has a schema but no entry there, or the other way
-round.
+The schemas do not say who sends an action, so the initiator comes from the
+SDK's action catalog (`CallAction<V, Sender>` and `SendAction<V, Sender>` of
+`@open-ocpp-stack/ocpp-ts/model`), which replaced the simulator's own table,
+`scripts/ocpp-action-directions.ts`, with the same directions for every action
+of the three versions. `DataTransfer` is sent by both sides; `PublishFirmware`
+goes to a Local Controller, which plays the station role. The generator stops
+when an action has a schema but is not in the catalog, or the other way round.
 
 `TypedRpcClient<Role>` (`packages/ocpp-rpc/src/typed.ts`) wraps an
 `RpcEndpoint` and forwards every call to it unchanged; the factories pick the
@@ -593,6 +594,41 @@ changes nothing.
 
 **Rollback.** Reverting the lot restores the simulator's XML reader and
 writer. Nothing is persisted in the new format.
+
+## The SDK model types
+
+Lot 3 of the migration (open-ocpp-stack/ocpp-ts#111, #1053): the payload types
+of `packages/ocpp` are the SDK's. `scripts/generate-ocpp.ts` no longer compiles
+a TypeScript type per schema; each version index re-exports the types of
+`@open-ocpp-stack/ocpp-ts/model/<version>` under the simulator's names
+(`StartTransactionRequest` as `StartTransactionRequestV16`; a 2.1 SEND, which
+has no response, is named after its action in the SDK, `NotifyPeriodicEventStream`
+as `NotifyPeriodicEventStreamRequestV21`), and the validators narrow to them.
+Every name a consumer imported still exists, so no import changes; the few that
+reached into a generated type file now import the SDK's type. The names go when
+`packages/ocpp` does (lot 9, #1750).
+
+What changes for the code:
+
+- **Read-only payloads.** An SDK payload is `readonly` at every depth, and a
+  list whose schema has `minItems` 1 is `NonEmpty<T>`. A payload built in steps
+  is a `Draft<T>` or a spread; `isNonEmpty` narrows a list that `map` or
+  `filter` gave. Where the station sends a list it knows is non-empty (a stored
+  profile's periods, which its `SetChargingProfile` carried), the cast says so.
+- **Strict unions.** `OcppMessageRequestPayload` and `OcppMessageResponsePayload`
+  (`OCPPWebSocket.ts`) are the 1.6 station's requests and responses
+  (`ActionsV16[ChargingStationCallActionV16]["request"]`, ...), where they named
+  nine generated interfaces whose optional members let almost any object
+  through. The one payload sent off-schema on purpose, a 1.6
+  `LogStatusNotification` with the 2.0.1-only `AcceptedCanceled`, is cast where
+  it is built.
+- **No change on the wire.** The SDK types are generated from the same OCA
+  schemas, the payloads are built as before, and the report of a variable with
+  a Target is a copy with its attributes rather than the datum changed in place.
+
+What remains in `packages/ocpp` after this lot: the vendored schemas, the Ajv
+validators and their error lists (lot 4, #1749), the error-code and action-name
+enums, and `schemaSources.ts` for the MCP resources.
 
 ## What the proof proves
 

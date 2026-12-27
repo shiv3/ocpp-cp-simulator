@@ -3,81 +3,83 @@
 export * from "./schemas";
 export * from "./validators";
 export type * from "./actions";
-export type { AuthorizeRequestV16 } from "./types/authorize-request";
-export type { AuthorizeResponseV16 } from "./types/authorize-response";
-export type { BootNotificationRequestV16 } from "./types/boot-notification-request";
-export type { BootNotificationResponseV16 } from "./types/boot-notification-response";
-export type { CancelReservationRequestV16 } from "./types/cancel-reservation-request";
-export type { CancelReservationResponseV16 } from "./types/cancel-reservation-response";
-export type { CertificateSignedRequestV16 } from "./types/certificate-signed-request";
-export type { CertificateSignedResponseV16 } from "./types/certificate-signed-response";
-export type { ChangeAvailabilityRequestV16 } from "./types/change-availability-request";
-export type { ChangeAvailabilityResponseV16 } from "./types/change-availability-response";
-export type { ChangeConfigurationRequestV16 } from "./types/change-configuration-request";
-export type { ChangeConfigurationResponseV16 } from "./types/change-configuration-response";
-export type { ClearCacheRequestV16 } from "./types/clear-cache-request";
-export type { ClearCacheResponseV16 } from "./types/clear-cache-response";
-export type { ClearChargingProfileRequestV16 } from "./types/clear-charging-profile-request";
-export type { ClearChargingProfileResponseV16 } from "./types/clear-charging-profile-response";
-export type { DataTransferRequestV16 } from "./types/data-transfer-request";
-export type { DataTransferResponseV16 } from "./types/data-transfer-response";
-export type { DeleteCertificateRequestV16 } from "./types/delete-certificate-request";
-export type { DeleteCertificateResponseV16 } from "./types/delete-certificate-response";
-export type { DiagnosticsStatusNotificationRequestV16 } from "./types/diagnostics-status-notification-request";
-export type { DiagnosticsStatusNotificationResponseV16 } from "./types/diagnostics-status-notification-response";
-export type { ExtendedTriggerMessageRequestV16 } from "./types/extended-trigger-message-request";
-export type { ExtendedTriggerMessageResponseV16 } from "./types/extended-trigger-message-response";
-export type { FirmwareStatusNotificationRequestV16 } from "./types/firmware-status-notification-request";
-export type { FirmwareStatusNotificationResponseV16 } from "./types/firmware-status-notification-response";
-export type { GetCompositeScheduleRequestV16 } from "./types/get-composite-schedule-request";
-export type { GetCompositeScheduleResponseV16 } from "./types/get-composite-schedule-response";
-export type { GetConfigurationRequestV16 } from "./types/get-configuration-request";
-export type { GetConfigurationResponseV16 } from "./types/get-configuration-response";
-export type { GetDiagnosticsRequestV16 } from "./types/get-diagnostics-request";
-export type { GetDiagnosticsResponseV16 } from "./types/get-diagnostics-response";
-export type { GetInstalledCertificateIdsRequestV16 } from "./types/get-installed-certificate-ids-request";
-export type { GetInstalledCertificateIdsResponseV16 } from "./types/get-installed-certificate-ids-response";
-export type { GetLocalListVersionRequestV16 } from "./types/get-local-list-version-request";
-export type { GetLocalListVersionResponseV16 } from "./types/get-local-list-version-response";
-export type { GetLogRequestV16 } from "./types/get-log-request";
-export type { GetLogResponseV16 } from "./types/get-log-response";
-export type { HeartbeatRequestV16 } from "./types/heartbeat-request";
-export type { HeartbeatResponseV16 } from "./types/heartbeat-response";
-export type { InstallCertificateRequestV16 } from "./types/install-certificate-request";
-export type { InstallCertificateResponseV16 } from "./types/install-certificate-response";
-export type { LogStatusNotificationRequestV16 } from "./types/log-status-notification-request";
-export type { LogStatusNotificationResponseV16 } from "./types/log-status-notification-response";
-export type { MeterValuesRequestV16 } from "./types/meter-values-request";
-export type { MeterValuesResponseV16 } from "./types/meter-values-response";
-export type { RemoteStartTransactionRequestV16 } from "./types/remote-start-transaction-request";
-export type { RemoteStartTransactionResponseV16 } from "./types/remote-start-transaction-response";
-export type { RemoteStopTransactionRequestV16 } from "./types/remote-stop-transaction-request";
-export type { RemoteStopTransactionResponseV16 } from "./types/remote-stop-transaction-response";
-export type { ReserveNowRequestV16 } from "./types/reserve-now-request";
-export type { ReserveNowResponseV16 } from "./types/reserve-now-response";
-export type { ResetRequestV16 } from "./types/reset-request";
-export type { ResetResponseV16 } from "./types/reset-response";
-export type { SecurityEventNotificationRequestV16 } from "./types/security-event-notification-request";
-export type { SecurityEventNotificationResponseV16 } from "./types/security-event-notification-response";
-export type { SendLocalListRequestV16 } from "./types/send-local-list-request";
-export type { SendLocalListResponseV16 } from "./types/send-local-list-response";
-export type { SetChargingProfileRequestV16 } from "./types/set-charging-profile-request";
-export type { SetChargingProfileResponseV16 } from "./types/set-charging-profile-response";
-export type { SignCertificateRequestV16 } from "./types/sign-certificate-request";
-export type { SignCertificateResponseV16 } from "./types/sign-certificate-response";
-export type { SignedFirmwareStatusNotificationRequestV16 } from "./types/signed-firmware-status-notification-request";
-export type { SignedFirmwareStatusNotificationResponseV16 } from "./types/signed-firmware-status-notification-response";
-export type { SignedUpdateFirmwareRequestV16 } from "./types/signed-update-firmware-request";
-export type { SignedUpdateFirmwareResponseV16 } from "./types/signed-update-firmware-response";
-export type { StartTransactionRequestV16 } from "./types/start-transaction-request";
-export type { StartTransactionResponseV16 } from "./types/start-transaction-response";
-export type { StatusNotificationRequestV16 } from "./types/status-notification-request";
-export type { StatusNotificationResponseV16 } from "./types/status-notification-response";
-export type { StopTransactionRequestV16 } from "./types/stop-transaction-request";
-export type { StopTransactionResponseV16 } from "./types/stop-transaction-response";
-export type { TriggerMessageRequestV16 } from "./types/trigger-message-request";
-export type { TriggerMessageResponseV16 } from "./types/trigger-message-response";
-export type { UnlockConnectorRequestV16 } from "./types/unlock-connector-request";
-export type { UnlockConnectorResponseV16 } from "./types/unlock-connector-response";
-export type { UpdateFirmwareRequestV16 } from "./types/update-firmware-request";
-export type { UpdateFirmwareResponseV16 } from "./types/update-firmware-response";
+export type {
+  AuthorizeRequest as AuthorizeRequestV16,
+  AuthorizeResponse as AuthorizeResponseV16,
+  BootNotificationRequest as BootNotificationRequestV16,
+  BootNotificationResponse as BootNotificationResponseV16,
+  CancelReservationRequest as CancelReservationRequestV16,
+  CancelReservationResponse as CancelReservationResponseV16,
+  CertificateSignedRequest as CertificateSignedRequestV16,
+  CertificateSignedResponse as CertificateSignedResponseV16,
+  ChangeAvailabilityRequest as ChangeAvailabilityRequestV16,
+  ChangeAvailabilityResponse as ChangeAvailabilityResponseV16,
+  ChangeConfigurationRequest as ChangeConfigurationRequestV16,
+  ChangeConfigurationResponse as ChangeConfigurationResponseV16,
+  ClearCacheRequest as ClearCacheRequestV16,
+  ClearCacheResponse as ClearCacheResponseV16,
+  ClearChargingProfileRequest as ClearChargingProfileRequestV16,
+  ClearChargingProfileResponse as ClearChargingProfileResponseV16,
+  DataTransferRequest as DataTransferRequestV16,
+  DataTransferResponse as DataTransferResponseV16,
+  DeleteCertificateRequest as DeleteCertificateRequestV16,
+  DeleteCertificateResponse as DeleteCertificateResponseV16,
+  DiagnosticsStatusNotificationRequest as DiagnosticsStatusNotificationRequestV16,
+  DiagnosticsStatusNotificationResponse as DiagnosticsStatusNotificationResponseV16,
+  ExtendedTriggerMessageRequest as ExtendedTriggerMessageRequestV16,
+  ExtendedTriggerMessageResponse as ExtendedTriggerMessageResponseV16,
+  FirmwareStatusNotificationRequest as FirmwareStatusNotificationRequestV16,
+  FirmwareStatusNotificationResponse as FirmwareStatusNotificationResponseV16,
+  GetCompositeScheduleRequest as GetCompositeScheduleRequestV16,
+  GetCompositeScheduleResponse as GetCompositeScheduleResponseV16,
+  GetConfigurationRequest as GetConfigurationRequestV16,
+  GetConfigurationResponse as GetConfigurationResponseV16,
+  GetDiagnosticsRequest as GetDiagnosticsRequestV16,
+  GetDiagnosticsResponse as GetDiagnosticsResponseV16,
+  GetInstalledCertificateIdsRequest as GetInstalledCertificateIdsRequestV16,
+  GetInstalledCertificateIdsResponse as GetInstalledCertificateIdsResponseV16,
+  GetLocalListVersionRequest as GetLocalListVersionRequestV16,
+  GetLocalListVersionResponse as GetLocalListVersionResponseV16,
+  GetLogRequest as GetLogRequestV16,
+  GetLogResponse as GetLogResponseV16,
+  HeartbeatRequest as HeartbeatRequestV16,
+  HeartbeatResponse as HeartbeatResponseV16,
+  InstallCertificateRequest as InstallCertificateRequestV16,
+  InstallCertificateResponse as InstallCertificateResponseV16,
+  LogStatusNotificationRequest as LogStatusNotificationRequestV16,
+  LogStatusNotificationResponse as LogStatusNotificationResponseV16,
+  MeterValuesRequest as MeterValuesRequestV16,
+  MeterValuesResponse as MeterValuesResponseV16,
+  RemoteStartTransactionRequest as RemoteStartTransactionRequestV16,
+  RemoteStartTransactionResponse as RemoteStartTransactionResponseV16,
+  RemoteStopTransactionRequest as RemoteStopTransactionRequestV16,
+  RemoteStopTransactionResponse as RemoteStopTransactionResponseV16,
+  ReserveNowRequest as ReserveNowRequestV16,
+  ReserveNowResponse as ReserveNowResponseV16,
+  ResetRequest as ResetRequestV16,
+  ResetResponse as ResetResponseV16,
+  SecurityEventNotificationRequest as SecurityEventNotificationRequestV16,
+  SecurityEventNotificationResponse as SecurityEventNotificationResponseV16,
+  SendLocalListRequest as SendLocalListRequestV16,
+  SendLocalListResponse as SendLocalListResponseV16,
+  SetChargingProfileRequest as SetChargingProfileRequestV16,
+  SetChargingProfileResponse as SetChargingProfileResponseV16,
+  SignCertificateRequest as SignCertificateRequestV16,
+  SignCertificateResponse as SignCertificateResponseV16,
+  SignedFirmwareStatusNotificationRequest as SignedFirmwareStatusNotificationRequestV16,
+  SignedFirmwareStatusNotificationResponse as SignedFirmwareStatusNotificationResponseV16,
+  SignedUpdateFirmwareRequest as SignedUpdateFirmwareRequestV16,
+  SignedUpdateFirmwareResponse as SignedUpdateFirmwareResponseV16,
+  StartTransactionRequest as StartTransactionRequestV16,
+  StartTransactionResponse as StartTransactionResponseV16,
+  StatusNotificationRequest as StatusNotificationRequestV16,
+  StatusNotificationResponse as StatusNotificationResponseV16,
+  StopTransactionRequest as StopTransactionRequestV16,
+  StopTransactionResponse as StopTransactionResponseV16,
+  TriggerMessageRequest as TriggerMessageRequestV16,
+  TriggerMessageResponse as TriggerMessageResponseV16,
+  UnlockConnectorRequest as UnlockConnectorRequestV16,
+  UnlockConnectorResponse as UnlockConnectorResponseV16,
+  UpdateFirmwareRequest as UpdateFirmwareRequestV16,
+  UpdateFirmwareResponse as UpdateFirmwareResponseV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";

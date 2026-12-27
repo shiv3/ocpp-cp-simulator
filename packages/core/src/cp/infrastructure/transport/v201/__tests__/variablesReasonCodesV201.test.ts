@@ -150,7 +150,7 @@ describe("SetVariables / GetVariables size limits", () => {
       setVariableData: [1, 2, 3, 4].map((n) => ({
         attributeValue: String(60 + n),
         ...hb,
-      })) as SetVariablesRequestV201["setVariableData"],
+      })) as unknown as SetVariablesRequestV201["setVariableData"],
     };
     const { setVariableResult } = handleSetVariablesV201(req, store);
     expect(setVariableResult).toHaveLength(4);
@@ -168,7 +168,7 @@ describe("SetVariables / GetVariables size limits", () => {
       setVariableData: [1, 2, 3].map((n) => ({
         attributeValue: String(60 + n),
         ...hb,
-      })) as SetVariablesRequestV201["setVariableData"],
+      })) as unknown as SetVariablesRequestV201["setVariableData"],
     };
     const { setVariableResult } = handleSetVariablesV201(req, newStore());
     expect(setVariableResult.map((r) => r.attributeStatus)).toEqual([
@@ -193,7 +193,7 @@ describe("SetVariables / GetVariables size limits", () => {
     const many: GetVariablesRequestV201 = {
       getVariableData: [1, 2, 3, 4].map(
         () => hb,
-      ) as GetVariablesRequestV201["getVariableData"],
+      ) as unknown as GetVariablesRequestV201["getVariableData"],
     };
     const res = handleGetVariablesV201(many, store).getVariableResult;
     expect(res).toHaveLength(4);
@@ -232,7 +232,7 @@ describe("SetVariables / GetVariables size limits", () => {
       getVariableData: Array.from(
         { length: 100 },
         () => hb,
-      ) as GetVariablesRequestV201["getVariableData"],
+      ) as unknown as GetVariablesRequestV201["getVariableData"],
     };
     expect(
       handleGetVariablesV201(req, store).getVariableResult[0].attributeStatus,

@@ -15,6 +15,7 @@ import type {
 } from "./CapabilityProfile";
 import {
   createCollaborators,
+  WireRuleHandle,
   type StationContext,
 } from "./ChargePointCollaborators";
 import {
@@ -296,6 +297,7 @@ export class ChargePoint {
     writeConnector: (connectorId, write) =>
       this.writeConnector(connectorId, write),
   };
+  readonly wireRules = new WireRuleHandle(); // scenario-armed frame rules
   private readonly _parts = createCollaborators(this, this._ctx);
   readonly identityRename = this._parts.identityRename; // #924 rename
   readonly tariffCost = this._parts.tariffCost; // block I (TariffCostDisplay)
@@ -1333,10 +1335,8 @@ export class ChargePoint {
     return this._parts.messaging.sendOcppSend(request);
   }
 
-  /**
-   * Expert raw frame (#393, level C of #389): one text frame written to the
-   * WebSocket as given, outside the 1.6 serial CALL queue.
-   */
+  /** Expert raw frame (#393, level C of #389): one text frame written to the
+   *  WebSocket as given, outside the 1.6 serial CALL queue. */
   sendRawFrame(request: RawFrameRequest): Promise<RawFrameOutcome> {
     return this._parts.messaging.sendRawFrame(request);
   }

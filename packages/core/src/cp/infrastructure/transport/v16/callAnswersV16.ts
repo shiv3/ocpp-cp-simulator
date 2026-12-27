@@ -81,6 +81,17 @@ export class CallAnswersV16 {
       return;
     }
 
+    if (request.message?.answered) {
+      // #1692: an earlier transmission of the same message was answered.
+      this._logger.info(
+        `Ignoring a second answer to ${request.action} (${messageId})`,
+        LogType.OCPP,
+      );
+      this._delivery.forgetAnsweredCall(messageId);
+      return;
+    }
+    if (request.message) request.message.answered = true;
+
     const action = request.action;
     if (action === OCPPAction.StatusNotification) {
       // What the CSMS knows of each connector, for a reconnect without a boot.
@@ -175,17 +186,8 @@ export class CallAnswersV16 {
       });
     }
 
-    // #565: a resend answered; what waited behind it goes on. Not for one
-    // that already timed out (#839): its timeout released its hold, and the
-    // hold now standing belongs to a newer resend, which must keep it
-    // (§3.7: the messages stay in chronological order).
-    if (
-      request.attempt !== undefined &&
-      request.attempt > 1 &&
-      !request.timedOut
-    ) {
-      this._delivery.releaseHold();
-    }
+    // #565: the message is delivered; what waited behind it goes on.
+    this._delivery.messageDelivered(request);
     this._requests.remove(messageId);
     // §4.1.1: response received — release the serialization slot so the
     // next queued CALL can go out.
@@ -206,7 +208,13 @@ export class CallAnswersV16 {
       return;
     }
 
-    if (request?.attempt !== undefined && !request.timedOut) {
+    // A transmission fails once (#1692): not again after its timeout, and not
+    // after another transmission of the message was answered.
+    if (
+      request?.attempt !== undefined &&
+      !request.timedOut &&
+      !request.message?.answered
+    ) {
       this._delivery.onTransactionMessageCallError(request, error.errorCode);
     }
 

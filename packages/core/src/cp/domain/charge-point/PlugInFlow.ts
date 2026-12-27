@@ -2,6 +2,7 @@ import { LogType, type Logger } from "../../shared/Logger";
 import type { Outbox } from "../transport/Outbox";
 import { OCPPStatus } from "../types/OcppTypes";
 import { assertEvseFree } from "../topology/evseExclusion";
+import { energyFlowsByTransaction } from "../connector/energyFlow";
 import { isOcpp2Version } from "../types/OcppVersion";
 import type { ChargePoint } from "./ChargePoint";
 import type { StartTransactionOptions } from "./ChargePointTypes";
@@ -314,7 +315,9 @@ export class PlugInFlow {
    * plugged-in cable. With a running transaction, "not ready" suspends the
    * energy offer and reports `SuspendedEV` (1.6 §4.9 C4; 2.x TransactionEvent
    * Updated, chargingState `SuspendedEV`, triggerReason `ChargingStateChanged`),
-   * and "ready" resumes `Charging` from that (D3). Without a transaction
+   * and "ready" resumes `Charging` from that (D3). A 2.x session charges from
+   * its Started event on, also while the connector still shows `Preparing`:
+   * a pause then is reported all the same (E02.FR.13). Without a transaction
    * the readiness is recorded and nothing is sent. Idempotent.
    */
   evSetReady(connectorId: number, ready: boolean): void {
@@ -328,10 +331,13 @@ export class PlugInFlow {
     if (connector.evConnection === "disconnected") {
       throw new Error(`Connector ${connectorId} has no EV plugged in`);
     }
+    const charging =
+      connector.status === OCPPStatus.Charging ||
+      energyFlowsByTransaction(connector);
     connector.markEvReady(ready);
     if (!connector.hasRunningTransaction) return;
     if (!ready) {
-      if (connector.status !== OCPPStatus.Charging) return;
+      if (!charging) return;
       connector.suspendEnergyOffer();
       // On 2.x the status write carries the TransactionEvent(Updated).
       this.host.chargePoint.updateConnectorStatus(

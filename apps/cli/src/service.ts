@@ -432,7 +432,7 @@ export class CLIChargePointService {
     // OCPP SOAP versions post to the CentralSystemService URL exactly as configured.
     const baseUrl = isSoapVersion(ocppVersion)
       ? centralSystemUrl
-      : buildBaseUrl(init.wsUrl, init.cpId);
+      : buildBaseUrl(init.wsUrl, init.ocppIdentity ?? init.cpId);
 
     this._runtime = StationRuntime.build(
       {
@@ -446,6 +446,7 @@ export class CLIChargePointService {
         extraWsSubprotocols: init.extraWsSubprotocols ?? [],
         ocppVersion,
         transport: {
+          ...(init.ocppIdentity ? { ocppIdentity: init.ocppIdentity } : {}),
           centralSystemUrl,
           soapCallbackUrl: init.soapCallbackUrl,
           soapPath: init.soapPath,
@@ -455,7 +456,7 @@ export class CLIChargePointService {
           ...(init.supervisionUrls && !isSoapVersion(ocppVersion)
             ? {
                 supervisionUrls: init.supervisionUrls.map((url) =>
-                  buildBaseUrl(url, init.cpId),
+                  buildBaseUrl(url, init.ocppIdentity ?? init.cpId),
                 ),
               }
             : {}),
@@ -500,6 +501,7 @@ export class CLIChargePointService {
       ? new OCPPSoapServer(
           {
             cpId: init.cpId,
+            ...(init.ocppIdentity ? { ocppIdentity: init.ocppIdentity } : {}),
             applyRemoteReset: (type) =>
               this._chargePoint.applyRemoteReset(type, "ocpp15-soap"),
             isRegisteredSoapChargePoint: () =>

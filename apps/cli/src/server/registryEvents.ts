@@ -176,6 +176,7 @@ function cpForWire(cpId: string, service: CLIChargePointService): FullCp {
       model: init.model,
       basicAuth: init.basicAuth,
       ocppVersion: init.ocppVersion,
+      ocppIdentity: init.ocppIdentity,
       bootNotification: init.bootNotification ?? null,
       labels: init.labels,
       ...(init.behaviors === undefined

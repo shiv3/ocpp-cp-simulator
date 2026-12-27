@@ -319,6 +319,14 @@ export interface CLIOptions {
 export interface ChargePointInitOptions {
   readonly cpId: string;
   /**
+   * The identity this station uses towards its CSMS (URL path segment, Basic
+   * username, SOAP chargeBoxIdentity, `ChargePointIdentity`) when it differs
+   * from `cpId`, the process-wide key. It lets two stations that two operators
+   * know under the same identity run in one process. Absent: `cpId` is the
+   * identity, exactly as before.
+   */
+  readonly ocppIdentity?: string;
+  /**
    * The supervision URL in play. When `supervisionUrls` is set this is the
    * first of them; the transport picks per connection attempt, so this is what
    * gets persisted and reported rather than what is necessarily connected.
@@ -529,6 +537,7 @@ export interface ChargePointStatus {
     /** See ChargePointInitOptions.soapCallbackUrlDerived. */
     readonly soapCallbackUrlDerived?: boolean;
     readonly soapPath?: string;
+    readonly ocppIdentity?: string;
     readonly securityProfile?: OcppSecurityProfile;
     readonly cpoName?: string;
     readonly txUpdatedMeterValues?: boolean;

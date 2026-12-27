@@ -218,11 +218,10 @@ export class ChargePoint {
   private readonly _events = new EventEmitter<ChargePointEvents>();
   private readonly _webSocket: ChargePointSocket | null;
   private readonly _clock: SimClock;
-  /** The station's state document (`StationState`). */
   private readonly _stationState = new StationState();
-  /** The deadlines of every timer of this station, and what arms them. */
   readonly timers: StationTimers;
   private readonly _reconnectPolicy: ReconnectPolicy;
+  readonly ocppIdentity: string; // the wire identity, else the id
 
   /** The resolved reconnect policy (#609), read by the 2.x `RetryBackOff*`. */
   get reconnectPolicy(): ReconnectPolicy {
@@ -451,6 +450,7 @@ export class ChargePoint {
     // Before any state is built: a refused option leaves nothing behind.
     const wsClientOptions = assertWsClientOptions(transportOptions.ws);
     this.meterQuirks = meterQuirksOf(_ocppVersion, transportOptions);
+    this.ocppIdentity = transportOptions.ocppIdentity ?? this._id;
     this._rngSource = rngSourceOf(simulation.seed);
     this._autoMeterValueSetting = autoMeterValueSetting;
     this._transportUrl = transportOptions.centralSystemUrl ?? wsUrl;

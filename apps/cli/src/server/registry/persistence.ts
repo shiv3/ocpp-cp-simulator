@@ -75,6 +75,7 @@ export function persistCreate(
       ["vendor", init.vendor],
       ["model", init.model],
       ["ocpp_version", init.ocppVersion ?? "OCPP-1.6J"],
+      ["ocpp_identity", init.ocppIdentity ?? null],
       ["central_system_url", init.centralSystemUrl ?? init.wsUrl],
       ["soap_callback_url", init.soapCallbackUrl ?? null],
       ["soap_path", init.soapPath ?? null],

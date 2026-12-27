@@ -50,7 +50,7 @@ describe("createChargePoint default deps (#575)", () => {
 
   it("uploads diagnostics with UploadFile", () => {
     const cp = build("cp-upload");
-    expect(cp.fileUploader).toBe(UploadFile);
+    expect(cp.diagnostics.fileUploader).toBe(UploadFile);
     cp.dispose();
   });
 });

@@ -100,6 +100,12 @@ Options:
                            meter samples of a running transaction go out with
                            an empty sampledValue list (non-conformant; the
                            schema warning is logged). Off by default.
+  --boot-on-reconnect <spec|always|never>
+                           When an automatic reconnect sends a
+                           BootNotification (OCPP-J section 5.4): spec (default)
+                           not while the boot data, CSMS URL and identity are
+                           unchanged and the last boot was Accepted; always at
+                           every connect; never (breaks the spec).
   --reconnect-max-attempts <n>
                            Reconnect attempts after a connection loss before
                            giving up. -1 = unlimited (default), 0 = never

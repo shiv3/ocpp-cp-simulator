@@ -1,0 +1,233 @@
+{
+  "schemaVersion": "1.18",
+  "id": "station-option-switch-mid-run-201",
+  "name": "Station option (2.0.1): switches mid-run",
+  "description": "Lets the connection drop and come back once with the station as it is, marks the moment with a DataTransfer, switches boot.onReconnect to always in the middle of the run, and lets the connection drop and come back a second time. Passes when a BootNotification follows the marker: the option took effect at once, not at the next start. Opt-in: tag station-option, not part of the default suite set.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "maxDurationSeconds": 300,
+  "ocppVersions": ["2.0.1"],
+  "tags": ["station-option"],
+  "specRefs": ["B01.FR.01"],
+  "csmsExpectations": {
+    "calls": [],
+    "simulatorSteps": [
+      {
+        "command": "disconnect",
+        "node": "wait-down-1",
+        "note": "or drop the WebSocket from the CSMS side"
+      },
+      {
+        "command": "connect",
+        "node": "wait-up-1"
+      },
+      {
+        "command": "disconnect",
+        "node": "wait-down-2",
+        "note": "the second drop, after the switch"
+      },
+      {
+        "command": "connect",
+        "node": "wait-up-2"
+      }
+    ],
+    "note": "No CSMS call; the connection must drop and come back twice."
+  },
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      },
+      "position": {
+        "x": 400,
+        "y": 50
+      }
+    },
+    {
+      "id": "wait-down-1",
+      "type": "connectionTrigger",
+      "data": {
+        "label": "Wait for the first drop",
+        "event": "disconnected",
+        "timeout": 60
+      },
+      "position": {
+        "x": 400,
+        "y": 150
+      }
+    },
+    {
+      "id": "wait-up-1",
+      "type": "connectionTrigger",
+      "data": {
+        "label": "Wait for the first reconnect",
+        "event": "connected",
+        "timeout": 60
+      },
+      "position": {
+        "x": 400,
+        "y": 250
+      }
+    },
+    {
+      "id": "wait-available-1",
+      "type": "statusTrigger",
+      "data": {
+        "label": "Wait for Available again",
+        "targetStatus": "Available",
+        "timeout": 60
+      },
+      "position": {
+        "x": 400,
+        "y": 350
+      }
+    },
+    {
+      "id": "marker",
+      "type": "dataTransfer",
+      "data": {
+        "label": "Mark the moment before the switch",
+        "vendorId": "org.ocpp-cp-sim.station-option",
+        "messageId": "before-switch",
+        "data": "boot.onReconnect=always"
+      },
+      "position": {
+        "x": 400,
+        "y": 450
+      }
+    },
+    {
+      "id": "set-boot",
+      "type": "stationOption",
+      "data": {
+        "label": "Switch to boot at every reconnect",
+        "option": "boot.onReconnect",
+        "value": "always"
+      },
+      "position": {
+        "x": 400,
+        "y": 550
+      }
+    },
+    {
+      "id": "wait-down-2",
+      "type": "connectionTrigger",
+      "data": {
+        "label": "Wait for the second drop",
+        "event": "disconnected",
+        "timeout": 60
+      },
+      "position": {
+        "x": 400,
+        "y": 650
+      }
+    },
+    {
+      "id": "wait-up-2",
+      "type": "connectionTrigger",
+      "data": {
+        "label": "Wait for the second reconnect",
+        "event": "connected",
+        "timeout": 60
+      },
+      "position": {
+        "x": 400,
+        "y": 750
+      }
+    },
+    {
+      "id": "wait-available-2",
+      "type": "statusTrigger",
+      "data": {
+        "label": "Wait for Available again",
+        "targetStatus": "Available",
+        "timeout": 60
+      },
+      "position": {
+        "x": 400,
+        "y": 850
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "data": {
+        "label": "End"
+      },
+      "position": {
+        "x": 400,
+        "y": 950
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "wait-down-1"
+    },
+    {
+      "id": "e2",
+      "source": "wait-down-1",
+      "target": "wait-up-1"
+    },
+    {
+      "id": "e3",
+      "source": "wait-up-1",
+      "target": "wait-available-1"
+    },
+    {
+      "id": "e4",
+      "source": "wait-available-1",
+      "target": "marker"
+    },
+    {
+      "id": "e5",
+      "source": "marker",
+      "target": "set-boot"
+    },
+    {
+      "id": "e6",
+      "source": "set-boot",
+      "target": "wait-down-2"
+    },
+    {
+      "id": "e7",
+      "source": "wait-down-2",
+      "target": "wait-up-2"
+    },
+    {
+      "id": "e8",
+      "source": "wait-up-2",
+      "target": "wait-available-2"
+    },
+    {
+      "id": "e9",
+      "source": "wait-available-2",
+      "target": "end-1"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "boot-after-switch",
+      "type": "message_after",
+      "before": {
+        "action": "DataTransfer",
+        "direction": "sent"
+      },
+      "after": {
+        "action": "BootNotification",
+        "direction": "sent"
+      },
+      "description": "A BootNotification is sent after the switch (the second reconnect boots)"
+    }
+  ]
+}

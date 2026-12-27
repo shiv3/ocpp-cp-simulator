@@ -1,0 +1,176 @@
+{
+  "schemaVersion": "1.18",
+  "id": "station-option-reservation-lost-on-boot-201",
+  "name": "Station option (2.0.1): reservations lost at a boot",
+  "description": "Sets reservations.lostOn to boot for the length of the run, waits for the CSMS to reserve EVSE 1, reboots the station and waits for Available. Passes when, after the reboot, the connector goes Available again: the station forgot the reservation at its boot. A station of the default setting keeps it (OCPP 2.0.1 B01.FR.13, B11.FR.05) and reports Reserved again, so the wait for Available times out and the run fails when the option was not in force. Opt-in: tag station-option, not part of the default suite set.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "maxDurationSeconds": 400,
+  "ocppVersions": ["2.0.1"],
+  "tags": ["station-option"],
+  "specRefs": ["B01.FR.13", "B11.FR.05"],
+  "csmsExpectations": {
+    "tokens": {
+      "CERT-RES03": "valid"
+    },
+    "calls": [
+      {
+        "action": "ReserveNow",
+        "node": "trigger-reservation",
+        "example": {
+          "id": 9,
+          "expiryDateTime": "<now+600s>",
+          "idToken": {
+            "idToken": "CERT-RES03"
+          },
+          "evseId": 1
+        },
+        "expectedStatus": "Accepted",
+        "note": "expiryDateTime well after the reboot: the reservation must not expire before it."
+      }
+    ]
+  },
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      },
+      "position": {
+        "x": 400,
+        "y": 50
+      }
+    },
+    {
+      "id": "set-lost",
+      "type": "stationOption",
+      "data": {
+        "label": "Forget reservations at a boot",
+        "option": "reservations.lostOn",
+        "value": "boot"
+      },
+      "position": {
+        "x": 400,
+        "y": 150
+      }
+    },
+    {
+      "id": "trigger-reservation",
+      "type": "reservationTrigger",
+      "data": {
+        "label": "Wait for ReserveNow",
+        "hook": "reserve_now",
+        "timeout": 300
+      },
+      "position": {
+        "x": 400,
+        "y": 250
+      }
+    },
+    {
+      "id": "reboot",
+      "type": "stationReboot",
+      "data": {
+        "label": "Reboot the station"
+      },
+      "position": {
+        "x": 400,
+        "y": 350
+      }
+    },
+    {
+      "id": "wait-connected",
+      "type": "connectionTrigger",
+      "data": {
+        "label": "Wait until the station is connected",
+        "event": "connected",
+        "timeout": 60
+      },
+      "position": {
+        "x": 400,
+        "y": 450
+      }
+    },
+    {
+      "id": "status-available",
+      "type": "statusTrigger",
+      "data": {
+        "label": "Wait for Available (the reservation is gone)",
+        "targetStatus": "Available",
+        "timeout": 60
+      },
+      "position": {
+        "x": 400,
+        "y": 550
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "data": {
+        "label": "End"
+      },
+      "position": {
+        "x": 400,
+        "y": 650
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "set-lost"
+    },
+    {
+      "id": "e2",
+      "source": "set-lost",
+      "target": "trigger-reservation"
+    },
+    {
+      "id": "e3",
+      "source": "trigger-reservation",
+      "target": "reboot"
+    },
+    {
+      "id": "e4",
+      "source": "reboot",
+      "target": "wait-connected"
+    },
+    {
+      "id": "e5",
+      "source": "wait-connected",
+      "target": "status-available"
+    },
+    {
+      "id": "e6",
+      "source": "status-available",
+      "target": "end-1"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "reserve-accepted",
+      "type": "response_status",
+      "action": "ReserveNow",
+      "status": "Accepted",
+      "description": "ReserveNow answered Accepted"
+    },
+    {
+      "id": "status-reserved",
+      "type": "payload_match",
+      "action": "StatusNotification",
+      "payload": {
+        "connectorStatus": "Reserved"
+      },
+      "description": "StatusNotification reports Reserved"
+    }
+  ]
+}

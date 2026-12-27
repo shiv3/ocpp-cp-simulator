@@ -45,7 +45,7 @@ const okUploader =
     return { ok: true, status: 200 };
   };
 
-/** Keeps the file at once; reading it here would race with the assertions. */
+/** Keeps the file; the test reads it. */
 const keepFile =
   (files: File[]): FileUploader =>
   async (_url, file) => {
@@ -342,7 +342,7 @@ describe("GetLog without the opt-in is unchanged (#926)", () => {
     run = await runBehavior({
       version: "1.6",
       beforeConnect: (cp: ChargePoint) => {
-        Object.defineProperty(cp, "fileUploader", {
+        Object.defineProperty(cp.diagnostics, "fileUploader", {
           get: () => keepFile(files),
         });
       },

@@ -86,7 +86,7 @@ export function diagnosticsBehavior(cp: ChargePoint): Behavior {
               const done = await uploadWithRetries({
                 cp,
                 ctx,
-                upload: cp.fileUploader,
+                upload: cp.diagnostics.fileUploader,
                 location,
                 file,
                 retries,

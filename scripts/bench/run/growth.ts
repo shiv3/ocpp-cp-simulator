@@ -81,6 +81,10 @@ export async function growFleet(
       vendor: "ocpp-cp-simulator",
       model: "fleet-bench",
       autoConnect: true,
+      // Every reconnect re-boots, as before OCPP-J 1.6 section 5.4 became the
+      // default: the sweeps and the heartbeat-override accounting measure that
+      // load, and rows stay comparable with earlier runs.
+      bootOnReconnect: "always",
       count: chunk,
       idPattern: benchIdPattern(runId),
       startIndex: index,
@@ -119,7 +123,7 @@ export async function growFleet(
  *  elapses.
  *
  *  The gauge rather than `cp.list`: `cp.list`'s *result* schema is
- *  `ARRAY_1000` (`packages/contracts/src/methods.ts`), so past 1000 charge points the
+ *  `PER_STATION` (`packages/contracts/src/methods.ts`), so past 10,000 charge points the
  *  response fails validation and the RPC answers `internal` — which made the
  *  advertised 2000-CP sweep abort at the step that crossed the cap. The gauge
  *  is one bounded number whatever the fleet size. */

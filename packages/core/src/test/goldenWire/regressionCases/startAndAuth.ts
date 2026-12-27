@@ -32,6 +32,13 @@ c16("getlog-reconnect", async (r) => {
   await settle(r);
 });
 c16("firmware-reconnect-then-again", async (r) => {
+  // Pins the former rule (a lost connection ends the train); the default now
+  // lets the update go on (see firmwareConnectionLoss.bun.test.ts).
+  r.cp.engine.activateBehavior(
+    "default.firmware",
+    { kind: "code", behaviorId: "golden" },
+    { onConnectionLoss: "stop" },
+  );
   await r.csms.call("UpdateFirmware", {
     location: "http://x",
     retrieveDate: "2020-01-01T00:00:00.000Z",

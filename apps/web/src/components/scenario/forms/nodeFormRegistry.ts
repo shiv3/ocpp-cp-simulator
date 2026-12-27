@@ -15,6 +15,7 @@ import DataTransferForm from "./DataTransferForm";
 import ChoiceForm from "./ChoiceForm";
 import DelayForm from "./DelayForm";
 import ExternalLimitForm from "./ExternalLimitForm";
+import FrameRuleForm from "./FrameRuleForm";
 import NotifyForm from "./NotifyForm";
 import SetStateForm from "./SetStateForm";
 import SwitchForm from "./SwitchForm";
@@ -117,6 +118,10 @@ import {
   externalLimitNodeDataToForm,
   externalLimitFormToNodeData,
 } from "./nodeForm/externalLimit";
+import {
+  frameRuleNodeDataToForm,
+  frameRuleFormToNodeData,
+} from "./nodeForm/frameRule";
 
 export interface NodeFormEntry<TFormData extends NodeFormData = NodeFormData> {
   /** Message key of the node type's display name. */
@@ -276,6 +281,12 @@ export const NODE_FORM_REGISTRY = {
     Component: EndForm,
     nodeDataToForm: endNodeDataToForm,
     formToNodeData: endFormToNodeData,
+  },
+  [ScenarioNodeType.FRAME_RULE]: {
+    title: "scenarioEditor.node.frameRule",
+    Component: FrameRuleForm,
+    nodeDataToForm: frameRuleNodeDataToForm,
+    formToNodeData: frameRuleFormToNodeData,
   },
   [ScenarioNodeType.EXTERNAL_LIMIT]: {
     title: "scenarioEditor.node.externalLimit",

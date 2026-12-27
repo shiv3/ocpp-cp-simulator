@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.17",
+  "schemaVersion": "1.18",
   "id": "status-triggered-actions",
   "name": "Status-Triggered Auto Actions",
   "description": "Auto-execute on status change (Heartbeat loop when Available)",

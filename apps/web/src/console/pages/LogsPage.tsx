@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import React, { Suspense, lazy, useMemo } from "react";
+import React, { Suspense, lazy, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
@@ -15,8 +15,9 @@ import { useConfig } from "../../data/hooks/useConfig";
 import { useDataContext } from "../../data/providers/DataProvider";
 import { notify } from "@/lib/toast";
 import { downloadStoredLogs } from "../../lib/downloadStoredLogs";
+import Combobox from "../components/Combobox";
 import PageHeader from "../components/PageHeader";
-import { useGlobalLogs, type GlobalLogEntry } from "../lib/useGlobalLogs";
+import { useFollowedLogs, type GlobalLogEntry } from "../lib/useGlobalLogs";
 
 // The trace viewer is its own chunk, fetched when the Trace tab opens.
 const TraceView = lazy(() => import("../components/TraceView"));
@@ -45,7 +46,6 @@ const LogsPage: React.FC = () => {
   const { t } = useTranslation();
   const { config, isLoading } = useConfig();
   const { chargePoints } = useChargePoints(config, { isLoading });
-  const { entries, paused, setPaused, clear } = useGlobalLogs();
   const { chargePointService, mode } = useDataContext();
 
   const [searchParams, setSearchParams] = useSearchParams();
@@ -53,6 +53,9 @@ const LogsPage: React.FC = () => {
     () => searchParams.getAll("cp"),
     [searchParams],
   );
+  const { entries, paused, setPaused, clear, followsOnRequest } =
+    useFollowedLogs(selectedCpIds);
+  const [toFollow, setToFollow] = useState("");
   const setSelectedCpIds = (ids: string[]) => {
     const next = new URLSearchParams(searchParams);
     next.delete("cp");
@@ -169,6 +172,31 @@ const LogsPage: React.FC = () => {
           </Button>
         }
       />
+      {followsOnRequest && (
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-cx-muted">
+          <span>
+            {t("dashboard.logs.onRequest", {
+              total: chargePoints.length,
+              selected: selectedCpIds.join(", ") || "—",
+            })}
+          </span>
+          <Combobox
+            id="logs-follow"
+            aria-label={t("dashboard.logs.follow")}
+            placeholder={t("dashboard.logs.follow")}
+            value={toFollow}
+            onChange={(value) => {
+              const known = chargePoints.some((cp) => cp.id === value);
+              setToFollow(known ? "" : value);
+              if (known) {
+                setSelectedCpIds([...new Set([...selectedCpIds, value])]);
+              }
+            }}
+            options={chargePoints.map((cp) => ({ value: cp.id }))}
+            className="w-52"
+          />
+        </div>
+      )}
       <Tabs
         value={view}
         onValueChange={setView}

@@ -144,6 +144,74 @@ describe("an import that keeps the open session goes on where it was", () => {
     }
   });
 
+  it("keeps the seconds it had when the snapshot is taken between two of them", async () => {
+    const { registry, deps, advance, meter } = await halfway();
+    await advance(0.999);
+    const { file } = exportCpSnapshot(deps, { cpId: "src" });
+    importCpSnapshot(deps, { cpId: "dst", file, keepOpenSession: true });
+    const seconds = (cpId: string) =>
+      registry.get(cpId)!.chargePoint.timers.snapshot().deadlines[
+        "importTick:1"
+      ];
+    expect(seconds("dst").dueAt).toBe(seconds("src").dueAt);
+
+    // 2 kWh at 50 kW are 144 s: both vehicles stop in the same second, not
+    // one of them a moment earlier.
+    const stopped: Record<string, number> = {};
+    for (let ms = 1_000; ms <= 120_000; ms += 500) {
+      await advance(ms === 1_000 ? 0.001 : 0.5);
+      for (const cpId of ["src", "dst"])
+        if (meter(cpId).status === OCPPStatus.SuspendedEV) stopped[cpId] ??= ms;
+    }
+    expect(stopped.src).toBeGreaterThan(0);
+    expect(stopped.dst).toBe(stopped.src);
+    expect(waiting(registry, "dst")).toEqual(waiting(registry, "src"));
+  });
+
+  it("does not look at the vehicle earlier than the uninterrupted station does", async () => {
+    const { deps, advance, meter } = await halfway();
+    const paused: Record<string, number> = {};
+    const at = async (ms: number, step: number) => {
+      await advance(step / 1000);
+      for (const cpId of ["src", "dst"])
+        if (meter(cpId).status === OCPPStatus.SuspendedEV) paused[cpId] ??= ms;
+    };
+    // Plugged in 40 s ago; the pause begins half a second after a look.
+    meter("src").applyEvSettingsOverride({
+      vehicleBehavior: {
+        policy: {
+          type: "manual-suspend",
+          pauses: [{ afterMs: 42_500, durationMs: 60_000 }],
+        },
+      },
+    });
+    await advance(2.999);
+    expect(meter("src").status).toBe(OCPPStatus.Charging);
+    const { file } = exportCpSnapshot(deps, { cpId: "src" });
+    importCpSnapshot(deps, { cpId: "dst", file, keepOpenSession: true });
+    await at(0, 0);
+    await at(1, 1);
+    await at(1_001, 1_000);
+    expect(paused).toEqual({ src: 1, dst: 1 });
+  });
+
+  it("starts the seconds anew for the file of a build that did not keep the vehicle", async () => {
+    const { registry, deps, advance } = await halfway();
+    await advance(0.999);
+    const { file } = exportCpSnapshot(deps, { cpId: "src" });
+    const older = structuredClone(file) as {
+      snapshot: { connectors: { data: Record<string, { vehicle?: unknown }> } };
+    } & typeof file;
+    delete older.snapshot.connectors.data["1"].vehicle;
+    importCpSnapshot(deps, {
+      cpId: "dst",
+      file: older,
+      keepOpenSession: true,
+    });
+    const { deadlines } = registry.get("dst")!.chargePoint.timers.snapshot();
+    expect(deadlines["importTick:1"].dueAt).toBe(ORIGIN + 40_999 + 1_000);
+  });
+
   it("adds nothing for the time the station was away, and keeps the phase of its samples", async () => {
     const { registry, deps, advance, meter } = await halfway();
     const { file } = exportCpSnapshot(deps, { cpId: "src" });

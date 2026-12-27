@@ -9,6 +9,7 @@ import {
   type ChoiceNodeData,
   type DelayNodeData,
   type ExternalLimitNodeData,
+  type FrameRuleNodeData,
   type NotifyNodeData,
   type SetStateNodeData,
   type SwitchNodeData,
@@ -151,6 +152,12 @@ export function stepSummary(node: ScenarioNode): string {
     case ScenarioNodeType.CONFIG_SET: {
       const d = node.data as ConfigSetNodeData;
       return `${d.key} = ${d.value}`;
+    }
+    case ScenarioNodeType.FRAME_RULE: {
+      const d = node.data as FrameRuleNodeData;
+      if (d.action === "release") return `release ${d.ruleId ?? "all"}`;
+      if (d.action === "disarm") return "disarm";
+      return `arm ${d.rules?.length ?? 0} rule(s)`;
     }
     case ScenarioNodeType.EXTERNAL_LIMIT: {
       const d = node.data as ExternalLimitNodeData;

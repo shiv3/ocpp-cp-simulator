@@ -444,12 +444,47 @@ export class BootLifecycle {
     }
     this.bootRetries++;
     // Re-send BootNotification.req once the interval elapses (§4.2).
+    this.scheduleRetry(retryAfterSeconds * 1000);
+  }
+
+  private scheduleRetry(delayMs: number): void {
     const timers = this.host.timers();
     if (!this.bootRetryRegistered) {
       this.bootRetryRegistered = true;
       timers.register("bootRetry", () => this.host.chargePoint.boot());
     }
-    timers.arm("bootRetry", retryAfterSeconds * 1000);
+    timers.arm("bootRetry", delayMs);
+  }
+
+  /** The re-send a station of a snapshot waited for, at the time it was due. */
+  resumeRetry(dueAt: number): void {
+    this.scheduleRetry(Math.max(0, dueAt - this.host.clock().now()));
+  }
+
+  /** A connection opened while the station waits for that re-send: it is as
+   *  silent as it was before, until then. */
+  waitForRetry(): void {
+    const retry = this.host.timers().snapshot().deadlines.bootRetry;
+    this.host
+      .outbox()
+      .setBootStatus(
+        this.host.state.bootPending || !retry
+          ? { status: "Pending" }
+          : { status: "Rejected", retryAfter: new Date(retry.dueAt) },
+      );
+  }
+
+  /** `fingerprint`, taken elsewhere, as one told to the CSMS this station is
+   *  configured for: a snapshot does not carry the address, so whoever goes on
+   *  with its connection says that it is the same CSMS. */
+  atThisCsms(fingerprint: string | null): string | null {
+    if (fingerprint === null) return null;
+    try {
+      const [payload, , identity] = JSON.parse(fingerprint) as unknown[];
+      return JSON.stringify([payload, this.host.chargePoint.wsUrl, identity]);
+    } catch {
+      return null;
+    }
   }
 
   /**

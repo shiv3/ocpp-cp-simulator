@@ -399,7 +399,8 @@ Options:
           [--http-url <url>]
   cp snapshot import --cp-id <id> --file <file> [--replace]
           [--keep-open-session] [--keep-waiting-messages]
-          [--keep-reservations] [--keep-charging-profiles] [--http-url <url>]
+          [--keep-reservations] [--keep-charging-profiles] [--keep-connection]
+          [--http-url <url>]
                            Move a charge point's state as one versioned JSON
                            file (#1085), through a running daemon (without
                            --state-db an imported state lives in memory, like
@@ -420,7 +421,11 @@ Options:
                            profiles are not restored (as after a restart)
                            unless --keep-reservations / --keep-charging-profiles
                            (a TxProfile only with --keep-open-session, on a
-                           connector whose session is restored).
+                           connector whose session is restored). The charge
+                           point stays disconnected and boots at its next
+                           connect unless --keep-connection: then it connects
+                           as after a loss of the network, at once or when the
+                           next attempt in the file was due.
                            Not in the file: private
                            keys, network profile passwords, the SIM PIN.
   suite run --cp-id <id> --ws-url <url> [--ocpp 1.6|2.0.1|2.1] [suite options]

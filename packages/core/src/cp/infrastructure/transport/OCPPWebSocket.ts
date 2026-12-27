@@ -224,7 +224,7 @@ export class OCPPWebSocket implements ChargePointSocket {
   private readonly _opener: ConnectionOpener;
   private readonly _sender: FrameSender;
   private readonly _closer: CloseHandler;
-  private readonly _reconnect: ReconnectScheduler;
+  readonly reconnects: ReconnectScheduler;
   private readonly _ping: PingTimer;
 
   constructor(
@@ -332,7 +332,7 @@ export class OCPPWebSocket implements ChargePointSocket {
     this._opener = new ConnectionOpener(host);
     this._sender = new FrameSender(host);
     this._closer = new CloseHandler(host);
-    this._reconnect = new ReconnectScheduler(host);
+    this.reconnects = new ReconnectScheduler(host);
     this._ping = new PingTimer(host);
   }
 
@@ -732,7 +732,7 @@ export class OCPPWebSocket implements ChargePointSocket {
     ruleId: string = "",
     ruleType: DisconnectRuleType = "manual-disconnect",
   ): void {
-    this._reconnect.simulateConnectionLoss(reconnectDelayMs, ruleId, ruleType);
+    this.reconnects.simulateConnectionLoss(reconnectDelayMs, ruleId, ruleType);
   }
 
   /** Whether this runtime's socket can send a ping frame (#406): Bun's
@@ -778,7 +778,7 @@ export class OCPPWebSocket implements ChargePointSocket {
    * whether a BootNotification follows is the charge point's own #702 rule).
    */
   public setLinkBlocked(reason: string | null): void {
-    this._reconnect.setLinkBlocked(reason);
+    this.reconnects.setLinkBlocked(reason);
   }
 
   /** #930: whether the link is administratively down, and why. */
@@ -795,6 +795,6 @@ export class OCPPWebSocket implements ChargePointSocket {
   }
 
   private attemptReconnect(): void {
-    this._reconnect.attemptReconnect();
+    this.reconnects.attemptReconnect();
   }
 }

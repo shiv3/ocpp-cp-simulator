@@ -2,7 +2,7 @@
  * The snapshot of a station (docs/analyses/station-core.md, M11): one JSON
  * value that a restore reads back as it is. The envelope is
  * `{ schema, station, protocol: { version, state }, outbox, connectors,
- * engine, withheld }`. `station` is the station document of the moved slices;
+ * engine, connection?, withheld }`. `station` is the station document of the moved slices;
  * the other parts are named and versioned (`{ v, data }`): the connectors, the
  * engine and the outbox are filled in by the station. `protocol.state` stays
  * null: the transaction ids and `seqNo` are in the connector's session (the
@@ -46,6 +46,9 @@ export interface StationSnapshot {
   readonly outbox: SnapshotPart | null;
   readonly connectors: SnapshotPart | null;
   readonly engine: SnapshotPart | null;
+  /** What the station knows about its connection; absent for one that has none
+   *  (SOAP) and in the snapshots of older builds. */
+  readonly connection?: SnapshotPart;
   /** What was left out because it is a secret, by name
    *  (`variables.<key>`, `modem.sim.<field>`). */
   readonly withheld: readonly string[];
@@ -61,6 +64,7 @@ export interface SnapshotOptions {
     readonly connectors?: SnapshotPart;
     readonly engine?: SnapshotPart;
     readonly outbox?: SnapshotPart;
+    readonly connection?: SnapshotPart;
   };
 }
 
@@ -127,6 +131,7 @@ export function buildSnapshot(
     outbox: options.parts?.outbox ?? null,
     connectors: options.parts?.connectors ?? null,
     engine: options.parts?.engine ?? null,
+    ...(options.parts?.connection && { connection: options.parts.connection }),
     withheld,
   };
 }
@@ -153,7 +158,12 @@ export class SnapshotRefusal extends Error {
 }
 
 /** The versions of the parts this build reads. */
-const PART_VERSIONS = { connectors: 1, engine: 1, outbox: 1 } as const;
+const PART_VERSIONS = {
+  connectors: 1,
+  engine: 1,
+  outbox: 1,
+  connection: 1,
+} as const;
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -207,7 +217,12 @@ export function readSnapshot(value: unknown, version: string): StationSnapshot {
       "the snapshot carries a protocol state this build does not read",
     );
   }
-  for (const name of ["connectors", "engine", "outbox"] as const) {
+  for (const name of [
+    "connectors",
+    "engine",
+    "outbox",
+    "connection",
+  ] as const) {
     const part = value[name];
     if (part === null || part === undefined) continue;
     if (!isObject(part) || typeof part.v !== "number") {
@@ -240,6 +255,9 @@ export function readSnapshot(value: unknown, version: string): StationSnapshot {
     outbox: (value.outbox as SnapshotPart | null | undefined) ?? null,
     connectors: (value.connectors as SnapshotPart | null | undefined) ?? null,
     engine: (value.engine as SnapshotPart | null | undefined) ?? null,
+    ...(value.connection
+      ? { connection: value.connection as SnapshotPart }
+      : {}),
     withheld: (withheld as string[] | undefined) ?? [],
   };
 }

@@ -208,7 +208,10 @@ export class Logger {
       message: safeMessage,
     };
 
-    const formattedMessage = this.formatLogEntry(logEntry);
+    const formattedMessage = this.formatLogEntry(
+      logEntry,
+      this.clock !== realClock,
+    );
 
     // Console output based on level
     switch (level) {
@@ -260,9 +263,11 @@ export class Logger {
   }
 
   /**
-   * Format a log entry as a string
+   * Format a log entry as a string. `simulated` marks it as carrying simulated
+   * time: the console and `--log-file` mix it with the daemon's own lines,
+   * which carry the wall clock's.
    */
-  private formatLogEntry(entry: LogEntry): string {
+  private formatLogEntry(entry: LogEntry, simulated = false): string {
     const timestamp = entry.timestamp.toISOString();
     const level = LogLevel[entry.level];
     const type = entry.type;
@@ -280,9 +285,10 @@ export class Logger {
         message: entry.message,
       };
       if (cpId) obj.cpId = cpId;
+      if (simulated) obj.clock = "simulated";
       return JSON.stringify(obj);
     }
-    return `[${timestamp}] [${level}] [${type}] ${entry.message}`;
+    return `[${timestamp}${simulated ? " sim" : ""}] [${level}] [${type}] ${entry.message}`;
   }
 
   /**

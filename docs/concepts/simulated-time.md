@@ -156,7 +156,9 @@ Everything a station does by itself, and every time it writes:
 - the station's own **call timeout** and **retry** timers (CALL timeout, TransactionMessage retries, CALLERROR resends). A 30 s CALL timeout is therefore 30 simulated seconds: 125 ms of wall time at N = 240. A CSMS that needs a long time to answer (it asks a third party first) looks unresponsive at a high N; raise the station's own `MessageTimeout` or keep N lower;
 - the time of a station's **log lines**: `logs.get`, the console line and `--log-file`, the
   `logs` table, `--trace-output`, and with them the time windows of `GetDiagnostics` and
-  `GetLog`. The daemon's own lines (`[server] …`) are not a station's and keep the wall
+  `GetLog`. The console and `--log-file` mark
+  such a line ([log format](log-format.md#lines-on-a-simulated-clock)), because the
+  daemon's own lines (`[server] …`) keep the wall
   clock, and so does `ocppcp_ocpp_call_duration_seconds`: it measures how long the CSMS
   really takes to answer;
 - the WebSocket **reconnect back-off** and the reconnect delay of a simulated outage (a fault rule's `reconnectDelayMs`, `network_sim.disconnect.trigger`).
@@ -171,8 +173,8 @@ running scenario step, and the live message log. Between events it asks `clock.g
 every 2 s and runs a scaled clock on from the answer; a stepped clock stands still
 until it is advanced. The power is the station's own figure
 ([control plane](control-plane.md#reading-power-and-the-register)), not the slope
-of two readings. Stored log lines and the run history keep the wall-clock times
-listed below.
+of two readings. Stored log lines carry the stations' time too; the run history
+keeps the wall-clock times listed below.
 
 ## What stays on the wall clock, and why
 

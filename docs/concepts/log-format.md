@@ -44,15 +44,32 @@ identical to:
   viewer,
 - the result of the `logs.get` RPC method.
 
-A station's line carries the station's time, the same clock its frames use. On a
-[simulated clock](simulated-time.md) that is the simulated time; the daemon's own
-lines keep the wall clock.
-
 So you can pipe daemon stderr into the same `jq` pipeline that consumes a
 downloaded log file (see [Docker image → Structured logs](../entities/docker-image.md#structured-logs)
 for an example). The same lines are what the [trace adapter](trace-format.md#producing-records)
 turns into trace records, which is how [`analyze --from-daemon`](../entities/analyze.md#reading-from-a-running-daemon---from-daemon)
 works without a trace file.
+
+## Lines on a simulated clock
+
+A station's line carries the station's time, the clock its frames use. The daemon's
+own lines keep the wall clock. On a [simulated clock](simulated-time.md) the console
+and `--log-file` therefore mark the station's lines:
+
+```
+[2031-02-03T04:20:00.000Z sim] [INFO] [WebSocket] Sent: [2,"…","Heartbeat",{}]
+{"timestamp":"2031-02-03T04:20:00.000Z","level":"INFO","type":"WebSocket","message":"Sent: [2,…]","cpId":"CP001","clock":"simulated"}
+```
+
+Without a simulated clock the lines are as shown above. The `logs` table, `logs.get`
+and the uploaded files hold station lines only and carry no mark.
+
+Simulated time can stand still or go back, for example when a daemon starts again on
+the same `--state-db` with an earlier `--time-origin`. The order of the lines and the
+retention go by the order in which they were written, never by their time.
+
+> **Changed in 0.12.0.** These lines used to carry the wall clock's time, so a
+> `GetDiagnostics` or `GetLog` window in station time selected none of them (#1739).
 
 ## Level and file output
 

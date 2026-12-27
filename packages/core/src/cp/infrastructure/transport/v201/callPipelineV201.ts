@@ -52,7 +52,8 @@ export interface CallPipelineContext {
   readonly chargePoint: Pick<
     ChargePoint,
     "clock" | "configuration" | "notifyOutgoingCall"
-  >;
+  > &
+    Partial<Pick<ChargePoint, "bootAnswerLost">>;
   readonly logger: Logger;
   readonly webSocket: Pick<
     OCPPWebSocket,
@@ -150,6 +151,7 @@ export class CallPipelineV201 {
           LogType.OCPP,
         );
         onDropped?.("dropped_by_behavior");
+        this.bootNotAsked(action);
         // A dropped Heartbeat is a Heartbeat the CSMS never answered: the
         // idle timer still goes on, or the periodic Heartbeat would stop for good.
         if (action === "Heartbeat") this._chargePoint.notifyOutgoingCall(false);
@@ -234,6 +236,12 @@ export class CallPipelineV201 {
     return false;
   }
 
+  /** A BootNotification that never reached the CSMS gets no answer to wait
+   *  for: with the gate closed until one comes, ask again later. */
+  private bootNotAsked(action: string): void {
+    if (action === "BootNotification") this._chargePoint.bootAnswerLost?.();
+  }
+
   private transmitCall(job: CallJob): void {
     const { action, messageId, payload, built, transactionEvent } = job;
     if (transactionEvent?.message.done) {
@@ -284,6 +292,8 @@ export class CallPipelineV201 {
             settlement.outcome === "disposed";
           this.releaseCall(messageId, false);
           job.onDropped?.(settlement.outcome);
+          // A close brings the boot back with the next open (bootUnanswered).
+          if (!closing) this.bootNotAsked(action);
           // A close hands the rest of the queue to onWebSocketClosed.
           if (!closing) this.pumpCalls();
         }
@@ -292,6 +302,7 @@ export class CallPipelineV201 {
     if (!accepted) {
       this.releaseCall(messageId, false);
       job.onDropped?.("not_accepted");
+      this.bootNotAsked(action);
       this.pumpCalls();
       // send-false: the CALL was never accepted; preserve current behavior
       // (likely just a warn/log already in place from isConnected check above)
@@ -327,6 +338,7 @@ export class CallPipelineV201 {
           LogType.OCPP,
         );
         this._callSlot = null;
+        if (action === "BootNotification") this._chargePoint.bootAnswerLost?.();
         this.pumpCalls();
       },
       Math.min(Math.max(1, seconds) * 1000, MAX_TIMER_MS),

@@ -86,11 +86,17 @@ export class StartTransactionResultHandler implements CallResultHandler<StartTra
         const evHoldsOffer =
           connector.status === OCPPStatus.SuspendedEV &&
           connector.energyOfferSuspended;
+        // #1693: a transaction that charged before this conf (it started
+        // offline) may be paused by a charging limit of 0 by now.
+        const evseHoldsOffer =
+          connector.status === OCPPStatus.SuspendedEVSE &&
+          connector.currentScheduleLimitWatts() === 0;
         // #871, §4.9 B4: an EV not ready when the transaction starts goes
         // to SuspendedEV directly, its offer held until it is ready.
         if (
           connector.status !== OCPPStatus.Charging &&
           !evHoldsOffer &&
+          !evseHoldsOffer &&
           connector.evConnection === "connected-not-ready"
         ) {
           connector.suspendEnergyOffer();
@@ -100,7 +106,11 @@ export class StartTransactionResultHandler implements CallResultHandler<StartTra
               OCPPStatus.SuspendedEV,
             );
           }
-        } else if (connector.status !== OCPPStatus.Charging && !evHoldsOffer) {
+        } else if (
+          connector.status !== OCPPStatus.Charging &&
+          !evHoldsOffer &&
+          !evseHoldsOffer
+        ) {
           context.logger.info(
             `StartTransaction accepted for connector ${this.connectorId}, transitioning to Charging`,
             LogType.TRANSACTION,

@@ -10,7 +10,7 @@ import {
 } from "../../test/harness";
 import { OCPPStatus } from "@ocpp-cp-simulator/core/cp/domain/types/OcppTypes";
 import type { ChargePointSnapshot } from "@ocpp-cp-simulator/client/interfaces/ChargePointService";
-import { batteryTone } from "./connectorCardModel";
+import { batteryTone, chargeTarget } from "./connectorCardModel";
 import EvBattery, { type EvBatteryProps } from "./EvBattery";
 
 let root: Root | null = null;
@@ -40,7 +40,7 @@ async function renderBattery(props: Partial<EvBatteryProps> = {}) {
     root!.render(
       <EvBattery
         soc={46}
-        targetSoc={80}
+        target={{ soc: 80, reached: false, remainingKwh: 25.5 }}
         capacityKwh={75}
         powerKw={7.4}
         evName="Tesla Model 3"
@@ -110,7 +110,11 @@ describe("EvBattery: the EV as a battery with a hero SoC", () => {
     await act(async () => root!.unmount());
     root = null;
 
-    const full = await renderBattery({ soc: 82, tone: "full" });
+    const full = await renderBattery({
+      soc: 82,
+      tone: "full",
+      target: { soc: 80, reached: true, remainingKwh: 0 },
+    });
     expect(full.container.textContent).toContain(
       "Target 80 % reached · Tesla Model 3",
     );
@@ -133,10 +137,19 @@ describe("EvBattery: the EV as a battery with a hero SoC", () => {
   });
 
   it("picks the fill colour from the state", () => {
-    expect(batteryTone(OCPPStatus.Charging, 40, 80)).toBe("charging");
-    expect(batteryTone(OCPPStatus.Charging, 80, 80)).toBe("full");
-    expect(batteryTone(OCPPStatus.Faulted, 40, 80)).toBe("faulted");
-    expect(batteryTone(OCPPStatus.Preparing, 40, 80)).toBe("idle");
+    expect(batteryTone(OCPPStatus.Charging, false)).toBe("charging");
+    expect(batteryTone(OCPPStatus.Charging, true)).toBe("full");
+    expect(batteryTone(OCPPStatus.Faulted, true)).toBe("faulted");
+    expect(batteryTone(OCPPStatus.Preparing, false)).toBe("idle");
+  });
+
+  it("shows the energy the driver asked for, and the time to it", async () => {
+    const { container } = await renderBattery({
+      target: { soc: 62, energyKwh: 12, reached: false, remainingKwh: 11.1 },
+    });
+    expect(container.textContent).toContain("Target 12.0 kWh");
+    expect(container.textContent).toContain("1 h 30 min");
+    expect(container.textContent).not.toContain("80 %");
   });
 
   it("on the connector card, the drag sets the connector's SoC", async () => {
@@ -191,5 +204,55 @@ describe("EvBattery: the EV as a battery with a hero SoC", () => {
     await flush();
     expect(setConnectorSoc).toHaveBeenCalledWith("CP-1", 1, 70);
     await act(async () => rendered.root.unmount());
+  });
+});
+
+describe("chargeTarget: what ends the session on the vehicle's side", () => {
+  const ev = {
+    modelName: "Tesla Model 3",
+    batteryCapacityKwh: 80,
+    maxChargingPowerKw: 11,
+    initialSoc: 20,
+    targetSoc: 100,
+  };
+  const asking = (intent: {
+    targetSoc?: number;
+    requestedEnergyWh?: number;
+  }) => ({
+    ...ev,
+    vehicleBehavior: { preset: "target-soc" as const, intent },
+  });
+
+  it("is the EV settings' target SoC without a behavior", () => {
+    expect(chargeTarget({ ...ev, targetSoc: 80 }, 40, 0)).toEqual({
+      soc: 80,
+      reached: false,
+      remainingKwh: 32,
+    });
+    expect(chargeTarget({ ...ev, targetSoc: 80 }, 80, 0).reached).toBe(true);
+  });
+
+  it("is the behavior's own target SoC over the settings'", () => {
+    expect(chargeTarget(asking({ targetSoc: 60 }), 40, 0).soc).toBe(60);
+  });
+
+  it("is the requested energy when that is delivered first", () => {
+    const wants = asking({ requestedEnergyWh: 16_000 });
+    expect(chargeTarget(wants, 40, 8)).toEqual({
+      soc: 50,
+      energyKwh: 16,
+      reached: false,
+      remainingKwh: 8,
+    });
+    expect(chargeTarget(wants, 50, 16).reached).toBe(true);
+    // 5 % to a full battery is 4 kWh, less than what is still asked for.
+    expect(chargeTarget(wants, 95, 0).soc).toBe(100);
+    expect(chargeTarget(wants, 95, 0).energyKwh).toBeUndefined();
+  });
+
+  it("places a requested energy nowhere without a transaction", () => {
+    expect(
+      chargeTarget(asking({ requestedEnergyWh: 16_000 }), 40, null),
+    ).toEqual({ soc: null, energyKwh: 16, reached: false, remainingKwh: null });
   });
 });

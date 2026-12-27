@@ -162,7 +162,7 @@ and [its 1.6 counterpart](ocpp-versions-and-transports.md#transaction-message-re
 A 2.x TransactionEvent left unanswered within `MessageTimeout` is handled the
 same way (#529). `transactionMessageRejected` and
 `transactionMessageDiscarded` report both, with `reason` `callError` or
-(2.x only) `timeout`. The recorder does not listen to them, so the session
+`timeout` (on 1.6 since #1692). The recorder does not listen to them, so the session
 keeps its state: `active`, or already ended when the stop came first. A 1.6
 transaction whose StartTransaction.req was discarded never gets a CSMS id:
 its session keeps `transactionId: null`.
@@ -431,7 +431,8 @@ WebSocket closes ([#488](https://github.com/shiv3/ocpp-cp-simulator/issues/488))
   | Transaction started           | Preparing → Finishing          | E03.FR.05: `Ended`, `triggerReason` `EVConnectTimeout`, `stoppedReason` `Timeout`; then Available while auto-reset is on ([#549](https://github.com/shiv3/ocpp-cp-simulator/issues/549)) |
   | Transaction started, cable in | The timer does not apply       | The timer does not apply: the EV connected, however long it waits for energy. A transaction the cable started (`TxStartPoint` `EVConnected`) still ends when no idToken comes            |
 
-  On 1.6 an accepted StartTransaction moves the connector to `Charging`, so
+  On 1.6 an accepted StartTransaction moves the connector to `Charging` (while
+  offline the [start itself](local-authorization.md#decision) does, #1693), so
   the timer is cleared before it can fire on a started transaction.
 
 - **Connection loss.** A WebSocket close never ends a transaction, on any
@@ -462,8 +463,8 @@ WebSocket closes ([#488](https://github.com/shiv3/ocpp-cp-simulator/issues/488))
   transaction; the StopTransaction.req takes the id of that conf when it is
   written (`-1` if the request is discarded, #565). This predates #488
   (`stop_transaction` does the same), but the Unplug button now reaches it.
-- A 1.6 StartTransaction that is never answered, or that is discarded after
-  `TransactionMessageAttempts` CALLERRORs, keeps `transactionId: null`.
+- A 1.6 StartTransaction that is discarded after `TransactionMessageAttempts`
+  failures (a CALLERROR, or no answer in time) keeps `transactionId: null`.
 - A CALLERROR answering a transaction-related message never marks the
   session `failed`, by design (2.x E13, 1.6 §3.7.1): the message is resent up
   to `OCPPCommCtrlr.MessageAttempts[TransactionEvent]` (1.6
@@ -475,13 +476,12 @@ WebSocket closes ([#488](https://github.com/shiv3/ocpp-cp-simulator/issues/488))
   stays ended.
 - On 1.6 a transaction stopped before its StartTransaction.req got a conf
   stops with the `transactionId` that conf assigns when it arrives while the
-  request is resent or in flight (before its 30 s timeout): the
+  request is resent or in flight: the
   StopTransaction.req waits behind a StartTransaction.req being resent, or in
   flight, and is built with the id when it is written (also when it is salvaged
   to the offline queue). If the request is discarded, it carries `-1` (1.6
-  errata 3.18). So does a transaction whose StartTransaction.req timed out
-  (the 30 s watchdog; 1.6 does not resend a timeout), and one restored after a
-  restart or a resend lost when the link closed, with its StartTransaction.req
+  errata 3.18). So does a transaction restored after a
+  restart with its StartTransaction.req
   neither queued nor in flight (#727): the transaction records that no conf
   assigned its id (`startUnanswered`, persisted with it) and its messages carry
   `-1` from then on. A conf that still arrives late gives the later messages

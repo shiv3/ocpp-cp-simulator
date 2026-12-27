@@ -56,7 +56,7 @@ related:
   - ../entities/cli.md
   - vehicle-profiles.md
   - charger-engine.md
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 # Scenario File Format (v1.17)
@@ -355,7 +355,7 @@ itself (A03.FR.02, see [Security profiles](security-profiles.md#station-initiate
 **Issue #240**: `csmsCallTrigger` accepts an optional `payload` object — a
 deep-partial subset the incoming CALL's payload must match (see
 `packages/core/src/scenario/deepPartialMatch.ts`) for the wait to release. Only nested keys
-present in `payload` are checked; extra keys on the actual CALL are ignored.
+present in `payload` are checked; extra keys on the actual CALL are ignored. A value may be a `$match` matcher (`{ "value": { "$match": { "includes": "Power.Offered" } } }`, `{ "key": { "$match": { "exists": false } } }`), as in a behavior's `match`.
 A CALL of the awaited `action` whose payload does **not** match keeps the
 wait parked — the non-matching frame is not consumed, so a later matching
 CALL of the same action can still resolve it. Omitting `payload` (the
@@ -1072,7 +1072,7 @@ station's `ItemsPerMessageGetVariables` (B06.FR.05; B05.FR.11 says the same for 
 }
 ```
 
-A malformed matcher fails the assertion with the reason. The `csmsCallTrigger` payload condition keeps comparing by equality.
+A malformed matcher fails the assertion with the reason. The `csmsCallTrigger` payload condition takes `$match` matchers as well; a malformed matcher fails the node with the reason.
 `callresult_received` (v1.14) passes when the `occurrence`-th CALL of `action` (direction default `sent`) was answered with a CALLRESULT; a
 CALLERROR or no answer fails. It is for answers without a status to compare, a Heartbeat. `occurrence: "all"` passes when every CALL of the action was answered with a CALLRESULT (at least one must exist); the detail names the first CALL that got a CALLERROR or no answer. `"any"` is not supported.
 `callerror_code` (v1.14, #1169) judges what the CSMS did with a bad message a `rawFrame` node (`node`) sent: `errorCodes` are the

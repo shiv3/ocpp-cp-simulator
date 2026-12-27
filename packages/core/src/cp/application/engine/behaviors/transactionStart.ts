@@ -5,6 +5,7 @@ import type {
   StartTransactionOptions,
   StartTransactionOutcome,
 } from "../../../domain/charge-point/ChargePoint";
+import { chargeWhileOffline } from "../../../domain/charge-point/chargeWhileOffline";
 import type { Connector } from "../../../domain/connector/Connector";
 import type { Transaction } from "../../../domain/connector/Transaction";
 import {
@@ -477,6 +478,7 @@ export async function startTransaction(
     tagId,
   });
   for (const stop of deferredStops) stop();
+  chargeWhileOffline(cp, connector);
 
   return { started: true };
 }

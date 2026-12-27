@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import React, { useEffect, useState } from "react";
+import React from "react";
 
 import { cn } from "@/lib/utils";
 import type { ScenarioExpectation } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioTypes";
@@ -8,6 +8,7 @@ import {
   formatElapsed,
   remainingWaitMs,
 } from "../lib/scenarioExpectation";
+import { useNow } from "../lib/useNow";
 
 export interface WaitingExpectationProps {
   expectation: ScenarioExpectation;
@@ -31,18 +32,12 @@ const WaitingExpectation: React.FC<WaitingExpectationProps> = ({
   className,
 }) => {
   const { t } = useTranslation();
-  const [ownNow, setOwnNow] = useState<number>(Date.now());
   const countdownMoves =
     now === undefined &&
     (waitDeadlineAt != null ||
       (Boolean(expectation.timeoutMs) && currentNodeStartedAt != null));
 
-  useEffect(() => {
-    if (!countdownMoves) return undefined;
-    setOwnNow(Date.now());
-    const interval = setInterval(() => setOwnNow(Date.now()), 1000);
-    return () => clearInterval(interval);
-  }, [countdownMoves]);
+  const ownNow = useNow(1000, countdownMoves);
 
   const remaining = remainingWaitMs(
     expectation,

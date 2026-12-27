@@ -608,6 +608,8 @@ export async function dispatchRpcCore(
     case "cp.config_keys.get":
     case "cp.config_keys.set":
     case "cp.monitors.get":
+    case "cp.options.get":
+    case "cp.options.set":
       return configKeysRpc(deps, call);
     case "scenario.definitions.list":
       return listScenarioDefinitions(deps, call.params);

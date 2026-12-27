@@ -1,3 +1,4 @@
+import type { SimClock } from "../../../shared/clock";
 import { BootGate } from "../../../application/state/machines/BootGate";
 
 /**
@@ -11,9 +12,21 @@ import { BootGate } from "../../../application/state/machines/BootGate";
  *   retry interval has passed (B03.FR.07: the CSMS answers anything else
  *   with SecurityError); every CSMS CALL is refused with SecurityError
  *   (B03.FR.08). The 1.6 gate stays silent instead (§4.2).
- * - Before the first answer (Idle) nothing is held back.
+ * - Before the first answer (Idle: from a start, reset or power restore until
+ *   the boot is answered, B01.FR.08) only BootNotification. What a CALL
+ *   dropped here becomes is the transport's business: TransactionEvents and
+ *   the critical security events are queued and go out after the Accepted
+ *   answer. `sendBeforeBootAnswer` (the station that does not wait) holds
+ *   nothing back in Idle.
  */
 export class BootGateV201 extends BootGate {
+  constructor(
+    clock?: SimClock,
+    private readonly sendsBeforeAnswer: () => boolean = () => false,
+  ) {
+    super(clock);
+  }
+
   override isCallAllowed(action: string): boolean {
     if (action === "BootNotification") return true;
     switch (this.status.status) {
@@ -21,6 +34,8 @@ export class BootGateV201 extends BootGate {
         return this.triggered;
       case "Rejected":
         return false;
+      case "Idle":
+        return this.sendsBeforeAnswer();
       default:
         return true;
     }

@@ -52,7 +52,8 @@ export interface CallPipelineContext {
   readonly chargePoint: Pick<
     ChargePoint,
     "clock" | "configuration" | "notifyOutgoingCall"
-  >;
+  > &
+    Partial<Pick<ChargePoint, "bootAnswerLost">>;
   readonly logger: Logger;
   readonly webSocket: Pick<
     OCPPWebSocket,
@@ -327,6 +328,7 @@ export class CallPipelineV201 {
           LogType.OCPP,
         );
         this._callSlot = null;
+        if (action === "BootNotification") this._chargePoint.bootAnswerLost?.();
         this.pumpCalls();
       },
       Math.min(Math.max(1, seconds) * 1000, MAX_TIMER_MS),

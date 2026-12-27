@@ -38,6 +38,7 @@ import type { OCPPStatus } from "../../domain/types/OcppTypes";
 import { type IdTokenTypeName } from "../../domain/connector/Transaction";
 import type { ChargePoint } from "../../domain/charge-point/ChargePoint";
 import { toV2ConnectorStatus } from "../../domain/charge-point/runtimeValueKeys";
+import { lifecycleFlag } from "../../domain/charge-point/lifecycleTimings";
 import { clockOf } from "../../shared/clock";
 import type { SimClock, TimerHandle } from "../../shared/clock";
 import { systemRngStreams } from "../../shared/rng";
@@ -173,7 +174,9 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
     this._webSocket = webSocket;
     this._logger = logger;
     this._codec = codec;
-    this._bootGate = new BootGateV201(clockOf(chargePoint));
+    this._bootGate = new BootGateV201(clockOf(chargePoint), () =>
+      lifecycleFlag(chargePoint.engine, "sendBeforeBootAnswer"),
+    );
     this._inbound = inboundRegistry ?? buildV201InboundRegistry();
     this._transactionMessages = new TransactionMessagesV201({
       chargePoint,

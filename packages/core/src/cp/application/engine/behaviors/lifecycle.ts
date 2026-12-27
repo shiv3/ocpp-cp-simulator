@@ -33,9 +33,26 @@ export const LIFECYCLE_PARAMS: BehaviorParams = {
         description:
           "Wait after an Accepted BootNotification before the messages queued while the station could not send are flushed",
       },
+      sendBeforeBootAnswer: {
+        type: "boolean",
+        title: "Send before the first boot answer",
+        description:
+          "OCPP 2.x only. After a start, a reset or a power restore the station sends Authorize, StatusNotification, TransactionEvent and the like before the CSMS has answered its BootNotification, as some real stations do. Off (the default): nothing but the BootNotification goes out until the answer (B01.FR.08), and TransactionEvents wait in the offline queue",
+      },
+      retryBootAfterPending: {
+        type: "boolean",
+        title: "Retry the boot after Pending",
+        description:
+          "OCPP 1.6 only. A station answered Pending sends the BootNotification again once the answered interval has passed, as many real stations do. Off (the default): it waits for the CSMS (a TriggerMessage) and does not boot again by itself. OCPP 2.x always retries (B02.FR.07)",
+      },
     },
   },
-  defaults: { rebootDelayMs: 0, queueResumeDelayMs: 0 },
+  defaults: {
+    rebootDelayMs: 0,
+    queueResumeDelayMs: 0,
+    sendBeforeBootAnswer: false,
+    retryBootAfterPending: false,
+  },
 };
 
 export function lifecycleBehavior(): Behavior {

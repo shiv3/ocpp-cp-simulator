@@ -23,7 +23,7 @@ related:
   - security-profiles.md
   - variable-monitoring.md
   - display-messages.md
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 # State persistence
@@ -347,6 +347,13 @@ after the import loses the vehicle settings, as it does without an import.
 What a 2.x station shows of tariff and cost, and the tariffs that wait for the
 transaction of their token, come back too; without the session `tariffCost` is
 in `notRestored`.
+
+**A change of availability that waits for the end of a session keeps waiting**,
+over a restart and over an import with `keepOpenSession` (#1769). The connector
+row holds what the connector will be, the snapshot file also which level said
+so. The one difference: a connector's own waiting change that stands behind an
+Inoperative station or EVSE is known after an import, but not after a restart,
+where the connector follows the station or the EVSE.
 
 **Reservations and charging profiles are left out by default, and kept on
 request.** A restart does not keep them (they are slices of the station

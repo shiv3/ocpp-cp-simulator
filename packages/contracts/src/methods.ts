@@ -138,6 +138,7 @@ export const EXPLICIT_METHODS = [
   "cp.scenario.run",
   "cp.network_sim.save",
   "logs.get",
+  "logs.info",
   "logs.clear",
   "state.reset",
   "config.get",

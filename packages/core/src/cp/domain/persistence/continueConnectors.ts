@@ -2,6 +2,9 @@ import {
   nextPeriodicDue,
   type TimersState,
 } from "../../../station-kernel/timers";
+import { connectorsHeldWith } from "../topology/evseConnectors";
+import type { Reservation } from "../reservation/Reservation";
+import type { ActiveChargingProfile } from "../connector/Connector";
 import type { ChargePoint } from "../charge-point/ChargePoint";
 import {
   vehicleSyncOf,
@@ -57,6 +60,95 @@ function secondsOf(
  * older build does not hold the vehicle; the report then goes on naming it.
  */
 export function continueConnectors(
+  station: Pick<
+    ChargePoint,
+    | "getConnector"
+    | "clock"
+    | "timers"
+    | "reservationManager"
+    | "applyChargingProfile"
+    | "nowDate"
+    | "topology"
+    | "ocppVersion"
+  >,
+  plan: RestorePlan,
+): RestoreReport {
+  const report = continueLive(station, plan);
+  const put = putBackSlices(station, plan);
+  return put.names.length === 0
+    ? report
+    : {
+        ...report,
+        notRestored: report.notRestored.filter(
+          (name) => !put.names.includes(name),
+        ),
+        lapsedReservations: put.lapsedReservations,
+        droppedProfiles: put.droppedProfiles,
+      };
+}
+
+/** The reservations and the charging profiles the restore was asked to keep,
+ *  put into the station that runs over the restored rows. A reservation that
+ *  has lapsed by the station's clock is gone, and ends as it would after a
+ *  connection loss (the connector is reported Available); a profile that is
+ *  over is not installed. A `TxProfile` belongs to its transaction: it comes
+ *  back only on a connector (on 2.x, an EVSE) whose open session was restored,
+ *  never to meet an unrelated later transaction. Returns the names it put
+ *  back and how many reservations and profiles were left out. */
+function putBackSlices(
+  station: Pick<
+    ChargePoint,
+    | "reservationManager"
+    | "applyChargingProfile"
+    | "nowDate"
+    | "getConnector"
+    | "topology"
+    | "ocppVersion"
+  >,
+  plan: RestorePlan,
+): { names: string[]; lapsedReservations: number; droppedProfiles: number } {
+  const put: string[] = [];
+  let lapsedReservations = 0;
+  let droppedProfiles = 0;
+  if (plan.reservations) {
+    const reservations: Reservation[] = plan.reservations.map((r) => ({
+      reservationId: r.reservationId,
+      connectorId: r.connectorId,
+      ...(r.connectorType !== undefined && { connectorType: r.connectorType }),
+      expiryDate: new Date(r.expiresAt),
+      idTag: r.idTag,
+      parentIdTag: r.parentIdTag,
+      createdAt: new Date(r.createdAt),
+    }));
+    const { lapsed } = station.reservationManager.restore(reservations);
+    station.reservationManager.expireLapsed(lapsed);
+    lapsedReservations = lapsed.length;
+    put.push("reservations");
+  }
+  if (plan.profiles) {
+    const now = station.nowDate();
+    for (const profile of plan.profiles) {
+      const over = profile.validTo && new Date(profile.validTo) <= now;
+      const orphan =
+        profile.chargingProfilePurpose === "TxProfile" &&
+        !connectorsHeldWith(station, profile.connectorId).some(
+          (c) => c.transaction && !c.transaction.stopTime,
+        );
+      if (over || orphan) {
+        droppedProfiles++;
+        continue;
+      }
+      station.applyChargingProfile(
+        profile as unknown as ActiveChargingProfile,
+        "SetChargingProfile",
+      );
+    }
+    put.push("chargingProfiles");
+  }
+  return { names: put, lapsedReservations, droppedProfiles };
+}
+
+function continueLive(
   station: Pick<ChargePoint, "getConnector" | "clock" | "timers">,
   plan: RestorePlan,
 ): RestoreReport {

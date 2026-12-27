@@ -139,6 +139,9 @@ export class PowerLossController {
     });
     this.host.webSocket()?.disconnect();
     this.host.teardownAfterClose();
+    // Without power nothing is drawn, and what the station remembers is a
+    // matter of its next boot: the station-wide profiles go, as they always did.
+    this.host.chargePoint.clearChargingProfiles(0, {}, "ConnectionClosed");
     const { restoreAfterMs, ...restore } = options;
     if (restoreAfterMs !== undefined) {
       const timers = this.host.timers();

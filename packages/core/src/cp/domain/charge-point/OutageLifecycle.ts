@@ -681,6 +681,7 @@ export class OutageLifecycle {
    */
   dispose(): void {
     const host = this.host;
+    host.chargePoint.stationOptions.releaseAll();
     cancelPendingStarts(host.connectors().values(), host.writeConnector);
     const drivers = host.vehicleDrivers();
     for (const driver of drivers.values()) driver.dispose();

@@ -154,39 +154,33 @@ function maybeEmitUpdated(
   emitRegistry(io, "updated", cpForWire(cpId, service));
 }
 
-/** The rooms somebody is in who gets a `kind` event of these scopes. */
-function roomsFor(
-  io: SocketIoServer,
-  kind: EventKind,
-  scopes: readonly string[],
-): string[] {
-  const joined = io.of("/").adapter.rooms;
-  return scopes
-    .flatMap((scope) => [scope, kindRoom(scope, kind)])
-    .filter((room) => joined.has(room));
-}
-
 /** Whether anybody would get a `kind` event of these scopes. */
 function heard(
   io: SocketIoServer,
   kind: EventKind,
   ...scopes: string[]
 ): boolean {
-  return roomsFor(io, kind, scopes).length > 0;
+  const joined = io.of("/").adapter.rooms;
+  return scopes.some(
+    (scope) => joined.has(scope) || joined.has(kindRoom(scope, kind)),
+  );
 }
 
-/** Send what `build` returns to whoever wants a `kind` event of these scopes.
- *  Nothing is built for nobody. */
+/** Send `envelope` to whoever wants a `kind` event of these scopes. */
 function push(
   io: SocketIoServer,
   kind: EventKind,
-  scopes: readonly string[],
-  build: () => unknown,
+  scopes: readonly [string, ...string[]],
+  envelope: unknown,
 ): void {
-  const rooms = roomsFor(io, kind, scopes);
-  // Without a room Socket.IO would send it to every client.
-  if (rooms.length === 0) return;
-  io.to(rooms).emit("event", eventEnvelopeSchema.parse(build()));
+  const joined = io.of("/").adapter.rooms;
+  const rooms = scopes
+    .map((scope) => kindRoom(scope, kind))
+    .filter((room) => joined.has(room));
+  const [first, ...others] = [...scopes, ...rooms];
+  let to = io.to(first);
+  for (const room of others) to = to.to(room);
+  to.emit("event", eventEnvelopeSchema.parse(envelope));
 }
 
 const TRANSACTION_EVENTS: ReadonlySet<string> = new Set([
@@ -232,16 +226,17 @@ function emitCp(
   registry: CPRegistry,
   env: BusEventEnvelope,
 ): void {
-  const scopes = [env.cpId, "*"];
+  const scopes: [string, ...string[]] = [env.cpId, "*"];
   if (TRANSACTION_EVENTS.has(env.evt.event))
     scopes.push(TRANSACTIONS_EVENTS_SCOPE);
-  push(io, env.evt.event, scopes, () => ({
+  if (!heard(io, env.evt.event, ...scopes)) return;
+  push(io, env.evt.event, scopes, {
     kind: "cp",
     cpId: env.cpId,
     evt: eventToWire(withStationView(registry, env)),
     // Only when the daemon runs with --event-seq: without it the key is absent.
     ...(env.seq === undefined ? {} : { seq: env.seq }),
-  }));
+  });
 }
 
 function emitRegistry(
@@ -249,29 +244,29 @@ function emitRegistry(
   change: "added" | "removed" | "updated" | "reset",
   cp?: FullCp,
 ): void {
-  push(io, "registry", ["registry", "*"], () => ({
+  push(io, "registry", ["registry", "*"], {
     kind: "registry",
     change,
     ...(cp ? { cp: registryCpToWire(cp) } : {}),
-  }));
+  });
 }
 
 function emitSummaries(io: SocketIoServer, changed: StationSummary[]): void {
-  push(io, "summaries", [SUMMARIES_EVENTS_SCOPE], () => ({
+  push(io, "summaries", [SUMMARIES_EVENTS_SCOPE], {
     kind: "summaries",
     changed,
-  }));
+  });
 }
 
 function emitConfigChanged(
   io: SocketIoServer,
   config: SimulatorConfigInput | null,
 ): void {
-  push(io, "config", ["config", "*"], () => ({
+  push(io, "config", ["config", "*"], {
     kind: "config",
     event: "config-changed",
     config: config ? redactSimulatorConfig(config) : null,
-  }));
+  });
 }
 
 function emitScenarioDefinitionsChanged(
@@ -280,20 +275,20 @@ function emitScenarioDefinitionsChanged(
   connectorId: number | null,
   definitions: readonly ScenarioDefinition[],
 ): void {
-  push(io, "scenario-definitions", ["scenario-definitions", cpId, "*"], () => ({
+  push(io, "scenario-definitions", ["scenario-definitions", cpId, "*"], {
     kind: "scenario-definitions",
     event: "scenario-definitions-changed",
     cpId,
     connectorId,
     definitions,
-  }));
+  });
 }
 
 function emitFileReloaded(io: SocketIoServer, event: FileReloadEvent): void {
   // Delivered to the dedicated scope, to the affected charge point's room, and
   // to "*": an operator watching one charge point should see its files reload
   // without having to know the scope exists.
-  push(io, "file-reload", ["file-reload", event.cpId, "*"], () => ({
+  push(io, "file-reload", ["file-reload", event.cpId, "*"], {
     kind: "file-reload",
     event: "file-reloaded",
     target: event.target,
@@ -303,7 +298,7 @@ function emitFileReloaded(io: SocketIoServer, event: FileReloadEvent): void {
     scenarioId: event.scenarioId,
     outcome: event.outcome,
     error: event.error,
-  }));
+  });
 }
 
 function cpForWire(cpId: string, service: CLIChargePointService): FullCp {

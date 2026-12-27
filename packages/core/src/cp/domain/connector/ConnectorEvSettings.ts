@@ -84,6 +84,17 @@ export class ConnectorEvSettings {
     this.set({ ...defaultEVSettings, ...settings } as EVSettings);
   }
 
+  /** The settings, and whether an explicit/scenario override is active. */
+  current(): { settings: EVSettings; overridden: boolean } {
+    return { settings: this.host.evSettings(), overridden: this.overridden };
+  }
+
+  /** Put back the settings of a snapshot as a whole, override included. */
+  restore(settings: EVSettings, overridden: boolean): void {
+    this.set(settings);
+    this.overridden = overridden;
+  }
+
   /**
    * Unmark the override (current values are kept as-is) so the next
    * `applyDefaultEvSettings` call can take effect. Called when the scenario

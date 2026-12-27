@@ -15,6 +15,26 @@ afterEach(async () => {
   csms = null;
 });
 
+/** What a stream has carried so far, and its text once it has ended. */
+function collect(stream: ReadableStream<Uint8Array>) {
+  const seen = { text: "", done: Promise.resolve() };
+  seen.done = (async () => {
+    const decoder = new TextDecoder();
+    const reader = stream.getReader();
+    for (let r = await reader.read(); !r.done; r = await reader.read()) {
+      seen.text += decoder.decode(r.value, { stream: true });
+    }
+  })();
+  return seen;
+}
+
+/** Wait for output, within the test's own limit of 5 s: how long the process
+ *  takes to start depends on the machine. */
+async function until(what: () => boolean): Promise<void> {
+  const end = Date.now() + 4_000;
+  while (!what() && Date.now() < end) await Bun.sleep(20);
+}
+
 async function run(extra: string[]): Promise<{ out: string; err: string }> {
   csms = startMockCsms();
   const child = Bun.spawn(
@@ -33,18 +53,19 @@ async function run(extra: string[]): Promise<{ out: string; err: string }> {
     { stdin: "pipe", stdout: "pipe", stderr: "pipe" },
   );
   const sink = child.stdin as { write(s: string): unknown; flush(): unknown };
+  const out = collect(child.stdout as ReadableStream<Uint8Array>);
+  const err = collect(child.stderr as ReadableStream<Uint8Array>);
   sink.write('{"id":"1","command":"connect"}\n');
   sink.flush();
-  await Bun.sleep(1200);
+  await until(() => out.text.includes('"id":"1"'));
+  await until(() => (out.text + err.text).includes("[WebSocket] Sent:"));
   sink.write('{"id":"2","command":"status"}\n');
   sink.flush();
-  await Bun.sleep(300);
+  await until(() => out.text.includes('"id":"2"'));
   child.kill();
   await child.exited;
-  return {
-    out: await new Response(child.stdout as ReadableStream).text(),
-    err: await new Response(child.stderr as ReadableStream).text(),
-  };
+  await Promise.all([out.done, err.done]);
+  return { out: out.text, err: err.text };
 }
 
 describe("json mode: --log-to-stderr", () => {

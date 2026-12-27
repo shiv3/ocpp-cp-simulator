@@ -6,6 +6,8 @@ import { RemoteRpcTransport } from "./RemoteRpcTransport";
 /** A socket whose acks the test settles by hand. */
 class FakeSocket {
   connected = true;
+  /** As socket.io's: true while it is connected or will (re)connect. */
+  active = true;
   connectCalls = 0;
   timeoutMs: number[] = [];
   emitted: Array<{ event: string; payload: unknown }> = [];
@@ -15,7 +17,7 @@ class FakeSocket {
   }> = [];
   connect() {
     this.connectCalls++;
-    this.connected = true;
+    this.connected = this.active = true;
   }
   timeout(ms: number) {
     this.timeoutMs.push(ms);
@@ -106,11 +108,20 @@ describe("RemoteRpcTransport", () => {
     },
   );
 
-  it("reconnects a disconnected socket before emitting", async () => {
+  it("reconnects a socket that gave up before emitting", async () => {
+    const { socket, transport } = make();
+    socket.connected = socket.active = false;
+    const call = transport.rpc("cp.list" as never, {} as never);
+    expect(socket.connectCalls).toBe(1);
+    socket.ack(0, { ok: true, result: 1 });
+    await call;
+  });
+
+  it("leaves a socket alone that is connecting", async () => {
     const { socket, transport } = make();
     socket.connected = false;
     const call = transport.rpc("cp.list" as never, {} as never);
-    expect(socket.connectCalls).toBe(1);
+    expect(socket.connectCalls).toBe(0);
     socket.ack(0, { ok: true, result: 1 });
     await call;
   });

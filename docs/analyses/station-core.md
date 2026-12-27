@@ -17,7 +17,7 @@ related:
   - ../concepts/state-persistence.md
   - charger-engine-migration.md
   - ocpp-protocol-stack.md
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # Station core re-architecture
@@ -512,7 +512,9 @@ the connectors. A restore leaves out, unless asked to keep them, a connector's o
 and the messages waiting for delivery: both belong to a transaction that the
 CSMS of the restored station never saw, and replaying them would put another
 station's traffic on its wire (`keepOpenSession`, `keepWaitingMessages`; the
-report counts what was left out). The secrets a snapshot was taken without are not written and are
+report counts what was left out). With the session kept, `continueConnectors` then
+puts what no row holds into the running station: the vehicle, the phase of the
+periodic samples and the progress of the metering. The secrets a snapshot was taken without are not written and are
 named in `missingSecrets`; the station keeps what it has for them.
 The equivalence test (`snapshotEquivalence.bun.test.ts`) runs a station to a
 point, snapshots it, restores it into a new station over a new database and goes
@@ -660,6 +662,7 @@ restart behaves as before.
 | connection  | `connectionTimeout:<connector>`                                                                               |
 | reservation | `reservationExpiry:<id>`, `reservationSweep`                                                                  |
 | sampling    | `meterTick:<c>`, `importTick:<c>`, `meterSampling:<c>`, `txEndedSample:<c>`, `meterAligned`, `txEndedAligned` |
+| vehicle     | `vehicleTick:<c>`, `vehicleSync:<c>`                                                                          |
 | retries     | `bootRetry:<n>`                                                                                               |
 | other       | `authorizeWait:<n>`, `heldStatus:<connector>`, `powerRestore`                                                 |
 

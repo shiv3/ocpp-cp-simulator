@@ -221,7 +221,8 @@ export class RemoteChargePointService implements ChargePointService {
     activeScenarioStatus: this.activeScenarioStatus,
   });
   private connectionState: RemoteConnectionState = "connecting";
-  private hasConnected = false;
+  /** The next "connect" follows an earlier connection or failed attempts. */
+  private resyncOnConnect = false;
 
   constructor(
     serverUrl: string,
@@ -251,10 +252,10 @@ export class RemoteChargePointService implements ChargePointService {
 
     this.socket.on("event", this.subscriptions.handleEnvelope);
     this.socket.on("connect", () => {
-      const wasReconnect = this.hasConnected;
-      this.hasConnected = true;
+      const resync = this.resyncOnConnect;
+      this.resyncOnConnect = true;
       this.setConnectionState("connected");
-      if (wasReconnect) this.subscriptions.scheduleReconnectResync();
+      if (resync) this.subscriptions.scheduleReconnectResync();
     });
     this.socket.on("connect_error", () => {
       if (!this.socket.connected) this.setConnectionState("disconnected");
@@ -267,10 +268,8 @@ export class RemoteChargePointService implements ChargePointService {
     this.socket.io.on("reconnect_attempt", () => {
       this.setConnectionState("connecting");
     });
-    this.socket.io.on("reconnect", () => {
-      this.setConnectionState("connected");
-      this.subscriptions.scheduleReconnectResync();
-    });
+    // The transport is back, the socket is not: its "connect" follows.
+    this.socket.io.on("reconnect", () => (this.resyncOnConnect = true));
   }
 
   get connected(): boolean {

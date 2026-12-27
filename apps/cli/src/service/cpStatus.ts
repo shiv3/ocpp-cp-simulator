@@ -1,5 +1,6 @@
 import type { ChargePoint } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
 import type { TariffCostView } from "@ocpp-cp-simulator/contracts/tariffCost";
+import { meteringOf } from "@ocpp-cp-simulator/core/cp/domain/connector/metering";
 import { vehicleStatusOf } from "@ocpp-cp-simulator/core/cp/domain/connector/vehicleStatus";
 import type {
   ChargePointInitOptions,
@@ -47,6 +48,7 @@ export function getStatus(host: CpStatusHost): ChargePointStatus {
   host.chargePoint.connectors.forEach((connector) => {
     const tx = connector.transaction;
     const vehicle = vehicleStatusOf(connector.vehicleSnapshot());
+    const metering = meteringOf(connector);
     connectors.push({
       id: connector.id,
       status: connector.status,
@@ -74,6 +76,7 @@ export function getStatus(host: CpStatusHost): ChargePointStatus {
       ...tariffCostOf(host.chargePoint, connector.id),
       ...electricalLimitFields(host.chargePoint, connector.id),
       ...(vehicle && { vehicle }),
+      ...(metering && { metering }),
     });
   });
 

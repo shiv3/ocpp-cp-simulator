@@ -38,14 +38,16 @@ function csms(v2: boolean) {
   const frames: Record<string, string[]> = {};
   const sockets = new Map<string, ServerWebSocket<{ id: string }>>();
   const mute = { on: false };
+  /** The network of `src` is gone; the CSMS rejects its BootNotification. */
+  const src = { unreachable: false, rejected: false };
   let transactions = 0;
   let calls = 0;
-  const answer = (action: string): object => {
+  const answer = (action: string, cpId: string): object => {
     const accepted = { status: "Accepted" };
     switch (action) {
       case "BootNotification":
         return {
-          ...accepted,
+          status: cpId === "src" && src.rejected ? "Rejected" : "Accepted",
           currentTime: new Date(ORIGIN).toISOString(),
           interval: 300,
         };
@@ -63,6 +65,7 @@ function csms(v2: boolean) {
     port: 0,
     hostname: "127.0.0.1",
     fetch: (req, srv) =>
+      !(src.unreachable && req.url.endsWith("/src")) &&
       srv.upgrade(req, {
         data: { id: new URL(req.url).pathname.slice(1) },
         headers: { "sec-websocket-protocol": v2 ? "ocpp2.0.1" : "ocpp1.6" },
@@ -79,7 +82,7 @@ function csms(v2: boolean) {
           string,
         ];
         if (type === 2 && !mute.on)
-          ws.send(JSON.stringify([3, id, answer(action)]));
+          ws.send(JSON.stringify([3, id, answer(action, ws.data.id)]));
       },
     },
   });
@@ -88,6 +91,8 @@ function csms(v2: boolean) {
     url: `ws://127.0.0.1:${server.port}/`,
     frames,
     mute,
+    src,
+    drop: (cpId: string) => sockets.get(cpId)?.terminate(),
     call: (cpId: string, action: string, payload: object) =>
       sockets
         .get(cpId)
@@ -158,9 +163,24 @@ function comparable(file: unknown, url: string): unknown {
   return plain;
 }
 
+/** The connection of a station when its snapshot is taken. */
+type Link = "open" | "waiting" | "rejected" | "off";
+interface Connection {
+  link: string;
+  reconnect?: { attempts: number; dueAt: number };
+}
+
 /** One station: random operations, an import of its own snapshot into another
- *  station that has run, random operations there. */
-async function life(withDatabase: boolean, seed: number, v2: boolean) {
+ *  station that has run, random operations there. With `link` the snapshot is
+ *  taken in that state of the connection and the import goes on with it. `into`
+ *  the source itself, it is the same charge point to the CSMS. */
+async function life(
+  withDatabase: boolean,
+  seed: number,
+  v2: boolean,
+  link?: Link,
+  into: "src" | "dst" = "dst",
+) {
   setProcessSteppedTime(ORIGIN);
   const server = csms(v2);
   const { registry, deps, advance } = daemon(withDatabase);
@@ -275,27 +295,76 @@ async function life(withDatabase: boolean, seed: number, v2: boolean) {
     await advance(0);
     await operate(cpId, 12);
   }
+  const connectionOf = (cpId: string) =>
+    registry.get(cpId)!.chargePoint.snapshot().connection!.data as Connection;
+  const until = async (what: string, done: () => boolean) => {
+    for (const end = Date.now() + 10_000; !done(); await Bun.sleep(1))
+      if (Date.now() > end) throw new Error(`not seen: ${what}`);
+  };
+  if (link) {
+    const src = registry.get("src")!;
+    if (link === "rejected") {
+      src.disconnect();
+      await advance(0);
+      server.src.rejected = true;
+    }
+    if (connectionOf("src").link !== "open") {
+      void src.connect().catch(() => undefined);
+      await advance(0);
+    }
+    await until("a connection", () => connectionOf("src").link === "open");
+    if (link === "off") src.disconnect();
+    if (link === "waiting") {
+      server.src.unreachable = true;
+      server.drop("src");
+      const attempts = (n: number) =>
+        until(
+          `attempt ${n}`,
+          () => connectionOf("src").reconnect?.attempts === n,
+        );
+      await attempts(1);
+      await advance(1);
+      await attempts(2);
+    }
+    await advance(0.5);
+  }
   const source = exportCpSnapshot(deps, { cpId: "src", includeSecrets: true });
-  registry.get("dst")!.disconnect();
+  server.src.unreachable = server.src.rejected = false;
+  registry.get(into)!.disconnect();
   await advance(0);
-  const before = server.frames.dst?.length ?? 0;
+  const before = server.frames[into]?.length ?? 0;
   const report = importCpSnapshot(deps, {
-    cpId: "dst",
+    cpId: into,
     file: source.file,
     ...KEEP,
+    ...(link && { keepConnection: true }),
   });
-  const imported = exportCpSnapshot(deps, { cpId: "dst" });
-  void registry.get("dst")!.connect();
+  const imported = exportCpSnapshot(deps, { cpId: into });
+  if (!link) void registry.get(into)!.connect();
   await advance(0);
-  await operate("dst", 15);
+  if (link && link !== "off") {
+    // At the latest when the next attempt was due, without being asked.
+    if (link === "waiting") await advance(2);
+    await until("the import", () => connectionOf(into).link === "open");
+    // Long enough for a Heartbeat, and for the BootNotification that was
+    // rejected to go out again.
+    await advance(700);
+  }
+  const resumed = connectionOf(into);
+  if (link === "off") {
+    void registry.get(into)!.connect();
+    await advance(0);
+  }
+  await operate(into, 15);
   return {
     report,
     source: comparable(source.file, server.url),
     imported: comparable(imported.file, server.url),
     before,
+    resumed: resumed.link,
     wire: server.frames,
     next: comparable(
-      exportCpSnapshot(deps, { cpId: "dst", includeSecrets: true }).file,
+      exportCpSnapshot(deps, { cpId: into, includeSecrets: true }).file,
       server.url,
     ),
   };
@@ -319,6 +388,34 @@ describe("cp.snapshot.import without a state database", () => {
       expect(frames).toBeGreaterThan(100);
       expect(sessions).toBeGreaterThan(0);
     }, 60_000);
+  }
+});
+
+describe("keepConnection without a state database", () => {
+  const cases = [
+    ["open", "src", false],
+    ["waiting", "src", false],
+    ["rejected", "src", true],
+    // The operator connects it.
+    ["off", "src", true],
+    // Another charge point: the CSMS has not seen its BootNotification.
+    ["open", "dst", true],
+  ] as const;
+  for (const v2 of [false, true]) {
+    for (const [link, into, boots] of cases) {
+      it(`goes on with the connection as with one (${v2 ? "2.0.1" : "1.6"}, ${link}, into ${into === "src" ? "itself" : "another"})`, async () => {
+        for (let seed = 1; seed <= 3; seed++) {
+          const stored = await life(true, seed, v2, link, into);
+          const live = await life(false, seed, v2, link, into);
+          expect(live).toEqual(stored);
+          expect(stored.report.notRestored).not.toContain("connection");
+          expect(stored.resumed).toBe(link === "off" ? "off" : "open");
+          const [first] = stored.wire[into].slice(stored.before);
+          expect(first).toBeDefined();
+          expect(first.includes('"BootNotification"')).toBe(boots);
+        }
+      }, 60_000);
+    }
   }
 });
 
@@ -447,7 +544,7 @@ describe("a refused or failed import", () => {
           chargingProfileId: 1,
           connectorId: 0,
           chargingProfilePurpose: "ChargePointMaxProfile",
-          chargingSchedulePeriods: [null],
+          chargingSchedulePeriods: [{ startPeriod: 0, limit: 16 }],
         },
       ],
       connectors: {},

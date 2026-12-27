@@ -407,4 +407,42 @@ describe("stepped time over a real WebSocket", () => {
     expect(r.settled).toBe(false);
     expect(r.outstanding?.[0]?.messageId).toBe("x-1");
   });
+
+  it("ignoreUnanswered: an ignored station is not waited for, its MessageTimeout fires at the simulated instant, and two runs write the same frames", async () => {
+    const run = async (): Promise<string[]> => {
+      const csms = startCsms(null);
+      const time = createSteppedTime({ start: ORIGIN });
+      const cp = station(time, "CP-SILENT", csms.url);
+      cp.connect();
+      while (!cp.isOnline()) await new Promise((r) => setTimeout(r, 5));
+      const ignore = { ignoreUnanswered: ["CP-SILENT"], budgetMs: 5000 };
+      const t0 = Date.now();
+      const early = await time.advance({ by: 29_000 }, ignore);
+      expect(early.settled).toBe(true);
+      expect(early.now).toBe(ORIGIN + 29_000);
+      const boot = early.outstanding?.find(
+        (o) => o.action === "BootNotification",
+      );
+      expect(boot).toMatchObject({ cpId: "CP-SILENT", ignored: true });
+      // 30 s MessageTimeout: not yet at 29 s, fired by 31 s.
+      const late = await time.advance({ by: 2000 }, ignore);
+      expect(late.settled).toBe(true);
+      expect(
+        late.outstanding?.some((o) => o.messageId === boot?.messageId) ?? false,
+      ).toBe(false);
+      const more = await time.advance({ by: 5 * 60_000 }, ignore);
+      expect(more.settled).toBe(true);
+      // No wall-clock budget decided anything.
+      expect(Date.now() - t0).toBeLessThan(2000);
+      await new Promise((r) => setTimeout(r, 50));
+      const raw = csms.calls.map((c) => JSON.stringify(c.frame));
+      csms.stop();
+      return raw;
+    };
+    const first = await run();
+    for (const off of stop.splice(0)) off();
+    const second = await run();
+    expect(first.length).toBeGreaterThan(0);
+    expect(second).toEqual(first);
+  }, 30_000);
 });

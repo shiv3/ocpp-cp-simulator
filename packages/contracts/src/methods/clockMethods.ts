@@ -54,6 +54,13 @@ const budgetMs = z
     "Wall-clock budget in ms for the whole call (default 10000). When it runs out the reply has settled=false and names what is outstanding",
   );
 
+const ignoreUnanswered = z
+  .array(z.string())
+  .optional()
+  .describe(
+    "Stations whose answers are not waited for at all (a line that goes silent on purpose): time moves on whatever they have outstanding, so no wall-clock budget decides when. They are still listed in outstanding; settled is true when only they remain",
+  );
+
 const quietMs = z
   .number()
   .int()
@@ -94,6 +101,11 @@ export const steppedResultSchema = z
             since: z
               .string()
               .describe("Simulated time it began at, ISO 8601 UTC"),
+            ignored: z
+              .boolean()
+              .describe(
+                "The station is named in ignoreUnanswered: not waited for",
+              ),
             gaveUp: z
               .boolean()
               .describe(
@@ -129,6 +141,7 @@ export const CLOCK_METHODS = {
           ),
         budgetMs,
         quietMs,
+        ignoreUnanswered,
       })
       .strict()
       .refine((p) => (p.by === undefined) !== (p.to === undefined), {
@@ -137,7 +150,7 @@ export const CLOCK_METHODS = {
     result: steppedResultSchema,
   },
   "clock.settle": {
-    params: z.object({ budgetMs, quietMs }).strict(),
+    params: z.object({ budgetMs, quietMs, ignoreUnanswered }).strict(),
     result: steppedResultSchema,
   },
   "clock.get": { params: z.object({}).strict(), result: clockInfoSchema },

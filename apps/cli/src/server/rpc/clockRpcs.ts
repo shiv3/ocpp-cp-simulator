@@ -63,6 +63,7 @@ function toWire(result: SteppedResult): Result<"clock.advance"> {
             messageId: o.messageId,
             action: o.action,
             since: iso(o.since),
+            ignored: o.ignored,
             gaveUp: o.gaveUp,
           })),
         }
@@ -73,10 +74,14 @@ function toWire(result: SteppedResult): Result<"clock.advance"> {
 function stepOptions(params: {
   budgetMs?: number | undefined;
   quietMs?: number | undefined;
-}): { budgetMs?: number; quietMs?: number } {
+  ignoreUnanswered?: string[] | undefined;
+}): { budgetMs?: number; quietMs?: number; ignoreUnanswered?: string[] } {
   return {
     ...(params.budgetMs === undefined ? {} : { budgetMs: params.budgetMs }),
     ...(params.quietMs === undefined ? {} : { quietMs: params.quietMs }),
+    ...(params.ignoreUnanswered === undefined
+      ? {}
+      : { ignoreUnanswered: params.ignoreUnanswered }),
   };
 }
 

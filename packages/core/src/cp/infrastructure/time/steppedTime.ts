@@ -49,6 +49,12 @@ export interface SteppedAdvanceOptions {
    * CALL or handshake before it is given up (default {@link GIVE_UP_AFTER}).
    */
   readonly giveUpAfter?: number;
+  /**
+   * Stations whose answers are not waited for at all (a line that goes silent
+   * on purpose): time moves on whatever they have outstanding, so no
+   * wall-clock budget decides when. They are still listed in `outstanding`.
+   */
+  readonly ignoreUnanswered?: readonly string[];
 }
 
 /** What a station is still busy with. */
@@ -60,6 +66,8 @@ export interface SteppedOutstanding {
   readonly action: string;
   /** Simulated time it began at, epoch ms. */
   readonly since: number;
+  /** Named in `ignoreUnanswered`: not waited for. */
+  readonly ignored: boolean;
   /** Given up: later advances no longer wait for it (nor for the station's other work) until it is answered, times out or the station disconnects. */
   readonly gaveUp: boolean;
 }
@@ -77,7 +85,8 @@ export interface SteppedResult {
    * The call reached its target and nothing it waits for is outstanding: every
    * CALL (both ways) of every station that is not given up is answered and no
    * station is mid-handshake. A given-up station does not make a call
-   * unsettled; it is listed in `outstanding`.
+   * unsettled; it is listed in `outstanding`. Stations in `ignoreUnanswered`
+   * count the same way: `settled` is true when only ignored ones remain.
    */
   readonly settled: boolean;
   /** The earliest timer still armed, epoch ms, or `null`. */
@@ -115,6 +124,7 @@ export class SteppedTime {
   /** Budgets each outstanding item has used up, by key. */
   private readonly strikes = new Map<string, number>();
   private giveUpAfter = GIVE_UP_AFTER;
+  private ignored: ReadonlySet<string> = new Set();
   private sentFrames = 0;
   private receivedFrames = 0;
   private activity = 0;
@@ -213,6 +223,7 @@ export class SteppedTime {
     const deadline = realClock.now() + budgetMs;
     const quietMs = Math.min(options.quietMs ?? 0, budgetMs);
     this.giveUpAfter = options.giveUpAfter ?? GIVE_UP_AFTER;
+    this.ignored = new Set(options.ignoreUnanswered ?? []);
     const fired0 = this.clock.fired;
     const sent0 = this.sentFrames;
     const received0 = this.receivedFrames;
@@ -325,6 +336,7 @@ export class SteppedTime {
       messageId,
       action,
       since,
+      ignored: this.ignored.has(cpId),
       gaveUp: (this.strikes.get(key) ?? 0) >= this.giveUpAfter,
     };
   }
@@ -333,7 +345,7 @@ export class SteppedTime {
   private waitable(): Entry[] {
     const all = this.entries();
     const blocked = new Set(all.filter((e) => e.gaveUp).map((e) => e.cpId));
-    return all.filter((e) => !blocked.has(e.cpId));
+    return all.filter((e) => !blocked.has(e.cpId) && !e.ignored);
   }
 
   private notify(): void {

@@ -14275,6 +14275,13 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 600000
+        },
+        "ignoreUnanswered": {
+          "description": "Stations whose answers are not waited for at all (a line that goes silent on purpose): time moves on whatever they have outstanding, so no wall-clock budget decides when. They are still listed in outstanding; settled is true when only they remain",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "additionalProperties": false
@@ -14293,6 +14300,13 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 600000
+        },
+        "ignoreUnanswered": {
+          "description": "Stations whose answers are not waited for at all (a line that goes silent on purpose): time moves on whatever they have outstanding, so no wall-clock budget decides when. They are still listed in outstanding; settled is true when only they remain",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "additionalProperties": false
@@ -25618,6 +25632,10 @@
                 "type": "string",
                 "description": "Simulated time it began at, ISO 8601 UTC"
               },
+              "ignored": {
+                "type": "boolean",
+                "description": "The station is named in ignoreUnanswered: not waited for"
+              },
               "gaveUp": {
                 "type": "boolean",
                 "description": "Later calls no longer wait for it, nor for the station's other work, until it is answered, times out or the station disconnects"
@@ -25629,6 +25647,7 @@
               "messageId",
               "action",
               "since",
+              "ignored",
               "gaveUp"
             ],
             "additionalProperties": false

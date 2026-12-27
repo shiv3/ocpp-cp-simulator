@@ -101,7 +101,13 @@ later calls no longer wait for it, nor for any other work of that station, until
 answered, its `MessageTimeout` fires on the simulated clock, or the station disconnects.
 Time moves on, the station's own timeout runs and it goes on (a dead CSMS costs two
 budgets once, not one per call). A given-up item stays in `outstanding` with
-`gaveUp: true`. **`settled`** is true when the target is reached and nothing the call waits
+`gaveUp: true`.
+
+`ignoreUnanswered: [cpId, ...]` (on `clock.advance` and `clock.settle`) is the repeatable form: those
+stations are not waited for at all, whatever they have outstanding, so no wall-clock budget decides
+when time goes on (a line that goes silent on purpose: frames lost, socket open). They stay in
+`outstanding` with `ignored: true`, and `settled` is true when only ignored (or given-up) ones remain.
+Their `MessageTimeout` fires at its simulated instant, and two runs write the same frames. **`settled`** is true when the target is reached and nothing the call waits
 for is outstanding; a given-up station does not make a call unsettled, so a driver that
 wants to know checks `outstanding` for `gaveUp` items. A slow CSMS (answers within two
 budgets) is therefore waited for, a dead one is not, and other stations of the process
@@ -198,7 +204,7 @@ cache, id suffixes in scenario templates and the form-filler's default `date-tim
 `steppedTime.bun.test.ts` (a real WebSocket CSMS that answers after a delay): a 1.6 session across three
 hours with the wire stamps and meter spacing as expected and the same frames on a second run, a 2.0.1
 session across two hours, `settled: false` naming the unanswered call, several stations firing in due order,
-a past target refused, concurrent advances serialised, a dead CSMS that is given up while other stations go on and the timeout fires on the clock, a split advance writing the frames of an uninterrupted one, inbound CALLs counted as not quiet and given up like outbound ones, and detaching an older station not dropping a newer one's tracking. `clockAdvanceRpc.bun.test.ts` covers the RPCs.
+a past target refused, concurrent advances serialised, `ignoreUnanswered` (timeout at the simulated instant, same frames twice), a dead CSMS that is given up while other stations go on and the timeout fires on the clock, a split advance writing the frames of an uninterrupted one, inbound CALLs counted as not quiet and given up like outbound ones, and detaching an older station not dropping a newer one's tracking. `clockAdvanceRpc.bun.test.ts` covers the RPCs.
 
 `simulatedTime.bun.test.ts`: two stations created 700 ms apart at x240 stamp the same moment
 within a few wall milliseconds of each other (one clock per station gave 168 s of drift), and

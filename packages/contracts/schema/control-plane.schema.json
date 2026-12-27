@@ -3,7 +3,7 @@
   "$id": "https://github.com/shiv3/ocpp-cp-simulator/packages/contracts/schema/control-plane.schema.json",
   "title": "OCPP CP Simulator control plane",
   "description": "Generated from packages/contracts by scripts/control-plane-schema.ts; do not edit. Socket.IO: emit \"rpc\" with rpc.request and receive rpc.ack, whose result matches the method's result; pushes arrive as \"event\" with event.envelope.",
-  "x-contractVersion": "2.2",
+  "x-contractVersion": "2.3",
   "x-methods": [
     {
       "method": "connect",
@@ -14214,6 +14214,57 @@
             "full",
             "scope"
           ]
+        },
+        "events": {
+          "minItems": 1,
+          "maxItems": 41,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "connected",
+              "boot_notification",
+              "disconnected",
+              "status_change",
+              "error",
+              "connector_status",
+              "status_notification_suppressed",
+              "transaction_started",
+              "tariff_cost",
+              "transaction_stopped",
+              "meter_value",
+              "log",
+              "scenario_started",
+              "scenario_completed",
+              "scenario_error",
+              "scenario_state_changed",
+              "scenario_node_execute",
+              "electrical_limit",
+              "timeline_entry",
+              "charging_session",
+              "scenario_run_recorded",
+              "scenario_wait_changed",
+              "connector_availability",
+              "connector_soc",
+              "connector_mode",
+              "connector_auto_reset",
+              "connector_auto_meter",
+              "connector_ev_settings",
+              "connector_charging_profile",
+              "connector_charging_profiles",
+              "state_history_entry",
+              "connector_removed",
+              "heartbeat",
+              "csms_call_received",
+              "csms_call_completed",
+              "config_changed",
+              "registry",
+              "config",
+              "scenario-definitions",
+              "file-reload",
+              "summaries"
+            ]
+          }
         }
       },
       "required": [

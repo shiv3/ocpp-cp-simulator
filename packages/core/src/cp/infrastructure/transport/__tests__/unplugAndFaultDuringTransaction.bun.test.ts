@@ -2,10 +2,20 @@ import { afterEach, describe, expect, it } from "bun:test";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import { OCPPStatus } from "../../../domain/types/OcppTypes";
 import { startMockCsms, type MockCsms, type OcppFrame } from "./mockCsms";
-import { answerEverythingElse, bootedChargePoint } from "./stationHarness";
+import {
+  answerEverythingElse,
+  bootedChargePoint,
+  type StationOptions,
+} from "./stationHarness";
 
 const VERSIONS = ["OCPP-1.6J", "OCPP-2.0.1", "OCPP-2.1"] as const;
 type Version = (typeof VERSIONS)[number];
+
+/** Two connectors that share one EVSE: one vehicle at a time. */
+const TWO_ON_ONE_EVSE: StationOptions = {
+  connectors: 2,
+  topology: { evses: [{ connectors: [{}, {}] }] },
+};
 
 const cleanups: Array<() => unknown> = [];
 afterEach(async () => {
@@ -36,10 +46,11 @@ function brief(frame: OcppFrame): string[] {
 async function charging(
   version: Version,
   settings: Record<string, string> = {},
+  options: StationOptions = {},
 ): Promise<{ cp: ChargePoint; said: () => Promise<string[]> }> {
   const csms: MockCsms = startMockCsms();
   cleanups.push(() => csms.stop());
-  const cp = await bootedChargePoint(csms, `CP-${version}`, version);
+  const cp = await bootedChargePoint(csms, `CP-${version}`, version, options);
   cleanups.push(() => cp.disconnect());
   for (const [key, value] of Object.entries(settings)) {
     cp.configuration.applyChange(key, value);
@@ -166,5 +177,35 @@ describe.each(VERSIONS)("fault during a transaction, %s", (version) => {
     expect(await said()).toEqual(wire);
     cp.faults.clear({ connectorId: 1 });
     expect(await said()).toEqual([...wire, "Available"]);
+  });
+
+  it("frees the EVSE for its other connector once the vehicle is gone", async () => {
+    const { cp } = await charging(version, {}, TWO_ON_ONE_EVSE);
+    cp.faults.raise({
+      connectorId: 1,
+      errorCode: "InternalError",
+      interruptCharging: false,
+    });
+    cp.stopTransaction(1, "Local");
+    cp.evDisconnected(1);
+    expect(cp.getConnector(1)!.status).toBe(OCPPStatus.Faulted);
+    cp.evPlugIn(2);
+    expect(cp.getConnector(2)!.status).toBe(OCPPStatus.Preparing);
+  });
+
+  it("takes a scheduled Inoperative, and is Unavailable after the fault", async () => {
+    const { cp, said } = await charging(version);
+    cp.faults.raise({
+      connectorId: 1,
+      errorCode: "InternalError",
+      interruptCharging: false,
+    });
+    cp.getConnector(1)!.scheduledAvailability = "Inoperative";
+    cp.stopTransaction(1, "Local");
+    const wire = ["Faulted", v16 ? "Stop" : stopped("Local")];
+    expect(await said()).toEqual(wire);
+    expect(cp.getConnector(1)!.availability).toBe("Inoperative");
+    cp.faults.clear({ connectorId: 1 });
+    expect(await said()).toEqual([...wire, "Unavailable"]);
   });
 });

@@ -201,7 +201,11 @@ export function stopTransaction(
     !isOcpp2Version(cp.ocppVersion) &&
     scheduled === "Inoperative" &&
     connector.availability !== scheduled;
-  if (cp.faults.blocks(connector.id)) {
+  const blocked = cp.faults.blocks(connector.id);
+  const showsFault = blocked && connector.status === OCPPStatus.Faulted;
+  if (blocked) {
+    // The facts of a session end with a status write; the status stays.
+    if (showsFault) connector.status = OCPPStatus.Faulted;
     // An active fault keeps the connector out of use (1.6 §4.9: Faulted is
     // left when the fault is resolved): the EV drives away, nothing is
     // reported Available.
@@ -213,18 +217,22 @@ export function stopTransaction(
   }
   if (scheduled) cp.connectorWiring.levels.settle(connector.id, scheduled);
   if (scheduled && scheduled !== connector.availability) {
-    cp.updateConnectorStatus(
-      connector.id,
-      scheduled === "Operative"
-        ? cp.statusWhenFree(connector.id)
-        : OCPPStatus.Unavailable,
-      {
-        with: [
-          { kind: "availability", availability: scheduled },
-          ...(straightToUnavailable ? driveAway : []),
-        ],
-      },
-    );
+    // Under a fault the connector takes the availability and goes on showing
+    // Faulted; what it shows next is decided when the fault is cleared.
+    if (showsFault) connector.availability = scheduled;
+    else
+      cp.updateConnectorStatus(
+        connector.id,
+        scheduled === "Operative"
+          ? cp.statusWhenFree(connector.id)
+          : OCPPStatus.Unavailable,
+        {
+          with: [
+            { kind: "availability", availability: scheduled },
+            ...(straightToUnavailable ? driveAway : []),
+          ],
+        },
+      );
     cp.persistAvailability();
   }
   cp.engine.dispatch({

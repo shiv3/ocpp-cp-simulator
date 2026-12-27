@@ -3,6 +3,7 @@ import { Connector } from "../../connector/Connector";
 import { Logger, LogLevel } from "../../../shared/Logger";
 import { VirtualClock } from "../../../shared/clock";
 import { OCPPStatus } from "../../types/OcppTypes";
+import { StationTimers } from "../../services/StationTimers";
 import { VehicleBehaviorDriver } from "../VehicleBehaviorDriver";
 
 /**
@@ -29,7 +30,7 @@ function rig() {
   const calls: Array<[string, boolean | undefined]> = [];
   const driver = new VehicleBehaviorDriver(
     connector,
-    clock,
+    new StationTimers(clock),
     {
       setReady: (_id, ready) => calls.push(["ready", ready]),
       requestStop: () => calls.push(["stop", undefined]),

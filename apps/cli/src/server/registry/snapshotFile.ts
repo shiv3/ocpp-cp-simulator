@@ -9,6 +9,7 @@ import {
   writeImport,
   type ImportOptions,
 } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/importSnapshot";
+import { continueConnectors } from "@ocpp-cp-simulator/core/cp/domain/persistence/continueConnectors";
 import { appVersion } from "../../appVersion";
 import { restoreFromDatabase, type RestoreContext } from "./restore";
 
@@ -89,8 +90,12 @@ export function importSnapshotFile(
   ctx.unsubscribes.delete(cpId);
   ctx.services.delete(cpId);
   try {
-    return writeImport(database, prepared);
+    writeImport(database, prepared);
   } finally {
     restoreFromDatabase(ctx, { connect: false });
   }
+  const restored = ctx.services.get(cpId);
+  return restored
+    ? continueConnectors(restored.chargePoint, prepared.plan)
+    : prepared.plan.report;
 }

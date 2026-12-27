@@ -175,6 +175,35 @@ describe("station options", () => {
       );
     });
 
+    test("an option written with the value its layer has still wins over an earlier key write", async () => {
+      for (const mode of ["spec", "never"] as const) {
+        const run = await station("2.0.1");
+        run.cp.configuration.applyChange("BootOnReconnect", "true");
+        expect(run.cp.stationOptions.view().options.boot.onReconnect).toBe(
+          "always",
+        );
+        run.cp.stationOptions.set("runtime", { boot: { onReconnect: mode } });
+        const view = run.cp.stationOptions.view();
+        expect(view.options.boot.onReconnect).toBe(mode);
+        expect(view.sources["boot.onReconnect"]).toBe("runtime");
+        expect(run.cp.configuration.getBoolean("BootOnReconnect")).toBe(false);
+        run.csms.dropConnection();
+        await run.advanceInSteps(10_000, 5_000);
+        expect(run.callsOf("BootNotification")).toHaveLength(0);
+      }
+    });
+
+    test("remove of a runtime spec after a key write puts the key back in step", async () => {
+      const run = await station("2.0.1");
+      run.cp.stationOptions.set("runtime", { boot: { onReconnect: "spec" } });
+      run.cp.configuration.applyChange("BootOnReconnect", "true");
+      run.cp.stationOptions.remove("runtime", ["boot.onReconnect"]);
+      const view = run.cp.stationOptions.view();
+      expect(view.options.boot.onReconnect).toBe("spec");
+      expect(view.sources["boot.onReconnect"]).toBe("default");
+      expect(run.cp.configuration.getBoolean("BootOnReconnect")).toBe(false);
+    });
+
     test("removing the runtime value follows the layer below, not the old key", async () => {
       const run = await station("2.0.1");
       run.cp.configuration.applyChange("BootOnReconnect", "true");

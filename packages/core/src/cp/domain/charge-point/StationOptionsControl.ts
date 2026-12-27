@@ -77,7 +77,10 @@ export class StationOptionsControl {
   constructor(
     private readonly ocppVersion: string,
     created: StationOptions,
-    private readonly onChange: (effective: EffectiveStationOptions) => void,
+    private readonly onChange: (
+      effective: EffectiveStationOptions,
+      written: readonly StationOptionPath[],
+    ) => void,
     /** The 2.x key `BootOnReconnect` as it is now (`undefined` on 1.6). */
     private readonly bootKey: () => boolean | undefined = () => undefined,
   ) {
@@ -134,8 +137,9 @@ export class StationOptionsControl {
       this.layers[layer] = before;
       throw error;
     }
-    this.onChange(this.effective());
-    return Object.keys(patch) as StationOptionPath[];
+    const written = Object.keys(patch) as StationOptionPath[];
+    this.onChange(this.effective(), written);
+    return written;
   }
 
   /** Drop the `layer` value of `paths` (the layer below shows again). */
@@ -147,7 +151,7 @@ export class StationOptionsControl {
     const gone = paths.filter((p) => p in next);
     for (const p of gone) delete next[p];
     this.layers[layer] = next;
-    if (gone.length > 0) this.onChange(this.effective());
+    if (gone.length > 0) this.onChange(this.effective(), gone);
     return gone;
   }
 
@@ -252,23 +256,22 @@ export function stationOptionsOf(
   const smartCharging = transportOptions.chargerCapabilities?.smartCharging;
   const ocpp2 = isOcpp2Version(target.ocppVersion);
   const created = createdStationOptions(transportOptions);
-  let boot: BootOnReconnectMode = created.boot?.onReconnect ?? "spec";
   return new StationOptionsControl(
     target.ocppVersion,
     created,
-    (options) => {
+    (options, written) => {
       target.bootOnReconnect = options.boot.onReconnect;
       // On 2.x the key BootOnReconnect is a view of the same setting. Write
-      // it only when this option changes in force, so an unrelated change
+      // it whenever a set or remove names this option (also with the value
+      // its layer already has: the later write wins), so an unrelated change
       // cannot undo what the CSMS wrote; as a derived value it is not stored
       // (the option is not either) and a later key write replaces it.
-      if (ocpp2 && options.boot.onReconnect !== boot) {
+      if (ocpp2 && written.includes("boot.onReconnect")) {
         target.configuration.setRuntimeValue(
           "BootOnReconnect",
           options.boot.onReconnect === "always",
         );
       }
-      boot = options.boot.onReconnect;
       target.ocpp2StatusCadence = options.status.ocpp2Cadence;
       target.meterQuirks = options.meter;
       target.stationProfiles.policy = smartChargingPolicyWith(

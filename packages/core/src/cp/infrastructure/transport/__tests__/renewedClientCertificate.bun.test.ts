@@ -322,6 +322,11 @@ describe.skipIf(!canBindBunServe())(
         cp.events.on("log", (entry) => logs.push(entry.message));
         cp.connect();
         await bootOn(csms);
+        // B01.FR.08: the boot is answered first, or the Started event would
+        // wait in the offline queue and this test would count it.
+        await csms.waitForFrame(
+          (frame) => frame[0] === 2 && frame[2] === "StatusNotification",
+        );
         cp.configuration.applyChange("AuthorizeBeforeLocalStart", "false");
         void cp.startTransaction("TAG-RENEW", 1);
         const started = await csms.waitForFrame(

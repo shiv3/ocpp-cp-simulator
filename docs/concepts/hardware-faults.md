@@ -15,7 +15,7 @@ related:
   - power-loss.md
   - variable-monitoring.md
   - ../entities/mcp-endpoint.md
-updated: 2026-12-24
+updated: 2026-12-28
 ---
 
 # Hardware faults
@@ -62,6 +62,12 @@ an optional `vendorErrorCode`.
   new one.
 - Raising the same fault again (same connector, severity and code) answers
   `alreadyActive: true` and sends nothing.
+- **A boot repairs nothing.** After an accepted BootNotification, a Reset or a
+  reconnect without a boot, the station reports what it is now (1.6 §4.9, 2.x
+  B01.FR.05, B04.FR.01/02): `Faulted` with the error of the fault while one is
+  active, for connector 0 (1.6) and for each connector. `TriggerMessage`
+  (`StatusNotification`) answers the same. A fault cleared while offline is
+  reported as cleared when the link is back.
 - A station fault (connector 0) is reported on connector 0 on 1.6 and as a
   `ChargingStation` NotifyEvent on 2.x; it does not cascade onto the
   connectors.
@@ -123,5 +129,6 @@ else its `errorCode`.
 - No scenario node, blueprint field or timeline kind yet; drive faults from
   the control plane, MCP or the charge point API.
 - A station fault has no blocking effect on the connectors, and a Reset or
-  power loss does not clear or re-announce faults.
+  power loss does not clear faults. On 2.x the NotifyEvent of an active fault is
+  not sent again after a boot.
 - OCPP 2.x `NotifyEvent` is sent whatever `MonitoringCtrlr.Enabled` says.

@@ -97,6 +97,27 @@ export class FaultController {
     return this.stateOf(connectorId).blocking;
   }
 
+  /** What connector 0 reports when the station's own status is `status`:
+   *  Faulted with its error while a station fault is active (1.6 §4.9). */
+  stationReport(status: ChargePointStatus): {
+    status: ChargePointStatus;
+    details?: ReturnType<typeof statusOptions>;
+  } {
+    const { blocking, effective } = this.stateOf(0);
+    if (effective === NO_FAULT) return { status };
+    return {
+      status: blocking ? OCPPStatus.Faulted : status,
+      details: statusOptions(effective),
+    };
+  }
+
+  /** The error of the connector's active faults, again: a connection loss
+   *  clears the one its record holds. */
+  restoreError(connectorId: number): void {
+    const { effective } = this.stateOf(connectorId);
+    if (effective !== NO_FAULT) this.writeError(connectorId, effective);
+  }
+
   raise(request: FaultRaiseRequest): FaultRaiseResult {
     if (this.host.chargePoint.isSoapChargePoint()) {
       throw new FaultError("unsupported_transport");
@@ -280,6 +301,21 @@ export class FaultController {
     };
   }
 
+  private writeError(connectorId: number, error: Effective): void {
+    this.host.writeConnector(connectorId, {
+      kind: "errorCode",
+      errorCode: error.errorCode,
+    });
+    this.host.writeConnector(connectorId, {
+      kind: "errorInfo",
+      errorInfo: error.info,
+    });
+    this.host.writeConnector(connectorId, {
+      kind: "vendorErrorCode",
+      vendorErrorCode: error.vendorErrorCode,
+    });
+  }
+
   /** Announces the change of one scope from `before` to now. */
   private publish(
     connectorId: number,
@@ -292,13 +328,7 @@ export class FaultController {
       before.blocking === now.blocking &&
       sameEffective(before.effective, effective);
     if (unchanged) return;
-    const opts = {
-      errorCode: effective.errorCode,
-      ...(effective.info !== null && { info: effective.info }),
-      ...(effective.vendorErrorCode !== null && {
-        vendorErrorCode: effective.vendorErrorCode,
-      }),
-    };
+    const opts = statusOptions(effective);
     if (connectorId === 0) {
       // The station scope: reported on connector 0 only (1.6); 2.x has no
       // station StatusNotification and reports it by NotifyEvent. No
@@ -312,18 +342,7 @@ export class FaultController {
     }
     const connector = cp.getConnector(connectorId);
     if (!connector) return;
-    this.host.writeConnector(connectorId, {
-      kind: "errorCode",
-      errorCode: effective.errorCode,
-    });
-    this.host.writeConnector(connectorId, {
-      kind: "errorInfo",
-      errorInfo: effective.info,
-    });
-    this.host.writeConnector(connectorId, {
-      kind: "vendorErrorCode",
-      vendorErrorCode: effective.vendorErrorCode,
-    });
+    this.writeError(connectorId, effective);
     // 2.x StatusNotification carries no error: only a status change is sent.
     const v2 = isOcpp2Version(this.host.ocppVersion());
     if (now.blocking) {
@@ -407,6 +426,16 @@ export class FaultController {
       origin: "HardWiredMonitor",
     };
   }
+}
+
+function statusOptions(effective: Effective) {
+  return {
+    errorCode: effective.errorCode,
+    ...(effective.info !== null && { info: effective.info }),
+    ...(effective.vendorErrorCode !== null && {
+      vendorErrorCode: effective.vendorErrorCode,
+    }),
+  };
 }
 
 function sameEffective(a: Effective, b: Effective): boolean {

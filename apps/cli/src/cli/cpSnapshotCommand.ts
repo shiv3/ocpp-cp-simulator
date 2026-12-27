@@ -21,8 +21,8 @@ const SWITCHES = new Set([
 ]);
 
 /**
- * `ocpp-cp-sim cp snapshot export|import` (#1085), a client of a daemon
- * started with `--state-db`:
+ * `ocpp-cp-sim cp snapshot export|import` (#1085), a client of a running
+ * daemon:
  *
  *   cp snapshot export --cp-id <id> [--out <file>] [--include-secrets]
  *   cp snapshot import --cp-id <id> --file <file> [--replace]

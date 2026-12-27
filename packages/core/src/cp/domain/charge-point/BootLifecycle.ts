@@ -136,6 +136,7 @@ export interface BootLifecycleHost {
     | "reportConnectorStatus"
     | "connectorWiring"
     | "updateConnectorStatus"
+    | "faults"
   >;
   readonly state: BootState;
   readonly outage: () => OutageLifecycle;
@@ -590,6 +591,20 @@ export class BootLifecycle {
     const ending = this.host.power().connectorsEndedByPowerRecovery();
     this.host.chargePoint.connectors.forEach((connector) => {
       if (ending.has(connector.id)) return;
+      // A boot does not repair the connector: its current state is Faulted
+      // (1.6 §4.9, 2.x B01.FR.05).
+      this.host.chargePoint.faults.restoreError(connector.id);
+      if (this.host.chargePoint.faults.blocks(connector.id)) {
+        if (connector.status === OCPPStatus.Faulted) {
+          this.host.chargePoint.reportConnectorStatus(connector.id);
+        } else {
+          this.host.chargePoint.updateConnectorStatus(
+            connector.id,
+            OCPPStatus.Faulted,
+          );
+        }
+        return;
+      }
       // Reset to its free status only when this is a fresh post-boot state —
       // i.e. autoReset is enabled AND no transaction is in flight. A
       // connector that was restored from `connector_runtime` with an

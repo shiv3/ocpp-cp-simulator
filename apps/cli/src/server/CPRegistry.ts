@@ -9,6 +9,7 @@ import type { ChargePointInitOptions } from "../types";
 import type { AutoTrafficConfig } from "@ocpp-cp-simulator/core/cp/domain/connector/AutoTraffic";
 import type { EventBus } from "./eventBus";
 import { SqliteModemRepository } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/SqliteModemRepository";
+import type { ChargePointRepositories } from "@ocpp-cp-simulator/core/cp/domain/persistence/ChargePointRepositories";
 import type { Database } from "@ocpp-cp-simulator/core/cp/domain/persistence/Database";
 import type { NetworkSimManager } from "./NetworkSimManager";
 import {
@@ -202,21 +203,11 @@ export class CPRegistry {
   }
 
   /**
-   * Re-create every CP recorded in the `charge_points` table. Called once
-   * at daemon start (before any CLI bootstrap / HTTP create) so a restart
-   * with the same --state-db comes back with all the operator's
-   * previously-registered CPs.
-   *
-   * Each restored CP is also auto-connected to its CSMS — otherwise the
-   * CSMS would see the CP as gone after the restart (no BootNotification,
-   * no StatusNotification). connect() throws nothing; the WebSocket
-   * layer takes care of retry/backoff if the CSMS is briefly down.
-   *
-   * Idempotent: rows with cp_ids we've already instantiated are skipped.
-   * Returns the list of restored cpIds for logging.
-   */
-  /**
-   * Re-create every persisted charge point.
+   * Re-create every charge point of the `charge_points` table. Called once at
+   * daemon start (before any CLI bootstrap / HTTP create), so a restart with
+   * the same --state-db comes back with all of them, each connected to its CSMS
+   * again. Ids that are already instantiated are skipped. Returns the restored
+   * ids, for logging.
    *
    * `opts.connect` defaults to true, which is what every caller but the daemon
    * bootstrap wants. The bootstrap passes `false` and dials separately with
@@ -650,11 +641,14 @@ export class CPRegistry {
       readBack = false,
       engineState,
       configurationOverrides,
+      repositories,
     }: {
       reconcileSessions?: boolean;
       readBack?: boolean;
       engineState?: ReturnType<CLIChargePointService["engineStateSnapshot"]>;
       configurationOverrides?: { key: string; value: string }[];
+      /** The stores an import without a database builds the station over. */
+      repositories?: ChargePointRepositories;
     } = {},
   ): CLIChargePointService {
     const svc = new CLIChargePointService(
@@ -663,6 +657,7 @@ export class CPRegistry {
       this.scenarioRuns,
       this.chargingSessions,
       this.scenarioDefinitions,
+      repositories,
     );
     const unsub = this.bus.publishAll(init.cpId, svc);
     const unsubSettled = svc.onSessionSettled((info) =>

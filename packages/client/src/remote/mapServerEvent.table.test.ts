@@ -140,6 +140,30 @@ describe("mapServerEventToChargePointEvent", () => {
     expect(map(event, data)).toBeNull();
   });
 
+  it("carries the station's power and, on a simulated clock, its time", () => {
+    const timestamp = "2031-02-03T04:05:06.000Z";
+    expect(
+      mapServerEventToChargePointEvent({
+        event: "meter_value",
+        data: { connectorId: 1, meterValue: 5, powerW: 11_000 },
+        timestamp,
+      }),
+    ).toEqual({
+      type: "connector-meter",
+      connectorId: 1,
+      meterValue: 5,
+      powerW: 11_000,
+      at: new Date(timestamp),
+    });
+    expect(
+      mapServerEventToChargePointEvent({
+        event: "transaction_stopped",
+        data: { connectorId: 1 },
+        timestamp,
+      }),
+    ).toMatchObject({ at: new Date(timestamp) });
+  });
+
   it("an event whose data is not an object is treated as having no data", () => {
     expect(map("status_change", "text")).toBeNull();
     expect(map("meter_value", 5)).toBeNull();

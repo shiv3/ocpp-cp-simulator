@@ -9,13 +9,24 @@ import {
 } from "../../shared/deepPartialMatch";
 import { redactSensitiveText } from "../../shared/redaction";
 import type { SimClock } from "../../shared/clock";
+import { applyFrameEdit, frameEditProblem } from "./frameEdit";
 import type { StationTimers } from "../services/StationTimers";
 import type { ChargePointSocket } from "../transport/ChargePointSocket";
+import type { GenerationToken } from "../transport/networkSim";
 
 export type WireFaultAction =
   | "malformedJson"
   | "truncateFrame"
   | "silence"
+  | "rewrite"
+  | "lose"
+  | "delay"
+  | "duplicate"
+  | "sendBefore"
+  | "sendAfter"
+  | "suppress"
+  | "hold"
+  | "reorder"
   | "reboot"
   | "dropConnection"
   | "noReconnect";
@@ -35,6 +46,21 @@ export interface WireFault {
   readonly do: WireFaultAction;
   /** Fire on every match from `nth` on, not once. */
   readonly every?: boolean;
+  /** `rewrite`: payload fields to set, by path (`idTagInfo.status`); the value
+   *  is any JSON. */
+  readonly set?: Readonly<Record<string, unknown>>;
+  /** `rewrite`: payload paths to remove. */
+  readonly remove?: string[];
+  /** `sendBefore` / `sendAfter`: a complete frame, as text or as a JSON array,
+   *  sent just before or after the frame that fired the rule. */
+  readonly frame?: string | unknown[];
+  /** Names the rule: `release` lets the frames held by `hold` go out. */
+  readonly id?: string;
+  /** `suppress`: the CALLRESULT the station gets in place of the CSMS's; the
+   *  station never sends the CALL and goes on as if it had been answered. */
+  readonly answer?: Record<string, unknown>;
+  /** `duplicate`: extra copies of the frame (default 1). */
+  readonly copies?: number;
   /** `reboot`, `dropConnection`, `noReconnect`: delay of the effect (default 0). */
   readonly afterMs?: number;
   /** `silence`: no frame leaves for this long (required). `dropConnection`:
@@ -54,6 +80,15 @@ const FRAME_ACTIONS: ReadonlySet<string> = new Set([
   "malformedJson",
   "truncateFrame",
   "silence",
+  "rewrite",
+  "lose",
+  "delay",
+  "duplicate",
+  "sendBefore",
+  "sendAfter",
+  "suppress",
+  "hold",
+  "reorder",
 ]);
 const CONNECTION_ACTIONS: ReadonlySet<string> = new Set([
   "reboot",
@@ -64,6 +99,9 @@ const CONNECTION_ACTIONS: ReadonlySet<string> = new Set([
 const MAX_FAULTS = 100;
 /** Longest delay or silence a fault may ask for (one day). */
 const MAX_MS = 86_400_000;
+const RULE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+/** Most frames held (hold, reorder) at once. */
+const MAX_HELD = 100;
 const TRIGGER = /^(reply|sent):([A-Za-z][A-Za-z0-9]{0,63})$/;
 
 /** Why `faults` is malformed, or `null`: what is known without the station. */
@@ -85,7 +123,20 @@ function faultProblem(fault: unknown): string | null {
   }
   const f = fault as Record<string, unknown>;
   const stray = Object.keys(f).find(
-    (k) => !["when", "do", "every", "afterMs", "forMs"].includes(k),
+    (k) =>
+      ![
+        "when",
+        "do",
+        "every",
+        "afterMs",
+        "forMs",
+        "set",
+        "remove",
+        "frame",
+        "copies",
+        "id",
+        "answer",
+      ].includes(k),
   );
   if (stray !== undefined) return `${stray} is not a field`;
   const when = f.when;
@@ -138,15 +189,65 @@ function faultProblem(fault: unknown): string | null {
       return `${name} must be an integer from 0 to ${MAX_MS}`;
     }
   }
+  if (action === "rewrite") {
+    const problem = frameEditProblem(f.set, f.remove);
+    if (problem !== null) return problem;
+  } else if (f.set !== undefined || f.remove !== undefined) {
+    return "set and remove apply to rewrite";
+  }
+  if (action === "sendBefore" || action === "sendAfter") {
+    const frame = f.frame;
+    const ok =
+      (typeof frame === "string" && frame.length > 0 && frame.length < 65536) ||
+      Array.isArray(frame);
+    if (!ok) return `${action} needs frame (text or a JSON array)`;
+  } else if (f.frame !== undefined) {
+    return "frame applies to sendBefore and sendAfter";
+  }
+  if (f.id !== undefined && (typeof f.id !== "string" || !RULE_ID.test(f.id))) {
+    return "id must be 1 to 64 letters, digits, - or _";
+  }
+  if (action === "suppress") {
+    if (typeof w.on !== "string" || !w.on.startsWith("sent:")) {
+      return "suppress applies to a sent trigger (a reply is lost with lose)";
+    }
+    if (
+      typeof f.answer !== "object" ||
+      f.answer === null ||
+      Array.isArray(f.answer)
+    ) {
+      return "suppress needs answer: the CALLRESULT payload the station gets (an object)";
+    }
+  } else if (f.answer !== undefined) {
+    return "answer applies to suppress";
+  }
+  if (action === "duplicate") {
+    if (
+      f.copies !== undefined &&
+      (typeof f.copies !== "number" ||
+        !Number.isInteger(f.copies) ||
+        f.copies < 1 ||
+        f.copies > 100)
+    ) {
+      return "copies must be an integer from 1 to 100";
+    }
+  } else if (f.copies !== undefined) {
+    return "copies applies to duplicate";
+  }
+  if (action === "delay" && (typeof f.forMs !== "number" || f.forMs < 1)) {
+    return "delay needs forMs of at least 1";
+  }
   if (f.afterMs !== undefined && !CONNECTION_ACTIONS.has(action)) {
     return "afterMs applies to reboot, dropConnection and noReconnect";
   }
   if (
     f.forMs !== undefined &&
     action !== "silence" &&
+    action !== "delay" &&
+    action !== "hold" &&
     action !== "dropConnection"
   ) {
-    return "forMs applies to silence and dropConnection";
+    return "forMs applies to silence, delay, hold and dropConnection";
   }
   if (action === "silence" && (typeof f.forMs !== "number" || f.forMs < 1)) {
     return "silence needs forMs of at least 1";
@@ -165,25 +266,58 @@ export interface WireFaultsHost {
   /** `LocalReset`: close, reconnect, boot again. */
   readonly reboot: () => void;
   readonly disconnect: () => void;
+  /** Writes a frame as given (the raw-frame path of the socket). */
+  readonly sendRaw: (raw: string, gen: GenerationToken) => void;
+  /** The connection a frame leaves on now; a delayed frame keeps the one it
+   *  was due on and is lost with it. */
+  readonly generation: () => GenerationToken;
   readonly log: (message: string) => void;
 }
 
 type FrameDecision = string | null;
 
-/** Applies a fault list to the frames of one station. */
+interface ArmedRule {
+  readonly fault: WireFault;
+  readonly owner: string;
+  count: number;
+}
+
+interface HeldFrame {
+  readonly rule: ArmedRule | null;
+  readonly frame: string;
+  readonly gen: GenerationToken;
+}
+
+/** The owner of the rules a station is made with. */
+export const STATION_RULES = "station";
+
+/** Applies a rule list to the frames of one station. */
 export class WireFaults {
-  private readonly matches: number[];
+  private armed: ArmedRule[];
   private readonly requestActions = new Map<string, string>();
   private silentUntil = 0;
   /** Effects waiting for their delay, by the key of the timer that runs them. */
   private readonly effects = new Map<string, () => void>();
   private seq = 0;
+  /** Frames `hold` keeps back until `release`, and frames `reorder` sends
+   *  after the next frame. */
+  private held: HeldFrame[] = [];
+  private reordered: HeldFrame[] = [];
+  private unsubscribe: Array<() => void> = [];
+  /** The frame this class is writing right now: it passes the rules once,
+   *  unchanged. Set only for the synchronous write, so nothing is left behind
+   *  when the write does not reach the hook. */
+  private writing: string | null = null;
 
   constructor(
-    private readonly faults: readonly WireFault[],
+    faults: readonly WireFault[],
     private readonly host: WireFaultsHost,
   ) {
-    this.matches = faults.map(() => 0);
+    this.armed = faults.map((fault) => ({
+      fault,
+      owner: STATION_RULES,
+      count: 0,
+    }));
     host.timers.register("wireFault", (key) => {
       const effect = this.effects.get(key);
       this.effects.delete(key);
@@ -191,16 +325,75 @@ export class WireFaults {
     });
   }
 
-  /** Hooks the socket: frames are seen as they leave and as they arrive. */
+  /** How many rules are in force. */
+  get armedCount(): number {
+    return this.armed.length;
+  }
+
+  /** Puts `faults` in force under `owner` (after the rules already there). */
+  arm(owner: string, faults: readonly WireFault[]): void {
+    const problem = wireFaultsProblem(faults);
+    if (problem !== null) throw new WireFaultsError(problem);
+    this.armed.push(...faults.map((fault) => ({ fault, owner, count: 0 })));
+    this.install();
+  }
+
+  /** Takes the rules of `owner` out. Frames they held go out; returns how many
+   *  rules were removed. */
+  disarm(owner: string): number {
+    const gone = this.armed.filter((a) => a.owner === owner);
+    if (gone.length === 0) return 0;
+    this.armed = this.armed.filter((a) => a.owner !== owner);
+    this.releaseWhere((h) => h.rule !== null && gone.includes(h.rule));
+    this.reorderedFlushWhere((h) => h.rule !== null && gone.includes(h.rule));
+    if (this.armed.length === 0) this.uninstall();
+    return gone.length;
+  }
+
+  /** Lets the frames held by the rule `id` (all of them without `id`) go out,
+   *  in the order they were held; returns how many. */
+  release(id?: string): number {
+    return this.releaseWhere(
+      (h) => id === undefined || h.rule?.fault.id === id,
+    );
+  }
+
+  private releaseWhere(pick: (h: HeldFrame) => boolean): number {
+    const out = this.held.filter(pick);
+    this.held = this.held.filter((h) => !pick(h));
+    for (const h of out) this.write(h.frame, h.gen);
+    return out.length;
+  }
+
+  private reorderedFlushWhere(pick: (h: HeldFrame) => boolean): void {
+    const out = this.reordered.filter(pick);
+    this.reordered = this.reordered.filter((h) => !pick(h));
+    for (const h of out) this.write(h.frame, h.gen);
+  }
+
+  /** Hooks the socket (once): frames are seen as they leave and arrive. */
   install(): void {
+    if (this.unsubscribe.length > 0) return;
     const { socket } = this.host;
     socket.setFrameFault((raw) => this.outgoing(raw));
-    socket.observers.on("frameReceived", ({ raw }) => this.incoming(raw));
-    socket.observers.on("closed", ({ cause }) => {
-      if (cause === "disposed" || cause === "manual") return;
-      this.requestActions.clear();
-      this.fire("dropped", undefined);
-    });
+    this.unsubscribe.push(
+      socket.observers.on("frameReceived", ({ raw }) => this.incoming(raw)),
+      socket.observers.on("closed", ({ cause }) => {
+        // Frames held for a connection that is gone are lost with it.
+        this.held = [];
+        this.reordered = [];
+        if (cause === "disposed" || cause === "manual") return;
+        this.requestActions.clear();
+        this.fire("dropped", undefined);
+      }),
+    );
+  }
+
+  private uninstall(): void {
+    for (const off of this.unsubscribe) off();
+    this.unsubscribe = [];
+    this.host.socket.setFrameFault(null);
+    this.requestActions.clear();
   }
 
   private incoming(raw: string): void {
@@ -216,9 +409,14 @@ export class WireFaults {
   }
 
   private outgoing(raw: string): FrameDecision {
+    // Silence wins over everything, frames written by a rule included.
     if (this.host.clock.now() < this.silentUntil) {
       this.host.log(`fault: silence swallowed ${describeFrame(raw)}`);
       return null;
+    }
+    if (this.writing === raw) {
+      this.writing = null;
+      return raw;
     }
     const frame = parseFrame(raw);
     if (frame === null) return raw;
@@ -236,9 +434,48 @@ export class WireFaults {
       }
     }
     if (name === undefined) return raw;
-    let out = raw;
-    for (const fault of this.fired(name, payload)) {
-      if (fault.do === "malformedJson") {
+    let out: string = raw;
+    const before: string[] = [];
+    const after: string[] = [];
+    const behind = this.reordered;
+    this.reordered = [];
+    for (const rule of this.fired(name, payload)) {
+      const fault = rule.fault;
+      if (fault.do === "rewrite") {
+        out = this.rewritten(out, fault);
+      } else if (fault.do === "lose") {
+        this.host.log(`fault: ${name} lost on the way; ${describeFrame(raw)}`);
+        this.flush(before, after, behind);
+        return null;
+      } else if (fault.do === "delay") {
+        this.host.log(`fault: ${name} delayed ${fault.forMs} ms`);
+        this.later(out, fault.forMs ?? 0);
+        this.flush(before, after, behind);
+        return null;
+      } else if (fault.do === "duplicate") {
+        for (let n = 0; n < (fault.copies ?? 1); n++) after.push(out);
+      } else if (fault.do === "sendBefore" || fault.do === "sendAfter") {
+        const text =
+          typeof fault.frame === "string"
+            ? fault.frame
+            : JSON.stringify(fault.frame);
+        (fault.do === "sendBefore" ? before : after).push(text);
+      } else if (fault.do === "suppress") {
+        this.host.log(
+          `fault: ${name} suppressed (never sent), answered with ${describeFrame(JSON.stringify(fault.answer))}`,
+        );
+        this.answerLater(frame[1], fault.answer ?? {});
+        this.flush(before, after, behind);
+        return null;
+      } else if (fault.do === "hold" || fault.do === "reorder") {
+        if (this.held.length + this.reordered.length >= MAX_HELD) {
+          this.host.log(`fault: ${fault.do} skipped, ${MAX_HELD} frames held`);
+          continue;
+        }
+        this.keep(fault, rule, name, out);
+        this.flush(before, after, behind);
+        return null;
+      } else if (fault.do === "malformedJson") {
         if (out === raw) out = `${raw.slice(0, -1)}}`;
       } else if (fault.do === "truncateFrame") {
         if (out === raw) out = raw.slice(0, Math.max(1, raw.length >> 1));
@@ -254,28 +491,122 @@ export class WireFaults {
         `fault: ${name} went out altered; original ${describeFrame(raw)}, sent ${describeFrame(out)}`,
       );
     }
+    this.flush(before, after, behind);
     return out;
   }
 
-  private fire(name: string, payload: unknown): void {
-    for (const fault of this.fired(name, payload)) this.act(fault, name);
+  /** `before` frames go out now, `after` ones once the held frame is gone. */
+  private flush(
+    before: string[],
+    after: string[],
+    behind: readonly HeldFrame[],
+  ): void {
+    for (const frame of before) this.write(frame, this.host.generation());
+    this.later(after, 0);
+    // Frames `reorder` held go out right behind the frame that overtook them.
+    for (const h of behind) {
+      this.later([h.frame], 0, h.gen);
+    }
   }
 
-  /** The faults that fire for this event, in list order. */
-  private fired(name: string, payload: unknown): WireFault[] {
-    const out: WireFault[] = [];
-    this.faults.forEach((fault, i) => {
-      if (fault.when.on !== name) return;
+  /** `hold`: until `release` (or `forMs`); `reorder`: behind the next frame. */
+  private keep(
+    fault: WireFault,
+    rule: ArmedRule,
+    name: string,
+    frame: string,
+  ): void {
+    const entry: HeldFrame = {
+      rule,
+      frame,
+      gen: this.host.generation(),
+    };
+    this.host.log(
+      `fault: ${name} ${fault.do === "hold" ? "held" : "reordered"}`,
+    );
+    if (fault.do === "reorder") {
+      this.reordered.push(entry);
+      return;
+    }
+    this.held.push(entry);
+    if (fault.forMs !== undefined && fault.forMs > 0) {
+      const key = String((this.seq += 1));
+      this.effects.set(key, () => {
+        const at = this.held.indexOf(entry);
+        if (at === -1) return;
+        this.held.splice(at, 1);
+        this.write(entry.frame, entry.gen);
+      });
+      this.host.timers.arm(`wireFault:${key}`, fault.forMs);
+    }
+  }
+
+  /** `suppress`: the answer arrives as if the CSMS had sent it. */
+  private answerLater(id: unknown, answer: Record<string, unknown>): void {
+    const gen = this.host.generation();
+    const key = String((this.seq += 1));
+    this.effects.set(key, () => {
+      if (this.host.generation().gen !== gen.gen) return;
+      this.host.socket.injectDownstream(JSON.stringify([3, id, answer]));
+    });
+    this.host.timers.arm(`wireFault:${key}`, 0);
+  }
+
+  private write(frame: string, gen: GenerationToken): void {
+    this.writing = frame;
+    try {
+      this.host.sendRaw(frame, gen);
+    } finally {
+      this.writing = null;
+    }
+  }
+
+  private later(
+    frames: string | string[],
+    ms: number,
+    on?: GenerationToken,
+  ): void {
+    const list = typeof frames === "string" ? [frames] : frames;
+    if (list.length === 0) return;
+    const gen = on ?? this.host.generation();
+    const key = String((this.seq += 1));
+    this.effects.set(key, () => {
+      for (const frame of list) this.write(frame, gen);
+    });
+    this.host.timers.arm(`wireFault:${key}`, ms);
+  }
+
+  private rewritten(raw: string, fault: WireFault): string {
+    const frame = parseFrame(raw);
+    if (frame === null) return raw;
+    const at = frame[0] === 2 ? 3 : frame[0] === 3 ? 2 : -1;
+    if (at === -1) return raw;
+    frame[at] = applyFrameEdit(frame[at], fault.set, fault.remove);
+    return JSON.stringify(frame);
+  }
+
+  private fire(name: string, payload: unknown): void {
+    for (const rule of this.fired(name, payload)) this.act(rule.fault, name);
+  }
+
+  /** The rules that fire for this event, in the order they were armed. */
+  private fired(name: string, payload: unknown): ArmedRule[] {
+    const out: ArmedRule[] = [];
+    for (const rule of this.armed) {
+      const { fault } = rule;
+      if (fault.when.on !== name) continue;
       if (
         fault.when.match !== undefined &&
         !deepPartialMatch(fault.when.match, payload, { matchers: true })
       ) {
-        return;
+        continue;
       }
-      const count = (this.matches[i] += 1);
+      rule.count += 1;
       const nth = fault.when.nth ?? 1;
-      if (fault.every === true ? count >= nth : count === nth) out.push(fault);
-    });
+      if (fault.every === true ? rule.count >= nth : rule.count === nth) {
+        out.push(rule);
+      }
+    }
     return out;
   }
 
@@ -288,8 +619,7 @@ export class WireFaults {
         host.socket.simulateConnectionLoss(fault.forMs ?? 0);
       } else if (fault.do === "noReconnect") host.disconnect();
     };
-    if (fault.do === "malformedJson" || fault.do === "truncateFrame") return;
-    if (fault.do === "silence") return;
+    if (FRAME_ACTIONS.has(fault.do)) return;
     const key = String((this.seq += 1));
     this.effects.set(key, run);
     host.timers.arm(`wireFault:${key}`, fault.afterMs ?? 0);

@@ -8,7 +8,7 @@ describe("diagnosticsBehavior upload (#575)", () => {
     const fileUploader = vi.fn().mockResolvedValue({ ok: true, status: 200 });
     const cp = {
       logger: { info: vi.fn(), warn: vi.fn(), getLogs: () => ["a line"] },
-      fileUploader,
+      diagnostics: { fileUploader },
       configuration: { getBoolean: () => undefined },
     } as unknown as ChargePoint;
     const statuses: string[] = [];

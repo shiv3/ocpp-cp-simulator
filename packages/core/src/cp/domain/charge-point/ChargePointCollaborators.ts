@@ -1,3 +1,5 @@
+import { WireRuleHandle } from "./wireRuleHandle";
+export { WireRuleHandle };
 import type { StationTimers } from "../services/StationTimers";
 import type { Logger } from "../../shared/Logger";
 import type { EventEmitter } from "../../shared/EventEmitter";
@@ -123,6 +125,7 @@ export interface ChargePointCollaborators {
   readonly identityRename: IdentityRename;
   readonly csmsUrlChange: CsmsUrlChange;
   readonly messaging: StationMessaging;
+  readonly wireRules: WireRuleHandle;
   readonly notifications: StationNotifications;
   readonly outage: OutageLifecycle;
   readonly plugIn: PlugInFlow;
@@ -207,6 +210,7 @@ export function createCollaborators(
     ),
     csmsUrlChange: new CsmsUrlChange(ctx),
     messaging: new StationMessaging(inheritCtx(ctx, { chargePoint: cp })),
+    wireRules: cp.wireRules,
     notifications: new StationNotifications(ctx),
     outage: new OutageLifecycle(
       inheritCtx(ctx, {
@@ -246,6 +250,10 @@ export function createCollaborators(
         chargePoint: cp,
         identityRename: () => c.identityRename,
         csmsUrlChange: () => c.csmsUrlChange,
+        restartOnNextOpen: () => {
+          c.authorizationFlow.forgetAuthorizedParents();
+          c.outage.prepareRestart("RemoteReset");
+        },
         markStartupEventPending: () => {
           c.boot.startupEventPending = true;
         },

@@ -44,6 +44,8 @@ export interface ParseState {
   webConsoleBasicAuthPass: string;
   /** #979: role preset of the Basic Auth principal; "" = admin. */
   webConsoleBasicAuthRole: string;
+  /** `--web-console-basic-auth-users-file`; "" = none. */
+  webConsoleBasicAuthUsersFile: string;
   // Basic Auth the CLI *client* modes (--send/--stop/--events) send TO a
   // daemon protected by --web-console-basic-auth-*. Outbound, mirror image of
   // webConsoleBasicAuth* above (which is the daemon's inbound gate).
@@ -128,6 +130,7 @@ export interface ParseState {
   reservationAuthorizeIdTag: boolean;
   meterValueDecimalSeparator: "." | "," | undefined;
   emptyMeterValues: boolean;
+  bootOnReconnect: "spec" | "always" | "never" | undefined;
   // #609: reconnect flags collect here and are validated as one object below.
   readonly reconnect: Record<string, number | string>;
   // #611: `--ws-*` flags, validated with the reconnect ones.
@@ -167,6 +170,7 @@ export function createParseState(): ParseState {
     webConsoleBasicAuthUser: "",
     webConsoleBasicAuthPass: "",
     webConsoleBasicAuthRole: "",
+    webConsoleBasicAuthUsersFile: "",
     httpBasicAuthUser: "",
     httpBasicAuthPass: "",
     vendor: "CLI-Vendor",
@@ -242,6 +246,7 @@ export function createParseState(): ParseState {
     reservationAuthorizeIdTag: false,
     meterValueDecimalSeparator: undefined,
     emptyMeterValues: false,
+    bootOnReconnect: undefined,
     reconnect: {},
     wsFlags: {},
     traceOutput: null,

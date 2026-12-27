@@ -1,5 +1,7 @@
 import type { Server as SocketIoServer } from "socket.io";
-import { parseBasicAuthHeader, credentialsMatch } from "../httpServer";
+import { basicAuthPrincipal } from "../authz";
+import { authenticateUser, type BasicAuthUser } from "../basicAuthUsers";
+import { parseBasicAuthHeader } from "../httpServer";
 import type { SocketIoDeps } from "../socketServer";
 
 /**
@@ -29,10 +31,17 @@ export function registerSocketAuth(
     }
     // 1) Explicit Socket.IO `auth` payload — used by the CLI client and any
     //    cross-origin caller that holds the credentials and echoes them in.
-    if (socketAuthMatches(socket.handshake.auth, expected)) {
+    const admit = (user: BasicAuthUser): void => {
+      if (user !== expected) {
+        socket.data.principal = basicAuthPrincipal(user.username, user.role);
+      }
       next();
-      return;
-    }
+    };
+    const user = authenticateUser(
+      readSocketAuth(socket.handshake.auth),
+      expected,
+    );
+    if (user) return admit(user);
     // 2) HTTP `Authorization: Basic` header on the handshake request. The
     //    bundled web console is served from the same origin as this daemon, so
     //    it is loaded behind the browser's Basic Auth prompt; the browser then
@@ -42,27 +51,15 @@ export function registerSocketAuth(
     //    connect under --web-console-basic-auth without a second credential
     //    entry. (A WebSocket upgrade can't carry the header, but Socket.IO
     //    authenticates once at the handshake, before the transport upgrade.)
-    const headerCreds = parseBasicAuthHeader(
-      handshakeAuthorizationHeader(socket.handshake.headers),
+    const headerUser = authenticateUser(
+      parseBasicAuthHeader(
+        handshakeAuthorizationHeader(socket.handshake.headers),
+      ),
+      expected,
     );
-    if (headerCreds && credentialsMatch(headerCreds, expected)) {
-      next();
-      return;
-    }
+    if (headerUser) return admit(headerUser);
     next(new Error("unauthorized"));
   });
-}
-
-function socketAuthMatches(
-  auth: unknown,
-  expected: { readonly username: string; readonly password: string },
-): boolean {
-  const supplied = readSocketAuth(auth);
-  if (!supplied) return false;
-  return (
-    timingSafeStringEqual(supplied.username, expected.username) &&
-    timingSafeStringEqual(supplied.password, expected.password)
-  );
 }
 
 function readSocketAuth(
@@ -84,15 +81,4 @@ function readSocketAuth(
         : null;
   if (username === null || password === null) return null;
   return { username, password };
-}
-
-function timingSafeStringEqual(a: string, b: string): boolean {
-  const ba = new TextEncoder().encode(a);
-  const bb = new TextEncoder().encode(b);
-  if (ba.length !== bb.length) return false;
-  let diff = 0;
-  for (let i = 0; i < ba.length; i++) {
-    diff |= ba[i] ^ bb[i];
-  }
-  return diff === 0;
 }

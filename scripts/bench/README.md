@@ -16,7 +16,20 @@ for how this fits the larger plan, and
 [daemon.md → Limits & Roadmap](../../docs/entities/daemon.md#limits--roadmap)
 for where a run's result gets recorded.
 
-## Prerequisites
+## A large world on the stepped clock
+
+`worldScaleBench.ts` is a second benchmark, for a world driven by
+[`clock.advance`](../../docs/concepts/simulated-time.md): N stations, M of them
+charging, wall and CPU time per simulated minute, memory per station, and a
+`digest` over every frame, which says whether two builds wrote the same wire.
+Its header lists the options. It starts the daemon and the CSMS itself:
+
+```bash
+ulimit -n 65536
+bun scripts/bench/worldScaleBench.ts --mode daemon --n 5000 --charging 1000 --minutes 1 --no-idle
+```
+
+## Prerequisites (fleet-bench)
 
 - [`bun`](https://bun.sh)
 - A running daemon started with `--metrics` (or `--metrics-no-auth` if you

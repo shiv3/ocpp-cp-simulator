@@ -62,7 +62,9 @@ async function station(
         });
       }
       if (uploads.diag) {
-        Object.defineProperty(cp, "fileUploader", { get: () => uploads.diag });
+        Object.defineProperty(cp.diagnostics, "fileUploader", {
+          get: () => uploads.diag,
+        });
       }
       cp.configuration.applyChange("RealLogUpload", "true", { operator: true });
       if (options.bundle !== false) {

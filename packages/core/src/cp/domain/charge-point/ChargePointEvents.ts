@@ -285,7 +285,8 @@ export interface ChargePointEvents {
    *  (`reason: "callError"`, #490, `errorCode` set) or left it unanswered for
    *  `MessageTimeout` (`reason: "timeout"`, #529, no `errorCode`); `eventType`
    *  is set. OCPP 1.6 StartTransaction / StopTransaction / MeterValues of a
-   *  transaction (#527, Part 2 §3.7.1) report `reason: "callError"` only.
+   *  transaction (#527, Part 2 §3.7.1) report the same two, `timeout` after
+   *  the station's 30 s CALL timeout (#1692).
    *  `attempt` is the 1-based transmission that failed. The transaction stays
    *  as it is, running or ended; the station resends the message unless this
    *  was its last attempt. A 1.6 StartTransaction has no CSMS id yet: its

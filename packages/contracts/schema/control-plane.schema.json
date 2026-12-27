@@ -2845,11 +2845,14 @@
                       "duplicate",
                       "sendBefore",
                       "sendAfter",
+                      "suppress",
+                      "hold",
+                      "reorder",
                       "reboot",
                       "dropConnection",
                       "noReconnect"
                     ],
-                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                   },
                   "set": {
                     "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
@@ -2880,6 +2883,19 @@
                       }
                     ]
                   },
+                  "id": {
+                    "description": "Names the rule; a release lets its held frames go out",
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                  },
+                  "answer": {
+                    "description": "suppress (required): the CALLRESULT payload the station gets in place of the CSMS's",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
                   "copies": {
                     "description": "duplicate: extra copies (default 1)",
                     "type": "integer",
@@ -2897,7 +2913,7 @@
                     "maximum": 86400000
                   },
                   "forMs": {
-                    "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; dropConnection: how long the reconnect is held back",
+                    "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; hold (optional): release after this long; dropConnection: how long the reconnect is held back",
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 86400000
@@ -4296,11 +4312,14 @@
                           "duplicate",
                           "sendBefore",
                           "sendAfter",
+                          "suppress",
+                          "hold",
+                          "reorder",
                           "reboot",
                           "dropConnection",
                           "noReconnect"
                         ],
-                        "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                        "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                       },
                       "set": {
                         "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
@@ -4331,6 +4350,19 @@
                           }
                         ]
                       },
+                      "id": {
+                        "description": "Names the rule; a release lets its held frames go out",
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                      },
+                      "answer": {
+                        "description": "suppress (required): the CALLRESULT payload the station gets in place of the CSMS's",
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      },
                       "copies": {
                         "description": "duplicate: extra copies (default 1)",
                         "type": "integer",
@@ -4348,7 +4380,7 @@
                         "maximum": 86400000
                       },
                       "forMs": {
-                        "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; dropConnection: how long the reconnect is held back",
+                        "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; hold (optional): release after this long; dropConnection: how long the reconnect is held back",
                         "type": "integer",
                         "minimum": 0,
                         "maximum": 86400000
@@ -6092,11 +6124,14 @@
                                       "duplicate",
                                       "sendBefore",
                                       "sendAfter",
+                                      "suppress",
+                                      "hold",
+                                      "reorder",
                                       "reboot",
                                       "dropConnection",
                                       "noReconnect"
                                     ],
-                                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                                   },
                                   "set": {
                                     "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
@@ -6127,6 +6162,19 @@
                                       }
                                     ]
                                   },
+                                  "id": {
+                                    "description": "Names the rule; a release lets its held frames go out",
+                                    "type": "string",
+                                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                                  },
+                                  "answer": {
+                                    "description": "suppress (required): the CALLRESULT payload the station gets in place of the CSMS's",
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {}
+                                  },
                                   "copies": {
                                     "description": "duplicate: extra copies (default 1)",
                                     "type": "integer",
@@ -6144,7 +6192,7 @@
                                     "maximum": 86400000
                                   },
                                   "forMs": {
-                                    "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; dropConnection: how long the reconnect is held back",
+                                    "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; hold (optional): release after this long; dropConnection: how long the reconnect is held back",
                                     "type": "integer",
                                     "minimum": 0,
                                     "maximum": 86400000
@@ -9605,11 +9653,14 @@
                       "duplicate",
                       "sendBefore",
                       "sendAfter",
+                      "suppress",
+                      "hold",
+                      "reorder",
                       "reboot",
                       "dropConnection",
                       "noReconnect"
                     ],
-                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                   },
                   "set": {
                     "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
@@ -9640,6 +9691,19 @@
                       }
                     ]
                   },
+                  "id": {
+                    "description": "Names the rule; a release lets its held frames go out",
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                  },
+                  "answer": {
+                    "description": "suppress (required): the CALLRESULT payload the station gets in place of the CSMS's",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
                   "copies": {
                     "description": "duplicate: extra copies (default 1)",
                     "type": "integer",
@@ -9657,7 +9721,7 @@
                     "maximum": 86400000
                   },
                   "forMs": {
-                    "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; dropConnection: how long the reconnect is held back",
+                    "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; hold (optional): release after this long; dropConnection: how long the reconnect is held back",
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 86400000
@@ -11143,11 +11207,14 @@
                       "duplicate",
                       "sendBefore",
                       "sendAfter",
+                      "suppress",
+                      "hold",
+                      "reorder",
                       "reboot",
                       "dropConnection",
                       "noReconnect"
                     ],
-                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                   },
                   "set": {
                     "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
@@ -11178,6 +11245,19 @@
                       }
                     ]
                   },
+                  "id": {
+                    "description": "Names the rule; a release lets its held frames go out",
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                  },
+                  "answer": {
+                    "description": "suppress (required): the CALLRESULT payload the station gets in place of the CSMS's",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
                   "copies": {
                     "description": "duplicate: extra copies (default 1)",
                     "type": "integer",
@@ -11195,7 +11275,7 @@
                     "maximum": 86400000
                   },
                   "forMs": {
-                    "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; dropConnection: how long the reconnect is held back",
+                    "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; hold (optional): release after this long; dropConnection: how long the reconnect is held back",
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 86400000
@@ -12702,11 +12782,14 @@
                       "duplicate",
                       "sendBefore",
                       "sendAfter",
+                      "suppress",
+                      "hold",
+                      "reorder",
                       "reboot",
                       "dropConnection",
                       "noReconnect"
                     ],
-                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                   },
                   "set": {
                     "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
@@ -12737,6 +12820,19 @@
                       }
                     ]
                   },
+                  "id": {
+                    "description": "Names the rule; a release lets its held frames go out",
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                  },
+                  "answer": {
+                    "description": "suppress (required): the CALLRESULT payload the station gets in place of the CSMS's",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
                   "copies": {
                     "description": "duplicate: extra copies (default 1)",
                     "type": "integer",
@@ -12754,7 +12850,7 @@
                     "maximum": 86400000
                   },
                   "forMs": {
-                    "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; dropConnection: how long the reconnect is held back",
+                    "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; hold (optional): release after this long; dropConnection: how long the reconnect is held back",
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 86400000
@@ -15672,11 +15768,14 @@
                       "duplicate",
                       "sendBefore",
                       "sendAfter",
+                      "suppress",
+                      "hold",
+                      "reorder",
                       "reboot",
                       "dropConnection",
                       "noReconnect"
                     ],
-                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                   },
                   "set": {
                     "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
@@ -15707,6 +15806,19 @@
                       }
                     ]
                   },
+                  "id": {
+                    "description": "Names the rule; a release lets its held frames go out",
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                  },
+                  "answer": {
+                    "description": "suppress (required): the CALLRESULT payload the station gets in place of the CSMS's",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
                   "copies": {
                     "description": "duplicate: extra copies (default 1)",
                     "type": "integer",
@@ -15724,7 +15836,7 @@
                     "maximum": 86400000
                   },
                   "forMs": {
-                    "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; dropConnection: how long the reconnect is held back",
+                    "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; hold (optional): release after this long; dropConnection: how long the reconnect is held back",
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 86400000
@@ -16927,11 +17039,14 @@
                       "duplicate",
                       "sendBefore",
                       "sendAfter",
+                      "suppress",
+                      "hold",
+                      "reorder",
                       "reboot",
                       "dropConnection",
                       "noReconnect"
                     ],
-                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                   },
                   "set": {
                     "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
@@ -16962,6 +17077,19 @@
                       }
                     ]
                   },
+                  "id": {
+                    "description": "Names the rule; a release lets its held frames go out",
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                  },
+                  "answer": {
+                    "description": "suppress (required): the CALLRESULT payload the station gets in place of the CSMS's",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
                   "copies": {
                     "description": "duplicate: extra copies (default 1)",
                     "type": "integer",
@@ -16979,7 +17107,7 @@
                     "maximum": 86400000
                   },
                   "forMs": {
-                    "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; dropConnection: how long the reconnect is held back",
+                    "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; hold (optional): release after this long; dropConnection: how long the reconnect is held back",
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 86400000
@@ -19170,11 +19298,14 @@
                           "duplicate",
                           "sendBefore",
                           "sendAfter",
+                          "suppress",
+                          "hold",
+                          "reorder",
                           "reboot",
                           "dropConnection",
                           "noReconnect"
                         ],
-                        "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                        "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                       },
                       "set": {
                         "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
@@ -19205,6 +19336,19 @@
                           }
                         ]
                       },
+                      "id": {
+                        "description": "Names the rule; a release lets its held frames go out",
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                      },
+                      "answer": {
+                        "description": "suppress (required): the CALLRESULT payload the station gets in place of the CSMS's",
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      },
                       "copies": {
                         "description": "duplicate: extra copies (default 1)",
                         "type": "integer",
@@ -19222,7 +19366,7 @@
                         "maximum": 86400000
                       },
                       "forMs": {
-                        "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; dropConnection: how long the reconnect is held back",
+                        "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; hold (optional): release after this long; dropConnection: how long the reconnect is held back",
                         "type": "integer",
                         "minimum": 0,
                         "maximum": 86400000
@@ -20972,11 +21116,14 @@
                                       "duplicate",
                                       "sendBefore",
                                       "sendAfter",
+                                      "suppress",
+                                      "hold",
+                                      "reorder",
                                       "reboot",
                                       "dropConnection",
                                       "noReconnect"
                                     ],
-                                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
+                                    "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                                   },
                                   "set": {
                                     "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
@@ -21007,6 +21154,19 @@
                                       }
                                     ]
                                   },
+                                  "id": {
+                                    "description": "Names the rule; a release lets its held frames go out",
+                                    "type": "string",
+                                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                                  },
+                                  "answer": {
+                                    "description": "suppress (required): the CALLRESULT payload the station gets in place of the CSMS's",
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {}
+                                  },
                                   "copies": {
                                     "description": "duplicate: extra copies (default 1)",
                                     "type": "integer",
@@ -21024,7 +21184,7 @@
                                     "maximum": 86400000
                                   },
                                   "forMs": {
-                                    "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; dropConnection: how long the reconnect is held back",
+                                    "description": "silence and delay (required): how long no frame leaves, or how long the frame is held; hold (optional): release after this long; dropConnection: how long the reconnect is held back",
                                     "type": "integer",
                                     "minimum": 0,
                                     "maximum": 86400000

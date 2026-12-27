@@ -411,6 +411,13 @@ export function validateScenarioGraph(def: {
       ...newerConstruct(def.schemaVersion, "1.17", { nodeId: limitNode.id }),
     );
   }
+  // Schema 1.18: the frameRule node.
+  const ruleNode = def.nodes.find((n) => n.type === "frameRule");
+  if (ruleNode) {
+    issues.push(
+      ...newerConstruct(def.schemaVersion, "1.18", { nodeId: ruleNode.id }),
+    );
+  }
 
   return issues;
 }

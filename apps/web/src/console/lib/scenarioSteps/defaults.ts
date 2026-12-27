@@ -9,6 +9,7 @@ import {
   type ChoiceNodeData,
   type DelayNodeData,
   type ExternalLimitNodeData,
+  type FrameRuleNodeData,
   type NotifyNodeData,
   type SetStateNodeData,
   type SwitchNodeData,
@@ -249,6 +250,17 @@ export function createDefaultNode(type: AnyScenarioNodeType): ScenarioNode {
         type,
         position,
         data: { label: "Reboot the station" },
+      };
+    case ScenarioNodeType.FRAME_RULE:
+      return {
+        id,
+        type,
+        position,
+        data: {
+          label: "Frame rule",
+          action: "arm",
+          rules: [{ when: { on: "sent:Heartbeat" }, do: "delay", forMs: 1000 }],
+        } satisfies FrameRuleNodeData,
       };
     case ScenarioNodeType.EXTERNAL_LIMIT:
       return {

@@ -278,17 +278,7 @@ export class OCPPWebSocket implements ChargePointSocket {
         writeUpstreamPhysical(this._ws, raw, this._logger);
         this.observers.emit("frameSent", { raw });
       },
-      dispatchDownstream: (raw: string) => {
-        this.observers.emit("frameReceived", { raw });
-        dispatchIncomingFrame(raw, {
-          logger: this._logger,
-          ocppVersion: this._ocppVersion,
-          intercept: (frame) => this._incomingInterceptor?.(frame) ?? false,
-          handler: () => this._messageHandler,
-          reply: (frame) =>
-            this._sender.sendRaw(frame, this._currentGeneration),
-        });
-      },
+      dispatchDownstream: (raw: string) => this.injectDownstream(raw),
       requestSimulatedDisconnect: (reconnectDelayMs, ruleId, ruleType) =>
         this.simulateConnectionLoss(reconnectDelayMs, ruleId, ruleType),
       log: (message: string) => this._logger.info(message, LogType.NETWORK_SIM),
@@ -663,6 +653,19 @@ export class OCPPWebSocket implements ChargePointSocket {
     onSettled?: (s: Settlement) => void,
   ): void {
     this._sender.sendRaw(raw, gen, onSettled);
+  }
+
+  /** A frame handled as if the CSMS had sent it; every incoming frame of the
+   *  network simulation comes through here (`suppress` wire rules use it). */
+  public injectDownstream(raw: string): void {
+    this.observers.emit("frameReceived", { raw });
+    dispatchIncomingFrame(raw, {
+      logger: this._logger,
+      ocppVersion: this._ocppVersion,
+      intercept: (frame) => this._incomingInterceptor?.(frame) ?? false,
+      handler: () => this._messageHandler,
+      reply: (frame) => this._sender.sendRaw(frame, this._currentGeneration),
+    });
   }
 
   /** #393: see {@link IncomingFrameInterceptor}; null removes it. */

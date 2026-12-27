@@ -1,3 +1,4 @@
+import { executeFrameRule } from "./frameRule";
 import type {
   ScenarioNode,
   CallResponseNodeData,
@@ -11,6 +12,7 @@ import type {
   DataTransferNodeData,
   DelayNodeData,
   ExternalLimitNodeData,
+  FrameRuleNodeData,
   InboundPolicyNodeData,
   MeterValueNodeData,
   NotificationNodeData,
@@ -243,6 +245,10 @@ export async function executeNode(
 
     case ScenarioNodeType.STATION_REBOOT:
       executeStationReboot(ctx);
+      break;
+
+    case ScenarioNodeType.FRAME_RULE:
+      executeFrameRule(ctx, node.data as FrameRuleNodeData);
       break;
 
     case ScenarioNodeType.EXTERNAL_LIMIT:

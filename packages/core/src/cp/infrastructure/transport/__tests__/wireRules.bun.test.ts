@@ -180,4 +180,75 @@ describe("wire rules on a 1.6J station", () => {
     // third waits behind it (until the call timeout), as on a real station.
     expect(calls(csms).map((c) => c[0])).toEqual(["Heartbeat"]);
   }, 20_000);
+
+  it("suppress: the CALL is never sent, the station goes on as if answered", async () => {
+    const { csms, cp } = await station([
+      {
+        when: { on: "sent:Heartbeat" },
+        do: "suppress",
+        answer: { currentTime: "2026-12-27T00:00:00.000Z" },
+      },
+    ]);
+    cp.sendHeartbeat();
+    cp.sendHeartbeat();
+    await sleep(400);
+    // The first never left; the second went out at once (no wait for the 30 s
+    // call timeout of an unanswered CALL).
+    expect(calls(csms).map((c) => c[0])).toEqual(["Heartbeat"]);
+  }, 20_000);
+
+  it("hold keeps the frame until release; a timed hold lets go by itself", async () => {
+    const { csms, cp } = await station([
+      { when: { on: "sent:Heartbeat" }, do: "hold", id: "h1" },
+    ]);
+    cp.sendHeartbeat();
+    await sleep(300);
+    expect(calls(csms)).toEqual([]);
+    expect(cp.wireRules.release("other")).toBe(0);
+    expect(cp.wireRules.release("h1")).toBe(1);
+    await sleep(200);
+    expect(calls(csms).map((c) => c[0])).toEqual(["Heartbeat"]);
+  }, 20_000);
+
+  it("reorder sends the frame behind the next one", async () => {
+    const { csms, cp } = await station([
+      { when: { on: "sent:Heartbeat" }, do: "reorder" },
+    ]);
+    cp.sendHeartbeat();
+    await sleep(100);
+    void cp.sendRawFrame({
+      frame: '[2,"raw-1","DataTransfer",{"vendorId":"v"}]',
+      waitMs: 0,
+    });
+    await sleep(300);
+    expect(calls(csms).map((c) => c[0])).toEqual(["DataTransfer", "Heartbeat"]);
+  }, 20_000);
+
+  it("rules armed at run time apply, and disarm puts everything back", async () => {
+    const { csms, cp } = await station([]);
+    expect(cp.wireRules.armedCount).toBe(0);
+    cp.wireRules.arm("scn", [
+      { when: { on: "sent:Heartbeat" }, do: "hold", id: "r" },
+    ]);
+    expect(cp.wireRules.armedCount).toBe(1);
+    cp.sendHeartbeat();
+    await sleep(200);
+    expect(calls(csms)).toEqual([]);
+    // Disarming lets the held frame go out and takes the rule away.
+    expect(cp.wireRules.disarm("scn")).toBe(1);
+    await sleep(200);
+    expect(calls(csms).map((c) => c[0])).toEqual(["Heartbeat"]);
+    expect(cp.wireRules.armedCount).toBe(0);
+    expect(cp.wireRules.disarm("scn")).toBe(0);
+  }, 20_000);
+
+  it("a malformed rule is refused when armed, and the station keeps its rules", async () => {
+    const { cp } = await station([]);
+    expect(() =>
+      cp.wireRules.arm("scn", [
+        { when: { on: "sent:Heartbeat" }, do: "suppress" },
+      ]),
+    ).toThrow(/answer/);
+    expect(cp.wireRules.armedCount).toBe(0);
+  }, 20_000);
 });

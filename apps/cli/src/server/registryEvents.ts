@@ -8,15 +8,20 @@ import {
   registryCpToWire,
   statusToWire,
   type SimulatorConfigInput,
+  type StationSummary,
 } from "@ocpp-cp-simulator/contracts/index";
 import type { ScenarioDefinition } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioTypes";
 import { importPowerW } from "@ocpp-cp-simulator/core/cp/domain/connector/metering";
 import { realClock } from "@ocpp-cp-simulator/core/cp/shared/clock";
 import { processClock } from "../timeScale";
-import { TRANSACTIONS_EVENTS_SCOPE } from "./eventScopes";
+import {
+  SUMMARIES_EVENTS_SCOPE,
+  TRANSACTIONS_EVENTS_SCOPE,
+} from "./eventScopes";
 import type { FileReloadEvent } from "./FileReloadManager";
 import type { CPRegistry } from "./CPRegistry";
 import type { EventBus, EventEnvelope as BusEventEnvelope } from "./eventBus";
+import { StationSummaries } from "./stationSummaries";
 
 type FullCp = Parameters<typeof registryCpToWire>[0];
 
@@ -29,6 +34,8 @@ export interface RegistryEventBridge {
     definitions: readonly ScenarioDefinition[],
   ): void;
   emitFileReloaded(event: FileReloadEvent): void;
+  /** Every station's summary, for a client that joins the scope now. */
+  summariesSnapshot(): StationSummary[];
   close(): void;
 }
 
@@ -37,6 +44,10 @@ export function createRegistryEventBridge(
   deps: { registry: CPRegistry; bus: EventBus },
 ): RegistryEventBridge {
   const lastSummaryByCp = new Map<string, string>();
+  const summaries = new StationSummaries(deps.registry, {
+    heard: () => heard(io, SUMMARIES_EVENTS_SCOPE),
+    send: (changed) => emitSummaries(io, changed),
+  });
 
   const unsubscribeRegistry = deps.registry.onRegistryMembership((event) => {
     const cp = cpForWire(event.cpId, event.service);
@@ -46,10 +57,12 @@ export function createRegistryEventBridge(
       lastSummaryByCp.set(event.cpId, summaryJson(event.service.getStatus()));
     }
     emitRegistry(io, event.change, cp);
+    summaries.touch(event.cpId);
   });
 
   const unsubscribeBus = deps.bus.subscribe("*", (env) => {
     emitCp(io, deps.registry, env);
+    summaries.touch(env.cpId);
     maybeEmitUpdated(io, deps.registry, lastSummaryByCp, env.cpId);
   });
 
@@ -67,7 +80,9 @@ export function createRegistryEventBridge(
     emitFileReloaded(event) {
       emitFileReloaded(io, event);
     },
+    summariesSnapshot: () => summaries.snapshot(),
     close() {
+      summaries.close();
       unsubscribeBus();
       unsubscribeRegistry();
       lastSummaryByCp.clear();
@@ -173,6 +188,11 @@ function emitRegistry(
     ...(cp ? { cp: registryCpToWire(cp) } : {}),
   });
   io.to("registry").to("*").emit("event", envelope);
+}
+
+function emitSummaries(io: SocketIoServer, changed: StationSummary[]): void {
+  const envelope = eventEnvelopeSchema.parse({ kind: "summaries", changed });
+  io.to(SUMMARIES_EVENTS_SCOPE).emit("event", envelope);
 }
 
 function emitConfigChanged(

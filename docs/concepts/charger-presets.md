@@ -216,8 +216,8 @@ alike.
 | `duplicate`                | `copies` (default 1) more copies of the frame follow it, same message id                                                                                                                                                                                                          |
 | `sendBefore` / `sendAfter` | `frame` (text or a JSON array) is written just before or just after the matching frame                                                                                                                                                                                            |
 | `suppress`                 | A `sent` CALL is never written; the station gets `answer` (required, an object) as the CALLRESULT, as if the CSMS had answered, so a suppressed StartTransaction still gives the station its transaction id. Not for `reply` triggers (a reply the station never sends is `lose`) |
-| `hold`                     | The frame is kept until a release (`release` of the `frameRule` node, or `forMs` on the rule); up to 100 frames can be held, and they go out in the order they were held                                                                                                          |
-| `reorder`                  | The frame is kept and goes out right behind the next frame the station sends                                                                                                                                                                                                      |
+| `hold`                     | The frame is kept until a release (`release` of the `frameRule` node, or `forMs` on the rule); up to 100 frames can be held, and they go out in the order they were held. `forMs` must be at least 1; leave it out to hold until a release                                        |
+| `reorder`                  | The frame is kept and goes out right behind the next frame the station sends that is not itself reordered (reordered frames keep their order among themselves)                                                                                                                    |
 | `reboot`                   | A local reset: the connection closes, the station reconnects and boots again (the scenario `stationReboot` path)                                                                                                                                                                  |
 | `dropConnection`           | The connection closes as after a network fault and the station reconnects by its reconnect policy, no earlier than `forMs` after the drop; not with `dropped`                                                                                                                     |
 | `noReconnect`              | The connection closes (or stays closed) and is not reopened until something calls connect (a control-plane `cp.connect`); the reconnect policy does not run                                                                                                                       |
@@ -243,8 +243,20 @@ the message names `faults[i]` and the field): an entry that is not an object,
 an unknown field, `when.on` that is not one of the three forms, `nth` below 1,
 `match` on `dropped`, an unknown `do`, a frame fault on `dropped`, `silence`
 without `forMs`, `afterMs` or `forMs` on an action that does not use it,
-`dropConnection` on `dropped`, a delay above one day, more than 100 entries,
+`dropConnection` on `dropped`, a delay above one day, a `hold` with `forMs` below 1, more than 100 entries,
 and any list on a SOAP station.
+
+Notes on the rules. On 1.6, a CALL kept by `reorder` or `hold` still counts as
+in flight for the station's serial call queue, so the next CALL waits for its
+answer (until the call timeout): such a frame can be overtaken only by a reply
+or by a raw or extra frame (`rawFrame`, `sendBefore`, `sendAfter`). With
+`every: true`, consecutive reordered frames do not swap: they go out in their
+original order behind the next frame that is not reordered. A list that arms
+rules at run time (the `frameRule` node) may not take the rules in force past
+100 in total; `disarm` first. The k6 engine has no wire rules (they would need
+about 11 kB of bundle that the size cap does not leave); `export-k6` refuses a
+scenario with a `frameRule` node, and a station with `faults` does not run in
+k6.
 
 Not in this block yet: a slow or failing reconnect beyond `dropConnection`
 `forMs`, a `boot` trigger, dropping a TLS handshake that carries no client
@@ -425,6 +437,20 @@ them, are the factual data the device sends on the wire and are used
 descriptively because a CSMS test needs exactly those strings. No logos,
 product images or figures from the documents are used. A vendor's request to
 remove its preset is honoured by deleting the file; the id is not reused.
+
+### Values read from the station
+
+A `rewrite` `set` value may be a whole `{ "$from": ... }` read when the rule
+fires: `station.connector.<n>.transactionId`, `.idTag`, `.meterWh` (the
+register in Wh, as the station would report it) or `.status`, and
+`station.now` on the station clock (the stepped clock included). `station.now`
+takes `offsetSeconds` (within a week, negative = behind the clock), `format`
+(`iso`, the default, or `noFraction`) and `utcOffset` (`"+09:00"`: local time
+with that offset instead of `Z`). A value the station has nothing for (no
+transaction, no such connector) becomes `null` on the wire; a reference to
+anything else is refused when the station is made, and so is a `$from` with
+other keys next to it (except the options of `station.now`). Paths and
+indexes are checked in one place (`frameEdit.ts`) for every use of a path.
 
 ### Rules armed while the station runs
 

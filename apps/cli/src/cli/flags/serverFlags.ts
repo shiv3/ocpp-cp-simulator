@@ -209,6 +209,18 @@ export function parseServerFlag(
       s.stateDb = next;
       cur.i++;
       break;
+    case "--rpc-rate-limit": {
+      const rate = Number(next);
+      if (!Number.isInteger(rate) || rate < 1) {
+        process.stderr.write(
+          "Error: --rpc-rate-limit needs a whole number of calls per second, 1 or more\n",
+        );
+        process.exit(1);
+      }
+      s.rpcRatePerSec = rate;
+      cur.i++;
+      break;
+    }
     case "--log-db-max-rows-per-cp": {
       const rows = parseLogDbMaxRows(next);
       if (rows === null) {

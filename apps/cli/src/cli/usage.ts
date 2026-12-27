@@ -304,6 +304,9 @@ Options:
                            messages to a SQLite file (or ":memory:").
                            Without this flag the daemon is fully in-memory
                            and forgets everything at exit.
+  --rpc-rate-limit <n>     Control-plane calls per second one Socket.IO
+                           connection may make (default 100). For a program
+                           that drives many stations with --time-mode stepped.
   --log-db-max-rows-per-cp <n>
                            Keep at most <n> persisted log rows per charge point
                            in --state-db (default 10000; 0 or less than 100 means

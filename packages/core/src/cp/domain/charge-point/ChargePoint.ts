@@ -137,7 +137,7 @@ import type { OcmfMeter } from "../connector/SignedMeterData";
 import type { IdTagDistribution, IdTagTypes } from "../auth/IdTagPool";
 import { assertWsClientOptions } from "../../shared/WsClientOptions";
 import type { BootOnReconnectMode } from "./bootOnReconnect";
-import { meterQuirksOf, type MeterQuirks } from "../connector/meterQuirks";
+import type { MeterQuirks } from "../connector/meterQuirks";
 import * as options from "./StationOptionsControl";
 import {
   resolveReconnectPolicy,
@@ -161,7 +161,6 @@ import type { StationTopology } from "../topology/StationTopology";
 import { stationTopologyOf } from "../topology/stationTopologyConfig";
 import {
   DEFAULT_INBOUND_VALIDATION,
-  DEFAULT_OCPP2_STATUS_CADENCE,
   PowerStateError,
   type BasicAuthSettings,
   type AutoMeterValueSetting,
@@ -369,9 +368,9 @@ export class ChargePoint {
     connect: () => this.connect(),
   });
 
-  /** Station options, written by `stationOptions`: {@link Ocpp2StatusCadence}, {@link BootOnReconnectMode}. */
-  ocpp2StatusCadence: Ocpp2StatusCadence;
-  bootOnReconnect: BootOnReconnectMode;
+  /** Station options, set and kept in step by `stationOptions`: {@link Ocpp2StatusCadence}, {@link BootOnReconnectMode}. */
+  ocpp2StatusCadence!: Ocpp2StatusCadence;
+  bootOnReconnect!: BootOnReconnectMode;
   readonly stationOptions: options.StationOptionsControl; // `cp.options.*`
   private _inboundValidation: InboundValidationMode;
   private readonly _capabilityGate: CapabilityGate;
@@ -419,7 +418,7 @@ export class ChargePoint {
     return this._reservationAuthorizeIdTag;
   }
 
-  meterQuirks: MeterQuirks; // #1133, #1134: a station option
+  meterQuirks!: MeterQuirks; // #1133, #1134: a station option
 
   constructor(
     private readonly _id: string,
@@ -459,15 +458,11 @@ export class ChargePoint {
     this._reconnectPolicy = resolveReconnectPolicy(transportOptions.reconnect);
     // Before any state is built: a refused option leaves nothing behind.
     const wsClientOptions = assertWsClientOptions(transportOptions.ws);
-    this.meterQuirks = meterQuirksOf(_ocppVersion, transportOptions);
-    this.bootOnReconnect = transportOptions.bootOnReconnect ?? "spec";
+    this.stationOptions = options.stationOptionsOf(this, transportOptions);
     this.ocppIdentity = transportOptions.ocppIdentity ?? this._id;
     this._rngSource = rngSourceOf(simulation.seed);
     this._autoMeterValueSetting = autoMeterValueSetting;
     this._transportUrl = transportOptions.centralSystemUrl ?? wsUrl;
-    this.ocpp2StatusCadence =
-      transportOptions.ocpp2StatusCadence ?? DEFAULT_OCPP2_STATUS_CADENCE;
-    this.stationOptions = options.stationOptionsOf(this, transportOptions);
     this._inboundValidation =
       transportOptions.inboundValidation ?? DEFAULT_INBOUND_VALIDATION;
     this._reservationAuthorizeIdTag =

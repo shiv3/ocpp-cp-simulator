@@ -275,7 +275,7 @@ describe("errorsByPointer re-reads the validator's own text", () => {
     });
     const errors = errorsByPointer(warning);
     expect(errors.get("/eventType")?.join()).toContain("allowed values");
-    expect(errors.get("/seqNo")?.join()).toContain("integer");
+    expect(errors.get("/seqNo")?.join()).toContain("wrong type");
     expect(errors.get("/transactionInfo")?.join()).toContain("transactionId");
   });
   it("is empty for a valid payload and keeps unparsable text at the root", () => {

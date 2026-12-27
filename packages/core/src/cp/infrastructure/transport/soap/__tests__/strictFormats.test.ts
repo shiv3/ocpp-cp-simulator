@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  strictValidationErrors,
-  validationErrors,
-} from "@ocpp-cp-simulator/ocpp/validate";
+import { payloadViolation } from "@ocpp-cp-simulator/ocpp/validate";
 
 /**
  * #285 — the formats the refusal gate depends on.
@@ -12,24 +9,19 @@ import {
  * generator does `rm -r` on that whole directory, so a hand-written test
  * there survives exactly until the next `bun run gen:ocpp`.
  *
- * `validationErrors` leaves formats unchecked on purpose: a CSMS with a
- * sloppy timestamp is still worth simulating against. `strictValidationErrors`
- * is the pair used where a request is *refused*, so what it accepts is a
- * contract, and each case below is one an OCPP payload can actually carry.
+ * The formats are the SDK validator's (open-ocpp-stack/ocpp-ts#111, lot 4),
+ * and every path checks them. What it accepts where a request is *refused*
+ * is a contract, so each case below is one an OCPP payload can actually
+ * carry, in the 1.6 UpdateFirmware request: `location` is a uri and
+ * `retrieveDate` a date-time.
  */
-const schema = {
-  $schema: "http://json-schema.org/draft-04/schema#",
-  type: "object",
-  properties: {
-    d: { type: "string", format: "date-time" },
-    u: { type: "string", format: "uri" },
-  },
-};
+const accepts = (value: { d?: string; u?: string }): boolean =>
+  payloadViolation("1.6", "UpdateFirmware", "request", {
+    location: value.u ?? "https://host/firmware.bin",
+    retrieveDate: value.d ?? "2026-01-01T00:00:00Z",
+  }) === null;
 
-const accepts = (value: Record<string, string>): boolean =>
-  strictValidationErrors(schema, value).length === 0;
-
-describe("strictValidationErrors date-time", () => {
+describe("date-time", () => {
   it.each([
     ["a plain instant", "2026-01-01T00:00:00Z"],
     ["fractional seconds", "2026-01-01T00:00:00.123Z"],
@@ -62,7 +54,7 @@ describe("strictValidationErrors date-time", () => {
   });
 });
 
-describe("strictValidationErrors uri", () => {
+describe("uri", () => {
   it.each([
     ["an ftp location", "ftp://host/dir/file.zip"],
     ["an https location", "https://host/a/b"],
@@ -83,13 +75,5 @@ describe("strictValidationErrors uri", () => {
     ["a raw non-ASCII character", "https://host/é"],
   ])("refuses %s", (_label, u) => {
     expect(accepts({ u })).toBe(false);
-  });
-});
-
-describe("the lenient pair is unchanged", () => {
-  it("still ignores formats, so the warning path stays permissive", () => {
-    expect(
-      validationErrors(schema, { d: "not-a-date", u: "not a uri" }),
-    ).toEqual([]);
   });
 });

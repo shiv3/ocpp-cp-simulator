@@ -6,9 +6,7 @@ import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import type { ChargePointEvents } from "../../../domain/charge-point/ChargePointEvents";
 import type { Transaction } from "../../../domain/connector/Transaction";
 import { OCPPMessageType } from "../../../domain/types/OcppTypes";
-import { strictValidationErrors } from "@ocpp-cp-simulator/ocpp/validate";
-import { v201Schemas } from "@ocpp-cp-simulator/ocpp/v201/schemas";
-import { v21Schemas } from "@ocpp-cp-simulator/ocpp/v21/schemas";
+import { validateRequest } from "../codec/requestValidation";
 import type { TransactionEventRequestV201 } from "@ocpp-cp-simulator/ocpp/index";
 import { StationTopology } from "../../../domain/topology/StationTopology";
 
@@ -94,9 +92,9 @@ const logger = {
  *  `stopTransaction` calls tells how many times an answer was applied. */
 const INVALID = { idTokenInfo: { status: "Invalid" } };
 
-const SCHEMAS: Record<string, object> = {
-  "OCPP-2.0.1": v201Schemas.transactionEventRequestV201,
-  "OCPP-2.1": v21Schemas.transactionEventRequestV21,
+const SCHEMA_VERSIONS: Record<string, "2.0.1" | "2.1"> = {
+  "OCPP-2.0.1": "2.0.1",
+  "OCPP-2.1": "2.1",
 };
 
 function transaction(): Transaction {
@@ -210,9 +208,13 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
         (first.payload as TransactionEventRequestV201).seqNo,
       );
       for (const call of [first, second]) {
-        expect(strictValidationErrors(SCHEMAS[version], call.payload)).toEqual(
-          [],
-        );
+        expect(
+          validateRequest(
+            SCHEMA_VERSIONS[version],
+            "TransactionEvent",
+            call.payload,
+          ).errors,
+        ).toEqual([]);
       }
     });
 

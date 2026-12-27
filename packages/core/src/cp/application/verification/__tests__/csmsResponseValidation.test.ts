@@ -65,6 +65,7 @@ describe("validateCsmsResponses (#1167)", () => {
       badEnum: { status: "Maybe", currentTime: NOW, interval: 300 },
       extra: { status: "Accepted", currentTime: NOW, interval: 300, extra: 1 },
       formCode: "FormationViolation",
+      structureCode: "FormationViolation",
       otherSpelling: "FormatViolation",
       occCode: "OccurenceConstraintViolation",
     },
@@ -75,6 +76,8 @@ describe("validateCsmsResponses (#1167)", () => {
       badEnum: { status: "Maybe", currentTime: NOW, interval: 300 },
       extra: { status: "Accepted", currentTime: NOW, interval: 300, extra: 1 },
       formCode: "FormatViolation",
+      // Part 4 §4.3: "not conform the PDU structure" (the SDK's code).
+      structureCode: "ProtocolError",
       otherSpelling: "FormationViolation",
       occCode: "OccurrenceConstraintViolation",
     },
@@ -85,6 +88,8 @@ describe("validateCsmsResponses (#1167)", () => {
       badEnum: { status: "Maybe", currentTime: NOW, interval: 300 },
       extra: { status: "Accepted", currentTime: NOW, interval: 300, extra: 1 },
       formCode: "FormatViolation",
+      // Part 4 §4.3: "not conform the PDU structure" (the SDK's code).
+      structureCode: "ProtocolError",
       otherSpelling: "FormationViolation",
       occCode: "OccurrenceConstraintViolation",
     },
@@ -125,7 +130,7 @@ describe("validateCsmsResponses (#1167)", () => {
       expect(v).toMatchObject({
         kind: "schema",
         violation: "format",
-        dialectCode: c.formCode,
+        dialectCode: c.structureCode,
       });
     });
 

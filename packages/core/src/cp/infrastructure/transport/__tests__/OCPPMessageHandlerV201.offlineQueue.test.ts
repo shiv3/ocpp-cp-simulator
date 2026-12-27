@@ -6,9 +6,7 @@ import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import type { ChargePointEvents } from "../../../domain/charge-point/ChargePointEvents";
 import type { Transaction } from "../../../domain/connector/Transaction";
 import { OCPPMessageType } from "../../../domain/types/OcppTypes";
-import { strictValidationErrors } from "@ocpp-cp-simulator/ocpp/validate";
-import { v201Schemas } from "@ocpp-cp-simulator/ocpp/v201/schemas";
-import { v21Schemas } from "@ocpp-cp-simulator/ocpp/v21/schemas";
+import { validateRequest } from "../codec/requestValidation";
 import type { TransactionEventRequestV201 } from "@ocpp-cp-simulator/ocpp/index";
 import { StationTopology } from "../../../domain/topology/StationTopology";
 
@@ -112,9 +110,9 @@ const logger = {
   debug: vi.fn(),
 } as unknown as Logger;
 
-const SCHEMAS: Record<string, object> = {
-  "OCPP-2.0.1": v201Schemas.transactionEventRequestV201,
-  "OCPP-2.1": v21Schemas.transactionEventRequestV21,
+const SCHEMA_VERSIONS: Record<string, "2.0.1" | "2.1"> = {
+  "OCPP-2.0.1": "2.0.1",
+  "OCPP-2.1": "2.1",
 };
 
 /** Lets pending microtasks run between steps. */
@@ -252,7 +250,10 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
 
     const expectValid = (payloads: TransactionEventRequestV201[]) => {
       for (const payload of payloads) {
-        expect(strictValidationErrors(SCHEMAS[version], payload)).toEqual([]);
+        expect(
+          validateRequest(SCHEMA_VERSIONS[version], "TransactionEvent", payload)
+            .errors,
+        ).toEqual([]);
       }
     };
 

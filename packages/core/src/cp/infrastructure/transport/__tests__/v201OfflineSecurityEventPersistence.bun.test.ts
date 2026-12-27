@@ -6,9 +6,7 @@ import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import { BunSqliteDatabase } from "../../persistence/BunSqliteDatabase";
 import { SqlitePendingMessageRepository } from "../../persistence/SqlitePendingMessageRepository";
 import { stationStoreWith } from "../../../domain/persistence/noDatabaseRepositories";
-import { strictValidationErrors } from "@ocpp-cp-simulator/ocpp/validate";
-import { v201Schemas } from "@ocpp-cp-simulator/ocpp/v201/schemas";
-import { v21Schemas } from "@ocpp-cp-simulator/ocpp/v21/schemas";
+import { validateRequest } from "../codec/requestValidation";
 
 /**
  * #552, A04.FR.02 with --state-db: a critical SecurityEventNotification
@@ -47,9 +45,9 @@ class FakeSocket {
   }
 }
 
-const SCHEMAS: Record<string, object> = {
-  "OCPP-2.0.1": v201Schemas.securityEventNotificationRequestV201,
-  "OCPP-2.1": v21Schemas.securityEventNotificationRequestV21,
+const SCHEMA_VERSIONS: Record<string, "2.0.1" | "2.1"> = {
+  "OCPP-2.0.1": "2.0.1",
+  "OCPP-2.1": "2.1",
 };
 
 function station(db: BunSqliteDatabase, ocppVersion: string) {
@@ -115,7 +113,13 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
           "SecurityEventNotification",
         ]);
         const payload = after.socket.calls[0].payload as { type: string };
-        expect(strictValidationErrors(SCHEMAS[version], payload)).toEqual([]);
+        expect(
+          validateRequest(
+            SCHEMA_VERSIONS[version],
+            "SecurityEventNotification",
+            payload,
+          ).errors,
+        ).toEqual([]);
         expect(payload.type).toBe("SecurityLogWasCleared");
         // #664: the row stays until the CSMS answers.
         expect(rows(db).map((r) => r.action)).toEqual([

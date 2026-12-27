@@ -4,8 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fillIdTokenTypes } from "@ocpp-cp-simulator/contracts/transactionVocabulary";
 import { scenarioTemplates } from "@ocpp-cp-simulator/core/utils/scenarioTemplates";
-import { requestSchemaKey } from "@ocpp-cp-simulator/core/cp/infrastructure/transport/codec/requestSchemaKey";
-import { schemas, validationErrors } from "@ocpp-cp-simulator/ocpp/index";
+import { validateRequest } from "@ocpp-cp-simulator/core/cp/infrastructure/transport/codec/requestValidation";
 import {
   resolveCall,
   type ExpectedCall,
@@ -53,18 +52,11 @@ describe("every cert call example is a valid request once resolved (#1166)", () 
           expect(out.payload, call.action).toBeDefined();
           // The wire form: no placeholder is left.
           expect(out.payload).not.toMatch(/<[A-Za-z][^<>]*>/);
-          const table =
-            suffix === "V16"
-              ? schemas.v16
-              : suffix === "V201"
-                ? schemas.v201
-                : schemas.v21;
-          const schema = (table as Record<string, object | undefined>)[
-            requestSchemaKey(call.action, suffix)
-          ];
-          expect(schema, `${call.action} has no request schema`).toBeDefined();
+          const version =
+            suffix === "V16" ? "1.6" : suffix === "V201" ? "2.0.1" : "2.1";
           expect(
-            validationErrors(schema!, JSON.parse(out.payload!)),
+            validateRequest(version, call.action, JSON.parse(out.payload!))
+              .errors,
             `${t.id} ${call.action} ${out.payload}`,
           ).toEqual([]);
         }

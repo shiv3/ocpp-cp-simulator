@@ -35,10 +35,12 @@ const CASES: ReadonlyArray<{
     code: "PropertyConstraintViolation",
   },
   {
+    // "not conform the PDU structure" (Part 4 §4.3), the SDK validator's
+    // code since #1749.
     name: "unknown property",
     action: "UnlockConnector",
     payload: { evseId: 1, connectorId: 1, extra: "x" },
-    code: "FormatViolation",
+    code: "ProtocolError",
   },
   {
     // A payload that is not an object is a framing fault before it is a

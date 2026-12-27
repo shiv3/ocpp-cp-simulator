@@ -1591,16 +1591,16 @@ An inbound CALL on an **OCPP 1.6J** charge point is checked against the vendored
 | `warn`    | (default) is logged as a warning and **traced**; the handler still runs and answers as before |
 | `enforce` | is answered with a CALLERROR (OCPP-J 1.6 §4.2.3) and the handler does not run                 |
 
-The error code follows the first kind of violation, most structural first (formats count, as for 1.6-S):
+The payload is checked by the SDK validator (`@open-ocpp-stack/ocpp-ts/validation`, #1749), formats included, as for 1.6-S. The error code is the SDK's for the **first** issue, in the order the validator reads the schema: a property's own rules (type, format, value) come before an undeclared property of the same object, and a missing required property before the properties present.
 
-| Code                           | When                                                                                                        |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `FormationViolation`           | the payload is not an object, has a property the schema does not declare, or breaks the structure otherwise |
-| `OccurenceConstraintViolation` | a required field is missing, or an array has too few or too many items                                      |
-| `TypeConstraintViolation`      | a field has the wrong JSON type                                                                             |
-| `PropertyConstraintViolation`  | right type, invalid value: enum, range, length, pattern, `date-time` / `uri` format                         |
+| Code                           | When                                                                        |
+| ------------------------------ | --------------------------------------------------------------------------- |
+| `FormationViolation`           | the payload is not an object, or has a property the schema does not declare |
+| `OccurenceConstraintViolation` | a required field is missing, or an array has too few or too many items      |
+| `TypeConstraintViolation`      | a field has the wrong JSON type, or breaks its `date-time` / `uri` format   |
+| `PropertyConstraintViolation`  | right type, invalid value: enum, range, length, `multipleOf`                |
 
-The codes use the **1.6 spelling**: `FormationViolation` (2.x says `FormatViolation`) and `OccurenceConstraintViolation` (the 1.6 specification spells it with one `r`; 2.x corrected it). The CALLERROR description names the action and the failing properties, cut to 255 characters.
+The codes use the **1.6 spelling**: `FormationViolation` (2.x says `FormatViolation`) and `OccurenceConstraintViolation` (the 1.6 specification spells it with one `r`; 2.x corrected it). The CALLERROR description names the action, each failing pointer and the broken rule (`/idTag is longer than the schema allows`, `must have required property 'idTag'`), cut to 255 characters. The SDK diagnostics give no expected type or bound, so neither does the description (open-ocpp-stack/ocpp-ts#475).
 
 Validation runs after the [inbound gate](call-precedence.md): an inbound policy, a response override and a scenario or code rule answer first, so any of them can own a malformed CALL; it guards only what reaches the default handler. An action without a request schema is left to the handler lookup (`NotImplemented`). Wire behavior under `off` and `warn` is unchanged; the golden wire fixtures did not change.
 
@@ -1621,16 +1621,18 @@ Validation runs after the [inbound gate](call-precedence.md): an inbound policy,
 
 ## Inbound CALL validation on OCPP 2.0.1 / 2.1
 
-An inbound CALL on a 2.x charge point whose payload fails the request schema of its action is answered with a CALLERROR (always on; the `inboundValidation` setting is 1.6J only). The code follows OCPP-J 2.0.1 / 2.1 Part 4 §4.3 Table 8 (#715), using the same keyword mapping as [1.6J](#inbound-call-validation-on-ocpp-j-16), most structural first:
+An inbound CALL on a 2.x charge point whose payload fails the request schema of its action is answered with a CALLERROR (always on; the `inboundValidation` setting is 1.6J only). The payload is checked by the SDK validator, formats included (#1749), and the code is the SDK's for the first issue, as on [1.6J](#inbound-call-validation-on-ocpp-j-16), following OCPP-J 2.0.1 / 2.1 Part 4 §4.3 Table 8:
 
-| Code                            | When                                                                        |
-| ------------------------------- | --------------------------------------------------------------------------- |
-| `FormatViolation`               | the payload is not an object, or has a property the schema does not declare |
-| `OccurrenceConstraintViolation` | a required property is missing, or an array has too few or too many items   |
-| `TypeConstraintViolation`       | a property has the wrong JSON type                                          |
-| `PropertyConstraintViolation`   | right type, invalid value: enum, range, length, pattern                     |
+| Code                            | When                                                                                                          |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `ProtocolError`                 | the payload is not an object, or has a property the schema does not declare ("not conform the PDU structure") |
+| `OccurrenceConstraintViolation` | a required property is missing, or an array has too few or too many items                                     |
+| `TypeConstraintViolation`       | a property has the wrong JSON type, or breaks its `date-time` / `uri` format                                  |
+| `PropertyConstraintViolation`   | right type, invalid value: enum, range, length, `multipleOf`                                                  |
 
-The description names the action and the failing properties, cut to 255 characters (Part 4 §4.2.3). The check runs after the [inbound gate](call-precedence.md), so an inbound policy, response override or scenario rule still owns a malformed CALL. The code is classified against the request schema of the station's own version (the 2.1 schema on a 2.1 station, so a 2.1-only action gets the right code too, #750). Code: `codec/validateV2x.ts`, `codec/violationKind.ts` (shared with 1.6J).
+Before #1749 the first row answered `FormatViolation`, a format broken answered `PropertyConstraintViolation`, and a 2.x CALL with a malformed `date-time` reached its handler: admission did not check formats.
+
+The description names the action and the failing properties, cut to 255 characters (Part 4 §4.2.3). The check runs after the [inbound gate](call-precedence.md), so an inbound policy, response override or scenario rule still owns a malformed CALL. The code is classified against the request schema of the station's own version (the 2.1 schema on a 2.1 station, so a 2.1-only action gets the right code too, #750). Code: `codec/validateV2x.ts`, over `payloadViolation` of `packages/ocpp/src/validate.ts` (shared with 1.6J).
 
 ## Inbound CS→CP request validation
 
@@ -1660,8 +1662,9 @@ What counts as invalid is the schema in full: a missing mandatory element, an
 unexpected one, a value outside its type — including XML that only _looks_
 numeric, since `<duration/>` and `<duration>1e2</duration>` would otherwise be
 coerced into a perfectly good `0` and `100` — and a `date-time` or `uri` that
-does not parse. Formats are checked on this path only; elsewhere a sloppy
-timestamp from a CSMS is still worth simulating against rather than refusing.
+does not parse. The check is the SDK validator's, as on every other path
+since #1749, which all check formats now: an outgoing request's warning, a
+behavior's response and a 2.x inbound CALL included.
 
 `Reset` is covered too, although it never reaches the shared dispatcher —
 the server answers it from an older registry first, and a check that covered

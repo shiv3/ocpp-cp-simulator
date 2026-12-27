@@ -214,19 +214,20 @@ manifest still exports `"./*"`, so every consumer imports
     `RpcInvalidResponseError` carries.
 - `close(reason)` rejects every pending call with `RpcClosedError`, and the endpoint
   then ignores frames and does not answer handlers that finish later.
-- `ocppSchemaValidator` admits a payload on the lenient check (no `format`
-  keywords), so a 1.6 `expiryDate: "not-a-date"` reaches the handler. Core mixes
-  the two today (strict for 1.6 requests since #285, lenient admission for 2.x
-  requests, warn-only for responses); the package's rule is settled with
-  [#1059](https://github.com/shiv3/ocpp-cp-simulator/issues/1059), when core's
-  inbound dispatch moves onto it.
+- `ocppSchemaValidator` is the SDK validator of its version, formats included
+  (lot 4, #1749): a 1.6 `expiryDate: "not-a-date"` is refused, as core refuses
+  it on every path. Its `RpcViolation.kind` comes from the SDK category of the
+  first issue (`violationKind`); the code is still the package's dialect table,
+  so its 2.x structure answer stays `FormatViolation` where core answers
+  `ProtocolError`. The package goes in lot 9 (#1750).
 
 **What core consumes today.** `transport/callFrame.ts` delegates to `encodeCall`;
 `ws/frameSender.ts` writes CALLRESULT and CALLERROR with `encodeCallResult` /
 `encodeCallError`; `domain/types/OcppTypes.ts` re-exports `OCPPMessageType`;
 `transport/CallWaiters.ts` subclasses ocpp-rpc's `CallWaiters` with `realClock`
-as its default `SimClock`; `codec/violationKind.ts` re-exports the classification
-and `codec/validateV16.ts` / `validateV2x.ts` read the dialects' code tables.
+as its default `SimClock`. Since lot 4 (#1749) `codec/validateV16.ts` /
+`validateV2x.ts` take the error code from the SDK validator, not from the
+dialects' code tables.
 Message ids and the three log lines are untouched, and the golden-wire suite
 passed without a re-recorded fixture.
 
@@ -627,8 +628,54 @@ What changes for the code:
   a Target is a copy with its attributes rather than the datum changed in place.
 
 What remains in `packages/ocpp` after this lot: the vendored schemas, the Ajv
-validators and their error lists (lot 4, #1749), the error-code and action-name
-enums, and `schemaSources.ts` for the MCP resources.
+validators and their error lists (lot 4, #1749, below), the error-code and
+action-name enums, and `schemaSources.ts` for the MCP resources.
+
+## The SDK validators
+
+Lot 4 of the migration (open-ocpp-stack/ocpp-ts#111, #1749): every payload
+check of the station is the SDK's `createValidator`, one per version, over the
+SDK's copy of the OCA schemas. That copy is the same JSON as
+`packages/ocpp/vendor/ocpp-schemas/`: all 387 request and response schemas of
+1.6, 2.0.1 and 2.1 compare equal. `packages/ocpp/src/validate.ts` (generated)
+holds the three validators and `payloadViolation(version, action, direction,
+payload)`, which returns the SDK's error code and the issues, each with a
+message written from its diagnostic. The `isValid*` guards and
+`actionValidator*` maps call the same validators. Ajv is gone from
+`packages/ocpp`; the root still uses it for the scenario schema.
+
+Consumers moved onto it:
+
+- the inbound CALL checks: `codec/validateV16.ts` and `validateV2x.ts`;
+- the outgoing warnings: `codec/requestValidation.ts`, shared by the three
+  `validateV*.ts`;
+- the 1.6-S refusal gate: `soap/v16RegistryDispatch.ts`;
+- the behavior response check: `engine/responseValidation.ts`;
+- the CSMS answer check: `verification/csmsResponseValidation.ts`;
+- `ocpp-rpc`'s `ocppSchemaValidator`.
+
+A payload built in code is checked as the frame would carry it:
+`withoutUndefinedMembers` (now in `cp/shared/`) drops an `undefined` member
+first, which JSON drops and the SDK refuses.
+
+**Differential.** Before the switch, both validators judged every schema's
+valid payload and the mutations of it: null, an array, a string, an
+undeclared property, then for each property a missing value, a wrong type, a
+fraction, a bad enum, a bound, a length, a bad format, an impossible date, a
+wrong array size and `multipleOf` 0.3. That is more than 7,000 cases. Every
+verdict agrees, `multipleOf` 0.3 included. The differences:
+
+| Difference                                                         | Before (Ajv)                                                       | After (SDK)                                         | Class                                    |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------ | --------------------------------------------------- | ---------------------------------------- |
+| Code of a broken `date-time` / `uri` format                        | `PropertyConstraintViolation`                                      | `TypeConstraintViolation`                           | accepted: the SDK's category             |
+| 2.x code of a non-object payload or an undeclared property         | `FormatViolation`                                                  | `ProtocolError` ("not conform the PDU structure")   | correction (Part 4 §4.3 Table 8)         |
+| Code of a payload with several issues                              | the most structural kind                                           | the first issue in the SDK's schema order           | accepted: the SDK's rule                 |
+| Formats on 2.x admission, outgoing warnings and behavior responses | not checked                                                        | checked                                             | correction                               |
+| Description text                                                   | Ajv's (`must be integer`, `must NOT have more than 20 characters`) | the pointer and the rule, no expected type or bound | known limit, open-ocpp-stack/ocpp-ts#475 |
+
+Wording that was Ajv's and stays: `must have required property '<name>'`,
+`must NOT have additional properties`, `must be equal to one of the allowed
+values`.
 
 ## What the proof proves
 
@@ -639,7 +686,8 @@ Tests in `packages/ocpp-rpc/src/__tests__/` import only the public entries of
   `BootNotification`, validated on both sides with `ocppSchemaValidator`; the CSMS
   can call the station too;
 - the CALLERROR paths: `NotImplemented`, `RpcHandlerError`, `InternalError`, a
-  schema violation (`FormationViolation` for 1.6, `FormatViolation` for 2.0.1) and
+  schema violation (`FormationViolation` for 1.6, `FormatViolation` for 2.0.1, the
+  package's own dialect) and
   an invalid CALLRESULT;
 - a timeout on an injected fake clock, a late answer reported as unmatched, close,
   and `send` failures on both sides;

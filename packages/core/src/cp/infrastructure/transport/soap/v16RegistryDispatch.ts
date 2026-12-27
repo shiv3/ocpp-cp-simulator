@@ -15,7 +15,7 @@ import {
   v16Schemas,
   type DataTransferRequestV16,
 } from "@ocpp-cp-simulator/ocpp/v16/index";
-import { strictValidationErrors } from "@ocpp-cp-simulator/ocpp/validate";
+import { payloadViolation } from "@ocpp-cp-simulator/ocpp/validate";
 import { OCPP_1_6_SOAP } from "../../../domain/types/OcppVersion";
 import {
   normalizeHandlerResult,
@@ -289,29 +289,32 @@ export class SoapRequestValidationError extends Error {
  * dialect. A rule that covered every operation *except* the one that reboots
  * the station would be the wrong one to have.
  *
- * A no-op unless the dialect is 1.6-S and a schema exists.
+ * A no-op unless the dialect is 1.6-S and the action has a request schema.
  */
 export function assertValidInboundRequest(
   operation: string,
   payload: unknown,
-  schema: Record<string, unknown> | undefined,
+  action: string | null,
   dialect: SoapDialect,
 ): void {
-  if (!schema || dialect.version !== OCPP_1_6_SOAP) return;
-  const issues = strictValidationErrors(schema, payload);
-  if (issues.length > 0) {
-    throw new SoapRequestValidationError(operation, issues);
+  if (action === null || dialect.version !== OCPP_1_6_SOAP) return;
+  const violation = payloadViolation("1.6", action, "request", payload);
+  if (violation) {
+    throw new SoapRequestValidationError(
+      operation,
+      violation.issues.map((issue) => issue.message),
+    );
   }
 }
 
-/** The coerced payload and schema for an operation, for callers outside the
+/** The coerced payload and action of an operation, for callers outside the
  *  dispatcher that still need to check a request (the legacy Reset path). */
 export function coerceAndSchemaForOperation(
   operation: SoapOperation,
   payload: SoapParsedPayload,
-): { coerced: unknown; schema: Record<string, unknown> | undefined } {
-  const { schema } = getSchemaForOperation(operation);
-  return { coerced: coerceSoapPayloadWithSchema(payload, schema), schema };
+): { coerced: unknown; action: OCPPAction | null } {
+  const { schema, action } = getSchemaForOperation(operation);
+  return { coerced: coerceSoapPayloadWithSchema(payload, schema), action };
 }
 
 /**
@@ -361,7 +364,7 @@ export async function dispatchSoapCallViaV16Registry(input: {
   // 1.2 request against a 1.6 schema would reject requests that are correct
   // for their own version. Coercion stays schema-guided for every dialect,
   // because being lenient in that direction cannot reject anything.
-  assertValidInboundRequest(operation, coercedPayload, schema, input.dialect);
+  assertValidInboundRequest(operation, coercedPayload, action, input.dialect);
 
   // Build the handler registry (stateless handlers only; DataTransfer is special)
   const registry = buildV16CallHandlerRegistry();

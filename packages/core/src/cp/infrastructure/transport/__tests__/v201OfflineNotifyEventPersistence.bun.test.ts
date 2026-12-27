@@ -8,9 +8,7 @@ import type { MonitoringEvent } from "../../../domain/monitoring/MonitorEvaluati
 import { BunSqliteDatabase } from "../../persistence/BunSqliteDatabase";
 import { SqlitePendingMessageRepository } from "../../persistence/SqlitePendingMessageRepository";
 import { stationStoreWith } from "../../../domain/persistence/noDatabaseRepositories";
-import { strictValidationErrors } from "@ocpp-cp-simulator/ocpp/validate";
-import { v201Schemas } from "@ocpp-cp-simulator/ocpp/v201/schemas";
-import { v21Schemas } from "@ocpp-cp-simulator/ocpp/v21/schemas";
+import { validateRequest } from "../codec/requestValidation";
 import { StationTopology } from "../../../domain/topology/StationTopology";
 
 /**
@@ -51,9 +49,9 @@ class FakeSocket {
   }
 }
 
-const SCHEMAS: Record<string, object> = {
-  "OCPP-2.0.1": v201Schemas.notifyEventRequestV201,
-  "OCPP-2.1": v21Schemas.notifyEventRequestV21,
+const SCHEMA_VERSIONS: Record<string, "2.0.1" | "2.1"> = {
+  "OCPP-2.0.1": "2.0.1",
+  "OCPP-2.1": "2.1",
 };
 
 const EVENT: MonitoringEvent = {
@@ -153,7 +151,10 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
         const payload = after.socket.calls[0].payload as {
           eventData: { eventId: number }[];
         };
-        expect(strictValidationErrors(SCHEMAS[version], payload)).toEqual([]);
+        expect(
+          validateRequest(SCHEMA_VERSIONS[version], "NotifyEvent", payload)
+            .errors,
+        ).toEqual([]);
         expect(payload.eventData.map((d) => d.eventId)).toEqual([7]);
         // #664: the row stays until the CSMS answers.
         expect(rows(db).map((r) => r.action)).toEqual(["NotifyEvent"]);

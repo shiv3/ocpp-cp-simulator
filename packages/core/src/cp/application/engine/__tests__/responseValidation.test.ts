@@ -4,21 +4,14 @@ import {
   cannedResponse,
   cannedResponses16,
   responseProblems,
-  responseSchema,
+  responseSchemaVersion,
 } from "../responseValidation";
 
-describe("responseSchema", () => {
-  it("picks the schema table by protocol version and lower-cases the action's first letter", () => {
-    expect(responseSchema("Reset", "OCPP-1.6J")).toBeDefined();
-    expect(responseSchema("Reset", "OCPP-2.0.1")).toBeDefined();
-    expect(responseSchema("Reset", "OCPP-2.1")).toBeDefined();
-    expect(responseSchema("Reset", "OCPP-1.6J")).not.toBe(
-      responseSchema("Reset", "OCPP-2.0.1"),
-    );
-  });
-
-  it("is undefined for an action with no bundled response schema", () => {
-    expect(responseSchema("NoSuchAction", "OCPP-1.6J")).toBeUndefined();
+describe("responseSchemaVersion", () => {
+  it("maps the station's OCPP version to its schema version", () => {
+    expect(responseSchemaVersion("OCPP-1.6J")).toBe("1.6");
+    expect(responseSchemaVersion("OCPP-2.0.1")).toBe("2.0.1");
+    expect(responseSchemaVersion("OCPP-2.1")).toBe("2.1");
   });
 });
 

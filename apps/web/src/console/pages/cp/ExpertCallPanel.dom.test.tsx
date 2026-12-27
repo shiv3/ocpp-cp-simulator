@@ -466,7 +466,7 @@ describe("ExpertCallPanel (#389)", () => {
     await click(modeButton(c, "Form"));
     await act(async () => inputValue(field(c, "connectorId"), "2.5"));
     expect(c.querySelector('[data-path="connectorId"]')!.textContent).toContain(
-      "must be integer",
+      "has the wrong type",
     );
   });
 

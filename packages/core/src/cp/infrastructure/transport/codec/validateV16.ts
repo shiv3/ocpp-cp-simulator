@@ -1,47 +1,19 @@
-import {
-  actionValidatorV16,
-  schemas,
-  validationErrors,
-} from "@ocpp-cp-simulator/ocpp/index";
-import { strictValidationIssues } from "@ocpp-cp-simulator/ocpp/validate";
+import { payloadViolation } from "@ocpp-cp-simulator/ocpp/validate";
 import type { OCPPErrorCodeV16 } from "@ocpp-cp-simulator/ocpp/enums";
-import { OCPP16_RPC_DIALECT } from "@ocpp-cp-simulator/ocpp-rpc/index";
-import { requestSchemaKey } from "./requestSchemaKey";
-import { violationKind, type ViolationKind } from "./violationKind";
+import {
+  outgoingRequestWarning,
+  validateRequest,
+  type RequestValidationResult,
+} from "./requestValidation";
 
-export interface V16ValidationResult {
-  valid: boolean;
-  errors: string[];
-}
-
-const V16_CODE_OF_KIND: Readonly<Record<ViolationKind, OCPPErrorCodeV16>> =
-  OCPP16_RPC_DIALECT.violationCodes;
-
-const v16Schemas = schemas.v16 as Record<string, unknown>;
+export type V16ValidationResult = RequestValidationResult;
 
 /** Validate an OCPP 1.6 CALL request payload against the bundled JSON schema. Never throws. */
 export function validateV16Request(
   action: string,
   payload: unknown,
 ): V16ValidationResult {
-  const validate = actionValidatorV16[action];
-  if (!validate) {
-    return {
-      valid: false,
-      errors: [`No v16 request validator for action "${action}"`],
-    };
-  }
-  if (validate(payload)) {
-    return { valid: true, errors: [] };
-  }
-  const schema = v16Schemas[requestSchemaKey(action, "V16")];
-  const errors = schema
-    ? validationErrors(
-        schema as Parameters<typeof validationErrors>[0],
-        payload,
-      )
-    : [`Invalid ${action} request payload`];
-  return { valid: false, errors };
+  return validateRequest("1.6", action, payload);
 }
 
 /** Returns a warning string if an outgoing v16 CALL request is schema-invalid, else null. */
@@ -49,11 +21,7 @@ export function outgoingV16Warning(
   action: string,
   payload: unknown,
 ): string | null {
-  const result = validateV16Request(action, payload);
-  if (result.valid) {
-    return null;
-  }
-  return `Outgoing ${action} failed v16 schema validation: ${result.errors.join("; ")}`;
+  return outgoingRequestWarning("1.6", action, payload);
 }
 
 /** What an inbound 1.6J CALL is answered with when its payload is invalid. */
@@ -63,17 +31,14 @@ export interface InboundV16Violation {
 }
 
 /**
- * Check an inbound 1.6J CALL payload against the bundled request schema and
- * pick the OCPP-J 1.6 §4.2.3 error code for the first kind of violation, most
- * structural first:
- *
- * - `FormationViolation`: the payload is not an object, has a property the
- *   schema does not declare, or breaks the PDU structure in another way
- * - `OccurenceConstraintViolation` (the spelling of the 1.6 spec): a required
- *   field is missing, or an array has too few / many items
- * - `TypeConstraintViolation`: a field has the wrong JSON type
- * - `PropertyConstraintViolation`: a field has the right type and an invalid
- *   value (enum, range, length, pattern, format)
+ * Check an inbound 1.6J CALL payload against the bundled request schema. The
+ * OCPP-J 1.6 §4.2.3 error code is the SDK validator's for the first issue
+ * (open-ocpp-stack/ocpp-ts `categoryCodes`): `FormationViolation` for a
+ * payload that is not an object or has an undeclared property,
+ * `OccurenceConstraintViolation` (the spelling of the 1.6 spec) for a
+ * missing field or a wrong array size, `TypeConstraintViolation` for a wrong
+ * JSON type or format, `PropertyConstraintViolation` for an invalid value
+ * (enum, range, length).
  *
  * Returns `null` when valid, and for an action without a request schema
  * (the handler lookup answers `NotImplemented` for those). Never throws.
@@ -82,18 +47,10 @@ export function inboundV16Violation(
   action: string,
   payload: unknown,
 ): InboundV16Violation | null {
-  const schema = v16Schemas[requestSchemaKey(action, "V16")];
-  if (!schema) return null;
-  let issues;
-  try {
-    issues = strictValidationIssues(schema as object, payload);
-  } catch {
-    return null;
-  }
-  if (issues.length === 0) return null;
-  const description = `Invalid ${action} payload: ${issues
+  const violation = payloadViolation("1.6", action, "request", payload);
+  if (!violation) return null;
+  const description = `Invalid ${action} payload: ${violation.issues
     .map((issue) => issue.message)
     .join("; ")}`.slice(0, 255);
-  const errorCode = V16_CODE_OF_KIND[violationKind(issues)];
-  return { errorCode, description };
+  return { errorCode: violation.code as OCPPErrorCodeV16, description };
 }

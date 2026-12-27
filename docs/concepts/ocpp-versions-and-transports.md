@@ -630,6 +630,11 @@ transaction for good. What is particular to it:
   answer, the CALL goes to the offline queue, ahead of all others, and is
   replayed after the next accepted boot. The lost connection does not count
   as a failure of the message.
+- A `Reset` (Hard) closes the connection itself, so it waits for the answer to
+  the transaction message on the wire, normally its own StopTransaction.req,
+  up to the 30 s CALL timeout. Without an answer it goes on, and the message
+  is sent again after the boot (§5.14). Messages not sent yet follow the boot
+  too, as before. An operator's `reset` does not wait.
 - OCPP 2.x does the same for a TransactionEvent (above, #529 and E11).
   OCPP-S 1.6 still resends after a Fault only (next section).
 

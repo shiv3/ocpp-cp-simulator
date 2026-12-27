@@ -599,10 +599,8 @@ export class OCPPMessageHandler {
 
   /** Called by the ChargePoint after the WebSocket has closed (during teardown,
    *  after the pipeline drain in Task 7 ordering). Cancels the in-flight timer,
-   *  salvages unsent queued CALLs, and clears the queue. The written-but-unanswered
-   *  in-flight CALL is not salvaged here (it keeps existing discard behavior);
-   *  it was already handled via onSerialSettled during the drain when the
-   *  settlement fired (socket_closed). */
+   *  salvages the unanswered transaction-related CALL (#1692) and the unsent
+   *  queued CALLs, and clears the queue. */
   public onWebSocketClosed(): void {
     this._delivery.clearInFlightOnClose();
     // No answer can reach a waiter over a closed socket; say so now rather
@@ -628,6 +626,12 @@ export class OCPPMessageHandler {
    *  CALL was queued. */
   public queueUnansweredTransactionCall(): boolean {
     return this._delivery.queueUnansweredTransactionCall();
+  }
+
+  public onTransactionCallSettled(
+    done: (how: "settled" | "closed") => void,
+  ): boolean {
+    return this._delivery.onTransactionCallSettled(done);
   }
 
   /**

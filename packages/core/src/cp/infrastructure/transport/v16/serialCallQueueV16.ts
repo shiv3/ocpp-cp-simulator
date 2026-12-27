@@ -86,6 +86,8 @@ export class SerialCallQueueV16 {
   // post-Boot StatusNotification fan-outs at the application layer and
   // then issue TriggerMessage to recover (observed in dev env).
   private _serialQueue: SerialEntry[] = [];
+  /** See {@link onTransactionCallSettled}. */
+  private _onSettled: ((how: "settled" | "closed") => void) | null = null;
   private _serialInFlight:
     | { phase: "queued"; action: OCPPAction; id: string }
     | {
@@ -162,6 +164,16 @@ export class SerialCallQueueV16 {
     /** #565: the StartTransaction.req a Stop / MeterValues belongs to. */
     startRef?: StartRef,
   ): void {
+    // The entry of a CALL that is not sent now.
+    const kept: SerialEntry = {
+      action,
+      id,
+      payload,
+      ...(connectorId !== undefined && { connectorId }),
+      ...(attempt !== undefined && { attempt }),
+      ...(startRef && { startRef }),
+      intercepted,
+    };
     if (!this.isCallAllowed(action)) {
       // §3.7: "the Charge Point MUST queue any transaction-related messages
       // ... while offline", and §4.2 lets a Pending or Rejected station send
@@ -171,18 +183,7 @@ export class SerialCallQueueV16 {
       // the boot is Accepted, ahead of any newer one (#1050). Non-transaction
       // messages stay suppressed.
       if (isRetriedOnCallError({ action, payload, onDropped })) {
-        this.salvageOrDiscard(
-          {
-            action,
-            id,
-            payload,
-            ...(connectorId !== undefined && { connectorId }),
-            ...(attempt !== undefined && { attempt }),
-            ...(startRef && { startRef }),
-            intercepted,
-          },
-          "boot gate",
-        );
+        this.salvageOrDiscard(kept, "boot gate");
         return;
       }
       this._logger.warn(
@@ -194,15 +195,7 @@ export class SerialCallQueueV16 {
     // #565, §3.7: "The delivery of new transaction-related messages SHALL
     // wait until the queue has been emptied": behind a waiting resend.
     if (this._held && isRetriedOnCallError({ action, payload, onDropped })) {
-      this._held.push({
-        action,
-        id,
-        payload,
-        ...(connectorId !== undefined && { connectorId }),
-        ...(attempt !== undefined && { attempt }),
-        ...(startRef && { startRef }),
-        intercepted,
-      });
+      this._held.push(kept);
       this._logger.info(
         `${action} waits behind a transaction message being resent (§3.7); ${this._held.length} held`,
         LogType.TRANSACTION,
@@ -237,14 +230,9 @@ export class SerialCallQueueV16 {
     // one CALL at a time. The previous CALL's CALLRESULT/CALLERROR (or
     // timeout) releases the slot via `settleSerialInFlight`.
     this._serialQueue.push({
-      action,
-      id,
-      payload,
+      ...kept,
       ...(wire !== undefined && { wire }),
-      connectorId,
       onDropped,
-      attempt,
-      ...(startRef && { startRef }),
       intercepted: intercepted || interceptedHere,
       ...(awaitsStartId && { awaitsStartId }),
     });
@@ -257,11 +245,16 @@ export class SerialCallQueueV16 {
     const waits = (e: { startRef?: StartRef }): boolean =>
       e.startRef !== undefined && startKey(e.startRef) === key;
     // A CALL in flight took its id when it was sent: it does not wait.
+    return this.unsent().some(waits);
+  }
+
+  /** Every CALL queued, held or waiting out its retry interval. */
+  private unsent(): SerialEntry[] {
     return [
       ...this._serialQueue,
       ...(this._held ?? []),
       ...this.callErrors.resends.values(),
-    ].some(waits);
+    ];
   }
 
   public recordStartOutcome(
@@ -316,12 +309,7 @@ export class SerialCallQueueV16 {
       : undefined;
     if (inFlight && is(inFlight.action, inFlight.payload, inFlight.connectorId))
       return true;
-    const entries = [
-      ...this._serialQueue,
-      ...(this._held ?? []),
-      ...this.callErrors.resends.values(),
-    ];
-    if (entries.some((e) => is(e.action, e.payload, e.connectorId)))
+    if (this.unsent().some((e) => is(e.action, e.payload, e.connectorId)))
       return true;
     return this._pendingQueue
       .all()
@@ -434,14 +422,12 @@ export class SerialCallQueueV16 {
 
   /**
    * Drain one CALL off `_serialQueue` and put it in flight. No-op when
-   * another CALL is already in flight (queued OR written); the eventual
-   * settlement callback will pump us again when the in-flight CALL transitions
-   * from "written" → timeout/CALLRESULT.
+   * another CALL is already in flight (queued OR written); its answer or
+   * timeout pumps us again.
    */
   public pumpSerialQueue(): void {
     // Checked on every turn, and the head leaves the queue first: a discard
-    // can send a CALL of its own (the StatusNotification of the connector it
-    // moves), which pumps too.
+    // can send a CALL of its own (a StatusNotification), which pumps too.
     while (!this._serialInFlight && this._serialQueue.length > 0) {
       const head = this._serialQueue.shift()!;
       if (this.callErrors.discardResendPastLimit(head)) continue;
@@ -588,6 +574,7 @@ export class SerialCallQueueV16 {
     if (!cur || cur.id !== messageId) return;
     if (cur.phase === "written") this.clock.clearTimeout(cur.timer);
     this._serialInFlight = null;
+    this.tellSettled("settled");
     this.pumpSerialQueue();
   }
 
@@ -617,7 +604,25 @@ export class SerialCallQueueV16 {
           reason: "timeout",
         });
     }
+    this.tellSettled("settled");
     this.pumpSerialQueue();
+  }
+
+  /** See {@link IChargePointMessageHandler.onTransactionCallSettled}. */
+  public onTransactionCallSettled(
+    done: (how: "settled" | "closed") => void,
+  ): boolean {
+    const cur = this._serialInFlight;
+    if (cur?.phase !== "written" || !isTransactionRelated(cur.action))
+      return false;
+    this._onSettled = done;
+    return true;
+  }
+
+  private tellSettled(how: "settled" | "closed"): void {
+    const done = this._onSettled;
+    this._onSettled = null;
+    done?.(how);
   }
 
   /** #1692: see {@link TransactionCallErrorV16.messageDelivered}. */
@@ -628,13 +633,10 @@ export class SerialCallQueueV16 {
   /**
    * §3.7 / errata 3.36: put the transaction-related CALL that was written but
    * is not answered yet on the offline queue, so it is delivered after the
-   * next boot instead of being discarded when the socket closes. Called by a
-   * graceful daemon shutdown that gave up waiting for the CSMS; a close in
-   * general keeps its discard behavior (a Reset closes right after the stop
-   * and its answer is still on the way). A resend after the CSMS did process
-   * the original is the at-least-once delivery the queue implies. One whose
-   * watchdog already expired was given up, and one with a waiting caller
-   * is that caller's. Returns whether a CALL was queued.
+   * next boot. Called by a graceful daemon shutdown that gave up waiting for
+   * the CSMS. A resend after the CSMS did process the original is the
+   * at-least-once delivery the queue implies. One with a waiting caller is
+   * that caller's. Returns whether a CALL was queued.
    */
   public queueUnansweredTransactionCall(): boolean {
     const inFlight = this._serialInFlight;
@@ -647,8 +649,7 @@ export class SerialCallQueueV16 {
     this._serialInFlight = null;
     this.queueUnanswered(request, "no answer before shutdown");
     // No pump: the socket is closing, so the next queued CALL must stay
-    // unsent. Writing it here would make it the written in-flight CALL, which
-    // onWebSocketClosed discards; left in the queue it is salvaged there.
+    // unsent; left in the queue it is salvaged by onWebSocketClosed.
     return true;
   }
 
@@ -691,11 +692,13 @@ export class SerialCallQueueV16 {
   public clearInFlightOnClose(): void {
     const inFlight = this._serialInFlight;
     this._serialInFlight = null;
-    if (inFlight?.phase !== "written") return;
-    this.clock.clearTimeout(inFlight.timer);
-    const request = this._requests.get(inFlight.id);
-    if (request?.attempt !== undefined && !request.message?.answered)
-      this.queueUnanswered(request, "socket_closed");
+    if (inFlight?.phase === "written") {
+      this.clock.clearTimeout(inFlight.timer);
+      const request = this._requests.get(inFlight.id);
+      if (request?.attempt !== undefined && !request.message?.answered)
+        this.queueUnanswered(request, "socket_closed");
+    }
+    this.tellSettled("closed");
   }
 
   /** The socket closed: the last step of the handler's onWebSocketClosed,

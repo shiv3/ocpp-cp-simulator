@@ -285,20 +285,21 @@ export function completeConstruction(
   ctx.cellular().reevaluateCellularLink();
 }
 
-/** `chargerCapabilities.faults`: hook the faults to the socket (OCPP-J only). */
+/** `chargerCapabilities.faults`: the wire rules of an OCPP-J station. The hook
+ *  is put on the socket only while a rule is in force. */
 function installWireFaults(
   parts: ChargePointCollaborators,
   ctx: StationContext,
   faults: readonly WireFault[] | undefined,
 ): void {
-  if (faults === undefined || faults.length === 0) return;
   const socket = ctx.webSocket();
   if (socket === null) {
+    if (faults === undefined || faults.length === 0) return;
     throw new WireFaultsError(
       "faults act on the OCPP-J connection; this station is SOAP",
     );
   }
-  new WireFaults(faults, {
+  const wireFaults = new WireFaults(faults ?? [], {
     socket,
     clock: ctx.clock(),
     timers: ctx.timers(),
@@ -310,7 +311,9 @@ function installWireFaults(
     sendRaw: (raw, gen) => socket.sendRaw(raw, gen),
     generation: () => socket.currentGeneration(),
     log: (message) => ctx.logger().info(message, LogType.WEBSOCKET),
-  }).install();
+  });
+  parts.wireRules.bind(wireFaults);
+  if (wireFaults.armedCount > 0) wireFaults.install();
 }
 
 /**

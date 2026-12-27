@@ -163,6 +163,7 @@ async function sendOcppCallTimed(
 const configurationValueText = (entry: ConfigurationValue): string =>
   Array.isArray(entry.value) ? entry.value.join(",") : String(entry.value);
 
+let wireOwnerSeq = 0;
 const configLedgers = new LedgerRegistry<object, string>();
 const unlockLedgers = new LedgerRegistry<object, Connector["unlockResponse"]>();
 
@@ -189,6 +190,10 @@ export const createScenarioExecutorCallbacks = (
   // next run on the station does not inherit them: only while the value is
   // still the one the runs wrote (see StationSettingLedger).
   const run = {};
+  // The wire rules this run armed, taken out when it ends (overlapping runs
+  // each own theirs; frames the rules held go out when they are removed).
+  let wireArmed = false;
+  const wireOwner = `scenario:${(wireOwnerSeq += 1)}`;
   const configKeys = new Set<string>();
   let unlockWritten = false;
   const restoreStationSettings = (): void => {
@@ -461,6 +466,7 @@ export const createScenarioExecutorCallbacks = (
     },
     onRunEnded: () => {
       restoreStationSettings();
+      if (wireArmed) chargePoint.wireRules.disarm(wireOwner);
       for (const hook of openHooks) hook.abort();
       openHooks.clear();
       if (armedOwners.size === 0) return;
@@ -606,6 +612,16 @@ export const createScenarioExecutorCallbacks = (
     onSendOcppSend: (request) => chargePoint.sendOcppSend(request),
     onSendRawFrame: (request) => chargePoint.sendRawFrame(request),
     onRebootStation: () => chargePoint.reset("LocalReset"),
+    onFrameRule: (data) => {
+      if (data.action === "release") {
+        return chargePoint.wireRules.release(data.ruleId);
+      }
+      if (data.action === "disarm")
+        return chargePoint.wireRules.disarm(wireOwner);
+      wireArmed = true;
+      chargePoint.wireRules.arm(wireOwner, data.rules ?? []);
+      return data.rules?.length ?? 0;
+    },
     onExternalLimit: (data) =>
       applyExternalLimitNode(chargePoint, connector, data),
     // Schema 1.16: the station verbs, each the control-plane operation of

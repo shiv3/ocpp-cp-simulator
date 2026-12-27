@@ -17,7 +17,7 @@ related:
   - ../concepts/state-persistence.md
   - charger-engine-migration.md
   - ocpp-protocol-stack.md
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # Station core re-architecture
@@ -662,6 +662,7 @@ restart behaves as before.
 | connection  | `connectionTimeout:<connector>`                                                                               |
 | reservation | `reservationExpiry:<id>`, `reservationSweep`                                                                  |
 | sampling    | `meterTick:<c>`, `importTick:<c>`, `meterSampling:<c>`, `txEndedSample:<c>`, `meterAligned`, `txEndedAligned` |
+| vehicle     | `vehicleTick:<c>`, `vehicleSync:<c>`                                                                          |
 | retries     | `bootRetry:<n>`                                                                                               |
 | other       | `authorizeWait:<n>`, `heldStatus:<connector>`, `powerRestore`                                                 |
 

@@ -1,4 +1,4 @@
-import type { Database as BunDB } from "bun:sqlite";
+import type { Database as BunDB, Statement } from "bun:sqlite";
 import { dirname } from "node:path";
 import { mkdirSync, existsSync } from "node:fs";
 
@@ -8,6 +8,7 @@ import type {
   SqlRow,
 } from "../../domain/persistence/Database";
 import { createPrivateDatabaseFile } from "./createPrivateDatabaseFile";
+import { KeptStatements } from "./KeptStatements";
 import { runMigrations } from "./schema";
 
 /**
@@ -29,7 +30,11 @@ import { runMigrations } from "./schema";
  * `openSqliteDatabase` has picked the Node adapter.
  */
 export class BunSqliteDatabase implements Database {
-  private constructor(private readonly db: BunDB) {}
+  private readonly statements: KeptStatements<Statement>;
+
+  private constructor(private readonly db: BunDB) {
+    this.statements = new KeptStatements((sql) => db.prepare(sql));
+  }
 
   static open(path: string): BunSqliteDatabase {
     if (path !== ":memory:") {
@@ -45,6 +50,7 @@ export class BunSqliteDatabase implements Database {
     db.exec("PRAGMA foreign_keys = ON;");
     const adapter = new BunSqliteDatabase(db);
     runMigrations(adapter);
+    adapter.forgetStatements();
     return adapter;
   }
 
@@ -52,22 +58,25 @@ export class BunSqliteDatabase implements Database {
     this.db.exec(sql);
   }
 
-  // `query` keeps the prepared statement by its text, `prepare` compiles it
-  // again on every call: a third of the time of a write of a connector row.
   run(sql: string, params: SqlParam[] = []): void {
-    this.db.query(sql).run(...this.coerce(params));
+    this.statements.of(sql).run(...this.coerce(params));
   }
 
   all<T = SqlRow>(sql: string, params: SqlParam[] = []): T[] {
-    return this.db.query(sql).all(...this.coerce(params)) as T[];
+    return this.statements.of(sql).all(...this.coerce(params)) as T[];
   }
 
   get<T = SqlRow>(sql: string, params: SqlParam[] = []): T | null {
-    return (this.db.query(sql).get(...this.coerce(params)) as T) ?? null;
+    return (this.statements.of(sql).get(...this.coerce(params)) as T) ?? null;
   }
 
   close(): void {
+    this.forgetStatements();
     this.db.close();
+  }
+
+  private forgetStatements(): void {
+    this.statements.clear((statement) => statement.finalize());
   }
 
   // `bun:sqlite` accepts booleans on recent versions, but normalising to

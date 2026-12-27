@@ -86,12 +86,17 @@ export const STATION_OPTION_PATHS = [
 ] as const;
 export type StationOptionPath = (typeof STATION_OPTION_PATHS)[number];
 
-/** Where an option's value in force comes from. */
+/**
+ * Where an option's value in force comes from: a layer, or `configuration`
+ * for `boot.onReconnect` when the 2.x key `BootOnReconnect` (a CSMS or
+ * `cp.config_keys.set` write) was written after the layers and decides.
+ */
 export const STATION_OPTION_SOURCES = [
   "default",
   "create",
   "runtime",
   "scenario",
+  "configuration",
 ] as const;
 export type StationOptionSource = (typeof STATION_OPTION_SOURCES)[number];
 

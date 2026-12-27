@@ -24765,7 +24765,8 @@
               "default",
               "create",
               "runtime",
-              "scenario"
+              "scenario",
+              "configuration"
             ]
           }
         }
@@ -24876,7 +24877,8 @@
               "default",
               "create",
               "runtime",
-              "scenario"
+              "scenario",
+              "configuration"
             ]
           }
         },

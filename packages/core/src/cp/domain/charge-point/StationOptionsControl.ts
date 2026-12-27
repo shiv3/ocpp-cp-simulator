@@ -7,6 +7,7 @@ import { STATION_OPTION_PATHS } from "@ocpp-cp-simulator/contracts/stationOption
 import { isOcpp2Version } from "../types/OcppVersion";
 import { meterQuirksProblem } from "../connector/meterQuirks";
 import type { BootOnReconnectMode } from "./bootOnReconnect";
+import { effectiveBootOnReconnect } from "./bootOnReconnect";
 import type { Ocpp2StatusCadence } from "./ChargePointTypes";
 import type {
   SmartChargingLoss,
@@ -35,7 +36,7 @@ export class StationOptionError extends Error {
 type Values = Partial<Record<StationOptionPath, unknown>>;
 
 /** The layers above the default, in order of precedence (later wins). */
-type Layer = Exclude<StationOptionSource, "default">;
+type Layer = "create" | "runtime" | "scenario";
 const LAYERS: readonly Layer[] = ["create", "runtime", "scenario"];
 
 function flatten(options: StationOptions): Values {
@@ -77,12 +78,19 @@ export class StationOptionsControl {
     private readonly ocppVersion: string,
     created: StationOptions,
     private readonly onChange: (effective: EffectiveStationOptions) => void,
+    /** The 2.x key `BootOnReconnect` as it is now (`undefined` on 1.6). */
+    private readonly bootKey: () => boolean | undefined = () => undefined,
   ) {
     this.layers.create = flatten(created);
     this.check(this.valuesInForce());
   }
 
-  /** The values in force and where each comes from. */
+  /**
+   * The values in force and where each comes from. `boot.onReconnect` is the
+   * mode the station really uses: the later of the layers and the 2.x key
+   * `BootOnReconnect` wins, and `configuration` is the source when the key
+   * decides.
+   */
   view(): {
     options: EffectiveStationOptions;
     sources: Record<string, StationOptionSource>;
@@ -93,9 +101,17 @@ export class StationOptionsControl {
       sources[path] =
         [...LAYERS].reverse().find((l) => path in this.layers[l]) ?? "default";
     }
+    const layered = values["boot.onReconnect"] as BootOnReconnectMode;
+    const inForce = effectiveBootOnReconnect(layered, this.bootKey());
+    if (inForce !== layered) {
+      values["boot.onReconnect"] = inForce;
+      sources["boot.onReconnect"] = "configuration";
+    }
     return { options: this.shape(values), sources };
   }
 
+  /** The values the layers give (the key `BootOnReconnect` is not folded in:
+   *  see {@link view}). */
   effective(): EffectiveStationOptions {
     return this.shape(this.valuesInForce());
   }
@@ -222,11 +238,8 @@ interface OptionTarget {
   meterQuirks: { decimalSeparator: "." | ","; emptyMeterValues: boolean };
   readonly ocppVersion: string;
   readonly configuration: {
-    applyChange(
-      key: string,
-      value: string,
-      options?: { bypassGuard?: boolean },
-    ): unknown;
+    getBoolean(key: string): boolean | undefined;
+    setRuntimeValue(key: string, value: boolean): boolean;
   };
   readonly stationProfiles: { policy: SmartChargingPolicy | undefined };
 }
@@ -237,20 +250,25 @@ export function stationOptionsOf(
   transportOptions: ChargePointTransportOptions,
 ): StationOptionsControl {
   const smartCharging = transportOptions.chargerCapabilities?.smartCharging;
+  const ocpp2 = isOcpp2Version(target.ocppVersion);
+  const created = createdStationOptions(transportOptions);
+  let boot: BootOnReconnectMode = created.boot?.onReconnect ?? "spec";
   return new StationOptionsControl(
     target.ocppVersion,
-    createdStationOptions(transportOptions),
+    created,
     (options) => {
       target.bootOnReconnect = options.boot.onReconnect;
-      // On 2.x the key BootOnReconnect is a view of the same setting: keep it
-      // in step, or "always" would read as a key that says false.
-      if (isOcpp2Version(target.ocppVersion)) {
-        target.configuration.applyChange(
+      // On 2.x the key BootOnReconnect is a view of the same setting. Write
+      // it only when this option changes in force, so an unrelated change
+      // cannot undo what the CSMS wrote; as a derived value it is not stored
+      // (the option is not either) and a later key write replaces it.
+      if (ocpp2 && options.boot.onReconnect !== boot) {
+        target.configuration.setRuntimeValue(
           "BootOnReconnect",
-          String(options.boot.onReconnect === "always"),
-          { bypassGuard: true },
+          options.boot.onReconnect === "always",
         );
       }
+      boot = options.boot.onReconnect;
       target.ocpp2StatusCadence = options.status.ocpp2Cadence;
       target.meterQuirks = options.meter;
       target.stationProfiles.policy = smartChargingPolicyWith(
@@ -258,5 +276,7 @@ export function stationOptionsOf(
         options.smartCharging.profilesLostOn,
       );
     },
+    () =>
+      ocpp2 ? target.configuration.getBoolean("BootOnReconnect") : undefined,
   );
 }

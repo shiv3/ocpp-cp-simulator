@@ -188,6 +188,8 @@
   "scenarioEditor.params.reset.delayMs": "リセットまでの遅延 (ms)",
   "scenarioEditor.params.lifecycle.rebootDelayMs": "再起動までのシャットダウン時間 (ms)",
   "scenarioEditor.params.lifecycle.queueResumeDelayMs": "起動後にキューを送信するまでの待機 (ms)",
+  "scenarioEditor.params.lifecycle.sendBeforeBootAnswer": "最初のブート応答の前に送信する (2.x)",
+  "scenarioEditor.params.lifecycle.retryBootAfterPending": "Pending後にブートを再試行する (1.6)",
   "scenarioEditor.params.unlock.outcome": "結果",
   "scenarioEditor.params.transaction.remoteStart": "リモート開始",
   "scenarioEditor.node.notify": "通知",

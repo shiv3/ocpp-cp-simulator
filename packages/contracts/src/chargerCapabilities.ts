@@ -339,7 +339,7 @@ export const wireFaultSchema = z
       .record(z.string(), z.unknown())
       .optional()
       .describe(
-        "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+        'rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON, or a station value: { $from: "station.connector.1.transactionId|idTag|meterWh|status" } or { $from: "station.now", offsetSeconds, format: iso|noFraction, utcOffset: "+09:00" }',
       ),
     remove: z
       .array(z.string())
@@ -449,11 +449,18 @@ export const smartChargingPolicySchema = z
         "acceptedNotApplied: a profile is stored and answered Accepted, but its limit never reaches the vehicle. Default applied",
       ),
     profilesLostOn: z
-      .array(z.enum(["boot", "transactionEnd", "transactionEnd:all"]))
+      .array(
+        z.enum([
+          "boot",
+          "connectionLoss",
+          "transactionEnd",
+          "transactionEnd:all",
+        ]),
+      )
       .min(1)
       .optional()
       .describe(
-        "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+        "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
       ),
   })
   .strict();
@@ -611,7 +618,7 @@ export interface ReadonlyChargerCapabilities {
     readonly acceptRateUnits?: readonly string[];
     readonly applyLimit?: "applied" | "acceptedNotApplied";
     readonly profilesLostOn?: ReadonlyArray<
-      "boot" | "transactionEnd" | "transactionEnd:all"
+      "boot" | "connectionLoss" | "transactionEnd" | "transactionEnd:all"
     >;
   };
   readonly boot?: z.infer<typeof bootPolicySchema>;

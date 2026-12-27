@@ -188,6 +188,8 @@
   "scenarioEditor.params.reset.delayMs": "重置前的延迟 (ms)",
   "scenarioEditor.params.lifecycle.rebootDelayMs": "重启前的关机间隔 (ms)",
   "scenarioEditor.params.lifecycle.queueResumeDelayMs": "启动后发送队列前的等待 (ms)",
+  "scenarioEditor.params.lifecycle.sendBeforeBootAnswer": "在首次启动应答之前发送 (2.x)",
+  "scenarioEditor.params.lifecycle.retryBootAfterPending": "Pending 后重试启动 (1.6)",
   "scenarioEditor.params.unlock.outcome": "结果",
   "scenarioEditor.params.transaction.remoteStart": "远程启动",
   "scenarioEditor.node.notify": "通知",

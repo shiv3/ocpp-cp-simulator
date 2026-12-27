@@ -225,6 +225,37 @@ describe("VirtualClock", () => {
     expect(log).toEqual(["first", "plain", "second"]);
   });
 
+  it("tells whether a timer due now has had its turn", async () => {
+    const clock = new VirtualClock({ start: 0 });
+    const scaled = new ScaledClock(10, clock);
+    const seen: Record<string, boolean[]> = {};
+    const ask = (name: string) => {
+      // Of a timer due now that was armed at 2, at 5 and at 7.
+      seen[name] = [2, 5, 7].map((at) => clock.hasPassed(at));
+      seen[`${name}, scaled`] = [20, 50, 70].map((at) => scaled.hasPassed(at));
+    };
+    ask("outside a timer");
+    await clock.advanceTo(5);
+    clock.setTimeout(() => {
+      ask("armed at 5");
+      void Promise.resolve().then(() => ask("what it left to a promise"));
+    }, 5);
+    await clock.advanceTo(10);
+    const interval = clock.setInterval(() => ask("an interval"), 3);
+    await clock.advanceTo(16);
+    clock.clearInterval(interval);
+    expect(seen).toEqual({
+      "outside a timer": [true, true, true],
+      "outside a timer, scaled": [true, true, true],
+      "armed at 5": [true, true, false],
+      "armed at 5, scaled": [true, true, false],
+      "what it left to a promise": [true, true, false],
+      "what it left to a promise, scaled": [true, true, false],
+      "an interval": [true, true, true],
+      "an interval, scaled": [true, true, true],
+    });
+  });
+
   it("cancels timers and intervals", async () => {
     const clock = new VirtualClock({ start: 0 });
     const fn = vi.fn();

@@ -21,3 +21,20 @@ export function lifecycleDelayMs(
     return 0;
   }
 }
+
+/**
+ * A yes/no lifecycle param of `default.lifecycle`, read when the step happens
+ * (see {@link lifecycleDelayMs}). Anything but `true` is false, the default of
+ * every flag.
+ */
+export function lifecycleFlag(
+  engine: Pick<ChargePointEngine, "effectiveParams"> | undefined,
+  name: "sendBeforeBootAnswer" | "retryBootAfterPending",
+): boolean {
+  if (!engine) return false;
+  try {
+    return engine.effectiveParams("default.lifecycle")[name] === true;
+  } catch {
+    return false;
+  }
+}

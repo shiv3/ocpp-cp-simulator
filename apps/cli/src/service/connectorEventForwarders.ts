@@ -1,13 +1,17 @@
 import type { OCPPStatus } from "@ocpp-cp-simulator/core/cp/domain/types/OcppTypes";
 import type { ForwarderHost } from "./forwarderHost";
+import { runtimeOf } from "./serviceLifecycle";
 
 export function attachConnectorEventForwarders(host: ForwarderHost): void {
   host.chargePoint.connectors.forEach((connector, connectorId) => {
-    // Runtime persistence: every event that mutates a field in
-    // ConnectorRuntimeSnapshot triggers a full snapshot upsert.
-    // Snapshots are small (one row, ~10 columns) and writes are
-    // throttled naturally by event frequency, so we don't batch.
+    // Runtime persistence: an event that changes the session or the status
+    // writes the connector's row at once. The register and the SoC move every
+    // second while it charges, so they only mark the row as behind; it is
+    // written at the next checkpoint (docs/concepts/state-persistence.md).
     const persist = () => host.persistConnectorRuntime(connector, connectorId);
+    const runtime = () => runtimeOf(host, connector, connectorId);
+    const moved = () =>
+      host.chargePoint.stationStore.connectorMoved(connectorId, runtime);
     host.connectorUnsubscribes.push(
       connector.events.on("statusChange", persist),
     );
@@ -67,25 +71,15 @@ export function attachConnectorEventForwarders(host: ForwarderHost): void {
       ),
     );
     host.connectorUnsubscribes.push(
-      connector.events.on("meterValueChange", persist),
+      connector.events.on("energyMoved", moved),
+      host.chargePoint.stationStore.watchConnector(connector),
+      host.registers.attach(connector, connectorId),
     );
-    host.connectorUnsubscribes.push(connector.events.on("socChange", persist));
     host.connectorUnsubscribes.push(
       connector.events.on("availabilityChange", ({ availability }) => {
         host.emit({
           event: "connector_availability",
           data: { connectorId, availability },
-        });
-      }),
-    );
-    // Manual meter changes and the auto-meter scheduler emit on the
-    // connector's event bus rather than the charge-point's. Forward
-    // those so remote subscribers see meter updates in real time.
-    host.connectorUnsubscribes.push(
-      connector.events.on("meterValueChange", ({ meterValue }) => {
-        host.emit({
-          event: "meter_value",
-          data: { connectorId, meterValue },
         });
       }),
     );
@@ -111,11 +105,6 @@ export function attachConnectorEventForwarders(host: ForwarderHost): void {
           event: "transaction_started",
           data: { connectorId, transactionId, tagId },
         });
-      }),
-    );
-    host.connectorUnsubscribes.push(
-      connector.events.on("socChange", ({ soc }) => {
-        host.emit({ event: "connector_soc", data: { connectorId, soc } });
       }),
     );
     host.connectorUnsubscribes.push(

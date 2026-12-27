@@ -514,7 +514,9 @@ CSMS of the restored station never saw, and replaying them would put another
 station's traffic on its wire (`keepOpenSession`, `keepWaitingMessages`; the
 report counts what was left out). With the session kept, `continueConnectors` then
 puts what no row holds into the running station: the vehicle, the phase of the
-periodic samples and the progress of the metering. The secrets a snapshot was taken without are not written and are
+periodic samples and the progress of the metering. Two of the slices no table holds can be kept (`keepReservations`, `keepChargingProfiles`):
+`continueConnectors` then puts them into the running station through the managers a link loss uses (`ReservationManager.restore`, `applyChargingProfile`), so
+their deadlines run on the station's clock and what has lapsed is gone. The secrets a snapshot was taken without are not written and are
 named in `missingSecrets`; the station keeps what it has for them.
 The equivalence test (`snapshotEquivalence.bun.test.ts`) runs a station to a
 point, snapshots it, restores it into a new station over a new database and goes
@@ -665,6 +667,9 @@ restart behaves as before.
 | vehicle     | `vehicleTick:<c>`, `vehicleSync:<c>`                                                                          |
 | retries     | `bootRetry:<n>`                                                                                               |
 | other       | `authorizeWait:<n>`, `heldStatus:<connector>`, `powerRestore`                                                 |
+
+`importTick` and `vehicleTick` are due only at a second at which something happens that nobody asks for, not at
+each one ([When the register is computed](../concepts/meter-realism.md#when-the-register-is-computed)).
 
 Still in the transport, not moved: the 1.6 resend of a transaction message
 after a CALLERROR and the 2.x TransactionEvent delivery timers (each holds the

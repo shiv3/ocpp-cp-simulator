@@ -8,6 +8,7 @@ import {
   type CpBulkResult,
   type CpScenarioRunResult,
   type CpListItem,
+  type StoredLogsInfo,
   type Params,
 } from "@ocpp-cp-simulator/contracts/index";
 import {
@@ -20,6 +21,7 @@ import { snapshotToRegistryCpWire } from "./wireSnapshot";
 import { batchFailureReason } from "./cpProvisioning";
 import { selectLogWindow } from "@ocpp-cp-simulator/core/cp/shared/window";
 import type { RegistryChargePointService } from "../RegistryChargePointService";
+import { storedLogsInfo } from "../registryStoredLogs";
 
 export async function listCps(
   chargePointService: RegistryChargePointService,
@@ -196,6 +198,14 @@ export async function getLogs(
     offset: params.offset,
     order: params.order ?? "asc",
   });
+}
+
+/** `logs.info`: what is missing before the first line of `logs.get`. */
+export function getLogsInfo(
+  { registry, database }: RuntimeSocketIoDeps,
+  { cpId }: Params<"logs.info">,
+): StoredLogsInfo {
+  return storedLogsInfo(registry, database ?? null, cpId);
 }
 
 export async function clearLogs(

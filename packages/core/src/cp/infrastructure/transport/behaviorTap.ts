@@ -16,6 +16,7 @@ export interface BehaviorTap {
           messageId: string;
           outcome: "result" | "error";
           payload: unknown;
+          request: unknown;
         }
       | {
           type: "callReceived";

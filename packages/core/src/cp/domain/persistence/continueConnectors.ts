@@ -70,6 +70,7 @@ export function continueConnectors(
     | "nowDate"
     | "topology"
     | "ocppVersion"
+    | "connectorWiring"
   >,
   plan: RestorePlan,
 ): RestoreReport {
@@ -149,10 +150,25 @@ function putBackSlices(
 }
 
 function continueLive(
-  station: Pick<ChargePoint, "getConnector" | "clock" | "timers">,
+  station: Pick<
+    ChargePoint,
+    "getConnector" | "clock" | "timers" | "connectorWiring"
+  >,
   plan: RestorePlan,
 ): RestoreReport {
   if (!plan.live) return plan.report;
+  // The rows hold what each connector will be, not which level said so: the
+  // file names the connector's own change that waits for its session.
+  const waiting = plan.snapshot.station.availability?.scheduled ?? {};
+  for (const [id, to] of Object.entries(waiting)) {
+    const connectorId = Number(id);
+    if (!station.getConnector(connectorId)?.hasRunningTransaction) continue;
+    station.connectorWiring.levels.change({
+      level: "scheduled",
+      connectorId,
+      to,
+    });
+  }
   const saved = plan.snapshot.station.timers?.deadlines ?? {};
   const now = station.clock.now();
   // In the order they were set in: two samples due at the same instant leave

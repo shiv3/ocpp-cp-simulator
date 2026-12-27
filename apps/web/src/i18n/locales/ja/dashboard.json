@@ -145,6 +145,7 @@
   "dashboard.filter.connectors_other": "コネクター {{count}} 個",
   "dashboard.logs.downloadPending": "ログのダウンロードを準備中…",
   "dashboard.logs.downloadDone": "ログをダウンロードしました",
+  "dashboard.logs.downloadDoneCut_other": "ログをダウンロードしました（古い{{count}}行は既に削除されています）",
   "dashboard.logs.clearDone": "保存済みログを消去しました",
   "dashboard.logs.clearPending": "保存済みログを消去中…"
 }

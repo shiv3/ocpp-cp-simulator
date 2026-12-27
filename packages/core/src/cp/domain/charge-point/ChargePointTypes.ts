@@ -285,6 +285,13 @@ export type Ocpp2StatusCadence = "everyChange" | "newValueOnly";
 export const DEFAULT_OCPP2_STATUS_CADENCE: Ocpp2StatusCadence = "everyChange";
 
 export interface ChargePointTransportOptions {
+  /**
+   * The identity the station uses towards its CSMS (URL path segment, Basic
+   * username, SOAP chargeBoxIdentity, `ChargePointIdentity`), when it is not
+   * the process-wide `id`. Two stations of one process may then dial different
+   * CSMSs under the same identity. Absent: the identity is the `id`.
+   */
+  readonly ocppIdentity?: string;
   /** OCPP 2.x only. Default `everyChange`. */
   readonly ocpp2StatusCadence?: Ocpp2StatusCadence;
   /** How the connectors group into EVSEs (#628), and the type of each. Absent:

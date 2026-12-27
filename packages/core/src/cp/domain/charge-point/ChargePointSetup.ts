@@ -1,3 +1,4 @@
+import type { StoredPendingMessage } from "../persistence/PendingMessageRepository";
 import {
   FEATURE_CTRLR_KEYS,
   publishFeatureAvailability,
@@ -365,10 +366,11 @@ export function routeLogEntries(
 export function snapshotOf(
   cp: Pick<
     ChargePoint,
-    "stationDocument" | "ocppVersion" | "connectors" | "engine" | "outboxRows"
+    "stationDocument" | "ocppVersion" | "connectors" | "engine"
   >,
   configuration: ConfigurationStore,
   includeSecrets: boolean,
+  outboxRows: StoredPendingMessage[],
 ): StationSnapshot {
   return buildSnapshot(cp.stationDocument, cp.ocppVersion, {
     isSecretVariable: (key) => configuration.isSecret(key),
@@ -376,7 +378,7 @@ export function snapshotOf(
     parts: {
       connectors: connectorsPart(cp.connectors.values()),
       engine: { v: 1, data: cp.engine.persistable() },
-      outbox: outboxPart(cp.outboxRows),
+      outbox: outboxPart(outboxRows),
     },
   });
 }

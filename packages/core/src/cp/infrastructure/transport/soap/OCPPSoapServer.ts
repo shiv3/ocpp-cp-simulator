@@ -35,6 +35,8 @@ import { OCPPErrorCodeV16 } from "@ocpp-cp-simulator/ocpp/index";
 
 export interface OCPPSoapServerTarget {
   readonly cpId: string;
+  /** The identity on the wire when it is not the `cpId` (SOAP chargeBoxIdentity). */
+  readonly ocppIdentity?: string;
   readonly applyRemoteReset: (type: ChargePointResetType) => void;
   readonly isRegisteredSoapChargePoint: () => boolean;
   readonly chargePoint?: ChargePoint;
@@ -234,7 +236,7 @@ export class OCPPSoapServer {
       const responseXml = buildSoapEnvelope({
         operation: envelope.operation,
         kind: "response",
-        chargeBoxIdentity: this.target.cpId,
+        chargeBoxIdentity: this.target.ocppIdentity ?? this.target.cpId,
         messageId: generateMessageId(),
         from: envelope.to,
         to: responseToAddress(envelope),
@@ -323,7 +325,8 @@ export class OCPPSoapServer {
     }
     if (
       pathCpId !== this.target.cpId ||
-      envelope.chargeBoxIdentity !== this.target.cpId
+      envelope.chargeBoxIdentity !==
+        (this.target.ocppIdentity ?? this.target.cpId)
     ) {
       throw new OCPPSoapFaultError(
         "SOAP chargeBoxIdentity does not match the target charge point",

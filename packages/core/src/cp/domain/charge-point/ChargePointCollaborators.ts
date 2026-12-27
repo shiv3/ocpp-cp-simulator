@@ -202,7 +202,9 @@ export function createCollaborators(
     deviceModel: new DeviceModelPublisher(ctx),
     displayMessages: new DisplayMessagesPart(ctx),
     faults: new FaultController(inheritCtx(ctx, { chargePoint: cp })),
-    identityRename: new IdentityRename(inheritCtx(ctx, { id: () => cp.id })),
+    identityRename: new IdentityRename(
+      inheritCtx(ctx, { id: () => cp.ocppIdentity }),
+    ),
     csmsUrlChange: new CsmsUrlChange(ctx),
     messaging: new StationMessaging(inheritCtx(ctx, { chargePoint: cp })),
     notifications: new StationNotifications(ctx),

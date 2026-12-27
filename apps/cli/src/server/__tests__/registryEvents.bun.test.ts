@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import type { Socket } from "socket.io-client";
 
+import { OCPPStatus } from "@ocpp-cp-simulator/core/cp/domain/types/OcppTypes";
 import type { ChargePointInitOptions } from "../../types";
 import {
   connectTestClient,
@@ -81,6 +82,59 @@ describe("socket.io registry event bridge", () => {
 
       expect(event.cp.cpId).toBe("cp-alpha");
       expect(event.cp.status).toBeString();
+    } finally {
+      socket.disconnect();
+    }
+  });
+
+  it("emits registry updated for a change back to what was sent before the subscriber came", async () => {
+    const server = await serverWithCp("cp-alpha", 1);
+    const service = server.registry.get("cp-alpha");
+    if (!service) throw new Error("missing test CP");
+    const before = service.getStatus().connectors[0].status;
+    // Nobody listens yet: this change is not sent to anybody.
+    service.updateConnectorStatus(1, OCPPStatus.Faulted, {
+      allowInvalidTransition: true,
+    });
+    const socket = await connectTestClient(server);
+    try {
+      await subscribe(socket, "registry");
+      const nextUpdated = waitForMatchingEvent(
+        socket,
+        (event) => event.kind === "registry" && event.change === "updated",
+      );
+      service.updateConnectorStatus(1, before as OCPPStatus, {
+        allowInvalidTransition: true,
+      });
+      expect((await nextUpdated).cp.cpId).toBe("cp-alpha");
+    } finally {
+      socket.disconnect();
+    }
+  });
+
+  it("sends only the start and end of transactions to the transactions scope", async () => {
+    const server = await serverWithCp("cp-alpha", 1);
+    const socket = await connectTestClient(server);
+    try {
+      await subscribe(socket, "transactions");
+      const events = await collectEvents(socket, () => {
+        server.bus.publish("cp-alpha", {
+          event: "meter_value",
+          data: { connectorId: 1, meterValue: 1 },
+        });
+        server.bus.publish("cp-alpha", {
+          event: "transaction_started",
+          data: { connectorId: 1, transactionId: 7, tagId: "TAG" },
+        });
+        server.bus.publish("cp-alpha", {
+          event: "transaction_stopped",
+          data: { connectorId: 1, transactionId: 7 },
+        });
+      });
+      expect(events.map((event) => event.evt?.event)).toEqual([
+        "transaction_started",
+        "transaction_stopped",
+      ]);
     } finally {
       socket.disconnect();
     }

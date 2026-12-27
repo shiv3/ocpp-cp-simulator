@@ -96,6 +96,7 @@ function station(
   id: string,
   url: string,
   version = "OCPP-1.6J",
+  ocppIdentity?: string,
 ): ChargePoint {
   const cp = createChargePoint(
     id,
@@ -108,7 +109,7 @@ function station(
     {},
     [],
     version,
-    {},
+    ocppIdentity ? { ocppIdentity } : {},
     undefined,
     undefined,
     undefined,
@@ -376,6 +377,50 @@ describe("stepped time over a real WebSocket", () => {
     expect((await time.settle()).outstanding).toBeUndefined();
   });
 
+  it("a long silent line does not grow the map of sent CALLs, and a message sent again under its id is tracked again", async () => {
+    const listeners: Array<(d: "sent" | "received", raw: string) => void> = [];
+    const fake = {
+      id: "SILENT",
+      isOnline: () => true,
+      isWebSocketConnected: true,
+      callsAwaitingAnswer: [] as string[],
+      onWireFrame: (l: (d: "sent" | "received", raw: string) => void) => {
+        listeners.push(l);
+        return () => undefined;
+      },
+    };
+    const time = createSteppedTime({ start: ORIGIN });
+    time.attach(fake);
+    const emit = (d: "sent" | "received", raw: string) =>
+      listeners.forEach((l) => l(d, raw));
+    const size = () =>
+      (
+        time as unknown as { outbound: Map<string, Map<string, unknown>> }
+      ).outbound.get("SILENT")?.size;
+    // Hours of CALLs the station wrote and then dropped without an answer:
+    // it no longer lists them as awaiting.
+    for (let hour = 0; hour < 5; hour++) {
+      for (let i = 0; i < 200; i++) {
+        emit("sent", JSON.stringify([2, `m-${hour}-${i}`, "Heartbeat", {}]));
+      }
+      await time.advance({ by: HOUR }, { budgetMs: 1000 });
+      expect(size()).toBeLessThanOrEqual(200);
+    }
+    await time.advance({ by: 1 }, { budgetMs: 1000 });
+    expect(size()).toBe(0);
+    // A kept message goes out again under the same id and is awaited again.
+    emit("sent", JSON.stringify([2, "kept-1", "StopTransaction", {}]));
+    fake.callsAwaitingAnswer = ["kept-1"];
+    const r = await time.settle({ budgetMs: 30 });
+    expect(r.outstanding?.[0]).toMatchObject({
+      messageId: "kept-1",
+      action: "StopTransaction",
+    });
+    emit("received", JSON.stringify([3, "kept-1", {}]));
+    fake.callsAwaitingAnswer = [];
+    expect(size()).toBe(0);
+  });
+
   it("detaching an older station does not drop the tracking of a newer one under the same id", async () => {
     const make = () => {
       const listeners: Array<(d: "sent" | "received", raw: string) => void> =
@@ -468,4 +513,60 @@ describe("stepped time over a real WebSocket", () => {
     // Every station a few times per advance, the ticking one per instant.
     expect(looks).toBeLessThan(100 * 10 + 3600 * 4);
   });
+});
+
+describe("stepped time with several CSMSs in one process", () => {
+  it("names the blocking station and lets the others go on, the same identity on two CSMSs", async () => {
+    const fast = startCsms(0);
+    const slow = startCsms(60);
+    const dead = startCsms(null);
+    stop.push(fast.stop, slow.stop, dead.stop);
+    const time = createSteppedTime({ start: ORIGIN });
+    const stations = [
+      station(time, "fast-1", fast.url, "OCPP-1.6J", "CP001"),
+      station(time, "slow-1", slow.url, "OCPP-1.6J", "CP001"),
+      station(time, "dead-1", dead.url, "OCPP-1.6J", "CP001"),
+      station(time, "fast-2", fast.url, "OCPP-1.6J", "CP002"),
+    ];
+    for (const cp of stations) cp.connect();
+    // The dead CSMS never answers BootNotification: settle names its station.
+    const first = await time.settle({ budgetMs: 400 });
+    expect(first.settled).toBe(false);
+    expect(first.outstanding?.map((o) => o.cpId)).toEqual(["dead-1"]);
+    expect(first.outstanding?.[0]).toMatchObject({
+      direction: "outbound",
+      action: "BootNotification",
+    });
+    // The wire carries the identity, not the process key.
+    expect(fast.calls.map((c) => c.path).sort()).toEqual(
+      expect.arrayContaining(["/CP001", "/CP002"]),
+    );
+    expect(slow.calls.every((c) => c.path === "/CP001")).toBe(true);
+    expect(dead.calls.every((c) => c.path === "/CP001")).toBe(true);
+    // Ignoring it, the others go on; it stays listed, marked ignored.
+    const t0 = Date.now();
+    const short = await time.advance(
+      { by: 5000 },
+      { ignoreUnanswered: ["dead-1"], budgetMs: 5000 },
+    );
+    expect(short.settled).toBe(true);
+    expect(short.outstanding?.map((o) => [o.cpId, o.ignored])).toEqual([
+      ["dead-1", true],
+    ]);
+    // Through a simulated hour: its MessageTimeout fires on the clock.
+    const later = await time.advance(
+      { by: HOUR },
+      { ignoreUnanswered: ["dead-1"], budgetMs: 5000 },
+    );
+    expect(later.settled).toBe(true);
+    expect(later.now).toBe(ORIGIN + 5000 + HOUR);
+    expect(Date.now() - t0).toBeLessThan(4000);
+    // Heartbeats of the live stations kept going on their own CSMSs.
+    expect(
+      actions(fast).filter((a) => a === "Heartbeat").length,
+    ).toBeGreaterThan(0);
+    expect(
+      actions(slow).filter((a) => a === "Heartbeat").length,
+    ).toBeGreaterThan(0);
+  }, 30_000);
 });

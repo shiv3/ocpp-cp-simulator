@@ -122,6 +122,8 @@
   "dashboard.filter.anyStatus": "すべてのステータス",
   "dashboard.filter.ocppVersion": "OCPP バージョン",
   "dashboard.filter.anyVersion": "すべてのバージョン",
+  "dashboard.filter.csms": "CSMS",
+  "dashboard.filter.anyCsms": "すべてのCSMS",
   "dashboard.filter.connected": "接続中",
   "dashboard.filter.count": "{{cps}} · {{connectors}}",
   "dashboard.view.label": "表示",

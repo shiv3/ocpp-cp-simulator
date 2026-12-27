@@ -67,6 +67,7 @@ function mergeInitOptions(
     // row (#183). Without a base the registry refuses, as `cp.create` does.
     soapCallbackUrl: params.soapCallbackUrl,
     soapPath: params.soapPath ?? existing?.soapPath,
+    ocppIdentity: params.ocppIdentity ?? existing?.ocppIdentity,
     ocppVersion: params.ocppVersion ?? existing?.ocppVersion ?? "OCPP-1.6J",
     connectors: params.connectors ?? existing?.connectors ?? 1,
     vendor: params.vendor ?? existing?.vendor ?? "Server-Vendor",

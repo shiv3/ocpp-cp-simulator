@@ -1649,6 +1649,8 @@ describe("daemon operations flags (#620, #621, #622)", () => {
     [["--log-max-size", "big"], "--log-max-size"],
     [["--log-db-max-rows-per-cp", "-1"], "--log-db-max-rows-per-cp"],
     [["--log-db-max-rows-per-cp", "1.5"], "--log-db-max-rows-per-cp"],
+    [["--rpc-rate-limit", "0"], "--rpc-rate-limit"],
+    [["--rpc-rate-limit", "fast"], "--rpc-rate-limit"],
     [["--rate-limit-max-ips", "0"], "--rate-limit-max-ips"],
   ])("rejects %j", (args, flag) => {
     const result = runParseArgs(["--daemon", ...args]);

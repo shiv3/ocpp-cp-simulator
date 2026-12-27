@@ -588,7 +588,7 @@ export class OCPPSoapHandler implements IChargePointMessageHandler {
     const messageId = this.generateMessageId();
     const xml = buildSoapEnvelope({
       operation,
-      chargeBoxIdentity: this._chargePoint.id,
+      chargeBoxIdentity: this._chargePoint.ocppIdentity,
       messageId,
       from: this._options.soapCallbackUrl ?? WSA_ANONYMOUS_ADDRESS,
       to: this._options.centralSystemUrl,
@@ -673,7 +673,7 @@ export class OCPPSoapHandler implements IChargePointMessageHandler {
     }
     if (
       envelope.chargeBoxIdentity !== undefined &&
-      envelope.chargeBoxIdentity !== this._chargePoint.id
+      envelope.chargeBoxIdentity !== this._chargePoint.ocppIdentity
     ) {
       throw new Error(
         `SOAP ${operation} response chargeBoxIdentity mismatch: ${envelope.chargeBoxIdentity}`,

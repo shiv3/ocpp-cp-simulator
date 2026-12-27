@@ -321,11 +321,29 @@ export class SteppedTime {
     return out;
   }
 
+  /**
+   * Forget CALLs the station no longer awaits. Only an answer used to delete
+   * them, so a CALL that never got one (a line silent for hours, a message
+   * dropped from the queue) stayed in the map for ever. A message sent again
+   * under the same id is recorded again by its sent frame. Entries from this
+   * very instant are kept: the station may not list a frame it just wrote yet.
+   */
+  private pruneOutbound(cpId: string, station: SteppedStation): void {
+    const known = this.outbound.get(cpId);
+    if (!known || known.size === 0) return;
+    const awaiting = new Set(station.callsAwaitingAnswer);
+    const now = this.clock.now();
+    for (const [messageId, call] of known) {
+      if (!awaiting.has(messageId) && call.since < now) known.delete(messageId);
+    }
+  }
+
   private addEntries(
     cpId: string,
     station: SteppedStation,
     out: Entry[],
   ): void {
+    this.pruneOutbound(cpId, station);
     if (!station.isOnline()) {
       this.inbound.get(cpId)?.clear();
       if (station.isWebSocketConnected) {

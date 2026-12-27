@@ -145,6 +145,7 @@
   "dashboard.filter.connectors_other": "{{count}} 个连接器",
   "dashboard.logs.downloadPending": "正在准备下载日志…",
   "dashboard.logs.downloadDone": "日志已下载",
+  "dashboard.logs.downloadDoneCut_other": "日志已下载；此前已有 {{count}} 行较早日志被删除",
   "dashboard.logs.clearDone": "已清除保存的日志",
   "dashboard.logs.clearPending": "正在清除保存的日志…"
 }

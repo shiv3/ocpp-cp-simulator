@@ -15,7 +15,7 @@ related:
   - trace-format.md
   - ../entities/analyze.md
   - ../entities/cli.md
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 # Log format
@@ -285,7 +285,8 @@ at WARN ([Security profiles](security-profiles.md#ocpp-201-and-21-behaviour)).
 | Method        | Params                                                                               | Returns / purpose                                                                                                                 |
 | ------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
 | `logs.get`    | `{ "cpId": string, "limit"?: number, "offset"?: number, "order"?: "asc" \| "desc" }` | Log rows for the CP. Falls back to the in-memory Logger buffer when `--state-db` is not set. See [Log windowing](#log-windowing). |
-| `logs.clear`  | `{ "cpId": string }`                                                                 | Delete the persisted log rows for the CP.                                                                                         |
+| `logs.info`   | `{ "cpId": string }`                                                                 | `{ kept, dropped, cleared, oldestTimestamp }`: what is missing before the first row of `logs.get` ([Retention](#retention)).      |
+| `logs.clear`  | `{ "cpId": string }`                                                                 | Delete the CP's log rows, stored and in memory.                                                                                   |
 | `state.reset` | `{}`                                                                                 | Truncate every simulator-owned table (logs included), then disconnect/forget every in-memory CP. Schema is preserved.             |
 
 ### Log windowing
@@ -309,10 +310,27 @@ up for days.
 
 ## Retention
 
-- Without `--state-db`: a bounded in-memory Logger buffer, lost on restart.
+- In memory (what `logs.get` returns without `--state-db`, and what GetLog,
+  GetDiagnostics and the diagnostic bundle upload): the newest 10,000 lines of a
+  charge point (`--log-max-lines-per-cp <n>`) and 1,000,000 of all charge points
+  together (`--log-max-lines <n>`); 0 is no limit. Over the common limit the
+  charge point that holds most loses its oldest line, so a busy one does not
+  push out the few lines of a quiet one. Lost on restart.
 - With `--state-db`: the `logs` table, batched writes (50 entries / 500 ms),
   trimmed to 10 k rows per CP by default (`--log-db-max-rows-per-cp <n>` or
   `OCPP_CP_LOG_DB_MAX_ROWS_PER_CP`; 0 or less than 100 means 100, because
   persistence is never switched off), cleared by `logs.clear` or `state.reset`.
+- "Oldest" is the line written first. The time of a line does not count: on a
+  simulated clock it can stand still or go back.
+- Nothing is cut silently. `logs.info` says what `logs.get`, a plain list,
+  cannot: `kept` lines, `dropped` by a limit since the start or the last clear
+  (`null` for rows in `--state-db`, which are not counted), `cleared` when
+  somebody cleared the log since the daemon started, and `oldestTimestamp`, the
+  time of the first line kept. Ask it after `logs.get`, so that the count is
+  never too low. The first line of an uploaded log is
+  `{"truncated":N,"dropped":M}` (GetLog, bundle) or a sentence
+  (GetDiagnostics); a console download starts with `{"cpId":…,"dropped":M}` and
+  says so in its message; `analyze --from-daemon` and the Session Analysis tab
+  [mark what they cannot be sure of](../entities/analyze.md#when-older-lines-are-missing).
 - A `--trace-output` file ([Trace format](trace-format.md)) is the only source
   guaranteed to hold every wire frame since the process last (re)started.

@@ -150,6 +150,8 @@
   "dashboard.filter.connectors_other": "{{count}} connectors",
   "dashboard.logs.downloadPending": "Preparing log download…",
   "dashboard.logs.downloadDone": "Logs downloaded",
+  "dashboard.logs.downloadDoneCut_one": "Logs downloaded; {{count}} older line had been dropped before",
+  "dashboard.logs.downloadDoneCut_other": "Logs downloaded; {{count}} older lines had been dropped before",
   "dashboard.logs.clearDone": "Stored logs cleared",
   "dashboard.logs.clearPending": "Clearing stored logs…"
 }

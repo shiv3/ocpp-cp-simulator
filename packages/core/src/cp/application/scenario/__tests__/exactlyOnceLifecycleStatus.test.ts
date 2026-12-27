@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ScenarioExecutor } from "../ScenarioExecutor";
 import { createScenarioExecutorCallbacks } from "../ScenarioRuntime";
@@ -37,6 +37,14 @@ function timeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return Promise.race([promise, timeoutPromise]).finally(() => {
     if (timer) clearTimeout(timer);
   });
+}
+
+/** No socket is open here, yet these tests are about a station that is online:
+ *  offline a transaction charges without its conf (#1693). */
+function onlineChargePoint(id: string): ChargePoint {
+  const cp = newChargePoint(id);
+  vi.spyOn(cp, "isOnline").mockReturnValue(true);
+  return cp;
 }
 
 async function waitUntil(predicate: () => boolean, ms = 500): Promise<void> {
@@ -88,7 +96,7 @@ describe("domain-driven lifecycle status is emitted exactly once (#176)", () => 
     const template = getTemplateById("essential-cp-behavior");
     expect(template).toBeDefined();
 
-    const cp = newChargePoint("CP-176-ESSENTIAL");
+    const cp = onlineChargePoint("CP-176-ESSENTIAL");
     const connector = cp.getConnector(1);
     expect(connector).toBeDefined();
 
@@ -159,7 +167,7 @@ describe("domain-driven lifecycle status is emitted exactly once (#176)", () => 
     const template = getTemplateById("cert16-tc011-remote-start-stop");
     expect(template).toBeDefined();
 
-    const cp = newChargePoint("CP-176-TC011");
+    const cp = onlineChargePoint("CP-176-TC011");
     const connector = cp.getConnector(1);
     expect(connector).toBeDefined();
 

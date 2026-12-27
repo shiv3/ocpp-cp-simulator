@@ -250,6 +250,10 @@ export function createCollaborators(
         chargePoint: cp,
         identityRename: () => c.identityRename,
         csmsUrlChange: () => c.csmsUrlChange,
+        restartOnNextOpen: () => {
+          c.authorizationFlow.forgetAuthorizedParents();
+          c.outage.prepareRestart("RemoteReset");
+        },
         markStartupEventPending: () => {
           c.boot.startupEventPending = true;
         },

@@ -162,7 +162,8 @@ The message fields of `transaction_message_rejected` and
 `Ended`), `reason` and `errorCode`. `reason` is `callError` when a CALLERROR
 answered the transmission (#490, #527), and then `errorCode` holds its error
 code; it is `timeout` when no answer came within
-`OCPPCommCtrlr.MessageTimeout` (#529, 2.x only), and then there is no
+`OCPPCommCtrlr.MessageTimeout` (2.x, #529) or the 30 s of a 1.6 CALL
+(#1692), and then there is no
 `errorCode`. On `transaction_message_discarded` they describe the last
 failure. On 1.6 that entry also reports, with no last attempt failing, a
 resend or replay that already met a lowered `TransactionMessageAttempts` (#527):

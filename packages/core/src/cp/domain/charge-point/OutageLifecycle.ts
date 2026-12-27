@@ -34,6 +34,7 @@ import type { ConfigurationStore } from "./ConfigurationStore";
 import type { ConnectionTimeouts } from "./ConnectionTimeouts";
 import type { ConnectorStatusControl } from "./ConnectorStatusControl";
 import type { MeterSampling } from "./MeterSampling";
+import { chargeWhileOffline } from "./chargeWhileOffline";
 import { cancelPendingStarts } from "./pendingStarts";
 import type { PowerLossController } from "./PowerLossController";
 import type { ScenarioCallOwnership } from "./ScenarioCallOwnership";
@@ -49,13 +50,18 @@ export interface OutageHost {
   readonly chargePoint: Pick<
     ChargePoint,
     | "applyChargingProfile"
+    | "authorization"
     | "boot"
     | "bootPayload"
     | "clearChargingProfiles"
+    | "configuration"
     | "connect"
     | "connectors"
     | "disconnect"
     | "error"
+    | "isOnline"
+    | "ocppVersion"
+    | "poweredOff"
     | "startHeartbeat"
     | "status"
     | "stopMonitoring"
@@ -215,6 +221,7 @@ export class OutageLifecycle {
         // state, connector listeners, etc. — so a CSMS-initiated close
         // doesn't leave background timers firing against a dead socket.
         this.teardownAfterClose();
+        this.chargeWithoutConf();
         // #474: a close the charge point asked for (operator disconnect,
         // reset, network-sim cut, dispose) or a normal closure is not a
         // failure; the transport already logged it at INFO with its cause.
@@ -398,6 +405,14 @@ export class OutageLifecycle {
     // A renewed certificate is presented at the next connect() (#537).
     host.webSocket()?.disconnect(); // drains network-sim pipelines synchronously (spec 2.6 step 1)
     this.teardownAfterClose(); // handler teardown incl. serializer _serialQueue salvage (step 2)
+    this.chargeWithoutConf();
+  }
+
+  /** #1693: the StartTransaction.conf a transaction waited for does not come
+   *  over this connection any more. */
+  private chargeWithoutConf(): void {
+    for (const connector of this.host.connectors().values())
+      chargeWhileOffline(this.host.chargePoint, connector);
   }
 
   /**
@@ -502,7 +517,9 @@ export class OutageLifecycle {
     host.logSink().flush();
   }
 
-  reset(reason: BootReason): void {
+  /** What a restart of the station does before its connection comes back:
+   *  the next open boots, with `reason`. */
+  prepareRestart(reason: BootReason): void {
     const host = this.host;
     host.state.bootReason = reason;
     // `smartCharging.profilesLostOn: boot`: the profiles do not survive it.
@@ -513,6 +530,11 @@ export class OutageLifecycle {
     // The reset's own boot goes out at the next open, even when the link is
     // down and the connect below is deferred (#930).
     this.bootOnNextOpen = true;
+  }
+
+  reset(reason: BootReason): void {
+    const host = this.host;
+    this.prepareRestart(reason);
     const webSocket = host.webSocket();
     if (webSocket) {
       // WebSocket CP: use cause-aware internal reset (preserves reconnect reservation)

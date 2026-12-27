@@ -429,7 +429,8 @@ WebSocket closes ([#488](https://github.com/shiv3/ocpp-cp-simulator/issues/488))
   | Transaction started           | Preparing → Finishing          | E03.FR.05: `Ended`, `triggerReason` `EVConnectTimeout`, `stoppedReason` `Timeout`; then Available while auto-reset is on ([#549](https://github.com/shiv3/ocpp-cp-simulator/issues/549)) |
   | Transaction started, cable in | The timer does not apply       | The timer does not apply: the EV connected, however long it waits for energy. A transaction the cable started (`TxStartPoint` `EVConnected`) still ends when no idToken comes            |
 
-  On 1.6 an accepted StartTransaction moves the connector to `Charging`, so
+  On 1.6 an accepted StartTransaction moves the connector to `Charging` (while
+  offline the [start itself](local-authorization.md#decision) does, #1693), so
   the timer is cleared before it can fire on a started transaction.
 
 - **Connection loss.** A WebSocket close never ends a transaction, on any

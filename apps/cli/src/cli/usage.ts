@@ -398,7 +398,8 @@ Options:
   cp snapshot export --cp-id <id> [--out <file>] [--include-secrets]
           [--http-url <url>]
   cp snapshot import --cp-id <id> --file <file> [--replace]
-          [--keep-open-session] [--keep-waiting-messages] [--http-url <url>]
+          [--keep-open-session] [--keep-waiting-messages]
+          [--keep-reservations] [--keep-charging-profiles] [--http-url <url>]
                            Move a charge point's state as one versioned JSON
                            file (#1085), through a daemon started with
                            --state-db. export takes it from the live station
@@ -414,7 +415,12 @@ Options:
                            replaces everything the file covers. An open
                            transaction and waiting messages in the file are
                            dropped unless --keep-open-session /
-                           --keep-waiting-messages. Not in the file: private
+                           --keep-waiting-messages. Reservations and charging
+                           profiles are not restored (as after a restart)
+                           unless --keep-reservations / --keep-charging-profiles
+                           (a TxProfile only with --keep-open-session, on a
+                           connector whose session is restored).
+                           Not in the file: private
                            keys, network profile passwords, the SIM PIN.
   suite run --cp-id <id> --ws-url <url> [--ocpp 1.6|2.0.1|2.1] [suite options]
                            Run the bundled templates against one CSMS and

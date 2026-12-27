@@ -603,7 +603,7 @@ tests named below fail on an incompatible change:
 | Response envelope       | `{id, ok: true, data?}` / `{id, ok: false, error}`; `data` is absent, not `null`, for commands without a result; `load_scenario_template` answers `{scenarioId}` (`<templateId>-c<connector>`), `remove_scenario` answers `{removed}`                                                                                                                                                                                                                                                                                                                                                                                                               | same                                                                      |
 | Events                  | `{event, data, timestamp}` on the same stream, e.g. `boot_notification`, `scenario_started`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | same                                                                      |
 | Exit                    | EOF on stdin ends the process with exit code 0 once every command already read has written its response line                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | same                                                                      |
-| Wire log lines          | In the default `--log-format plain`, every frame is one stdout line `[<ISO-8601 UTC ms>] [INFO] [WebSocket] Sent: <raw frame>` or `… Received: <raw frame>`; the frame text is what went over the socket, except that secrets are redacted (below)                                                                                                                                                                                                                                                                                                                                                                                                  | `apps/cli/src/__tests__/tck-contract/tck.wireLogLines.golden.bun.test.ts` |
+| Wire log lines          | In the default `--log-format plain`, every frame is one stdout line `[<ISO-8601 UTC ms>] [INFO] [WebSocket] Sent: <raw frame>` or `… Received: <raw frame>`; on a [simulated clock](../concepts/log-format.md#lines-on-a-simulated-clock) the time reads `[<ISO-8601 UTC ms> sim]`; the frame text is what went over the socket, except that secrets are redacted (below)                                                                                                                                                                                                                                                                           | `apps/cli/src/__tests__/tck-contract/tck.wireLogLines.golden.bun.test.ts` |
 | `cert16-*` template ids | Every id that was shipped keeps resolving through `load_scenario_template` / `run_scenario_template`. The set only grows                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `packages/core/src/utils/tckContract.templateIds.test.ts`                 |
 
 `start_transaction` answers once the transaction exists or the start was
@@ -933,7 +933,8 @@ checks are in [State persistence → Snapshots](../concepts/state-persistence.md
 ```shell
 ocpp-cp-sim cp snapshot export --cp-id CP001 [--out cp001.json] [--include-secrets]
 ocpp-cp-sim cp snapshot import --cp-id CP002 --file cp001.json \
-  [--replace] [--keep-open-session] [--keep-waiting-messages]
+  [--replace] [--keep-open-session] [--keep-waiting-messages] \
+  [--keep-reservations] [--keep-charging-profiles]
 ```
 
 - `export` writes the file to `--out`, or to stdout, from the live station
@@ -944,7 +945,9 @@ ocpp-cp-sim cp snapshot import --cp-id CP002 --file cp001.json \
   transaction. A station that already holds a stored state is refused unless
   `--replace`, which replaces everything the file covers. An open transaction
   and waiting messages in the file are dropped unless `--keep-open-session` /
-  `--keep-waiting-messages`. It prints what was left out on stderr.
+  `--keep-waiting-messages`. Reservations and charging profiles in the file are
+  left out, as after a restart, unless `--keep-reservations` /
+  `--keep-charging-profiles`. It prints what was left out on stderr.
 - `--http-url` and `--http-basic-auth-user` / `--http-basic-auth-pass` choose
   the daemon (default `http://127.0.0.1:<default port>`).
 - Exit status 0, or 1 with the reason on stderr and nothing changed.

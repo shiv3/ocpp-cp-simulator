@@ -869,9 +869,19 @@ On 2.0.1 and 2.1 the handler gates by the last BootNotification answer too
   and is replayed after the next `Accepted` boot, with `offline: true` as every
   replay. A critical `SecurityEventNotification` is queued the same way; other
   CALLs are dropped, and an expert call is refused with `boot_gate`.
-- Before the first answer nothing is held back yet, and a reboot keeps the
-  previous answer until the new one arrives (B01.FR.08 asks for more; not
-  implemented).
+- **Before the first answer** (B01.FR.08): from a start, a reset or a power
+  restore until the BootNotification is answered `Accepted` or `Pending`, only
+  `BootNotification` goes out; what the gate holds back is treated as above
+  (TransactionEvents queue, critical security events queue, the rest is
+  dropped). A plain reconnect that sends no boot (`bootOnReconnect` `spec` or
+  `never`) is not a reboot and keeps the gate open; `always` boots without
+  closing it. A BootNotification that gets no usable answer (`MessageTimeout`, a
+  CALLERROR, an answer without status, `currentTime` or `interval`, or a
+  write that failed with the socket still open) is sent again after 60 s;
+  a late answer to the first boot cancels the retry (`reconnect.bootRetryLimit` caps the attempts).
+  `default.lifecycle` `sendBeforeBootAnswer: true` is the station that does not
+  wait; `retryBootAfterPending: true` makes a 1.6 station boot again after a
+  `Pending` interval.
 
 The SignCertificate of a `TriggerMessage(SignChargingStationCertificate)`
 goes out too, although its key pair takes a moment to generate; a resend of

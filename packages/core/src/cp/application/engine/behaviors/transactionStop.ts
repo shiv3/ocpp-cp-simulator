@@ -201,7 +201,12 @@ export function stopTransaction(
     !isOcpp2Version(cp.ocppVersion) &&
     scheduled === "Inoperative" &&
     connector.availability !== scheduled;
-  if (connector.autoResetToAvailable && !straightToUnavailable) {
+  if (cp.faults.blocks(connector.id)) {
+    // An active fault keeps the connector out of use (1.6 §4.9: Faulted is
+    // left when the fault is resolved): the EV drives away, nothing is
+    // reported Available.
+    if (connector.autoResetToAvailable) connector.markEvUnplugged();
+  } else if (connector.autoResetToAvailable && !straightToUnavailable) {
     cp.updateConnectorStatus(connector.id, OCPPStatus.Available, {
       with: driveAway,
     });
@@ -251,7 +256,13 @@ export function cleanTransaction(
       meterStop: connector.meterValue,
     });
     // Emit Finishing state for scenarios that rely on the transitional status.
-    cp.updateConnectorStatus(connector.id, OCPPStatus.Finishing);
+    // Not over a fault that is shown already.
+    if (
+      connector.status !== OCPPStatus.Faulted ||
+      !cp.faults.blocks(connector.id)
+    ) {
+      cp.updateConnectorStatus(connector.id, OCPPStatus.Finishing);
+    }
   }
 
   connector.stopAutoMeterValue();

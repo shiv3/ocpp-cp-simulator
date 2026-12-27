@@ -92,12 +92,15 @@ export class PlugInFlow {
       }
       return;
     }
+    // A vehicle that is still on the cable and only stopped asking for energy is
+    // SuspendedEV with its offer held too; its unplug is a real one.
+    const unpluggedBefore = connector.evConnection === "disconnected";
+    const showsSuspended =
+      connector.energyOfferSuspended &&
+      connector.status === OCPPStatus.SuspendedEV;
     connector.markEvUnplugged();
 
-    if (
-      connector.energyOfferSuspended &&
-      connector.status === OCPPStatus.SuspendedEV
-    ) {
+    if (unpluggedBefore && showsSuspended) {
       this.host
         .logger()
         .debug(
@@ -138,10 +141,12 @@ export class PlugInFlow {
         },
       });
     }
-    this.host.chargePoint.updateConnectorStatus(
-      connectorId,
-      OCPPStatus.SuspendedEV,
-    );
+    if (!showsSuspended) {
+      this.host.chargePoint.updateConnectorStatus(
+        connectorId,
+        OCPPStatus.SuspendedEV,
+      );
+    }
   }
 
   /**

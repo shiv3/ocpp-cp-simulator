@@ -17329,6 +17329,30 @@
                   "objective"
                 ],
                 "additionalProperties": false
+              },
+              "metering": {
+                "type": "object",
+                "properties": {
+                  "powerW": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "meterStartWh": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "energyFromPower": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "powerW",
+                  "meterStartWh",
+                  "energyFromPower"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [

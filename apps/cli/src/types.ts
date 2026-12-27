@@ -1,7 +1,10 @@
 import type { WebConsoleBasicAuth } from "./server/basicAuthUsers";
 import type { BootstrapPacing } from "./server/bootstrapPacing";
 import type { TariffCostView } from "@ocpp-cp-simulator/contracts/tariffCost";
-import type { VehicleStatusWire } from "@ocpp-cp-simulator/contracts/events";
+import type {
+  MeteringWire,
+  VehicleStatusWire,
+} from "@ocpp-cp-simulator/contracts/events";
 import type {
   OcppSecurityProfile,
   OcppTlsOptions,
@@ -498,6 +501,8 @@ export interface ConnectorStatus {
   readonly electricalLimit?: ElectricalLimitSnapshotWire;
   /** What the vehicle behavior wants (#835); absent without one. */
   readonly vehicle?: VehicleStatusWire;
+  /** The power and what feeds the register; see `meteringWireSchema`. */
+  readonly metering?: MeteringWire;
 }
 
 export interface ChargePointStatus {

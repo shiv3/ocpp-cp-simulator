@@ -20,6 +20,15 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null;
 }
 
+/** The instant a daemon on a simulated clock stamped the event with. */
+function stationTime(evt: ServerCpEvent): { at?: Date } {
+  return evt.timestamp ? { at: new Date(evt.timestamp) } : {};
+}
+
+function powerOf(data: Record<string, unknown>): { powerW?: number } {
+  return typeof data.powerW === "number" ? { powerW: data.powerW } : {};
+}
+
 type CpEventMapper = (
   data: Record<string, unknown>,
   evt: ServerCpEvent,
@@ -47,7 +56,7 @@ const MAPPERS: Readonly<Record<string, CpEventMapper>> = {
       ? { type: "error", error: data.error }
       : null;
   },
-  connector_status: (data) => {
+  connector_status: (data, evt) => {
     if (
       typeof data.connectorId === "number" &&
       typeof data.status === "string" &&
@@ -58,11 +67,13 @@ const MAPPERS: Readonly<Record<string, CpEventMapper>> = {
         connectorId: data.connectorId,
         status: data.status as OCPPStatus,
         previousStatus: data.previousStatus as OCPPStatus,
+        ...powerOf(data),
+        ...stationTime(evt),
       };
     }
     return null;
   },
-  transaction_started: (data) => {
+  transaction_started: (data, evt) => {
     if (
       typeof data.connectorId === "number" &&
       typeof data.transactionId === "number"
@@ -71,21 +82,23 @@ const MAPPERS: Readonly<Record<string, CpEventMapper>> = {
         type: "connector-transaction",
         connectorId: data.connectorId,
         transactionId: data.transactionId,
+        ...stationTime(evt),
       };
     }
     return null;
   },
-  transaction_stopped: (data) => {
+  transaction_stopped: (data, evt) => {
     if (typeof data.connectorId === "number") {
       return {
         type: "connector-transaction",
         connectorId: data.connectorId,
         transactionId: null,
+        ...stationTime(evt),
       };
     }
     return null;
   },
-  meter_value: (data) => {
+  meter_value: (data, evt) => {
     if (
       typeof data.connectorId === "number" &&
       typeof data.meterValue === "number"
@@ -94,6 +107,8 @@ const MAPPERS: Readonly<Record<string, CpEventMapper>> = {
         type: "connector-meter",
         connectorId: data.connectorId,
         meterValue: data.meterValue,
+        ...powerOf(data),
+        ...stationTime(evt),
       };
     }
     return null;

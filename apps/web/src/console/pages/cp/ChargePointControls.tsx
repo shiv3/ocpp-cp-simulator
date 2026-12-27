@@ -111,7 +111,9 @@ const ChargePointControls: React.FC<ChargePointControlsProps> = ({
   const lastSent =
     lastSentAt == null
       ? t("cp.cpControls.notSentYet")
-      : t("cp.cpControls.lastSent", { time: formatRelativeTime(lastSentAt) });
+      : t("cp.cpControls.lastSent", {
+          time: formatRelativeTime(lastSentAt, now),
+        });
   let note: string;
   if (!configured) note = t("cp.cpControls.notConfigured");
   else if (!connected || elapsed == null) note = lastSent;

@@ -402,7 +402,7 @@ export class CLIChargePointService {
     /** #495: the daemon-wide scenario definitions; defaults to a store of
      *  this service's own on `database`. */
     scenarios?: ScenarioRepository,
-    repositories?: ChargePointRepositories,
+    private readonly repositories?: ChargePointRepositories,
   ) {
     this._init = { ...init, labels: normalizeLabels(init.labels) };
     noteStationSecrets(this, () => this._init);
@@ -1662,6 +1662,7 @@ export class CLIChargePointService {
   private runtimePersistenceHost(): RuntimePersistenceHost {
     const self = (): CLIChargePointService => this;
     return {
+      imported: this.repositories !== undefined,
       get runtime() {
         return self()._runtime;
       },

@@ -18,7 +18,6 @@ import {
   WireRuleHandle,
   type StationContext,
 } from "./ChargePointCollaborators";
-import type { StationContinuation } from "./StationContinuation";
 import {
   completeConstruction,
   createMainMeter,
@@ -915,7 +914,7 @@ export class ChargePoint {
     return snapshotOf(this, this._configuration, includeSecrets);
   }
 
-  get continuation(): StationContinuation {
+  get continuation() {
     return this._parts.continuation;
   }
 

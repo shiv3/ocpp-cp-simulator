@@ -1,6 +1,7 @@
 import path from "node:path";
 import { expect, test } from "bun:test";
-import { mixedCase, VERSIONS, writtenCases } from "./cases";
+import { VERSIONS, writtenCases } from "./cases";
+import { mixedCase } from "./mixedCases";
 import { firstDifference, firstDifferenceBeyond } from "./compare";
 import { loadEngine } from "./engine";
 import { runCase } from "./runCase";

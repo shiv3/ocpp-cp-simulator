@@ -444,6 +444,10 @@ export class ConfigurationWiring {
         (make, c) => () => c.change(make),
         change,
       )();
+    // The new budget is stored already when this runs. The seconds before it are
+    // still computed with the old one, because each connector takes the budget
+    // when it makes its delivery plan and keeps that plan until `change` has
+    // caught up. Nothing may drop a plan before that.
     this.host.configuration().onChange((key) => {
       if (key === limit?.key) around(() => undefined);
     });

@@ -302,10 +302,14 @@ up for days.
 - "Oldest" is the line written first. The time of a line does not count: on a
   simulated clock it can stand still or go back.
 - Nothing is cut silently. `logs.info` says what `logs.get`, a plain list,
-  cannot: `kept` lines, `dropped` by a limit since the start or the last clear
-  (`null` for rows in `--state-db`, which are not counted), `cleared` when
-  somebody cleared the log since the daemon started, and `oldestTimestamp`, the
-  time of the first line kept. Ask it after `logs.get`, so that the count is
+  cannot: `kept` lines, `dropped` by a limit since the start or the last clear,
+  `cleared` when somebody cleared the log since the daemon started, and
+  `oldestTimestamp`, the time of the first line kept. With `--state-db`,
+  `dropped` and `cleared` are stored (table `log_gaps`) and survive a restart;
+  removing the charge point or `state.reset` forgets them. A database from a
+  version that did not count holds no number for a charge point with 100 rows or
+  more: `dropped` is `null` until the retention removes rows again, and from then
+  on the number is a lower bound. Ask it after `logs.get`, so that the count is
   never too low. The first line of an uploaded log is
   `{"truncated":N,"dropped":M}` (GetLog, bundle) or a sentence
   (GetDiagnostics); a console download starts with `{"cpId":…,"dropped":M}` and

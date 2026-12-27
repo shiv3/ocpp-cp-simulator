@@ -70,8 +70,9 @@ test("a StopTransaction.req still in the serial queue when the link closes is sa
   void run.cp.startTransaction("TAG", 1);
   await run.settle();
   const startId = run.callsOf("StartTransaction")[0]!.id;
-  // The start times out (1.6 does not resend a timeout); a Heartbeat takes
-  // the slot and the stop queues behind it, still carrying the 0 placeholder.
+  // The start times out and waits for its resend (#1692), so the stop is held
+  // with the 0 placeholder; a Heartbeat takes the slot the late conf would
+  // give it.
   await run.advanceInSteps(31_000, 1_000);
   run.cp.sendHeartbeat();
   await run.settle();

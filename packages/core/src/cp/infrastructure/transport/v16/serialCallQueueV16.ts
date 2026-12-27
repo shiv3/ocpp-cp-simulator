@@ -471,7 +471,10 @@ export class SerialCallQueueV16 {
         id: head.id,
         payload: head.payload,
         connectorId: head.connectorId,
-        ...(isRetriedOnCallError(head) && { attempt: head.attempt ?? 1 }),
+        ...(isRetriedOnCallError(head) && {
+          attempt: head.attempt ?? 1,
+          message: head.message ?? { answered: false },
+        }),
         ...(head.startRef && { startRef: head.startRef }),
       });
 
@@ -590,14 +593,10 @@ export class SerialCallQueueV16 {
 
   /** Per-CALL watchdog. §4.1.1 says implementations choose the timeout;
    *  on expiry we proceed to the next CALL so a stuck CSMS doesn't deadlock
-   *  the queue forever. The dead CALL is dropped, transaction-related ones
-   *  included: a CALL is only put in the PendingMessageQueue when it cannot
-   *  be written (salvageOrDiscard), not once it is on the wire, so a
-   *  StopTransaction or MeterValues that times out is not resent. Only a
-   *  StartTransaction gives its id up (#727). Whether a timeout counts as a
-   *  "failure to process" for the 1.6 §3.7.1 retry is open (2.0.1 E13 and
-   *  the 2.x path of this repo count it). This timer only fires when the slot
-   *  is in "written" phase (that is the only phase with an armed timer). */
+   *  the queue forever. A transaction-related CALL was not delivered (Part 2
+   *  §3.7.1): it is resent like one answered with a CALLERROR (#1692), any
+   *  other is dropped. This timer only fires when the slot is in "written"
+   *  phase (that is the only phase with an armed timer). */
   private handleSerialTimeout(messageId: string): void {
     const cur = this._serialInFlight;
     if (!cur || cur.id !== messageId) return;
@@ -610,27 +609,20 @@ export class SerialCallQueueV16 {
       LogType.OCPP,
     );
     const request = this._requests.get(messageId);
-    if (request) request.timedOut = true;
     this._serialInFlight = null;
-    // #727, errata 3.18: no StartTransaction.conf came within the timeout and
-    // 1.6 does not retry a timeout, so the station gives the id up. The
-    // transaction's messages carry `-1`, unless a late conf still assigns one.
-    if (
-      request?.action === OCPPAction.StartTransaction &&
-      request.attempt !== undefined
-    ) {
-      const start = request.payload as StartTransactionRequestV16;
-      const connectorId = requestConnectorId(request);
-      this.callErrors.discardedStart(start, connectorId);
-      // Like a discard after a CALLERROR (#527): the transaction goes on
-      // without a StartTransaction.conf.
-      this.callErrors.proceedWithoutStartConf(connectorId, start);
-    }
-    // 1.6 does not retry a timeout: a resend that timed out is settled.
-    if (request?.attempt !== undefined && request.attempt > 1) {
-      this.releaseHold();
+    if (request) {
+      request.timedOut = true;
+      if (request.attempt !== undefined && !request.message?.answered)
+        this.callErrors.onTransactionMessageFailure(request, {
+          reason: "timeout",
+        });
     }
     this.pumpSerialQueue();
+  }
+
+  /** #1692: see {@link TransactionCallErrorV16.messageDelivered}. */
+  public messageDelivered({ message }: OCPPRequest): void {
+    if (message) this.callErrors.messageDelivered(message);
   }
 
   /**
@@ -653,6 +645,14 @@ export class SerialCallQueueV16 {
     }
     this.clock.clearTimeout(inFlight.timer);
     this._serialInFlight = null;
+    this.queueUnanswered(request, "no answer before shutdown");
+    // No pump: the socket is closing, so the next queued CALL must stay
+    // unsent. Writing it here would make it the written in-flight CALL, which
+    // onWebSocketClosed discards; left in the queue it is salvaged there.
+    return true;
+  }
+
+  private queueUnanswered(request: OCPPRequest, reason: string): void {
     this._requests.remove(request.id);
     this.salvageOrDiscard(
       {
@@ -661,13 +661,10 @@ export class SerialCallQueueV16 {
         payload: request.payload as OcppMessageRequestPayload,
         connectorId: request.connectorId ?? undefined,
         attempt: request.attempt,
+        ...(request.startRef && { startRef: request.startRef }),
       },
-      "no answer before shutdown",
+      reason,
     );
-    // No pump: the socket is closing, so the next queued CALL must stay
-    // unsent. Writing it here would make it the written in-flight CALL, which
-    // onWebSocketClosed discards; left in the queue it is salvaged there.
-    return true;
   }
 
   /** The CALL written and not yet answered, timed out or dropped. */
@@ -687,16 +684,18 @@ export class SerialCallQueueV16 {
   }
 
   /** The socket closed: the first step of the handler's onWebSocketClosed.
-   *  Cancels the in-flight timer and releases the slot. */
+   *  Cancels the in-flight timer and releases the slot. A transaction-related
+   *  CALL that got no answer goes to the offline queue, ahead of the younger
+   *  ones (§3.7, errata 3.36 for a Reset, #1692). The lost transmission is no
+   *  failure of the CSMS to process it (§3.7.1) and does not count as one. */
   public clearInFlightOnClose(): void {
-    if (this._serialInFlight) {
-      if (this._serialInFlight.phase === "written") {
-        this.clock.clearTimeout(this._serialInFlight.timer);
-      }
-      // The written-but-unanswered in-flight CALL keeps existing discard behavior (pre-existing limitation);
-      // a daemon shutdown queues it first through queueUnansweredTransactionCall.
-      this._serialInFlight = null;
-    }
+    const inFlight = this._serialInFlight;
+    this._serialInFlight = null;
+    if (inFlight?.phase !== "written") return;
+    this.clock.clearTimeout(inFlight.timer);
+    const request = this._requests.get(inFlight.id);
+    if (request?.attempt !== undefined && !request.message?.answered)
+      this.queueUnanswered(request, "socket_closed");
   }
 
   /** The socket closed: the last step of the handler's onWebSocketClosed,
@@ -771,12 +770,16 @@ export class SerialCallQueueV16 {
       );
     }
   }
-  /** #527, §3.7.1: see {@link TransactionCallErrorV16.onTransactionMessageCallError}. */
+
+  /** #527, §3.7.1: see {@link TransactionCallErrorV16.onTransactionMessageFailure}. */
   public onTransactionMessageCallError(
     request: OCPPRequest,
     errorCode: string,
   ): void {
-    this.callErrors.onTransactionMessageCallError(request, errorCode);
+    this.callErrors.onTransactionMessageFailure(request, {
+      reason: "callError",
+      errorCode,
+    });
   }
 
   /** The charge point's clock (the platform clock for a stand-in without one). */

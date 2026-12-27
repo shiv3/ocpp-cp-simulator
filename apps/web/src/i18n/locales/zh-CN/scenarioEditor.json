@@ -97,6 +97,7 @@
   "scenarioEditor.meterValue.stopModeEv": "EV 设置 (EV 已充电量 kWh)",
   "scenarioEditor.meterValue.stopModeManual": "手动 (使用下方的 maxTime / maxValue)",
   "scenarioEditor.noExtraConfig": "此节点类型没有可配置的属性。",
+  "scenarioEditor.configSet.failIfRefused": "如果站点拒绝该值（未知键、无效值）或该键是机密，则使运行失败",
   "scenarioEditor.node.callResponse": "呼叫响应",
   "scenarioEditor.node.cancelReservation": "取消预约",
   "scenarioEditor.node.certQuirks": "证书兼容项",

@@ -37,122 +37,68 @@ const V16 = "OCPP-1.6J";
 const V201 = "OCPP-2.0.1";
 const V21 = "OCPP-2.1";
 type Verdict = readonly [type: 4 | 5, id: string, code: string, text: string];
-const rpc = (type: 4 | 5, id: string, text: string): Verdict => [
+const rpc = (id: string, text: string, type: 4 | 5 = 4): Verdict => [
   type,
   id,
   "RpcFrameworkError",
   text,
 ];
+const fv = (id: string, text: string): Verdict => [
+  4,
+  id,
+  "FormationViolation",
+  text,
+];
+const BAD_ID = "Message id is not a string of 1 to 36 characters";
+const BAD_ACTION = "Action is not a non-empty string";
+const arity = (got: number) => `Message type 2 expects 4 elements, got ${got}`;
 
+/** raw, then the verdict on 1.6, on 2.x, and on 2.1 when it differs. */
 const MALFORMED: readonly (readonly [
   raw: string,
-  verdicts: Readonly<Record<string, Verdict | null>>,
+  v16: Verdict | null,
+  v2x: Verdict | null,
+  v21?: Verdict | null,
 ])[] = [
-  [
-    "this is not json",
-    {
-      [V16]: null,
-      [V201]: rpc(4, "-1", "Frame is not valid JSON"),
-      [V21]: rpc(4, "-1", "Frame is not valid JSON"),
-    },
-  ],
-  [
-    '{"a":1}',
-    {
-      [V16]: null,
-      [V201]: rpc(4, "-1", "Frame is not a JSON array"),
-      [V21]: rpc(4, "-1", "Frame is not a JSON array"),
-    },
-  ],
-  ['["2","m1","Heartbeat",{}]', { [V16]: null, [V201]: null, [V21]: null }],
-  [
-    '[2,7,"Reset",{}]',
-    {
-      [V16]: null,
-      [V201]: rpc(4, "-1", "Message id is not a string of 1 to 36 characters"),
-      [V21]: rpc(4, "-1", "Message id is not a string of 1 to 36 characters"),
-    },
-  ],
-  [
-    '[2,"m1",42,{}]',
-    {
-      [V16]: [
-        4,
-        "m1",
-        "FormationViolation",
-        "Action is not a non-empty string",
-      ],
-      [V201]: rpc(4, "m1", "Action is not a non-empty string"),
-      [V21]: rpc(4, "m1", "Action is not a non-empty string"),
-    },
-  ],
-  [
-    '[2,"m1","Reset"]',
-    {
-      [V16]: [
-        4,
-        "m1",
-        "FormationViolation",
-        "Message type 2 expects 4 elements, got 3",
-      ],
-      [V201]: rpc(4, "m1", "Message type 2 expects 4 elements, got 3"),
-      [V21]: rpc(4, "m1", "Message type 2 expects 4 elements, got 3"),
-    },
-  ],
+  ["this is not json", null, rpc("-1", "Frame is not valid JSON")],
+  ['{"a":1}', null, rpc("-1", "Frame is not a JSON array")],
+  ['["2","m1","Heartbeat",{}]', null, null],
+  ['[2,7,"Reset",{}]', null, rpc("-1", BAD_ID)],
+  ['[2,"m1",42,{}]', fv("m1", BAD_ACTION), rpc("m1", BAD_ACTION)],
+  ['[2,"m1","Reset"]', fv("m1", arity(3)), rpc("m1", arity(3))],
   [
     '[2,"m1","Reset",{},{}]',
-    {
-      [V16]: [
-        4,
-        "m1",
-        "FormationViolation",
-        "Message type 2 expects 4 elements, got 5",
-      ],
-      [V201]: rpc(
-        4,
-        "m1",
-        'Signed action is not a string ending with "-Signed"',
-      ),
-      [V21]: rpc(
-        4,
-        "m1",
-        'Signed action is not a string ending with "-Signed"',
-      ),
-    },
+    fv("m1", arity(5)),
+    rpc("m1", 'Signed action is not a string ending with "-Signed"'),
   ],
-  ['[7,"m1","X",{}]', { [V16]: null, [V201]: null, [V21]: null }],
-  ['[1,"m1",{}]', { [V16]: null, [V201]: null, [V21]: null }],
+  [
+    '[2,"m1",{},"Reset-Signed",{}]',
+    fv("m1", arity(5)),
+    rpc("m1", "CALL does not have 4 elements"),
+  ],
+  ['[7,"m1","X",{}]', null, null],
+  ['[1,"m1",{}]', null, null],
   [
     '[3,"m1",{},{}]',
-    {
-      [V16]: null,
-      [V201]: null,
-      [V21]: rpc(5, "m1", "Message type 3 expects 3 elements, got 4"),
-    },
+    null,
+    null,
+    rpc("m1", "Message type 3 expects 3 elements, got 4", 5),
   ],
-  [
-    '[3,"",{}]',
-    {
-      [V16]: null,
-      [V201]: null,
-      [V21]: rpc(5, "-1", "Message id is not a string of 1 to 36 characters"),
-    },
-  ],
-  ['[4,"m1",42,"no",{}]', { [V16]: null, [V201]: null, [V21]: null }],
+  ['[3,"",{}]', null, null, rpc("-1", BAD_ID, 5)],
+  ['[4,"m1",42,"no",{}]', null, null],
 ];
 
 describe.each([V16, V201, V21])("dispatchIncomingFrame on %s", (version) => {
-  it.each(MALFORMED)(
-    "answers %s as the SDK says, never handling it",
-    (raw, verdicts) => {
-      const { replies, handled } = dispatch(raw, version);
-      const verdict = verdicts[version];
-      expect(replies).toEqual(
-        verdict ? [JSON.stringify([...verdict, {}])] : [],
-      );
-      expect(handled).toEqual([]);
-    },
-  );
+  it.each(
+    MALFORMED.map(([raw, v16, v2x, v21 = v2x]) => ({
+      raw,
+      verdict: version === V16 ? v16 : version === V21 ? v21 : v2x,
+    })),
+  )("answers $raw as the SDK says, never handling it", ({ raw, verdict }) => {
+    const { replies, handled } = dispatch(raw, version);
+    expect(replies).toEqual(verdict ? [JSON.stringify([...verdict, {}])] : []);
+    expect(handled).toEqual([]);
+  });
 
   it("hands a valid CALL to the handler and answers nothing itself", () => {
     const { replies, handled } = dispatch('[2,"m1","Reset",{}]', version);

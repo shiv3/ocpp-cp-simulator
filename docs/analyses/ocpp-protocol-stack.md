@@ -34,7 +34,7 @@ related:
   - ../concepts/network-simulation.md
   - ../concepts/trace-format.md
   - ../concepts/charger-engine.md
-updated: 2026-12-25
+updated: 2026-12-27
 ---
 
 # Reusable OCPP protocol stack
@@ -400,11 +400,12 @@ Decisions where the text is ambiguous or contradicts itself:
 **Simulator inbound path.** `dispatchIncomingFrame` still logs `Received:` first
 and still offers every array of 3 to 5 elements to the #393 interceptor
 (`RawFrameSender`) before checking it, so an expert raw send sees the same
-replies as before. A frame `decodeParsedFrame` rejects is then logged as
+replies as before. A frame the codec rejects is then logged as
 `Invalid message format: <reason>`, never reaches the version's message handler,
 and its CALLERROR, if due, goes out through `FrameSender.sendRaw`: the
 network-simulation pipeline and the `Sent:` log line, like any other frame. The
-dialect follows the station's version (`rpcDialectOf`). Before this change
+codec follows the station's version (since lot 1, the SDK's: see
+[The SDK codec](#the-sdk-codec)). Before this change
 every array of 3 to 5 elements reached the message handler, which ignored an
 unknown type and took a three-element CALL for a CALL of the action
 `CallResult`; the rest was logged and dropped. No golden wire fixture sends a
@@ -434,11 +435,13 @@ lot.
   example). Such a CALLERROR is sent as a raw frame through `ocpp-rpc`'s
   encoder rather than refused, so expert and negative-test scenarios keep
   working.
-- **Inbound** (`ws/wsNetworkSim.ts`, `dispatchIncomingFrame`). The #393
-  interceptor still sees every frame first. `decodeFrame` then decides, and its
-  diagnostic says whether a reply is due; the reply is encoded by the SDK and
-  goes out through `FrameSender.sendRaw` as before. Signed 2.x CALLs (five
-  elements) keep the `ocpp-rpc` path until the SDK decodes them.
+- **Inbound** (`ws/wsNetworkSim.ts`, `dispatchIncomingFrame`). Each frame is
+  parsed once, by `decodeFrame`; the #393 interceptor still sees every array of
+  3 to 5 elements first, malformed or not, then the SDK's diagnostic says
+  whether a reply is due. The reply is encoded by the SDK and goes out through
+  `FrameSender.sendRaw` as before. A signed 2.x CALL (`[2, id, {}, "X-Signed",
+{}]`) is valid OCPP-J, but the station has no signed messages: the adapter
+  answers it as before, `RpcFrameworkError` "CALL does not have 4 elements".
 
 Where the SDK's verdicts differ from the [decision table](#decision-table)
 above (the SDK's reasoning is its `docs/ocpp-j-codec.md`):
@@ -453,10 +456,11 @@ above (the SDK's reasoning is its `docs/ocpp-j-codec.md`):
 The descriptions are the SDK's (`Frame is not valid JSON`, `Message type 2
 expects 4 elements, got 3`, …). The golden fixture
 `201-violation-codes.jsonl` was re-recorded for the last row, and its only
-change is that line. `malformedFrames.bun.test.ts` and
-`v2xInboundViolation.bun.test.ts` assert the new verdicts.
+change is that line. `malformedFrames.bun.test.ts`,
+`v2xInboundViolation.bun.test.ts` and `ws/__tests__/wsNetworkSim.test.ts`
+assert the new verdicts.
 
-**Rollback.** The lot is one commit: reverting it restores the `ocpp-rpc`
+**Rollback.** Reverting the lot restores the `ocpp-rpc`
 codec on the production path, the #1060 verdicts and the old fixture line.
 Nothing is persisted in the new format.
 

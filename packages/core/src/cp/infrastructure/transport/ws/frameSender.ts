@@ -1,9 +1,9 @@
 // Split out of OCPPWebSocket (#877): reaches the socket only through `host`.
 import {
-  WireEncodeError,
   encodeCall,
   encodeCallError,
   encodeCallResult,
+  type EncodedFrame,
 } from "../codec/ocppWire";
 import { LogType } from "../../../shared/Logger";
 import { type GenerationToken, type Settlement } from "../network-sim";
@@ -17,16 +17,53 @@ export class FrameSender {
    * The text of a nominal frame, encoded by the SDK (open-ocpp-stack/ocpp-ts#34),
    * or null when the SDK refused it: the refusal is logged and nothing is sent.
    */
-  private encode(build: () => string): string | null {
-    try {
-      return build();
-    } catch (error) {
-      if (!(error instanceof WireEncodeError)) throw error;
-      this.host.logger.error(
-        `Frame not sent: ${error.message} (${error.reason})`,
-        LogType.WEBSOCKET,
-      );
-      return null;
+  private textOf(frame: EncodedFrame): string | null {
+    if (frame.ok) return frame.raw;
+    this.host.logger.error(
+      `Frame not sent: ${frame.message} (${frame.reason})`,
+      LogType.WEBSOCKET,
+    );
+    return null;
+  }
+
+  /**
+   * The gates of a reply (sendResult, sendError, sendRaw): a stale generation
+   * or a closed socket settles `socket_closed` and sends nothing.
+   */
+  private replyGateClosed(
+    gen: GenerationToken,
+    onSettled?: (s: Settlement) => void,
+  ): boolean {
+    const stale = gen.gen !== this.host.currentGeneration.gen;
+    if (!stale && this.host.isConnected()) return false;
+    onSettled?.({
+      outcome: "socket_closed",
+      closeCause:
+        (stale ? gen.closeCause : this.host.currentGeneration.closeCause) ??
+        "network",
+    });
+    return true;
+  }
+
+  /**
+   * Writes a reply: a refused one (null) settles `write_failed`, one the
+   * pipeline does not take settles `queue_overflow`.
+   */
+  private writeReply(
+    message: string | null,
+    onSettled?: (s: Settlement) => void,
+  ): void {
+    if (message === null) {
+      onSettled?.({ outcome: "write_failed" });
+      return;
+    }
+    const accepted = this.host.controller.sendUpstream(message, onSettled);
+    if (!accepted && onSettled) {
+      try {
+        onSettled({ outcome: "queue_overflow" });
+      } catch {
+        // Custody callback exception isolation
+      }
     }
   }
 
@@ -48,7 +85,7 @@ export class FrameSender {
       return false;
     }
 
-    const raw = this.encode(() =>
+    const raw = this.textOf(
       encodeCall(this.host.ocppVersion, messageId, action, payload),
     );
     // A refused CALL never went out: send-false, as for a closed socket.
@@ -62,44 +99,11 @@ export class FrameSender {
     gen: GenerationToken,
     onSettled?: (s: Settlement) => void,
   ): void {
-    // Stale generation check
-    if (gen.gen !== this.host.currentGeneration.gen) {
-      // Stale generation: settle immediately with socket_closed + old generation's cause
-      const settlement: Settlement = {
-        outcome: "socket_closed",
-        closeCause: gen.closeCause ?? "network",
-      };
-      onSettled?.(settlement);
-      return;
-    }
-
-    // Socket-open gate: spec section 2.5 requires settlement when socket is not open
-    if (!this.host.isConnected()) {
-      onSettled?.({
-        outcome: "socket_closed",
-        closeCause: this.host.currentGeneration.closeCause ?? "network",
-      });
-      return;
-    }
-
-    const message = this.encode(() =>
-      encodeCallResult(this.host.ocppVersion, messageId, payload),
+    if (this.replyGateClosed(gen, onSettled)) return;
+    this.writeReply(
+      this.textOf(encodeCallResult(this.host.ocppVersion, messageId, payload)),
+      onSettled,
     );
-    if (message === null) {
-      onSettled?.({ outcome: "write_failed" });
-      return;
-    }
-    const accepted = this.host.controller.sendUpstream(message, onSettled);
-
-    // If sendUpstream returns false (overflow/stopped), settle immediately with queue_overflow
-    if (!accepted && onSettled) {
-      const settlement: Settlement = { outcome: "queue_overflow" };
-      try {
-        onSettled(settlement);
-      } catch {
-        // Custody callback exception isolation
-      }
-    }
   }
 
   public sendError(
@@ -108,51 +112,19 @@ export class FrameSender {
     gen: GenerationToken,
     onSettled?: (s: Settlement) => void,
   ): void {
-    // Stale generation check
-    if (gen.gen !== this.host.currentGeneration.gen) {
-      // Stale generation: settle immediately with socket_closed + old generation's cause
-      const settlement: Settlement = {
-        outcome: "socket_closed",
-        closeCause: gen.closeCause ?? "network",
-      };
-      onSettled?.(settlement);
-      return;
-    }
-
-    // Socket-open gate: spec section 2.5 requires settlement when socket is not open
-    if (!this.host.isConnected()) {
-      onSettled?.({
-        outcome: "socket_closed",
-        closeCause: this.host.currentGeneration.closeCause ?? "network",
-      });
-      return;
-    }
-
-    // OCPP 1.6J CALLERROR: [4, messageId, errorCode, errorDescription, errorDetails]
-    const message = this.encode(() =>
-      encodeCallError(
-        this.host.ocppVersion,
-        messageId,
-        payload.errorCode,
-        payload.errorDescription,
-        payload.errorDetails,
+    if (this.replyGateClosed(gen, onSettled)) return;
+    this.writeReply(
+      this.textOf(
+        encodeCallError(
+          this.host.ocppVersion,
+          messageId,
+          payload.errorCode,
+          payload.errorDescription,
+          payload.errorDetails,
+        ),
       ),
+      onSettled,
     );
-    if (message === null) {
-      onSettled?.({ outcome: "write_failed" });
-      return;
-    }
-    const accepted = this.host.controller.sendUpstream(message, onSettled);
-
-    // If sendUpstream returns false (overflow/stopped), settle immediately with queue_overflow
-    if (!accepted && onSettled) {
-      const settlement: Settlement = { outcome: "queue_overflow" };
-      try {
-        onSettled(settlement);
-      } catch {
-        // Custody callback exception isolation
-      }
-    }
   }
 
   /**
@@ -165,26 +137,7 @@ export class FrameSender {
     gen: GenerationToken,
     onSettled?: (s: Settlement) => void,
   ): void {
-    if (
-      gen.gen !== this.host.currentGeneration.gen ||
-      !this.host.isConnected()
-    ) {
-      onSettled?.({
-        outcome: "socket_closed",
-        closeCause:
-          (gen.gen !== this.host.currentGeneration.gen
-            ? gen.closeCause
-            : this.host.currentGeneration.closeCause) ?? "network",
-      });
-      return;
-    }
-    const accepted = this.host.controller.sendUpstream(raw, onSettled);
-    if (!accepted && onSettled) {
-      try {
-        onSettled({ outcome: "queue_overflow" });
-      } catch {
-        // Custody callback exception isolation
-      }
-    }
+    if (this.replyGateClosed(gen, onSettled)) return;
+    this.writeReply(raw, onSettled);
   }
 }

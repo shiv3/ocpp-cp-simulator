@@ -6,6 +6,7 @@ import {
   answerEverythingElse,
   bootedChargePoint,
   callOf,
+  askerFor,
 } from "./stationHarness";
 
 /**
@@ -29,13 +30,7 @@ const stations = {
   },
 } as const;
 
-let askCount = 0;
-async function ask(action: string, payload: object): Promise<unknown> {
-  // OCPP-J caps a message id at 36 characters (J16 §4.1.4, P4 §4.1.4).
-  const id = `ask-${++askCount}`;
-  csms.send([2, id, action, payload]);
-  return (await csms.waitForFrame((f) => f[0] === 3 && f[1] === id))[2];
-}
+const ask = askerFor(() => csms);
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
 

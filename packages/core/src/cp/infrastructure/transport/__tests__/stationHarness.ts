@@ -128,3 +128,18 @@ export function answerEverythingElse(
   }, 5);
   return () => clearInterval(tick);
 }
+
+/**
+ * `ask(action, payload)`: the CSMS sends a CALL and resolves with the payload
+ * of the station's CALLRESULT. Ids are numbered, since OCPP-J caps a message
+ * id at 36 characters (J16 §4.1.4, P4 §4.1.4). `csms` is read at each call, so
+ * a test file may start a new mock CSMS per test.
+ */
+export function askerFor(csms: () => MockCsms) {
+  let count = 0;
+  return async (action: string, payload: object): Promise<unknown> => {
+    const id = `ask-${++count}`;
+    csms().send([2, id, action, payload]);
+    return (await csms().waitForFrame((f) => f[0] === 3 && f[1] === id))[2];
+  };
+}

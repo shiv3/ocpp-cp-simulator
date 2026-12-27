@@ -12,6 +12,7 @@ import {
   answerEverythingElse,
   bootedChargePoint,
   callsOf,
+  askerFor,
 } from "./stationHarness";
 
 /** EVSE 1 has connectors 1 and 2, EVSE 2 has connector 3 (#628): an EVSE serves
@@ -31,13 +32,7 @@ async function station(version: string): Promise<void> {
   });
 }
 
-let askCount = 0;
-async function ask(action: string, payload: object): Promise<unknown> {
-  // OCPP-J caps a message id at 36 characters (J16 §4.1.4, P4 §4.1.4).
-  const id = `ask-${++askCount}`;
-  csms.send([2, id, action, payload]);
-  return (await csms.waitForFrame((f) => f[0] === 3 && f[1] === id))[2];
-}
+const ask = askerFor(() => csms);
 
 const accept = (messageId: string) =>
   csms.replyCallResult(

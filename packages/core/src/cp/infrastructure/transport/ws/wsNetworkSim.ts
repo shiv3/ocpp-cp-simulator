@@ -6,16 +6,6 @@ import {
   type OCPPErrorCode,
   type OCPPMessageType,
 } from "../../../domain/types/OcppTypes";
-import { OCPP_2_1, isOcpp2Version } from "../../../domain/types/OcppVersion";
-import {
-  OCPP16_RPC_DIALECT,
-  OCPP21_RPC_DIALECT,
-  OCPP2X_RPC_DIALECT,
-  decodeParsedFrame,
-  malformedFrameReply,
-  type RpcDecodeError,
-  type RpcDialect,
-} from "@ocpp-cp-simulator/ocpp-rpc/index";
 import type { OcppSocket } from "../wsUrlWithBasic";
 import type { MessageHandler, OcppMessagePayload } from "../OCPPWebSocket";
 import { decodeIncoming } from "../codec/ocppWire";
@@ -56,13 +46,6 @@ export interface IncomingDispatchContext {
   reply(frame: string): void;
 }
 
-/** The ocpp-rpc dialect of an OCPP-J version string. */
-export function rpcDialectOf(ocppVersion: string): RpcDialect {
-  if (ocppVersion === OCPP_2_1) return OCPP21_RPC_DIALECT;
-  if (isOcpp2Version(ocppVersion)) return OCPP2X_RPC_DIALECT;
-  return OCPP16_RPC_DIALECT;
-}
-
 /**
  * Dispatch incoming message through the normal parse/validate path.
  * This is what the ControllerHost.dispatchDownstream calls after any delay.
@@ -79,21 +62,12 @@ export function dispatchIncomingFrame(
   ctx: IncomingDispatchContext,
 ): void {
   ctx.logger.info(`Received: ${raw}`, LogType.WEBSOCKET);
-  let messageArray: unknown;
-  try {
-    messageArray = JSON.parse(raw);
-  } catch {
-    rejectWireFrame(raw, ctx);
-    return;
-  }
-  if (
-    Array.isArray(messageArray) &&
-    messageArray.length >= 3 &&
-    messageArray.length <= 5
-  ) {
+  const incoming = decodeIncoming(ctx.ocppVersion, raw);
+  const parsed = incoming.ok ? incoming.frame : incoming.value;
+  if (Array.isArray(parsed) && parsed.length >= 3 && parsed.length <= 5) {
     let consumed: boolean;
     try {
-      consumed = ctx.intercept(messageArray);
+      consumed = ctx.intercept(parsed);
     } catch (error) {
       // A throwing interceptor must not escape into the socket's onmessage.
       ctx.logger.error(`Error parsing message: ${error}`, LogType.WEBSOCKET);
@@ -101,25 +75,16 @@ export function dispatchIncomingFrame(
     }
     if (consumed) return;
   }
-
-  const incoming = decodeIncoming(ctx.ocppVersion, raw);
   if (!incoming.ok) {
-    rejectWireFrame(raw, ctx, incoming);
-    return;
-  }
-  // A signed CALL (2.x, five elements) is valid OCPP-J, but the station has
-  // no signed messages (open-ocpp-stack/ocpp-ts#54): it keeps the answer it
-  // gave before the SDK codec, its own decoder's.
-  if (incoming.frame[0] === 2 && incoming.frame.length === 5) {
-    const dialect = rpcDialectOf(ctx.ocppVersion);
-    const decoded = decodeParsedFrame(messageArray, raw, {
-      ocpp21: dialect.ocpp21MessageTypes,
-    });
-    if (decoded.kind === "invalid") rejectFrame(decoded, ctx);
+    ctx.logger.error(
+      `Invalid message format: ${incoming.reason}`,
+      LogType.WEBSOCKET,
+    );
+    if (incoming.reply !== null) ctx.reply(incoming.reply);
     return;
   }
   // A valid unsigned frame is an array of 3 to 5 elements.
-  const frame = messageArray as unknown[];
+  const { frame } = incoming;
 
   try {
     const messageHandler = ctx.handler();
@@ -162,31 +127,4 @@ export function dispatchIncomingFrame(
   } catch (error) {
     ctx.logger.error(`Error parsing message: ${error}`, LogType.WEBSOCKET);
   }
-}
-
-/** Log a frame the SDK refused and send the answer it is owed, if any. */
-function rejectWireFrame(
-  raw: string,
-  ctx: IncomingDispatchContext,
-  refused = decodeIncoming(ctx.ocppVersion, raw),
-): void {
-  if (refused.ok) return;
-  ctx.logger.error(
-    `Invalid message format: ${refused.reason}`,
-    LogType.WEBSOCKET,
-  );
-  if (refused.reply !== null) ctx.reply(refused.reply);
-}
-
-/** Log a malformed frame and send the CALLERROR the legacy decoder gives. */
-function rejectFrame(
-  error: RpcDecodeError,
-  ctx: IncomingDispatchContext,
-): void {
-  ctx.logger.error(
-    `Invalid message format: ${error.reason}`,
-    LogType.WEBSOCKET,
-  );
-  const reply = malformedFrameReply(error, rpcDialectOf(ctx.ocppVersion));
-  if (reply !== null) ctx.reply(reply);
 }

@@ -246,6 +246,47 @@ describe("an import that keeps the open session goes on where it was", () => {
     expect(meter("dst").evSettings.modelName).not.toBe("Test car");
   });
 
+  it("tries to connect again when the station of the file would have, with keepConnection", async () => {
+    const { registry, deps, advance } = await halfway();
+    const linkOf = (cpId: string) =>
+      (
+        registry.get(cpId)!.chargePoint.snapshot().connection!.data as {
+          link: string;
+          reconnect?: { attempts: number; dueAt: number };
+        }
+      ).reconnect;
+    const refused = async (cpId: string, attempts: number) => {
+      const deadline = Date.now() + 10_000;
+      while (linkOf(cpId)?.attempts !== attempts) {
+        if (Date.now() > deadline)
+          throw new Error(`no attempt ${attempts} of ${cpId}`);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+    };
+    registry.get("src")!.chargePoint.connect();
+    await refused("src", 1);
+    await advance(1);
+    await refused("src", 2);
+    await advance(0.5);
+    const { file } = exportCpSnapshot(deps, { cpId: "src" });
+    const report = importCpSnapshot(deps, {
+      cpId: "dst",
+      file,
+      keepOpenSession: true,
+      keepConnection: true,
+    });
+    expect(report.notRestored).not.toContain("connection");
+    expect(linkOf("dst")).toEqual(linkOf("src")!);
+    // The second attempt waits two seconds, half of one has passed.
+    expect(linkOf("dst")!.dueAt).toBe(ORIGIN + 43_000);
+
+    await advance(1.499);
+    expect(linkOf("dst")!.attempts).toBe(2);
+    await advance(0.001);
+    for (const cpId of ["src", "dst"]) await refused(cpId, 3);
+    expect(linkOf("dst")).toEqual(linkOf("src")!);
+  });
+
   it("refuses a file whose vehicle or metering is not one, before anything changes", async () => {
     const { registry, deps } = await halfway();
     const { file } = exportCpSnapshot(deps, { cpId: "src" });

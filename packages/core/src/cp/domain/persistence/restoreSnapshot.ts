@@ -18,6 +18,11 @@ import type {
 } from "../connector/ConnectorLiveState";
 import { assertRequiredFieldsKept } from "../connector/EVSettings";
 import { withNormalizedChargingCurve } from "../connector/ChargingCurve";
+import {
+  isSavedConnection,
+  type SavedConnection,
+} from "../charge-point/StationContinuation";
+import type { TariffCostState } from "../../../station-kernel/tariffCost";
 import { VEHICLE_NOT_RESTORED } from "./continueConnectors";
 import type { PersistedEngineState } from "../engine/ChargerState";
 import type { VariableMonitor } from "../monitoring/VariableMonitor";
@@ -61,13 +66,19 @@ export interface RestoreReport {
 }
 
 /** The slices of the station document no table holds: a station that restarts
- *  starts them afresh, so a station restored from a snapshot does too. */
+ *  starts them afresh, so a station restored from a snapshot does too, but for
+ *  what {@link RestoreOptions} keep. */
 const NOT_STORED_SLICES = [
   "timers",
   "registration",
   "power",
   "reservations",
   "chargingProfiles",
+  "tariffCost",
+  "externalLimits",
+  "faults",
+  "derControls",
+  "allowedEnergyTransfer",
 ] as const;
 
 /** What a restore keeps of another station's live traffic. Both default to
@@ -91,6 +102,12 @@ export interface RestoreOptions {
    *  station's clock) and apply them as the CSMS installed them. Off: the
    *  station has none, as after a restart. */
   readonly keepChargingProfiles?: boolean;
+  /** Go on with the connection of the file: what the station knows of its last
+   *  BootNotification, and a reconnect as after a loss of the network, at once
+   *  if it was connected and when the next attempt was due if it waited for
+   *  one. Off: the station is disconnected and boots at its next connect, as
+   *  after a restart. */
+  readonly keepConnection?: boolean;
 }
 
 /** A row of the stored availability (connector 0: the station). */
@@ -114,6 +131,15 @@ export interface RestorePlan {
   /** The charging profiles to put back (station layer first, then each
    *  connector's), with `keepChargingProfiles`. */
   readonly profiles?: readonly ChargingProfileValue[];
+  /** The connection to go on with, with `keepConnection`. */
+  readonly connection?: SavedConnection;
+  /** What the station shows of tariff and cost, with `keepOpenSession`. */
+  readonly tariffCost?: TariffCostState;
+  /** What the outage the station was in took off it and remembers. */
+  readonly heldInOutage: {
+    readonly reservations: boolean;
+    readonly profiles: boolean;
+  };
   readonly report: RestoreReport;
 }
 
@@ -152,6 +178,12 @@ export function planRestore(
   const outbox = options.keepWaitingMessages || !rows ? rows : [];
   const { station } = snapshot;
   const live = liveConnectors(snapshot);
+  const connection = connectionOf(snapshot);
+  const tariffCost = tariffCostOf(station.tariffCost);
+  const heldInOutage = {
+    reservations: (connection?.outage?.reservations.length ?? 0) > 0,
+    profiles: (connection?.outage?.profiles.length ?? 0) > 0,
+  };
   return {
     snapshot,
     connectors,
@@ -162,6 +194,8 @@ export function planRestore(
     ...(options.keepChargingProfiles && {
       profiles: profilesOfSlice(station.chargingProfiles),
     }),
+    ...(options.keepConnection && { connection }),
+    ...(options.keepOpenSession && { tariffCost }),
     availability:
       (topology && !topology.isIdentity) ||
       (isOcpp2Version(version) && station.availability)
@@ -189,10 +223,19 @@ export function planRestore(
           ],
     engine,
     outbox,
+    heldInOutage,
     report: {
       missingSecrets: snapshot.withheld,
       notRestored: [
-        ...NOT_STORED_SLICES.filter((name) => station[name] !== undefined),
+        ...NOT_STORED_SLICES.filter(
+          (name) =>
+            station[name] !== undefined ||
+            (name === "reservations" && heldInOutage.reservations) ||
+            (name === "chargingProfiles" && heldInOutage.profiles),
+        ),
+        ...((connection ? connection.link !== "off" : options.keepConnection)
+          ? ["connection"]
+          : []),
         ...(connectors.length > 0
           ? ["connectors.error", VEHICLE_NOT_RESTORED]
           : []),
@@ -552,6 +595,36 @@ function profilesOfSlice(
     }
   }
   return all;
+}
+
+/** The connection of the file, checked; none in the file of an older build. */
+function connectionOf(snapshot: StationSnapshot): SavedConnection | undefined {
+  const data = snapshot.connection?.data;
+  if (data === undefined) return undefined;
+  return isSavedConnection(data)
+    ? data
+    : bad("connection part is not a connection");
+}
+
+/** The tariffs and costs of the file, checked. */
+function tariffCostOf(
+  state: TariffCostState | undefined,
+): TariffCostState | undefined {
+  if (state === undefined) return undefined;
+  const { shown = {}, pending = [] } = state ?? { pending: null };
+  if (
+    typeof shown !== "object" ||
+    shown === null ||
+    !Object.values(shown).every((v) => typeof v?.transactionId === "string") ||
+    !Array.isArray(pending) ||
+    !pending.every(
+      (p) =>
+        typeof p?.idToken === "string" && typeof p.tariff?.content === "string",
+    )
+  ) {
+    return bad("tariffs and costs are not a document");
+  }
+  return state;
 }
 
 function outboxRows(snapshot: StationSnapshot): OutboxEntry[] | null {

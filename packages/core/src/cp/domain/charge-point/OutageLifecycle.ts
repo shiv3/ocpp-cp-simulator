@@ -24,6 +24,7 @@ import { OCPPStatus, type BootReason } from "../types/OcppTypes";
 import { isOcpp2Version } from "../types/OcppVersion";
 import { effectiveBootOnReconnect } from "./bootOnReconnect";
 import type { BootState, BootLifecycle } from "./BootLifecycle";
+import type { SavedOutage } from "./StationContinuation";
 import type { CallOverrides } from "./CallOverrides";
 import type { CellularLinkController } from "./CellularLinkController";
 import type { ChargePoint } from "./ChargePoint";
@@ -137,6 +138,9 @@ export class OutageLifecycle {
    *  The teardown empties the store; a resumed link (no BootNotification, so
    *  the CSMS has no cue to push its limits again) gets them back. */
   private _stationProfilesAtDrop: ActiveChargingProfile[] = [];
+  /** The next open sends no BootNotification while its re-send is armed: the
+   *  station goes on with a connection whose CSMS told it to wait. */
+  holdBoot = false;
   constructor(private readonly host: OutageHost) {}
 
   connect(): void {
@@ -205,10 +209,21 @@ export class OutageLifecycle {
     // #1155 B10.FR.04: a connect starts at the first network profile.
     host.armNetworkFailover();
     this.bootOnNextOpen = true;
-    webSocket.connect(
+    this.holdBoot = false;
+    webSocket.connect(...this.callbacks());
+  }
+
+  /** What the transport calls at every open and every close, of this
+   *  connection and of the automatic ones after it. */
+  private callbacks(): [
+    onopen: () => void,
+    onclose: (ev: SocketClose, cause: CloseCause) => void,
+  ] {
+    const host = this.host;
+    return [
       () => {
         // A new connection starts a fresh BootNotification budget (#609).
-        host.boot().bootRetries = 0;
+        if (!this.waitsForBootRetry()) host.boot().bootRetries = 0;
         const resumed = this.onSocketOpen();
         host.events().emit("connected", undefined);
         if (resumed) host.events().emit("reconnectResumed", resumed);
@@ -241,7 +256,60 @@ export class OutageLifecycle {
         });
         if (failure) host.chargePoint.error = failure;
       },
+    ];
+  }
+
+  /** Let the transport connect in `delayMs`, as an automatic reconnect after
+   *  `attempts` attempts does. */
+  reconnect(attempts: number, delayMs: number): void {
+    this.host.warnCapabilityProfileConflicts();
+    this.host.armNetworkFailover();
+    this.host
+      .webSocket()
+      ?.reconnects.reconnectIn(attempts, delayMs, ...this.callbacks());
+  }
+
+  /** The connection is lost, for a station that has no socket to close. */
+  lose(): void {
+    this.teardownAfterClose();
+    this.chargeWithoutConf();
+  }
+
+  /** What the current outage recorded; `null` without one. */
+  recorded(): SavedOutage | null {
+    if (this._offlineSince === null) return null;
+    return {
+      since: this._offlineSince,
+      status: (this._statusAtDrop.get(0) ??
+        OCPPStatus.Unavailable) as SavedOutage["status"],
+      withdrawn: [...this._cascadedAtDrop],
+      reservations: this._reservationsAtDrop.map(
+        ({ expiryDate, createdAt, ...rest }) => ({
+          ...rest,
+          expiresAt: expiryDate.getTime(),
+          createdAt: createdAt.getTime(),
+        }),
+      ),
+      profiles: this._stationProfilesAtDrop,
+    };
+  }
+
+  restoreRecord(saved: SavedOutage): void {
+    this._offlineSince = saved.since;
+    this._statusAtDrop = new Map([[0, saved.status]]);
+    this._cascadedAtDrop = new Map(saved.withdrawn);
+    this._reservationsAtDrop = saved.reservations.map(
+      ({ expiresAt, createdAt, ...rest }) => ({
+        ...rest,
+        expiryDate: new Date(expiresAt),
+        createdAt: new Date(createdAt),
+      }),
     );
+    this._stationProfilesAtDrop = [...saved.profiles];
+  }
+
+  private waitsForBootRetry(): boolean {
+    return this.holdBoot && this.host.timers().isArmed("bootRetry");
   }
 
   /**
@@ -253,6 +321,12 @@ export class OutageLifecycle {
    * boot on every connect.
    */
   private onSocketOpen(): ChargePointEvents["reconnectResumed"] | null {
+    if (this.waitsForBootRetry()) {
+      this.holdBoot = false;
+      this.host.boot().waitForRetry();
+      return null;
+    }
+    this.holdBoot = false;
     const restart = this.bootOnNextOpen;
     this.bootOnNextOpen = false;
     if (!restart && this.resumesWithoutBoot()) {

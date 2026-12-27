@@ -18,6 +18,7 @@ import {
   WireRuleHandle,
   type StationContext,
 } from "./ChargePointCollaborators";
+import type { StationContinuation } from "./StationContinuation";
 import {
   completeConstruction,
   createMainMeter,
@@ -911,8 +912,11 @@ export class ChargePoint {
 
   /** The station as a snapshot (M11); secrets stay out unless asked for. */
   snapshot(includeSecrets = false): StationSnapshot {
-    const rows = this._outbox.pendingRows();
-    return snapshotOf(this, this._configuration, includeSecrets, rows);
+    return snapshotOf(this, this._configuration, includeSecrets);
+  }
+
+  get continuation(): StationContinuation {
+    return this._parts.continuation;
   }
 
   get localAuthListManager(): LocalAuthListManager {
@@ -1284,10 +1288,8 @@ export class ChargePoint {
     this._parts.outage.connect();
   }
 
-  /**
-   * Send a StatusNotification.req with explicit errorCode/info/vendorErrorCode,
-   * leaving the connector's status; connector 0: Available/Unavailable/Faulted.
-   */
+  /** Send a StatusNotification.req with explicit errorCode/info/vendorErrorCode,
+   *  leaving the connector's status; connector 0: Available/Unavailable/Faulted. */
   sendStatusNotificationRaw(
     connectorId: number,
     status: OCPPStatus,

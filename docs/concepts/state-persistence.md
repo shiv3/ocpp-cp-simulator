@@ -248,19 +248,22 @@ and authorization cache, charging profiles, reservations), its connectors (statu
 meter, open transaction with its wire ids and sequence number, the vehicle and
 its plug-in time, how far the register has integrated the power), the messages
 waiting for the CSMS in order, and the behavior engine's `ctx.state`.
+The `connection` part says whether the station was connected, when its next
+reconnect was due after how many attempts, and what it recorded when the
+outage it is in began.
 `protocol.state` is empty on purpose: what else the protocol adapters hold is
-in flight (calls, retries) and is not portable, and the transaction ids and
+in flight (calls) and is not portable, and the transaction ids and
 sequence numbers are already in the connectors.
 
 **What is not portable.**
 
-| Not in the file                                                               | Why                                         |
-| ----------------------------------------------------------------------------- | ------------------------------------------- |
-| Certificates and their **private keys**                                       | Keys never leave the station that made them |
-| Network profile (APN, VPN) **passwords** and the SIM **PIN**                  | Secrets that are not part of the state      |
-| The connection settings (URL, TLS paths, basic auth, security profile)        | They belong to the station, not its state   |
-| Sockets, calls in flight, retry timers, wall-clock timers, a running scenario | Process-local, gone after a restart too     |
-| The daemon's fleet and its other charge points                                | One file is one charge point                |
+| Not in the file                                                        | Why                                         |
+| ---------------------------------------------------------------------- | ------------------------------------------- |
+| Certificates and their **private keys**                                | Keys never leave the station that made them |
+| Network profile (APN, VPN) **passwords** and the SIM **PIN**           | Secrets that are not part of the state      |
+| The connection settings (URL, TLS paths, basic auth, security profile) | They belong to the station, not its state   |
+| Sockets, calls in flight, wall-clock timers, a running scenario        | Process-local, gone after a restart too     |
+| The daemon's fleet and its other charge points                         | One file is one charge point                |
 
 A restore brings the station back as a restart would: what a restart loses
 (for example an `errorCode` after a fault, a reservation) is lost here too, and
@@ -283,7 +286,7 @@ installation; the export prints this on stderr and the file says it in
 
 **Versioning.** The file's `schema` is a whole number; a build reads its own and
 older ones and refuses a newer one (`this build reads schema 1`). Each part
-(`connectors`, `engine`, `outbox`) has its own version in the snapshot and a
+(`connectors`, `engine`, `outbox`, `connection`) has its own version in the snapshot and a
 newer part is refused the same way. A file of another OCPP version is refused
 (the stores differ), and so is one of another topology (other connector ids, or
 the same grouped into other EVSEs; the connector types do not count).
@@ -340,6 +343,9 @@ when it is under a second, which is a station that goes on where it was. The
 vehicle is `connectors.vehicle` in `notRestored` when the session is dropped,
 and when the file comes from a build that did not write it. A daemon restart
 after the import loses the vehicle settings, as it does without an import.
+What a 2.x station shows of tariff and cost, and the tariffs that wait for the
+transaction of their token, come back too; without the session `tariffCost` is
+in `notRestored`.
 
 **Reservations and charging profiles are left out by default, and kept on
 request.** A restart does not keep them (they are slices of the station
@@ -361,6 +367,38 @@ left out: `lapsedReservations` (kept reservations that had lapsed) and
 `droppedProfiles` (profiles over, and TxProfiles without their session). Both work for 1.6, 2.0.1 and 2.1, and are what a station that is moved
 (or saved and loaded by a harness) needs to go on as if it had not been
 stopped. Neither is in `notRestored` when kept.
+
+**The connection is left out by default, and goes on with `keepConnection`.**
+By default the imported station is disconnected, and its next `connect` boots.
+With the option it goes on with the connection of the file:
+
+- It was connected: the import is a loss of the network at that instant, and
+  the station connects again at once. What follows is what follows any such
+  loss ([bootOnReconnect](ocpp-versions-and-transports.md)): with `spec` no
+  BootNotification while the boot data are unchanged and the last boot was
+  Accepted, and reports only of the statuses the CSMS does not know.
+- It waited for a reconnect: the next attempt comes when it was due, or at once
+  if that has passed, and counts on from the attempts of the file. The outage
+  began when it began, so `OfflineThreshold` is measured from there.
+- It was disconnected by the operator, had given up, or had never connected: it
+  stays disconnected.
+- Its BootNotification was Rejected, or Pending on 2.x, and was to be sent
+  again: it goes out when it was due. A connection that opens before that is as
+  silent as the old one was.
+
+An outage takes the reservations off the station, and the station-wide profiles
+where the station loses them (`profilesLostOn`); they come back with the
+connection, given `keepReservations` and `keepChargingProfiles`. The heartbeat
+keeps its interval and starts counting at the reconnect.
+
+Three things differ from a station that was not stopped. The address is not in
+the file, so the one the station is configured with counts as the same CSMS; a
+different charge point identity, or a SIM whose numbers were withheld, is
+changed boot data and boots. A station with several supervision URLs or network
+profiles begins with the first. The jitter of later attempts is drawn anew.
+`connection` is in `notRestored` when it was not asked for, when the file comes
+from a build that did not write it, and for a station that was without power
+(the loss of power is not restored).
 
 The control plane carries a file of up to 900,000 bytes; a larger station state
 cannot go through it.

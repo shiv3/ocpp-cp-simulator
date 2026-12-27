@@ -13163,6 +13163,10 @@
         "keepChargingProfiles": {
           "description": "Keep the charging profiles of the file and apply them as they were installed (a profile that is over by the station's clock is left out; a TxProfile is put back only on a connector whose open session is restored, so it needs keepOpenSession, and is left out otherwise). Off (default): the station has none, as after a restart",
           "type": "boolean"
+        },
+        "keepConnection": {
+          "description": "Go on with the connection of the file. A station that was connected connects again at once, as after a loss of the network (whether it sends a BootNotification is its bootOnReconnect rule; the address it is configured with now counts as the same CSMS). One that waited for a reconnect makes the next attempt when it was due, with the attempts it had counted. A BootNotification that was to be sent again goes out when it was due. Off (default): the station stays disconnected and boots at its next connect, as after a restart",
+          "type": "boolean"
         }
       },
       "required": [

@@ -934,7 +934,7 @@ checks are in [State persistence → Snapshots](../concepts/state-persistence.md
 ocpp-cp-sim cp snapshot export --cp-id CP001 [--out cp001.json] [--include-secrets]
 ocpp-cp-sim cp snapshot import --cp-id CP002 --file cp001.json \
   [--replace] [--keep-open-session] [--keep-waiting-messages] \
-  [--keep-reservations] [--keep-charging-profiles]
+  [--keep-reservations] [--keep-charging-profiles] [--keep-connection]
 ```
 
 - `export` writes the file to `--out`, or to stdout, from the live station
@@ -947,7 +947,8 @@ ocpp-cp-sim cp snapshot import --cp-id CP002 --file cp001.json \
   and waiting messages in the file are dropped unless `--keep-open-session` /
   `--keep-waiting-messages`. Reservations and charging profiles in the file are
   left out, as after a restart, unless `--keep-reservations` /
-  `--keep-charging-profiles`. It prints what was left out on stderr.
+  `--keep-charging-profiles`. The charge point stays disconnected unless
+  `--keep-connection`, which goes on with the connection of the file. It prints what was left out on stderr.
 - `--http-url` and `--http-basic-auth-user` / `--http-basic-auth-pass` choose
   the daemon (default `http://127.0.0.1:<default port>`).
 - Exit status 0, or 1 with the reason on stderr and nothing changed.

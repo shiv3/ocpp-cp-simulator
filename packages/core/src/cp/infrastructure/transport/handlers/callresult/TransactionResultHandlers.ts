@@ -222,10 +222,12 @@ export class StopTransactionResultHandler implements CallResultHandler<StopTrans
       // if the connector genuinely hasn't reached Available yet. A connector
       // the stop left Inoperative (a Scheduled ChangeAvailability applied at
       // the stop, §5.2) stays Unavailable: its StatusNotification must match
-      // the availability the Central System set (§4.9).
+      // the availability the Central System set (§4.9). Nor does the answer
+      // end a fault that stopped the transaction.
       if (
         connector.autoResetToAvailable &&
         connector.availability === "Operative" &&
+        !connector.record.facts.faulted &&
         connector.status !== OCPPStatus.Available
       ) {
         context.chargePoint.updateConnectorStatus(

@@ -254,6 +254,9 @@ function faultProblem(fault: unknown): string | null {
   ) {
     return "forMs applies to silence, delay, hold and dropConnection";
   }
+  if (action === "hold" && typeof f.forMs === "number" && f.forMs < 1) {
+    return "hold forMs must be at least 1 (leave it out to hold until release)";
+  }
   if (action === "silence" && (typeof f.forMs !== "number" || f.forMs < 1)) {
     return "silence needs forMs of at least 1";
   }
@@ -342,6 +345,11 @@ export class WireFaults {
   arm(owner: string, faults: readonly WireFault[]): void {
     const problem = wireFaultsProblem(faults);
     if (problem !== null) throw new WireFaultsError(problem);
+    if (this.armed.length + faults.length > MAX_FAULTS) {
+      throw new WireFaultsError(
+        `${this.armed.length} rules are in force and ${faults.length} more would exceed the limit of ${MAX_FAULTS}; disarm first`,
+      );
+    }
     this.armed.push(...faults.map((fault) => ({ fault, owner, count: 0 })));
     this.install();
   }
@@ -476,12 +484,23 @@ export class WireFaults {
         this.flush(before, after, behind);
         return null;
       } else if (fault.do === "hold" || fault.do === "reorder") {
-        if (this.held.length + this.reordered.length >= MAX_HELD) {
+        if (
+          this.held.length + this.reordered.length + behind.length >=
+          MAX_HELD
+        ) {
           this.host.log(`fault: ${fault.do} skipped, ${MAX_HELD} frames held`);
           continue;
         }
         this.keep(fault, rule, name, out);
-        this.flush(before, after, behind);
+        if (fault.do === "reorder") {
+          // Earlier reordered frames stay behind the next frame that goes
+          // out, in their original order, so a run of reordered frames does
+          // not change the order on the wire.
+          this.reordered = [...behind, ...this.reordered];
+          this.flush(before, after, []);
+        } else {
+          this.flush(before, after, behind);
+        }
         return null;
       } else if (fault.do === "malformedJson") {
         if (out === raw) out = `${raw.slice(0, -1)}}`;

@@ -92,6 +92,35 @@ describe("runExportK6", () => {
     );
   });
 
+  it("refuses a scenario with a frameRule node: the k6 engine has no wire rules", async () => {
+    const scenario = {
+      ...VALID,
+      schemaVersion: "1.18",
+      nodes: [
+        VALID.nodes[0],
+        {
+          id: "r",
+          type: "frameRule",
+          position: { x: 0, y: 0 },
+          data: {
+            label: "Rule",
+            action: "arm",
+            rules: [{ when: { on: "sent:Heartbeat" }, do: "lose" }],
+          },
+        },
+        VALID.nodes[2],
+      ],
+      edges: [
+        { id: "e1", source: "a", target: "r" },
+        { id: "e2", source: "r", target: "c" },
+      ],
+    };
+    const code = await runExportK6(args(writeScenario(scenario)));
+    expect(code).toBe(1);
+    expect(stderr.join("")).toContain("frameRule");
+    expect(stderr.join("")).toContain("k6 engine");
+  });
+
   it("exports what the old runtime refused (the real engine runs it)", async () => {
     // A delay with a seeded jitter (schema 1.6) and a loop edge (1.10).
     const scenario = {

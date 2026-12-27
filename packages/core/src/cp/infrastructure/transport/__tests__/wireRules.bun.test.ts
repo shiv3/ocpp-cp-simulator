@@ -224,6 +224,68 @@ describe("wire rules on a 1.6J station", () => {
     expect(calls(csms).map((c) => c[0])).toEqual(["DataTransfer", "Heartbeat"]);
   }, 20_000);
 
+  it("consecutive reordered frames keep their order and go out behind the next frame that is not reordered", async () => {
+    const { csms, cp } = await station([
+      { when: { on: "sent:Heartbeat" }, do: "reorder" },
+      { when: { on: "sent:DataTransfer" }, do: "reorder" },
+    ]);
+    cp.sendHeartbeat();
+    await sleep(100);
+    void cp.sendRawFrame({
+      frame: '[2,"raw-1","DataTransfer",{"vendorId":"v"}]',
+      waitMs: 0,
+    });
+    await sleep(100);
+    expect(calls(csms)).toEqual([]);
+    void cp.sendRawFrame({
+      frame: '[2,"raw-2","Authorize",{"idTag":"T"}]',
+      waitMs: 0,
+    });
+    await sleep(300);
+    expect(calls(csms).map((c) => c[0])).toEqual([
+      "Authorize",
+      "Heartbeat",
+      "DataTransfer",
+    ]);
+  }, 20_000);
+
+  it("arming refuses a list that takes the rules in force past the limit, and adds nothing", async () => {
+    const { cp } = await station([]);
+    const rule = (id: string): WireFault => ({
+      when: { on: "sent:Heartbeat" },
+      do: "rewrite",
+      set: { a: 1 },
+      id,
+    });
+    cp.wireRules.arm(
+      "scn",
+      Array.from({ length: 60 }, (_, i) => rule(`r${i}`)),
+    );
+    expect(() =>
+      cp.wireRules.arm(
+        "scn",
+        Array.from({ length: 41 }, (_, i) => rule(`s${i}`)),
+      ),
+    ).toThrow(/disarm first/);
+    expect(cp.wireRules.armedCount).toBe(60);
+    cp.wireRules.arm(
+      "scn",
+      Array.from({ length: 40 }, (_, i) => rule(`t${i}`)),
+    );
+    expect(cp.wireRules.armedCount).toBe(100);
+    cp.wireRules.disarm("scn");
+    expect(cp.wireRules.armedCount).toBe(0);
+  }, 20_000);
+
+  it("a hold with forMs of 0 is refused", async () => {
+    const { cp } = await station([]);
+    expect(() =>
+      cp.wireRules.arm("scn", [
+        { when: { on: "sent:Heartbeat" }, do: "hold", forMs: 0 },
+      ]),
+    ).toThrow(/at least 1/);
+  }, 20_000);
+
   it("rules armed at run time apply, and disarm puts everything back", async () => {
     const { csms, cp } = await station([]);
     expect(cp.wireRules.armedCount).toBe(0);

@@ -98,6 +98,8 @@ describe("ChargePoint ConnectionTimeOut (§4.9)", () => {
 
   it("a start on a plugged-in connector arms no new timer (#527)", async () => {
     const cp = chargePoint();
+    // Offline it would charge without its conf (#1693).
+    vi.spyOn(cp, "isOnline").mockReturnValue(true);
     cp.updateConnectorStatus(1, OCPPStatus.Preparing);
     vi.advanceTimersByTime(2_000);
     const outcome = await cp.startTransaction(

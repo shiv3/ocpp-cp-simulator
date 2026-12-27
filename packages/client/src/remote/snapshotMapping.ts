@@ -116,6 +116,7 @@ export function toSnapshotConfig(
     reservationAuthorizeIdTag: config.reservationAuthorizeIdTag,
     meterValueDecimalSeparator: config.meterValueDecimalSeparator,
     emptyMeterValues: config.emptyMeterValues,
+    bootOnReconnect: config.bootOnReconnect,
     capabilityProfile: config.capabilityProfile,
     ...(config.transport === undefined ? {} : { transport: config.transport }),
     chargerCapabilities: config.chargerCapabilities,

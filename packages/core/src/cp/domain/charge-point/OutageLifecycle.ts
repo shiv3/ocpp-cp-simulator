@@ -22,6 +22,7 @@ import type { CloseCause } from "../transport/networkSim";
 import type { Outbox } from "../transport/Outbox";
 import { OCPPStatus, type BootReason } from "../types/OcppTypes";
 import { isOcpp2Version } from "../types/OcppVersion";
+import { effectiveBootOnReconnect } from "./bootOnReconnect";
 import type { BootState, BootLifecycle } from "./BootLifecycle";
 import type { CallOverrides } from "./CallOverrides";
 import type { CellularLinkController } from "./CellularLinkController";
@@ -50,7 +51,7 @@ export interface OutageHost {
     ChargePoint,
     | "applyChargingProfile"
     | "boot"
-    | "bootPayload"
+    | "bootOnReconnect"
     | "clearChargingProfiles"
     | "connect"
     | "connectors"
@@ -247,19 +248,32 @@ export class OutageLifecycle {
   private onSocketOpen(): ChargePointEvents["reconnectResumed"] | null {
     const restart = this.bootOnNextOpen;
     this.bootOnNextOpen = false;
-    if (
-      !restart &&
-      isOcpp2Version(this.host.ocppVersion()) &&
-      !this.host.configuration().bootOnReconnect() &&
-      this.host.state.bootedWith !== null &&
-      this.host.state.bootedWith ===
-        JSON.stringify(this.host.chargePoint.bootPayload())
-    ) {
+    if (!restart && this.resumesWithoutBoot()) {
       return this.resumeAfterReconnect();
     }
     this.clearOutage();
     this.host.boot().bootOnOpen();
     return null;
+  }
+
+  /**
+   * Whether an automatic reconnect goes on without a BootNotification:
+   * OCPP-J 1.6 §5.4 and 2.0.1 Part 4 §5.4 say it should not while the boot
+   * data are unchanged (`"spec"`: also needs an Accepted last boot, the same
+   * CSMS URL and identity). `"always"` boots every time; `"never"` never.
+   */
+  private resumesWithoutBoot(): boolean {
+    const host = this.host;
+    const mode = effectiveBootOnReconnect(
+      host.chargePoint.bootOnReconnect,
+      host.configuration().getBoolean("BootOnReconnect"),
+    );
+    if (mode === "never") return true;
+    return (
+      mode === "spec" &&
+      host.state.bootedWith !== null &&
+      host.state.bootedWith === host.boot().bootFingerprint()
+    );
   }
 
   /** The outage is over: forget what it recorded (#702). */
@@ -293,8 +307,12 @@ export class OutageLifecycle {
     const reservations = this._reservationsAtDrop;
     const stationProfiles = this._stationProfilesAtDrop;
     this.clearOutage();
+    // 2.x reports every connector after an outage longer than OfflineThreshold
+    // (B04.FR.01/02). 1.6 §4.9 asks for the ones that changed only (SHOULD NOT
+    // report the unchanged), so it has no such threshold.
+    const is2 = isOcpp2Version(host.ocppVersion());
     const reportAll =
-      offlineMs > host.configuration().offlineThreshold() * 1000;
+      is2 && offlineMs > host.configuration().offlineThreshold() * 1000;
     host
       .logger()
       .info(
@@ -329,7 +347,13 @@ export class OutageLifecycle {
 
     // What the CSMS last answered is what it knows; the station's own state
     // now decides what is true, and the difference is reported (B04.FR.02).
-    const known = host.statusControl().acknowledged;
+    const acknowledged = host.statusControl().acknowledged;
+    const known = {
+      includes: (id: number, status: OCPPStatus) =>
+        is2
+          ? acknowledged.includes(id, status)
+          : acknowledged.includesExactly(id, status),
+    };
     const cpAtDrop = (atDrop.get(0) ?? OCPPStatus.Available) as
       OCPPStatus.Available | OCPPStatus.Unavailable | OCPPStatus.Faulted;
     const cpNow = cp.status;

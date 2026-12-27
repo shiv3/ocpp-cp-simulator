@@ -57,6 +57,7 @@ export function snapshotToCliStatus(
           meterValueDecimalSeparator:
             snapshot.config.meterValueDecimalSeparator,
           emptyMeterValues: snapshot.config.emptyMeterValues,
+          bootOnReconnect: snapshot.config.bootOnReconnect,
           capabilityProfile: snapshot.config.capabilityProfile,
           chargerCapabilities: snapshot.config.chargerCapabilities,
           topology: snapshot.config.topology,

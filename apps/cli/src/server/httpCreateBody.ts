@@ -62,6 +62,7 @@ export function parseCreateBody(
     reservationAuthorizeIdTag,
     meterValueDecimalSeparator,
     emptyMeterValues,
+    bootOnReconnect,
   } = readFlags(body);
   const { capabilityProfile, chargerCapabilities, modem } =
     readCapabilities(body);
@@ -101,6 +102,7 @@ export function parseCreateBody(
       ? { meterValueDecimalSeparator }
       : {}),
     ...(emptyMeterValues !== undefined ? { emptyMeterValues } : {}),
+    ...(bootOnReconnect !== undefined ? { bootOnReconnect } : {}),
     ...(capabilityProfile ? { capabilityProfile } : {}),
     ...(chargerCapabilities ? { chargerCapabilities } : {}),
     ...readTopology(body, connectors),

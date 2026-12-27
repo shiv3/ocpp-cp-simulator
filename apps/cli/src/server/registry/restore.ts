@@ -68,7 +68,7 @@ export function restoreFromDatabase(
       "basic_auth, boot_notif, created_at, labels, behaviors, behavior_params, tx_updated_meter_values, " +
       "inbound_validation, capability_profile, charger_capabilities, topology, " +
       "transport_options, reservation_authorize_id_tag, " +
-      "meter_value_decimal_separator, empty_meter_values " +
+      "meter_value_decimal_separator, empty_meter_values, boot_on_reconnect " +
       "FROM charge_points ORDER BY created_at ASC",
   );
   const restored: string[] = [];
@@ -186,6 +186,11 @@ export function restoreFromDatabase(
         ? { meterValueDecimalSeparator: "," as const }
         : {}),
       ...(row.empty_meter_values === 1 ? { emptyMeterValues: true } : {}),
+      // NULL (spec, or a row older than the column) restores as the default.
+      ...(row.boot_on_reconnect === "always" ||
+      row.boot_on_reconnect === "never"
+        ? { bootOnReconnect: row.boot_on_reconnect }
+        : {}),
       // #609: NULL restores the built-in behaviour.
       ...restoreTransport(row),
       // #618: NULL, or JSON this build cannot read, restores as no profile.

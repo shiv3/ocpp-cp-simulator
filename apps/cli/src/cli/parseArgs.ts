@@ -782,6 +782,7 @@ export function parseArgs(argv: string[]): CLIOptions {
       ? { meterValueDecimalSeparator: s.meterValueDecimalSeparator }
       : {}),
     ...(s.emptyMeterValues ? { emptyMeterValues: true } : {}),
+    ...(s.bootOnReconnect ? { bootOnReconnect: s.bootOnReconnect } : {}),
     ...(Object.keys(s.reconnect).length > 0 || Object.keys(s.wsFlags).length > 0
       ? {
           transport: parseTransportFlags(s.reconnect, s.wsFlags, s.ocppVersion),

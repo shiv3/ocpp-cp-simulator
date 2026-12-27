@@ -136,6 +136,7 @@ import type { MonitorEvaluation } from "../monitoring/MonitorEvaluation";
 import type { OcmfMeter } from "../connector/SignedMeterData";
 import type { IdTagDistribution, IdTagTypes } from "../auth/IdTagPool";
 import { assertWsClientOptions } from "../../shared/WsClientOptions";
+import type { BootOnReconnectMode } from "./bootOnReconnect";
 import { meterQuirksOf, type MeterQuirks } from "../connector/meterQuirks";
 import {
   resolveReconnectPolicy,
@@ -365,6 +366,8 @@ export class ChargePoint {
 
   /** See {@link Ocpp2StatusCadence}. */
   readonly ocpp2StatusCadence: Ocpp2StatusCadence;
+  /** When a reconnect boots (see {@link BootOnReconnectMode}). */
+  readonly bootOnReconnect: BootOnReconnectMode;
   private _inboundValidation: InboundValidationMode;
   private readonly _capabilityGate: CapabilityGate;
 
@@ -451,6 +454,7 @@ export class ChargePoint {
     // Before any state is built: a refused option leaves nothing behind.
     const wsClientOptions = assertWsClientOptions(transportOptions.ws);
     this.meterQuirks = meterQuirksOf(_ocppVersion, transportOptions);
+    this.bootOnReconnect = transportOptions.bootOnReconnect ?? "spec";
     this._rngSource = rngSourceOf(simulation.seed);
     this._autoMeterValueSetting = autoMeterValueSetting;
     this._transportUrl = transportOptions.centralSystemUrl ?? wsUrl;
@@ -868,11 +872,6 @@ export class ChargePoint {
   /** #448: operational timeline of this charge point. */
   get timeline(): ChargePointTimeline {
     return this._timeline;
-  }
-
-  /** Uploads the GetDiagnostics file (#575: injected through deps). */
-  get fileUploader() {
-    return this.diagnostics.fileUploader;
   }
 
   get logger(): Logger {

@@ -87,7 +87,14 @@ export class Rig {
       {},
       [],
       OCPP_VERSION_STRING[options.version],
-      options.transportOptions ?? {},
+      // The recorded 1.6 cases predate the 1.6 default of OCPP-J §5.4 (no
+      // boot on a reconnect): they run the station that boots at every
+      // connect, as many real ones do. A case that wants the default passes
+      // `bootOnReconnect: "spec"`.
+      {
+        ...(options.version === "1.6" ? { bootOnReconnect: "always" } : {}),
+        ...options.transportOptions,
+      },
       undefined,
       undefined,
       undefined,
@@ -164,7 +171,7 @@ export class Rig {
   }
 
   private async waitReconnected(nth: number, timeoutMs: number): Promise<void> {
-    if (this.is16) {
+    if (this.is16 && this.cp.bootOnReconnect === "always") {
       await this.csms.waitForCall("BootNotification", { nth, timeoutMs });
       return;
     }

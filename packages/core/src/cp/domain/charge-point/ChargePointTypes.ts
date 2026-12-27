@@ -4,6 +4,7 @@ import type { ActiveChargingProfile } from "../connector/ConnectorEvents";
 import type { ChargerCapabilities } from "./ChargerCapabilities";
 import type { ChargePointCapabilityProfile } from "./CapabilityProfile";
 import type { ModemConfig } from "../modem/CellularModem";
+import type { BootOnReconnectMode } from "./bootOnReconnect";
 import type { MeterValueDecimalSeparator } from "../connector/meterQuirks";
 import type {
   IdTokenTypeName,
@@ -342,6 +343,11 @@ export interface ChargePointTransportOptions {
    * station sends (JSON and SOAP). Default `"."`; `","` is refused on any
    * other version (the constructor throws).
    */
+  /**
+   * When a reconnect sends a BootNotification (OCPP-J 1.6 §5.4, 2.0.1 Part 4
+   * §5.4; see {@link BootOnReconnectMode}). Unset: `"spec"`.
+   */
+  readonly bootOnReconnect?: BootOnReconnectMode;
   readonly meterValueDecimalSeparator?: MeterValueDecimalSeparator;
   /**
    * #1134: the periodic and clock-aligned samples of a running transaction go

@@ -64,6 +64,7 @@ export interface ChargePointRow {
   reservation_authorize_id_tag: number | null;
   meter_value_decimal_separator: string | null;
   empty_meter_values: number | null;
+  boot_on_reconnect: string | null;
   capability_profile: string | null;
   charger_capabilities: string | null;
   topology: string | null;
@@ -336,6 +337,7 @@ export function preserveOmittedInit(
     meterValueDecimalSeparator:
       next.meterValueDecimalSeparator ?? existing.meterValueDecimalSeparator,
     emptyMeterValues: next.emptyMeterValues ?? existing.emptyMeterValues,
+    bootOnReconnect: next.bootOnReconnect ?? existing.bootOnReconnect,
     transport: next.transport ?? existing.transport,
     capabilityProfile: next.capabilityProfile ?? existing.capabilityProfile,
     chargerCapabilities:

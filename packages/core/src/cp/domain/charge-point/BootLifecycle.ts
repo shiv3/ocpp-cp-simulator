@@ -125,6 +125,8 @@ export interface BootLifecycleHost {
     | "connectors"
     | "error"
     | "isOnline"
+    | "id"
+    | "wsUrl"
     | "reservationManager"
     | "statusWhenFree"
     | "engine"
@@ -190,6 +192,16 @@ export class BootLifecycle {
    * therefore shows up in the next real or triggered BootNotification and
    * never causes one by itself.
    */
+  /**
+   * What the CSMS was told by a boot: the payload, and where and as whom it
+   * was sent. A reconnect that changes any of them boots again (OCPP-J 1.6
+   * §5.4: an element changed; another CSMS does not know the station).
+   */
+  bootFingerprint(): string {
+    const cp = this.host.chargePoint;
+    return JSON.stringify([this.bootPayload(), cp.wsUrl, cp.id]);
+  }
+
   bootPayload(): BootNotification {
     return bootNotificationFor(
       this.bootNotification,
@@ -299,7 +311,7 @@ export class BootLifecycle {
       this.host.outage().bootOnNextOpen = true;
     this.host.state.bootUnanswered = true;
     this.host.statusControl().acknowledged.clear();
-    this.host.state.bootSentFingerprint = JSON.stringify(this.bootPayload());
+    this.host.state.bootSentFingerprint = this.bootFingerprint();
     // OCPP 1.6J §4.2: the CP MUST NOT send any other CALL message until
     // BootNotification has been Accepted. The connector-level
     // StatusNotification fan-out happens in BootNotificationResultHandler

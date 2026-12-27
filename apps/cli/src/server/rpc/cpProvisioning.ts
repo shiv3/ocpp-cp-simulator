@@ -34,6 +34,7 @@ import type { RuntimeSocketIoDeps } from "../socketServer";
 import { refuseProvidedBlueprint, runFacadeOperation } from "./facadeErrors";
 export { soapCallbackRouteCpId, stripUndefined };
 import { soapCallbackRouteCpId, stripUndefined } from "./provisioningHelpers";
+import { preserveStationOptions } from "./preserveStationOptions";
 import {
   expandSoapUrl,
   expandStationParams,
@@ -759,14 +760,7 @@ function mergeUpdateParams(
   preserveWhenMissing(merged, "authorizationKey", init.authorizationKey);
   preserveWhenMissing(merged, "cpoName", init.cpoName);
   preserveWhenMissing(merged, "inboundValidation", init.inboundValidation);
-  for (const key of [
-    "txUpdatedMeterValues",
-    "reservationAuthorizeIdTag",
-    "meterValueDecimalSeparator", // #1133
-    "emptyMeterValues", // #1134
-  ] as const) {
-    preserveWhenMissing(merged, key, init[key]);
-  }
+  preserveStationOptions(merged, init);
   preserveWhenMissing(merged, "capabilityProfile", init.capabilityProfile);
   preserveWhenMissing(merged, "chargerCapabilities", init.chargerCapabilities);
   preserveWhenMissing(merged, "topology", init.topology);

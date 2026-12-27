@@ -208,7 +208,7 @@ describe("ChargePoint deps.logSink and deps.fileUploader (#575)", () => {
   it("exposes the file uploader it was given", () => {
     const fileUploader = vi.fn();
     const { cp } = build("OCPP-1.6J", undefined, {}, { fileUploader });
-    expect(cp.fileUploader).toBe(fileUploader);
+    expect(cp.diagnostics.fileUploader).toBe(fileUploader);
     cp.disconnect();
   });
 });

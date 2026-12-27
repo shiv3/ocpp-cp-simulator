@@ -111,6 +111,7 @@ export function getStatus(host: CpStatusHost): ChargePointStatus {
       reservationAuthorizeIdTag: host.init.reservationAuthorizeIdTag,
       meterValueDecimalSeparator: host.init.meterValueDecimalSeparator,
       emptyMeterValues: host.init.emptyMeterValues,
+      bootOnReconnect: host.init.bootOnReconnect,
       capabilityProfile: host.init.capabilityProfile,
       transport: host.init.transport,
       chargerCapabilities: host.init.chargerCapabilities,

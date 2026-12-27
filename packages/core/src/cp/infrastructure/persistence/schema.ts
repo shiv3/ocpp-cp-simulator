@@ -208,6 +208,8 @@ CREATE TABLE IF NOT EXISTS charge_points (
   -- #1134: 1 when periodic / clock-aligned samples go out with no sampled
   -- values; NULL (a row older than the column) is off.
   empty_meter_values INTEGER,
+  -- "always" or "never"; NULL is "spec": when a reconnect sends a boot.
+  boot_on_reconnect TEXT,
   -- #628: a JSON object, how the connectors group into EVSEs; NULL is one
   -- connector per EVSE.
   topology TEXT,

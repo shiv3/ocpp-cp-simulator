@@ -21,7 +21,7 @@ related:
   - ../entities/cli.md
   - ../analyses/oecs-as-a-charger-model-source.md
   - fleet-templates.md
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 # Documented charger presets
@@ -300,8 +300,8 @@ in the same `chargerCapabilities` JSON as `configuration`.
 | `delayMs` | Wait this long on the station clock (so on a simulated clock too) after the open, 0 to 3,600,000. Not with `untilTrigger`                                                                                       |
 
 What is shaped is the automatic boot of an open: the first connect, a
-reconnect that boots (every one on 1.6, and on 2.x those where the boot data
-changed or `BootOnReconnect` is on), and the reconnect after a local reset. A
+reconnect that boots (those where the boot data changed, and every one with
+`bootOnReconnect: "always"`), and the reconnect after a local reset. A
 CSMS `Reset` (which boots straight), a firmware update and a `TriggerMessage`
 send it as before, and the boot gate (B02 Pending and Rejected) is unchanged.
 A close during the delay cancels nothing: when the delay ends and the station
@@ -314,8 +314,8 @@ an integer from 0 to 3,600,000, and `delayMs` with `untilTrigger`.
 Not in this block yet: `statusFirst` (a StatusNotification before the
 BootNotification would break the boot gate: §4.2 allows no other CALL before
 the boot is Accepted, so it needs a decision on how the gate is bypassed),
-`onReconnect` (the existing `BootOnReconnect` configuration key already makes a
-2.x station boot on every reconnect, and 1.6 does so always; seed it with the
+`onReconnect` (the station option `bootOnReconnect` and, on 2.x, the
+`BootOnReconnect` key already say it; seed the key with the
 [configuration block](#seeded-configuration)), and `loop` (the
 [scripted faults](#scripted-faults) say it as a `sent:` fault
 with `silence` and `dropConnection`).

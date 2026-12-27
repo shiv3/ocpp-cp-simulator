@@ -128,6 +128,7 @@ export interface ParseState {
   reservationAuthorizeIdTag: boolean;
   meterValueDecimalSeparator: "." | "," | undefined;
   emptyMeterValues: boolean;
+  bootOnReconnect: "spec" | "always" | "never" | undefined;
   // #609: reconnect flags collect here and are validated as one object below.
   readonly reconnect: Record<string, number | string>;
   // #611: `--ws-*` flags, validated with the reconnect ones.
@@ -242,6 +243,7 @@ export function createParseState(): ParseState {
     reservationAuthorizeIdTag: false,
     meterValueDecimalSeparator: undefined,
     emptyMeterValues: false,
+    bootOnReconnect: undefined,
     reconnect: {},
     wsFlags: {},
     traceOutput: null,

@@ -201,6 +201,18 @@ export function parseSoapSecurityFlag(
       cur.i++;
       break;
     }
+    case "--boot-on-reconnect": {
+      const value = requireFlagValue("--boot-on-reconnect", next);
+      if (value !== "spec" && value !== "always" && value !== "never") {
+        process.stderr.write(
+          'Error: --boot-on-reconnect must be "spec", "always" or "never"\n',
+        );
+        process.exit(1);
+      }
+      s.bootOnReconnect = value;
+      cur.i++;
+      break;
+    }
     case "--empty-meter-values":
       s.emptyMeterValues = true;
       break;

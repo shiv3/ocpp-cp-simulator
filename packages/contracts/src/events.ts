@@ -108,6 +108,8 @@ interface FullCpConfig {
   meterValueDecimalSeparator?: "." | ",";
   /** #1134: periodic / clock-aligned samples go out with no sampled values. */
   emptyMeterValues?: boolean;
+  /** When a reconnect boots: "spec" (default), "always" or "never". */
+  bootOnReconnect?: "spec" | "always" | "never";
   capabilityProfile?: WireCapabilityProfile;
   /** Reconnect policy and WebSocket client options (#609, #611). */
   transport?: TransportConfigWire;
@@ -157,6 +159,7 @@ export function redactCp(config: FullCpConfig): WireCpConfig {
     reservationAuthorizeIdTag: config.reservationAuthorizeIdTag,
     meterValueDecimalSeparator: config.meterValueDecimalSeparator,
     emptyMeterValues: config.emptyMeterValues,
+    bootOnReconnect: config.bootOnReconnect,
     capabilityProfile: config.capabilityProfile
       ? {
           ...(config.capabilityProfile.disabledActions
@@ -272,6 +275,7 @@ export const wireCpConfigSchema = z
     reservationAuthorizeIdTag: z.boolean().optional(),
     meterValueDecimalSeparator: z.enum([".", ","]).optional(),
     emptyMeterValues: z.boolean().optional(),
+    bootOnReconnect: z.enum(["spec", "always", "never"]).optional(),
     capabilityProfile: z
       .object({
         disabledActions: z.array(STR_256).optional(),

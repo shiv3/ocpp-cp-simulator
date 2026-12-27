@@ -28,6 +28,8 @@ export interface StationOptions {
   readonly topology?: StationTopologyConfig;
   /** The station's clock (a shared simulated one); the platform's when absent. */
   readonly clock?: SimClock;
+  /** Legacy 1.6 tests expect a boot at every reconnect: `"always"` unless set. */
+  readonly bootOnReconnect?: "spec" | "always" | "never";
 }
 
 /** A charge point pointed at `csms`, not connected yet. */
@@ -56,6 +58,9 @@ export function stationFor(
         chargerCapabilities: options.chargerCapabilities,
       }),
       ...(options.topology && { topology: options.topology }),
+      ...(version.startsWith("OCPP-1.6") && {
+        bootOnReconnect: options.bootOnReconnect ?? "always",
+      }),
     },
     undefined,
     undefined,

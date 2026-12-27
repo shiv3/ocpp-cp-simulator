@@ -116,6 +116,8 @@ export interface ChargePointSnapshot {
     meterValueDecimalSeparator?: "." | ",";
     /** #1134: periodic / clock-aligned samples with no sampled values. */
     emptyMeterValues?: boolean;
+    /** When a reconnect boots: "spec" (default), "always" or "never". */
+    bootOnReconnect?: "spec" | "always" | "never";
     /** #618: static capability profile. */
     capabilityProfile?: {
       disabledActions?: readonly string[];
@@ -210,6 +212,9 @@ export interface CreateChargePointParams {
   /** #1134: periodic / clock-aligned samples go out with no sampled values.
    *  Omitted on an update keeps the current value. */
   emptyMeterValues?: boolean;
+  /** When a reconnect boots: "spec" (default), "always" or "never".
+   *  Omitted on an update keeps the current value. */
+  bootOnReconnect?: "spec" | "always" | "never";
   /** #618: static capability profile (omitted on an update keeps it). */
   capabilityProfile?: {
     disabledActions?: readonly string[];

@@ -42,7 +42,7 @@ related:
   - expert-ocpp-calls.md
   - variable-monitoring.md
   - display-messages.md
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # OCPP versions and transports
@@ -929,25 +929,52 @@ earlier "nothing unless an auto-meter is configured"); `0` sends none.
   none is (timed out, discarded, lost in a restart) it carries `-1` (#727).
 - Only 1.x: the 2.x sampling below is unchanged.
 
-## Reconnect without BootNotification (OCPP 2.x, #702)
+## Reconnect without BootNotification (#702)
 
-OCPP-J 2.0.1 §5.4: when reconnecting, a charging station "SHOULD NOT send a
-BootNotification unless one or more of the elements in the BootNotification
-have changed". On 2.0.1 and 2.1 the station follows it. The transport's
-automatic reconnect after a connection loss (a CSMS close, a network-sim cut)
-reopens the socket and **sends no `BootNotification`** when
+OCPP-J 1.6 §5.4 and OCPP-J 2.0.1 Part 4 §5.4: when reconnecting, a charging
+station "should not send a BootNotification unless one or more of the elements
+in the BootNotification have changed". On OCPP 1.6J, 2.0.1 and 2.1 over
+WebSocket the station follows it (1.6 since the default changed; before, 1.6
+booted at every connect). The transport's automatic reconnect after a
+connection loss (silent loss, a clean CSMS close, a CSMS restart, a network-sim
+cut) reopens the socket and **sends no `BootNotification`** when
 
-- the last `BootNotification` was `Accepted` and the boot data is unchanged, and
-- `BootOnReconnect` (a 2.x simulator key, default `false`) is not `true`.
+- the last `BootNotification` was `Accepted`, its content is unchanged, and it
+  was sent to the same CSMS URL under the same identity, and
+- the station option `bootOnReconnect` is `"spec"` (the default).
 
-A first connect, an operator `connect()`, a `Reset`, a boot that a closed
-socket lost, a last boot that was `Pending` or `Rejected`, and changed boot data
-all still send it, and so does `TriggerMessage(BootNotification)` while the boot
-is not `Accepted` (after an `Accepted` boot the request is answered `Rejected`,
-F06.FR.17, so a resumed link rejects it too). OCPP 1.x and SOAP always boot on
-connect: that is a deliberate choice of the simulator, not something the spec
-requires (OCPP-J 1.6 §5.4 carries the same "should not send" sentence); the
-issue is 2.x-only and the 1.6 certification flows rely on the boot.
+`bootOnReconnect` is a station option (`cp.create`, `cp.update`, blueprint,
+fleet line, HTTP create body, `--boot-on-reconnect`; kept by `cp.update` when
+omitted, persisted with `--state-db`):
+
+| Value      | Meaning                                                                                                                                                             |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `"spec"`   | The default: the rule above.                                                                                                                                        |
+| `"always"` | Every connect boots, as many real stations do. This is the behaviour 1.6 had before.                                                                                |
+| `"never"`  | No automatic reconnect boots, whatever changed or was lost. Breaks the spec; for negative tests. A first connect, an operator `connect()` and a `Reset` still boot. |
+
+On 2.x the older simulator key `BootOnReconnect` (boolean, default `false`) is a
+view of the same setting and the later write wins: `true` is `"always"`, and
+`false` after an `"always"` option is `"spec"`. The key does not exist on 1.6.
+
+A first connect, an operator `connect()`, a `Reset` or other reboot, a daemon
+restart, a boot that a closed socket lost, a last boot that was `Pending` or
+`Rejected`, changed boot data, a reconnect to another URL (a network-profile
+failover) or under another identity, and `TriggerMessage(BootNotification)` all
+still send it. On OCPP 2.x `TriggerMessage(BootNotification)` is answered
+`Rejected` while the last boot was `Accepted` (F06.FR.17). SOAP stations always
+boot at connect: OCPP-J 1.6 §5.4 says this was "good practice" for the previous
+SOAP based solutions, and there is no socket to reopen.
+
+On 1.6 the status reports follow OCPP 1.6 §4.9 (the rules for a charge point
+that connects after being offline): a `StatusNotification` with the current
+status for each connector whose status changed while the link was down, in the
+order of the events; none for the unchanged ones (SHOULD NOT) and no
+`OfflineThreshold`. What the CSMS knows is what it last **answered** (a
+notification in flight at the drop counts as not delivered), compared exactly
+(`Preparing` and `Charging` differ on 1.6). Transaction-related messages kept
+while offline are sent in order after the status reports (§3.7); the heartbeat
+interval and the registration state stay in force.
 
 Instead the station resumes what an accepted boot starts (B04, E11):
 
@@ -977,7 +1004,7 @@ Instead the station resumes what an accepted boot starts (B04, E11):
   teardown (`ConnectionClosed`) but restored by the resume, minus those whose
   `validTo` passed during the outage (#799): without a boot the CSMS has no cue
   to push its limits again. A connection loss that ends in a boot (first
-  start, `Reset`, a changed boot data or `BootOnReconnect`) still leaves them
+  start, `Reset`, a changed boot data or `bootOnReconnect: "always"`) still leaves them
   cleared; connector and transaction profiles stay.
 - The heartbeat timer (with the interval in force), the clock-aligned samples
   and the variable-monitoring reports are re-armed.

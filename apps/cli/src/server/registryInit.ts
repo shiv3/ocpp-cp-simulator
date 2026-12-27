@@ -83,6 +83,7 @@ function mergeInitOptions(
     meterValueDecimalSeparator:
       params.meterValueDecimalSeparator ?? existing?.meterValueDecimalSeparator,
     emptyMeterValues: params.emptyMeterValues ?? existing?.emptyMeterValues,
+    bootOnReconnect: params.bootOnReconnect ?? existing?.bootOnReconnect,
     capabilityProfile: params.capabilityProfile ?? existing?.capabilityProfile,
     chargerCapabilities:
       params.chargerCapabilities ?? existing?.chargerCapabilities,

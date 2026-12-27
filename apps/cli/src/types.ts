@@ -1,3 +1,4 @@
+import type { BootOnReconnectMode } from "@ocpp-cp-simulator/core/cp/domain/charge-point/bootOnReconnect";
 import type { RolePreset } from "@ocpp-cp-simulator/contracts/controlPlaneAccess";
 import type { BootstrapPacing } from "./server/bootstrapPacing";
 import type { TariffCostView } from "@ocpp-cp-simulator/contracts/tariffCost";
@@ -306,6 +307,8 @@ export interface CLIOptions {
   readonly meterValueDecimalSeparator?: MeterValueDecimalSeparator;
   /** `--empty-meter-values` (#1134). See ChargePointInitOptions. */
   readonly emptyMeterValues?: boolean;
+  /** `--boot-on-reconnect`. See ChargePointInitOptions. */
+  readonly bootOnReconnect?: BootOnReconnectMode;
   /** `--reconnect-*` and `--boot-retry-limit` (#609). */
   readonly transport?: TransportConfig;
   readonly capabilityProfile?: ChargePointCapabilityProfile;
@@ -343,6 +346,8 @@ export interface ChargePointInitOptions {
   readonly meterValueDecimalSeparator?: MeterValueDecimalSeparator;
   /** Periodic / clock-aligned samples with no sampled values (#1134). */
   readonly emptyMeterValues?: boolean;
+  /** When a reconnect boots: "spec" (default), "always" or "never". */
+  readonly bootOnReconnect?: BootOnReconnectMode;
   /** Transport settings (#609): reconnect policy. Persisted. */
   readonly transport?: TransportConfig;
   readonly capabilityProfile?: ChargePointCapabilityProfile;
@@ -544,6 +549,7 @@ export interface ChargePointStatus {
     readonly reservationAuthorizeIdTag?: boolean;
     readonly meterValueDecimalSeparator?: MeterValueDecimalSeparator;
     readonly emptyMeterValues?: boolean;
+    readonly bootOnReconnect?: BootOnReconnectMode;
     readonly capabilityProfile?: ChargePointCapabilityProfile;
     readonly transport?: TransportConfig;
     readonly chargerCapabilities?: ChargerCapabilities;

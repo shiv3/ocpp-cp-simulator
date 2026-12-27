@@ -61,6 +61,7 @@ export function toChargePointSnapshot(
           reservationAuthorizeIdTag: status.config.reservationAuthorizeIdTag,
           meterValueDecimalSeparator: status.config.meterValueDecimalSeparator,
           emptyMeterValues: status.config.emptyMeterValues,
+          bootOnReconnect: status.config.bootOnReconnect,
           capabilityProfile: status.config.capabilityProfile,
           ...(status.config.transport === undefined
             ? {}

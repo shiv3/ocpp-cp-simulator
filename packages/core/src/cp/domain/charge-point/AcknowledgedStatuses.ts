@@ -24,6 +24,12 @@ export class AcknowledgedStatuses {
     );
   }
 
+  /** Does the CSMS know exactly this status? 1.6 has no `Occupied`: a
+   *  Preparing connector that starts Charging is a change (§4.9). */
+  includesExactly(connectorId: number, status: OCPPStatus): boolean {
+    return this.byConnector.get(connectorId) === status;
+  }
+
   /** A boot: every status is reported anew. */
   clear(): void {
     this.byConnector.clear();

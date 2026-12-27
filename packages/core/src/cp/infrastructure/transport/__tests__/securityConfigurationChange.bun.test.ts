@@ -76,7 +76,7 @@ async function connectedStation(
     {},
     [],
     "OCPP-1.6J",
-    {},
+    { bootOnReconnect: "always" },
     securityProfile,
     OLD_KEY,
     undefined,

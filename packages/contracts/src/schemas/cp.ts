@@ -152,6 +152,12 @@ export const cpParamsBaseSchema = z.object({
     .describe(
       'OCPP 1.6 only (JSON and SOAP): the decimal separator of every SampledValue.value the station sends (MeterValues, StopTransaction.transactionData). "." (default) is the wire as before; "," sends "112,5" instead of "112.5", as some field charge points do (#1133). Refused (invalid_params) for OCPP 2.x, where the value is a JSON number, and for OCPP 1.2 / 1.5. cp.update without it keeps the current value',
     ),
+  bootOnReconnect: z
+    .enum(["spec", "always", "never"])
+    .optional()
+    .describe(
+      'When an automatic reconnect sends a BootNotification. "spec" (default): not while the boot data, the identity and the CSMS URL are those of the last Accepted boot (OCPP-J 1.6 section 5.4, 2.0.1 Part 4 section 5.4); a first connection, a reboot, an unanswered, Pending or Rejected last boot, changed data and a TriggerMessage still boot. "always": every connect boots, as many real stations do (on 2.x the key BootOnReconnect=true is the same). "never": no automatic reconnect boots, whatever changed (breaks the spec; for negative tests). SOAP stations always boot at connect. cp.update without it keeps the current value',
+    ),
   emptyMeterValues: z
     .boolean()
     .optional()

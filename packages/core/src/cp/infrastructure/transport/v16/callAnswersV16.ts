@@ -6,6 +6,7 @@ import type {
   MeterValuesRequestV16,
   StartTransactionRequestV16,
   StartTransactionResponseV16,
+  StatusNotificationRequestV16,
   StopTransactionRequestV16,
 } from "@ocpp-cp-simulator/ocpp/index";
 import type { OcppMessageErrorPayload } from "../OCPPWebSocket";
@@ -24,7 +25,7 @@ import { isRunningTransactionStartedBy } from "../../../domain/connector/Transac
 import type { DataTransferResult } from "../../../domain/types/DataTransfer";
 import type { Logger } from "../../../shared/Logger";
 import { LogType } from "../../../shared/Logger";
-import { OCPPAction } from "../../../domain/types/OcppTypes";
+import { OCPPAction, type OCPPStatus } from "../../../domain/types/OcppTypes";
 import { requestConnectorId, type RequestHistory } from "./outboundRequestsV16";
 import type { SerialCallQueueV16 } from "./serialCallQueueV16";
 import type { OcppMessagePayloadCallResult } from "./payloadTypesV16";
@@ -81,6 +82,14 @@ export class CallAnswersV16 {
     }
 
     const action = request.action;
+    if (action === OCPPAction.StatusNotification) {
+      // What the CSMS knows of each connector, for a reconnect without a boot.
+      const sent = request.payload as StatusNotificationRequestV16;
+      this._chargePoint.noteStatusAcknowledged(
+        sent.connectorId,
+        sent.status as OCPPStatus,
+      );
+    }
     // #565: before the handler, which can stop the transaction (a Stop built
     // from here on takes this id when it is sent).
     if (

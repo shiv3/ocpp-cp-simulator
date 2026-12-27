@@ -196,6 +196,74 @@ c201("reconnect-boot-data-changed", async (r) => {
   await r.reconnected();
   await settle(r);
 });
+// OCPP-J 1.6 §5.4: after a reconnect the station sends no BootNotification
+// while the boot data is unchanged (the rig runs 1.6 cases with
+// `bootOnReconnect: "always"` unless a case asks for the default).
+const spec16 = { transportOptions: { bootOnReconnect: "spec" } } as const;
+c16(
+  "reconnect-spec-no-boot",
+  async (r) => {
+    r.csms.dropConnection();
+    await r.reconnected();
+    await settle(r);
+  },
+  spec16,
+);
+// A connector status changed while offline is reported after the reconnect,
+// the unchanged ones are not (1.6 §4.9).
+c16(
+  "reconnect-spec-status-changed-offline",
+  async (r) => {
+    r.csms.dropConnection();
+    await wait(50);
+    r.plugIn(1);
+    await r.reconnected();
+    await settle(r);
+  },
+  spec16,
+);
+// A transaction stopped while offline is delivered after the reconnect, with
+// no BootNotification before it.
+c16(
+  "reconnect-spec-kept-stop-transaction",
+  async (r) => {
+    await charging(r);
+    r.csms.dropConnection();
+    await wait(50);
+    await r.cp.stopTransaction(1);
+    await r.reconnected();
+    await settle(r);
+  },
+  spec16,
+);
+// Changed boot data is a reason to boot again (§5.4).
+c16(
+  "reconnect-spec-boot-data-changed",
+  async (r) => {
+    (r.cp as any)._bootNotification = {
+      ...(r.cp as any)._bootNotification,
+      firmwareVersion: "2.0",
+    };
+    r.csms.dropConnection();
+    await r.reconnected();
+    await settle(r);
+  },
+  spec16,
+);
+// "never": no automatic reconnect boots, even with changed data (breaks §5.4).
+c16(
+  "reconnect-never-boot-data-changed",
+  async (r) => {
+    (r.cp as any)._bootNotification = {
+      ...(r.cp as any)._bootNotification,
+      firmwareVersion: "2.0",
+    };
+    r.csms.dropConnection();
+    await r.reconnected();
+    await settle(r);
+  },
+  { transportOptions: { bootOnReconnect: "never" } },
+);
 both("ns-remote-start-order", async (r) => {
   latency(r, 200);
   await r.remoteStart("A");

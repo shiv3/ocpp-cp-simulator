@@ -141,6 +141,12 @@ export function persistCreate(
         init.meterValueDecimalSeparator === "," ? "," : null,
       ],
       ["empty_meter_values", init.emptyMeterValues ? 1 : null],
+      [
+        "boot_on_reconnect",
+        init.bootOnReconnect && init.bootOnReconnect !== "spec"
+          ? init.bootOnReconnect
+          : null,
+      ],
     ],
     ["cp_id"],
     // The row keeps the time it was first created.

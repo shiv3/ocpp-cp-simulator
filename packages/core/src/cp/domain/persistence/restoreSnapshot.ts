@@ -22,6 +22,7 @@ import {
   isSavedConnection,
   type SavedConnection,
 } from "../charge-point/StationContinuation";
+import type { StationDocument } from "../../../station-kernel/stationDocument";
 import type { TariffCostState } from "../../../station-kernel/tariffCost";
 import { VEHICLE_NOT_RESTORED } from "./continueConnectors";
 import type { PersistedEngineState } from "../engine/ChargerState";
@@ -179,6 +180,7 @@ export function planRestore(
   const { station } = snapshot;
   const live = liveConnectors(snapshot);
   const connection = connectionOf(snapshot);
+  checkConnectionSlices(station);
   const tariffCost = tariffCostOf(station.tariffCost);
   const heldInOutage = {
     reservations: (connection?.outage?.reservations.length ?? 0) > 0,
@@ -551,13 +553,17 @@ function reservationsOf(
 ): ReservationValue[] {
   if (list === undefined) return [];
   if (!Array.isArray(list)) return bad("reservations are not a list");
+  const text = (value: unknown) =>
+    value === undefined || typeof value === "string";
   for (const r of list) {
     if (
       !Number.isInteger(r?.reservationId) ||
       !Number.isInteger(r.connectorId) ||
       !Number.isFinite(r.expiresAt) ||
       !Number.isFinite(r.createdAt) ||
-      typeof r.idTag !== "string"
+      typeof r.idTag !== "string" ||
+      !text(r.parentIdTag) ||
+      !text(r.connectorType)
     ) {
       return bad("reservations hold one that is not a reservation");
     }
@@ -573,37 +579,68 @@ function profilesOfSlice(
   if (typeof state !== "object" || state === null) {
     return bad("charging profiles are not a document");
   }
-  const lists = [
-    state.station ?? [],
+  return [
+    ...profilesOf(state.station ?? []),
     ...Object.entries(state.connectors ?? {})
       .sort(([a], [b]) => Number(a) - Number(b))
-      .map(([, list]) => list),
+      .flatMap(([, list]) => profilesOf(list)),
   ];
-  const all: ChargingProfileValue[] = [];
-  for (const list of lists) {
-    if (!Array.isArray(list))
-      return bad("charging profiles hold a list that is not one");
-    for (const p of list) {
-      if (
-        !Number.isInteger(p?.chargingProfileId) ||
-        !Number.isInteger(p.connectorId) ||
-        !Array.isArray(p.chargingSchedulePeriods)
-      ) {
-        return bad("charging profiles hold one that is not a profile");
-      }
-      all.push(p);
-    }
-  }
-  return all;
 }
 
-/** The connection of the file, checked; none in the file of an older build. */
+function profilesOf(
+  list: readonly ChargingProfileValue[],
+): ChargingProfileValue[] {
+  if (!Array.isArray(list))
+    return bad("charging profiles hold a list that is not one");
+  for (const p of list) {
+    if (
+      !Number.isInteger(p?.chargingProfileId) ||
+      !Number.isInteger(p.connectorId) ||
+      !Array.isArray(p.chargingSchedulePeriods) ||
+      !p.chargingSchedulePeriods.every((period: { startPeriod?: unknown }) =>
+        Number.isFinite(period?.startPeriod),
+      )
+    ) {
+      return bad("charging profiles hold one that is not a profile");
+    }
+  }
+  return [...list];
+}
+
+/** The connection of the file, checked with all that is put back with it; none
+ *  in the file of an older build. */
 function connectionOf(snapshot: StationSnapshot): SavedConnection | undefined {
   const data = snapshot.connection?.data;
-  if (data === undefined) return undefined;
-  return isSavedConnection(data)
-    ? data
-    : bad("connection part is not a connection");
+  if (snapshot.connection === undefined) return undefined;
+  if (!isSavedConnection(data)) {
+    return bad("connection part is not a connection");
+  }
+  reservationsOf(data.outage?.reservations);
+  profilesOf(
+    (data.outage?.profiles ?? []) as unknown as ChargingProfileValue[],
+  );
+  return data;
+}
+
+/** The slices a connection goes on with are what they say. */
+function checkConnectionSlices({ registration, timers }: StationDocument) {
+  const facts: unknown = registration;
+  if (
+    facts !== undefined &&
+    (typeof facts !== "object" ||
+      facts === null ||
+      Object.values(facts).some((v) => v !== true && typeof v !== "string"))
+  ) {
+    bad("registration is not one");
+  }
+  if (
+    timers !== undefined &&
+    (typeof timers?.deadlines !== "object" ||
+      timers.deadlines === null ||
+      !Object.values(timers.deadlines).every((d) => Number.isFinite(d?.dueAt)))
+  ) {
+    bad("timers are not a document");
+  }
 }
 
 /** The tariffs and costs of the file, checked. */

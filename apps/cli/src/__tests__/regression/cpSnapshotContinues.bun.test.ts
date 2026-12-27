@@ -287,6 +287,73 @@ describe("an import that keeps the open session goes on where it was", () => {
     expect(linkOf("dst")).toEqual(linkOf("src")!);
   });
 
+  it("refuses a file whose connection is not one, before anything changes", async () => {
+    const { registry, deps } = await halfway();
+    const { file } = exportCpSnapshot(deps, { cpId: "src" });
+    const saved = { cpId: "dst", replace: true, keepConnection: true };
+    const reservation = {
+      reservationId: 1,
+      connectorId: 1,
+      idTag: "TAG",
+      expiresAt: ORIGIN,
+      createdAt: ORIGIN,
+    };
+    const profile = {
+      chargingProfileId: 1,
+      connectorId: 0,
+      chargingSchedulePeriods: [{ startPeriod: 0, limit: 1 }],
+    };
+    const fileWith = (
+      outage: Record<string, unknown>,
+      station: Record<string, unknown> = {},
+    ) => {
+      const broken = structuredClone(file) as {
+        snapshot: {
+          connection: { data: Record<string, unknown> };
+          station: Record<string, unknown>;
+        };
+      };
+      Object.assign(broken.snapshot.station, station);
+      Object.assign(broken.snapshot.connection.data, {
+        link: "waiting",
+        reconnect: { attempts: 1, dueAt: ORIGIN + 99_000 },
+        outage: {
+          since: ORIGIN,
+          status: "Available",
+          withdrawn: [[1, "Available"]],
+          reservations: [reservation],
+          profiles: [profile],
+          ...outage,
+        },
+      });
+      return broken as unknown as Record<string, unknown>;
+    };
+    const before = registry.get("dst");
+    const rows = exportCpSnapshot(deps, { cpId: "dst" });
+    for (const broken of [
+      fileWith({ profiles: [null] }),
+      fileWith({ profiles: [{ ...profile, chargingSchedulePeriods: null }] }),
+      fileWith({ profiles: [{ ...profile, chargingSchedulePeriods: [null] }] }),
+      fileWith({ reservations: [{ ...reservation, idTag: 5 }] }),
+      fileWith({ reservations: [{ ...reservation, parentIdTag: 5 }] }),
+      fileWith({ reservations: [{ ...reservation, connectorType: {} }] }),
+      fileWith({ withdrawn: [[1, "Broken"]] }),
+      fileWith({ status: "Charging" }),
+      fileWith({}, { registration: null }),
+      fileWith({}, { timers: {} }),
+      fileWith({}, { timers: { deadlines: { bootRetry: null } } }),
+    ]) {
+      expect(() => importCpSnapshot(deps, { ...saved, file: broken })).toThrow(
+        /the snapshot's/,
+      );
+      expect(registry.get("dst")).toBe(before);
+      expect(exportCpSnapshot(deps, { cpId: "dst" })).toEqual(rows);
+    }
+    // The same file with nothing broken in it is taken.
+    importCpSnapshot(deps, { ...saved, file: fileWith({}) });
+    expect(registry.get("dst")).not.toBe(before);
+  });
+
   it("refuses a file whose vehicle or metering is not one, before anything changes", async () => {
     const { registry, deps } = await halfway();
     const { file } = exportCpSnapshot(deps, { cpId: "src" });

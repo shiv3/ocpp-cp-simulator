@@ -12,7 +12,11 @@ import type { ChargePointHeartbeat } from "../services/ChargePointHeartbeat";
 import type { SimClock } from "../../shared/clock";
 import type { ChargePointSocket } from "../transport/ChargePointSocket";
 import type { Outbox } from "../transport/Outbox";
-import type { ChargePointStatus, OCPPStatus } from "../types/OcppTypes";
+import {
+  isChargePointStatus,
+  OCPPStatus,
+  type ChargePointStatus,
+} from "../types/OcppTypes";
 import type { BootLifecycle, BootState } from "./BootLifecycle";
 import type { ConfigurationStore } from "./ConfigurationStore";
 import type { ConnectorStatusControl } from "./ConnectorStatusControl";
@@ -57,14 +61,20 @@ export interface SavedConnection {
   readonly outage?: SavedOutage;
 }
 
+const STATUSES: readonly unknown[] = Object.values(OCPPStatus);
+
 const isStatusList = (value: unknown): boolean =>
   Array.isArray(value) &&
   value.every(
     (e) =>
-      Array.isArray(e) && Number.isInteger(e[0]) && typeof e[1] === "string",
+      Array.isArray(e) && Number.isInteger(e[0]) && STATUSES.includes(e[1]),
   );
 
-/** Whether `value` is a {@link SavedConnection} this build can go on from. */
+const isStationStatus = (value: unknown): boolean =>
+  typeof value === "string" && isChargePointStatus(value as OCPPStatus);
+
+/** Whether `value` is a {@link SavedConnection} this build can go on from. What
+ *  the lists of its outage hold is checked by the restore, as in the slices. */
 export function isSavedConnection(value: unknown): value is SavedConnection {
   if (typeof value !== "object" || value === null) return false;
   const c = value as Partial<SavedConnection>;
@@ -75,24 +85,17 @@ export function isSavedConnection(value: unknown): value is SavedConnection {
     typeof c.startupEventPending === "boolean" &&
     Number.isInteger(c.bootRetries) &&
     Number.isFinite(c.heartbeatSeconds) &&
-    typeof c.status === "string" &&
+    isStationStatus(c.status) &&
     isStatusList(c.acknowledged) &&
     (c.link !== "waiting" ||
       (Number.isInteger(reconnect?.attempts) &&
         Number.isFinite(reconnect?.dueAt))) &&
     (outage === undefined ||
       (Number.isFinite(outage?.since) &&
-        typeof outage.status === "string" &&
+        isStationStatus(outage.status) &&
         isStatusList(outage.withdrawn) &&
         Array.isArray(outage.profiles) &&
-        Array.isArray(outage.reservations) &&
-        outage.reservations.every(
-          (r) =>
-            Number.isInteger(r?.reservationId) &&
-            Number.isInteger(r.connectorId) &&
-            Number.isFinite(r.expiresAt) &&
-            Number.isFinite(r.createdAt),
-        )))
+        Array.isArray(outage.reservations)))
   );
 }
 

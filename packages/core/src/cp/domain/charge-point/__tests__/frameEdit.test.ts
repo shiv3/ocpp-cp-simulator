@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { applyFrameEdit, frameEditProblem, parsePath } from "../frameEdit";
+import {
+  applyFrameEdit,
+  formatStationTime,
+  frameEditProblem,
+  parsePath,
+  resolveStationRefs,
+  stationRefProblem,
+} from "../frameEdit";
 import { wireFaultsProblem } from "../wireFaults";
 
 describe("frameEdit", () => {
@@ -103,5 +110,67 @@ describe("chargerCapabilities.faults: wire rule actions", () => {
     [{ when: { on: "dropped" }, do: "lose" }, /changes a frame/],
   ])("refuses %j", (fault, message) => {
     expect(wireFaultsProblem([fault])).toMatch(message);
+  });
+});
+
+describe("station value references in set", () => {
+  it("accepts the station roots and refuses others", () => {
+    expect(
+      stationRefProblem({ $from: "station.connector.1.transactionId" }),
+    ).toBeNull();
+    expect(
+      stationRefProblem({
+        $from: "station.now",
+        offsetSeconds: -30,
+        format: "noFraction",
+        utcOffset: "+09:00",
+      }),
+    ).toBeNull();
+    expect(
+      stationRefProblem({ a: [{ $from: "station.connector.2.idTag" }] }),
+    ).toBeNull();
+    for (const bad of [
+      { $from: "station.connector.0.idTag" },
+      { $from: "station.connector.1.secret" },
+      { $from: "profile.x" },
+      { $from: "station.connector.1.idTag", extra: 1 },
+      { $from: "station.now", format: "local" },
+      { $from: "station.now", utcOffset: "9" },
+      { $from: "station.now", offsetSeconds: 1e9 },
+      { $from: "station.now", nope: 1 },
+    ]) {
+      expect(stationRefProblem(bad)).not.toBeNull();
+      expect(frameEditProblem({ x: bad }, undefined)).toMatch(/set "x"/);
+    }
+    expect(stationRefProblem({ other: 1, $note: "x" })).toBeNull();
+  });
+
+  it("formats the station time", () => {
+    const t = Date.UTC(2026, 11, 27, 0, 0, 5, 123);
+    expect(formatStationTime(t, {})).toBe("2026-12-27T00:00:05.123Z");
+    expect(formatStationTime(t, { format: "noFraction" })).toBe(
+      "2026-12-27T00:00:05Z",
+    );
+    expect(formatStationTime(t, { offsetSeconds: -10 })).toBe(
+      "2026-12-26T23:59:55.123Z",
+    );
+    expect(
+      formatStationTime(t, { utcOffset: "+09:00", format: "noFraction" }),
+    ).toBe("2026-12-27T09:00:05+09:00");
+    expect(formatStationTime(t, { utcOffset: "-05:30" })).toBe(
+      "2026-12-26T18:30:05.123-05:30",
+    );
+  });
+
+  it("resolves references, null where the station has nothing", () => {
+    const out = resolveStationRefs(
+      {
+        a: { $from: "station.connector.1.idTag" },
+        b: [{ $from: "station.connector.9.idTag" }],
+        c: 1,
+      },
+      (path) => (path.includes(".1.") ? "TAG" : undefined),
+    );
+    expect(out).toEqual({ a: "TAG", b: [null], c: 1 });
   });
 });

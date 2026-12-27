@@ -272,6 +272,13 @@ export function attachSocketIo(deps?: SocketIoDeps): SocketIoAttachment {
   };
 }
 
+let rpcRatePerSec = RPC_RATE_PER_SEC;
+
+/** `--rpc-rate-limit`: calls per second of one Socket.IO connection. */
+export function setRpcRatePerSec(rate: number): void {
+  rpcRatePerSec = rate;
+}
+
 export function registerSocketHandlers(
   io: SocketIoServer,
   deps?: SocketIoDeps,
@@ -285,7 +292,7 @@ export function registerSocketHandlers(
 
     const state: SocketRpcState = {
       inFlight: 0,
-      tokens: RPC_RATE_PER_SEC,
+      tokens: rpcRatePerSec,
       lastRefillMs: Date.now(),
       joinedScopes: new Set(),
       principal: authz.socketPrincipal(socket, runtimeDeps.principal),
@@ -391,7 +398,7 @@ async function handleRpc(
 ): Promise<void> {
   if (!consumeRpcToken(state)) {
     getGlobalMetricsRecorder()?.countRpc(rpcMethodLabel(request), "error");
-    const wait = Math.max(1, Math.ceil((1 - state.tokens) / RPC_RATE_PER_SEC));
+    const wait = Math.max(1, Math.ceil((1 - state.tokens) / rpcRatePerSec));
     ack(errorAck("rate_limited", "too many rpc calls per second", wait));
     return;
   }
@@ -905,8 +912,8 @@ function consumeRpcToken(state: SocketRpcState): boolean {
   const now = Date.now();
   const elapsedSeconds = Math.max(0, now - state.lastRefillMs) / 1_000;
   state.tokens = Math.min(
-    RPC_RATE_PER_SEC,
-    state.tokens + elapsedSeconds * RPC_RATE_PER_SEC,
+    rpcRatePerSec,
+    state.tokens + elapsedSeconds * rpcRatePerSec,
   );
   state.lastRefillMs = now;
   if (state.tokens < 1) return false;

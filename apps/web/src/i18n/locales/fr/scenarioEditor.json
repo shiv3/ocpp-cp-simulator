@@ -99,6 +99,7 @@
   "scenarioEditor.meterValue.stopModeEv": "Paramètres VE (kWh délivrés au VE)",
   "scenarioEditor.meterValue.stopModeManual": "Manuel (utilise maxTime / maxValue ci-dessous)",
   "scenarioEditor.noExtraConfig": "Ce type de nœud n’a pas de propriétés configurables.",
+  "scenarioEditor.configSet.failIfRefused": "Faire échouer l’exécution si la station refuse la valeur (clé inconnue, valeur non valide) ou si la clé est un secret",
   "scenarioEditor.node.callResponse": "Réponse à l’appel",
   "scenarioEditor.node.cancelReservation": "Annuler la réservation",
   "scenarioEditor.node.certQuirks": "Particularités de certificat",

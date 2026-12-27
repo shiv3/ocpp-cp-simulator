@@ -669,6 +669,10 @@ export type CertQuirksNodeData = BaseNodeData & {
 export type ConfigSetNodeData = BaseNodeData & {
   key: string;
   value: string; // string form, parsed by ConfigurationStore per the key's type
+  /** Fail the run when the station refuses the write (an unknown key, a value
+   *  that is not valid for it) or the key is a secret. Default: off, the
+   *  refusal is only logged. */
+  failIfRefused?: boolean;
 };
 
 /**

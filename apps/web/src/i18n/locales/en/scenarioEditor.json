@@ -98,6 +98,7 @@
   "scenarioEditor.meterValue.stopModeEv": "EV Settings (delivered kWh from EV)",
   "scenarioEditor.meterValue.stopModeManual": "Manual (use maxTime / maxValue below)",
   "scenarioEditor.noExtraConfig": "This node type does not have configurable properties.",
+  "scenarioEditor.configSet.failIfRefused": "Fail the run if the station refuses the value (unknown key, value not valid) or the key is a secret",
   "scenarioEditor.node.callResponse": "Call Response",
   "scenarioEditor.node.cancelReservation": "Cancel Reservation",
   "scenarioEditor.node.certQuirks": "Certificate Quirks",

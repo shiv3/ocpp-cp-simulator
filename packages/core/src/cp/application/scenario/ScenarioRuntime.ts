@@ -4,6 +4,7 @@ import { cancellablePromise } from "./cancellable";
 import type { ChargePoint } from "../../domain/charge-point/ChargePoint";
 import type { Connector } from "../../domain/connector/Connector";
 import type { ConfigurationValue } from "../../domain/charge-point/Configuration";
+import { isWriteOnlyConfigurationKey } from "../../domain/charge-point/configurationRedaction";
 import { OCPPStatus, ReservationStatus } from "../../domain/types/OcppTypes";
 import {
   releaseReserved,
@@ -594,10 +595,32 @@ export const createScenarioExecutorCallbacks = (
     onClearCertificateQuirks: () => {
       chargePoint.clearCertificateQuirks();
     },
-    onConfigSet: (key, value) => {
+    onConfigSet: (key, value, options) => {
       const before = chargePoint.configuration.get(key);
       const beforeText = before ? configurationValueText(before) : undefined;
-      chargePoint.configuration.applyChange(key, value, { operator: true });
+      // `failIfRefused`: a secret is not written from a scenario, and a
+      // refusal ends the run with the reason instead of a log line.
+      if (
+        options?.failIfRefused &&
+        isWriteOnlyConfigurationKey(before?.key ?? key)
+      ) {
+        throw new Error(
+          `configSet: ${key} is a secret and is not set from a scenario`,
+        );
+      }
+      const status = chargePoint.configuration.applyChange(key, value, {
+        operator: true,
+      });
+      if (
+        options?.failIfRefused &&
+        (status === "NotSupported" || status === "Rejected")
+      ) {
+        throw new Error(
+          status === "NotSupported"
+            ? `configSet: ${key} is not a key of this station`
+            : `configSet: ${key} refuses the value "${value}" (wrong type, outside its range or not allowed)`,
+        );
+      }
       // Only a write that changed the value is put back: a refused one left
       // it as it was.
       const after = chargePoint.configuration.get(key);

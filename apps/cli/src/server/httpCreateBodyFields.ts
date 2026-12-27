@@ -8,7 +8,10 @@ import { transportConfigSchema } from "@ocpp-cp-simulator/contracts/transportCon
 import { labelsSchema } from "@ocpp-cp-simulator/contracts/labels";
 import { modemConfigProblem } from "@ocpp-cp-simulator/core/cp/domain/modem/CellularModem";
 import { stationTopologyProblem } from "@ocpp-cp-simulator/core/cp/domain/topology/stationTopologyConfig";
-import { chargerCapabilitiesProblem } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargerCapabilities";
+import {
+  chargerCapabilitiesProblem,
+  withDefaultConnectors,
+} from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargerCapabilities";
 import {
   DISABLED_ACTION_ERROR_CODES,
   STATUS_TRANSITION_MODES,
@@ -386,8 +389,9 @@ export function readCapabilities(body: CreateBodyRecord): {
   if (body.chargerCapabilities !== undefined) {
     const problem = chargerCapabilitiesProblem(body.chargerCapabilities);
     if (problem) throw new Error(problem);
-    chargerCapabilities =
-      body.chargerCapabilities as ChargePointInitOptions["chargerCapabilities"];
+    chargerCapabilities = withDefaultConnectors(
+      body.chargerCapabilities as object,
+    );
   }
   let modem: ChargePointInitOptions["modem"];
   if (body.modem !== undefined) {

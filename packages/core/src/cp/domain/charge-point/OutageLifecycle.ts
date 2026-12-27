@@ -69,6 +69,7 @@ export interface OutageHost {
     | "reportConnectorStatus"
     | "statusWhenFree"
     | "updateConnectorStatus"
+    | "stationOptions"
   >;
   /** The boot facts the charge point shares with the boot lifecycle. */
   readonly state: BootState;
@@ -576,6 +577,8 @@ export class OutageLifecycle {
 
   reset(reason: BootReason): void {
     const host = this.host;
+    // What running scenarios set as station options does not outlive a reset.
+    host.chargePoint.stationOptions.releaseAll();
     this.prepareRestart(reason);
     const webSocket = host.webSocket();
     if (webSocket) {
@@ -598,6 +601,7 @@ export class OutageLifecycle {
    */
   dispose(): void {
     const host = this.host;
+    host.chargePoint.stationOptions.releaseAll();
     cancelPendingStarts(host.connectors().values(), host.writeConnector);
     const drivers = host.vehicleDrivers();
     for (const driver of drivers.values()) driver.dispose();

@@ -74,6 +74,18 @@ export class StationOptionsControl {
     scenario: {},
   };
 
+  /**
+   * What running scenarios wrote, in the order they wrote it. The scenario
+   * layer shows, per option, the latest entry; when its owner ends, the
+   * entry before it (an older scenario still running) shows, else the layer
+   * below.
+   */
+  private scenarioEntries: {
+    owner: string;
+    path: StationOptionPath;
+    value: unknown;
+  }[] = [];
+
   constructor(
     private readonly ocppVersion: string,
     created: StationOptions,
@@ -127,14 +139,32 @@ export class StationOptionsControl {
   set(
     layer: "runtime" | "scenario",
     options: StationOptions,
+    owner = "scenario",
   ): StationOptionPath[] {
     const patch = flatten(options);
     const before = this.layers[layer];
-    this.layers[layer] = { ...before, ...patch };
+    const entriesBefore = this.scenarioEntries;
+    if (layer === "scenario") {
+      const paths = Object.keys(patch);
+      this.scenarioEntries = [
+        ...entriesBefore.filter(
+          (e) => !(e.owner === owner && paths.includes(e.path)),
+        ),
+        ...Object.entries(patch).map(([path, value]) => ({
+          owner,
+          path: path as StationOptionPath,
+          value,
+        })),
+      ];
+      this.layers.scenario = this.scenarioValues();
+    } else {
+      this.layers[layer] = { ...before, ...patch };
+    }
     try {
       this.check(this.valuesInForce());
     } catch (error) {
       this.layers[layer] = before;
+      this.scenarioEntries = entriesBefore;
       throw error;
     }
     const written = Object.keys(patch) as StationOptionPath[];
@@ -142,11 +172,59 @@ export class StationOptionsControl {
     return written;
   }
 
-  /** Drop the `layer` value of `paths` (the layer below shows again). */
+  /**
+   * End what scenario `owner` wrote: its entries go, and each option shows
+   * the entry of an older running scenario, else the layer below. `paths`
+   * limits it to those options. Returns the options that changed.
+   */
+  release(
+    owner: string,
+    paths?: readonly StationOptionPath[],
+  ): StationOptionPath[] {
+    const gone = this.scenarioEntries.filter(
+      (e) =>
+        e.owner === owner && (paths === undefined || paths.includes(e.path)),
+    );
+    if (gone.length === 0) return [];
+    this.scenarioEntries = this.scenarioEntries.filter(
+      (e) => !gone.includes(e),
+    );
+    this.layers.scenario = this.scenarioValues();
+    const changed = [...new Set(gone.map((e) => e.path))];
+    this.onChange(this.effective(), changed);
+    return changed;
+  }
+
+  /** Every scenario entry goes (the station was reset or removed). */
+  releaseAll(): StationOptionPath[] {
+    const owners = new Set(this.scenarioEntries.map((e) => e.owner));
+    const changed = new Set<StationOptionPath>();
+    for (const o of owners) for (const p of this.release(o)) changed.add(p);
+    return [...changed];
+  }
+
+  private scenarioValues(): Values {
+    const out: Values = {};
+    for (const e of this.scenarioEntries) out[e.path] = e.value;
+    return out;
+  }
+
+  /** Drop the `layer` value of `paths` (the layer below shows again). A
+   *  scenario value is dropped for every scenario that wrote it. */
   remove(
     layer: "runtime" | "scenario",
     paths: readonly StationOptionPath[],
   ): StationOptionPath[] {
+    if (layer === "scenario") {
+      const hit = this.scenarioEntries.filter((e) => paths.includes(e.path));
+      this.scenarioEntries = this.scenarioEntries.filter(
+        (e) => !paths.includes(e.path),
+      );
+      this.layers.scenario = this.scenarioValues();
+      const gone = [...new Set(hit.map((e) => e.path))];
+      if (gone.length > 0) this.onChange(this.effective(), gone);
+      return gone;
+    }
     const next = { ...this.layers[layer] };
     const gone = paths.filter((p) => p in next);
     for (const p of gone) delete next[p];

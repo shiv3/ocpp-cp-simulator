@@ -1,7 +1,8 @@
 import type { ExternalLimitNodeData } from "./externalLimitNodeData";
 import type { FrameRuleNodeData } from "./frameRuleNodeData";
+import type { StationOptionNodeData } from "./stationOptionNodeData";
 
-export type { ExternalLimitNodeData, FrameRuleNodeData };
+export type { ExternalLimitNodeData, FrameRuleNodeData, StationOptionNodeData };
 import type { ScenarioMode } from "@ocpp-cp-simulator/contracts/scenario";
 import type { OCPPStatus } from "../../../domain/types/OcppTypes";
 import type { CurvePoint } from "../../../domain/connector/MeterValueCurve";
@@ -125,6 +126,9 @@ export enum ScenarioNodeType {
   // Schema 1.18: arm, release or take out wire rules (`chargerCapabilities.faults`
   // entries) for this run; whatever the run armed is put back when it ends.
   FRAME_RULE = "frameRule",
+  // Schema 1.18: set one station option for this run (the `scenario` layer of
+  // `cp.options.get`); it is gone when the run ends.
+  STATION_OPTION = "stationOption",
   // Schema 1.16: station verbs. Each wraps one control-plane operation the
   // station already has (`ev_ready`, `authorize`, `power.loss`, the network
   // simulation, `modem.command`, `set_ev_settings`), so a scenario can cause
@@ -765,6 +769,7 @@ export type ScenarioNodeData =
   | OcppCallNodeData
   | RawFrameNodeData
   | FrameRuleNodeData
+  | StationOptionNodeData
   | CallResponseNodeData
   | UseBehaviorNodeData
   | NotifyNodeData

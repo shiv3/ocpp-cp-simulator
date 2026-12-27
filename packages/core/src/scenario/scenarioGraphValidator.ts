@@ -418,6 +418,13 @@ export function validateScenarioGraph(def: {
       ...newerConstruct(def.schemaVersion, "1.18", { nodeId: ruleNode.id }),
     );
   }
+  // Schema 1.18: the stationOption node.
+  const optionNode = def.nodes.find((n) => n.type === "stationOption");
+  if (optionNode) {
+    issues.push(
+      ...newerConstruct(def.schemaVersion, "1.18", { nodeId: optionNode.id }),
+    );
+  }
 
   return issues;
 }

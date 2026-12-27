@@ -124,3 +124,33 @@ export const stationOptionsViewSchema = z.object({
   /** Which layer the value in force of each option comes from. */
   sources: z.record(z.string(), z.enum(STATION_OPTION_SOURCES)),
 });
+
+/**
+ * One option written as text (the `stationOption` scenario node): `path` and
+ * the value as the editor and the file give it. Booleans are `true`/`false`,
+ * a list is comma separated (empty: no entries). Throws a `Error` that names
+ * the option and what it accepts.
+ */
+export function stationOptionFromText(
+  path: StationOptionPath,
+  text: string,
+): StationOptions {
+  const [group, name] = path.split(".") as [string, string];
+  const trimmed = text.trim();
+  let value: unknown = trimmed;
+  if (path === "meter.emptyMeterValues") {
+    if (trimmed !== "true" && trimmed !== "false") {
+      throw new Error(`${path}: expected true or false, got "${text}"`);
+    }
+    value = trimmed === "true";
+  } else if (path === "smartCharging.profilesLostOn") {
+    value = trimmed === "" ? [] : trimmed.split(",").map((v) => v.trim());
+  }
+  const parsed = stationOptionsSchema.safeParse({ [group]: { [name]: value } });
+  if (!parsed.success) {
+    throw new Error(
+      `${path}: ${parsed.error.issues[0]?.message ?? "invalid value"} (got "${text}")`,
+    );
+  }
+  return parsed.data;
+}

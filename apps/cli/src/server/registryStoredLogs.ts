@@ -1,5 +1,9 @@
 import type { Database } from "@ocpp-cp-simulator/core/cp/domain/persistence/Database";
 import type { StoredLogEntry } from "@ocpp-cp-simulator/client/interfaces/ChargePointService";
+import {
+  clearLogRows,
+  readLogGap,
+} from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/logGaps";
 import { LogLevel } from "@ocpp-cp-simulator/core/cp/shared/Logger";
 import { redactSensitiveText } from "@ocpp-cp-simulator/core/cp/shared/redaction";
 import type { StoredLogsInfo } from "@ocpp-cp-simulator/contracts/index";
@@ -54,15 +58,16 @@ export function storedLogsInfo(
   const service = registry.get(cpId);
   service?.flushLogs();
   const memory = service?.chargePoint.logger.storeInfo();
-  const cleared = memory?.cleared ?? false;
+  const gap = database ? readLogGap(database, cpId) : null;
+  const cleared = (gap?.cleared || memory?.cleared) ?? false;
   const rows = database?.get<{ kept: number; oldest: string | null }>(
     "SELECT COUNT(*) AS kept, (SELECT timestamp FROM logs WHERE cp_id = ? " +
       "ORDER BY id ASC LIMIT 1) AS oldest FROM logs WHERE cp_id = ?",
     [cpId, cpId],
   );
-  if (rows && rows.kept > 0) {
+  if (gap && rows && rows.kept > 0) {
     const { kept, oldest } = rows;
-    return { kept, dropped: null, cleared, oldestTimestamp: oldest };
+    return { kept, dropped: gap.deleted, cleared, oldestTimestamp: oldest };
   }
   return {
     kept: memory?.kept ?? 0,
@@ -83,6 +88,6 @@ export function clearStoredLogs(
 ): void {
   const service = registry.get(cpId);
   service?.flushLogs();
-  database?.run("DELETE FROM logs WHERE cp_id = ?", [cpId]);
+  if (database) clearLogRows(database, cpId);
   service?.chargePoint.logger.clearLogs();
 }

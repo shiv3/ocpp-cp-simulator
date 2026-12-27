@@ -26,7 +26,7 @@ related:
   - control-plane.md
   - scenario-format.md
   - ../analyses/ems-lms-cosimulation-interop.md
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # Bidirectional charging and DER control (OCPP 2.1)
@@ -206,7 +206,8 @@ import power       = 0 while the period discharges; else the usual resolution
 ```
 
 - **Energy conservation.** The export register integrates the export power
-  per register tick (`Energy.Active.Export.Register`), the import register is
+  second by second (`Energy.Active.Export.Register`), with and without a meter
+  strategy ([when the seconds are computed](meter-realism.md#when-the-register-is-computed)), the import register is
   untouched, and the battery loses exactly the exported energy: with
   meter/SoC sync on, `SoC = initial + (imported − exported) / capacity`.
   3 kW for 600 s is 500 Wh, 5 % of a 10 kWh battery

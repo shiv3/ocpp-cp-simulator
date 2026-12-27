@@ -13,6 +13,7 @@
   "scenarioNodes.title.rawFrame": "原始帧（高级）",
   "scenarioNodes.title.stationReboot": "重启充电桩",
   "scenarioNodes.title.frameRule": "帧规则",
+  "scenarioNodes.title.stationOption": "充电桩选项",
   "scenarioNodes.title.externalLimit": "外部限值",
   "scenarioNodes.title.remoteStartTrigger": "远程启动触发器",
   "scenarioNodes.title.remoteStopTrigger": "远程停止触发器",

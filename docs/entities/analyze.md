@@ -127,9 +127,8 @@ description starts with "Uncertain, older log lines are missing":
 The notice also names each session that began before the first line; its start
 and duration in the report are too late and too short. Everything that lies
 within the lines kept is judged as before. The web console's Session Analysis
-tab does the same. With `--state-db`, rows removed by its retention are not
-counted yet, so nothing is marked for them. For a full history start the daemon
-with `--trace-output`.
+tab does the same. With `--state-db` this covers the rows its retention removed,
+also before a restart. For a full history start the daemon with `--trace-output`.
 
 ## Formats
 

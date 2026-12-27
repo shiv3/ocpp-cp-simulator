@@ -222,6 +222,24 @@ describe("csmsCallTrigger payload condition (issue #240)", () => {
     ).toBe(true);
   });
 
+  it("fails fast on a malformed $match matcher in the payload condition", async () => {
+    const cp = newChargePoint("CP-TRIG-MATCH-BAD");
+    const connector = cp.getConnector(1)!;
+    const errors: Error[] = [];
+    const callbacks = {
+      ...createScenarioExecutorCallbacks({ chargePoint: cp, connector }),
+      onError: (e: Error) => errors.push(e),
+    };
+    const executor = new ScenarioExecutor(
+      payloadTriggerScenario("Reset", { type: { $match: { nope: 1 } } }),
+      callbacks,
+    );
+    await timeout(executor.start(), 2000);
+    expect(errors.some((e) => /csmsCallTrigger\(Reset\)/.test(e.message))).toBe(
+      true,
+    );
+  });
+
   it("#349: a node spelled in 1.6 releases on the 2.0.1 CALL of the same action", async () => {
     const cp = newChargePoint("CP-TRIG-201", { version: "OCPP-2.0.1" });
     const connector = cp.getConnector(1)!;

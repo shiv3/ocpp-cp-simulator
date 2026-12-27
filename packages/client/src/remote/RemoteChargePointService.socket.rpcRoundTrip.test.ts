@@ -373,7 +373,10 @@ describe("RemoteChargePointService socket.io rpc", () => {
         name: "subscribeConfig",
         invoke: (service) => service.subscribeConfig(() => undefined),
         expected: [
-          { method: "events.subscribe", params: { scope: "config" } },
+          {
+            method: "events.subscribe",
+            params: { scope: "config", snapshot: "scope" },
+          },
           { method: "config.get", params: {} },
         ],
         results: [subscribeResult("config"), null],
@@ -861,7 +864,7 @@ describe("RemoteChargePointService socket.io rpc", () => {
         expected: [
           {
             method: "events.subscribe",
-            params: { scope: "scenario-definitions" },
+            params: { scope: "scenario-definitions", snapshot: "scope" },
           },
           {
             method: "scenario.definitions.list",
@@ -1079,14 +1082,22 @@ describe("RemoteChargePointService socket.io rpc", () => {
       {
         name: "subscribe",
         invoke: (service) => service.subscribe("cp-1", () => undefined),
-        expected: [{ method: "events.subscribe", params: { scope: "cp-1" } }],
+        expected: [
+          {
+            method: "events.subscribe",
+            params: { scope: "cp-1", snapshot: "scope" },
+          },
+        ],
         results: [subscribeResult("cp-1")],
       },
       {
         name: "subscribeRegistry",
         invoke: (service) => service.subscribeRegistry(() => undefined),
         expected: [
-          { method: "events.subscribe", params: { scope: "registry" } },
+          {
+            method: "events.subscribe",
+            params: { scope: "registry", snapshot: "scope" },
+          },
         ],
         results: [subscribeResult("registry")],
       },

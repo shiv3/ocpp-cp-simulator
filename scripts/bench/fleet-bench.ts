@@ -460,8 +460,8 @@ async function main(): Promise<void> {
     // before reading the id list.
     const sweep = (async (): Promise<void> => {
       // Before the first charge point exists, on purpose: the `events.subscribe`
-      // ack carries a snapshot of the whole fleet through an `ARRAY_1000`
-      // schema, so subscribing once the sweep is past 1000 charge points would
+      // ack carries a snapshot of the whole fleet through an `PER_STATION`
+      // schema, so subscribing once the sweep is past 10,000 charge points would
       // fail. A failure here reaches the `finally` and closes the pool.
       //
       // On **both** axes, unlike before: the idle axis drives nothing but

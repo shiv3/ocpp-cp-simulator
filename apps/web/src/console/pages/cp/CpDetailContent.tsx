@@ -31,7 +31,7 @@ import { useDataContext } from "@/data/providers/DataProvider";
 import { useServerInfo } from "@/data/hooks/useServerInfo";
 import { useProbeConnection } from "@/data/hooks/useProbeConnection";
 import { useActiveScenarioRuns } from "../../lib/useActiveScenarioRuns";
-import { useGlobalLogs } from "../../lib/useGlobalLogs";
+import { useFollowedLogs } from "../../lib/useGlobalLogs";
 import { usePanelParams } from "../../lib/usePanelParams";
 import type { ChargePointSnapshot } from "@ocpp-cp-simulator/client/interfaces/ChargePointService";
 import type {
@@ -105,7 +105,7 @@ const CpDetailContent: React.FC<CpDetailContentProps> = ({
   const scrolledToConnectorRef = useRef(false);
 
   const view = useChargePointView(cpId || null);
-  const { entries: globalLogEntries } = useGlobalLogs();
+  const { entries: globalLogEntries } = useFollowedLogs([cpId]);
   const [snapshot, setSnapshot] = useState<ChargePointSnapshot | undefined>();
   const [isConfigOpen, setIsConfigOpen] = useState(false);
   const [isLabelsOpen, setIsLabelsOpen] = useState(false);

@@ -168,6 +168,29 @@ value is kept as it is until a selection is set (a `cp.update` that names none w
 read selects no behavior. Only ids are stored, never code
 ([Control plane → Behaviors](control-plane.md#behaviors)).
 
+## When the connector row is written
+
+The register and the SoC of a charging connector move every second. Their row in `connector_runtime` is not written each
+time: a moved register marks it as behind memory, and it is written at the next checkpoint
+(`RepositoryStationStore.connectorMoved` / `checkpoint`):
+
+- a change of status, availability, cable or transaction, which writes the row at once as before;
+- **before every frame the station writes** (OCPP-J) or posts (SOAP), and before a message joins the stored queue. A
+  register the CSMS was told, or will be told from the queue, is therefore never ahead of the database, also when the
+  process is killed;
+- a sample added to the transaction-end history;
+- any other write of the same station, and any read of the row;
+- the end of a `clock.advance` / `clock.settle` on the [stepped clock](simulated-time.md), for all stations in one
+  database transaction;
+- the export and the import of a snapshot, a rebuild (`cp.update`) and a graceful shutdown;
+- at the latest 5 s of wall time after the register moved, for all stations in one database transaction. The bound is
+  wall time also with `--time-scale` and on the stepped clock.
+
+A graceful shutdown (SIGTERM, SIGINT) loses nothing. A process that is killed can lose the energy since the last checkpoint: at most 5 s of wall time, and nothing the CSMS
+knows. With a time scale of 60 that is up to five minutes of simulated charging. The API answers from memory, so it never shows a stored value that
+is behind. Someone who reads the SQLite file directly while the daemon runs sees the last checkpoint. A write that fails
+is reported and tried again at the next checkpoint.
+
 ## Migrations
 
 `runMigrations` (`schema.ts`) runs on every open. A database newer than the build's `SCHEMA_VERSION` is refused with `SchemaVersionMismatchError` before anything is written into it, and a stored version that is not a whole number is refused with `SchemaVersionCorruptError` (it used to skip every migration and be re-stamped as current); an older one is migrated forward and re-stamped. Versions 3..25 are the `if (stored < N)` branches inside `runMigrations` and stay there. From version 26 on, a migration is one file:
@@ -317,6 +340,27 @@ when it is under a second, which is a station that goes on where it was. The
 vehicle is `connectors.vehicle` in `notRestored` when the session is dropped,
 and when the file comes from a build that did not write it. A daemon restart
 after the import loses the vehicle settings, as it does without an import.
+
+**Reservations and charging profiles are left out by default, and kept on
+request.** A restart does not keep them (they are slices of the station
+document that no table stores), so an import does not either: they are named in
+`notRestored`. `keepReservations` puts back the reservations of the file once
+the station runs, as a station does after a connection loss that was not a
+reboot: each goes on with its expiry deadline on the station's clock, the
+connector stays Reserved, and one whose expiry has passed by that clock is gone
+and ends through the expiry path (the connector is reported Available, 2.x
+reports the reservation Expired). `keepChargingProfiles` installs the profiles
+of the file again, the station layer and each connector's, with the same
+effect as the CSMS installing them (`chargingProfileApplied` is emitted with
+source `SetChargingProfile`); a profile whose `validTo` has passed is left
+out. A `TxProfile` belongs to its transaction: it is put back only on a
+connector (on 2.x, an EVSE) whose open session is restored, so it needs
+`keepOpenSession` as well; otherwise the next, unrelated transaction would run
+under it. Other purposes do not depend on a session. The report says what was
+left out: `lapsedReservations` (kept reservations that had lapsed) and
+`droppedProfiles` (profiles over, and TxProfiles without their session). Both work for 1.6, 2.0.1 and 2.1, and are what a station that is moved
+(or saved and loaded by a harness) needs to go on as if it had not been
+stopped. Neither is in `notRestored` when kept.
 
 The control plane carries a file of up to 900,000 bytes; a larger station state
 cannot go through it.

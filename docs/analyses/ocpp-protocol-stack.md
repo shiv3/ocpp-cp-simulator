@@ -435,13 +435,17 @@ not sent: <message> (<reason>)`. A refused CALL makes `sendAction` return
   `false`. A refused CALLRESULT or CALLERROR throws `FrameRefusedError` before
   the transport sees it, as `JSON.stringify` threw on a value it could not
   write, so the CALL stays open and the station answers it `InternalError`.
+  An answer held back by a `delay` (or `delayMs`) override is encoded only
+  when it is written, after the CALL was answered: a refusal then is logged
+  and settles `write_failed`, with no `InternalError`, as a `JSON.stringify`
+  throw did there before.
 - **One normalization, on purpose.** The station's payload builders set
   optional members to `undefined`, which `JSON.stringify` drops and the SDK
   refuses. `withoutUndefinedMembers` drops them before encoding, which changes
   no byte JSON wrote, and nothing else: an `undefined` array element or a hole
   (JSON writes `null`), a `Date`, a class instance, a `toJSON` and a cycle are
   left for the SDK to refuse. It never throws: it does not walk past 256
-  levels or into an object already on its path. `codec/__tests__/ocppWire.test.ts`
+  levels, and it stops at the first cycle, returning the payload unwalked. `codec/__tests__/ocppWire.test.ts`
   pins each case. Whether the SDK should offer this as an explicit encode
   option, or the builders stop writing `undefined`, is a follow-up question.
 - **Two CALLERROR paths.** The station's own CALLERRORs (`NotImplemented`,
@@ -452,7 +456,10 @@ not sent: <message> (<reason>)`. A refused CALL makes `sendAction` return
   or `onBusy` answer, an inbound policy) is marked `expert: true` at its call
   site and goes through `FrameSender.sendExpertError`: written as given by
   `ocpp-rpc`'s encoder, any code (`FormatViolation` on 1.6, for example), and a
-  code outside the version's table is logged.
+  code outside the version's table is logged. A response override of mode
+  `callResult` is the user's payload in the same way: written as given, any
+  JSON value (an array, a number), as the `raw` and `callResultError` modes
+  are, with the CALL's id.
 - **Inbound** (`ws/wsNetworkSim.ts`, `dispatchIncomingFrame`), in order: the
   SDK decodes the frame, once; the #393 interceptor sees every array of 3 to 5
   elements, malformed or not, and a frame it consumes goes no further (no

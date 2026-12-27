@@ -1,4 +1,7 @@
-import { encodeCallResultError } from "@ocpp-cp-simulator/ocpp-rpc/index";
+import {
+  encodeCallResult,
+  encodeCallResultError,
+} from "@ocpp-cp-simulator/ocpp-rpc/index";
 import type { ChargePointBehaviorRegistry } from "../../../domain/engine/behaviorRules";
 import { BehaviorRegistry as DefaultBehaviorRegistry } from "../../../application/behavior/BehaviorRegistry";
 import type {
@@ -266,7 +269,13 @@ export class InboundCallGate {
         return;
       case "callResult":
         warn(`${prefix}CALLRESULT with the given payload (not validated)`);
-        exchange.reply(override.payload);
+        // The payload is the user's: written as given, any JSON value, not
+        // through the SDK, which refuses a CALLRESULT whose payload is not an
+        // object (and would refuse it only once a delayed write runs).
+        exchange.replyRaw(
+          encodeCallResult(exchange.messageId, override.payload),
+          { outcome: "CallResult" },
+        );
         return;
       case "raw":
         warn(`${prefix}raw frame (not validated)`);

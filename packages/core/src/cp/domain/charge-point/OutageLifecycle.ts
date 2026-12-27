@@ -502,7 +502,9 @@ export class OutageLifecycle {
     host.logSink().flush();
   }
 
-  reset(reason: BootReason): void {
+  /** What a restart of the station does before its connection comes back:
+   *  the next open boots, with `reason`. */
+  prepareRestart(reason: BootReason): void {
     const host = this.host;
     host.state.bootReason = reason;
     // `smartCharging.profilesLostOn: boot`: the profiles do not survive it.
@@ -513,6 +515,11 @@ export class OutageLifecycle {
     // The reset's own boot goes out at the next open, even when the link is
     // down and the connect below is deferred (#930).
     this.bootOnNextOpen = true;
+  }
+
+  reset(reason: BootReason): void {
+    const host = this.host;
+    this.prepareRestart(reason);
     const webSocket = host.webSocket();
     if (webSocket) {
       // WebSocket CP: use cause-aware internal reset (preserves reconnect reservation)

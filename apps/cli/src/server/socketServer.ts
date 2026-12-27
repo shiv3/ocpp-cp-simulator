@@ -119,7 +119,7 @@ import {
 } from "./registryEvents";
 import type { FileReloadManager } from "./FileReloadManager";
 import { electricalLimitRpc } from "./rpc/electricalRpcs";
-import { getClock, setClock } from "./rpc/clockRpcs";
+import { advanceClock, getClock, setClock, settleClock } from "./rpc/clockRpcs";
 import { processClockInfo } from "../timeScale";
 import {
   deleteScenarioDefinition,
@@ -638,6 +638,10 @@ export async function dispatchRpcCore(
       return getClock();
     case "clock.set":
       return setClock(call.params);
+    case "clock.advance":
+      return advanceClock(call.params);
+    case "clock.settle":
+      return settleClock(call.params);
     case "vehicle_profiles.list":
       return listVehicleProfiles(deps);
     case "vehicle_profiles.save":

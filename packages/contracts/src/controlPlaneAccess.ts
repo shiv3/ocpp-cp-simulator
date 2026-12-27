@@ -231,6 +231,8 @@ export const METHOD_PERMISSIONS: Record<RpcMethodName, AccessRequirement> = {
   // changes the time of every station of the daemon.
   "clock.get": "cp:read",
   "clock.set": "server:manage",
+  "clock.advance": "server:manage",
+  "clock.settle": "server:manage",
 };
 
 /**

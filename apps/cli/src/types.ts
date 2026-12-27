@@ -127,6 +127,12 @@ export interface CLIOptions {
    * with no `--time-scale` it runs at 1. Absent: the wall time of the start.
    */
   readonly timeOrigin?: number;
+  /**
+   * `--time-mode stepped` (#1622): the process clock moves only when the
+   * control plane says so (`clock.advance`); `--time-origin` is its start.
+   * Not combinable with `--time-scale`.
+   */
+  readonly timeMode?: "stepped" | "real";
   /** Serve `GET /metrics` (Prometheus text exposition) in server mode. */
   readonly metrics: boolean;
   /**

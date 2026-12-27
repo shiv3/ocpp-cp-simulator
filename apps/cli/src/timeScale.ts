@@ -3,6 +3,10 @@ import {
   ScaledClock,
   type SimClock,
 } from "@ocpp-cp-simulator/core/cp/shared/clock";
+import {
+  createSteppedTime,
+  type SteppedTime,
+} from "@ocpp-cp-simulator/core/cp/infrastructure/time/steppedTime";
 import type { ClockInfo } from "@ocpp-cp-simulator/contracts/index";
 
 /**
@@ -26,6 +30,27 @@ let processTimeScale = 1;
 let sharedClock: SimClock = realClock;
 let sharedOrigin: number | null = null;
 
+// `--time-mode stepped` (#1622): one stepped clock for the process.
+let stepped: SteppedTime | null = null;
+
+/** Start the process on a stepped clock: time moves only on `clock.advance`. */
+export function setProcessSteppedTime(originMs?: number): void {
+  if (originMs !== undefined && !Number.isFinite(originMs)) {
+    throw new RangeError(
+      `time origin must be a finite epoch time in ms, got ${String(originMs)}`,
+    );
+  }
+  stepped = createSteppedTime({ start: originMs ?? realClock.now() });
+  sharedClock = stepped.clock;
+  sharedOrigin = stepped.now();
+  processTimeScale = 1;
+}
+
+/** The stepped time of this process, or null when it is not in stepped mode. */
+export function processSteppedTime(): SteppedTime | null {
+  return stepped;
+}
+
 export function setProcessTimeScale(scale: number, originMs?: number): void {
   if (!Number.isFinite(scale) || scale <= 0 || scale > MAX_TIME_SCALE) {
     throw new RangeError(
@@ -37,6 +62,7 @@ export function setProcessTimeScale(scale: number, originMs?: number): void {
       `time origin must be a finite epoch time in ms, got ${String(originMs)}`,
     );
   }
+  stepped = null;
   processTimeScale = scale;
   if (scale === 1 && originMs === undefined) {
     sharedClock = realClock;
@@ -51,7 +77,18 @@ export function setProcessTimeScale(scale: number, originMs?: number): void {
 }
 
 /** The `simulation` argument of a new charge point: the process clock when sped up, else none. */
-export function processSimulationOptions(): { clock?: SimClock } {
+export function processSimulationOptions(cpId?: string): {
+  clock?: SimClock;
+  seed?: string;
+} {
+  if (stepped) {
+    // Seeded, so two runs from one origin draw the same ids and jitter; the
+    // streams are per charge point, so the seed is shared.
+    return {
+      clock: cpId === undefined ? stepped.clock : stepped.clockFor(cpId),
+      seed: `stepped:${sharedOrigin}`,
+    };
+  }
   return sharedClock === realClock ? {} : { clock: processClock() };
 }
 
@@ -63,8 +100,22 @@ export function processClock(): SimClock {
 /** What `clock.get` and `server.info` report. */
 export function processClockInfo(): ClockInfo {
   const wall = realClock.now();
+  const next = stepped?.nextDueAt();
   return {
-    kind: sharedClock instanceof ScaledClock ? "scaled" : "real",
+    kind: stepped
+      ? "stepped"
+      : sharedClock instanceof ScaledClock
+        ? "scaled"
+        : "real",
+    ...(stepped
+      ? {
+          nextDueAt:
+            next === null || next === undefined
+              ? null
+              : new Date(next).toISOString(),
+          pendingTimers: stepped.pendingTimers,
+        }
+      : {}),
     scale: processTimeScale,
     now: new Date(sharedClock.now()).toISOString(),
     wallNow: new Date(wall).toISOString(),
@@ -82,6 +133,11 @@ export function retargetProcessClock(change: {
   scale?: number;
   now?: number;
 }): void {
+  if (stepped) {
+    throw new RangeError(
+      "the clock is stepped (--time-mode stepped): it moves only on clock.advance",
+    );
+  }
   if (!(sharedClock instanceof ScaledClock)) {
     throw new RangeError(
       "the daemon runs on the platform clock; start it with --time-scale or --time-origin to be able to change the clock",

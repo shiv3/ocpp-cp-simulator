@@ -486,6 +486,22 @@ describe("a refused or failed import", () => {
     expect(actions[0]).toBe("BootNotification");
     expect(actions.filter((a) => a === "Heartbeat").length).toBeGreaterThan(1);
     expect(heard.length).toBeGreaterThan(0);
+    // It is still heard when it decides not to answer a CALL (#1785).
+    old.chargePoint.setInboundCallPolicy("ClearCache", { kind: "ignore" });
+    const read = new Promise<void>((resolve) => {
+      const off = old.chargePoint.events.on("incomingCallCompleted", () => {
+        off();
+        resolve();
+      });
+    });
+    server.call("dst", "ClearCache", {});
+    await read;
+    expect(
+      await runRpc(deps, {
+        method: "clock.advance",
+        params: { by: 1000, budgetMs: 2000 },
+      }),
+    ).toMatchObject({ settled: true });
     server.mute.on = true;
     const waits = await runRpc(deps, {
       method: "clock.advance",

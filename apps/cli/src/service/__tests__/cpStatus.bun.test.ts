@@ -100,15 +100,22 @@ describe("getStatus", () => {
         startTime: new Date("2026-12-24T00:00:00.000Z"),
         tagId: "TAG",
         batteryCapacityKwh: 60,
+        meterStart: 100,
       },
       chargingProfiles: [],
       vehicleSnapshot: () => null,
+      operatingPoint: () => ({ acceptedW: 11_000 }),
     });
     const [c] = getStatus(host).connectors;
     expect(c.transactionId).toBe(42);
     expect(c.transactionStartTime).toBe("2026-12-24T00:00:00.000Z");
     expect(c.transactionTagId).toBe("TAG");
     expect(c.transactionBatteryCapacityKwh).toBe(60);
+    expect(c.metering).toEqual({
+      powerW: 11_000,
+      meterStartWh: 100,
+      energyFromPower: false,
+    });
   });
 
   test("heartbeat lastSentAt is an ISO string once sent", () => {

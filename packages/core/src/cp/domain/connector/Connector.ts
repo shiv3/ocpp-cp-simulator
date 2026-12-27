@@ -1216,9 +1216,9 @@ export class Connector {
     return this.meterScheduler.isActive();
   }
 
-  cleanup(): void {
+  cleanup({ power = false } = {}): void {
     this.meterScheduler.cleanup();
-    this.energy.integral.stop();
+    if (!power) this.energy.integral.stop();
   }
 
   dispose(): void {

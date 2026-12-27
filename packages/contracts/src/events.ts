@@ -110,6 +110,8 @@ interface FullCpConfig {
   meterValueDecimalSeparator?: "." | ",";
   /** #1134: periodic / clock-aligned samples go out with no sampled values. */
   emptyMeterValues?: boolean;
+  /** When a reconnect boots: "spec" (default), "always" or "never". */
+  bootOnReconnect?: "spec" | "always" | "never";
   capabilityProfile?: WireCapabilityProfile;
   /** Reconnect policy and WebSocket client options (#609, #611). */
   transport?: TransportConfigWire;
@@ -160,6 +162,7 @@ export function redactCp(config: FullCpConfig): WireCpConfig {
     reservationAuthorizeIdTag: config.reservationAuthorizeIdTag,
     meterValueDecimalSeparator: config.meterValueDecimalSeparator,
     emptyMeterValues: config.emptyMeterValues,
+    bootOnReconnect: config.bootOnReconnect,
     capabilityProfile: config.capabilityProfile
       ? {
           ...(config.capabilityProfile.disabledActions
@@ -276,6 +279,7 @@ export const wireCpConfigSchema = z
     reservationAuthorizeIdTag: z.boolean().optional(),
     meterValueDecimalSeparator: z.enum([".", ","]).optional(),
     emptyMeterValues: z.boolean().optional(),
+    bootOnReconnect: z.enum(["spec", "always", "never"]).optional(),
     capabilityProfile: z
       .object({
         disabledActions: z.array(STR_256).optional(),
@@ -428,6 +432,28 @@ export const vehicleStatusWireSchema = z
 
 export type VehicleStatusWire = z.infer<typeof vehicleStatusWireSchema>;
 
+/**
+ * What feeds a connector's energy register now, as the operating point has it
+ * (the record `Power.Active.Import` is reported from), so that a reader need
+ * not derive the power from two register readings and its own clock. Present
+ * while a transaction runs, and on a connector whose register integrates the
+ * reported power.
+ */
+export const meteringWireSchema = z
+  .object({
+    /** The active import power now, in watts. */
+    powerW: z.number().finite().min(0),
+    /** The register at the start of the running transaction (Wh); null
+     *  without one. */
+    meterStartWh: z.number().finite().nullable(),
+    /** `meter.energyFromPower`: the register integrates the reported power
+     *  and no auto-meter curve moves it. */
+    energyFromPower: z.boolean(),
+  })
+  .strict();
+
+export type MeteringWire = z.infer<typeof meteringWireSchema>;
+
 export const connectorStatusWireSchema = z
   .object({
     id: z.number().int().min(0),
@@ -455,6 +481,9 @@ export const connectorStatusWireSchema = z
     electricalLimit: electricalLimitSnapshotSchema.optional(),
     // #835: absent without a vehicle behavior (and from an older daemon).
     vehicle: vehicleStatusWireSchema.optional(),
+    // Absent outside a transaction (unless the register integrates the
+    // power), and from an older daemon.
+    metering: meteringWireSchema.optional(),
   })
   .strict();
 
@@ -632,6 +661,9 @@ export const cliEventWireSchema = z
   .object({
     event: z.string().max(128),
     data: z.unknown(),
+    /** When it happened on the stations' clock, ISO 8601 UTC. Sent by a
+     *  daemon on a simulated clock (scaled or stepped); absent on the
+     *  platform clock, where the receiver's own clock says the same. */
     timestamp: z.string().optional(),
   })
   .strict();

@@ -368,6 +368,17 @@ export class OCPPMessageHandler {
     return answer;
   }
 
+  /** Whether the answer to an expert call goes through the normal response
+   *  handling: when asked for, and by default for a BootNotification sent
+   *  while the station is not registered (a behavior or scenario that delays
+   *  the boot sends it itself; it is the station's registration). */
+  private appliesAnswer(request: ResolvedOcppCallRequest): boolean {
+    return (
+      request.applyResponse ??
+      (request.action === "BootNotification" && !this._chargePoint.bootAccepted)
+    );
+  }
+
   /** Expert OCPP call (#389). Rides the §4.1.1 serial queue like any CALL,
    *  but its answer goes to the caller, and to the result handlers only
    *  when `applyResponse` is set. */
@@ -403,6 +414,7 @@ export class OCPPMessageHandler {
     request = {
       ...request,
       payload: decision.payload as Record<string, unknown>,
+      applyResponse: this.appliesAnswer(request),
     };
     const id = this.generateMessageId();
     const answer = this._expertCalls.start(id, request);
@@ -599,10 +611,8 @@ export class OCPPMessageHandler {
 
   /** Called by the ChargePoint after the WebSocket has closed (during teardown,
    *  after the pipeline drain in Task 7 ordering). Cancels the in-flight timer,
-   *  salvages unsent queued CALLs, and clears the queue. The written-but-unanswered
-   *  in-flight CALL is not salvaged here (it keeps existing discard behavior);
-   *  it was already handled via onSerialSettled during the drain when the
-   *  settlement fired (socket_closed). */
+   *  salvages the unanswered transaction-related CALL (#1692) and the unsent
+   *  queued CALLs, and clears the queue. */
   public onWebSocketClosed(): void {
     this._delivery.clearInFlightOnClose();
     // No answer can reach a waiter over a closed socket; say so now rather
@@ -628,6 +638,12 @@ export class OCPPMessageHandler {
    *  CALL was queued. */
   public queueUnansweredTransactionCall(): boolean {
     return this._delivery.queueUnansweredTransactionCall();
+  }
+
+  public onTransactionCallSettled(
+    done: (how: "settled" | "closed") => void,
+  ): boolean {
+    return this._delivery.onTransactionCallSettled(done);
   }
 
   /**

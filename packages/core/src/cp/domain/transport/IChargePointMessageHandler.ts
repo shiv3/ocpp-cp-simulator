@@ -85,6 +85,14 @@ export interface IChargePointMessageHandler {
   /** Queue the transaction-related CALL written but not answered (1.6; the
    *  2.x handler queues it on close anyway). Absent means none. */
   queueUnansweredTransactionCall?(): boolean;
+  /**
+   * #1692: call `done` once the transaction-related CALL now awaiting its
+   * answer was answered or timed out (`settled`, before the next CALL goes
+   * out), or lost its connection (`closed`). A later call replaces `done`.
+   * Returns false, and never calls it, when no such CALL awaits an answer.
+   * Implemented on OCPP-J 1.6; absent means none.
+   */
+  onTransactionCallSettled?(done: (how: "settled" | "closed") => void): boolean;
   onWebSocketClosed(): void;
   flushPendingQueue(): void;
 }

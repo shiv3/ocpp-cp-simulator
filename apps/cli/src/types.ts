@@ -1,7 +1,11 @@
-import type { RolePreset } from "@ocpp-cp-simulator/contracts/controlPlaneAccess";
+import type { BootOnReconnectMode } from "@ocpp-cp-simulator/core/cp/domain/charge-point/bootOnReconnect";
+import type { WebConsoleBasicAuth } from "./server/basicAuthUsers";
 import type { BootstrapPacing } from "./server/bootstrapPacing";
 import type { TariffCostView } from "@ocpp-cp-simulator/contracts/tariffCost";
-import type { VehicleStatusWire } from "@ocpp-cp-simulator/contracts/events";
+import type {
+  MeteringWire,
+  VehicleStatusWire,
+} from "@ocpp-cp-simulator/contracts/events";
 import type {
   OcppSecurityProfile,
   OcppTlsOptions,
@@ -179,12 +183,7 @@ export interface CLIOptions {
    *  server returns 401 + `WWW-Authenticate: Basic realm="..."` so
    *  browsers prompt for credentials. Socket.IO authenticates in its
    *  handshake. */
-  readonly webConsoleBasicAuth: {
-    readonly username: string;
-    readonly password: string;
-    /** #979: `--web-console-basic-auth-role`; absent = admin. */
-    readonly role?: RolePreset;
-  } | null;
+  readonly webConsoleBasicAuth: WebConsoleBasicAuth | null;
   readonly vendor: string;
   /** Overrides of the BootNotification fields (a `suite run` profile's `station.serial`); absent: the defaults. */
   readonly bootNotification?: { readonly chargePointSerialNumber?: string };
@@ -306,6 +305,8 @@ export interface CLIOptions {
   readonly meterValueDecimalSeparator?: MeterValueDecimalSeparator;
   /** `--empty-meter-values` (#1134). See ChargePointInitOptions. */
   readonly emptyMeterValues?: boolean;
+  /** `--boot-on-reconnect`. See ChargePointInitOptions. */
+  readonly bootOnReconnect?: BootOnReconnectMode;
   /** `--reconnect-*` and `--boot-retry-limit` (#609). */
   readonly transport?: TransportConfig;
   readonly capabilityProfile?: ChargePointCapabilityProfile;
@@ -351,6 +352,8 @@ export interface ChargePointInitOptions {
   readonly meterValueDecimalSeparator?: MeterValueDecimalSeparator;
   /** Periodic / clock-aligned samples with no sampled values (#1134). */
   readonly emptyMeterValues?: boolean;
+  /** When a reconnect boots: "spec" (default), "always" or "never". */
+  readonly bootOnReconnect?: BootOnReconnectMode;
   /** Transport settings (#609): reconnect policy. Persisted. */
   readonly transport?: TransportConfig;
   readonly capabilityProfile?: ChargePointCapabilityProfile;
@@ -503,6 +506,8 @@ export interface ConnectorStatus {
   readonly electricalLimit?: ElectricalLimitSnapshotWire;
   /** What the vehicle behavior wants (#835); absent without one. */
   readonly vehicle?: VehicleStatusWire;
+  /** The power and what feeds the register; see `meteringWireSchema`. */
+  readonly metering?: MeteringWire;
 }
 
 export interface ChargePointStatus {
@@ -553,6 +558,7 @@ export interface ChargePointStatus {
     readonly reservationAuthorizeIdTag?: boolean;
     readonly meterValueDecimalSeparator?: MeterValueDecimalSeparator;
     readonly emptyMeterValues?: boolean;
+    readonly bootOnReconnect?: BootOnReconnectMode;
     readonly capabilityProfile?: ChargePointCapabilityProfile;
     readonly transport?: TransportConfig;
     readonly chargerCapabilities?: ChargerCapabilities;

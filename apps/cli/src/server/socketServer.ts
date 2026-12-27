@@ -16,7 +16,6 @@ import {
   RPC_TIMEOUT_MS,
   RpcFailure,
   isRpcMethod,
-  registryCpToWire,
   rpcRequestSchema,
   subscribeResultSchema,
   type Params,
@@ -25,7 +24,6 @@ import {
   type RpcErrorCode,
   type ServerInfo,
   type SimulatorConfigInput,
-  type StatusWire,
   type SubscribeResult,
 } from "@ocpp-cp-simulator/contracts/index";
 import type { ConnectorSettingsRepository } from "@ocpp-cp-simulator/client/interfaces/ConnectorSettingsRepository";
@@ -56,7 +54,6 @@ import {
   runFacadeOperation,
   type RpcTarget,
 } from "./rpc/facadeErrors";
-import { snapshotToFullCp, snapshotToWireStatus } from "./rpc/wireSnapshot";
 import { registerSocketAuth } from "./rpc/socketAuth";
 import * as authz from "./authz";
 import {
@@ -132,12 +129,7 @@ import {
   RegistryChargePointService,
   type RegistryConfigRepository,
 } from "./RegistryChargePointService";
-import {
-  CONFIG_EVENTS_SCOPE,
-  FILE_RELOAD_EVENTS_SCOPE,
-  SCENARIO_DEFINITIONS_EVENTS_SCOPE,
-  TRANSACTIONS_EVENTS_SCOPE,
-} from "./eventScopes";
+import { captureSubscribeSnapshot } from "./subscribeSnapshot";
 export const SOCKET_IO_PATH = "/socket.io/";
 export const SOCKET_IO_PING_INTERVAL_MS = 25_000;
 export const SOCKET_IO_PING_TIMEOUT_MS = 20_000;
@@ -825,7 +817,7 @@ async function subscribeSocket(
   socket: SocketIoSocket,
   state: SocketRpcState,
   deps: RuntimeSocketIoDeps,
-  { scope }: Params<"events.subscribe">,
+  { scope, snapshot = "full" }: Params<"events.subscribe">,
 ): Promise<SubscribeResult> {
   authz.authorizeSubscription(state.principal, scope); // before probing cpIds
   if (!isValidSubscribeScope(deps.registry, scope)) {
@@ -837,7 +829,7 @@ async function subscribeSocket(
 
   void socket.join(scope);
   state.joinedScopes.add(scope);
-  const result = await captureSubscribeSnapshot(deps.chargePointService, scope);
+  const result = await captureSubscribeSnapshot(deps, scope, snapshot);
   const parsed = subscribeResultSchema.safeParse(result);
   if (!parsed.success) throw new Error("subscribe snapshot failed validation");
   return parsed.data;
@@ -851,44 +843,6 @@ function unsubscribeSocket(
   authz.authorizeMethod(state.principal, "events.unsubscribe");
   void socket.leave(scope);
   state.joinedScopes.delete(scope);
-}
-
-async function captureSubscribeSnapshot(
-  chargePointService: RegistryChargePointService,
-  scope: string,
-): Promise<SubscribeResult> {
-  // `snapshot.cps` (built from snapshotToFullCp) always ships regardless of
-  // scope — the client unconditionally uses it to refresh its registry
-  // cache (see RemoteChargePointService.applySubscribeResult). `perCp`
-  // (built from snapshotToWireStatus, which maps every connector per CP) is
-  // only read for registry/wildcard/single-cpId scopes; the config and
-  // scenario-definitions scopes never populate it, so skip computing it for
-  // those instead of doing the per-connector work and discarding the result.
-  const wantsPerCp =
-    scope !== CONFIG_EVENTS_SCOPE &&
-    scope !== SCENARIO_DEFINITIONS_EVENTS_SCOPE &&
-    scope !== FILE_RELOAD_EVENTS_SCOPE &&
-    scope !== TRANSACTIONS_EVENTS_SCOPE;
-  const snapshots = await chargePointService.listChargePoints();
-
-  const perCp: Record<string, StatusWire> = {};
-  if (wantsPerCp) {
-    for (const snapshot of snapshots) {
-      if (scope === "*" || scope === "registry" || scope === snapshot.id) {
-        perCp[snapshot.id] = snapshotToWireStatus(snapshot);
-      }
-    }
-  }
-
-  return {
-    subscribed: [scope],
-    snapshot: {
-      cps: snapshots.map((snapshot) =>
-        registryCpToWire(snapshotToFullCp(snapshot)),
-      ),
-      perCp,
-    },
-  };
 }
 
 function isValidSubscribeScope(registry: CPRegistry, scope: string): boolean {

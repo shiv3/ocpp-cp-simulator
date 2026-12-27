@@ -8,6 +8,8 @@ export const SCENARIO_DEFINITIONS_EVENTS_SCOPE = "scenario-definitions";
 export const FILE_RELOAD_EVENTS_SCOPE = "file-reload";
 /** Only the start and the end of every charge point's transactions. */
 export const TRANSACTIONS_EVENTS_SCOPE = "transactions";
+/** What a list shows of every charge point, a few times a second at most. */
+export const SUMMARIES_EVENTS_SCOPE = "summaries";
 
 const RESERVED_CP_IDS: ReadonlySet<string> = new Set([
   "*",
@@ -16,6 +18,7 @@ const RESERVED_CP_IDS: ReadonlySet<string> = new Set([
   SCENARIO_DEFINITIONS_EVENTS_SCOPE,
   FILE_RELOAD_EVENTS_SCOPE,
   TRANSACTIONS_EVENTS_SCOPE,
+  SUMMARIES_EVENTS_SCOPE,
   // The web console stores its scenario library under this pseudo cpId.
   "__library__",
 ]);

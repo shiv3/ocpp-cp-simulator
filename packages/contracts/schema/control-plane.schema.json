@@ -14040,6 +14040,13 @@
         "scope": {
           "type": "string",
           "maxLength": 65536
+        },
+        "snapshot": {
+          "type": "string",
+          "enum": [
+            "full",
+            "scope"
+          ]
         }
       },
       "required": [
@@ -21982,6 +21989,140 @@
             "error"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "summaries"
+            },
+            "changed": {
+              "maxItems": 10000,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "cpId": {
+                    "type": "string",
+                    "maxLength": 65536
+                  },
+                  "status": {
+                    "type": "string",
+                    "maxLength": 65536
+                  },
+                  "connected": {
+                    "type": "boolean"
+                  },
+                  "error": {
+                    "type": "string",
+                    "maxLength": 65536
+                  },
+                  "heartbeat": {
+                    "type": "object",
+                    "properties": {
+                      "intervalSeconds": {
+                        "type": "number"
+                      },
+                      "lastSentAt": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "intervalSeconds",
+                      "lastSentAt"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "connectors": {
+                    "maxItems": 1000,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "status": {
+                          "type": "string",
+                          "maxLength": 65536
+                        },
+                        "meterValue": {
+                          "type": "number"
+                        },
+                        "soc": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "transactionId": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "run": {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "running",
+                                "paused",
+                                "stepping",
+                                "waiting"
+                              ]
+                            },
+                            "name": {
+                              "type": "string",
+                              "maxLength": 65536
+                            },
+                            "waitingFor": {
+                              "type": "string",
+                              "maxLength": 65536
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "name"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "status",
+                        "meterValue",
+                        "soc",
+                        "transactionId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "cpId",
+                  "status",
+                  "connected",
+                  "error",
+                  "heartbeat",
+                  "connectors"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "changed"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -22771,7 +22912,7 @@
       ]
     },
     "cp.list.result": {
-      "maxItems": 1000,
+      "maxItems": 10000,
       "type": "array",
       "items": {
         "$ref": "#/definitions/output.CpListItem"
@@ -23519,7 +23660,7 @@
       "type": "object",
       "properties": {
         "matched": {
-          "maxItems": 1000,
+          "maxItems": 10000,
           "type": "array",
           "items": {
             "type": "string",
@@ -23527,7 +23668,7 @@
           }
         },
         "succeeded": {
-          "maxItems": 1000,
+          "maxItems": 10000,
           "type": "array",
           "items": {
             "type": "string",
@@ -23535,7 +23676,7 @@
           }
         },
         "failed": {
-          "maxItems": 1000,
+          "maxItems": 10000,
           "type": "array",
           "items": {
             "type": "object",
@@ -23568,7 +23709,7 @@
       "type": "object",
       "properties": {
         "matched": {
-          "maxItems": 1000,
+          "maxItems": 10000,
           "type": "array",
           "items": {
             "type": "string",
@@ -23576,7 +23717,7 @@
           }
         },
         "started": {
-          "maxItems": 1000,
+          "maxItems": 10000,
           "type": "array",
           "items": {
             "type": "object",
@@ -23598,7 +23739,7 @@
           }
         },
         "failed": {
-          "maxItems": 1000,
+          "maxItems": 10000,
           "type": "array",
           "items": {
             "type": "object",
@@ -24745,7 +24886,7 @@
           "type": "object",
           "properties": {
             "cps": {
-              "maxItems": 1000,
+              "maxItems": 10000,
               "type": "array",
               "items": {
                 "$ref": "#/definitions/output.CpListItem"
@@ -24758,6 +24899,126 @@
               },
               "additionalProperties": {
                 "$ref": "#/definitions/output.StatusWire"
+              }
+            },
+            "summaries": {
+              "maxItems": 10000,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "cpId": {
+                    "type": "string",
+                    "maxLength": 65536
+                  },
+                  "status": {
+                    "type": "string",
+                    "maxLength": 65536
+                  },
+                  "connected": {
+                    "type": "boolean"
+                  },
+                  "error": {
+                    "type": "string",
+                    "maxLength": 65536
+                  },
+                  "heartbeat": {
+                    "type": "object",
+                    "properties": {
+                      "intervalSeconds": {
+                        "type": "number"
+                      },
+                      "lastSentAt": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "intervalSeconds",
+                      "lastSentAt"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "connectors": {
+                    "maxItems": 1000,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "status": {
+                          "type": "string",
+                          "maxLength": 65536
+                        },
+                        "meterValue": {
+                          "type": "number"
+                        },
+                        "soc": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "transactionId": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "run": {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "running",
+                                "paused",
+                                "stepping",
+                                "waiting"
+                              ]
+                            },
+                            "name": {
+                              "type": "string",
+                              "maxLength": 65536
+                            },
+                            "waitingFor": {
+                              "type": "string",
+                              "maxLength": 65536
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "name"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "status",
+                        "meterValue",
+                        "soc",
+                        "transactionId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "cpId",
+                  "status",
+                  "connected",
+                  "error",
+                  "heartbeat",
+                  "connectors"
+                ],
+                "additionalProperties": false
               }
             }
           },

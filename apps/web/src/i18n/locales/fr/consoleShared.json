@@ -210,5 +210,10 @@
   "consoleShared.import.quality.MEASURED": "mesurée",
   "consoleShared.import.quality.DERIVED": "dérivée de mesures",
   "consoleShared.import.quality.ESTIMATED": "estimée",
-  "consoleShared.import.quality.UNKNOWN": "origine inconnue"
+  "consoleShared.import.quality.UNKNOWN": "origine inconnue",
+  "consoleShared.pager.label": "Pages",
+  "consoleShared.pager.position": "Page {{page}} sur {{pages}}",
+  "consoleShared.pager.previous": "Précédent",
+  "consoleShared.pager.next": "Suivant",
+  "consoleShared.combobox.more": "{{more}} de plus : saisissez du texte pour filtrer"
 }

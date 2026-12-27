@@ -34,6 +34,7 @@ import type { RuntimeSocketIoDeps } from "../socketServer";
 import { refuseProvidedBlueprint, runFacadeOperation } from "./facadeErrors";
 export { soapCallbackRouteCpId, stripUndefined };
 import { soapCallbackRouteCpId, stripUndefined } from "./provisioningHelpers";
+import { fleetMemberParams } from "./fleetMemberParams";
 import {
   expandSoapUrl,
   expandStationParams,
@@ -468,7 +469,7 @@ function planFleet(
           {
             ...blueprint.params,
             ...(call.wsUrl !== undefined ? { wsUrl: call.wsUrl } : {}),
-            ...stripUndefined(member.overrides ?? {}),
+            ...fleetMemberParams(group, member, index),
             cpId,
             labels: labels.data,
           },
@@ -758,6 +759,7 @@ function mergeUpdateParams(
   preserveWhenMissing(merged, "securityProfile", init.securityProfile);
   preserveWhenMissing(merged, "authorizationKey", init.authorizationKey);
   preserveWhenMissing(merged, "cpoName", init.cpoName);
+  preserveWhenMissing(merged, "ocppIdentity", init.ocppIdentity);
   preserveWhenMissing(merged, "inboundValidation", init.inboundValidation);
   for (const key of [
     "txUpdatedMeterValues",
@@ -777,9 +779,7 @@ function mergeUpdateParams(
   preserveWhenMissing(merged, "tlsKeyPath", init.tlsKeyPath);
   preserveWhenMissing(merged, "tls", init.tls);
   // `behaviors` and `behaviorParams` stay omitted: CPRegistry.update keeps
-  // them (in memory and, for a run that holds fewer behaviors than the row
-  // names, the stored columns as they are).
-
+  // them (in memory, and the stored columns for a run with fewer behaviors).
   if (isRecord(merged.basicAuth) && init.basicAuth) {
     const basicAuth = { ...merged.basicAuth };
     if (

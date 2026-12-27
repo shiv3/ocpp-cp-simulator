@@ -519,6 +519,20 @@ export function readLabels(
   return labels;
 }
 
+/** The separate wire identity: `undefined` when absent, an Error when malformed. */
+export function readOcppIdentity(body: CreateBodyRecord): string | undefined {
+  if (body.ocppIdentity === undefined) return undefined;
+  if (
+    typeof body.ocppIdentity !== "string" ||
+    !/^[A-Za-z0-9._~-]{1,48}$/.test(body.ocppIdentity)
+  ) {
+    throw new Error(
+      "ocppIdentity must be 1-48 characters of letters, digits, '.', '_', '~' or '-'",
+    );
+  }
+  return body.ocppIdentity;
+}
+
 /** #618: `undefined` when absent, an Error when malformed. */
 function parseCapabilityProfile(
   value: unknown,

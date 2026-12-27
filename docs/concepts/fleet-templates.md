@@ -14,6 +14,7 @@ sources:
   - "issue #445"
 related:
   - control-plane.md
+  - multi-csms.md
   - state-persistence.md
   - network-simulation.md
   - scenario-format.md
@@ -22,7 +23,7 @@ related:
   - ../entities/mcp-endpoint.md
   - ../entities/web-console.md
   - ../analyses/fleet-load-and-observability-roadmap.md
-updated: 2026-11-15
+updated: 2026-12-27
 ---
 
 # Fleet templates
@@ -200,3 +201,12 @@ line's overrides apply to its charge points only.
 - A template saved over the control plane may name a blueprint or scenario
   template that does not exist yet; that is reported by `fleet.create`, not by
   `fleet.template.save`.
+
+## One CSMS per group
+
+A group may name its CSMS once with `csms` (`wsUrl`, optional `basicAuth`,
+`securityProfile`, `authorizationKey`, `cpoName`, `ocppVersion`), and a line may
+carry `ocppIdentity` (expanded like the id for a range). Merge order, later wins:
+the blueprint, the `fleet.create` call's `wsUrl`, the group's `csms`, the line's
+`overrides`; then the line's `ocppIdentity` and the `cpId`. See
+[Several CSMSs in one simulator](multi-csms.md).

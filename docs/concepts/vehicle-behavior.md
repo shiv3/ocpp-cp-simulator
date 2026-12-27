@@ -25,7 +25,7 @@ related:
   - meter-realism.md
   - control-plane.md
   - ../overview.md
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # Vehicle behavior
@@ -169,12 +169,13 @@ evSettings.targetSoc`) is the intent unless `intent` overrides it; progress is
   the `StartTransaction.conf` moves `Preparing` to `SuspendedEV`; on 2.x the
   `Started` event (or, with `TxStartPoint` `EVConnected`, the `Updated` that
   carries the idToken) reports `chargingState` `SuspendedEV`.
-- **2.x and an energy offer that has not started.** The driver suspends and
-  resumes a connector the EVSE is energizing. On 2.0.1 a transaction of a
-  ready EV can sit in `Preparing` until something starts the energy offer (the
-  simulator does not start it by itself); a vehicle that stops asking there
-  is only recorded as not ready, and the `SuspendedEV` update follows once the
-  connector is `Charging`.
+- **2.x and a connector that still shows `Preparing`.** A 2.x session charges
+  from its `Started` event on, and nothing moves its connector to `Charging` by
+  itself. A vehicle that pauses there changes the charging state all the same:
+  `Updated` with `SuspendedEV`, and with `Charging` when it asks again
+  (2.0.1 E02.FR.13, E01.FR.18; #1717). The connector follows. What counts is the
+  state last reported, so a pause before the `Started` event is only in that
+  event.
 - **StartTransaction.conf.** An EV that already is `SuspendedEV` with its energy
   offer withheld stays so when the CSMS accepts the transaction (1.6 §4.8); it
   was driven to `Charging` before.

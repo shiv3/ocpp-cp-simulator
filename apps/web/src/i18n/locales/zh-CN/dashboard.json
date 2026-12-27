@@ -8,6 +8,8 @@
   "dashboard.page.noMatch.hint": "请修改或清除上方的筛选条件。",
   "dashboard.page.panelLabel": "充电桩",
   "dashboard.logs.title": "消息日志",
+  "dashboard.logs.onRequest": "充电桩较多（{{total}}个），仅跟踪所选充电桩的日志。当前：{{selected}}",
+  "dashboard.logs.follow": "选择要跟踪的充电桩",
   "dashboard.logs.pause": "暂停",
   "dashboard.logs.resume": "继续",
   "dashboard.logs.downloadFailed": "下载日志失败：{{error}}",

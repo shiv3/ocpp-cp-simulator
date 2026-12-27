@@ -22,7 +22,17 @@ import {
   splitTraceRecords,
   type TraceSplit,
 } from "./splitTrace";
-import { fetchCpTraceOcppVersion, fetchStoredLogs } from "../client";
+import {
+  fetchCpTraceOcppVersion,
+  fetchStoredLogs,
+  fetchStoredLogsInfo,
+} from "../client";
+import {
+  linesAreMissing,
+  markUncertainFindings,
+  type MissingLogLines,
+} from "@ocpp-cp-simulator/trace/missingLogLines";
+import { missingLinesNotice, prependNotice } from "./missingLinesNotice";
 import { logLinesToTrace } from "@ocpp-cp-simulator/trace/logEntryToTrace";
 import { DEFAULT_HTTP_PORT } from "../server/constants";
 import type { AnalysisResult } from "@ocpp-debugkit/toolkit/reporter";
@@ -43,12 +53,15 @@ const DEFAULT_DAEMON_URL = `http://127.0.0.1:${DEFAULT_HTTP_PORT}`;
  * map to null and drop out here, which is why an all-chatter log yields empty
  * text and the caller reports "nothing to analyze".
  */
-async function fetchDaemonTraceJsonl(opts: AnalyzeOptions): Promise<string> {
+async function fetchDaemonTrace(
+  opts: AnalyzeOptions,
+): Promise<{ text: string; missing: MissingLogLines | null }> {
   const loc = {
     httpUrl: opts.httpUrl ?? DEFAULT_DAEMON_URL,
     basicAuth: opts.httpBasicAuth ?? null,
   };
   const lines = await fetchStoredLogs(loc, opts.cpId as string);
+  const missing = await fetchStoredLogsInfo(loc, opts.cpId as string);
   // The stored lines carry no version; stamp the station's so a 2.x station's
   // frames are excluded (counted) instead of read as 1.6. An unanswered
   // lookup keeps the version-less (1.6J) reading.
@@ -57,7 +70,7 @@ async function fetchDaemonTraceJsonl(opts: AnalyzeOptions): Promise<string> {
     chargePointId: opts.cpId,
     ...(ocppVersion ? { ocppVersion } : {}),
   });
-  return recordsToJsonl(records);
+  return { text: recordsToJsonl(records), missing };
 }
 
 // Shared with the web console's Session Analysis tab (issue #188 PoC item
@@ -232,10 +245,11 @@ export async function runAnalyze(opts: AnalyzeOptions): Promise<number> {
   // One chunk for the SDK reader (#886): the daemon's JSONL text, or the
   // file's raw bytes so the reader decodes UTF-8 and handles a BOM and CRLF.
   let source: [string] | [Buffer];
+  let missing: MissingLogLines | null = null;
   if (opts.fromDaemon) {
     let text: string;
     try {
-      text = await fetchDaemonTraceJsonl(opts);
+      ({ text, missing } = await fetchDaemonTrace(opts));
     } catch (err) {
       process.stderr.write(
         `Error: cannot read logs from daemon: ${
@@ -340,7 +354,11 @@ export async function runAnalyze(opts: AnalyzeOptions): Promise<number> {
         recordsToJsonl(group.records),
       );
       const sessions = buildSessionTimeline(events);
-      const failures = detectFailures(events, sessions);
+      const found = detectFailures(events, sessions);
+      const cut = linesAreMissing(missing)
+        ? markUncertainFindings(events, sessions, found)
+        : null;
+      const failures = cut?.failures ?? found;
       const summaries = summarizeSessions(sessions, failures);
       const result: AnalysisResult = {
         events,
@@ -359,9 +377,13 @@ export async function runAnalyze(opts: AnalyzeOptions): Promise<number> {
         format === "html"
           ? injectHtmlDisclaimer(generateHtmlReport(result))
           : appendMarkdownDisclaimer(generateMarkdownReport(result));
+      if (cut && missing) {
+        content = prependNotice(content, format, missing, cut.cutSessions);
+      }
 
       stderrSummaryLines.push(
-        `${group.id}: ${events.length} events, ${failures.length} failures`,
+        `${group.id}: ${events.length} events, ${failures.length} failures` +
+          (cut?.uncertain ? ` (${cut.uncertain} uncertain)` : ""),
       );
     } catch (err) {
       hadError = true;
@@ -414,6 +436,9 @@ export async function runAnalyze(opts: AnalyzeOptions): Promise<number> {
     process.stderr.write(`${line}\n`);
   }
   writeExclusionSummary(split.excluded);
+  if (linesAreMissing(missing)) {
+    process.stderr.write(`Note: ${missingLinesNotice(missing)}\n`);
+  }
   process.stderr.write(`${ANALYZE_DISCLAIMER}\n`);
 
   return hadError ? 1 : 0;

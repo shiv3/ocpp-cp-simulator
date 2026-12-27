@@ -266,6 +266,52 @@ describe("ConnectorCard: the connector as a charging session", () => {
     });
   });
 
+  it("on a stepped clock the session, the power and the target are the station's", async () => {
+    const iso = (minute: number) =>
+      new Date(Date.UTC(2031, 1, 3, 4, minute)).toISOString();
+    const { root } = await renderCard(
+      {
+        status: OCPPStatus.Charging,
+        transactionId: 9,
+        transactionStartTime: new Date(iso(0)),
+        meterValue: 5000,
+        metering: { powerW: 11_000, meterStartWh: 1000, energyFromPower: true },
+        evSettings: {
+          modelName: "Tesla Model 3",
+          batteryCapacityKwh: 75,
+          maxChargingPowerKw: 11,
+          initialSoc: 20,
+          targetSoc: 100,
+          vehicleBehavior: {
+            preset: "target-soc",
+            intent: { requestedEnergyWh: 15_000 },
+          },
+        },
+      },
+      {
+        getClock: vi.fn(async () => ({
+          kind: "stepped" as const,
+          scale: 1,
+          now: iso(25),
+          wallNow: iso(0),
+          origin: iso(0),
+        })),
+      },
+    );
+    unmount = () => act(() => root.unmount());
+
+    expect(figure("Session")).toContain("25 m 00 s");
+    expect(figure("Power")).toContain("11.0 kW");
+    expect(figure("Energy added")).toContain("4.00 kWh");
+    // 11 kWh left at 11 kW.
+    expect(card().textContent).toContain("Target 15.0 kWh");
+    expect(card().textContent).toContain("1 h 0 min");
+    expect(
+      card().querySelector('[data-testid="auto-meter-note"]')?.textContent,
+    ).toBe("the meter follows the vehicle's power, no curve applies");
+    expect(card().querySelector('[data-testid="power-ghost"]')).toBeNull();
+  });
+
   it("Config opens the dialog on EV; Edit curve… on Auto meter", async () => {
     const { root } = await renderCard({});
     unmount = () => act(() => root.unmount());

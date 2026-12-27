@@ -5,8 +5,9 @@
 // Lean on purpose: the bundle is evaluated once per VU, and every MB of source
 // costs ~2.7 MB of resident heap per VU on k6's engine (measured in #1126).
 // An OCPP 1.6J station over ws:// does not reach the OCPP 2.0.1 / 2.1 schema
-// registries (1.2 MB), X.509 / ASN.1 (0.5 MB), the SOAP XML parser (0.1 MB) or
-// the Node `ws` client, so they are replaced by stubs that fail loudly if used.
+// registries (1.2 MB), X.509 / ASN.1 (0.5 MB), the SOAP transport and its XML
+// parser (0.1 MB) or the Node `ws` client, so they are replaced by stubs that
+// fail loudly if used.
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -62,9 +63,41 @@ export async function buildEngine(
           };
         },
       );
+      // Wire rules (`chargerCapabilities.faults`, the frameRule node) are not
+      // part of the k6 engine: a station that asks for them is refused.
+      build.onLoad(
+        {
+          filter:
+            /packages\/core\/src\/cp\/domain\/charge-point\/wireFaults\.ts$/,
+        },
+        (args) => {
+          stubbed.add(relative(repoRoot, args.path));
+          return {
+            contents: `
+const NO = "wire rules are not available in the k6 engine";
+export class WireFaultsError extends Error {
+  constructor(message) { super("chargerCapabilities.faults: " + message); this.name = "WireFaultsError"; }
+}
+export const wireFaultsProblem = (faults) => (Array.isArray(faults) && faults.length === 0 ? null : NO);
+export class WireFaults {
+  constructor(faults) { if (faults.length > 0) throw new WireFaultsError(NO); }
+  get armedCount() { return 0; }
+  install() {}
+  arm() { throw new WireFaultsError(NO); }
+  disarm() { return 0; }
+  release() { return 0; }
+}`,
+            loader: "js",
+          };
+        },
+      );
       build.onResolve({ filter: leanRe }, (args) => {
         stubbed.add(args.path);
         return { path: join(here, "stubs/lean.js") };
+      });
+      build.onResolve({ filter: /\/transport\/soap$/ }, (args) => {
+        stubbed.add(args.path);
+        return { path: join(here, "stubs/soap.js") };
       });
       build.onResolve({ filter: /^ws$/ }, () => {
         stubbed.add("ws");

@@ -1,5 +1,6 @@
 import { runtime, type RuntimeServer, type SocketIoEngine } from "../runtime";
 import type { BunWebSocketHandler } from "../runtime/bun";
+import type { WebConsoleBasicAuth } from "./basicAuthUsers";
 import {
   Server as SocketIoServer,
   type Socket as SocketIoSocket,
@@ -164,10 +165,7 @@ export interface SocketIoDeps {
   readonly serverInfo?: ServerInfo;
   /** #622: per-charge-point wait of `cp.bulk` / `cp.scenario.run` (ms). */
   readonly cpBulkWaitMs?: number;
-  readonly webConsoleBasicAuth?: {
-    readonly username: string;
-    readonly password: string;
-  } | null;
+  readonly webConsoleBasicAuth?: WebConsoleBasicAuth | null;
   readonly configRepository?: SocketConfigRepository;
   readonly scenarioRepository?: ScenarioRepository;
   readonly connectorSettingsRepository?: ConnectorSettingsRepository;

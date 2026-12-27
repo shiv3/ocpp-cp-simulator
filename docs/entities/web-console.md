@@ -21,7 +21,7 @@ related:
   - open-ev-directory.md
   - ../concepts/operational-timeline.md
   - ../concepts/charging-sessions.md
-updated: 2026-12-21
+updated: 2026-12-27
 ---
 
 # Web console (browser UI)
@@ -502,32 +502,40 @@ bottom:
   does not send it again (#496). While a step's call runs the stepper waits; a failure shows under it.
 - **EV and battery**: an SVG battery whose fill follows the SoC (accent with a
   bolt while `Charging`, green once the SoC reaches the target, red when
-  `Faulted`, the foreground grey otherwise), a dashed line at the EV's target SoC, and the
+  `Faulted`, the foreground grey otherwise), a dashed line at the target, and the
   SoC as the hero figure (`—` without one). Under it: _Target 80 % · about
   3 h 27 min at 7.4 kW · Tesla Model 3_; the time to target is (target − SoC) /
   100 × capacity ÷ power, left out without power or SoC, and _Target reached_
-  once the SoC is there. The vehicle is the EV settings' model name, else the
+  once the SoC is there. The target is the one that ends the session: the SoC of the
+  vehicle behavior's intent, else the EV settings' target SoC, or the energy the
+  intent asks for when that comes first (_Target 14.0 kWh_, the line where it brings
+  the SoC to; `chargeTarget`). The vehicle is the EV settings' model name, else the
   preset whose battery and power match, else _Custom EV_. The battery is also a
   range input (`aria-label="State of charge (drag)"`): the figure follows the
   drag and `setConnectorSoc` is called on release (with SoC ↔ meter sync on,
   the meter is moved to match, as the former Meter & SoC dialog did).
 - **Figures** (a `dl`): **Energy added** (the register minus its value at
-  transaction start, `of <capacity> kWh`, a 3 px bar), **Power** (the slope of
-  the last two meter readings, kW, `max <EV max>`, a bar), **Session** (time
+  transaction start, `of <capacity> kWh`, a 3 px bar), **Power** (what the station reports
+  now, kW, `max <EV max>`, a bar), **Session** (time
   since the transaction started, `Tx #<id>`) and **Meter** (the register in
   kWh). The readings are kept per connector by `useConnectorPower` from the
-  `connector-meter` events and the snapshot, for the current transaction only:
-  a new transaction id starts them over. Snapshots carry no `meterStart`, so a
-  transaction the console meets half-way counts its energy from the first
-  reading it sees.
+  `connector-meter` and `connector-status` events and the snapshot, for the current
+  transaction only: a new transaction id starts them over, and past 720 readings
+  every other older one goes. The snapshot's `metering` gives the register at the
+  start and the power at once, also when the page is opened half-way. With a daemon
+  that sends neither, the power is the slope of the last two readings and the energy
+  counts from the first one seen. All times are the stations'
+  ([Simulated time](../concepts/simulated-time.md#the-web-console)).
 - **Power this session**: the readings' power as a line over a 14 % area, the
-  EV's max power as the top grid line, the configured auto meter curve as a
-  dotted ghost on the same time axis, a dot at the latest reading, `start` and
+  EV's max power as the top grid line, the auto meter curve as a
+  dotted ghost on the same time axis while it moves the register, a dot at the latest reading, `start` and
   `now` ticks; _no transaction_ without readings. Under it the auto meter row:
   a switch (**Auto meter values**, `setAutoMeterValueConfig` with `enabled`
   toggled, from the live configuration, else the saved one, else the default),
   `every <n> s · <energy> kWh over <m> min, peak <p> kW[, stop at target SoC]`
-  and **Edit curve…**, which opens the Config dialog on **Auto meter**.
+  (while it is off: that nothing moves the meter by itself, and this as what on
+  would do; with `meter.energyFromPower`: that the meter follows the vehicle's power
+  and no curve applies) and **Edit curve…**, which opens the Config dialog on **Auto meter**.
 - **Footer**: `Tag <tag>` while a transaction runs, and the collapsed
   **Charging profiles (n)** list (#422): each profile's purpose, kind, stack
   level and schedule periods, the one in effect marked **Current**, one whose

@@ -192,6 +192,7 @@ export const createScenarioExecutorCallbacks = (
   const run = {};
   // The wire rules this run armed, taken out when it ends (overlapping runs
   // each own theirs; frames the rules held go out when they are removed).
+  let wireArmed = false;
   const wireOwner = `scenario:${(wireOwnerSeq += 1)}`;
   const configKeys = new Set<string>();
   let unlockWritten = false;
@@ -465,7 +466,7 @@ export const createScenarioExecutorCallbacks = (
     },
     onRunEnded: () => {
       restoreStationSettings();
-      chargePoint.wireRules.disarm(wireOwner);
+      if (wireArmed) chargePoint.wireRules.disarm(wireOwner);
       for (const hook of openHooks) hook.abort();
       openHooks.clear();
       if (armedOwners.size === 0) return;
@@ -617,6 +618,7 @@ export const createScenarioExecutorCallbacks = (
       }
       if (data.action === "disarm")
         return chargePoint.wireRules.disarm(wireOwner);
+      wireArmed = true;
       chargePoint.wireRules.arm(wireOwner, data.rules ?? []);
       return data.rules?.length ?? 0;
     },

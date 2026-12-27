@@ -310,10 +310,32 @@ function installWireFaults(
     disconnect: () => parts.outage.disconnect(),
     sendRaw: (raw, gen) => socket.sendRaw(raw, gen),
     generation: () => socket.currentGeneration(),
+    stationValue: (path) => stationValueOf(ctx, path),
     log: (message) => ctx.logger().info(message, LogType.WEBSOCKET),
   });
   parts.wireRules.bind(wireFaults);
   if (wireFaults.armedCount > 0) wireFaults.install();
+}
+
+/** `station.connector.<n>.<field>` for a wire rule's `$from`. */
+function stationValueOf(ctx: StationContext, path: string): unknown {
+  const m = /^station\.connector\.(\d+)\.(\w+)$/.exec(path);
+  const connector = m === null ? undefined : ctx.connectors().get(Number(m[1]));
+  if (connector === undefined) return undefined;
+  switch (m![2]) {
+    case "transactionId": {
+      const tx = connector.transaction;
+      return tx ? (tx.cpTransactionId ?? tx.id) : undefined;
+    }
+    case "idTag":
+      return connector.transaction?.tagId;
+    case "meterWh":
+      return connector.meterValue;
+    case "status":
+      return connector.status;
+    default:
+      return undefined;
+  }
 }
 
 /**

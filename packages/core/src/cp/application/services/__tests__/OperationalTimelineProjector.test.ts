@@ -32,6 +32,7 @@ const T0 = Date.UTC(2026, 9, 27, 15, 21, 10);
 function buildChargePoint(
   ocppVersion = "OCPP-1.6J",
   connectorCount = 1,
+  transportOptions: Record<string, unknown> = {},
 ): ChargePoint {
   return createChargePoint(
     "CP-448",
@@ -44,7 +45,7 @@ function buildChargePoint(
     {},
     [],
     ocppVersion,
-    {},
+    transportOptions,
   );
 }
 
@@ -640,8 +641,27 @@ describe("OperationalTimelineProjector smart-charging profiles (#469)", () => {
     expect(cp.getConnector(1)!.chargingProfiles).toHaveLength(1);
   });
 
-  it("records the station profiles dropped when the connection closes", () => {
+  it("keeps the station profiles installed when the connection closes", () => {
     const cp = buildChargePoint();
+    cp.applyChargingProfile(
+      txDefault({ chargingProfileId: 1, connectorId: 0 }),
+      "SetChargingProfile",
+    );
+    cp.disconnect();
+
+    expect(
+      cp.timeline.query({ kinds: ["charging_profile_cleared"] }).total,
+    ).toBe(0);
+    expect(cp.stationProfiles.all()).toHaveLength(1);
+  });
+
+  it("records the station profiles dropped when the connection closes (profilesLostOn connectionLoss)", () => {
+    const cp = buildChargePoint("OCPP-1.6J", 1, {
+      chargerCapabilities: {
+        connectors: [],
+        smartCharging: { profilesLostOn: ["connectionLoss"] },
+      },
+    });
     cp.applyChargingProfile(
       txDefault({ chargingProfileId: 1, connectorId: 0 }),
       "SetChargingProfile",

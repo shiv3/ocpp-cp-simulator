@@ -23,7 +23,7 @@ related:
   - security-profiles.md
   - variable-monitoring.md
   - display-messages.md
-updated: 2026-12-25
+updated: 2026-12-27
 ---
 
 # State persistence
@@ -307,8 +307,10 @@ equivalence test does so and compares the frames).
 
 **With `keepOpenSession` the session goes on where it was.** What no row holds
 is put into the rebuilt station from the file: the vehicle at each connector
-(EV settings, plug-in time), the due time of the next periodic sample, and the
-fraction of a watt-hour the register had reached (`meter.energyFromPower`). A
+(EV settings, plug-in time), the due time of the next periodic sample, the
+seconds at which the register is integrated and the vehicle is looked at (their
+phase, and which comes first where they coincide), and the fraction of a
+watt-hour the register had reached (`meter.energyFromPower`). A
 sample whose time has passed is not sent late: the next one is the first on the
 same phase after now. The time the station was away delivers no energy, except
 when it is under a second, which is a station that goes on where it was. The

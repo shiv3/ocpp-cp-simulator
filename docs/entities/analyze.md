@@ -13,7 +13,7 @@ related:
   - ocpp-debugkit.md
   - ../concepts/trace-format.md
   - ../concepts/log-format.md
-updated: 2026-11-15
+updated: 2026-12-28
 ---
 
 # `analyze` subcommand
@@ -86,8 +86,9 @@ second trace format, and it requires no daemon restart.
   do; the two must be given together, since a half-specified credential is a
   misconfiguration, not a request for anonymous access.
 - `analyze --from-daemon` only sees what the log store still holds: with no
-  `--state-db`, that's the daemon's bounded in-memory Logger buffer, which
-  is lost on restart; with `--state-db`, it's the persisted `logs` table,
+  `--state-db`, that's the lines in the daemon's memory
+  (10,000 per charge point unless `--log-max-lines-per-cp` says otherwise), which
+  are lost on restart; with `--state-db`, it's the persisted `logs` table,
   which can itself be trimmed by the `logs.clear` RPC or `state.reset`
   ([State persistence](../concepts/state-persistence.md)). A
   session whose log lines have aged out or were cleared is invisible to
@@ -107,6 +108,28 @@ second trace format, and it requires no daemon restart.
   A connection or auth failure while fetching the logs (daemon unreachable,
   wrong `--http-basic-auth-*`, unknown `--cp-id`) is also reported and exits
   1, prefixed `Error: cannot read logs from daemon: `.
+
+### When older lines are missing
+
+The detector takes the first line it gets for the beginning of everything. When
+the daemon says (`logs.info`, see
+[Retention](../concepts/log-format.md#retention)) that older lines were dropped
+by a limit or cleared, the report starts with that notice and marks what may
+rest on them. Such a finding is shown and does not change the exit code; its
+description starts with "Uncertain, older log lines are missing":
+
+| Finding                        | Marked when                                                  |
+| ------------------------------ | ------------------------------------------------------------ |
+| `UNEXPECTED_START`             | always: the BootNotification or Authorize may be gone        |
+| `HEARTBEAT_INTERVAL_VIOLATION` | no BootNotification before it tells the interval             |
+| `SUSPICIOUS_SESSION_DURATION`  | the session began before the first line, so it looks shorter |
+
+The notice also names each session that began before the first line; its start
+and duration in the report are too late and too short. Everything that lies
+within the lines kept is judged as before. The web console's Session Analysis
+tab does the same. With `--state-db`, rows removed by its retention are not
+counted yet, so nothing is marked for them. For a full history start the daemon
+with `--trace-output`.
 
 ## Formats
 

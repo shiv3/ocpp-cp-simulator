@@ -10,6 +10,7 @@ import {
 } from "../events";
 import { subscribeParamsSchema, subscribeResultSchema } from "../envelope";
 import { connectionProbeResultSchema } from "../connectionProbe";
+import { storedLogsInfoSchema } from "../storedLogsInfo";
 import {
   tlsRootFingerprintSchema,
   tlsRootImportParamsSchema,
@@ -17,6 +18,11 @@ import {
   tlsRootSchema,
 } from "../tlsRoot";
 import { labelsSchema } from "../labels";
+import {
+  STATION_OPTION_PATHS,
+  stationOptionsSchema,
+  stationOptionsViewSchema,
+} from "../stationOptions";
 import { CHARGING_SESSION_OUTCOMES } from "../chargingSession";
 import { SCENARIO_RUN_EXECUTION_STATES, SCENARIO_VERDICTS } from "../scenario";
 import {
@@ -244,6 +250,12 @@ export const DAEMON_METHODS = {
     }),
     result: ANY,
   },
+  // What `logs.get` cannot tell, being a plain list: whether lines are missing
+  // before the first one. Ask after `logs.get`, so the count is never too low.
+  "logs.info": {
+    params: z.object({ cpId: NON_EMPTY_STR }),
+    result: storedLogsInfoSchema,
+  },
   "logs.clear": { params: z.object({ cpId: NON_EMPTY_STR }), result: ANY },
   "state.reset": { params: EMPTY, result: ANY },
   "config.get": {
@@ -353,6 +365,27 @@ export const DAEMON_METHODS = {
     result: z.object({
       key: STR_256,
       status: z.enum(CONFIG_KEY_SET_STATUSES),
+    }),
+  },
+  // Station options of a running charge point (see `stationOptionsSchema`).
+  // `cp.options.set` writes the runtime layer: `set` gives values, `remove`
+  // names options whose runtime value goes (back to the layer below).
+  // `invalid_params` for a value the station's version refuses (a decimal
+  // comma on 2.x), `not_found` for an unknown cpId. Every option is read when
+  // a decision is made, so a write is in force at once.
+  "cp.options.get": {
+    params: z.object({ cpId: NON_EMPTY_STR }),
+    result: stationOptionsViewSchema,
+  },
+  "cp.options.set": {
+    params: z.object({
+      cpId: NON_EMPTY_STR,
+      set: stationOptionsSchema.optional(),
+      remove: z.array(z.enum(STATION_OPTION_PATHS)).max(10).optional(),
+    }),
+    result: stationOptionsViewSchema.extend({
+      /** The options this call wrote or removed, by dotted path. */
+      changed: z.array(z.enum(STATION_OPTION_PATHS)),
     }),
   },
   // #1156: a running charge point's installed variable monitors (OCPP 2.x

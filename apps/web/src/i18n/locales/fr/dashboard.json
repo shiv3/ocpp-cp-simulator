@@ -155,6 +155,9 @@
   "dashboard.filter.connectors_other": "{{count}} connecteurs",
   "dashboard.logs.downloadPending": "Préparation du téléchargement des journaux…",
   "dashboard.logs.downloadDone": "Journaux téléchargés",
+  "dashboard.logs.downloadDoneCut_one": "Journaux téléchargés ; {{count}} ligne plus ancienne avait déjà été supprimée",
+  "dashboard.logs.downloadDoneCut_many": "Journaux téléchargés ; {{count}} lignes plus anciennes avaient déjà été supprimées",
+  "dashboard.logs.downloadDoneCut_other": "Journaux téléchargés ; {{count}} lignes plus anciennes avaient déjà été supprimées",
   "dashboard.logs.clearDone": "Journaux stockés effacés",
   "dashboard.logs.clearPending": "Effacement des journaux stockés…"
 }

@@ -90,6 +90,7 @@ export type EngineObservation =
       messageId: string;
       outcome: "result" | "error";
       payload: unknown;
+      request: unknown;
     }
   | {
       type: "callReceived";

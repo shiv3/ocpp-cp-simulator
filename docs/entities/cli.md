@@ -1492,7 +1492,7 @@ only: `--ocpp-version` accepts `1.6` and refuses anything else, as it always did
 | `--ocpp-version <v>`    | `1.6` only.                                                                                                     |
 | `--force`               | Overwrite a non-empty output directory.                                                                         |
 
-The output directory holds `engine.js` (the bundle, about 0.9 MB), `script.js` (k6 `options`, metrics, wiring),
+The output directory holds `engine.js` (the bundle, about 1.3 MB), `script.js` (k6 `options`, metrics, wiring),
 `scenario.json`, `behaviors/*.bundle.js` (when `--behavior` is given), `ids.example.json` and a README with the full
 environment-variable reference.
 

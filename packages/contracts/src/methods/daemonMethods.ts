@@ -195,6 +195,8 @@ export const DAEMON_METHODS = {
       droppedOpenSessions: ARRAY_1000(z.number().int()),
       appliedAvailability: ARRAY_1000(z.number().int()),
       droppedMessages: z.number().int(),
+      lapsedReservations: z.number().int(),
+      droppedProfiles: z.number().int(),
     }),
   },
   "cp.delete": {

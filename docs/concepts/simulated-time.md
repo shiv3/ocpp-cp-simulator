@@ -82,6 +82,13 @@ is run before time moves on, so the call loops until quiet. Two runs from one or
 against a CSMS that answers the same way write the same frames: message ids and jitter
 come from a per-station seeded generator. Concurrent calls are serialised.
 
+A charging session with `meter.energyFromPower` arms no timer for each second it charges, so `fired` is small and
+`nextDueAt` can be a minute away although the register moves
+([When the register is computed](meter-realism.md#when-the-register-is-computed)). To step to the next event of a
+fleet, use `nextDueAt`; to read a register at an instant, advance to it and read. The number of timers is what an
+advance costs: an hour of charging with a sample a minute fires about 200 per connector, and one per second more for
+each station a client follows.
+
 What a call waits for, per online station: CALLs it sent and has no answer to (or
 timeout of its own `MessageTimeout`), CALLs it **received** and has not answered yet (a
 handler that awaits real I/O), and a WebSocket handshake in progress. `quietMs` (default 0,

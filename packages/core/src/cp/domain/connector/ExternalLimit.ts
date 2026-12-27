@@ -36,6 +36,8 @@ export interface ExternalLimitValue {
  *  source. Empty or absent: no external cap (`Infinity`). */
 export interface ExternalTerm {
   limits: readonly ExternalLimitValue[];
+  /** The first instant (epoch ms) one of them runs out; absent: none does. */
+  until?: number;
 }
 
 /**

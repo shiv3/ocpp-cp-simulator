@@ -170,7 +170,8 @@ read selects no behavior. Only ids are stored, never code
 
 ## When the connector row is written
 
-The register and the SoC of a charging connector move every second. Their row in `connector_runtime` is not written each
+The register and the SoC of a charging connector move all the time ([every second of
+it](meter-realism.md#when-the-register-is-computed)). Their row in `connector_runtime` is not written each
 time: a moved register marks it as behind memory, and it is written at the next checkpoint
 (`RepositoryStationStore.connectorMoved` / `checkpoint`):
 
@@ -183,7 +184,7 @@ time: a moved register marks it as behind memory, and it is written at the next 
 - the end of a `clock.advance` / `clock.settle` on the [stepped clock](simulated-time.md), for all stations in one
   database transaction;
 - the export and the import of a snapshot, a rebuild (`cp.update`) and a graceful shutdown;
-- at the latest 5 s of wall time after the register moved, for all stations in one database transaction. The bound is
+- at the latest 5 s of wall time after the register moved or could have moved, for all stations in one database transaction. The bound is
   wall time also with `--time-scale` and on the stepped clock.
 
 A graceful shutdown (SIGTERM, SIGINT) loses nothing. A process that is killed can lose the energy since the last checkpoint: at most 5 s of wall time, and nothing the CSMS

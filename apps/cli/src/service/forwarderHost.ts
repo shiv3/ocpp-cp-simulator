@@ -4,6 +4,7 @@ import type { ConnectorRuntimeSnapshot } from "@ocpp-cp-simulator/core/cp/domain
 import type { AutoTrafficRunner } from "@ocpp-cp-simulator/core/cp/application/services/AutoTrafficRunner";
 import type { ChargePointInitOptions } from "../types";
 import type { CLIEvent, SessionSettledInfo } from "./cliEvents";
+import type { RegisterFollowers } from "./registerFollowers";
 import type { OCPPStatus } from "@ocpp-cp-simulator/core/cp/domain/types/OcppTypes";
 
 /**
@@ -17,6 +18,8 @@ export interface ForwarderHost {
   readonly connectorUnsubscribes: Array<() => void>;
   init: ChargePointInitOptions;
   readonly autoTraffic: Map<number, AutoTrafficRunner>;
+  /** The events of the register and the SoC, for whoever follows them. */
+  readonly registers: RegisterFollowers;
   emit(evt: CLIEvent): void;
   notifySessionSettled(info: SessionSettledInfo): void;
   persistConnectorRuntime(

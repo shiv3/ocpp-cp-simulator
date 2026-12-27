@@ -4,9 +4,10 @@
 // the raw text on the wire: ids, timestamps and key order included. Runs under
 // Bun only (the fake CSMS).
 import type { ChargePoint } from "../../cp/domain/charge-point/ChargePoint";
-import type { SimClock, TimerHandle } from "../../cp/shared/clock";
+import type { SimClock } from "../../cp/shared/clock";
 import { FakeCsms } from "../goldenWire/FakeCsms";
 import { OCPP_VERSION_STRING } from "../goldenWire/rig";
+import { LateClock } from "../LateClock";
 import type { Action, EquivalenceCase } from "./cases";
 import type { Engine } from "./engine";
 
@@ -35,6 +36,8 @@ export type Listening =
 export interface RunOptions {
   readonly pace: Pace;
   readonly listening: Listening;
+  /** Told how many timers of the station each advance of the clock fired. */
+  readonly onFired?: (timers: number) => void;
 }
 
 const SESSION_EVENTS = [
@@ -51,47 +54,7 @@ const SESSION_EVENTS = [
   "powerLost",
   "powerRestored",
 ] as const;
-const REGISTER_EVENTS = [
-  "connectorMeterValueChange",
-  "connectorSocChange",
-] as const;
-
-/** Timers of `base` that fire late by an amount drawn from the due instant. */
-class LateClock implements SimClock {
-  constructor(
-    private readonly base: SimClock,
-    private readonly maxLateMs: number,
-  ) {}
-  now(): number {
-    return this.base.now();
-  }
-  setTimeout(fn: () => void, ms: number): TimerHandle {
-    if (!(ms > 0)) return this.base.setTimeout(fn, ms);
-    return this.base.setTimeout(fn, ms + this.lateness(this.now() + ms));
-  }
-  clearTimeout(handle: TimerHandle): void {
-    this.base.clearTimeout(handle);
-  }
-  setInterval(fn: () => void, ms: number): TimerHandle {
-    const interval: { link: TimerHandle | null } = { link: null };
-    const arm = (): void => {
-      interval.link = this.setTimeout(() => {
-        arm();
-        fn();
-      }, ms);
-    };
-    arm();
-    return interval as unknown as TimerHandle;
-  }
-  clearInterval(handle: TimerHandle): void {
-    const { link } = handle as unknown as { link: TimerHandle | null };
-    if (link !== null) this.base.clearTimeout(link);
-  }
-  private lateness(due: number): number {
-    const h = Math.imul((due % 0x7fffffff) | 0, 0x9e3779b1) >>> 0;
-    return ((h ^ (h >>> 15)) >>> 0) % (this.maxLateMs + 1);
-  }
-}
+const REGISTER_EVENTS = ["meterValueChange", "socChange"] as const;
 
 function paceOf(engine: Engine, pace: Pace, base: SimClock): SimClock {
   if (pace.kind === "scaled") return new engine.ScaledClock(pace.scale, base);
@@ -123,7 +86,16 @@ export async function runCase(
   options: RunOptions,
 ): Promise<string[]> {
   const record: string[] = [];
-  const csms = new FakeCsms({ version: test.version, memory: true });
+  const csms = new FakeCsms({
+    version: test.version,
+    memory: true,
+    responders: Object.fromEntries(
+      Object.entries(test.answers ?? {}).map(([action, result]) => [
+        action,
+        () => ({ result }),
+      ]),
+    ),
+  });
   const time = engine.createSteppedTime({ start: START });
   const clock = paceOf(engine, options.pace, time.clockFor("CP-EQ"));
   const note = (what: string, value: unknown): void => {
@@ -155,8 +127,10 @@ export async function runCase(
     cp.events.on(name, (e) => note(name, e));
   }
   if (options.listening === "everything") {
-    for (const name of REGISTER_EVENTS) {
-      cp.events.on(name, (e) => note(name, e));
+    for (const [id, connector] of cp.connectors) {
+      for (const name of REGISTER_EVENTS) {
+        connector.events.on(name, (e) => note(`${name} ${id}`, e));
+      }
     }
   }
   for (const [key, value] of test.configuration) {
@@ -168,6 +142,7 @@ export async function runCase(
         ...connector.autoMeterValueConfig,
         enabled: true,
         intervalSeconds: test.strategySeconds,
+        stopAtTargetSoc: test.stopsAtTarget === true,
       };
     }
   }
@@ -184,6 +159,7 @@ export async function runCase(
         // cut off) never will be.
         { ignoreUnanswered: ["CP-EQ"] },
       );
+      options.onFired?.(result.fired);
       if (!result.settled) throw new Error(`${test.name}: did not settle`);
       if (left <= stepMs) return;
     }

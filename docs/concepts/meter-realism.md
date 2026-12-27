@@ -5,6 +5,8 @@ summary: Opt-in, seeded realism of the meter a connector reports — fluctuation
 sources:
   - packages/core/src/cp/domain/connector/MeterRealism.ts
   - packages/core/src/cp/domain/connector/OperatingPoint.ts
+  - packages/core/src/cp/domain/connector/ImportIntegral.ts
+  - packages/core/src/cp/domain/connector/DeliveryPlan.ts
   - packages/core/src/cp/domain/connector/MeterValueBuilder.ts
   - packages/core/src/cp/domain/connector/MeterValueScheduler.ts
   - packages/core/src/cp/domain/charge-point/MainMeter.ts
@@ -19,8 +21,9 @@ related:
   - scenario-format.md
   - control-plane.md
   - state-persistence.md
+  - simulated-time.md
   - ocpp-versions-and-transports.md
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # Meter realism
@@ -43,18 +46,18 @@ zod schema in `packages/contracts/src/chargerCapabilities.ts` and by
 `chargerCapabilitiesProblem`. They ride the existing `charge_points.charger_capabilities`
 JSON column, so no schema migration was needed.
 
-| Field (`meter.`)                   | Meaning                                                                                                                                                                                                                                                                                                                                     |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `seed`                             | Integer seed of every draw; 0 when absent.                                                                                                                                                                                                                                                                                                  |
-| `fluctuation.voltagePct`           | Half-width (0–50 %) of the uniform band around the voltage. Currents are derived from the fluctuated voltage, never past the bound's amperes: a sag lowers the power (#846).                                                                                                                                                                |
-| `fluctuation.powerPct`             | Same for the load. The register follows it, so energy stays the integral of the reported power.                                                                                                                                                                                                                                             |
-| `fluctuation.currentPct`           | Extra jitter on the current as a meter reads it, on top of the load.                                                                                                                                                                                                                                                                        |
-| `rampUp.shape` / `durationSeconds` | `linear` or `sigmoid` ramp from 0 to full power, measured from the transaction start.                                                                                                                                                                                                                                                       |
-| `phases.voltageImbalancePct`       | Presence of `phases` turns on `L1-N`, `L2-N`, `L3-N` (and unless `lineToLine: false`, `L1-L2`, `L2-L3`, `L3-L1`) Voltage samples and independent per-phase Current.Import and Power.Active.Import. The L-L voltage is computed from the two phase voltages 120° apart.                                                                      |
-| `phases.loadImbalancePct`          | Per-phase load deviation; the phase powers always add up to the connector power. A phase held at the bound's amperes passes its excess to the others (#846).                                                                                                                                                                                |
-| `export.powerW`                    | A V2X term: while `Charging` the connector exports this power (capped by the charger and the vehicle) and imports nothing.                                                                                                                                                                                                                  |
-| `sampledValues[]`                  | Overrides (below).                                                                                                                                                                                                                                                                                                                          |
-| `energyFromPower`                  | `true`: the import register integrates the `Power.Active.Import` the samples report (E = ∫P dt), every second, on every register read and at the stop. A configured increment or auto-meter curve then only paces the samples; a transaction with no meter strategy still accumulates. Absent: the register follows the increment or curve. |
+| Field (`meter.`)                   | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `seed`                             | Integer seed of every draw; 0 when absent.                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `fluctuation.voltagePct`           | Half-width (0–50 %) of the uniform band around the voltage. Currents are derived from the fluctuated voltage, never past the bound's amperes: a sag lowers the power (#846).                                                                                                                                                                                                                                                                                         |
+| `fluctuation.powerPct`             | Same for the load. The register follows it, so energy stays the integral of the reported power.                                                                                                                                                                                                                                                                                                                                                                      |
+| `fluctuation.currentPct`           | Extra jitter on the current as a meter reads it, on top of the load.                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `rampUp.shape` / `durationSeconds` | `linear` or `sigmoid` ramp from 0 to full power, measured from the transaction start.                                                                                                                                                                                                                                                                                                                                                                                |
+| `phases.voltageImbalancePct`       | Presence of `phases` turns on `L1-N`, `L2-N`, `L3-N` (and unless `lineToLine: false`, `L1-L2`, `L2-L3`, `L3-L1`) Voltage samples and independent per-phase Current.Import and Power.Active.Import. The L-L voltage is computed from the two phase voltages 120° apart.                                                                                                                                                                                               |
+| `phases.loadImbalancePct`          | Per-phase load deviation; the phase powers always add up to the connector power. A phase held at the bound's amperes passes its excess to the others (#846).                                                                                                                                                                                                                                                                                                         |
+| `export.powerW`                    | A V2X term: while `Charging` the connector exports this power (capped by the charger and the vehicle) and imports nothing.                                                                                                                                                                                                                                                                                                                                           |
+| `sampledValues[]`                  | Overrides (below).                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `energyFromPower`                  | `true`: the import register integrates the `Power.Active.Import` the samples report (E = ∫P dt) in steps of one second from the start of the session, up to the instant of every register read and at the stop ([when the steps are computed](#when-the-register-is-computed)). A configured increment or auto-meter curve then only paces the samples; a transaction with no meter strategy still accumulates. Absent: the register follows the increment or curve. |
 
 Rules:
 
@@ -62,6 +65,25 @@ Rules:
 - **Never past the bound.** A ramped or fluctuated power is clamped to the lower of the bound (schedule limit narrowed by the charger cap, #327) and the vehicle's own ceiling: a load at full power dips and never rises above it. The bound's line current holds too: it is the bound in amperes at the nominal voltage (an A-unit profile's own amperes), so a sagging voltage lowers the power (and `Power.Offered`, and the register bound) instead of raising `Current.Import` past it (#846). With per-phase voltages (`phases.voltageImbalancePct`) the sag is their mean, even without `fluctuation`. The bound need not come from an A-unit profile: a schedule or charger cap in watts is held at its amperes too, so its power dips under a sag (a power-controlled DC charger would hold the power instead).
 - **Energy and power agree** where they already did (a connector with a charging curve and a finite `maxChargingPowerKw`: `accumulationCapW` is scaled by the same factor). A curve-less connector follows its configured increment, which the same factor scales (`OperatingPoint.deliveryFactor`). Without `energyFromPower` the two can disagree: an increment larger than the reported power delivers in an interval, a register that stands still with no meter strategy, and a curve-less register bounded by the charger cap instead of the vehicle's maximum. With `energyFromPower: true` the register is the integral of the reported power in every case; a change of the power (status, profile) is picked up within a second. The integral stops at a connection loss or power loss and resumes at the first register read after it; the gap is not added.
 - **Three-phase only.** Per-phase detail needs all three phases in use (the rule of the per-phase samples, #301); a profile restricting the phases, a single-phase or a DC connector reports as before.
+
+### When the register is computed
+
+With `energyFromPower` the register is a sum over the seconds of the session, each with the power of its own instant and
+the rounding to whole watt-hours. The seconds are not computed when they pass. They are computed when the result is
+asked for: by a sample, any read of the register or the SoC, or a change of something the power depends on (a profile,
+an external limit, the shared power, the vehicle, the status), which first closes the seconds before it. The
+calculation is the same one, so when it runs does not show in a frame, an event or a stored value (`ImportIntegral`;
+`DeliveryPlan` holds the inputs of the power for as long as they are valid).
+
+A timer is armed only for a second at which something happens that nobody asks for: a profile period, a lease or a
+vehicle's gate ends, the `MaxEnergyOnInvalidId` allowance runs out, the target SoC stops the session. A listener on
+`meterValueChange` or `socChange` hears every change, so while there is one every second is computed as it passes. On a
+daemon those are the clients that follow the station (`events.subscribe` with its id or `*`), a scenario that waits for
+a register value, a monitor on `EVSE.Power` and the JSON mode of a single station. `energyMoved` tells that the register
+moved, once for all the seconds computed together; prefer it to the two others.
+
+A connection loss ends the integration, as above. On a clock whose timers fire late (the platform clock), the seconds
+stay on the grid that began with the session and do not drift with the timers.
 
 ### Interval and Export measurands (#615)
 

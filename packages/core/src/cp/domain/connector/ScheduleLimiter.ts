@@ -291,7 +291,24 @@ export class ScheduleLimiter {
    */
   private lastSchedulePaused: boolean | null = null;
 
-  /** Re-arm the latch: called when a transaction is attached. */
+  /**
+   * Re-arm the latch: called when a transaction is attached.
+   *
+   * A new session has announced nothing yet. `lastSchedulePaused` records
+   * what *this* session last told the ChargePoint, and the listener it
+   * feeds no-ops without a transaction — so "already announced" is only a
+   * meaningful claim inside one transaction, and the latch's lifetime is
+   * exactly that. Left standing across the boundary it silenced the next
+   * session: only `TxProfile` is cleared when a transaction ends, so a
+   * station-level or `TxDefaultProfile` at `limit: 0` stays in force, the
+   * uncapped resolve that would otherwise disarm the latch never happens
+   * (nothing samples between sessions), and the first resolve of the next
+   * transaction matched the stale `true` and stayed silent — `Charging`
+   * reported with the meter capped at zero (#301). Re-arming here, rather
+   * than at `stopTransaction`, is deliberate: this is the only path that
+   * attaches a transaction to this connector, and any resolve in the gap
+   * has no `startTime` to resolve against and so disarms on its own.
+   */
   rearm(): void {
     this.lastSchedulePaused = null;
   }

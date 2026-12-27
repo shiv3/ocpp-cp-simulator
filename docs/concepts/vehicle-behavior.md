@@ -5,6 +5,7 @@ summary: What a vehicle wants and when — the protocol-independent behavior dom
 sources:
   - packages/vehicle/src/contracts.ts
   - packages/vehicle/src/evaluate.ts
+  - packages/vehicle/src/outlook.ts
   - packages/vehicle/src/VehicleBehaviorEngine.ts
   - packages/vehicle/src/presets.ts
   - packages/vehicle/src/config.ts
@@ -25,7 +26,7 @@ related:
   - meter-realism.md
   - control-plane.md
   - ../overview.md
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # Vehicle behavior
@@ -153,8 +154,11 @@ evSettings.targetSoc`) is the intent unless `intent` overrides it; progress is
   profile is never rewritten. `limitedBy` reads `vehicle` when the demand
   binds.
 - **Readiness.** `VehicleBehaviorDriver` (one per connector, no timer without a
-  behavior) reads the demand once a second and on every transaction, status and
-  settings change, and calls the existing `ChargePoint.evSetReady` (#453) — the
+  behavior) reads the demand on a grid of one second that begins when the
+  behavior is set, and on every transaction, status and settings change. It
+  skips the seconds at which looking would change nothing: `demandOutlook` says
+  until when the clock leaves the demand as it is, and the register when it can
+  reach the objective at the earliest. It calls the existing `ChargePoint.evSetReady` (#453) — the
   one code path of a manual ready/not-ready. A vehicle that is waiting, paused or
   done therefore appears as `SuspendedEV` on OCPP 1.6 (§4.9, transitions C4 and
   D3, StatusNotification) and as `TransactionEvent` `Updated` with

@@ -399,7 +399,7 @@ function liveConnectors(
     string,
     ConnectorSnapshot
   >;
-  return Object.entries(data).map(([id, { vehicle, metering }]) => {
+  return Object.entries(data).map(([id, { vehicle, metering, seconds }]) => {
     if (vehicle !== undefined && !isVehicle(vehicle)) {
       return bad(`connector ${id} has a vehicle this build cannot read`);
     }
@@ -412,7 +412,13 @@ function liveConnectors(
     ) {
       return bad(`connector ${id} has a metering state that is not one`);
     }
-    return [Number(id), { vehicle, metering }];
+    if (
+      seconds !== undefined &&
+      ![seconds?.register ?? 0, seconds?.vehicle ?? 0].every(Number.isFinite)
+    ) {
+      return bad(`connector ${id} has seconds that are not instants`);
+    }
+    return [Number(id), { vehicle, metering, seconds }];
   });
 }
 

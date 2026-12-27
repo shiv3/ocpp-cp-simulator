@@ -22,6 +22,10 @@ import {
  */
 export class StationState {
   private doc: StationDocument = emptyStationDocument();
+  private readonly watchers: Array<{
+    readonly names: ReadonlySet<SliceName>;
+    readonly around: (change: () => void) => void;
+  }> = [];
 
   /** The whole document: every slice that holds something. */
   document(): StationDocument {
@@ -53,6 +57,26 @@ export class StationState {
   /** Set slice `name` as it is, e.g. as it was read back from storage. */
   put<K extends SliceName>(name: K, value: StationSlices[K] | undefined): void {
     if (this.doc[name] === value) return;
-    this.doc = withSlice(this.doc, name, value);
+    let change = (): void => {
+      this.doc = withSlice(this.doc, name, value);
+    };
+    for (const { names, around } of this.watchers) {
+      if (!names.has(name)) continue;
+      const inner = change;
+      change = () => around(inner);
+    }
+    change();
+  }
+
+  /**
+   * Run every later change of the named slices through `around`, which has to
+   * make it: for an owner of something computed from them that must be brought
+   * up to date before the change and started anew after it.
+   */
+  watch(
+    names: readonly SliceName[],
+    around: (change: () => void) => void,
+  ): void {
+    this.watchers.push({ names: new Set(names), around });
   }
 }

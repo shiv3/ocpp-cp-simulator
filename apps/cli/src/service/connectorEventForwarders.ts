@@ -70,25 +70,15 @@ export function attachConnectorEventForwarders(host: ForwarderHost): void {
       ),
     );
     host.connectorUnsubscribes.push(
-      connector.events.on("meterValueChange", moved),
+      connector.events.on("energyMoved", moved),
+      host.chargePoint.stationStore.watchConnector(connector),
+      host.registers.attach(connector, connectorId),
     );
-    host.connectorUnsubscribes.push(connector.events.on("socChange", moved));
     host.connectorUnsubscribes.push(
       connector.events.on("availabilityChange", ({ availability }) => {
         host.emit({
           event: "connector_availability",
           data: { connectorId, availability },
-        });
-      }),
-    );
-    // Manual meter changes and the auto-meter scheduler emit on the
-    // connector's event bus rather than the charge-point's. Forward
-    // those so remote subscribers see meter updates in real time.
-    host.connectorUnsubscribes.push(
-      connector.events.on("meterValueChange", ({ meterValue }) => {
-        host.emit({
-          event: "meter_value",
-          data: { connectorId, meterValue },
         });
       }),
     );
@@ -114,11 +104,6 @@ export function attachConnectorEventForwarders(host: ForwarderHost): void {
           event: "transaction_started",
           data: { connectorId, transactionId, tagId },
         });
-      }),
-    );
-    host.connectorUnsubscribes.push(
-      connector.events.on("socChange", ({ soc }) => {
-        host.emit({ event: "connector_soc", data: { connectorId, soc } });
       }),
     );
     host.connectorUnsubscribes.push(

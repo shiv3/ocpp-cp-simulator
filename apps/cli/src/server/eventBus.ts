@@ -1,4 +1,4 @@
-import type { CLIEvent } from "../service";
+import type { CLIChargePointService, CLIEvent } from "../service";
 
 export interface EventEnvelope {
   readonly cpId: string;
@@ -32,6 +32,15 @@ export class EventBus {
     }
     this.deliver(cpId, env);
     this.deliver("*", env);
+  }
+
+  /** Publish the events of `service`; its register changes only while somebody
+   *  follows them (`createRegistryEventBridge`). */
+  publishAll(
+    cpId: string,
+    service: Pick<CLIChargePointService, "onEvent">,
+  ): () => void {
+    return service.onEvent((evt) => this.publish(cpId, evt), false);
   }
 
   subscribe(scope: string, sink: EventSink): () => void {

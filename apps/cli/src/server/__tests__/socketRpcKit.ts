@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import { expect, vi } from "vitest";
 
 import { CPRegistry } from "../CPRegistry";
@@ -21,6 +22,14 @@ export class FakeIo {
   private emitRooms: string[] = [];
 
   readonly use = vi.fn(() => this);
+
+  /** The rooms of the default namespace; nobody is in one. */
+  private readonly namespace = {
+    adapter: Object.assign(new EventEmitter(), {
+      rooms: new Map<string, Set<string>>(),
+    }),
+  };
+  readonly of = vi.fn(() => this.namespace);
 
   readonly on = vi.fn((event: string, handler: Handler) => {
     if (event === "connection") this.connectionHandler = handler;

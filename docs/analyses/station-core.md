@@ -666,6 +666,9 @@ restart behaves as before.
 | retries     | `bootRetry:<n>`                                                                                               |
 | other       | `authorizeWait:<n>`, `heldStatus:<connector>`, `powerRestore`                                                 |
 
+`importTick` and `vehicleTick` are due only at a second at which something happens that nobody asks for, not at
+each one ([When the register is computed](../concepts/meter-realism.md#when-the-register-is-computed)).
+
 Still in the transport, not moved: the 1.6 resend of a transaction message
 after a CALLERROR and the 2.x TransactionEvent delivery timers (each holds the
 queued message beside its timer, which waits for the outbox to become station

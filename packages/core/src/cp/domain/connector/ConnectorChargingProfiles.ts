@@ -5,7 +5,10 @@ import {
   type ChargingProfileLayer,
   type ProfileRemoveCriteria,
 } from "../charge-point/ChargingProfileStore";
-import { isScheduleInEffect } from "./ChargingScheduleResolver";
+import {
+  isScheduleInEffect,
+  schedulesSteadyUntil,
+} from "./ChargingScheduleResolver";
 import type { Transaction } from "./Transaction";
 import type { ActiveChargingProfile } from "./Connector";
 
@@ -110,6 +113,17 @@ export class ConnectorChargingProfiles {
     if (defaults.length === 0) return null;
     return defaults.reduce((best, c) =>
       c.stackLevel > best.stackLevel ? c : best,
+    );
+  }
+
+  /** The first instant after `now` (epoch ms) at which a profile of this
+   *  connector or of the station can change what it allows by itself. */
+  steadyUntil(now: number): number {
+    const station = this.host.stationProfiles()?.all() ?? [];
+    return schedulesSteadyUntil(
+      [...this.layer.all(), ...station],
+      this.host.transaction()?.startTime ?? null,
+      now,
     );
   }
 

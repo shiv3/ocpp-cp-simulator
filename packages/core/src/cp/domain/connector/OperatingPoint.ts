@@ -306,12 +306,36 @@ export function vehicleTermOf(settings: EVSettings | undefined): VehicleTerm {
   };
 }
 
-/** Resolve every physical quantity for one instant from already-resolved
- *  input terms. Pure: no clock, no connector, no store. */
-export function resolveOperatingPoint(
-  inputs: OperatingPointInputs,
-): OperatingPoint {
-  const { at, schedule, vehicle, session, charger, fault, meter } = inputs;
+/**
+ * What bounds and shapes the delivery at one instant, apart from the two
+ * quantities that move with the energy itself: the state of charge and what
+ * the vehicle asks for. {@link resolveOperatingPoint} and the replay of a
+ * charging session (`DeliveryPlan.ts`) read the power from here and from
+ * {@link acceptedPowerW}, so the register cannot follow another formula than
+ * the samples.
+ */
+export interface DeliveryTerms {
+  readonly chargerCapW: number;
+  readonly externalCapW: number;
+  readonly boundW: number;
+  /** {@link boundW} as the wire can carry it at the voltage of the instant. */
+  readonly lineBoundW: number;
+  readonly sagFactor: number;
+  readonly evMaxW: number;
+  readonly curve: EVSettings["chargingCurve"];
+  readonly conversionEfficiency: number;
+  readonly deliveryFactor: number;
+  /** The voltage of the instant in the vehicle's electrical model. */
+  readonly electrical: Partial<EVSettings>;
+  readonly phaseVoltages: [number, number, number] | null;
+}
+
+/** The terms of `inputs` at its instant; reads neither the SoC nor the
+ *  demand. */
+export function deliveryTermsOf(
+  inputs: Omit<OperatingPointInputs, "soc" | "demand">,
+): DeliveryTerms {
+  const { at, schedule, vehicle, charger, meter } = inputs;
   const { scheduleLimitW, activePhases } = schedule;
   // The hardware's cap on this connector and its share of the station's
   // budget (#608) are one cap: the lower of the two.
@@ -319,7 +343,6 @@ export function resolveOperatingPoint(
     charger.maxDeliveryW,
     charger.stationShareW ?? Infinity,
   );
-  const demandW = inputs.demand?.requestedW ?? Infinity;
   const conversionEfficiency = conversionEfficiencyOf(
     vehicle.electrical.currentType,
     charger.conversionEfficiency,
@@ -335,17 +358,15 @@ export function resolveOperatingPoint(
   // external limit: every term below (acceptance, offer, register bound,
   // report bound) reads it, so a cap cannot bind one and not another.
   const boundW = Math.min(scheduleLimitW, chargerCapW, externalCapW);
-  const { maxW: evMaxW, curve } = vehicle;
   const realism = meter.realism;
-  const seed = realism?.seed ?? 0;
-  const bucket = secondBucket(at);
-  const draw = (channel: number, halfWidthPct: number | undefined): number =>
-    halfWidthPct
-      ? 1 + (halfWidthPct / 100) * seededUnit(seed, bucket, channel)
-      : 1;
-  // The voltage that produces every current below: fluctuated once here, so
-  // the sample set and the register read the same value (#614).
-  const voltageFactor = draw(1, realism?.fluctuation?.voltagePct);
+  // The voltage that produces every current: fluctuated once here, so the
+  // sample set and the register read the same value (#614).
+  const voltageFactor = drawOf(
+    realism,
+    at,
+    1,
+    realism?.fluctuation?.voltagePct,
+  );
   const electrical: Partial<EVSettings> =
     voltageFactor === 1
       ? vehicle.electrical
@@ -358,8 +379,8 @@ export function resolveOperatingPoint(
     realism,
     electrical,
     activePhases,
-    seed,
-    bucket,
+    realism?.seed ?? 0,
+    secondBucket(at),
   );
   // The bound is resolved at the nominal voltage, and the line current it
   // allows (the amperes of an A-unit profile, #846) is what the wire is
@@ -372,13 +393,106 @@ export function resolveOperatingPoint(
       ? (phaseVoltages[0] + phaseVoltages[1] + phaseVoltages[2]) / 3
       : effectiveVoltageV(electrical)) / nominalV,
   );
-  const lineBoundW = sagFactor < 1 ? boundW * sagFactor : boundW;
-  const limitA = currentAmpsFor(boundW, vehicle.electrical, activePhases);
   const ramp =
     realism?.rampUp && meter.sessionStartedAt !== undefined
       ? rampFactor(realism.rampUp, at - meter.sessionStartedAt)
       : 1;
-  const deliveryFactor = ramp * draw(2, realism?.fluctuation?.powerPct);
+  return {
+    chargerCapW,
+    externalCapW,
+    boundW,
+    lineBoundW: sagFactor < 1 ? boundW * sagFactor : boundW,
+    sagFactor,
+    evMaxW: vehicle.maxW,
+    curve: vehicle.curve,
+    conversionEfficiency,
+    deliveryFactor:
+      ramp * drawOf(realism, at, 2, realism?.fluctuation?.powerPct),
+    electrical,
+    phaseVoltages,
+  };
+}
+
+/** The seeded draw of `channel` for the second of `at`: 1 ± `halfWidthPct`
+ *  percent (#614). */
+function drawOf(
+  realism: MeterRealism | undefined,
+  at: number,
+  channel: number,
+  halfWidthPct: number | undefined,
+): number {
+  return halfWidthPct
+    ? 1 +
+        (halfWidthPct / 100) *
+          seededUnit(realism?.seed ?? 0, secondBucket(at), channel)
+    : 1;
+}
+
+// The vehicle's demand caps what the battery takes. It is applied after
+// the curve, not in place of the ceiling: the curve is a fraction of the
+// ceiling, and a reduced demand is not a smaller battery (#835). With
+// nothing else known the resolver reports 0, which must not hide a finite
+// demand.
+function withDemand(
+  watts: number,
+  demandW: number,
+  nothingKnown: boolean,
+): number {
+  return demandW === Infinity
+    ? watts
+    : nothingKnown
+      ? demandW
+      : Math.min(watts, demandW);
+}
+
+/** The most {@link acceptedPowerW} can return for `terms` and `demandW`,
+ *  whatever the SoC; `Infinity` when nothing bounds it. */
+export function powerCeilingW(terms: DeliveryTerms, demandW: number): number {
+  return Math.min(terms.lineBoundW, terms.evMaxW, demandW);
+}
+
+/** What a charging battery at `curveSoc` takes when it asks for `demandW`. */
+export function acceptedPowerW(
+  terms: DeliveryTerms,
+  curveSoc: number,
+  demandW: number,
+): number {
+  const { evMaxW, boundW, lineBoundW, deliveryFactor } = terms;
+  const baseAcceptedW = withDemand(
+    effectiveChargingPowerW({
+      evMaxW,
+      curve: terms.curve,
+      socPercent: curveSoc,
+      scheduleLimitWatts: boundW,
+    }),
+    demandW,
+    !Number.isFinite(evMaxW) && !Number.isFinite(boundW),
+  );
+  // Ramp and fluctuation never carry the report past the bound (the CSMS
+  // allocation narrowed by the hardware) or the vehicle's own ceiling, so a
+  // fluctuating load at full power dips below it and never rises above.
+  return deliveryFactor === 1
+    ? Math.min(baseAcceptedW, lineBoundW)
+    : Math.min(baseAcceptedW * deliveryFactor, powerCeilingW(terms, demandW));
+}
+
+/** Resolve every physical quantity for one instant from already-resolved
+ *  input terms. Pure: no clock, no connector, no store. */
+export function resolveOperatingPoint(
+  inputs: OperatingPointInputs,
+): OperatingPoint {
+  const { at, schedule, vehicle, session, fault, meter } = inputs;
+  const { scheduleLimitW, activePhases } = schedule;
+  const terms = deliveryTermsOf(inputs);
+  const { chargerCapW, externalCapW, boundW, lineBoundW, sagFactor } = terms;
+  const { conversionEfficiency, deliveryFactor, electrical, phaseVoltages } =
+    terms;
+  const demandW = inputs.demand?.requestedW ?? Infinity;
+  const { maxW: evMaxW, curve } = vehicle;
+  const realism = meter.realism;
+  const seed = realism?.seed ?? 0;
+  const bucket = secondBucket(at);
+  const limitA = currentAmpsFor(boundW, vehicle.electrical, activePhases);
   const exportConfigW = realism?.export?.powerW ?? 0;
   // A discharge setpoint (2.1 block Q, #1159) moves power only when the
   // hardware and the vehicle are both bidirectional, and the vehicle only
@@ -392,38 +506,10 @@ export function resolveOperatingPoint(
     session.initialSoc,
     undefined,
   );
-
-  // The vehicle's demand caps what the battery takes. It is applied after
-  // the curve, not in place of the ceiling: the curve is a fraction of the
-  // ceiling, and a reduced demand is not a smaller battery (#835). With
-  // nothing else known the resolver reports 0, which must not hide a finite
-  // demand.
-  const withDemand = (watts: number, nothingKnown: boolean): number =>
-    demandW === Infinity
-      ? watts
-      : nothingKnown
-        ? demandW
-        : Math.min(watts, demandW);
-  const baseAcceptedW =
-    inputs.charging && !exporting
-      ? withDemand(
-          effectiveChargingPowerW({
-            evMaxW,
-            curve,
-            socPercent: curveSoc,
-            scheduleLimitWatts: boundW,
-          }),
-          !Number.isFinite(evMaxW) && !Number.isFinite(boundW),
-        )
-      : 0;
-  // Ramp and fluctuation never carry the report past the bound (the CSMS
-  // allocation narrowed by the hardware) or the vehicle's own ceiling, so a
-  // fluctuating load at full power dips below it and never rises above.
-  const ceilingW = Math.min(lineBoundW, evMaxW, demandW);
   const acceptedW =
-    deliveryFactor === 1
-      ? Math.min(baseAcceptedW, lineBoundW)
-      : Math.min(baseAcceptedW * deliveryFactor, ceilingW);
+    inputs.charging && !exporting
+      ? acceptedPowerW(terms, curveSoc, demandW)
+      : 0;
   const exportW = !exporting
     ? 0
     : exportConfigW > 0
@@ -457,13 +543,21 @@ export function resolveOperatingPoint(
     accumulationCapW = Math.min(accumulationCapW, demandW);
   }
   if (deliveryFactor !== 1 && Number.isFinite(accumulationCapW)) {
-    accumulationCapW = Math.min(accumulationCapW * deliveryFactor, ceilingW);
+    accumulationCapW = Math.min(
+      accumulationCapW * deliveryFactor,
+      powerCeilingW(terms, demandW),
+    );
   } else if (sagFactor < 1) {
     accumulationCapW = Math.min(accumulationCapW, lineBoundW);
   }
 
   // Jitter of the current as a meter reads it, on top of the load (#614).
-  const currentFactor = draw(3, realism?.fluctuation?.currentPct);
+  const currentFactor = drawOf(
+    realism,
+    at,
+    3,
+    realism?.fluctuation?.currentPct,
+  );
 
   return {
     at,
@@ -515,6 +609,7 @@ export function resolveOperatingPoint(
           socPercent: curveSoc,
           scheduleLimitWatts: Infinity,
         }),
+        demandW,
         !Number.isFinite(evMaxW),
       ),
       Math.min(evMaxW, demandW),
@@ -528,7 +623,9 @@ export function resolveOperatingPoint(
  * ceilings; 0 unless both are bidirectional, and 0 once the vehicle is at or
  * under its SoC floor. An unknown SoC does not hold the discharge back.
  */
-function setpointExportWOf(inputs: OperatingPointInputs): number {
+export function setpointExportWOf(
+  inputs: Omit<OperatingPointInputs, "demand">,
+): number {
   const requestW = dischargeRequestWOf(inputs);
   const hardware = inputs.meter.realism?.bidirectional;
   const vehicle = inputs.vehicle.discharge;
@@ -539,7 +636,9 @@ function setpointExportWOf(inputs: OperatingPointInputs): number {
 }
 
 /** The schedule's discharge request, 0 unless both sides can discharge. */
-function dischargeRequestWOf(inputs: OperatingPointInputs): number {
+function dischargeRequestWOf(
+  inputs: Omit<OperatingPointInputs, "soc" | "demand">,
+): number {
   return inputs.meter.realism?.bidirectional && inputs.vehicle.discharge
     ? (inputs.schedule.v2x?.dischargeRequestW ?? 0)
     : 0;

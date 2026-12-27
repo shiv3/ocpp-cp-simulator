@@ -35,8 +35,27 @@ export function createRegistryEventBridge(
 ): RegistryEventBridge {
   const lastSummaryByCp = new Map<string, string>();
 
+  // Whoever is in a charge point's room, or in "*", hears its register move.
+  // Without one the station need not compute every second when it passes.
+  const followed = new Map<string, () => void>();
+  const follow = (cpId: string): void => {
+    followed.get(cpId)?.();
+    followed.delete(cpId);
+    const service = deps.registry.get(cpId);
+    if (!service || !heard(io, cpId, "*")) return;
+    followed.set(cpId, service.registers.follow());
+  };
+  const followRoom = (room: string): void => {
+    if (room === "*") for (const cpId of deps.registry.list()) follow(cpId);
+    else if (deps.registry.has(room)) follow(room);
+  };
+  const { adapter } = io.of("/");
+  adapter.on("create-room", followRoom);
+  adapter.on("delete-room", followRoom);
+
   const unsubscribeRegistry = deps.registry.onRegistryMembership((event) => {
     const cp = cpForWire(event.cpId, event.service);
+    follow(event.cpId);
     if (event.change === "removed") {
       lastSummaryByCp.delete(event.cpId);
     } else {
@@ -65,6 +84,10 @@ export function createRegistryEventBridge(
       emitFileReloaded(io, event);
     },
     close() {
+      adapter.off("create-room", followRoom);
+      adapter.off("delete-room", followRoom);
+      for (const unfollow of followed.values()) unfollow();
+      followed.clear();
       unsubscribeBus();
       unsubscribeRegistry();
       lastSummaryByCp.clear();

@@ -65,6 +65,50 @@ describe("socket.io registry event bridge", () => {
     }
   });
 
+  it("publishes register changes only while a client follows the station", async () => {
+    const server = await serverWithCp("cp-alpha", 1);
+    server.registry.create(cpInit("cp-beta"), { seedDefault: false });
+    const published: string[] = [];
+    server.bus.subscribe("*", ({ cpId, evt }) => {
+      if (evt.event === "meter_value") {
+        published.push(`${cpId} ${evt.data.meterValue}`);
+      }
+    });
+    let wh = 0;
+    const move = (): string[] => {
+      published.length = 0;
+      wh += 100;
+      for (const cpId of ["cp-alpha", "cp-beta", "cp-late"]) {
+        server.registry.get(cpId)?.setMeterValue(1, wh);
+      }
+      return [...published];
+    };
+    const one = await connectTestClient(server);
+    const all = await connectTestClient(server);
+    try {
+      expect(move()).toEqual([]);
+      // The registry's own changes say nothing about a register.
+      await subscribe(one, "registry");
+      expect(move()).toEqual([]);
+      await subscribe(one, "cp-alpha");
+      expect(move()).toEqual(["cp-alpha 300"]);
+      await subscribe(all, "*");
+      // A station that is added while somebody follows all of them.
+      server.registry.create(cpInit("cp-late"), { seedDefault: false });
+      expect(move()).toEqual(["cp-alpha 400", "cp-beta 400", "cp-late 400"]);
+      all.disconnect();
+      await sleep(100);
+      expect(move()).toEqual(["cp-alpha 500"]);
+      await one
+        .timeout(2_000)
+        .emitWithAck("events.unsubscribe", { scope: "cp-alpha" });
+      expect(move()).toEqual([]);
+    } finally {
+      one.disconnect();
+      all.disconnect();
+    }
+  });
+
   it("emits registry updated when connector_removed changes the compact summary", async () => {
     const server = await serverWithCp("cp-alpha", 2);
     const socket = await connectTestClient(server);

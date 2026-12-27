@@ -108,8 +108,8 @@ export class ConfigurationStore {
   private readonly listeners = new Set<ConfigurationChangeListener>();
   /** Keys published by `defineRuntimeKey` / `defineRuntimeIntegerKey`. */
   readonly runtimeKeys = new Set<string>();
-  /** Runtime string keys read live from a supplier (`defineLiveKey`). */
-  private readonly liveKeys = new Map<string, () => string>();
+  /** Runtime keys whose value is asked of a supplier on every read. */
+  readonly liveKeys = new Map<string, () => ConfigurationValueType>();
   /** Per-key checks run by `applyChange` before a value is stored. */
   private readonly changeGuards = new Map<string, ChangeGuard>();
   /** #924: handlers that answer a ChangeConfiguration of a key themselves. */
@@ -517,10 +517,10 @@ export class ConfigurationStore {
   }
 
   private refreshLive(only?: string): void {
-    for (const [name, supplier] of this.liveKeys) {
-      if (only !== undefined && only !== name) continue;
-      const entry = this.defs.get(name);
-      if (entry) this.defs.set(name, { key: entry.key, value: supplier() });
+    for (const name of only === undefined ? this.liveKeys.keys() : [only]) {
+      const value = this.liveKeys.get(name)?.();
+      const def = this.defs.get(name);
+      if (def && value !== undefined) this.defs.set(name, { ...def, value });
     }
   }
 

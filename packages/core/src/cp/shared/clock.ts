@@ -25,6 +25,14 @@ export interface SimClock {
   clearTimeout(handle: TimerHandle): void;
   setInterval(fn: () => void, ms: number): TimerHandle;
   clearInterval(handle: TimerHandle): void;
+  /**
+   * Whether a timer that falls due now and was armed at the instant `armedAt`
+   * has had its turn already. For work that is computed late but has a place
+   * among the timers of its instant. Timers of one instant fire in the order
+   * they were armed in, so the answer is no only inside a timer that was armed
+   * before `armedAt`. Absent on a clock that cannot tell: take it as yes.
+   */
+  hasPassed?(armedAt: number): boolean;
 }
 
 /** The longest delay the platform timers honour; above it they fire at once. */
@@ -195,6 +203,12 @@ export class ScaledClock implements SimClock {
     this.cancel(handle as unknown as ScaledTimer);
   }
 
+  hasPassed(armedAt: number): boolean {
+    const ago = (this.now() - armedAt) / this.factor;
+    // The two conversions leave a rounding error far below any real distance.
+    return this.base.hasPassed?.(this.base.now() - ago - 1e-3) ?? true;
+  }
+
   private schedule(
     fn: () => void,
     ms: number,
@@ -362,6 +376,7 @@ interface VirtualTimer {
   readonly fn: () => void;
   /** Present for an interval. */
   readonly period?: number;
+  armedAt: number;
   cancelled: boolean;
 }
 
@@ -406,6 +421,8 @@ export class VirtualClock implements SimClock {
   private readonly heap: VirtualTimer[] = [];
   private live = 0;
   private firedCount = 0;
+  /** When the timer whose callback runs now was armed. */
+  private firing: { readonly armedAt: number } | null = null;
   /** Told the owner of every timer that fires, before it runs. */
   onFire: ((ownerId: string) => void) | undefined;
   /** The advance in progress or last queued; the next one waits for it. */
@@ -442,6 +459,7 @@ export class VirtualClock implements SimClock {
       clearTimeout: (handle) => this.cancel(handle),
       setInterval: (fn, ms) => this.arm(ownerId, fn, ms, ms),
       clearInterval: (handle) => this.cancel(handle),
+      hasPassed: (armedAt) => this.hasPassed(armedAt),
     };
   }
 
@@ -459,6 +477,10 @@ export class VirtualClock implements SimClock {
 
   clearInterval(handle: TimerHandle): void {
     this.cancel(handle);
+  }
+
+  hasPassed(armedAt: number): boolean {
+    return this.firing === null || armedAt <= this.firing.armedAt;
   }
 
   /**
@@ -542,10 +564,12 @@ export class VirtualClock implements SimClock {
   private async fire(timer: VirtualTimer): Promise<void> {
     this.pop();
     if (timer.time > this.current) this.current = timer.time;
+    const { armedAt } = timer;
     if (timer.period !== undefined) {
       // Re-armed before the callback, so the callback can clear it.
       timer.time = this.current + Math.max(1, timer.period);
       timer.seq = this.seq++;
+      timer.armedAt = this.current;
       this.push(timer);
     } else {
       timer.cancelled = true;
@@ -553,8 +577,14 @@ export class VirtualClock implements SimClock {
     }
     this.firedCount++;
     this.onFire?.(timer.owner);
-    timer.fn();
-    await drainMicrotasks();
+    // What the callback leaves to microtasks is still part of its turn.
+    this.firing = { armedAt };
+    try {
+      timer.fn();
+      await drainMicrotasks();
+    } finally {
+      this.firing = null;
+    }
   }
 
   private arm(
@@ -577,6 +607,7 @@ export class VirtualClock implements SimClock {
       seq: this.seq++,
       fn,
       period: interval,
+      armedAt: this.current,
       cancelled: false,
     };
     this.live++;

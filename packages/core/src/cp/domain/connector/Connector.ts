@@ -11,10 +11,10 @@ import {
   MeterValueScheduler,
   type MeterValueStrategy,
 } from "./MeterValueScheduler";
+import type { OCPPStatus } from "../types/OcppTypes";
 import {
   type ChargePointErrorCode,
   type OCPPAvailability,
-  OCPPStatus,
 } from "../types/OcppTypes";
 import type { ScenarioMode } from "@ocpp-cp-simulator/contracts/scenario";
 import type { Transaction } from "./Transaction";
@@ -45,16 +45,8 @@ import {
   type EVSettingsPatch,
   getDefaultEVSettings,
 } from "./EVSettings";
-import {
-  resolveOperatingPoint,
-  chargerTermOf,
-  conversionEfficiencyOf,
-  vehicleTermOf,
-  type OperatingPoint,
-} from "./OperatingPoint";
+import { conversionEfficiencyOf, type OperatingPoint } from "./OperatingPoint";
 import { evConnectionOf, type EvConnectionState } from "./EvConnection";
-import { energyFlowsByTransaction } from "./energyFlow";
-import { externalTermOf } from "./ExternalLimit";
 import type {
   VehicleBehaviorSpec,
   VehicleSnapshot,
@@ -64,8 +56,10 @@ import { resolveSessionIntent, type SessionIntent } from "./SessionIntent";
 import { ScheduleLimiter } from "./ScheduleLimiter";
 import { ConnectorChargingProfiles } from "./ConnectorChargingProfiles";
 import { ConnectorEnergy } from "./ConnectorEnergy";
-import { ConnectorVehicle } from "./ConnectorVehicle";
+import { ConnectorPower } from "./ConnectorPower";
+import { ConnectorVehicle, type VehicleDriverHooks } from "./ConnectorVehicle";
 import { ConnectorLiveState } from "./ConnectorLiveState";
+import type { RegisterRun } from "./ImportIntegral";
 import { ConnectorEvSettings } from "./ConnectorEvSettings";
 import { ConnectorRuntimeSnapshot } from "./connectorRuntimeSnapshot";
 import {
@@ -125,38 +119,8 @@ export class Connector {
   private lastAutoStartedScenarioKeyValue: string | null = null;
   private meterValueWh = 0;
 
-  /**
-   * Whether the current `socPercent` is waiting for the transaction that
-   * starts next, rather than describing one that has already run.
-   *
-   * `stopTransaction` deliberately leaves `socPercent` in place — the
-   * disconnect/reconnect paths and post-boot StatusNotifications describe the
-   * connector with it — so at the moment a new transaction begins the value on
-   * the connector may belong to the car that just left. The charging curve is
-   * evaluated against it from the first scheduler interval, the interval that
-   * sets the session's opening power, and with meter/SoC sync off nothing
-   * would ever correct it (#301).
-   *
-   * Exactly one bit decides that, and it is set at the one place every SoC
-   * write passes through, by asking whether a transaction was running at the
-   * moment of the write:
-   *
-   * - Written while the connector was **idle** — typed into the side panel
-   *   before pressing Start, or handed to `startTransaction` as `initialSoc`,
-   *   which `ChargePoint` writes through the `soc` setter just before
-   *   `beginTransaction` — it is a statement about the car plugged in now, and
-   *   waits. `beginTransaction` keeps it and **claims** it, clearing the bit so
-   *   it cannot be claimed twice.
-   * - Written while a **session was running**, or derived from the energy
-   *   register, it describes that session's car. Once that session ends it is
-   *   a leftover, and `beginTransaction` replaces it with
-   *   `transaction.initialSoc ?? evSettings.initialSoc`.
-   *
-   * One bit, not three states: how the value arrived — meter or human — turned
-   * out never to change what happens to it, and a three-state model that only
-   * two states of collapsed cleanly onto the disk let a session-owned SoC come
-   * back from a restart looking like a pending one.
-   */
+  /** The current `socPercent` waits for the transaction that starts next: see
+   *  `ConnectorEnergyHost.socAwaitsNextTransaction`. */
   private socAwaitsNextTransaction = true;
   private socPercent: number | null = null;
   // The transaction is part of the connector's record (engine state). Code
@@ -201,7 +165,7 @@ export class Connector {
    *  only. */
   private exportWh = 0;
   private exportTickedAt: number | null = null;
-  private readonly energy = new ConnectorEnergy({
+  private readonly energy: ConnectorEnergy = new ConnectorEnergy({
     now: () => this.clock.now(),
     meterValueWh: () => this.meterValueWh,
     setMeterValueWh: (v) => {
@@ -231,9 +195,15 @@ export class Connector {
     transaction: () => this.transaction,
     sessionIntent: () => this.sessionIntent(),
     operatingPoint: () => this.operatingPoint(),
+    deliveryPlan: (at) => this.power.deliveryPlan(at),
+    hasPassed: (armedAt) => this.clock.hasPassed?.(armedAt) ?? true,
+    change: (make) => this.change(make),
+    beforeRegisterSecond: (at) => this.vehicleDriver?.beforeSecond(at),
+    conditionsChanged: () => this.vehicleDriver?.wake(),
+    energyFollowed: () => this.energyFollowed(),
     isMeterSchedulerActive: () => this.meterScheduler.isActive(),
     stopMeterScheduler: () => this.meterScheduler.stop(),
-    emit: (...args) => this.eventsEmitter.emit(...args),
+    emit: (...args) => this.announce(...args),
     timers: () => this.timers,
     importTimerName: () => `importTick:${this.connectorId}`,
     invalidIdHoldAtWh: () => this.invalidIdHoldAtWh,
@@ -243,11 +213,11 @@ export class Connector {
   private readonly runtimeSnapshot = new ConnectorRuntimeSnapshot({
     record: () => this.record,
     writeRecord: (w) => this.store.write(w),
-    meterValueWh: () => this.meterValueWh,
+    meterValueWh: () => this.energy.registerWh(),
     setMeterValueWh: (v) => {
       this.meterValueWh = v;
     },
-    socPercent: () => this.socPercent,
+    socPercent: () => this.soc,
     setSocPercent: (v) => {
       this.socPercent = v;
     },
@@ -261,7 +231,7 @@ export class Connector {
     },
     transaction: () => this.transaction,
     hasRunningTransaction: () => this.hasRunningTransaction,
-    emit: (...args) => this.eventsEmitter.emit(...args),
+    emit: (...args) => this.announce(...args),
   });
   private readonly scheduleLimiter = new ScheduleLimiter({
     nowDate: () => this.nowDate(),
@@ -276,29 +246,46 @@ export class Connector {
   });
   private readonly evSettingsWriter = new ConnectorEvSettings({
     evSettings: () => this._evSettings,
-    setEvSettings: (v) => {
-      this._evSettings = v;
-    },
-    emit: (...args) => this.eventsEmitter.emit(...args),
+    setEvSettings: (v) => this.change(() => (this._evSettings = v)),
+    emit: (...args) => this.announce(...args),
   });
-  private readonly vehicle = new ConnectorVehicle({
+  private readonly vehicle: ConnectorVehicle = new ConnectorVehicle({
     now: () => this.clock.now(),
     evCableConnected: () => this.cablePlugged,
     vehicleConnectedAt: () => this.vehicleConnectedAt,
-    setVehicleConnectedAt: (v) => {
-      this.vehicleConnectedAt = v;
-    },
+    setVehicleConnectedAt: (v) =>
+      this.change(() => (this.vehicleConnectedAt = v)),
     evSettings: () => this._evSettings,
     sessionIntent: () => this.sessionIntent(),
     transaction: () => this.transaction,
     hasRunningTransaction: () => this.hasRunningTransaction,
-    meterValueWh: () => this.meterValueWh,
-    effectiveSocPercent: () => this.energy.effectiveSocPercent(),
+    meterValueWh: () => this.energy.registerWh(),
+    effectiveSocPercent: () => this.energy.currentSocPercent(),
+    registerWhAtSoc: (soc) => this.energy.registerWhAtSoc(soc),
+    earliestRegisterAt: (wh) => this.energy.integral.earliestAt(wh),
   });
   /** What a snapshot carries of this connector and no row holds. */
   readonly liveState = new ConnectorLiveState(
     this.energy,
     this.evSettingsWriter,
+    this.vehicle,
+    () => this.vehicleDriver,
+  );
+  private readonly power = new ConnectorPower(
+    {
+      connector: this,
+      now: () => this.clock.now(),
+      scheduleTerm: (now) => this.scheduleLimiter.scheduleTerm(now),
+      profilesSteadyUntil: (now) => this.profiles.steadyUntil(now),
+      evSettings: () => this._evSettings,
+      sessionIntent: () => this.sessionIntent(),
+      maxDeliveryPowerW: () => this._maxDeliveryPowerW,
+      stationShareW: () => this.stationShareProvider?.(),
+      dcEfficiency: () => this._dcEfficiency,
+      meterRealism: () => this._meterRealism,
+      effectiveSocAt: (registerWh, soc) =>
+        soc ?? this.energy.socFromMeterValue(registerWh),
+    },
     this.vehicle,
   );
   private readonly profiles = new ConnectorChargingProfiles({
@@ -307,7 +294,7 @@ export class Connector {
     stationProfiles: () => this.stationProfilesProvider(),
     transaction: () => this.transaction,
     emitChargingProfilesChange: (e) =>
-      this.eventsEmitter.emit("chargingProfilesChange", e),
+      this.change(() => this.eventsEmitter.emit("chargingProfilesChange", e)),
     emitChargingProfileChange: (e) =>
       this.eventsEmitter.emit("chargingProfileChange", e),
   });
@@ -322,7 +309,7 @@ export class Connector {
     this.runtimeSnapshot.restoreRuntimeSnapshot(snapshot);
     // From now on, and not from the first read of the register: the next
     // sample may be a whole interval away.
-    if (this.hasRunningTransaction) this.energy.startImportIntegration();
+    if (this.hasRunningTransaction) this.energy.integral.start();
   }
 
   /**
@@ -341,10 +328,16 @@ export class Connector {
     private readonly timers: StationTimers = new StationTimers(clock),
   ) {
     this.stationProfilesProvider = stationProfilesProvider ?? (() => null);
+    this.eventsEmitter.watchListeners((change) => {
+      const { integral } = this.energy;
+      integral.beforeChange();
+      change();
+      integral.afterChange();
+    });
     this.meterScheduler = new MeterValueScheduler(
       connectorId,
       {
-        getCurrentValue: () => this.meterValueWh,
+        getCurrentValue: () => this.energy.registerWh(),
         updateValue: (value) => this.energy.deliverTick(value),
         onSend: (id) => {
           // #722: once the station owns the periodic sampling, the configured
@@ -365,7 +358,7 @@ export class Connector {
         // affecting the *reported* number while the register kept climbing
         // on its original trajectory.
         getDeliveryFactor: () => this.operatingPoint().deliveryFactor,
-        onTick: () => this.integrateExport(),
+        onTick: () => this.energy.integrateExport(),
         getScheduleLimitWatts: () => {
           // The register tick is a tick owner: it announces a schedule
           // crossing, the resolve itself is pure (#327).
@@ -413,46 +406,7 @@ export class Connector {
    * sender) announce schedule crossings: {@link announceScheduleCrossingNow}.
    */
   operatingPoint(): OperatingPoint {
-    const now = this.nowDate();
-    return resolveOperatingPoint({
-      at: now.getTime(),
-      charging:
-        this.status === OCPPStatus.Charging || energyFlowsByTransaction(this),
-      soc: this.soc,
-      schedule: this.scheduleLimiter.scheduleTerm(now),
-      vehicle: vehicleTermOf(this._evSettings),
-      session: { initialSoc: this.sessionIntent().initialSoc },
-      charger: chargerTermOf(this._maxDeliveryPowerW, {
-        stationShareW: this.stationShareProvider?.(),
-        conversionEfficiency: this._dcEfficiency,
-      }),
-      demand: this.vehicle.vehicleDemandTerm(now.getTime()),
-      external: externalTermOf(this),
-      meter: {
-        realism: this._meterRealism,
-        sessionStartedAt: this.hasRunningTransaction
-          ? this.transaction?.startTime?.getTime()
-          : undefined,
-      },
-      fault: {
-        // A running transaction in a state where the EVSE energizes the
-        // connector; SuspendedEVSE and everything outside the session offer
-        // nothing (OCPP 1.6 §7.7, §7.31). A transaction that stays
-        // SuspendedEV after an EV-side disconnect has no EV to offer to
-        // (#846); an EV that is merely not ready (`ev_ready(false)`) is
-        // offered. Charging is not gated: a 2.x start can run Charging before
-        // the cable flag is set.
-        offering:
-          this.hasRunningTransaction &&
-          (this.status === OCPPStatus.Charging ||
-            energyFlowsByTransaction(this) ||
-            (this.status === OCPPStatus.SuspendedEV &&
-              this.evConnection !== "disconnected")),
-        energyOfferSuspended: this.energyOfferSuspended,
-        // Resolved after the schedule, as before (#301); E05.FR.02.
-        energyHeld: this.invalidIdAllowanceUsedUp(),
-      },
-    });
+    return this.power.operatingPoint();
   }
 
   /** The hardware's delivery cap on this connector in watts, `undefined`
@@ -465,14 +419,14 @@ export class Connector {
    *  hardware does not change at run time: call this when the connector is
    *  built, before it samples. */
   setMaxDeliveryPowerW(watts: number | undefined): void {
-    this._maxDeliveryPowerW = watts;
+    this.change(() => (this._maxDeliveryPowerW = watts));
   }
 
   /** Let the station divide its power (#608): `provider` returns this
    *  connector's share in watts and is read at every resolve, so a transaction
    *  that starts or stops elsewhere moves it at once. */
   setStationShareProvider(provider: (() => number) | undefined): void {
-    this.stationShareProvider = provider;
+    this.change(() => (this.stationShareProvider = provider));
   }
 
   /** The conversion efficiency in force on this connector (#608): 1 unless a
@@ -486,7 +440,7 @@ export class Connector {
 
   /** Declare the DC conversion efficiency in (0, 1] (#608). */
   setDcEfficiency(efficiency: number | undefined): void {
-    this._dcEfficiency = efficiency;
+    this.change(() => (this._dcEfficiency = efficiency));
   }
 
   /** See {@link ConnectorVehicle.vehicleBehavior}. */
@@ -497,6 +451,11 @@ export class Connector {
   /** See {@link ConnectorVehicle.ensureVehicleSession}. */
   ensureVehicleSession(): void {
     this.vehicle.ensureVehicleSession();
+  }
+
+  /** See {@link ConnectorVehicle.steadyUntil}. */
+  vehicleSteadyUntil(): number {
+    return this.vehicle.steadyUntil();
   }
 
   /** See {@link ConnectorVehicle.vehicleSnapshot}. */
@@ -512,7 +471,7 @@ export class Connector {
   /** Declare the meter realism (#614-#616); call when the connector is
    *  built, before it samples. */
   setMeterRealism(realism: MeterRealism | undefined): void {
-    this._meterRealism = realism;
+    this.change(() => (this._meterRealism = realism));
   }
 
   /** Energy exported so far in whole Wh (`Energy.Active.Export.Register`). */
@@ -520,16 +479,12 @@ export class Connector {
     return Math.round(this.exportWh);
   }
 
-  /** See {@link ConnectorEnergy.integrateExport}. */
-  private integrateExport(): void {
-    this.energy.integrateExport();
-  }
-
   /** See {@link ConnectorEnergy.takeIntervalEnergyWh}. */
   takeIntervalEnergyWh(stream = "sampled"): {
     importWh: number;
     exportWh: number;
   } {
+    this.catchUpRegister();
     return this.energy.takeIntervalEnergyWh(stream);
   }
 
@@ -552,10 +507,6 @@ export class Connector {
       this._evSettings,
       this.autoConfig.stopAtTargetSoc,
     );
-  }
-
-  private socFromMeterValue(meterValueWh: number): number | null {
-    return this.energy.socFromMeterValue(meterValueWh);
   }
 
   get id(): number {
@@ -666,6 +617,16 @@ export class Connector {
     write: ConnectorChange,
     now: ConnectorRecord,
   ): void {
+    const follow = (): void => this.follow(previous, write, now);
+    const session = /^(transaction\.|restore$)/.test(write.kind);
+    this.change(session ? () => this.aroundSessionChange(follow) : follow);
+  }
+
+  private follow(
+    previous: ConnectorRecord,
+    write: ConnectorChange,
+    now: ConnectorRecord,
+  ): void {
     const announced = statusChangeOf(previous, write, now);
     if (announced) this.eventsEmitter.emit("statusChange", announced);
     switch (write.kind) {
@@ -703,6 +664,45 @@ export class Connector {
     }
   }
 
+  /** Makes a change to the session, which other connectors may depend on (the
+   *  station's shared power). Set by the station. */
+  aroundSessionChange: (change: () => void) => void = (change) => change();
+
+  /** Set by the driver of the vehicle behavior. */
+  vehicleDriver: VehicleDriverHooks | null = null;
+
+  /**
+   * Make a change to something the power of this connector depends on. The
+   * seconds before it are computed as things were (`ImportIntegral`).
+   */
+  change<T>(make: () => T): T {
+    this.energy.integral.beforeChange();
+    try {
+      return make();
+    } finally {
+      this.energy.integral.afterChange();
+      this.vehicleDriver?.wake();
+    }
+  }
+
+  /** Emit an event; a register or SoC change is `energyMoved` first. */
+  private announce<K extends keyof ConnectorEvents>(
+    event: K,
+    data: ConnectorEvents[K],
+  ): void {
+    if (event === "meterValueChange" || event === "socChange") {
+      this.eventsEmitter.emit("energyMoved", {});
+    }
+    this.eventsEmitter.emit(event, data);
+  }
+
+  private energyFollowed(): boolean {
+    return (
+      this.eventsEmitter.isHeard("meterValueChange") ||
+      this.eventsEmitter.isHeard("socChange")
+    );
+  }
+
   private rebuildTransactionView(record: TransactionRecord | null): void {
     if (!record) {
       this.txTarget = null;
@@ -731,21 +731,15 @@ export class Connector {
   }
 
   set socMeterSyncEnabled(value: boolean) {
+    this.change(() => this.setSocMeterSync(value));
+  }
+
+  private setSocMeterSync(value: boolean): void {
     const wasOff = !this.socMeterSyncEnabledValue;
     this.socMeterSyncEnabledValue = value;
-    // Flipping ON mid-session should immediately reflect any meter value
-    // that's already accumulated, so the UI doesn't sit on "SoC not
-    // reported" until the next meter tick. Keep the existing socPercent if
-    // an explicit value (MeterValue SoC sample, manual override) was set —
-    // we only derive from the meter when nothing else has populated it.
-    if (value && wasOff) {
-      const derived = this.socFromMeterValue(this.meterValueWh);
-      if (derived !== null && this.socPercent !== derived) {
-        this.socPercent = derived;
-        this.socAwaitsNextTransaction = false;
-        this.eventsEmitter.emit("socChange", { soc: derived });
-      }
-    }
+    // Flipping ON mid-session shows what is already accumulated at once, not
+    // "SoC not reported" until the next meter tick.
+    if (value && wasOff) this.energy.followMeter();
   }
 
   get lastAutoStartedScenarioKey(): string | null {
@@ -759,25 +753,46 @@ export class Connector {
   get meterValue(): number {
     // `meter.energyFromPower`: the register reads the energy delivered up to
     // this instant (a no-op otherwise).
-    this.energy.integrateImport();
+    this.energy.integral.integrate();
     return this.meterValueWh;
   }
 
   set meterValue(value: number) {
-    this.energy.applyMeterValue(value);
+    this.change(() => this.energy.applyMeterValue(value));
+  }
+
+  /** The session in which the register moves by itself as time passes
+   *  (`meter.energyFromPower`), `null` for none. */
+  get registerRun(): RegisterRun | null {
+    return this.energy.integral.run;
+  }
+
+  /** See {@link ImportIntegral.inTurn}. */
+  inRegisterTurn(at: number, over: boolean, work: () => void): void {
+    this.energy.integral.inTurn(at, over, work);
+  }
+
+  /** Compute every second of the register that passed, as reading it does. */
+  catchUpRegister(): void {
+    this.energy.integral.catchUp();
   }
 
   get soc(): number | null {
+    this.energy.integral.catchUp();
     return this.socPercent;
   }
 
   set soc(value: number | null) {
+    this.change(() => this.setSoc(value));
+  }
+
+  private setSoc(value: number | null): void {
     this.socPercent = value;
     // Set while idle it is a statement about the car plugged in now and waits
     // for the transaction about to start; set mid-session it describes that
     // session's car and is replaced when the next one begins (#301).
     this.socAwaitsNextTransaction = !this.hasRunningTransaction;
-    this.eventsEmitter.emit("socChange", { soc: value });
+    this.announce("socChange", { soc: value });
     this.energy.checkAutoStop();
   }
 
@@ -825,7 +840,9 @@ export class Connector {
    */
   holdEnergyForInvalidId(allowanceWh: number): boolean {
     if (allowanceWh > 0) {
-      this.invalidIdHoldAtWh ??= this.meterValueWh + allowanceWh;
+      this.change(() => {
+        this.invalidIdHoldAtWh ??= this.meterValueWh + allowanceWh;
+      });
       return this.invalidIdAllowanceUsedUp();
     }
     this.store.write({ kind: "energyHold", held: true });
@@ -1086,7 +1103,7 @@ export class Connector {
         `[Connector ${this.connectorId}] auto-meter curve: ${message}`,
       ),
     );
-    this.autoConfig = normalized;
+    this.change(() => (this.autoConfig = normalized));
     this.eventsEmitter.emit("autoMeterValueChange", { config: normalized });
 
     if (this.transaction) {
@@ -1129,20 +1146,7 @@ export class Connector {
       kind: "transaction.set",
       transaction: recordOfTransaction(transaction),
     });
-    // A new session has announced nothing yet. `lastSchedulePaused` records
-    // what *this* session last told the ChargePoint, and the listener it
-    // feeds no-ops without a transaction — so "already announced" is only a
-    // meaningful claim inside one transaction, and the latch's lifetime is
-    // exactly that. Left standing across the boundary it silenced the next
-    // session: only `TxProfile` is cleared when a transaction ends, so a
-    // station-level or `TxDefaultProfile` at `limit: 0` stays in force, the
-    // uncapped resolve that would otherwise disarm the latch never happens
-    // (nothing samples between sessions), and the first resolve of the next
-    // transaction matched the stale `true` and stayed silent — `Charging`
-    // reported with the meter capped at zero (#301). Re-arming here, rather
-    // than at `stopTransaction`, is deliberate: this is the only path that
-    // attaches a transaction to this connector, and any resolve in the gap
-    // has no `startTime` to resolve against and so disarms on its own.
+    // A new session has announced nothing yet: see `ScheduleLimiter.rearm`.
     this.scheduleLimiter.rearm();
     this.store.write({ kind: "energyOffer", suspended: false });
     // A transaction means an EV on the cable (#453): a start without a prior
@@ -1159,14 +1163,14 @@ export class Connector {
     // The export integral starts with the session, never at the previous one's
     // last tick (#826 review).
     this.exportTickedAt = this.clock.now();
-    this.energy.startImportIntegration();
+    this.energy.integral.start();
     this.startConfiguredMeterValue();
     this.eventsEmitter.emit("transactionChange", { transaction });
   }
 
   stopTransaction(): void {
     this.meterScheduler.stop();
-    this.energy.stopImportIntegration();
+    this.energy.integral.stop();
     this.exportTickedAt = null;
     this.store.write({ kind: "transaction.set", transaction: null });
     this.eventsEmitter.emit("transactionChange", { transaction: null });
@@ -1179,12 +1183,14 @@ export class Connector {
 
   startManualMeterStrategy(strategy: MeterValueStrategy): void {
     this.configuredStrategyRunning = false;
-    this.meterScheduler.start(strategy);
+    this.change(() => this.meterScheduler.start(strategy));
   }
 
   startConfiguredMeterValue(): void {
-    if (!this.transaction) return;
+    if (this.transaction) this.change(() => this.startConfiguredStrategy());
+  }
 
+  private startConfiguredStrategy(): void {
     this.configuredStrategyRunning = true;
     if (this.autoConfig.enabled) {
       this.meterScheduler.start({ kind: "curve", config: this.autoConfig });
@@ -1210,7 +1216,7 @@ export class Connector {
 
   stopAutoMeterValue(): void {
     this.configuredStrategyRunning = false;
-    this.meterScheduler.stop();
+    this.change(() => this.meterScheduler.stop());
     this.exportTickedAt = null;
   }
 
@@ -1220,7 +1226,7 @@ export class Connector {
 
   cleanup(): void {
     this.meterScheduler.cleanup();
-    this.energy.stopImportIntegration();
+    this.energy.integral.stop();
   }
 
   dispose(): void {

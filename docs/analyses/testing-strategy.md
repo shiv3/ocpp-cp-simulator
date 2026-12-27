@@ -385,8 +385,12 @@ bun scripts/compare-engines.ts --against ../before --mixes 200
   actions fall on a full second.
 - Each case runs in five ways: one long step, steps of 7.3 s, with a listener on every register change, on a
   `ScaledClock` (a power of two, so that instants stay exact), and with timers that fire up to 12 ms late as on the
-  platform clock. The lateness depends on the due instant only, so both engines see the same one.
+  platform clock. The lateness depends on the due instant only, so both engines see the same one. Late timers are the
+  one way that is not compared byte for byte: what a second late or early changes is allowed (`firstDifferenceBeyond`:
+  1.1 s, and the larger of 30 and 1 % for a quantity), the entries and their text are not.
 - `equivalence.bun.test.ts` runs in CI on this checkout alone: the way time is moved must not show in the record.
+  It also counts the timers an hour of charging fires, which is what makes a large fleet slow and, unlike a duration,
+  is the same number on every machine.
 
 ## Does anything actually launch the desktop daemon?
 

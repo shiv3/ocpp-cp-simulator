@@ -69,6 +69,7 @@ describe("ExternalLimitStore (#931)", () => {
     });
     expect(store.term(1)).toEqual({
       limits: [{ maxPowerW: 6000, maxCurrentA: undefined, side: "grid" }],
+      until: START + DEFAULT_TTL_MS,
     });
     expect(store.term(2)).toBeUndefined();
     expect(changes).toEqual([[1, "set"]]);

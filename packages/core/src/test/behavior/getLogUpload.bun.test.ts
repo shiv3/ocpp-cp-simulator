@@ -235,6 +235,38 @@ describe.each(["1.6", "2.0.1", "2.1"] as const)(
       expect(uploads[0]!.text).not.toContain("inside the window");
     });
 
+    test("a window in station time selects the lines the station wrote then (#1739)", async () => {
+      const uploads: Upload[] = [];
+      run = await station(version, okUploader(uploads));
+      run.cp.logger.enableTypes(LogType.GENERAL);
+      run.cp.logger.info("before the window", LogType.GENERAL);
+      await run.advance(3_600_000);
+      const from = run.cp.nowDate().toISOString();
+      run.cp.logger.info("in the window", LogType.GENERAL);
+      await run.advance(60_000);
+      const to = run.cp.nowDate().toISOString();
+      await run.advance(3_600_000);
+      run.cp.logger.info("after the window", LogType.GENERAL);
+      await run.call(
+        "GetLog",
+        getLog(16, {
+          log: {
+            remoteLocation: "https://csms.example/logs/up",
+            oldestTimestamp: from,
+            latestTimestamp: to,
+          },
+        }),
+      );
+      await run.advance(100);
+      expect(uploads[0]!.text).toContain("in the window");
+      expect(uploads[0]!.text).not.toContain("before the window");
+      expect(uploads[0]!.text).not.toContain("after the window");
+      const line = JSON.parse(
+        uploads[0]!.text.split("\n").find((l) => l.includes("in the window"))!,
+      ) as { timestamp: string };
+      expect(line.timestamp).toBe(from);
+    });
+
     test("a replaced upload is cancelled: AcceptedCanceled, and the first never reports Uploaded", async () => {
       let release: (() => void) | undefined;
       let n = 0;
@@ -295,6 +327,33 @@ describe("GetLog without the opt-in is unchanged (#926)", () => {
       expect(uploads).toEqual([]);
     },
   );
+
+  test("a GetDiagnostics window is station time too (#1739)", async () => {
+    const files: string[] = [];
+    run = await runBehavior({
+      version: "1.6",
+      beforeConnect: (cp: ChargePoint) => {
+        Object.defineProperty(cp, "fileUploader", {
+          get: () => async (_url: string, file: File) => {
+            files.push(await file.text());
+            return { ok: true, status: 200 };
+          },
+        });
+      },
+    });
+    run.cp.logger.enableTypes(LogType.GENERAL);
+    run.cp.logger.info("an hour ago", LogType.GENERAL);
+    await run.advance(3_600_000);
+    const startTime = run.cp.nowDate().toISOString();
+    run.cp.logger.info("just now", LogType.GENERAL);
+    await run.call("GetDiagnostics", {
+      location: "https://csms.example/diag",
+      startTime,
+    });
+    await run.advance(100);
+    expect(files[0]).toContain("just now");
+    expect(files[0]).not.toContain("an hour ago");
+  });
 
   test("the CSMS cannot switch RealLogUpload on (ChangeConfiguration is Rejected)", async () => {
     run = await runBehavior({ version: "1.6" });

@@ -15,7 +15,7 @@ related:
   - trace-format.md
   - ../entities/analyze.md
   - ../entities/cli.md
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # Log format
@@ -43,6 +43,10 @@ identical to:
 - the JSON Lines file produced by the browser's "Download" button in the log
   viewer,
 - the result of the `logs.get` RPC method.
+
+A station's line carries the station's time, the same clock its frames use. On a
+[simulated clock](simulated-time.md) that is the simulated time; the daemon's own
+lines keep the wall clock.
 
 So you can pipe daemon stderr into the same `jq` pipeline that consumes a
 downloaded log file (see [Docker image → Structured logs](../entities/docker-image.md#structured-logs)

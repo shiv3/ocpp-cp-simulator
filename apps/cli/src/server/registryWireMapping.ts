@@ -14,6 +14,7 @@ import type {
 } from "@ocpp-cp-simulator/core/cp/domain/types/OcppTypes";
 import { LogLevel, LogType } from "@ocpp-cp-simulator/core/cp/shared/Logger";
 import type { CLIEvent } from "../service";
+import { processClock } from "../timeScale";
 import type { ChargePointStatus } from "../types";
 import type { RegistryMembershipEvent } from "./CPRegistry";
 
@@ -177,7 +178,7 @@ export function toChargePointEvent(evt: CLIEvent): ChargePointEvent | null {
       return {
         type: "log",
         entry: {
-          timestamp: new Date(),
+          timestamp: new Date(processClock().now()),
           level:
             typeof evt.data.level === "number"
               ? (evt.data.level as LogLevel)

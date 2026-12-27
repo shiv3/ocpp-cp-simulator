@@ -43,6 +43,7 @@ export interface LogFilter {
 }
 
 import { EventEmitter2 } from "eventemitter2";
+import { realClock, type SimClock } from "./clock";
 import { redactSensitiveText } from "./redaction";
 
 /** Output format for the console line that {@link Logger} writes for
@@ -83,6 +84,10 @@ export class Logger {
    *  Falls back to {@link setGlobalLoggerCpId} when null. */
   private cpId: string | null = null;
 
+  /** Where a line takes its time from; the platform clock unless a station
+   *  gave its own. */
+  private clock: Pick<SimClock, "now"> = realClock;
+
   // Keep for backward compatibility
   public _loggingCallback: ((entry: LogEntry) => void) | null = null;
 
@@ -108,6 +113,11 @@ export class Logger {
       delimiter: ".",
       maxListeners: 50,
     });
+  }
+
+  /** Lines are stamped with this clock's time, like the station's frames. */
+  setClock(clock: Pick<SimClock, "now">): void {
+    this.clock = clock;
   }
 
   setCpId(cpId: string | null): void {
@@ -189,7 +199,7 @@ export class Logger {
       return;
     }
 
-    const timestamp = new Date();
+    const timestamp = new Date(this.clock.now());
     const safeMessage = redactSensitiveText(message);
     const logEntry: LogEntry = {
       timestamp,

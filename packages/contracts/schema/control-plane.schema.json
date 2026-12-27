@@ -13887,6 +13887,7 @@
                 }
               },
               "additionalProperties": false
+<<<<<<< HEAD
             },
             "reservations": {
               "type": "object",
@@ -13904,6 +13905,8 @@
                 }
               },
               "additionalProperties": false
+=======
+>>>>>>> origin/main
             }
           },
           "additionalProperties": false
@@ -13918,8 +13921,12 @@
               "meter.decimalSeparator",
               "meter.emptyMeterValues",
               "status.ocpp2Cadence",
+<<<<<<< HEAD
               "smartCharging.profilesLostOn",
               "reservations.lostOn"
+=======
+              "smartCharging.profilesLostOn"
+>>>>>>> origin/main
             ]
           }
         }
@@ -24782,6 +24789,7 @@
                 "profilesLostOn"
               ],
               "additionalProperties": false
+<<<<<<< HEAD
             },
             "reservations": {
               "type": "object",
@@ -24800,14 +24808,20 @@
                 "lostOn"
               ],
               "additionalProperties": false
+=======
+>>>>>>> origin/main
             }
           },
           "required": [
             "boot",
             "meter",
             "status",
+<<<<<<< HEAD
             "smartCharging",
             "reservations"
+=======
+            "smartCharging"
+>>>>>>> origin/main
           ],
           "additionalProperties": false
         },
@@ -24913,6 +24927,7 @@
                 "profilesLostOn"
               ],
               "additionalProperties": false
+<<<<<<< HEAD
             },
             "reservations": {
               "type": "object",
@@ -24931,14 +24946,20 @@
                 "lostOn"
               ],
               "additionalProperties": false
+=======
+>>>>>>> origin/main
             }
           },
           "required": [
             "boot",
             "meter",
             "status",
+<<<<<<< HEAD
             "smartCharging",
             "reservations"
+=======
+            "smartCharging"
+>>>>>>> origin/main
           ],
           "additionalProperties": false
         },
@@ -24967,8 +24988,12 @@
               "meter.decimalSeparator",
               "meter.emptyMeterValues",
               "status.ocpp2Cadence",
+<<<<<<< HEAD
               "smartCharging.profilesLostOn",
               "reservations.lostOn"
+=======
+              "smartCharging.profilesLostOn"
+>>>>>>> origin/main
             ]
           }
         }

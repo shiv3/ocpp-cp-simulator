@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- test ack/event payloads */
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import type { Socket } from "socket.io-client";
 
+import { statusToWire } from "@ocpp-cp-simulator/contracts/index";
 import { OCPPStatus } from "@ocpp-cp-simulator/core/cp/domain/types/OcppTypes";
 import { setProcessSteppedTime, setProcessTimeScale } from "../../timeScale";
 import type { ChargePointInitOptions } from "../../types";
@@ -168,6 +169,93 @@ describe("socket.io registry event bridge", () => {
 
       expect(event.cp.cpId).toBe("cp-alpha");
       expect(event.cp.status).toBeString();
+    } finally {
+      socket.disconnect();
+    }
+  });
+
+  it("sends an updated for every change of the station's or a connector's status, and for nothing else", async () => {
+    const server = await serverWithCp("cp-alpha", 2);
+    const service = server.registry.get("cp-alpha");
+    if (!service) throw new Error("missing test CP");
+    // What the comparison is about, taken from the full status as it is sent.
+    const compared = () => {
+      const { status, connectors } = statusToWire(service.getStatus());
+      return JSON.stringify([
+        status,
+        connectors.map((connector) => [connector.id, connector.status]),
+      ]);
+    };
+    const connector = (id: number, status: OCPPStatus) => () =>
+      service.updateConnectorStatus(id, status, {
+        allowInvalidTransition: true,
+      });
+    const statuses = Object.values(OCPPStatus);
+    const changes: [name: string, change: () => unknown][] = [
+      ...(
+        [
+          OCPPStatus.Available,
+          OCPPStatus.Unavailable,
+          OCPPStatus.Faulted,
+        ] as const
+      ).map((status): [string, () => unknown] => [
+        `station ${status}`,
+        () => (service.chargePoint.status = status),
+      ]),
+      ...[1, 2].flatMap((id) =>
+        statuses.map((status): [string, () => unknown] => [
+          `connector ${id} ${status}`,
+          connector(id, status),
+        ]),
+      ),
+      ["meter", () => service.setMeterValue(1, 4321)],
+      ["soc", () => service.setConnectorSoc(1, 55)],
+      ["labels", () => service.setLabels({ site: "north" })],
+      ["fault text", () => (service.chargePoint.error = "a fault")],
+      ["connector removed", () => service.removeConnector(2)],
+    ];
+    const socket = await connectTestClient(server);
+    try {
+      await subscribe(socket, "registry");
+      const sentFor: string[] = [];
+      const changedBy: string[] = [];
+      for (const [name, change] of changes) {
+        const before = compared();
+        const events = await collectEvents(socket, change);
+        if (compared() !== before) changedBy.push(name);
+        if (events.some((event) => event.change === "updated"))
+          sentFor.push(name);
+      }
+      expect(sentFor).toEqual(changedBy);
+      expect(changedBy).toContain("station Faulted");
+      expect(changedBy).toContain("connector 2 SuspendedEV");
+      expect(changedBy).toContain("connector removed");
+      expect(changedBy).not.toContain("meter");
+      expect(changedBy).not.toContain("labels");
+    } finally {
+      socket.disconnect();
+    }
+  }, 15_000);
+
+  it("builds the full status only for an updated that is sent", async () => {
+    const server = await serverWithCp("cp-alpha", 1);
+    const service = server.registry.get("cp-alpha");
+    if (!service) throw new Error("missing test CP");
+    const socket = await connectTestClient(server);
+    try {
+      await subscribe(socket, "*");
+      const built = spyOn(service, "getStatus");
+      const events = await collectEvents(socket, () => {
+        for (let i = 1; i <= 50; i++) service.setMeterValue(1, i * 100);
+        service.updateConnectorStatus(1, OCPPStatus.Faulted, {
+          allowInvalidTransition: true,
+        });
+        for (let i = 51; i <= 100; i++) service.setMeterValue(1, i * 100);
+      });
+      const updated = events.filter((event) => event.change === "updated");
+      expect(cpEvents(events).length).toBeGreaterThan(100);
+      expect(updated).toHaveLength(1);
+      expect(built).toHaveBeenCalledTimes(updated.length);
     } finally {
       socket.disconnect();
     }

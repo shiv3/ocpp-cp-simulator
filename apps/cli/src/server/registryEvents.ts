@@ -6,7 +6,6 @@ import {
   eventToWire,
   redactSimulatorConfig,
   registryCpToWire,
-  statusToWire,
   type SimulatorConfigInput,
   type StationSummary,
 } from "@ocpp-cp-simulator/contracts/index";
@@ -43,7 +42,7 @@ export function createRegistryEventBridge(
   io: SocketIoServer,
   deps: { registry: CPRegistry; bus: EventBus },
 ): RegistryEventBridge {
-  const lastSummaryByCp = new Map<string, string>();
+  const lastSentByCp = new Map<string, string>();
   const summaries = new StationSummaries(deps.registry, {
     heard: () => heard(io, SUMMARIES_EVENTS_SCOPE),
     send: (changed) => emitSummaries(io, changed),
@@ -80,9 +79,9 @@ export function createRegistryEventBridge(
     follow(event.cpId);
     summarise(event.cpId, event.service);
     if (event.change === "removed") {
-      lastSummaryByCp.delete(event.cpId);
+      lastSentByCp.delete(event.cpId);
     } else {
-      lastSummaryByCp.set(event.cpId, summaryJson(event.service.getStatus()));
+      lastSentByCp.set(event.cpId, comparedPart(event.service));
     }
     emitRegistry(io, event.change, cp);
     summaries.touch(event.cpId);
@@ -91,12 +90,12 @@ export function createRegistryEventBridge(
   const unsubscribeBus = deps.bus.subscribe("*", (env) => {
     emitCp(io, deps.registry, env);
     summaries.touch(env.cpId);
-    maybeEmitUpdated(io, deps.registry, lastSummaryByCp, env.cpId);
+    maybeEmitUpdated(io, deps.registry, lastSentByCp, env.cpId);
   });
 
   return {
     emitReset() {
-      lastSummaryByCp.clear();
+      lastSentByCp.clear();
       emitRegistry(io, "reset");
     },
     emitConfigChanged(config) {
@@ -117,7 +116,7 @@ export function createRegistryEventBridge(
       summaries.close();
       unsubscribeBus();
       unsubscribeRegistry();
-      lastSummaryByCp.clear();
+      lastSentByCp.clear();
     },
   };
 }
@@ -125,24 +124,24 @@ export function createRegistryEventBridge(
 function maybeEmitUpdated(
   io: SocketIoServer,
   registry: CPRegistry,
-  lastSummaryByCp: Map<string, string>,
+  lastSentByCp: Map<string, string>,
   cpId: string,
 ): void {
   if (!heard(io, "registry", "*")) {
     // What was sent last says nothing to somebody who joins later.
-    lastSummaryByCp.delete(cpId);
+    lastSentByCp.delete(cpId);
     return;
   }
   const service = registry.get(cpId);
   if (!service) {
-    lastSummaryByCp.delete(cpId);
+    lastSentByCp.delete(cpId);
     return;
   }
 
-  const next = summaryJson(service.getStatus());
-  if (lastSummaryByCp.get(cpId) === next) return;
+  const next = comparedPart(service);
+  if (lastSentByCp.get(cpId) === next) return;
 
-  lastSummaryByCp.set(cpId, next);
+  lastSentByCp.set(cpId, next);
   emitRegistry(io, "updated", cpForWire(cpId, service));
 }
 
@@ -299,20 +298,14 @@ function cpForWire(cpId: string, service: CLIChargePointService): FullCp {
   };
 }
 
-function summaryJson(
-  status: ReturnType<CLIChargePointService["getStatus"]>,
-): string {
-  const wire = statusToWire(status);
-  const connectors = wire.connectors
-    .map((connector) => ({
-      id: connector.id,
-      status: connector.status,
-    }))
-    .sort((a, b) => a.id - b.id);
-
-  return JSON.stringify({
-    status: wire.status,
-    connectorCount: connectors.length,
-    connectors,
-  });
+/**
+ * What a registry `updated` is sent for: the status of the station and the
+ * connectors it has with theirs. Read after every event of a station, so it
+ * reads nothing else.
+ */
+function comparedPart({ chargePoint }: CLIChargePointService): string {
+  const connectors = [...chargePoint.connectors.values()]
+    .map((connector) => [connector.id, connector.status] as const)
+    .sort(([a], [b]) => a - b);
+  return JSON.stringify([chargePoint.status, connectors]);
 }

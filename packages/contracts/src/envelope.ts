@@ -1,7 +1,8 @@
 // The socket.io wire envelopes:
 //   * `rpc` request/ack  (re-exported from errors.ts)
 //   * `event` push       (tagged union: kind "cp" | "registry" | "config" |
-//                         "scenario-definitions" | "file-reload")
+//                         "scenario-definitions" | "file-reload" |
+//                         "summaries")
 //   * the subscribe-ack snapshot returned atomically by `events.subscribe`
 //
 // The `event` union exists only at the socket emit boundary; the server-side
@@ -11,6 +12,7 @@ import { z } from "zod";
 
 import {
   ARRAY_1000,
+  PER_STATION,
   SCENARIO_MAX_BYTES,
   SCENARIO_STR_256K,
   STR_64K,
@@ -22,6 +24,8 @@ import {
   statusWireSchema,
   wireSimulatorConfigSchema,
 } from "./events";
+
+import { stationSummarySchema } from "./stationSummary";
 
 export {
   rpcRequestSchema,
@@ -103,15 +107,34 @@ export const eventEnvelopeSchema = z.discriminatedUnion("kind", [
   }),
   scenarioDefinitionsChangedEnvelopeSchema,
   fileReloadEnvelopeSchema,
+  z.object({
+    /** The stations whose summary changed since the last one, to the scope
+     *  `"summaries"` only; several times a second at most. */
+    kind: z.literal("summaries"),
+    changed: PER_STATION(stationSummarySchema),
+  }),
 ]);
 export type EventEnvelope = z.infer<typeof eventEnvelopeSchema>;
+
+/**
+ * `snapshot: "scope"` asks for an ack with only what the scope is about: the
+ * one station of a charge point's scope, for `"registry"` no `perCp`, for the
+ * scopes about something else no stations. By default every station comes along
+ * whatever the scope, which older clients rely on.
+ */
+export const subscribeParamsSchema = z.object({
+  scope: STR_64K,
+  snapshot: z.enum(["full", "scope"]).optional(),
+});
 
 /** Atomic `events.subscribe` ack: rooms joined + the current snapshot. */
 export const subscribeResultSchema = z.object({
   subscribed: ARRAY_1000(z.string().max(256)),
   snapshot: z.object({
-    cps: ARRAY_1000(cpListItemSchema),
+    cps: PER_STATION(cpListItemSchema),
     perCp: z.record(z.string(), statusWireSchema),
+    /** Every station's summary; only for the scope `"summaries"`. */
+    summaries: PER_STATION(stationSummarySchema).optional(),
   }),
 });
 export type SubscribeResult = z.infer<typeof subscribeResultSchema>;

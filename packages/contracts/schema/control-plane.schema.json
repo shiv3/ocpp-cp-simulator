@@ -2864,7 +2864,7 @@
                     "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                   },
                   "set": {
-                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON, or a station value: { $from: \"station.connector.1.transactionId|idTag|meterWh|status\" } or { $from: \"station.now\", offsetSeconds, format: iso|noFraction, utcOffset: \"+09:00\" }",
                     "type": "object",
                     "propertyNames": {
                       "type": "string"
@@ -3004,13 +3004,14 @@
                   ]
                 },
                 "profilesLostOn": {
-                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                   "minItems": 1,
                   "type": "array",
                   "items": {
                     "type": "string",
                     "enum": [
                       "boot",
+                      "connectionLoss",
                       "transactionEnd",
                       "transactionEnd:all"
                     ]
@@ -4340,7 +4341,7 @@
                         "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                       },
                       "set": {
-                        "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                        "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON, or a station value: { $from: \"station.connector.1.transactionId|idTag|meterWh|status\" } or { $from: \"station.now\", offsetSeconds, format: iso|noFraction, utcOffset: \"+09:00\" }",
                         "type": "object",
                         "propertyNames": {
                           "type": "string"
@@ -4480,13 +4481,14 @@
                       ]
                     },
                     "profilesLostOn": {
-                      "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                      "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                       "minItems": 1,
                       "type": "array",
                       "items": {
                         "type": "string",
                         "enum": [
                           "boot",
+                          "connectionLoss",
                           "transactionEnd",
                           "transactionEnd:all"
                         ]
@@ -6161,7 +6163,7 @@
                                     "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                                   },
                                   "set": {
-                                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON, or a station value: { $from: \"station.connector.1.transactionId|idTag|meterWh|status\" } or { $from: \"station.now\", offsetSeconds, format: iso|noFraction, utcOffset: \"+09:00\" }",
                                     "type": "object",
                                     "propertyNames": {
                                       "type": "string"
@@ -6301,13 +6303,14 @@
                                   ]
                                 },
                                 "profilesLostOn": {
-                                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                                   "minItems": 1,
                                   "type": "array",
                                   "items": {
                                     "type": "string",
                                     "enum": [
                                       "boot",
+                                      "connectionLoss",
                                       "transactionEnd",
                                       "transactionEnd:all"
                                     ]
@@ -9699,7 +9702,7 @@
                     "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                   },
                   "set": {
-                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON, or a station value: { $from: \"station.connector.1.transactionId|idTag|meterWh|status\" } or { $from: \"station.now\", offsetSeconds, format: iso|noFraction, utcOffset: \"+09:00\" }",
                     "type": "object",
                     "propertyNames": {
                       "type": "string"
@@ -9839,13 +9842,14 @@
                   ]
                 },
                 "profilesLostOn": {
-                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                   "minItems": 1,
                   "type": "array",
                   "items": {
                     "type": "string",
                     "enum": [
                       "boot",
+                      "connectionLoss",
                       "transactionEnd",
                       "transactionEnd:all"
                     ]
@@ -11262,7 +11266,7 @@
                     "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                   },
                   "set": {
-                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON, or a station value: { $from: \"station.connector.1.transactionId|idTag|meterWh|status\" } or { $from: \"station.now\", offsetSeconds, format: iso|noFraction, utcOffset: \"+09:00\" }",
                     "type": "object",
                     "propertyNames": {
                       "type": "string"
@@ -11402,13 +11406,14 @@
                   ]
                 },
                 "profilesLostOn": {
-                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                   "minItems": 1,
                   "type": "array",
                   "items": {
                     "type": "string",
                     "enum": [
                       "boot",
+                      "connectionLoss",
                       "transactionEnd",
                       "transactionEnd:all"
                     ]
@@ -12846,7 +12851,7 @@
                     "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                   },
                   "set": {
-                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON, or a station value: { $from: \"station.connector.1.transactionId|idTag|meterWh|status\" } or { $from: \"station.now\", offsetSeconds, format: iso|noFraction, utcOffset: \"+09:00\" }",
                     "type": "object",
                     "propertyNames": {
                       "type": "string"
@@ -12986,13 +12991,14 @@
                   ]
                 },
                 "profilesLostOn": {
-                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                   "minItems": 1,
                   "type": "array",
                   "items": {
                     "type": "string",
                     "enum": [
                       "boot",
+                      "connectionLoss",
                       "transactionEnd",
                       "transactionEnd:all"
                     ]
@@ -14040,6 +14046,13 @@
         "scope": {
           "type": "string",
           "maxLength": 65536
+        },
+        "snapshot": {
+          "type": "string",
+          "enum": [
+            "full",
+            "scope"
+          ]
         }
       },
       "required": [
@@ -15840,7 +15853,7 @@
                     "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                   },
                   "set": {
-                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON, or a station value: { $from: \"station.connector.1.transactionId|idTag|meterWh|status\" } or { $from: \"station.now\", offsetSeconds, format: iso|noFraction, utcOffset: \"+09:00\" }",
                     "type": "object",
                     "propertyNames": {
                       "type": "string"
@@ -15980,13 +15993,14 @@
                   ]
                 },
                 "profilesLostOn": {
-                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                   "minItems": 1,
                   "type": "array",
                   "items": {
                     "type": "string",
                     "enum": [
                       "boot",
+                      "connectionLoss",
                       "transactionEnd",
                       "transactionEnd:all"
                     ]
@@ -17119,7 +17133,7 @@
                     "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                   },
                   "set": {
-                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON, or a station value: { $from: \"station.connector.1.transactionId|idTag|meterWh|status\" } or { $from: \"station.now\", offsetSeconds, format: iso|noFraction, utcOffset: \"+09:00\" }",
                     "type": "object",
                     "propertyNames": {
                       "type": "string"
@@ -17259,13 +17273,14 @@
                   ]
                 },
                 "profilesLostOn": {
-                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                   "minItems": 1,
                   "type": "array",
                   "items": {
                     "type": "string",
                     "enum": [
                       "boot",
+                      "connectionLoss",
                       "transactionEnd",
                       "transactionEnd:all"
                     ]
@@ -19411,7 +19426,7 @@
                         "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                       },
                       "set": {
-                        "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                        "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON, or a station value: { $from: \"station.connector.1.transactionId|idTag|meterWh|status\" } or { $from: \"station.now\", offsetSeconds, format: iso|noFraction, utcOffset: \"+09:00\" }",
                         "type": "object",
                         "propertyNames": {
                           "type": "string"
@@ -19551,13 +19566,14 @@
                       ]
                     },
                     "profilesLostOn": {
-                      "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                      "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                       "minItems": 1,
                       "type": "array",
                       "items": {
                         "type": "string",
                         "enum": [
                           "boot",
+                          "connectionLoss",
                           "transactionEnd",
                           "transactionEnd:all"
                         ]
@@ -21238,7 +21254,7 @@
                                     "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                                   },
                                   "set": {
-                                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON, or a station value: { $from: \"station.connector.1.transactionId|idTag|meterWh|status\" } or { $from: \"station.now\", offsetSeconds, format: iso|noFraction, utcOffset: \"+09:00\" }",
                                     "type": "object",
                                     "propertyNames": {
                                       "type": "string"
@@ -21378,13 +21394,14 @@
                                   ]
                                 },
                                 "profilesLostOn": {
-                                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                                   "minItems": 1,
                                   "type": "array",
                                   "items": {
                                     "type": "string",
                                     "enum": [
                                       "boot",
+                                      "connectionLoss",
                                       "transactionEnd",
                                       "transactionEnd:all"
                                     ]
@@ -21980,6 +21997,140 @@
             "scenarioId",
             "outcome",
             "error"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "summaries"
+            },
+            "changed": {
+              "maxItems": 10000,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "cpId": {
+                    "type": "string",
+                    "maxLength": 65536
+                  },
+                  "status": {
+                    "type": "string",
+                    "maxLength": 65536
+                  },
+                  "connected": {
+                    "type": "boolean"
+                  },
+                  "error": {
+                    "type": "string",
+                    "maxLength": 65536
+                  },
+                  "heartbeat": {
+                    "type": "object",
+                    "properties": {
+                      "intervalSeconds": {
+                        "type": "number"
+                      },
+                      "lastSentAt": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "intervalSeconds",
+                      "lastSentAt"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "connectors": {
+                    "maxItems": 1000,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "status": {
+                          "type": "string",
+                          "maxLength": 65536
+                        },
+                        "meterValue": {
+                          "type": "number"
+                        },
+                        "soc": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "transactionId": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "run": {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "running",
+                                "paused",
+                                "stepping",
+                                "waiting"
+                              ]
+                            },
+                            "name": {
+                              "type": "string",
+                              "maxLength": 65536
+                            },
+                            "waitingFor": {
+                              "type": "string",
+                              "maxLength": 65536
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "name"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "status",
+                        "meterValue",
+                        "soc",
+                        "transactionId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "cpId",
+                  "status",
+                  "connected",
+                  "error",
+                  "heartbeat",
+                  "connectors"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "changed"
           ],
           "additionalProperties": false
         }
@@ -22771,7 +22922,7 @@
       ]
     },
     "cp.list.result": {
-      "maxItems": 1000,
+      "maxItems": 10000,
       "type": "array",
       "items": {
         "$ref": "#/definitions/output.CpListItem"
@@ -23519,7 +23670,7 @@
       "type": "object",
       "properties": {
         "matched": {
-          "maxItems": 1000,
+          "maxItems": 10000,
           "type": "array",
           "items": {
             "type": "string",
@@ -23527,7 +23678,7 @@
           }
         },
         "succeeded": {
-          "maxItems": 1000,
+          "maxItems": 10000,
           "type": "array",
           "items": {
             "type": "string",
@@ -23535,7 +23686,7 @@
           }
         },
         "failed": {
-          "maxItems": 1000,
+          "maxItems": 10000,
           "type": "array",
           "items": {
             "type": "object",
@@ -23568,7 +23719,7 @@
       "type": "object",
       "properties": {
         "matched": {
-          "maxItems": 1000,
+          "maxItems": 10000,
           "type": "array",
           "items": {
             "type": "string",
@@ -23576,7 +23727,7 @@
           }
         },
         "started": {
-          "maxItems": 1000,
+          "maxItems": 10000,
           "type": "array",
           "items": {
             "type": "object",
@@ -23598,7 +23749,7 @@
           }
         },
         "failed": {
-          "maxItems": 1000,
+          "maxItems": 10000,
           "type": "array",
           "items": {
             "type": "object",
@@ -24745,7 +24896,7 @@
           "type": "object",
           "properties": {
             "cps": {
-              "maxItems": 1000,
+              "maxItems": 10000,
               "type": "array",
               "items": {
                 "$ref": "#/definitions/output.CpListItem"
@@ -24758,6 +24909,126 @@
               },
               "additionalProperties": {
                 "$ref": "#/definitions/output.StatusWire"
+              }
+            },
+            "summaries": {
+              "maxItems": 10000,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "cpId": {
+                    "type": "string",
+                    "maxLength": 65536
+                  },
+                  "status": {
+                    "type": "string",
+                    "maxLength": 65536
+                  },
+                  "connected": {
+                    "type": "boolean"
+                  },
+                  "error": {
+                    "type": "string",
+                    "maxLength": 65536
+                  },
+                  "heartbeat": {
+                    "type": "object",
+                    "properties": {
+                      "intervalSeconds": {
+                        "type": "number"
+                      },
+                      "lastSentAt": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "intervalSeconds",
+                      "lastSentAt"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "connectors": {
+                    "maxItems": 1000,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "status": {
+                          "type": "string",
+                          "maxLength": 65536
+                        },
+                        "meterValue": {
+                          "type": "number"
+                        },
+                        "soc": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "transactionId": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "run": {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "running",
+                                "paused",
+                                "stepping",
+                                "waiting"
+                              ]
+                            },
+                            "name": {
+                              "type": "string",
+                              "maxLength": 65536
+                            },
+                            "waitingFor": {
+                              "type": "string",
+                              "maxLength": 65536
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "name"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "status",
+                        "meterValue",
+                        "soc",
+                        "transactionId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "cpId",
+                  "status",
+                  "connected",
+                  "error",
+                  "heartbeat",
+                  "connectors"
+                ],
+                "additionalProperties": false
               }
             }
           },

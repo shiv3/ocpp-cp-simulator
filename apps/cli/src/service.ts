@@ -1723,6 +1723,7 @@ export class CLIChargePointService {
       notifySessionSettled: (info) => self().notifySessionSettled(info),
       persistConnectorRuntime: (connector, connectorId) =>
         self().persistConnectorRuntime(connector, connectorId),
+      scenarioPositionByConnector: this._scenarioPositionByConnector,
       handleConnectAutoStart: () => self().handleConnectAutoStart(),
       handleStatusAutoStart: (connectorId, status) =>
         self().handleStatusAutoStart(connectorId, status),

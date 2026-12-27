@@ -35,6 +35,8 @@ import { refuseProvidedBlueprint, runFacadeOperation } from "./facadeErrors";
 export { soapCallbackRouteCpId, stripUndefined };
 import { soapCallbackRouteCpId, stripUndefined } from "./provisioningHelpers";
 import { preserveStationOptions } from "./preserveStationOptions";
+import { fleetMemberParams } from "./fleetMemberParams";
+import { keepStoredBasicAuthSecret } from "./basicAuthUpdate";
 import {
   expandSoapUrl,
   expandStationParams,
@@ -469,7 +471,7 @@ function planFleet(
           {
             ...blueprint.params,
             ...(call.wsUrl !== undefined ? { wsUrl: call.wsUrl } : {}),
-            ...stripUndefined(member.overrides ?? {}),
+            ...fleetMemberParams(group, member, index),
             cpId,
             labels: labels.data,
           },
@@ -759,6 +761,7 @@ function mergeUpdateParams(
   preserveWhenMissing(merged, "securityProfile", init.securityProfile);
   preserveWhenMissing(merged, "authorizationKey", init.authorizationKey);
   preserveWhenMissing(merged, "cpoName", init.cpoName);
+  preserveWhenMissing(merged, "ocppIdentity", init.ocppIdentity);
   preserveWhenMissing(merged, "inboundValidation", init.inboundValidation);
   preserveStationOptions(merged, init);
   preserveWhenMissing(merged, "capabilityProfile", init.capabilityProfile);
@@ -774,19 +777,7 @@ function mergeUpdateParams(
   // them (in memory and, for a run that holds fewer behaviors than the row
   // names, the stored columns as they are).
 
-  if (isRecord(merged.basicAuth) && init.basicAuth) {
-    const basicAuth = { ...merged.basicAuth };
-    if (
-      typeof basicAuth.password !== "string" ||
-      basicAuth.password.length === 0
-    ) {
-      basicAuth.password = init.basicAuth.password;
-    }
-    if (typeof basicAuth.username !== "string") {
-      basicAuth.username = init.basicAuth.username;
-    }
-    merged.basicAuth = basicAuth;
-  }
+  keepStoredBasicAuthSecret(merged, init.basicAuth);
 
   if (isRecord(merged.tls) && init.tls) {
     merged.tls = { ...init.tls, ...merged.tls };

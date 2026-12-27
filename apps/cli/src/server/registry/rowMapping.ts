@@ -43,6 +43,7 @@ export interface ChargePointRow {
   vendor: string;
   model: string;
   ocpp_version: string | null;
+  ocpp_identity: string | null;
   central_system_url: string | null;
   soap_callback_url: string | null;
   soap_path: string | null;

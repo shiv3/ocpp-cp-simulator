@@ -1784,6 +1784,13 @@
           "type": "string",
           "maxLength": 65536
         },
+        "ocppIdentity": {
+          "description": "The identity this station uses towards its CSMS (URL path segment, Basic username, SOAP chargeBoxIdentity, ChargePointIdentity) when it differs from cpId, the process-wide key. Lets two stations of one process use the same identity on two CSMSs. Absent: cpId is the identity",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "pattern": "^[A-Za-z0-9._~-]+$"
+        },
         "ocppVersion": {
           "description": "OCPP version: \"OCPP-1.6J\" (default), \"OCPP-2.0.1\", \"OCPP-2.1\", \"OCPP-1.2\", \"OCPP-1.5\", or \"OCPP-1.6S\"",
           "type": "string",
@@ -3195,6 +3202,13 @@
               "description": "SOAP only: path prefix this daemon serves the ChargePointService under (default /ocpp/soap)",
               "type": "string",
               "maxLength": 65536
+            },
+            "ocppIdentity": {
+              "description": "The identity this station uses towards its CSMS (URL path segment, Basic username, SOAP chargeBoxIdentity, ChargePointIdentity) when it differs from cpId, the process-wide key. Lets two stations of one process use the same identity on two CSMSs. Absent: cpId is the identity",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 48,
+              "pattern": "^[A-Za-z0-9._~-]+$"
             },
             "ocppVersion": {
               "description": "OCPP version: \"OCPP-1.6J\" (default), \"OCPP-2.0.1\", \"OCPP-2.1\", \"OCPP-1.2\", \"OCPP-1.5\", or \"OCPP-1.6S\"",
@@ -4653,6 +4667,97 @@
                 "maxLength": 256,
                 "description": "Group name, unique within the template"
               },
+              "csms": {
+                "description": "The CSMS every member of the group dials (URL, optional credentials and version), instead of a wsUrl per member. A member's overrides win over it, it wins over the call's wsUrl and the blueprint",
+                "type": "object",
+                "properties": {
+                  "wsUrl": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 65536
+                      },
+                      {
+                        "minItems": 1,
+                        "maxItems": 1000,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 65536
+                        }
+                      }
+                    ],
+                    "description": "CSMS endpoint: ws(s):// for OCPP-J, http(s):// for the SOAP versions. OCPP-J may pass several, and urlDistribution picks between them"
+                  },
+                  "basicAuth": {
+                    "description": "Basic auth credentials for the CSMS link. Prefer securityProfile + authorizationKey for OCPP 1.6 security profiles",
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "username": {
+                            "type": "string",
+                            "maxLength": 65536,
+                            "description": "Basic auth username"
+                          },
+                          "password": {
+                            "type": "string",
+                            "maxLength": 65536,
+                            "description": "Basic auth password"
+                          }
+                        },
+                        "required": [
+                          "username",
+                          "password"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "securityProfile": {
+                    "description": "OCPP 1.6 security profile. 0 leaves transport/auth as configured; 1 adds AuthorizationKey Basic Auth and keeps the configured scheme; 2/3 require wss://. Profiles 1 and 2 need authorizationKey",
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "const": 0
+                      },
+                      {
+                        "type": "number",
+                        "const": 1
+                      },
+                      {
+                        "type": "number",
+                        "const": 2
+                      },
+                      {
+                        "type": "number",
+                        "const": 3
+                      }
+                    ]
+                  },
+                  "authorizationKey": {
+                    "description": "AuthorizationKey used as the Basic Auth password for security profiles 1 and 2 (the username is the cpId)",
+                    "type": "string",
+                    "maxLength": 65536
+                  },
+                  "cpoName": {
+                    "description": "CPO name used when generating certificate signing requests",
+                    "type": "string",
+                    "maxLength": 65536
+                  },
+                  "ocppVersion": {
+                    "description": "OCPP version: \"OCPP-1.6J\" (default), \"OCPP-2.0.1\", \"OCPP-2.1\", \"OCPP-1.2\", \"OCPP-1.5\", or \"OCPP-1.6S\"",
+                    "type": "string",
+                    "maxLength": 65536
+                  }
+                },
+                "required": [
+                  "wsUrl"
+                ],
+                "additionalProperties": false
+              },
               "labels": {
                 "description": "Labels every member of the group gets",
                 "type": "object",
@@ -4760,6 +4865,11 @@
                         "maxLength": 256,
                         "description": "Label value, at most 256 characters"
                       }
+                    },
+                    "ocppIdentity": {
+                      "description": "The identity the station(s) use towards the CSMS when it is not the cpId, e.g. the same identity on two CSMSs; with idPattern, {n} or {n:03} is expanded like the id",
+                      "type": "string",
+                      "maxLength": 65536
                     },
                     "overrides": {
                       "description": "cp.create fields that replace the blueprint's for this line, e.g. vendor, model, connectors, ocppVersion, autoConnect",
@@ -4871,6 +4981,13 @@
                           "description": "SOAP only: path prefix this daemon serves the ChargePointService under (default /ocpp/soap)",
                           "type": "string",
                           "maxLength": 65536
+                        },
+                        "ocppIdentity": {
+                          "description": "The identity this station uses towards its CSMS (URL path segment, Basic username, SOAP chargeBoxIdentity, ChargePointIdentity) when it differs from cpId, the process-wide key. Lets two stations of one process use the same identity on two CSMSs. Absent: cpId is the identity",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 48,
+                          "pattern": "^[A-Za-z0-9._~-]+$"
                         },
                         "ocppVersion": {
                           "description": "OCPP version: \"OCPP-1.6J\" (default), \"OCPP-2.0.1\", \"OCPP-2.1\", \"OCPP-1.2\", \"OCPP-1.5\", or \"OCPP-1.6S\"",
@@ -8331,6 +8448,13 @@
           "type": "string",
           "maxLength": 65536
         },
+        "ocppIdentity": {
+          "description": "The identity this station uses towards its CSMS (URL path segment, Basic username, SOAP chargeBoxIdentity, ChargePointIdentity) when it differs from cpId, the process-wide key. Lets two stations of one process use the same identity on two CSMSs. Absent: cpId is the identity",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "pattern": "^[A-Za-z0-9._~-]+$"
+        },
         "ocppVersion": {
           "description": "OCPP version: \"OCPP-1.6J\" (default), \"OCPP-2.0.1\", \"OCPP-2.1\", \"OCPP-1.2\", \"OCPP-1.5\", or \"OCPP-1.6S\"",
           "type": "string",
@@ -9829,6 +9953,13 @@
           "description": "SOAP only: path prefix this daemon serves the ChargePointService under (default /ocpp/soap)",
           "type": "string",
           "maxLength": 65536
+        },
+        "ocppIdentity": {
+          "description": "The identity this station uses towards its CSMS (URL path segment, Basic username, SOAP chargeBoxIdentity, ChargePointIdentity) when it differs from cpId, the process-wide key. Lets two stations of one process use the same identity on two CSMSs. Absent: cpId is the identity",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "pattern": "^[A-Za-z0-9._~-]+$"
         },
         "ocppVersion": {
           "description": "OCPP version: \"OCPP-1.6J\" (default), \"OCPP-2.0.1\", \"OCPP-2.1\", \"OCPP-1.2\", \"OCPP-1.5\", or \"OCPP-1.6S\"",
@@ -11349,6 +11480,13 @@
           "description": "SOAP only: path prefix this daemon serves the ChargePointService under (default /ocpp/soap)",
           "type": "string",
           "maxLength": 65536
+        },
+        "ocppIdentity": {
+          "description": "The identity this station uses towards its CSMS (URL path segment, Basic username, SOAP chargeBoxIdentity, ChargePointIdentity) when it differs from cpId, the process-wide key. Lets two stations of one process use the same identity on two CSMSs. Absent: cpId is the identity",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "pattern": "^[A-Za-z0-9._~-]+$"
         },
         "ocppVersion": {
           "description": "OCPP version: \"OCPP-1.6J\" (default), \"OCPP-2.0.1\", \"OCPP-2.1\", \"OCPP-1.2\", \"OCPP-1.5\", or \"OCPP-1.6S\"",
@@ -14423,6 +14561,10 @@
           "type": "string",
           "maxLength": 65536
         },
+        "ocppIdentity": {
+          "type": "string",
+          "maxLength": 65536
+        },
         "connectors": {
           "type": "integer",
           "minimum": 0,
@@ -15638,6 +15780,10 @@
           "maxLength": 65536
         },
         "ocppVersion": {
+          "type": "string",
+          "maxLength": 65536
+        },
+        "ocppIdentity": {
           "type": "string",
           "maxLength": 65536
         },
@@ -17704,6 +17850,13 @@
               "type": "string",
               "maxLength": 65536
             },
+            "ocppIdentity": {
+              "description": "The identity this station uses towards its CSMS (URL path segment, Basic username, SOAP chargeBoxIdentity, ChargePointIdentity) when it differs from cpId, the process-wide key. Lets two stations of one process use the same identity on two CSMSs. Absent: cpId is the identity",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 48,
+              "pattern": "^[A-Za-z0-9._~-]+$"
+            },
             "ocppVersion": {
               "description": "OCPP version: \"OCPP-1.6J\" (default), \"OCPP-2.0.1\", \"OCPP-2.1\", \"OCPP-1.2\", \"OCPP-1.5\", or \"OCPP-1.6S\"",
               "type": "string",
@@ -19165,6 +19318,98 @@
                 "maxLength": 256,
                 "description": "Group name, unique within the template"
               },
+              "csms": {
+                "description": "The CSMS every member of the group dials (URL, optional credentials and version), instead of a wsUrl per member. A member's overrides win over it, it wins over the call's wsUrl and the blueprint",
+                "type": "object",
+                "properties": {
+                  "wsUrl": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 65536
+                      },
+                      {
+                        "minItems": 1,
+                        "maxItems": 1000,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 65536
+                        }
+                      }
+                    ],
+                    "description": "CSMS endpoint: ws(s):// for OCPP-J, http(s):// for the SOAP versions. OCPP-J may pass several, and urlDistribution picks between them"
+                  },
+                  "basicAuth": {
+                    "description": "Basic auth credentials for the CSMS link. Prefer securityProfile + authorizationKey for OCPP 1.6 security profiles",
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "username": {
+                            "type": "string",
+                            "maxLength": 65536,
+                            "description": "Basic auth username"
+                          },
+                          "password": {
+                            "type": "string",
+                            "maxLength": 65536,
+                            "description": "Basic auth password"
+                          }
+                        },
+                        "required": [
+                          "username",
+                          "password"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "securityProfile": {
+                    "description": "OCPP 1.6 security profile. 0 leaves transport/auth as configured; 1 adds AuthorizationKey Basic Auth and keeps the configured scheme; 2/3 require wss://. Profiles 1 and 2 need authorizationKey",
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "const": 0
+                      },
+                      {
+                        "type": "number",
+                        "const": 1
+                      },
+                      {
+                        "type": "number",
+                        "const": 2
+                      },
+                      {
+                        "type": "number",
+                        "const": 3
+                      }
+                    ]
+                  },
+                  "authorizationKey": {
+                    "description": "AuthorizationKey used as the Basic Auth password for security profiles 1 and 2 (the username is the cpId)",
+                    "type": "string",
+                    "maxLength": 65536
+                  },
+                  "cpoName": {
+                    "description": "CPO name used when generating certificate signing requests",
+                    "type": "string",
+                    "maxLength": 65536
+                  },
+                  "ocppVersion": {
+                    "description": "OCPP version: \"OCPP-1.6J\" (default), \"OCPP-2.0.1\", \"OCPP-2.1\", \"OCPP-1.2\", \"OCPP-1.5\", or \"OCPP-1.6S\"",
+                    "type": "string",
+                    "maxLength": 65536
+                  }
+                },
+                "required": [
+                  "wsUrl"
+                ],
+                "additionalProperties": false
+              },
               "labels": {
                 "description": "Labels every member of the group gets",
                 "type": "object",
@@ -19272,6 +19517,11 @@
                         "maxLength": 256,
                         "description": "Label value, at most 256 characters"
                       }
+                    },
+                    "ocppIdentity": {
+                      "description": "The identity the station(s) use towards the CSMS when it is not the cpId, e.g. the same identity on two CSMSs; with idPattern, {n} or {n:03} is expanded like the id",
+                      "type": "string",
+                      "maxLength": 65536
                     },
                     "overrides": {
                       "description": "cp.create fields that replace the blueprint's for this line, e.g. vendor, model, connectors, ocppVersion, autoConnect",
@@ -19384,6 +19634,13 @@
                           "description": "SOAP only: path prefix this daemon serves the ChargePointService under (default /ocpp/soap)",
                           "type": "string",
                           "maxLength": 65536
+                        },
+                        "ocppIdentity": {
+                          "description": "The identity this station uses towards its CSMS (URL path segment, Basic username, SOAP chargeBoxIdentity, ChargePointIdentity) when it differs from cpId, the process-wide key. Lets two stations of one process use the same identity on two CSMSs. Absent: cpId is the identity",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 48,
+                          "pattern": "^[A-Za-z0-9._~-]+$"
                         },
                         "ocppVersion": {
                           "description": "OCPP version: \"OCPP-1.6J\" (default), \"OCPP-2.0.1\", \"OCPP-2.1\", \"OCPP-1.2\", \"OCPP-1.5\", or \"OCPP-1.6S\"",

@@ -45,6 +45,7 @@ export interface CertificateSigningContext {
     | "clock"
     | "configuration"
     | "id"
+    | "ocppIdentity"
     | "ocppVersion"
     | "sendSecurityEventNotification"
     | "useRenewedClientCertificate"
@@ -280,7 +281,7 @@ export class CertificateSigningV201 {
       );
     }
     return this._chargePoint.certificateStore.generateNewCsr(
-      this._chargePoint.id,
+      this._chargePoint.ocppIdentity,
       this._chargePoint.configuration.getString("CpoName") ?? "",
       {
         keyAlgorithm: quirks.csrKeyAlgorithm,

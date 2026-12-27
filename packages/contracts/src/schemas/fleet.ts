@@ -13,6 +13,7 @@ import { NON_EMPTY_STR, OBJ } from "./common";
 import {
   ID_PATTERN_PLACEHOLDER,
   createManyParamsSchema,
+  createParamsSchema,
   stationFieldShape,
 } from "./cp";
 
@@ -208,6 +209,9 @@ export const fleetMemberSchema = z
         "Per-charge-point network simulation layer (as network_sim.cp.save), applied before the charge point connects",
       ),
     labels: labelsSchema.optional().describe("Labels added to this line"),
+    ocppIdentity: STR_64K.optional().describe(
+      "The identity the station(s) use towards the CSMS when it is not the cpId, e.g. the same identity on two CSMSs; with idPattern, {n} or {n:03} is expanded like the id",
+    ),
     overrides: blueprintSchema.shape.params
       .omit({ labels: true })
       .optional()
@@ -226,9 +230,31 @@ export const fleetMemberSchema = z
   });
 export type FleetMember = z.infer<typeof fleetMemberSchema>;
 
+/**
+ * The CSMS a whole group dials, named once instead of per member. Merge order
+ * of one charge point's parameters, later wins: the blueprint, the
+ * `fleet.create` call's `wsUrl`, this group `csms`, the member's `overrides`.
+ */
+export const fleetGroupCsmsSchema = createParamsSchema
+  .pick({
+    wsUrl: true,
+    basicAuth: true,
+    securityProfile: true,
+    authorizationKey: true,
+    cpoName: true,
+    ocppVersion: true,
+  })
+  .strict();
+export type FleetGroupCsms = z.infer<typeof fleetGroupCsmsSchema>;
+
 /** A named set of members that share labels, e.g. a site. */
 export const fleetGroupSchema = z.object({
   name: STR_256.min(1).describe("Group name, unique within the template"),
+  csms: fleetGroupCsmsSchema
+    .optional()
+    .describe(
+      "The CSMS every member of the group dials (URL, optional credentials and version), instead of a wsUrl per member. A member's overrides win over it, it wins over the call's wsUrl and the blueprint",
+    ),
   labels: labelsSchema
     .optional()
     .describe("Labels every member of the group gets"),

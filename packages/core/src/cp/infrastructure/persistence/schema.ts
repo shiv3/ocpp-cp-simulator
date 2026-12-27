@@ -215,7 +215,9 @@ CREATE TABLE IF NOT EXISTS charge_points (
   topology TEXT,
   -- #1144: JSON { mode, rootFingerprints } choosing TLS trust anchors from
   -- \`tls_roots\`; NULL (a row older than the column) is the runtime's own roots.
-  tls_trust TEXT
+  tls_trust TEXT,
+  -- The identity towards the CSMS when it is not cp_id; NULL: it is cp_id.
+  ocpp_identity TEXT
 );
 
 -- Per-CP UI / operator state. Currently holds the "desired connected"

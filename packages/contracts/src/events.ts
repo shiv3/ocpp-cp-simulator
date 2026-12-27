@@ -95,6 +95,8 @@ interface FullCpConfig {
   soapCallbackUrlDerived?: boolean;
   soapPath?: string;
   ocppVersion?: string;
+  /** The identity towards the CSMS when it is not the cpId. */
+  ocppIdentity?: string;
   connectors: number;
   vendor: string;
   model: string;
@@ -146,6 +148,7 @@ export function redactCp(config: FullCpConfig): WireCpConfig {
     soapCallbackUrlDerived: config.soapCallbackUrlDerived,
     soapPath: config.soapPath,
     ocppVersion: config.ocppVersion,
+    ocppIdentity: config.ocppIdentity,
     connectors: config.connectors,
     vendor: config.vendor,
     model: config.model,
@@ -262,6 +265,7 @@ export const wireCpConfigSchema = z
     soapCallbackUrlDerived: z.boolean().optional(),
     soapPath: STR_64K.optional(),
     ocppVersion: STR_64K.optional(),
+    ocppIdentity: STR_64K.optional(),
     connectors: z.number().int().min(0),
     vendor: STR_64K,
     model: STR_64K,

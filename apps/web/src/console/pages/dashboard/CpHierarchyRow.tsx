@@ -18,6 +18,7 @@ import {
   firstWaitingExpectation,
   hasActiveRun,
   lastHeartbeat,
+  csmsOf,
 } from "./cpRowFormat";
 
 export interface CpHierarchyRowProps {
@@ -97,6 +98,18 @@ const CpHierarchyRow: React.FC<CpHierarchyRowProps> = ({
         {row.ocppVersion && (
           <span className="font-mono text-[11.5px] text-cx-faint">
             {row.ocppVersion}
+          </span>
+        )}
+        {csmsOf(cp.config?.wsUrl) && (
+          <span
+            className="font-mono text-[11.5px] text-cx-faint"
+            title={
+              cp.config?.ocppIdentity
+                ? `${t("dashboard.filter.csms")}: ${csmsOf(cp.config.wsUrl)} (${cp.config.ocppIdentity})`
+                : undefined
+            }
+          >
+            {csmsOf(cp.config?.wsUrl)}
           </span>
         )}
         <StatusPill status={status} />

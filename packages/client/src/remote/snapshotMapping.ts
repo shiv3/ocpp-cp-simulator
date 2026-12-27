@@ -100,6 +100,7 @@ export function toSnapshotConfig(
     soapCallbackUrlDerived: config.soapCallbackUrlDerived,
     soapPath: config.soapPath,
     ocppVersion: config.ocppVersion,
+    ocppIdentity: config.ocppIdentity,
     connectors: config.connectors,
     vendor: config.vendor,
     model: config.model,

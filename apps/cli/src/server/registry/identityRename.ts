@@ -85,6 +85,45 @@ export function applyPendingIdentitiesFromDatabase(
   }
   for (const { cp_id: oldId, value: newId } of pending) {
     try {
+      const own = database.get<{
+        ocpp_identity: string | null;
+        ws_url: string;
+        central_system_url: string | null;
+        supervision_urls: string | null;
+      }>(
+        "SELECT ocpp_identity, ws_url, central_system_url, supervision_urls " +
+          "FROM charge_points WHERE cp_id = ?",
+        [oldId],
+      );
+      if (own?.ocpp_identity) {
+        // A station with its own OCPP identity: the identity changes, the
+        // cp_id and its rows stay.
+        const problem = chargePointIdentityRejection(newId);
+        if (problem !== undefined) throw new Error(problem);
+        const strip = (url: string) => buildBaseUrl(url, own.ocpp_identity!);
+        const urls = own.supervision_urls
+          ? (JSON.parse(own.supervision_urls) as string[]).map(strip)
+          : null;
+        database.run(
+          "UPDATE charge_points SET ocpp_identity = ?, ws_url = ?, " +
+            "central_system_url = ?, supervision_urls = ? WHERE cp_id = ?",
+          [
+            newId,
+            strip(own.ws_url),
+            own.central_system_url ? strip(own.central_system_url) : null,
+            urls ? JSON.stringify(urls) : null,
+            oldId,
+          ],
+        );
+        database.run(
+          "UPDATE configuration SET value = '' WHERE cp_id = ? AND \"key\" = ?",
+          [oldId, PENDING_IDENTITY_OVERRIDE],
+        );
+        console.log(
+          `[CPRegistry] Identity of "${oldId}" changed to "${newId}" (applied at start)`,
+        );
+        continue;
+      }
       const reason =
         chargePointIdentityRejection(newId) ??
         (identityTaken(ctx, newId) && newId !== oldId
@@ -367,11 +406,148 @@ export function wireIdentityRename(
   cpId: string,
   configurationOverrides?: { key: string; value: string }[],
 ): void {
-  enableIdentityRename(svc, {
-    isTaken: (id) => identityTaken(ctx(), id),
-    applyAtReboot: (newId) => scheduleIdentityRename(ctx(), cpId, newId),
-  });
+  // A station with its own OCPP identity renames that identity only: the
+  // cpId, the process-wide key, stays, so nothing needs to be unique here.
+  const separate = svc.getInit().ocppIdentity !== undefined;
+  enableIdentityRename(
+    svc,
+    separate
+      ? {
+          isTaken: () => false,
+          applyAtReboot: (newId) =>
+            scheduleOcppIdentityRename(ctx(), cpId, newId),
+        }
+      : {
+          isTaken: (id) => identityTaken(ctx(), id),
+          applyAtReboot: (newId) => scheduleIdentityRename(ctx(), cpId, newId),
+        },
+  );
   if (configurationOverrides) {
     restoreConfigurationOverrides(svc, configurationOverrides);
   }
+}
+
+/**
+ * A station with its own `ocppIdentity` is renamed on the wire only: the
+ * identity of the next connection, the Basic username and the URLs derived
+ * from it change, the `cpId` and every row keyed by it stay. Checks run now
+ * (a refusal reboots the station as before), the rebuild on a later turn.
+ */
+export function scheduleOcppIdentityRename(
+  ctx: IdentityRenameContext,
+  cpId: string,
+  newIdentity: string,
+): boolean {
+  const svc = ctx.services.get(cpId);
+  const current = svc?.getInit().ocppIdentity;
+  if (
+    !svc ||
+    current === undefined ||
+    chargePointIdentityRejection(newIdentity) !== undefined ||
+    newIdentity === current
+  ) {
+    return false;
+  }
+  setTimeout(() => {
+    try {
+      renameOcppIdentity(ctx, cpId, newIdentity);
+    } catch (error) {
+      console.error(
+        `[CPRegistry] Identity change of "${cpId}" to "${newIdentity}" failed:`,
+        error,
+      );
+    }
+  }, 0);
+  return true;
+}
+
+/** The URLs of `init` without the identity the transport appends. */
+function withoutIdentity(
+  init: ChargePointInitOptions,
+  identity: string,
+): Pick<
+  ChargePointInitOptions,
+  "wsUrl" | "centralSystemUrl" | "supervisionUrls"
+> {
+  const strip = (url: string) => buildBaseUrl(url, identity);
+  return {
+    wsUrl: strip(init.wsUrl),
+    ...(init.centralSystemUrl !== undefined && {
+      centralSystemUrl: strip(init.centralSystemUrl),
+    }),
+    ...(init.supervisionUrls !== undefined && {
+      supervisionUrls: init.supervisionUrls.map(strip),
+    }),
+  };
+}
+
+/** Rebuild the station `cpId` with another `ocppIdentity` (see {@link scheduleOcppIdentityRename}). */
+export function renameOcppIdentity(
+  ctx: IdentityRenameContext,
+  cpId: string,
+  newIdentity: string,
+): CLIChargePointService {
+  const existing = ctx.services.get(cpId);
+  if (!existing) throw new Error(`cpId not found: ${cpId}`);
+  const reason = chargePointIdentityRejection(newIdentity);
+  if (reason !== undefined) throw new Error(reason);
+  const previousInit = existing.getInit();
+  const current = previousInit.ocppIdentity;
+  if (current === undefined) throw new Error(`${cpId} has no ocppIdentity`);
+  if (newIdentity === current) return existing;
+  const urls = withoutIdentity(previousInit, current);
+  const nextInit: ChargePointInitOptions = {
+    ...previousInit,
+    ...urls,
+    ocppIdentity: newIdentity,
+  };
+  const preparedInit = ctx.prepareInit(nextInit);
+  const scenarioSnapshot = existing.snapshotScenarios();
+  const engineState = ctx.database ? undefined : existing.engineStateSnapshot();
+  const configurationOverrides = ctx.database
+    ? undefined
+    : storedOverrides(existing.chargePoint.configuration);
+  if (ctx.database) {
+    ctx.database.run(
+      "UPDATE charge_points SET ocpp_identity = ?, ws_url = ?, " +
+        "central_system_url = ?, supervision_urls = ? WHERE cp_id = ?",
+      [
+        newIdentity,
+        urls.wsUrl,
+        urls.centralSystemUrl ?? urls.wsUrl,
+        urls.supervisionUrls ? JSON.stringify(urls.supervisionUrls) : null,
+        cpId,
+      ],
+    );
+    ctx.database.run(
+      "UPDATE configuration SET value = '' WHERE cp_id = ? AND \"key\" = ?",
+      [cpId, PENDING_IDENTITY_OVERRIDE],
+    );
+  }
+  ctx.unsubscribes.get(cpId)?.();
+  ctx.unsubscribes.delete(cpId);
+  ctx.services.delete(cpId);
+  ctx.notifyRegistryMembership({ change: "removed", cpId, service: existing });
+  existing.cleanup();
+  const svc = ctx.instantiate(preparedInit, {
+    engineState,
+    configurationOverrides,
+  });
+  svc.restoreScenariosFromDatabase();
+  for (const { connectorId, definition } of scenarioSnapshot) {
+    try {
+      svc.loadScenario(connectorId, definition);
+    } catch (err) {
+      console.warn(
+        `[CPRegistry] Failed to re-attach scenario ${definition.id} to ${cpId}/connector ${connectorId} during an identity change:`,
+        err,
+      );
+    }
+  }
+  ctx.notifyInitChange();
+  ctx.notifyRegistryMembership({ change: "added", cpId, service: svc });
+  svc.connect().catch((err) => {
+    console.error(`[CPRegistry] ${cpId} failed to reconnect:`, err);
+  });
+  return svc;
 }

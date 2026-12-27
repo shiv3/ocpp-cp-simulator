@@ -87,7 +87,7 @@ export function probeInputFromParams(
   const tls = readTls(params, opts);
   return {
     baseUrl: urls[0],
-    chargePointId: params.cpId,
+    chargePointId: params.ocppIdentity ?? params.cpId,
     ocppVersion: version,
     basicAuth: params.basicAuth ?? null,
     ...(params.securityProfile !== undefined

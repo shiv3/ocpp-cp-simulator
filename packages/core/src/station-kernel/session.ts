@@ -41,8 +41,9 @@ export interface PendingStart {
 /**
  * Why a start did not open a session: the connector has one, another start
  * waits there, another connector has the EVSE, it is Inoperative, it failed
- * during the wait, or the start was cancelled, because the station or the EVSE
- * restarted while it waited.
+ * during the wait, the start was cancelled, because the station or the EVSE
+ * restarted while it waited, or a reservation of another tag holds the
+ * connector or the last one that is left.
  */
 export type StartRefusal =
   | "inSession"
@@ -50,7 +51,9 @@ export type StartRefusal =
   | "evseBusy"
   | "inoperative"
   | "faulted"
-  | "cancelled";
+  | "cancelled"
+  | "reservedForOther"
+  | "noConnectorLeft";
 
 /**
  * Whether a session may open, asked when a start arrives and again, against

@@ -186,7 +186,7 @@ time: a moved register marks it as behind memory, and it is written at the next 
 - at the latest 5 s of wall time after the register moved, for all stations in one database transaction. The bound is
   wall time also with `--time-scale` and on the stepped clock.
 
-A process that is killed can lose the energy since the last checkpoint: at most 5 s of wall time, and nothing the CSMS
+A graceful shutdown (SIGTERM, SIGINT) loses nothing. A process that is killed can lose the energy since the last checkpoint: at most 5 s of wall time, and nothing the CSMS
 knows. With a time scale of 60 that is up to five minutes of simulated charging. The API answers from memory, so it never shows a stored value that
 is behind. Someone who reads the SQLite file directly while the daemon runs sees the last checkpoint. A write that fails
 is reported and tried again at the next checkpoint.

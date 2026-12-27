@@ -220,76 +220,141 @@ describe("a stored register is never behind what was sent", () => {
   }
 
   it("after the daemon was killed in the middle of an advance", async () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "ocpp-checkpoints-"));
-    const file = path.join(dir, "state.db");
-    const server = csms();
-    const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-    const port = probe.port!;
-    await probe.stop(true);
-    const daemon = Bun.spawn(
-      [
-        process.execPath,
-        path.join(import.meta.dir, "../../main.ts"),
-        ...["--http-host", "127.0.0.1", "--http-port", String(port)],
-        ...["--time-mode", "stepped", "--time-origin", "2031-02-03T04:00:00Z"],
-        ...["--state-db", file, "--log-level", "error"],
-      ],
-      { stdout: "ignore", stderr: "ignore" },
-    );
-    const socket = io(`http://127.0.0.1:${port}`, {
-      path: "/socket.io/",
-      transports: ["websocket"],
-      reconnectionDelay: 100,
-      reconnectionDelayMax: 100,
-    });
-    const rpc = async (method: string, params: object, cpId?: string) => {
-      const ack = (await socket.emitWithAck("rpc", {
-        method,
-        ...(cpId === undefined ? {} : { cpId }),
-        params,
-      })) as { ok: boolean; error?: unknown };
-      if (!ack.ok) throw new Error(`${method}: ${JSON.stringify(ack.error)}`);
-    };
-    try {
-      await new Promise<void>((done) => socket.once("connect", () => done()));
-      await rpc("cp.create", {
-        cpId: "KILLED",
-        wsUrl: server.url,
-        connectors: 1,
-        vendor: "V",
-        model: "M",
-        seedDefaultScenario: false,
-        autoConnect: false,
-        chargerCapabilities: { connectors: [CHARGER.connectors[0]] },
-      });
-      await rpc("cp.config_keys.set", {
-        cpId: "KILLED",
-        key: "MeterValueSampleInterval",
-        value: "30",
-      });
-      await rpc("connect", {}, "KILLED");
-      await rpc("clock.settle", {});
-      await rpc("ev_plug_in", { connector: 1 }, "KILLED");
-      await rpc("start_transaction", { connector: 1, tagId: "TAG" }, "KILLED");
-      await rpc("clock.advance", { by: 60_000 });
-      const settled = server.registers.get("1") ?? 0;
+    await withDaemon(["--time-mode", "stepped"], async (d) => {
+      await d.rpc("clock.settle", {});
+      await d.charge();
+      await d.rpc("clock.advance", { by: 60_000 });
+      const settled = d.told();
       // Not awaited: the process dies while the hours go by.
-      rpc("clock.advance", { by: 10 * 3_600_000 }).catch(() => undefined);
-      while ((server.registers.get("1") ?? 0) < settled + 5_000) {
-        await Bun.sleep(1);
-      }
-      daemon.kill("SIGKILL");
-      await daemon.exited;
+      d.rpc("clock.advance", { by: 10 * 3_600_000 }).catch(() => undefined);
+      while (d.told() < settled + 5_000) await Bun.sleep(1);
+      await d.kill("SIGKILL");
       await Bun.sleep(100);
-      const told = server.registers.get("1")!;
-      const db = BunSqliteDatabase.open(file);
-      expect(storedWh(db)[0]).toBeGreaterThanOrEqual(told);
-      db.close();
-    } finally {
-      socket.close();
-      daemon.kill("SIGKILL");
-      await server.stop();
-      rmSync(dir, { recursive: true, force: true });
-    }
+      expect(d.stored()).toBeGreaterThanOrEqual(d.told());
+    });
   }, 60_000);
 });
+
+describe("a graceful shutdown", () => {
+  it("loses nothing: SIGTERM stores what the last checkpoint did not", async () => {
+    // Nothing is sampled for an hour, so no frame stores the register.
+    await withDaemon(
+      ["--time-scale", "60"],
+      async (d) => {
+        await d.charge();
+        const memory = async () => {
+          const { connectors } = (await d.rpc("status", {}, CP)) as {
+            connectors: Array<{ id: number; meterValue: number }>;
+          };
+          return connectors.find((c) => c.id === 1)!.meterValue;
+        };
+        // 50 kW are over 800 Wh a second of wall time here.
+        let read = await memory();
+        while (read < 1_000 || read < d.stored() + 500) {
+          await Bun.sleep(50);
+          read = await memory();
+        }
+        await d.kill("SIGTERM");
+        expect(d.stored()).toBeGreaterThanOrEqual(read);
+      },
+      { sampleSeconds: 3_600 },
+    );
+  }, 60_000);
+});
+
+const CP = "CHECKPOINTS";
+
+interface Daemon {
+  rpc(method: string, params: object, cpId?: string): Promise<unknown>;
+  /** Plugs a vehicle in and starts a transaction. */
+  charge(): Promise<void>;
+  /** The last register the CSMS was told. */
+  told(): number;
+  /** The register in the database file. */
+  stored(): number;
+  /** Sends the signal and waits for the process to be gone. */
+  kill(signal: "SIGTERM" | "SIGKILL"): Promise<void>;
+}
+
+/** A daemon of its own with a state database and one connected station. */
+async function withDaemon(
+  args: string[],
+  body: (daemon: Daemon) => Promise<void>,
+  { sampleSeconds = 30 } = {},
+): Promise<void> {
+  const dir = mkdtempSync(path.join(tmpdir(), "ocpp-checkpoints-"));
+  const file = path.join(dir, "state.db");
+  const server = csms();
+  const probe = Bun.serve({ port: 0, fetch: () => new Response() });
+  const port = probe.port!;
+  await probe.stop(true);
+  const daemon = Bun.spawn(
+    [
+      process.execPath,
+      path.join(import.meta.dir, "../../main.ts"),
+      ...["--http-host", "127.0.0.1", "--http-port", String(port)],
+      ...["--time-origin", "2031-02-03T04:00:00Z", ...args],
+      ...["--state-db", file, "--log-level", "error"],
+    ],
+    { stdout: "ignore", stderr: "ignore" },
+  );
+  const socket = io(`http://127.0.0.1:${port}`, {
+    path: "/socket.io/",
+    transports: ["websocket"],
+    reconnectionDelay: 100,
+    reconnectionDelayMax: 100,
+  });
+  const rpc = async (method: string, params: object, cpId?: string) => {
+    const ack = (await socket.emitWithAck("rpc", {
+      method,
+      ...(cpId === undefined ? {} : { cpId }),
+      params,
+    })) as { ok: boolean; error?: unknown; result?: unknown };
+    if (!ack.ok) throw new Error(`${method}: ${JSON.stringify(ack.error)}`);
+    return ack.result;
+  };
+  try {
+    await new Promise<void>((done) => socket.once("connect", () => done()));
+    await rpc("cp.create", {
+      cpId: CP,
+      wsUrl: server.url,
+      connectors: 1,
+      vendor: "V",
+      model: "M",
+      seedDefaultScenario: false,
+      autoConnect: false,
+      chargerCapabilities: { connectors: [CHARGER.connectors[0]] },
+    });
+    await rpc("cp.config_keys.set", {
+      cpId: CP,
+      key: "MeterValueSampleInterval",
+      value: String(sampleSeconds),
+    });
+    await rpc("connect", {}, CP);
+    await body({
+      rpc,
+      charge: async () => {
+        await rpc("ev_plug_in", { connector: 1 }, CP);
+        await rpc("start_transaction", { connector: 1, tagId: "TAG" }, CP);
+      },
+      told: () => server.registers.get("1") ?? 0,
+      stored: () => {
+        const db = BunSqliteDatabase.open(file);
+        try {
+          return storedWh(db)[0] ?? 0;
+        } finally {
+          db.close();
+        }
+      },
+      kill: async (signal) => {
+        daemon.kill(signal);
+        await daemon.exited;
+      },
+    });
+  } finally {
+    socket.close();
+    daemon.kill("SIGKILL");
+    await server.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}

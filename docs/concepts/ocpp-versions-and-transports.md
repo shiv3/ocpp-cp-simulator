@@ -42,7 +42,7 @@ related:
   - expert-ocpp-calls.md
   - variable-monitoring.md
   - display-messages.md
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # OCPP versions and transports
@@ -552,7 +552,10 @@ as `TransactionMessageAttempts`, waiting before each retransmission
 preceding transmissions", then "SHOULD discard the message and continue with
 the next transaction-related message". §4.8 adds that failing to answer a
 StartTransaction.req "will only cause the Charge Point to try the same
-message again". OCPP-J 1.6 reports such a failure as a CALLERROR.
+message again". OCPP-J 1.6 reports such a failure as a CALLERROR. No answer
+within the CALL timeout is a failure too (#1692): the errata of OCPP-J 1.6
+(3.1) names the retry of §3.7.1 for a request the other side did not answer.
+Everything below holds for both, unless it names one of them.
 
 Since #527 the 1.6 station follows it for StartTransaction.req,
 StopTransaction.req and a MeterValues.req carrying a `transactionId`, the
@@ -568,7 +571,8 @@ other two. Now it:
   message;
 - **emits `transactionMessageRejected`** (`connectorId`, `transactionId`,
   `action` `StartTransaction` / `StopTransaction` / `MeterValues`, `reason`
-  `callError`, `errorCode`, `attempt`; no `eventType`) on every CALLERROR;
+  `callError` with its `errorCode`, or `timeout` without one, `attempt`; no
+  `eventType`) on every failure;
 - **resends the same payload** under a new message id, through the §4.1.1
   serial queue, after `TransactionMessageRetryInterval` seconds times the
   number of transmissions so far: 60 s, then 120 s with the default of 60;
@@ -578,7 +582,7 @@ other two. Now it:
 
 A CALLRESULT ends the retries, and an answer to a resend goes through the
 normal StartTransaction.conf handling (`transactionId`, `idTagInfo`). Both
-keys are read at each CALLERROR, so a ChangeConfiguration applies to the
+keys are read at each failure, so a ChangeConfiguration applies to the
 next one, and the attempts key also before each resend or replay (below); an
 attempts value below 1 counts as 1, a negative interval as 0.
 
@@ -608,6 +612,32 @@ Unlock, Reset and the other stop paths stop the
 transaction with one StopTransaction.req, and a
 ChangeAvailability to `Inoperative` answers `Scheduled`.
 
+**A transmission nobody answered (#1692).** Before #1692 the station gave the
+message up at the timeout, so a silent link lost the start or the stop of a
+transaction for good. What is particular to it:
+
+- Whether the CSMS got the message is not known, so it may get it twice.
+  The resend has a new message id, as after a CALLERROR; a CSMS recognises
+  the repetition by the payload, which is the same.
+- An answer that arrives after the timeout, to any of the transmissions,
+  still settles the message: a resend that is not on the wire yet is dropped
+  and the held messages go out. The first CALLRESULT counts, a second one is
+  ignored. A late CALLERROR does not count as another failure.
+- A StartTransaction.req that timed out lets its transaction go on from
+  `Preparing` to `Charging` while it is resent, as when the station is
+  offline: nobody refused it.
+- When the WebSocket closes while a CALL of a transaction waits for its
+  answer, the CALL goes to the offline queue, ahead of all others, and is
+  replayed after the next accepted boot. The lost connection does not count
+  as a failure of the message.
+- A `Reset` (Hard) closes the connection itself, so it waits for the answer to
+  the transaction message on the wire, normally its own StopTransaction.req,
+  up to the 30 s CALL timeout. Without an answer it goes on, and the message
+  is sent again after the boot (§5.14). Messages not sent yet follow the boot
+  too, as before. An operator's `reset` does not wait.
+- OCPP 2.x does the same for a TransactionEvent (above, #529 and E11).
+  OCPP-S 1.6 still resends after a Fault only (next section).
+
 A StartTransaction.conf belongs to the transaction its request started,
 identified by the request's `idTag` and `timestamp`. So that the pair differs
 between two transactions of one tag, a start on a connector gets a `startTime`
@@ -632,7 +662,7 @@ was never delivered `transactionId = -1`. So the station holds back the
 transaction-related messages (StartTransaction.req, StopTransaction.req and a
 MeterValues.req of a transaction) that follow a message being resent:
 
-- From the first CALLERROR of one until it settles, every transaction-related
+- From the first failure of one until it settles, every transaction-related
   message the station builds waits behind it, whatever connector it is for
   (§3.7 is about the queue, not a transaction). A Heartbeat,
   StatusNotification, Authorize or other CALL that is not transaction-related
@@ -640,8 +670,7 @@ MeterValues.req of a transaction) that follow a message being resent:
   failed CALL join the held ones, in order.
 - The resend is **settled** when it is answered with a CALLRESULT, discarded
   (the last attempt failed, or `TransactionMessageAttempts` was lowered to
-  below its count), dropped by a behavior's `beforeSend`, or times out (1.6
-  does not retry a timeout). The held messages then go out in order, through
+  below its count) or dropped by a behavior's `beforeSend`. The held messages then go out in order, through
   the serial queue; if the first of them fails in turn, the rest wait again.
 - A StartTransaction.req resend is therefore sent even if its transaction
   stopped meanwhile (a local stop, UnlockConnector, an EV disconnect, a
@@ -650,13 +679,10 @@ MeterValues.req of a transaction) that follow a message being resent:
   discarded for that reason any more.
 - A StopTransaction.req or MeterValues.req takes its `transactionId` when
   it is written, not when it is built: the `transactionId` of the
-  StartTransaction.conf of its transaction if it arrived before the request
-  timed out, including a conf answering a request still in flight when the
+  StartTransaction.conf of its transaction, including a conf answering a request still in flight when the
   transaction stopped (the stop waits behind it in the serial queue); `-1` when
-  the StartTransaction.req was discarded or timed out (1.6 does not resend a
-  timeout, and a conf that still arrives later is applied to the messages sent
-  after it). A StartTransaction.req that timed out also lets its transaction
-  go on from `Preparing` to `Charging`, as after a discard. This also holds
+  the StartTransaction.req was discarded (a conf that still arrives later is
+  applied to the messages sent after it). This also holds
   for a message salvaged to the offline queue.
 - A transaction records `startUnanswered` from its start until a
   StartTransaction.conf assigns its id (persisted with the transaction, #727):
@@ -664,7 +690,7 @@ MeterValues.req of a transaction) that follow a message being resent:
   issue `0`, and then the flag is gone). A StopTransaction.req or
   MeterValues.req built for such a transaction while no StartTransaction.req of
   it is in flight, queued, waiting out a resend or in the offline queue (it
-  was lost with a restart or a closed link, or it timed out) is built with
+  was lost with a restart, or it was discarded) is built with
   `-1` (errata 3.18). A start is matched by connector, `idTag` and
   `timestamp`. RemoteStopTransaction naming `0` or `-1` for it is `Rejected`.
   A transaction persisted by a release before #727 holds `0` without the flag,
@@ -702,7 +728,8 @@ MeterValues.req of a transaction) that follow a message being resent:
   close and boot; transaction-related messages built meanwhile are not held
   behind it and go out first.
 
-A resend still waiting when the WebSocket closes goes to the 1.6 offline
+A resend still waiting when the WebSocket closes, or on the wire without an
+answer, goes to the 1.6 offline
 queue (§3.7), ahead of the CALLs still queued and the messages held behind
 it, and is replayed after the
 next accepted boot like any queued transaction message. So does a resend
@@ -720,14 +747,11 @@ as does any message never transmitted, whatever the limit. The replay goes out
 right after the boot, without waiting out what was left of the retry interval.
 
 A CALLERROR for a transmission that already timed out (the 30 s §4.1.1
-watchdog) changes nothing: no resend and no event, since the station gave up on
-it and 1.6 does not retry a timeout. Nor does it make the `0` placeholder one
-a RemoteStopTransaction refuses, as above (the timeout itself does, through
-`startUnanswered`: the transaction's messages then carry `-1`). A CALLRESULT arriving that late
-still applies, to the transaction its request started.
+watchdog) changes nothing: the timeout counted as the failure of that
+transmission and its resend is already waiting. Nor does it make the `0`
+placeholder one a RemoteStopTransaction refuses, as above. A CALLRESULT
+arriving that late still applies, to the transaction its request started.
 
-Unlike 2.x
-(#529), a message left unanswered is not retried: only a CALLERROR is.
 A resend waiting out its interval is held in memory, like the CALLs in the
 serial queue. It reaches the persisted offline queue only when the socket
 closes, so a process that ends without closing it, such as a crash, loses
@@ -929,25 +953,52 @@ earlier "nothing unless an auto-meter is configured"); `0` sends none.
   none is (timed out, discarded, lost in a restart) it carries `-1` (#727).
 - Only 1.x: the 2.x sampling below is unchanged.
 
-## Reconnect without BootNotification (OCPP 2.x, #702)
+## Reconnect without BootNotification (#702)
 
-OCPP-J 2.0.1 §5.4: when reconnecting, a charging station "SHOULD NOT send a
-BootNotification unless one or more of the elements in the BootNotification
-have changed". On 2.0.1 and 2.1 the station follows it. The transport's
-automatic reconnect after a connection loss (a CSMS close, a network-sim cut)
-reopens the socket and **sends no `BootNotification`** when
+OCPP-J 1.6 §5.4 and OCPP-J 2.0.1 Part 4 §5.4: when reconnecting, a charging
+station "should not send a BootNotification unless one or more of the elements
+in the BootNotification have changed". On OCPP 1.6J, 2.0.1 and 2.1 over
+WebSocket the station follows it (1.6 since the default changed; before, 1.6
+booted at every connect). The transport's automatic reconnect after a
+connection loss (silent loss, a clean CSMS close, a CSMS restart, a network-sim
+cut) reopens the socket and **sends no `BootNotification`** when
 
-- the last `BootNotification` was `Accepted` and the boot data is unchanged, and
-- `BootOnReconnect` (a 2.x simulator key, default `false`) is not `true`.
+- the last `BootNotification` was `Accepted`, its content is unchanged, and it
+  was sent to the same CSMS URL under the same identity, and
+- the station option `bootOnReconnect` is `"spec"` (the default).
 
-A first connect, an operator `connect()`, a `Reset`, a boot that a closed
-socket lost, a last boot that was `Pending` or `Rejected`, and changed boot data
-all still send it, and so does `TriggerMessage(BootNotification)` while the boot
-is not `Accepted` (after an `Accepted` boot the request is answered `Rejected`,
-F06.FR.17, so a resumed link rejects it too). OCPP 1.x and SOAP always boot on
-connect: that is a deliberate choice of the simulator, not something the spec
-requires (OCPP-J 1.6 §5.4 carries the same "should not send" sentence); the
-issue is 2.x-only and the 1.6 certification flows rely on the boot.
+`bootOnReconnect` is a station option (`cp.create`, `cp.update`, blueprint,
+fleet line, HTTP create body, `--boot-on-reconnect`; kept by `cp.update` when
+omitted, persisted with `--state-db`):
+
+| Value      | Meaning                                                                                                                                                             |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `"spec"`   | The default: the rule above.                                                                                                                                        |
+| `"always"` | Every connect boots, as many real stations do. This is the behaviour 1.6 had before.                                                                                |
+| `"never"`  | No automatic reconnect boots, whatever changed or was lost. Breaks the spec; for negative tests. A first connect, an operator `connect()` and a `Reset` still boot. |
+
+On 2.x the older simulator key `BootOnReconnect` (boolean, default `false`) is a
+view of the same setting and the later write wins: `true` is `"always"`, and
+`false` after an `"always"` option is `"spec"`. The key does not exist on 1.6.
+
+A first connect, an operator `connect()`, a `Reset` or other reboot, a daemon
+restart, a boot that a closed socket lost, a last boot that was `Pending` or
+`Rejected`, changed boot data, a reconnect to another URL (a network-profile
+failover) or under another identity, and `TriggerMessage(BootNotification)` all
+still send it. On OCPP 2.x `TriggerMessage(BootNotification)` is answered
+`Rejected` while the last boot was `Accepted` (F06.FR.17). SOAP stations always
+boot at connect: OCPP-J 1.6 §5.4 says this was "good practice" for the previous
+SOAP based solutions, and there is no socket to reopen.
+
+On 1.6 the status reports follow OCPP 1.6 §4.9 (the rules for a charge point
+that connects after being offline): a `StatusNotification` with the current
+status for each connector whose status changed while the link was down, in the
+order of the events; none for the unchanged ones (SHOULD NOT) and no
+`OfflineThreshold`. What the CSMS knows is what it last **answered** (a
+notification in flight at the drop counts as not delivered), compared exactly
+(`Preparing` and `Charging` differ on 1.6). Transaction-related messages kept
+while offline are sent in order after the status reports (§3.7); the heartbeat
+interval and the registration state stay in force.
 
 Instead the station resumes what an accepted boot starts (B04, E11):
 
@@ -977,7 +1028,7 @@ Instead the station resumes what an accepted boot starts (B04, E11):
   teardown (`ConnectionClosed`) but restored by the resume, minus those whose
   `validTo` passed during the outage (#799): without a boot the CSMS has no cue
   to push its limits again. A connection loss that ends in a boot (first
-  start, `Reset`, a changed boot data or `BootOnReconnect`) still leaves them
+  start, `Reset`, a changed boot data or `bootOnReconnect: "always"`) still leaves them
   cleared; connector and transaction profiles stay.
 - The heartbeat timer (with the interval in force), the clock-aligned samples
   and the variable-monitoring reports are re-armed.

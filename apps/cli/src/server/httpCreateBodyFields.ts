@@ -315,6 +315,7 @@ export function readFlags(body: CreateBodyRecord): {
   reservationAuthorizeIdTag: boolean | undefined;
   meterValueDecimalSeparator: ChargePointInitOptions["meterValueDecimalSeparator"];
   emptyMeterValues: boolean | undefined;
+  bootOnReconnect: ChargePointInitOptions["bootOnReconnect"];
 } {
   const authorizationKey =
     typeof body.authorizationKey === "string"
@@ -354,6 +355,15 @@ export function readFlags(body: CreateBodyRecord): {
     typeof body.emptyMeterValues === "boolean"
       ? body.emptyMeterValues
       : undefined;
+  const bootOnReconnect = body.bootOnReconnect;
+  if (
+    bootOnReconnect !== undefined &&
+    bootOnReconnect !== "spec" &&
+    bootOnReconnect !== "always" &&
+    bootOnReconnect !== "never"
+  ) {
+    throw new Error('bootOnReconnect must be "spec", "always" or "never"');
+  }
   return {
     authorizationKey,
     cpoName,
@@ -362,6 +372,7 @@ export function readFlags(body: CreateBodyRecord): {
     reservationAuthorizeIdTag,
     meterValueDecimalSeparator,
     emptyMeterValues,
+    bootOnReconnect,
   };
 }
 

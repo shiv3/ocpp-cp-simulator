@@ -192,7 +192,7 @@ export class ConnectorWiring {
         connectorId,
         new VehicleBehaviorDriver(
           connector,
-          this.host.clock(),
+          this.host.timers(),
           {
             setReady: (id, ready) => {
               if (this.host.chargePoint.poweredOff) return;

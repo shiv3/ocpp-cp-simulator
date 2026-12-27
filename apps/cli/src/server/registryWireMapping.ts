@@ -62,6 +62,7 @@ export function toChargePointSnapshot(
           reservationAuthorizeIdTag: status.config.reservationAuthorizeIdTag,
           meterValueDecimalSeparator: status.config.meterValueDecimalSeparator,
           emptyMeterValues: status.config.emptyMeterValues,
+          bootOnReconnect: status.config.bootOnReconnect,
           capabilityProfile: status.config.capabilityProfile,
           ...(status.config.transport === undefined
             ? {}
@@ -130,6 +131,7 @@ export function toConnectorSnapshot(
       ? { electricalLimit: connector.electricalLimit }
       : {}),
     ...(connector.vehicle && { vehicle: connector.vehicle }),
+    ...(connector.metering && { metering: connector.metering }),
   };
 }
 

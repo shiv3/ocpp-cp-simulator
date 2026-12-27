@@ -108,6 +108,8 @@
   "cp.connector.register": "積算値",
   "cp.connector.autoMeterValues": "自動メーター値",
   "cp.connector.autoEvery": "{{seconds}} 秒ごと",
+  "cp.connector.autoOff": "オフ: メーターは自動では進みません (オンの場合: {{curve}})",
+  "cp.connector.meterFromPower": "メーターは車両の電力に従い、カーブは使われません",
   "cp.connector.editCurve": "カーブを編集…",
   "cp.connector.tag": "タグ {{id}}",
   "cp.controls.title": "シミュレーター操作",

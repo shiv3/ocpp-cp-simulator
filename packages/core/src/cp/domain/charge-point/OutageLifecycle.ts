@@ -22,6 +22,7 @@ import type { CloseCause } from "../transport/networkSim";
 import type { Outbox } from "../transport/Outbox";
 import { OCPPStatus, type BootReason } from "../types/OcppTypes";
 import { isOcpp2Version } from "../types/OcppVersion";
+import { effectiveBootOnReconnect } from "./bootOnReconnect";
 import type { BootState, BootLifecycle } from "./BootLifecycle";
 import type { CallOverrides } from "./CallOverrides";
 import type { CellularLinkController } from "./CellularLinkController";
@@ -34,6 +35,7 @@ import type { ConfigurationStore } from "./ConfigurationStore";
 import type { ConnectionTimeouts } from "./ConnectionTimeouts";
 import type { ConnectorStatusControl } from "./ConnectorStatusControl";
 import type { MeterSampling } from "./MeterSampling";
+import { chargeWhileOffline } from "./chargeWhileOffline";
 import { cancelPendingStarts } from "./pendingStarts";
 import type { PowerLossController } from "./PowerLossController";
 import type { ScenarioCallOwnership } from "./ScenarioCallOwnership";
@@ -49,13 +51,18 @@ export interface OutageHost {
   readonly chargePoint: Pick<
     ChargePoint,
     | "applyChargingProfile"
+    | "authorization"
     | "boot"
-    | "bootPayload"
+    | "bootOnReconnect"
     | "clearChargingProfiles"
+    | "configuration"
     | "connect"
     | "connectors"
     | "disconnect"
     | "error"
+    | "isOnline"
+    | "ocppVersion"
+    | "poweredOff"
     | "startHeartbeat"
     | "status"
     | "stopMonitoring"
@@ -215,6 +222,7 @@ export class OutageLifecycle {
         // state, connector listeners, etc. — so a CSMS-initiated close
         // doesn't leave background timers firing against a dead socket.
         this.teardownAfterClose();
+        this.chargeWithoutConf();
         // #474: a close the charge point asked for (operator disconnect,
         // reset, network-sim cut, dispose) or a normal closure is not a
         // failure; the transport already logged it at INFO with its cause.
@@ -247,19 +255,32 @@ export class OutageLifecycle {
   private onSocketOpen(): ChargePointEvents["reconnectResumed"] | null {
     const restart = this.bootOnNextOpen;
     this.bootOnNextOpen = false;
-    if (
-      !restart &&
-      isOcpp2Version(this.host.ocppVersion()) &&
-      !this.host.configuration().bootOnReconnect() &&
-      this.host.state.bootedWith !== null &&
-      this.host.state.bootedWith ===
-        JSON.stringify(this.host.chargePoint.bootPayload())
-    ) {
+    if (!restart && this.resumesWithoutBoot()) {
       return this.resumeAfterReconnect();
     }
     this.clearOutage();
     this.host.boot().bootOnOpen();
     return null;
+  }
+
+  /**
+   * Whether an automatic reconnect goes on without a BootNotification:
+   * OCPP-J 1.6 §5.4 and 2.0.1 Part 4 §5.4 say it should not while the boot
+   * data are unchanged (`"spec"`: also needs an Accepted last boot, the same
+   * CSMS URL and identity). `"always"` boots every time; `"never"` never.
+   */
+  private resumesWithoutBoot(): boolean {
+    const host = this.host;
+    const mode = effectiveBootOnReconnect(
+      host.chargePoint.bootOnReconnect,
+      host.configuration().getBoolean("BootOnReconnect"),
+    );
+    if (mode === "never") return true;
+    return (
+      mode === "spec" &&
+      host.state.bootedWith !== null &&
+      host.state.bootedWith === host.boot().bootFingerprint()
+    );
   }
 
   /** The outage is over: forget what it recorded (#702). */
@@ -293,8 +314,12 @@ export class OutageLifecycle {
     const reservations = this._reservationsAtDrop;
     const stationProfiles = this._stationProfilesAtDrop;
     this.clearOutage();
+    // 2.x reports every connector after an outage longer than OfflineThreshold
+    // (B04.FR.01/02). 1.6 §4.9 asks for the ones that changed only (SHOULD NOT
+    // report the unchanged), so it has no such threshold.
+    const is2 = isOcpp2Version(host.ocppVersion());
     const reportAll =
-      offlineMs > host.configuration().offlineThreshold() * 1000;
+      is2 && offlineMs > host.configuration().offlineThreshold() * 1000;
     host
       .logger()
       .info(
@@ -329,7 +354,13 @@ export class OutageLifecycle {
 
     // What the CSMS last answered is what it knows; the station's own state
     // now decides what is true, and the difference is reported (B04.FR.02).
-    const known = host.statusControl().acknowledged;
+    const acknowledged = host.statusControl().acknowledged;
+    const known = {
+      includes: (id: number, status: OCPPStatus) =>
+        is2
+          ? acknowledged.includes(id, status)
+          : acknowledged.includesExactly(id, status),
+    };
     const cpAtDrop = (atDrop.get(0) ?? OCPPStatus.Available) as
       OCPPStatus.Available | OCPPStatus.Unavailable | OCPPStatus.Faulted;
     const cpNow = cp.status;
@@ -398,6 +429,14 @@ export class OutageLifecycle {
     // A renewed certificate is presented at the next connect() (#537).
     host.webSocket()?.disconnect(); // drains network-sim pipelines synchronously (spec 2.6 step 1)
     this.teardownAfterClose(); // handler teardown incl. serializer _serialQueue salvage (step 2)
+    this.chargeWithoutConf();
+  }
+
+  /** #1693: the StartTransaction.conf a transaction waited for does not come
+   *  over this connection any more. */
+  private chargeWithoutConf(): void {
+    for (const connector of this.host.connectors().values())
+      chargeWhileOffline(this.host.chargePoint, connector);
   }
 
   /**
@@ -473,7 +512,9 @@ export class OutageLifecycle {
     // Offline: events at or below OfflineQueuingSeverity are queued
     // (N07.FR.04, N08.FR.03) until the next boot is Accepted (#538).
     host.monitorEvaluation()?.setOffline();
-    connectors.forEach((connector) => connector.cleanup());
+    // Without a connection a vehicle goes on charging, without power not (#1691).
+    const power = !host.power().poweredOff;
+    connectors.forEach((connector) => connector.cleanup({ power }));
     host.reservationManager().dispose();
     // The Local Authorization List is kept: it is what authorizes while the
     // connection is down (§3.5.3, LocalAuthorizeOffline), so a connection
@@ -500,7 +541,9 @@ export class OutageLifecycle {
     host.logSink().flush();
   }
 
-  reset(reason: BootReason): void {
+  /** What a restart of the station does before its connection comes back:
+   *  the next open boots, with `reason`. */
+  prepareRestart(reason: BootReason): void {
     const host = this.host;
     host.state.bootReason = reason;
     // `smartCharging.profilesLostOn: boot`: the profiles do not survive it.
@@ -511,6 +554,11 @@ export class OutageLifecycle {
     // The reset's own boot goes out at the next open, even when the link is
     // down and the connect below is deferred (#930).
     this.bootOnNextOpen = true;
+  }
+
+  reset(reason: BootReason): void {
+    const host = this.host;
+    this.prepareRestart(reason);
     const webSocket = host.webSocket();
     if (webSocket) {
       // WebSocket CP: use cause-aware internal reset (preserves reconnect reservation)

@@ -189,4 +189,120 @@ describe("useConnectorPower: power from the meter readings of a transaction", ()
     });
     expect(seen.current?.samples).toEqual([]);
   });
+
+  it("on a simulated clock takes the stations' times and the station's power", async () => {
+    const start = Date.parse("2031-02-03T04:00:00.000Z");
+    const getClock = vi.fn(async () => ({
+      kind: "stepped" as const,
+      scale: 1,
+      now: new Date(start).toISOString(),
+      wallNow: "2026-12-27T00:00:00.000Z",
+      origin: new Date(start).toISOString(),
+    }));
+    const half = snapshot(7, 3000);
+    half.connectors[0].metering = {
+      powerW: 11_000,
+      meterStartWh: 1000,
+      energyFromPower: true,
+    };
+    const service = createFakeChargePointService({
+      snapshots: [half],
+      getClock,
+    });
+    const seen = await renderHook(service);
+    // Met half-way: the daemon knows the start of the register and the power.
+    expect(seen.current).toMatchObject({
+      startWh: 1000,
+      powerKw: 11,
+      energyFromPower: true,
+      samples: [{ t: start, wh: 3000, kw: 11 }],
+    });
+
+    // Two events in the same wall-clock instant, a simulated minute apart.
+    for (const minute of [1, 2]) {
+      await pushEvent(service, "CP-1", {
+        type: "connector-meter",
+        connectorId: 1,
+        meterValue: 3000 + minute * 183,
+        powerW: 11_000,
+        at: new Date(start + minute * 60_000),
+      });
+    }
+    expect(seen.current?.powerKw).toBe(11);
+    expect(seen.current?.samples.map((s) => s.t - start)).toEqual([
+      0, 60_000, 120_000,
+    ]);
+
+    // The vehicle pauses: no reading, but the power is gone.
+    await pushEvent(service, "CP-1", {
+      type: "connector-status",
+      connectorId: 1,
+      status: OCPPStatus.SuspendedEV,
+      previousStatus: OCPPStatus.Charging,
+      powerW: 0,
+      at: new Date(start + 130_000),
+    });
+    expect(seen.current?.powerKw).toBe(0);
+  });
+
+  it("holds the subscription's replay until it knows the clock, and takes the start from the daemon", async () => {
+    const start = Date.parse("2020-02-03T04:00:00.000Z");
+    let answer = (_: unknown) => {};
+    const half = snapshot(7, 3000);
+    half.connectors[0].metering = {
+      powerW: 11_000,
+      meterStartWh: 1000,
+      energyFromPower: true,
+    };
+    const service = createFakeChargePointService({
+      snapshots: [half],
+      getClock: vi.fn(() => new Promise((done) => (answer = done)) as never),
+    });
+    const seen = await renderHook(service);
+    await pushEvent(service, "CP-1", {
+      type: "connector-meter",
+      connectorId: 1,
+      meterValue: 3000,
+      powerW: 11_000,
+    });
+    await pushEvent(service, "CP-1", {
+      type: "connector-transaction",
+      connectorId: 1,
+      transactionId: 7,
+    });
+    expect(seen.current?.samples).toEqual([]);
+
+    await act(async () =>
+      answer({ kind: "stepped", scale: 1, now: new Date(start).toISOString() }),
+    );
+    await flush();
+    expect(seen.current).toMatchObject({
+      startWh: 1000,
+      samples: [{ t: start, wh: 3000, kw: 11 }],
+    });
+  });
+
+  it("keeps the start of a long session by thinning its older readings", async () => {
+    const service = createFakeChargePointService({
+      snapshots: [snapshot(7, 0)],
+    });
+    const seen = await renderHook(service);
+    await act(async () => {
+      for (let i = 1; i <= 2000; i++) {
+        service.__handlers.subscribe.get("CP-1")!.forEach((handler) =>
+          handler({
+            type: "connector-meter",
+            connectorId: 1,
+            meterValue: i,
+            powerW: 3600,
+            at: new Date(i * 1000),
+          }),
+        );
+      }
+    });
+    const samples = seen.current!.samples;
+    expect(samples.length).toBeLessThanOrEqual(720);
+    expect(samples[0].wh).toBe(0);
+    expect(samples.at(-1)?.wh).toBe(2000);
+  });
 });

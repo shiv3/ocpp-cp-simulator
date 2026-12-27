@@ -1,3 +1,4 @@
+import { partialMatchProblem } from "../../../../scenario/deepPartialMatch";
 import type {
   CancelReservationNodeData,
   ConnectionTriggerNodeData,
@@ -219,6 +220,11 @@ export async function executeCsmsCallTrigger(
     throw new Error(
       `csmsCallTrigger(${data.action}): payload condition must be a JSON object`,
     );
+  }
+  const matcherProblem =
+    data.payload === undefined ? null : partialMatchProblem(data.payload);
+  if (matcherProblem) {
+    throw new Error(`csmsCallTrigger(${data.action}): ${matcherProblem}`);
   }
   const replace = data.behavior === "replace";
   const scope = connectorScopeOf(data);

@@ -338,7 +338,10 @@ export const defaultConfiguration: (cp: ChargePoint) => Configuration = (
     ...(isOcpp2Version(cp.ocppVersion)
       ? [
           intVal(ConfigurationKeys.Custom.OfflineThreshold, 60),
-          boolVal(ConfigurationKeys.Custom.BootOnReconnect, false),
+          boolVal(
+            ConfigurationKeys.Custom.BootOnReconnect,
+            cp.bootOnReconnect === "always",
+          ),
           strVal(ConfigurationKeys.Custom.MasterPassGroupId, ""),
         ]
       : []),

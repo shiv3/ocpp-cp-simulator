@@ -104,6 +104,8 @@ export interface ChargePointSnapshot {
     soapCallbackUrlDerived?: boolean;
     soapPath?: string;
     ocppVersion?: string;
+    /** The identity towards the CSMS when it is not the cpId. */
+    ocppIdentity?: string;
     connectors: number;
     vendor: string;
     model: string;
@@ -159,6 +161,8 @@ export interface ChargePointSnapshot {
 
 export interface CreateChargePointParams {
   cpId: string;
+  /** The identity towards the CSMS when it is not `cpId` (the process-wide key). */
+  ocppIdentity?: string;
   wsUrl: string;
   /**
    * Every supervision URL, when more than one was given. OCPP-J only; the

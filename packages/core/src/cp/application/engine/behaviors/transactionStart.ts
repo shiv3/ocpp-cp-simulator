@@ -331,7 +331,7 @@ export async function startTransaction(
         : `Refusing transaction start for ${tagId} on connector ${connectorId}: it would leave no connector for a reservation (OCPP 1.6 §5.13, 2.0.1 H01.FR.07)`,
       LogType.TRANSACTION,
     );
-    return { started: false };
+    return refused(refusal);
   }
 
   // §5.13: if the connector was Reserved for this tag (or the reservation is

@@ -44,6 +44,8 @@ export interface ParseState {
   webConsoleBasicAuthPass: string;
   /** #979: role preset of the Basic Auth principal; "" = admin. */
   webConsoleBasicAuthRole: string;
+  /** `--web-console-basic-auth-users-file`; "" = none. */
+  webConsoleBasicAuthUsersFile: string;
   // Basic Auth the CLI *client* modes (--send/--stop/--events) send TO a
   // daemon protected by --web-console-basic-auth-*. Outbound, mirror image of
   // webConsoleBasicAuth* above (which is the daemon's inbound gate).
@@ -167,6 +169,7 @@ export function createParseState(): ParseState {
     webConsoleBasicAuthUser: "",
     webConsoleBasicAuthPass: "",
     webConsoleBasicAuthRole: "",
+    webConsoleBasicAuthUsersFile: "",
     httpBasicAuthUser: "",
     httpBasicAuthPass: "",
     vendor: "CLI-Vendor",

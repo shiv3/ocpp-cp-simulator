@@ -16,7 +16,11 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { BunSqliteDatabase } from "../../cp/infrastructure/persistence/BunSqliteDatabase";
 import { createChargePointRepositories } from "../../cp/infrastructure/persistence/createChargePointRepositories";
 import { RepositoryStationStore } from "../../cp/domain/persistence/RepositoryStationStore";
-import { restoreSnapshot } from "../../cp/domain/persistence/restoreSnapshot";
+import { continueConnectors } from "../../cp/domain/persistence/continueConnectors";
+import {
+  applyRestore,
+  planRestore,
+} from "../../cp/domain/persistence/restoreSnapshot";
 import { StationRuntime } from "../../cp/infrastructure/charge-point/StationRuntime";
 import { OCPPStatus } from "../../cp/domain/types/OcppTypes";
 import type { SnapshotPart } from "../../station-kernel/snapshot";
@@ -305,16 +309,16 @@ for (const version of ["1.6", "2.0.1"] as const) {
             createChargePointRepositories(CP_ID, db),
             CP_ID,
           );
-          const report = restoreSnapshot(
-            store,
-            snapshot,
-            OCPP_VERSION_STRING[version],
-            { keepOpenSession: true, keepWaitingMessages: true },
-          );
-          expect(report.missingSecrets).toEqual([]);
+          const plan = planRestore(snapshot, OCPP_VERSION_STRING[version], {
+            keepOpenSession: true,
+            keepWaitingMessages: true,
+          });
+          expect(plan.report.missingSecrets).toEqual([]);
+          applyRestore(store, plan);
 
           const second = await create(version, db, true);
           readBack(second);
+          continueConnectors(second.cp, plan);
 
           // What was put back is what was snapshotted, but for what a restart
           // does not keep.
@@ -362,7 +366,7 @@ function withoutErrors(
   for (const [id, entry] of Object.entries(
     original.data as Record<string, { runtime: unknown; error: unknown }>,
   )) {
-    data[id] = { runtime: entry.runtime, error: restoredData[id].error };
+    data[id] = { ...entry, error: restoredData[id].error };
   }
   return { ...original, data };
 }

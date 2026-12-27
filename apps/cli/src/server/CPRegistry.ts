@@ -51,7 +51,7 @@ import {
   persistSecurityCredentials,
 } from "./registry/persistence";
 import { keepsOpenState, readBackOpenState } from "./registry/openState";
-import { assertNewCpId } from "./registry/newCpId";
+import { assertNewStation } from "./registry/newCpId";
 import { restoreFromDatabase, type RestoreContext } from "./registry/restore";
 import { tlsRootReferences } from "./registry/tlsTrustInit";
 import { TlsRootRepository } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/TlsRootRepository";
@@ -495,7 +495,7 @@ export class CPRegistry {
     init: ChargePointInitOptions,
     opts: { seedDefault?: boolean } = {},
   ): CLIChargePointService {
-    assertNewCpId(init.cpId, this.services);
+    assertNewStation(init, this.services);
     const preparedInit = this.prepareInit(init);
     // A removed station's stored selection does not follow its id.
     this.storedSelection.delete(init.cpId);

@@ -1,4 +1,4 @@
-import type { RolePreset } from "@ocpp-cp-simulator/contracts/controlPlaneAccess";
+import type { WebConsoleBasicAuth } from "./server/basicAuthUsers";
 import type { BootstrapPacing } from "./server/bootstrapPacing";
 import type { TariffCostView } from "@ocpp-cp-simulator/contracts/tariffCost";
 import type {
@@ -182,12 +182,7 @@ export interface CLIOptions {
    *  server returns 401 + `WWW-Authenticate: Basic realm="..."` so
    *  browsers prompt for credentials. Socket.IO authenticates in its
    *  handshake. */
-  readonly webConsoleBasicAuth: {
-    readonly username: string;
-    readonly password: string;
-    /** #979: `--web-console-basic-auth-role`; absent = admin. */
-    readonly role?: RolePreset;
-  } | null;
+  readonly webConsoleBasicAuth: WebConsoleBasicAuth | null;
   readonly vendor: string;
   /** Overrides of the BootNotification fields (a `suite run` profile's `station.serial`); absent: the defaults. */
   readonly bootNotification?: { readonly chargePointSerialNumber?: string };
@@ -329,6 +324,14 @@ export interface CLIOptions {
 
 export interface ChargePointInitOptions {
   readonly cpId: string;
+  /**
+   * The identity this station uses towards its CSMS (URL path segment, Basic
+   * username, SOAP chargeBoxIdentity, `ChargePointIdentity`) when it differs
+   * from `cpId`, the process-wide key. It lets two stations that two operators
+   * know under the same identity run in one process. Absent: `cpId` is the
+   * identity, exactly as before.
+   */
+  readonly ocppIdentity?: string;
   /**
    * The supervision URL in play. When `supervisionUrls` is set this is the
    * first of them; the transport picks per connection attempt, so this is what
@@ -542,6 +545,7 @@ export interface ChargePointStatus {
     /** See ChargePointInitOptions.soapCallbackUrlDerived. */
     readonly soapCallbackUrlDerived?: boolean;
     readonly soapPath?: string;
+    readonly ocppIdentity?: string;
     readonly securityProfile?: OcppSecurityProfile;
     readonly cpoName?: string;
     readonly txUpdatedMeterValues?: boolean;

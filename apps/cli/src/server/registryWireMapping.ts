@@ -45,6 +45,7 @@ export function toChargePointSnapshot(
           soapCallbackUrlDerived: status.config.soapCallbackUrlDerived,
           soapPath: status.config.soapPath,
           ocppVersion: status.config.ocppVersion,
+          ocppIdentity: status.config.ocppIdentity,
           connectors: status.config.connectors,
           vendor: status.config.vendor,
           model: status.config.model,

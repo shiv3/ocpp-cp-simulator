@@ -445,4 +445,27 @@ describe("stepped time over a real WebSocket", () => {
     expect(first.length).toBeGreaterThan(0);
     expect(second).toEqual(first);
   }, 30_000);
+
+  it("looks only at the stations that did something after an instant", async () => {
+    const time = createSteppedTime({ start: ORIGIN });
+    let looks = 0;
+    for (let i = 0; i < 100; i++) {
+      time.attach({
+        id: `IDLE${i}`,
+        isOnline: () => {
+          looks++;
+          return true;
+        },
+        isWebSocketConnected: true,
+        callsAwaitingAnswer: [],
+        onWireFrame: () => () => undefined,
+      });
+    }
+    let ticks = 0;
+    time.clockFor("IDLE0").setInterval(() => ticks++, 1000);
+    await time.advance({ by: HOUR });
+    expect(ticks).toBe(3600);
+    // Every station a few times per advance, the ticking one per instant.
+    expect(looks).toBeLessThan(100 * 10 + 3600 * 4);
+  });
 });

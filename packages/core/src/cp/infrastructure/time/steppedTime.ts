@@ -121,6 +121,14 @@ export class SteppedTime {
   /** Sent CALLs' actions and times per station, by message id. */
   private readonly outbound = new Map<string, Map<string, Tracked>>();
   private readonly connecting = new Map<string, number>();
+  /**
+   * The stations that may be busy: those a timer fired for or a frame moved on
+   * since they were last found idle. Only these are looked at after an
+   * instant, so its cost follows the stations that did something, not all of
+   * them. Work a caller starts between two timers (a `connect`) is found by
+   * the look at every station that begins and ends an advance.
+   */
+  private readonly active = new Set<string>();
   /** Budgets each outstanding item has used up, by key. */
   private readonly strikes = new Map<string, number>();
   private giveUpAfter = GIVE_UP_AFTER;
@@ -133,6 +141,9 @@ export class SteppedTime {
 
   constructor(start: number) {
     this.clock = new VirtualClock({ start });
+    this.clock.onFire = (cpId) => {
+      if (this.stations.has(cpId)) this.active.add(cpId);
+    };
   }
 
   now(): number {
@@ -156,12 +167,14 @@ export class SteppedTime {
   attach(station: SteppedStation): () => void {
     const id = station.id;
     this.stations.set(id, station);
+    this.active.add(id);
     const inbound = new Map<string, Tracked>();
     const outbound = new Map<string, Tracked>();
     this.inbound.set(id, inbound);
     this.outbound.set(id, outbound);
     const off = station.onWireFrame((direction, raw) => {
       this.activity++;
+      if (this.stations.get(id) === station) this.active.add(id);
       if (direction === "sent") this.sentFrames++;
       else this.receivedFrames++;
       const head = frameHead(raw);
@@ -189,6 +202,7 @@ export class SteppedTime {
         this.inbound.delete(id);
         this.outbound.delete(id);
         this.connecting.delete(id);
+        this.active.delete(id);
       }
       this.notify();
     };
@@ -228,17 +242,21 @@ export class SteppedTime {
     const sent0 = this.sentFrames;
     const received0 = this.receivedFrames;
 
+    this.lookAtAll();
     let settled = await this.quiet(deadline, quietMs);
+    const began = this.clock.now();
     while (settled) {
       const next = this.clock.nextDueAt();
       if (next === null || next > target) break;
       await this.clock.advanceTo(next);
       settled = await this.quiet(deadline, quietMs);
     }
-    if (settled && this.clock.now() < target) {
+    if (settled && began < target) {
       await this.clock.advanceTo(target);
+      this.lookAtAll();
       settled = await this.quiet(deadline, quietMs);
     }
+    this.lookAtAll();
     const left = this.entries();
     return {
       now: this.clock.now(),
@@ -278,47 +296,65 @@ export class SteppedTime {
     return next !== null && next <= this.clock.now();
   }
 
-  /** Everything the online stations are busy with; strikes of resolved items are dropped. */
+  private lookAtAll(): void {
+    // Emptied first, so that the order is the one the stations came in.
+    this.active.clear();
+    for (const cpId of this.stations.keys()) this.active.add(cpId);
+  }
+
+  /** Everything the active stations are busy with; the idle ones among them
+   *  stop being active, and strikes of resolved items are dropped. */
   private entries(): Entry[] {
     const out: Entry[] = [];
-    for (const [cpId, station] of this.stations) {
-      if (!station.isOnline()) {
-        this.inbound.get(cpId)?.clear();
-        if (station.isWebSocketConnected) {
-          // Mid-handshake: the open event is not a frame, so name it.
-          const since = this.connecting.get(cpId) ?? this.clock.now();
-          this.connecting.set(cpId, since);
-          out.push(this.entry(cpId, "connect", "", "(connecting)", since));
-        } else {
-          this.connecting.delete(cpId);
-        }
-        continue;
-      }
-      this.connecting.delete(cpId);
-      const known = this.outbound.get(cpId);
-      for (const messageId of station.callsAwaitingAnswer) {
-        const call = known?.get(messageId);
-        out.push(
-          this.entry(
-            cpId,
-            "outbound",
-            messageId,
-            call?.action ?? "",
-            call?.since ?? this.clock.now(),
-          ),
-        );
-      }
-      for (const [messageId, call] of this.inbound.get(cpId) ?? []) {
-        out.push(
-          this.entry(cpId, "inbound", messageId, call.action, call.since),
-        );
-      }
+    for (const cpId of this.active) {
+      const station = this.stations.get(cpId)!;
+      const before = out.length;
+      this.addEntries(cpId, station, out);
+      if (out.length === before) this.active.delete(cpId);
     }
-    const keys = new Set(out.map((e) => e.key));
-    for (const key of this.strikes.keys()) {
-      if (!keys.has(key)) this.strikes.delete(key);
+    if (this.strikes.size > 0) {
+      const keys = new Set(out.map((e) => e.key));
+      for (const key of this.strikes.keys()) {
+        if (!keys.has(key)) this.strikes.delete(key);
+      }
     }
     return out;
+  }
+
+  private addEntries(
+    cpId: string,
+    station: SteppedStation,
+    out: Entry[],
+  ): void {
+    if (!station.isOnline()) {
+      this.inbound.get(cpId)?.clear();
+      if (station.isWebSocketConnected) {
+        // Mid-handshake: the open event is not a frame, so name it.
+        const since = this.connecting.get(cpId) ?? this.clock.now();
+        this.connecting.set(cpId, since);
+        out.push(this.entry(cpId, "connect", "", "(connecting)", since));
+      } else {
+        this.connecting.delete(cpId);
+      }
+      return;
+    }
+    this.connecting.delete(cpId);
+    const known = this.outbound.get(cpId);
+    for (const messageId of station.callsAwaitingAnswer) {
+      const call = known?.get(messageId);
+      out.push(
+        this.entry(
+          cpId,
+          "outbound",
+          messageId,
+          call?.action ?? "",
+          call?.since ?? this.clock.now(),
+        ),
+      );
+    }
+    for (const [messageId, call] of this.inbound.get(cpId) ?? []) {
+      out.push(this.entry(cpId, "inbound", messageId, call.action, call.since));
+    }
   }
 
   private entry(

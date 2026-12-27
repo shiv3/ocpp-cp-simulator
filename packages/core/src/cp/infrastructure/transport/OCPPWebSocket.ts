@@ -275,6 +275,7 @@ export class OCPPWebSocket implements ChargePointSocket {
     this._currentGeneration = new GenerationTokenImpl(this._generationCounter);
     const controllerHost: ControllerHost = {
       writeUpstream: (raw: string) => {
+        this.observers.emit("frameLeaving", {});
         writeUpstreamPhysical(this._ws, raw, this._logger);
         this.observers.emit("frameSent", { raw });
       },

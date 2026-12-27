@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { LogLevel, LogType } from "@ocpp-cp-simulator/core/cp/shared/Logger";
+import { selectLogWindow } from "@ocpp-cp-simulator/core/cp/shared/window";
+import { BunSqliteDatabase } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/BunSqliteDatabase";
+import { LogRepository } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/LogRepository";
 import type { CPRegistry } from "../CPRegistry";
 import { listStoredLogs } from "../registryStoredLogs";
 
@@ -173,4 +176,36 @@ describe("listStoredLogs", () => {
       [],
     );
   });
+});
+
+test("rows come back in the order they were written, whatever their times (#1739)", async () => {
+  const db = BunSqliteDatabase.open(":memory:");
+  try {
+    const repo = new LogRepository(db, 1000);
+    const times = ["2031-02-03T10:00:00Z", "2031-02-03T04:00:00Z"];
+    [...times, times[1]!, times[0]!].forEach((iso, i) =>
+      repo.append("CP1", {
+        timestamp: new Date(iso),
+        level: LogLevel.INFO,
+        type: LogType.OCPP,
+        message: `line ${i}`,
+      }),
+    );
+    repo.flush();
+    const rows = await listStoredLogs(fakeRegistry(undefined), db, "CP1");
+    expect(rows.map((r) => r.message)).toEqual([
+      "line 0",
+      "line 1",
+      "line 2",
+      "line 3",
+    ]);
+    // `limit` keeps the newest by order, not by time.
+    expect(selectLogWindow(rows, { limit: 2 }).map((r) => r.message)).toEqual([
+      "line 2",
+      "line 3",
+    ]);
+    repo.close();
+  } finally {
+    db.close();
+  }
 });

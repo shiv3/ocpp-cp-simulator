@@ -149,6 +149,8 @@ export const EXPLICIT_METHODS = [
   "cp.config_keys.get",
   "cp.config_keys.set",
   "cp.monitors.get",
+  "cp.options.get",
+  "cp.options.set",
   "scenario.definitions.list",
   "scenario.definitions.save",
   "scenario.definitions.replace",

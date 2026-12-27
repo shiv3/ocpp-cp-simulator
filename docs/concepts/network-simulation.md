@@ -322,8 +322,9 @@ Since schema 1.16 a scenario can fire such a rule itself with the
 ocpp-ts `ClientAdapter` in the same `NetworkSimController`, so that an ocpp-ts
 session can run over the simulation. The session owns the RPC correlation; the
 link only delays, throttles, rewrites, drops or duplicates the texts between it
-and the socket. `OCPPWebSocket` does not use it yet: the session lots of the
-migration to ocpp-ts move the station onto it.
+and the socket. `OCPPWebSocket` does not wrap its adapter with it: on 1.6 its
+station session (below) shares the station's own controller instead, through
+the same `completionOf` mapping.
 
 What the link tells the session about each text it sends:
 
@@ -339,6 +340,18 @@ draws and the bandwidth caps outlive a reconnection, and a text held at a close
 never reaches the next connection. A disconnect rule drops the connection and
 calls `onSimulatedDisconnect(reconnectDelayMs, ruleId, ruleType)`: holding the
 next connection back is the caller's, not the link's.
+
+### The 1.6 station session (lot 5)
+
+On OCPP 1.6, `OCPPWebSocket` runs an ocpp-ts session on each open socket
+(`ws/stationSession.ts`, #1054). The session sits above the station's
+controller: the controller releases each inbound frame to the session, which
+claims it and hands it to the station a few microtasks later; what the session
+writes goes through the same controller (`writeThroughSim` in
+`ws/connectionOpener.ts`), so the rules, faults and caps apply to both. The
+station's own frames still go to the controller directly, synchronously, with
+their settlements. Until each action moves to the session, the station
+correlates every 1.6 action. 2.0.1 and 2.1 have no session yet (lot 6).
 
 ## Documented limitations
 

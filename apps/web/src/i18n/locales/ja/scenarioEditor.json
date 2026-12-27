@@ -97,6 +97,7 @@
   "scenarioEditor.meterValue.stopModeEv": "EV 設定 (EV への供給 kWh)",
   "scenarioEditor.meterValue.stopModeManual": "手動 (下の maxTime / maxValue を使用)",
   "scenarioEditor.noExtraConfig": "このノードタイプには設定可能なプロパティがありません。",
+  "scenarioEditor.configSet.failIfRefused": "ステーションが値を拒否した場合（未知のキー、無効な値）またはキーが秘密情報の場合、実行を失敗させる",
   "scenarioEditor.node.callResponse": "CALL 応答",
   "scenarioEditor.node.cancelReservation": "予約キャンセル",
   "scenarioEditor.node.certQuirks": "証明書クワーク",

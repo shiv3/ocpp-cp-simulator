@@ -7,6 +7,7 @@ import {
 } from "@ocpp-cp-simulator/core/cp/domain/charge-point/CapabilityProfile";
 import {
   chargerCapabilitiesProblem,
+  withDefaultConnectors,
   type ChargerCapabilities,
 } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargerCapabilities";
 import {
@@ -219,7 +220,7 @@ export function restoreChargerCapabilities(
   if (parsed === null || chargerCapabilitiesProblem(parsed) !== null) {
     return {};
   }
-  return { chargerCapabilities: parsed as ChargerCapabilities };
+  return { chargerCapabilities: withDefaultConnectors(parsed as object) };
 }
 
 export function restoreCapabilityProfile(

@@ -530,6 +530,10 @@ export const chargerCapabilitiesSchema = z
       .refine(
         (list) => new Set(list.map((c) => c.connectorId)).size === list.length,
         { message: "a connectorId appears twice" },
+      )
+      .default([])
+      .describe(
+        "Per-connector hardware limits. Absent: none (the same as an empty list), so a block that only seeds configuration needs no connectors",
       ),
     mainMeter: mainMeterSchema.optional(),
     powerSharing: powerSharingSchema.optional(),

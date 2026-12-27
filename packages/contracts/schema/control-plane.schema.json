@@ -27289,7 +27289,7 @@
                   "inbound",
                   "connect"
                 ],
-                "description": "outbound: a CALL the station sent; inbound: a CALL it received and has not answered; connect: a handshake"
+                "description": "outbound: a CALL the station sent; inbound: a CALL it received and has not decided how to answer; connect: a handshake"
               },
               "messageId": {
                 "type": "string"

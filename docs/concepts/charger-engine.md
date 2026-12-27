@@ -534,6 +534,9 @@ error reporter when one is installed. Catch the error in the behavior to report 
   A dropped replayed `TransactionEvent` or `NotifyEvent` is spent: its row leaves the offline queue and does not
   block the ones behind it. A dropped Heartbeat still re-arms the idle timer. A dropped `StartTransaction` leaves
   the transaction without a CSMS id, as an unanswered one would.
+- **Do not drop a CALL the station itself waits for.** A local start whose `Authorize` was dropped waits until the
+  authorization time-out (10 s or more of station time), as for a CSMS that is silent. For a station that does not ask
+  before a local start, set `AuthorizeBeforeLocalStart=false` ([Local authorization](local-authorization.md)) instead.
 
 ### Assignment, reload and the library
 

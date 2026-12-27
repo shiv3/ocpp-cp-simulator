@@ -74,7 +74,8 @@ describe.skipIf(!canBindBunServe())(
         {},
         [],
         "OCPP-1.6J",
-        {},
+        // The timeline expects the boot a reconnect used to send.
+        { bootOnReconnect: "always" },
       );
       cp.events.on("error", () => undefined);
       const timeline = cp.timeline;

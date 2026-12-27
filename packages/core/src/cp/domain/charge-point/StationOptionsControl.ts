@@ -1,0 +1,262 @@
+import type {
+  StationOptionPath,
+  StationOptionSource,
+  StationOptions,
+} from "@ocpp-cp-simulator/contracts/stationOptions";
+import { STATION_OPTION_PATHS } from "@ocpp-cp-simulator/contracts/stationOptions";
+import { isOcpp2Version } from "../types/OcppVersion";
+import { meterQuirksProblem } from "../connector/meterQuirks";
+import type { BootOnReconnectMode } from "./bootOnReconnect";
+import type { Ocpp2StatusCadence } from "./ChargePointTypes";
+import type {
+  SmartChargingLoss,
+  SmartChargingPolicy,
+} from "./smartChargingPolicy";
+import type { ChargePointTransportOptions } from "./ChargePointTypes";
+
+/** The value in force of every station option. */
+export interface EffectiveStationOptions {
+  readonly boot: { readonly onReconnect: BootOnReconnectMode };
+  readonly meter: {
+    readonly decimalSeparator: "." | ",";
+    readonly emptyMeterValues: boolean;
+  };
+  readonly status: { readonly ocpp2Cadence: Ocpp2StatusCadence };
+  readonly smartCharging: {
+    readonly profilesLostOn: SmartChargingLoss[];
+  };
+}
+
+/** A value the station's version refuses, or an unknown option. */
+export class StationOptionError extends Error {
+  readonly code = "invalid_option";
+}
+
+type Values = Partial<Record<StationOptionPath, unknown>>;
+
+/** The layers above the default, in order of precedence (later wins). */
+type Layer = Exclude<StationOptionSource, "default">;
+const LAYERS: readonly Layer[] = ["create", "runtime", "scenario"];
+
+function flatten(options: StationOptions): Values {
+  const out: Values = {};
+  for (const [group, fields] of Object.entries(options)) {
+    for (const [name, value] of Object.entries(fields ?? {})) {
+      if (value !== undefined)
+        out[`${group}.${name}` as StationOptionPath] = value;
+    }
+  }
+  return out;
+}
+
+function defaults(): Values {
+  return {
+    "boot.onReconnect": "spec",
+    "meter.decimalSeparator": ".",
+    "meter.emptyMeterValues": false,
+    "status.ocpp2Cadence": "everyChange",
+    "smartCharging.profilesLostOn": [],
+  };
+}
+
+/**
+ * The station options of one station (`stationOptionsSchema`): the value in
+ * force of each option and the layer it comes from. Options are read when a
+ * decision is made (a reconnect, a sample, a status), so `set` takes effect at
+ * once: after every change `onChange` receives the options in force and the
+ * station updates the fields its code reads.
+ */
+export class StationOptionsControl {
+  private readonly layers: Record<Layer, Values> = {
+    create: {},
+    runtime: {},
+    scenario: {},
+  };
+
+  constructor(
+    private readonly ocppVersion: string,
+    created: StationOptions,
+    private readonly onChange: (effective: EffectiveStationOptions) => void,
+  ) {
+    this.layers.create = flatten(created);
+    this.check(this.valuesInForce());
+  }
+
+  /** The values in force and where each comes from. */
+  view(): {
+    options: EffectiveStationOptions;
+    sources: Record<string, StationOptionSource>;
+  } {
+    const values = this.valuesInForce();
+    const sources: Record<string, StationOptionSource> = {};
+    for (const path of STATION_OPTION_PATHS) {
+      sources[path] =
+        [...LAYERS].reverse().find((l) => path in this.layers[l]) ?? "default";
+    }
+    return { options: this.shape(values), sources };
+  }
+
+  effective(): EffectiveStationOptions {
+    return this.shape(this.valuesInForce());
+  }
+
+  /**
+   * Write `layer` (`runtime`: the control plane; `scenario`: a running
+   * scenario). Returns the paths written. Refuses, with nothing written, a
+   * value the station's version cannot have.
+   */
+  set(
+    layer: "runtime" | "scenario",
+    options: StationOptions,
+  ): StationOptionPath[] {
+    const patch = flatten(options);
+    const before = this.layers[layer];
+    this.layers[layer] = { ...before, ...patch };
+    try {
+      this.check(this.valuesInForce());
+    } catch (error) {
+      this.layers[layer] = before;
+      throw error;
+    }
+    this.onChange(this.effective());
+    return Object.keys(patch) as StationOptionPath[];
+  }
+
+  /** Drop the `layer` value of `paths` (the layer below shows again). */
+  remove(
+    layer: "runtime" | "scenario",
+    paths: readonly StationOptionPath[],
+  ): StationOptionPath[] {
+    const next = { ...this.layers[layer] };
+    const gone = paths.filter((p) => p in next);
+    for (const p of gone) delete next[p];
+    this.layers[layer] = next;
+    if (gone.length > 0) this.onChange(this.effective());
+    return gone;
+  }
+
+  /** The `layer` value of `path`, `undefined` when that layer has none. */
+  layerValue(layer: Layer, path: StationOptionPath): unknown {
+    return this.layers[layer][path];
+  }
+
+  private valuesInForce(): Values {
+    return Object.assign(
+      defaults(),
+      this.layers.create,
+      this.layers.runtime,
+      this.layers.scenario,
+    );
+  }
+
+  private check(values: Values): void {
+    const problem = meterQuirksProblem(this.ocppVersion, {
+      meterValueDecimalSeparator: values["meter.decimalSeparator"] as "." | ",",
+      emptyMeterValues: values["meter.emptyMeterValues"] as boolean,
+    });
+    if (problem) throw new StationOptionError(problem);
+  }
+
+  private shape(v: Values): EffectiveStationOptions {
+    return {
+      boot: { onReconnect: v["boot.onReconnect"] as BootOnReconnectMode },
+      meter: {
+        decimalSeparator: v["meter.decimalSeparator"] as "." | ",",
+        emptyMeterValues: v["meter.emptyMeterValues"] as boolean,
+      },
+      status: { ocpp2Cadence: v["status.ocpp2Cadence"] as Ocpp2StatusCadence },
+      smartCharging: {
+        profilesLostOn: [
+          ...(v["smartCharging.profilesLostOn"] as SmartChargingLoss[]),
+        ],
+      },
+    };
+  }
+}
+
+/** The options a station was created with: the older top-level fields. */
+export function createdStationOptions(
+  options: ChargePointTransportOptions,
+): StationOptions {
+  const lost = options.chargerCapabilities?.smartCharging?.profilesLostOn;
+  return {
+    ...(options.bootOnReconnect === undefined
+      ? {}
+      : { boot: { onReconnect: options.bootOnReconnect } }),
+    meter: {
+      ...(options.meterValueDecimalSeparator === undefined
+        ? {}
+        : { decimalSeparator: options.meterValueDecimalSeparator }),
+      ...(options.emptyMeterValues === undefined
+        ? {}
+        : { emptyMeterValues: options.emptyMeterValues }),
+    },
+    ...(options.ocpp2StatusCadence === undefined
+      ? {}
+      : { status: { ocpp2Cadence: options.ocpp2StatusCadence } }),
+    ...(lost === undefined
+      ? {}
+      : { smartCharging: { profilesLostOn: [...lost] } }),
+  };
+}
+
+/** The smart-charging policy with `profilesLostOn` as the options give it. */
+export function smartChargingPolicyWith(
+  base: SmartChargingPolicy | undefined,
+  lost: readonly SmartChargingLoss[],
+): SmartChargingPolicy | undefined {
+  const { profilesLostOn: _unused, ...rest } = base ?? {};
+  void _unused;
+  if (lost.length === 0) {
+    return base === undefined && Object.keys(rest).length === 0
+      ? undefined
+      : rest;
+  }
+  return { ...rest, profilesLostOn: [...lost] };
+}
+
+/** The station the options are written into. */
+interface OptionTarget {
+  bootOnReconnect: BootOnReconnectMode;
+  ocpp2StatusCadence: Ocpp2StatusCadence;
+  meterQuirks: { decimalSeparator: "." | ","; emptyMeterValues: boolean };
+  readonly ocppVersion: string;
+  readonly configuration: {
+    applyChange(
+      key: string,
+      value: string,
+      options?: { bypassGuard?: boolean },
+    ): unknown;
+  };
+  readonly stationProfiles: { policy: SmartChargingPolicy | undefined };
+}
+
+/** The options of a station under construction, writing into `target`. */
+export function stationOptionsOf(
+  target: OptionTarget,
+  transportOptions: ChargePointTransportOptions,
+): StationOptionsControl {
+  const smartCharging = transportOptions.chargerCapabilities?.smartCharging;
+  return new StationOptionsControl(
+    target.ocppVersion,
+    createdStationOptions(transportOptions),
+    (options) => {
+      target.bootOnReconnect = options.boot.onReconnect;
+      // On 2.x the key BootOnReconnect is a view of the same setting: keep it
+      // in step, or "always" would read as a key that says false.
+      if (isOcpp2Version(target.ocppVersion)) {
+        target.configuration.applyChange(
+          "BootOnReconnect",
+          String(options.boot.onReconnect === "always"),
+          { bypassGuard: true },
+        );
+      }
+      target.ocpp2StatusCadence = options.status.ocpp2Cadence;
+      target.meterQuirks = options.meter;
+      target.stationProfiles.policy = smartChargingPolicyWith(
+        smartCharging,
+        options.smartCharging.profilesLostOn,
+      );
+    },
+  );
+}

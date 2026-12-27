@@ -1,0 +1,123 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { StationOptionError } from "../../cp/domain/charge-point/StationOptionsControl";
+import type { ActiveChargingProfile } from "../../cp/domain/connector/Connector";
+import {
+  ChargingProfileKindType,
+  ChargingProfilePurposeType,
+  ChargingRateUnitType,
+} from "../../cp/domain/types/OcppTypes";
+import { runBehavior, type BehaviorRun } from "../behavior/runBehavior";
+
+/**
+ * Station options: the value in force of each option and its layer, a runtime
+ * write in force at the next decision (no reboot), a refused value changes
+ * nothing, removing a runtime value shows the layer below again.
+ */
+
+let runs: BehaviorRun[] = [];
+afterEach(async () => {
+  for (const r of runs) await r.dispose();
+  runs = [];
+});
+
+async function station(
+  version: "1.6" | "2.0.1",
+  transportOptions: Record<string, unknown> = {},
+): Promise<BehaviorRun> {
+  const run = await runBehavior({
+    version,
+    transportOptions: transportOptions as never,
+  });
+  runs.push(run);
+  return run;
+}
+
+const stationMax = (): ActiveChargingProfile => ({
+  chargingProfileId: 1,
+  connectorId: 0,
+  stackLevel: 0,
+  chargingProfilePurpose: ChargingProfilePurposeType.ChargePointMaxProfile,
+  chargingProfileKind: ChargingProfileKindType.Absolute,
+  chargingRateUnit: ChargingRateUnitType.W,
+  chargingSchedulePeriods: [{ startPeriod: 0, limit: 7000 }],
+});
+
+describe("station options", () => {
+  test("defaults, and the layer of a value set at creation", async () => {
+    const run = await station("1.6", { bootOnReconnect: "always" });
+    const { options, sources } = run.cp.stationOptions.view();
+    expect(options.boot.onReconnect).toBe("always");
+    expect(options.meter).toEqual({
+      decimalSeparator: ".",
+      emptyMeterValues: false,
+    });
+    expect(options.smartCharging.profilesLostOn).toEqual([]);
+    expect(sources["boot.onReconnect"]).toBe("create");
+    expect(sources["meter.decimalSeparator"]).toBe("default");
+  });
+
+  test("a runtime write is in force at once and remove shows the layer below", async () => {
+    const run = await station("1.6", { bootOnReconnect: "always" });
+    run.cp.stationOptions.set("runtime", { boot: { onReconnect: "never" } });
+    expect(run.cp.bootOnReconnect).toBe("never");
+    expect(run.cp.stationOptions.view().sources["boot.onReconnect"]).toBe(
+      "runtime",
+    );
+    run.cp.stationOptions.set("scenario", { boot: { onReconnect: "spec" } });
+    expect(run.cp.bootOnReconnect).toBe("spec");
+    run.cp.stationOptions.remove("scenario", ["boot.onReconnect"]);
+    expect(run.cp.bootOnReconnect).toBe("never");
+    run.cp.stationOptions.remove("runtime", ["boot.onReconnect"]);
+    expect(run.cp.bootOnReconnect).toBe("always");
+  });
+
+  test("a reconnect follows the option written at runtime", async () => {
+    const run = await station("2.0.1");
+    run.csms.dropConnection();
+    await run.advanceInSteps(10_000, 5_000);
+    expect(run.callsOf("BootNotification")).toHaveLength(0);
+    run.cp.stationOptions.set("runtime", { boot: { onReconnect: "always" } });
+    run.csms.dropConnection();
+    await run.advanceInSteps(10_000, 5_000);
+    expect(run.callsOf("BootNotification")).toHaveLength(1);
+  });
+
+  test("a value the version refuses changes nothing", async () => {
+    const run = await station("2.0.1");
+    expect(() =>
+      run.cp.stationOptions.set("runtime", {
+        meter: { decimalSeparator: "," },
+        boot: { onReconnect: "never" },
+      }),
+    ).toThrow(StationOptionError);
+    expect(run.cp.bootOnReconnect).toBe("spec");
+    expect(run.cp.meterQuirks.decimalSeparator).toBe(".");
+  });
+
+  test("a meter option is in force for the next sample", async () => {
+    const run = await station("1.6");
+    run.cp.stationOptions.set("runtime", { meter: { decimalSeparator: "," } });
+    expect(run.cp.meterQuirks.decimalSeparator).toBe(",");
+  });
+
+  test("profilesLostOn written at runtime: connectionLoss forgets, empty keeps", async () => {
+    const run = await station("2.0.1");
+    run.cp.applyChargingProfile(stationMax(), "SetChargingProfile");
+    run.cp.stationOptions.set("runtime", {
+      smartCharging: { profilesLostOn: ["connectionLoss"] },
+    });
+    run.cp.disconnect();
+    await run.settle();
+    expect(run.cp.stationProfiles.all()).toHaveLength(0);
+
+    run.cp.connect();
+    await run.advanceInSteps(5_000, 5_000);
+    run.cp.applyChargingProfile(stationMax(), "SetChargingProfile");
+    run.cp.stationOptions.set("runtime", {
+      smartCharging: { profilesLostOn: [] },
+    });
+    run.cp.disconnect();
+    await run.settle();
+    expect(run.cp.stationProfiles.all()).toHaveLength(1);
+  });
+});

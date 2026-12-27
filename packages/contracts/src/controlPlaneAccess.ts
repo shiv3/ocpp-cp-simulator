@@ -184,6 +184,8 @@ export const METHOD_PERMISSIONS: Record<RpcMethodName, AccessRequirement> = {
   "cp.snapshot.import": "secrets:manage",
   "cp.config_keys.get": "cp:read",
   "cp.config_keys.set": "secrets:manage",
+  "cp.options.get": "cp:read",
+  "cp.options.set": "cp:write",
   "scenario.definitions.list": "scenario:read",
   "scenario.definitions.save": "scenario:write",
   "scenario.definitions.replace": "scenario:write",

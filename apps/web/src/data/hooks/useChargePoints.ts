@@ -11,6 +11,9 @@ import {
 import type { ChargePointSnapshot } from "@ocpp-cp-simulator/client/interfaces/ChargePointService";
 import type { RemoteRegistrySubscriptionEvent } from "@ocpp-cp-simulator/client/remote/RemoteChargePointService";
 
+/** How often a list that keeps changing is rendered anew. */
+const APPLY_EVERY_MS = 200;
+
 interface UseChargePointsOptions {
   isLoading?: boolean;
 }
@@ -173,12 +176,25 @@ export function useChargePoints(
       };
     }
 
+    // The first event shows at once, those that follow closely together: with
+    // thousands of charge points a render per event would never end.
+    let waiting: RemoteRegistrySubscriptionEvent[] = [];
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const apply = () => {
+      timer = null;
+      if (waiting.length === 0) return;
+      const events = waiting;
+      waiting = [];
+      setChargePoints((current) => events.reduce(applyRegistryEvent, current));
+      timer = setTimeout(apply, APPLY_EVERY_MS);
+    };
     const unsubscribe = chargePointService.subscribeRegistry((event) => {
-      if (cancelled) return;
-      setChargePoints((current) => applyRegistryEvent(current, event));
+      waiting.push(event);
+      if (timer === null) apply();
     });
     return () => {
       cancelled = true;
+      if (timer !== null) clearTimeout(timer);
       unsubscribe();
     };
   }, [chargePointService, mode, config, isLoading, refresh]);

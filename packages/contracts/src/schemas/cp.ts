@@ -3,6 +3,7 @@ import { stationTopologySchema } from "../stationTopology";
 import { z } from "zod";
 import {
   ARRAY_1000,
+  PER_STATION,
   CP_CREATE_MANY_MAX,
   STR_256,
   STR_1K,
@@ -161,6 +162,12 @@ export const cpParamsBaseSchema = z.object({
     .describe(
       'OCPP 1.6 only (JSON and SOAP): the decimal separator of every SampledValue.value the station sends (MeterValues, StopTransaction.transactionData). "." (default) is the wire as before; "," sends "112,5" instead of "112.5", as some field charge points do (#1133). Refused (invalid_params) for OCPP 2.x, where the value is a JSON number, and for OCPP 1.2 / 1.5. cp.update without it keeps the current value',
     ),
+  bootOnReconnect: z
+    .enum(["spec", "always", "never"])
+    .optional()
+    .describe(
+      'When an automatic reconnect sends a BootNotification. "spec" (default): not while the boot data, the identity and the CSMS URL are those of the last Accepted boot (OCPP-J 1.6 section 5.4, 2.0.1 Part 4 section 5.4); a first connection, a reboot, an unanswered, Pending or Rejected last boot, changed data and a TriggerMessage still boot. "always": every connect boots, as many real stations do (on 2.x the key BootOnReconnect=true is the same). "never": no automatic reconnect boots, whatever changed (breaks the spec; for negative tests). SOAP stations always boot at connect. cp.update without it keeps the current value',
+    ),
   emptyMeterValues: z
     .boolean()
     .optional()
@@ -233,7 +240,9 @@ export const cpParamsBaseSchema = z.object({
   bootNotification: OBJ()
     .nullable()
     .optional()
-    .describe("Overrides for the BootNotification payload"),
+    .describe(
+      "Overrides for the BootNotification payload: the flat keys (firmwareVersion, chargePointSerialNumber, chargeBoxSerialNumber, meterSerialNumber, meterType, iccid, imsi) or the 2.x shape chargingStation { firmwareVersion, serialNumber, modem { iccid, imsi } }. A flat key wins. The vendor and the model are `vendor` and `model`",
+    ),
   // Honoured by `createCp` and `updateCp` since long before it was declared:
   // both read it straight off the raw params, so it worked over socket.io yet
   // appeared in no schema, which is why the MCP tool had to re-add it by hand.
@@ -675,9 +684,9 @@ export const cpBulkParamsSchema = z
   .strict();
 
 export const cpBulkResultSchema = z.object({
-  matched: ARRAY_1000(STR_64K),
-  succeeded: ARRAY_1000(STR_64K),
-  failed: ARRAY_1000(z.object({ cpId: STR_64K, reason: STR_64K })),
+  matched: PER_STATION(STR_64K),
+  succeeded: PER_STATION(STR_64K),
+  failed: PER_STATION(z.object({ cpId: STR_64K, reason: STR_64K })),
 });
 export type CpBulkResult = z.infer<typeof cpBulkResultSchema>;
 
@@ -720,10 +729,10 @@ export const cpScenarioRunParamsSchema = z
   .strict();
 
 export const cpScenarioRunResultSchema = z.object({
-  matched: ARRAY_1000(STR_64K),
+  matched: PER_STATION(STR_64K),
   /** One entry per charge point that started the run, with its scenario id. */
-  started: ARRAY_1000(z.object({ cpId: STR_64K, scenarioId: STR_64K })),
-  failed: ARRAY_1000(z.object({ cpId: STR_64K, reason: STR_64K })),
+  started: PER_STATION(z.object({ cpId: STR_64K, scenarioId: STR_64K })),
+  failed: PER_STATION(z.object({ cpId: STR_64K, reason: STR_64K })),
 });
 export type CpScenarioRunResult = z.infer<typeof cpScenarioRunResultSchema>;
 

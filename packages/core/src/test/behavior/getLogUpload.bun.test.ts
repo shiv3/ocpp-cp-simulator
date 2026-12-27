@@ -45,6 +45,14 @@ const okUploader =
     return { ok: true, status: 200 };
   };
 
+/** Keeps the file at once; reading it here would race with the assertions. */
+const keepFile =
+  (files: File[]): FileUploader =>
+  async (_url, file) => {
+    files.push(file);
+    return { ok: true, status: 200 };
+  };
+
 const getLog = (requestId: number, extra: Record<string, unknown> = {}) => ({
   logType: "DiagnosticsLog",
   requestId,
@@ -236,8 +244,8 @@ describe.each(["1.6", "2.0.1", "2.1"] as const)(
     });
 
     test("a window in station time selects the lines the station wrote then (#1739)", async () => {
-      const uploads: Upload[] = [];
-      run = await station(version, okUploader(uploads));
+      const files: File[] = [];
+      run = await station(version, keepFile(files));
       run.cp.logger.enableTypes(LogType.GENERAL);
       run.cp.logger.info("before the window", LogType.GENERAL);
       await run.advance(3_600_000);
@@ -258,11 +266,12 @@ describe.each(["1.6", "2.0.1", "2.1"] as const)(
         }),
       );
       await run.advance(100);
-      expect(uploads[0]!.text).toContain("in the window");
-      expect(uploads[0]!.text).not.toContain("before the window");
-      expect(uploads[0]!.text).not.toContain("after the window");
+      const text = await files[0]!.text();
+      expect(text).toContain("in the window");
+      expect(text).not.toContain("before the window");
+      expect(text).not.toContain("after the window");
       const line = JSON.parse(
-        uploads[0]!.text.split("\n").find((l) => l.includes("in the window"))!,
+        text.split("\n").find((l) => l.includes("in the window"))!,
       ) as { timestamp: string };
       expect(line.timestamp).toBe(from);
     });
@@ -329,15 +338,12 @@ describe("GetLog without the opt-in is unchanged (#926)", () => {
   );
 
   test("a GetDiagnostics window is station time too (#1739)", async () => {
-    const files: string[] = [];
+    const files: File[] = [];
     run = await runBehavior({
       version: "1.6",
       beforeConnect: (cp: ChargePoint) => {
         Object.defineProperty(cp, "fileUploader", {
-          get: () => async (_url: string, file: File) => {
-            files.push(await file.text());
-            return { ok: true, status: 200 };
-          },
+          get: () => keepFile(files),
         });
       },
     });
@@ -351,8 +357,9 @@ describe("GetLog without the opt-in is unchanged (#926)", () => {
       startTime,
     });
     await run.advance(100);
-    expect(files[0]).toContain("just now");
-    expect(files[0]).not.toContain("an hour ago");
+    const text = await files[0]!.text();
+    expect(text).toContain("just now");
+    expect(text).not.toContain("an hour ago");
   });
 
   test("the CSMS cannot switch RealLogUpload on (ChangeConfiguration is Rejected)", async () => {

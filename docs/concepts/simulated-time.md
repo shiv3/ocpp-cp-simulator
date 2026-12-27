@@ -80,7 +80,9 @@ no station is mid-handshake, no frame moved for one more turn of the event loop 
 nothing is due at that instant. An answer that arms work due at or before the target
 is run before time moves on, so the call loops until quiet. Two runs from one origin
 against a CSMS that answers the same way write the same frames: message ids and jitter
-come from a per-station seeded generator. Concurrent calls are serialised.
+come from a per-station seeded generator. A station
+that is built again under its id (deleted and created, or reconfigured) draws other
+ones, so it does not repeat its transaction ids. Concurrent calls are serialised.
 
 A charging session with `meter.energyFromPower` arms no timer for each second it charges, so `fired` is small and
 `nextDueAt` can be a minute away although the register moves

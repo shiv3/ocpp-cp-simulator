@@ -3,7 +3,7 @@
 // levels, purposes, kinds and rate units it accepts, whether an accepted
 // limit reaches the charging model, and when it forgets its profiles.
 export type SmartChargingLoss =
-  "boot" | "transactionEnd" | "transactionEnd:all";
+  "boot" | "connectionLoss" | "transactionEnd" | "transactionEnd:all";
 
 export interface SmartChargingPolicy {
   /** Stack levels the station takes (inclusive); others are refused. */
@@ -19,6 +19,8 @@ export interface SmartChargingPolicy {
   readonly applyLimit?: "applied" | "acceptedNotApplied";
   /** When the station forgets its profiles, silently:
    *  `boot`: every profile, when it reboots;
+   *  `connectionLoss`: the station-wide profiles, when the connection is lost
+   *  (1.6 3.13.6 and K06.FR.01 keep them in force while offline);
    *  `transactionEnd`: the TxProfile of the ended transaction (what a station
    *  does anyway, so it changes nothing);
    *  `transactionEnd:all`: every profile of that connector. */
@@ -43,7 +45,12 @@ const KINDS = ["Absolute", "Recurring", "Relative"];
 const purposeName = (purpose: string): string =>
   purpose === "ChargingStationMaxProfile" ? "ChargePointMaxProfile" : purpose;
 const UNITS = ["A", "W"];
-const LOSSES = ["boot", "transactionEnd", "transactionEnd:all"];
+const LOSSES = [
+  "boot",
+  "connectionLoss",
+  "transactionEnd",
+  "transactionEnd:all",
+];
 const KEYS = [
   "acceptStackLevels",
   "acceptPurposes",

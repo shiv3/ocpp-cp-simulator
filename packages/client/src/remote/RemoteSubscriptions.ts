@@ -541,6 +541,9 @@ export class RemoteSubscriptions {
       return;
     }
 
+    if (envelope.change === "removed" && envelope.cp) {
+      this.summaries.remove(envelope.cp.cpId);
+    }
     const registry = this.registrySub;
     if (!registry) return;
     if (!registry.ready) {

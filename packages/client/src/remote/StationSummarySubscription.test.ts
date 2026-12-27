@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   RpcFailure,
   type StationSummary,
@@ -80,5 +80,129 @@ describe("StationSummarySubscription", () => {
     await flush();
     expect(a.unsupported).toHaveBeenCalledTimes(1);
     expect(b.unsupported).toHaveBeenCalledTimes(1);
+  });
+
+  describe("when the call fails", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+    const timeout = () => new RpcFailure("timeout", "");
+
+    it("tries again, and shows what changed in between once and in order", async () => {
+      // The second answer has what the first join let through before it.
+      const { scope, subscription } = setup([
+        station("A", "Faulted"),
+        station("B"),
+      ]);
+      scope.join.mockRejectedValueOnce(timeout());
+      const a = handler();
+      subscription.subscribe(a);
+      subscription.apply([station("A", "Faulted")]);
+      await flush();
+      expect(a.seen).toEqual([]);
+      expect(a.unsupported).not.toHaveBeenCalled();
+      subscription.apply([station("A", "Preparing")]);
+      subscription.apply([station("A", "Faulted")]);
+
+      vi.advanceTimersByTime(1_000);
+      expect(scope.join).toHaveBeenCalledTimes(2);
+      subscription.apply([station("B", "Preparing"), station("A", "Charging")]);
+      subscription.apply([station("B", "Charging")]);
+      await flush();
+      expect(a.seen).toEqual([
+        ["A Faulted", "B Available", "A Charging", "B Charging"],
+      ]);
+      subscription.apply([station("A")]);
+      expect(a.seen).toHaveLength(2);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("waits twice as long each time, at most 30 s, and starts over with a reconnect", async () => {
+      const { scope, subscription } = setup();
+      scope.join.mockImplementation(async () => Promise.reject(timeout()));
+      subscription.subscribe(handler());
+      await flush();
+      let joins = 1;
+      const nextAfter = async (ms: number) => {
+        vi.advanceTimersByTime(ms - 1);
+        expect(scope.join).toHaveBeenCalledTimes(joins);
+        vi.advanceTimersByTime(1);
+        expect(scope.join).toHaveBeenCalledTimes(++joins);
+        await flush();
+      };
+      for (const s of [1, 2, 4, 8, 16, 30, 30]) await nextAfter(s * 1_000);
+      await subscription.join();
+      joins++;
+      await nextAfter(1_000);
+    });
+
+    it("does not try again once nobody follows", async () => {
+      for (const end of ["leave", "clear"] as const) {
+        for (const during of ["the call", "the wait"] as const) {
+          const { scope, subscription } = setup();
+          scope.join.mockRejectedValueOnce(timeout());
+          const off = subscription.subscribe(handler());
+          if (during === "the wait") await flush();
+          if (end === "leave") off();
+          else subscription.clear();
+          await flush();
+          vi.advanceTimersByTime(60_000);
+          expect(scope.join, `${end} during ${during}`).toHaveBeenCalledTimes(
+            1,
+          );
+          expect(vi.getTimerCount()).toBe(0);
+        }
+      }
+    });
+
+    it("ignores the outcome of a join that a newer one replaced", async () => {
+      for (const outcome of ["answer", "timeout", "unknown scope"] as const) {
+        const { scope, subscription } = setup([station("A", "Charging")]);
+        let settle: () => void = () => undefined;
+        scope.join.mockImplementationOnce(
+          () =>
+            new Promise((resolve, reject) => {
+              settle = () => {
+                if (outcome === "answer") {
+                  resolve({
+                    subscribed: ["summaries"],
+                    snapshot: { cps: [], perCp: {}, summaries: [station("A")] },
+                  });
+                } else {
+                  reject(
+                    outcome === "timeout"
+                      ? timeout()
+                      : new RpcFailure("invalid_params", ""),
+                  );
+                }
+              };
+            }),
+        );
+        const a = handler();
+        subscription.subscribe(a);
+        await subscription.join();
+        settle();
+        await flush();
+        expect(a.seen, outcome).toEqual([["A Charging"]]);
+        expect(a.unsupported).not.toHaveBeenCalled();
+        expect(vi.getTimerCount()).toBe(0);
+      }
+    });
+  });
+
+  it("forgets a station that was removed", async () => {
+    const { subscription } = setup();
+    subscription.subscribe(handler());
+    await flush();
+    subscription.remove("A");
+    const b = handler();
+    subscription.subscribe(b);
+    await flush();
+    expect(b.seen).toEqual([["B Available"]]);
   });
 });

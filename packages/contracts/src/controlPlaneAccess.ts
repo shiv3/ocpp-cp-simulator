@@ -168,6 +168,7 @@ export const METHOD_PERMISSIONS: Record<RpcMethodName, AccessRequirement> = {
   "cp.network_sim.save": "cp:write",
   // Daemon-wide
   "logs.get": "logs:read",
+  "logs.info": "logs:read",
   "logs.clear": "logs:manage",
   "state.reset": "server:manage",
   "config.get": "config:read",

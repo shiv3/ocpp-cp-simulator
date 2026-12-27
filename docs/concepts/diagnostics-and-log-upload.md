@@ -23,7 +23,7 @@ related:
   - ../entities/default-behaviors.md
   - ocpp-versions-and-transports.md
   - charger-engine.md
-updated: 2026-12-24
+updated: 2026-12-28
 ---
 
 # Diagnostics and log upload
@@ -71,7 +71,8 @@ With `RealLogUpload` true, for both versions:
    (`timestamp`, `level`, `type`, `message`; secrets in the message redacted),
    limited to `log.oldestTimestamp`..`log.latestTimestamp`, and bounded to
    1 MiB. When it would be larger the oldest entries are dropped and the first
-   line is `{"truncated": N}`.
+   line is `{"truncated": N}`. `"dropped": M` in it counts the lines the
+   station no longer held ([Retention](log-format.md#retention)).
 4. **Upload.** `HTTP PUT` of the file as the raw body to `log.remoteLocation`,
    `Content-Disposition: attachment; filename="…"`, `Content-Type:
 application/x-ndjson`. A 2xx is success. Redirects are not followed (a 3xx
@@ -164,7 +165,8 @@ diagnostics.zip
   `idTag`s are `[redacted]`; SIM ICCID / IMSI are masked to their last four
   characters; raw network-simulation state and `state.db` are never dumped.
 - **Bounds**: logs and trace 1 MiB each (the oldest lines go first, the first
-  line is `{"truncated": N}` and the manifest records the count); a scenario
+  line is `{"truncated": N}` and the manifest records the count, as it does
+  `dropped`, the lines the station no longer held); a scenario
   definition over 256 KiB is omitted with a reason. `log.oldestTimestamp` /
   `latestTimestamp` (or `startTime` / `stopTime`) limit logs and trace.
 - **Scenarios**: the core does not own scenario runs; the daemon attaches a

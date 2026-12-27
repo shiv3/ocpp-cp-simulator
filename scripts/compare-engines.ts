@@ -19,10 +19,10 @@
 // Exits 1 at any difference and prints the first of each case.
 import path from "node:path";
 import {
-  mixedCase,
   VERSIONS,
   writtenCases,
 } from "../packages/core/src/test/equivalence/cases.ts";
+import { mixedCase } from "../packages/core/src/test/equivalence/mixedCases.ts";
 import {
   firstDifference,
   firstDifferenceBeyond,

@@ -67,6 +67,7 @@ export interface OutageHost {
     | "status"
     | "stopMonitoring"
     | "reportConnectorStatus"
+    | "logger"
     | "statusWhenFree"
     | "updateConnectorStatus"
     | "stationOptions"
@@ -631,5 +632,6 @@ export class OutageLifecycle {
     // that just cascaded to `logs` gets one row back for the deleted id
     // (#326).
     host.logSink().close();
+    host.chargePoint.logger.release();
   }
 }

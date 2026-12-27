@@ -113,8 +113,9 @@ export class RepositoryStationStore implements StationStore, CheckpointedStore {
     };
   }
 
-  /** This store's station is gone or replaced: the row belongs to someone
-   *  else from here on, so nothing is written late. */
+  /** This store's station is gone or replaced: the rows belong to someone else
+   *  from here on, so nothing is written late (a scenario run ends a moment
+   *  after the station it ran on). */
   close(): void {
     this.closed = true;
     this.behind.clear();
@@ -199,6 +200,7 @@ export class RepositoryStationStore implements StationStore, CheckpointedStore {
   }
 
   changed(change: StationChange): void {
+    if (this.closed) return;
     const r = this.repositories;
     if (change.slice === "connector") this.behind.delete(change.connectorId);
     this.checkpoint();
@@ -214,7 +216,17 @@ export class RepositoryStationStore implements StationStore, CheckpointedStore {
         else r.authorizationCache.clear();
         return;
       case "connector":
-        r.connectorRuntime.save(this.cpId, change.connectorId, change.runtime);
+        try {
+          r.connectorRuntime.save(
+            this.cpId,
+            change.connectorId,
+            change.runtime,
+          );
+        } catch (err) {
+          // The register may never move again: the next checkpoint tries again.
+          this.connectorMoved(change.connectorId, () => change.runtime);
+          throw err;
+        }
         return;
       case "connectorSettings":
         r.connectorSettings.saveAvailability(

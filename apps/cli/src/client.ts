@@ -1,3 +1,4 @@
+import type { StoredLogsInfo } from "@ocpp-cp-simulator/contracts/storedLogsInfo";
 import type {
   ConnectionProbeResult,
   EventEnvelope,
@@ -91,6 +92,24 @@ export async function fetchStoredLogs(
       throw new Error("daemon returned a non-array result for logs.get");
     }
     return ack.result.filter(isSerializedLogLine);
+  } catch (err) {
+    throw new Error(formatSocketError(err, loc), { cause: err });
+  } finally {
+    service.dispose();
+  }
+}
+
+/**
+ * What is missing before the first line of {@link fetchStoredLogs}; ask after
+ * it. `null` when the daemon is too old to say.
+ */
+export async function fetchStoredLogsInfo(
+  loc: ClientLocation,
+  cpId: string,
+): Promise<StoredLogsInfo | null> {
+  const service = createRemoteService(loc);
+  try {
+    return await service.getStoredLogsInfo(cpId);
   } catch (err) {
     throw new Error(formatSocketError(err, loc), { cause: err });
   } finally {

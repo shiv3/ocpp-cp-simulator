@@ -448,32 +448,36 @@ function parseTlsTrust(value: unknown): ChargePointInitOptions["tlsTrust"] {
   return { mode: raw.mode, rootFingerprints: roots as string[] };
 }
 
+/**
+ * The boot fields a caller may set: the flat keys of the 1.6 payload, or the
+ * 2.x shape (`chargingStation.firmwareVersion`, `chargingStation.serialNumber`,
+ * `chargingStation.modem.iccid` / `imsi`). A flat key wins when both name the
+ * same field. The vendor and the model come from `vendor` / `model`.
+ */
 export function readBootNotification(
   body: CreateBodyRecord,
 ): ChargePointInitOptions["bootNotification"] {
   const bn = isRecord(body.bootNotification) ? body.bootNotification : null;
-  const bootNotification: ChargePointInitOptions["bootNotification"] = bn
-    ? {
-        ...(typeof bn.firmwareVersion === "string"
-          ? { firmwareVersion: bn.firmwareVersion }
-          : {}),
-        ...(typeof bn.chargePointSerialNumber === "string"
-          ? { chargePointSerialNumber: bn.chargePointSerialNumber }
-          : {}),
-        ...(typeof bn.chargeBoxSerialNumber === "string"
-          ? { chargeBoxSerialNumber: bn.chargeBoxSerialNumber }
-          : {}),
-        ...(typeof bn.meterSerialNumber === "string"
-          ? { meterSerialNumber: bn.meterSerialNumber }
-          : {}),
-        ...(typeof bn.meterType === "string"
-          ? { meterType: bn.meterType }
-          : {}),
-        ...(typeof bn.iccid === "string" ? { iccid: bn.iccid } : {}),
-        ...(typeof bn.imsi === "string" ? { imsi: bn.imsi } : {}),
-      }
-    : undefined;
-  return bootNotification;
+  if (!bn) return undefined;
+  const station = isRecord(bn.chargingStation) ? bn.chargingStation : {};
+  const modem = isRecord(station.modem) ? station.modem : {};
+  const text = (...candidates: unknown[]): string | undefined =>
+    candidates.find((v): v is string => typeof v === "string");
+  const fields = {
+    firmwareVersion: text(bn.firmwareVersion, station.firmwareVersion),
+    chargePointSerialNumber: text(
+      bn.chargePointSerialNumber,
+      station.serialNumber,
+    ),
+    chargeBoxSerialNumber: text(bn.chargeBoxSerialNumber),
+    meterSerialNumber: text(bn.meterSerialNumber),
+    meterType: text(bn.meterType),
+    iccid: text(bn.iccid, modem.iccid),
+    imsi: text(bn.imsi, modem.imsi),
+  };
+  return Object.fromEntries(
+    Object.entries(fields).filter(([, v]) => v !== undefined),
+  ) as NonNullable<ChargePointInitOptions["bootNotification"]>;
 }
 
 export function readBehaviors(body: CreateBodyRecord): {

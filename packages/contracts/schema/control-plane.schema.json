@@ -2110,7 +2110,7 @@
           }
         },
         "bootNotification": {
-          "description": "Overrides for the BootNotification payload",
+          "description": "Overrides for the BootNotification payload: the flat keys (firmwareVersion, chargePointSerialNumber, chargeBoxSerialNumber, meterSerialNumber, meterType, iccid, imsi) or the 2.x shape chargingStation { firmwareVersion, serialNumber, modem { iccid, imsi } }. A flat key wins. The vendor and the model are `vendor` and `model`",
           "anyOf": [
             {
               "type": "object",
@@ -3520,7 +3520,7 @@
               }
             },
             "bootNotification": {
-              "description": "Overrides for the BootNotification payload",
+              "description": "Overrides for the BootNotification payload: the flat keys (firmwareVersion, chargePointSerialNumber, chargeBoxSerialNumber, meterSerialNumber, meterType, iccid, imsi) or the 2.x shape chargingStation { firmwareVersion, serialNumber, modem { iccid, imsi } }. A flat key wins. The vendor and the model are `vendor` and `model`",
               "anyOf": [
                 {
                   "type": "object",
@@ -5290,7 +5290,7 @@
                           }
                         },
                         "bootNotification": {
-                          "description": "Overrides for the BootNotification payload",
+                          "description": "Overrides for the BootNotification payload: the flat keys (firmwareVersion, chargePointSerialNumber, chargeBoxSerialNumber, meterSerialNumber, meterType, iccid, imsi) or the 2.x shape chargingStation { firmwareVersion, serialNumber, modem { iccid, imsi } }. A flat key wins. The vendor and the model are `vendor` and `model`",
                           "anyOf": [
                             {
                               "type": "object",
@@ -8747,7 +8747,7 @@
           }
         },
         "bootNotification": {
-          "description": "Overrides for the BootNotification payload",
+          "description": "Overrides for the BootNotification payload: the flat keys (firmwareVersion, chargePointSerialNumber, chargeBoxSerialNumber, meterSerialNumber, meterType, iccid, imsi) or the 2.x shape chargingStation { firmwareVersion, serialNumber, modem { iccid, imsi } }. A flat key wins. The vendor and the model are `vendor` and `model`",
           "anyOf": [
             {
               "type": "object",
@@ -10244,7 +10244,7 @@
           }
         },
         "bootNotification": {
-          "description": "Overrides for the BootNotification payload",
+          "description": "Overrides for the BootNotification payload: the flat keys (firmwareVersion, chargePointSerialNumber, chargeBoxSerialNumber, meterSerialNumber, meterType, iccid, imsi) or the 2.x shape chargingStation { firmwareVersion, serialNumber, modem { iccid, imsi } }. A flat key wins. The vendor and the model are `vendor` and `model`",
           "anyOf": [
             {
               "type": "object",
@@ -11762,7 +11762,7 @@
           }
         },
         "bootNotification": {
-          "description": "Overrides for the BootNotification payload",
+          "description": "Overrides for the BootNotification payload: the flat keys (firmwareVersion, chargePointSerialNumber, chargeBoxSerialNumber, meterSerialNumber, meterType, iccid, imsi) or the 2.x shape chargingStation { firmwareVersion, serialNumber, modem { iccid, imsi } }. A flat key wins. The vendor and the model are `vendor` and `model`",
           "anyOf": [
             {
               "type": "object",
@@ -18107,7 +18107,7 @@
               "additionalProperties": false
             },
             "bootNotification": {
-              "description": "Overrides for the BootNotification payload",
+              "description": "Overrides for the BootNotification payload: the flat keys (firmwareVersion, chargePointSerialNumber, chargeBoxSerialNumber, meterSerialNumber, meterType, iccid, imsi) or the 2.x shape chargingStation { firmwareVersion, serialNumber, modem { iccid, imsi } }. A flat key wins. The vendor and the model are `vendor` and `model`",
               "anyOf": [
                 {
                   "type": "object",
@@ -19883,7 +19883,7 @@
                           "additionalProperties": false
                         },
                         "bootNotification": {
-                          "description": "Overrides for the BootNotification payload",
+                          "description": "Overrides for the BootNotification payload: the flat keys (firmwareVersion, chargePointSerialNumber, chargeBoxSerialNumber, meterSerialNumber, meterType, iccid, imsi) or the 2.x shape chargingStation { firmwareVersion, serialNumber, modem { iccid, imsi } }. A flat key wins. The vendor and the model are `vendor` and `model`",
                           "anyOf": [
                             {
                               "type": "object",

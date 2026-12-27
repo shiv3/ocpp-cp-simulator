@@ -233,7 +233,9 @@ export const cpParamsBaseSchema = z.object({
   bootNotification: OBJ()
     .nullable()
     .optional()
-    .describe("Overrides for the BootNotification payload"),
+    .describe(
+      "Overrides for the BootNotification payload: the flat keys (firmwareVersion, chargePointSerialNumber, chargeBoxSerialNumber, meterSerialNumber, meterType, iccid, imsi) or the 2.x shape chargingStation { firmwareVersion, serialNumber, modem { iccid, imsi } }. A flat key wins. The vendor and the model are `vendor` and `model`",
+    ),
   // Honoured by `createCp` and `updateCp` since long before it was declared:
   // both read it straight off the raw params, so it worked over socket.io yet
   // appeared in no schema, which is why the MCP tool had to re-add it by hand.

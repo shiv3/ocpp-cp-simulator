@@ -1,4 +1,7 @@
-import type { CallBehavior } from "@ocpp-cp-simulator/contracts/behavior";
+import type {
+  CallBehavior,
+  CallResultEvent,
+} from "@ocpp-cp-simulator/contracts/behavior";
 import type { TimerHandle } from "../../shared/clock";
 
 /** Thrown into a behavior's waits when it is unloaded or its connection ends. */
@@ -125,6 +128,18 @@ export function jsonCopy(value: unknown): unknown {
   } catch {
     return value;
   }
+}
+
+/** The `callResult` hook event of an observed answer: copies, so a hook
+ *  cannot change what the engine holds. */
+export function callResultEvent(event: CallResultEvent): CallResultEvent {
+  return {
+    action: event.action,
+    messageId: event.messageId,
+    outcome: event.outcome,
+    payload: jsonCopy(event.payload),
+    request: jsonCopy(event.request),
+  };
 }
 
 export function describe(error: unknown): string {

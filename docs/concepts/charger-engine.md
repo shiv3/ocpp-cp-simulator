@@ -33,7 +33,7 @@ related:
   - ../analyses/scenario-or-behavior.md
   - ../analyses/charger-engine-migration.md
   - ../analyses/testing-strategy.md
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 # Charger engine
@@ -470,16 +470,16 @@ fails a test instead of being lost. The row survives `cp.update`.
 
 ### Event hooks (`Behavior.on`)
 
-| Hook                         | Payload                                                        | Raised when                                                                                                               |
-| ---------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `connectorStatus`            | `{ connectorId, from, to }`                                    | A connector's status record changes (every writer; a write that keeps the value raises nothing, a restore raises nothing) |
-| `transactionStarted`         | `{ connectorId, transactionId, idTag }`                        | The connector gets a transaction record; on 1.6 `transactionId` is `0` until the CSMS answers, on 2.x the station's UUID  |
-| `transactionStopped`         | `{ connectorId, transactionId, idTag, reason? }`               | The record gets its stop time (or is removed while running), once per transaction; `reason` is the one on the wire        |
-| `connected` / `disconnected` | `{ at }` / `{ at, code?, reason? }`                            | The socket really opened / closed. SOAP: when the callback is up                                                          |
-| `callResult`                 | `{ action, messageId, outcome: "result" \| "error", payload }` | The CSMS answered a station-initiated CALL, any of them. An error carries `{ errorCode, errorDescription }` as payload    |
-| `callReceived`               | `{ action, messageId, payload }`                               | The CSMS sent a CALL, before the gate looks at it. Observation only                                                       |
+| Hook                         | Payload                                                                 | Raised when                                                                                                                                                                                                                                                                                                          |
+| ---------------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `connectorStatus`            | `{ connectorId, from, to }`                                             | A connector's status record changes (every writer; a write that keeps the value raises nothing, a restore raises nothing)                                                                                                                                                                                            |
+| `transactionStarted`         | `{ connectorId, transactionId, idTag }`                                 | The connector gets a transaction record; on 1.6 `transactionId` is `0` until the CSMS answers, on 2.x the station's UUID                                                                                                                                                                                             |
+| `transactionStopped`         | `{ connectorId, transactionId, idTag, reason? }`                        | The record gets its stop time (or is removed while running), once per transaction; `reason` is the one on the wire                                                                                                                                                                                                   |
+| `connected` / `disconnected` | `{ at }` / `{ at, code?, reason? }`                                     | The socket really opened / closed. SOAP: when the callback is up                                                                                                                                                                                                                                                     |
+| `callResult`                 | `{ action, messageId, outcome: "result" \| "error", payload, request }` | The CSMS answered a station-initiated CALL, any of them; `request` is the payload of the CALL it answers as sent (after `beforeSend`), so an answer is paired with its CALL (the `connectorId` of a StartTransaction) by what was asked, not by order. An error carries `{ errorCode, errorDescription }` as payload |
+| `callReceived`               | `{ action, messageId, payload }`                                        | The CSMS sent a CALL, before the gate looks at it. Observation only                                                                                                                                                                                                                                                  |
 
-Payloads of `callResult` / `callReceived` are copies. A hook that throws or rejects is a warning and the charger
+Payloads of `callResult` (and its `request`) / `callReceived` are copies. A hook that throws or rejects is a warning and the charger
 carries on. Delivery is in the table above.
 
 ### Work a behavior does not await

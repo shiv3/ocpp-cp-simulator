@@ -15,13 +15,15 @@
  * (`derived` of a variable) is left out, so a restore cannot freeze it. What is
  * a secret stays out by default: the credentials among the variables (the
  * caller says which keys are secret, from their definitions) and the subscriber
- * identifiers of the SIM card. `withheld` names what was left out; asking for
+ * identifiers of the SIM card (also where the boot facts of the registration
+ * slice hold them). The CSMS address never goes in. `withheld` names what was left out; asking for
  * secrets takes `includeSecrets`.
  *
  * Nothing in this directory may import anything outside it.
  */
 
 import { SECRET_SIM_FIELDS, type SimCard } from "./modem";
+import { changeRegistration, type RegistrationState } from "./registration";
 import {
   STATION_DOCUMENT_SCHEMA,
   type StationDocument,
@@ -94,7 +96,48 @@ export function snapshotStation(
       next.modem = { ...document.modem, sim: kept as unknown as SimCard };
     }
   }
+  if (document.registration) {
+    const registration = registrationOf(document.registration, options);
+    if (registration) next.registration = registration;
+    else delete next.registration;
+  }
   return { station: next as unknown as StationDocument, withheld };
+}
+
+/**
+ * The two boot facts hold the BootNotification payload with the CSMS address
+ * and the identity, as JSON (`[payload, url, identity]`). The address is not
+ * portable (a restore puts its own in, `atThisCsms`), so it is always cut out;
+ * and unless secrets are asked for, a fact whose payload carries a SIM
+ * identifier is left out whole: the station then boots again at its next
+ * reconnect, as for any boot data it cannot vouch for (OCPP-J Part 4 5.4).
+ */
+function registrationOf(
+  registration: RegistrationState,
+  options: SnapshotOptions,
+): RegistrationState | undefined {
+  const keep = (fact: string | undefined): string | undefined => {
+    if (fact === undefined) return undefined;
+    try {
+      const parts = JSON.parse(fact) as unknown[];
+      const payload = parts[0] as Record<string, unknown> | null;
+      if (
+        !options.includeSecrets &&
+        payload !== null &&
+        typeof payload === "object" &&
+        SECRET_SIM_FIELDS.some((field) => field in payload)
+      ) {
+        return undefined;
+      }
+      return JSON.stringify([payload, null, parts[2] ?? null]);
+    } catch {
+      return undefined;
+    }
+  };
+  return changeRegistration(registration, {
+    bootedWith: keep(registration.bootedWith) ?? null,
+    sentFingerprint: keep(registration.sentFingerprint) ?? null,
+  });
 }
 
 function variablesOf(

@@ -102,6 +102,63 @@ describe("buildSnapshot", () => {
     expect(all.station.modem?.sim?.iccid).toBe("8944501234567890123");
   });
 
+  describe("the boot facts of the registration slice", () => {
+    const fact = (payload: Record<string, unknown>) =>
+      JSON.stringify([payload, "ws://user:pw@csms.example/ocpp", "CP-1"]);
+    const withSim = fact({
+      chargePointVendor: "Acme",
+      iccid: "8944501234567890123",
+      imsi: "310150123456789",
+    });
+    const plain = fact({ chargePointVendor: "Acme" });
+
+    it("leaves out a fact that holds a SIM identifier, and keeps the rest", () => {
+      const d = doc({
+        registration: {
+          accepted: true,
+          bootedWith: withSim,
+          sentFingerprint: withSim,
+        },
+      });
+      const s = buildSnapshot(d, "OCPP-1.6J", { isSecretVariable: secret });
+      expect(s.station.registration).toEqual({ accepted: true });
+      expect(JSON.stringify(s)).not.toContain("8944501234567890123");
+      expect(JSON.stringify(s)).not.toContain("310150123456789");
+    });
+
+    it("takes the facts along when secrets are asked for", () => {
+      const d = doc({ registration: { bootedWith: withSim } });
+      const s = buildSnapshot(d, "OCPP-1.6J", {
+        isSecretVariable: secret,
+        includeSecrets: true,
+      });
+      expect(s.station.registration?.bootedWith).toContain(
+        "8944501234567890123",
+      );
+    });
+
+    it("never carries the CSMS address, secrets or not", () => {
+      const d = doc({
+        registration: { bootedWith: plain, sentFingerprint: plain },
+      });
+      for (const includeSecrets of [false, true]) {
+        const s = buildSnapshot(d, "OCPP-1.6J", {
+          isSecretVariable: secret,
+          includeSecrets,
+        });
+        const { bootedWith, sentFingerprint } = s.station.registration ?? {};
+        for (const kept of [bootedWith, sentFingerprint]) {
+          expect(JSON.parse(kept ?? "null")).toEqual([
+            { chargePointVendor: "Acme" },
+            null,
+            "CP-1",
+          ]);
+        }
+        expect(JSON.stringify(s)).not.toContain("csms.example");
+      }
+    });
+  });
+
   it("does not change the document it was given", () => {
     const d = doc({
       variables: { byKey: { "~AuthorizationKey": { actual: "x" } } },

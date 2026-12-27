@@ -1668,8 +1668,12 @@ meter values make up most of the push traffic and of its cost.
 A client that shows a list of stations should take `"summaries"`: a station's
 status, connection, last Heartbeat and, per connector, status, register, SoC,
 transaction and scenario run, without its configuration. Many events of a
-station become one summary, a station that did not change is not sent, and the
-registers of running transactions are read every two seconds of wall time.
+station become one summary, and a station that did not change is not sent. While
+a station has a transaction its registers and SoC are read every two seconds of
+wall time, so the list shows them up to two seconds late; a change of its
+status, connection or transaction is sent within a quarter of a second, the end
+of a transaction with the last register. A register or SoC set on a station
+without a transaction is sent as fast.
 Older daemons refuse the scope with `invalid_params`. A charge point cannot be
 named `summaries`.
 

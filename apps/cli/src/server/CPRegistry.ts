@@ -466,7 +466,7 @@ export class CPRegistry {
     if (this.services.has(init.cpId)) {
       throw new Error(`cpId already exists: ${init.cpId}`);
     }
-    const unsub = service.onEvent((evt) => this.bus.publish(init.cpId, evt));
+    const unsub = this.bus.publishAll(init.cpId, service);
     const unsubSettled = service.onSessionSettled((info) =>
       this.notifySessionSettled(init.cpId, info),
     );
@@ -664,7 +664,7 @@ export class CPRegistry {
       this.chargingSessions,
       this.scenarioDefinitions,
     );
-    const unsub = svc.onEvent((evt) => this.bus.publish(init.cpId, evt));
+    const unsub = this.bus.publishAll(init.cpId, svc);
     const unsubSettled = svc.onSessionSettled((info) =>
       this.notifySessionSettled(init.cpId, info),
     );

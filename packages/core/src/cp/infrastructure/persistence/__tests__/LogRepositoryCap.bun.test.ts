@@ -90,3 +90,31 @@ describe("LogRepository retention cap", () => {
     expect(count(explicit, "CP-A")).toBe(300);
   });
 });
+
+describe("a clock that starts again before the stored lines (#1739)", () => {
+  it("trims and reads by insertion, so the newest lines stay", () => {
+    const db = open();
+    const at = (iso: string, message: string): LogEntry => ({
+      ...entry(0),
+      timestamp: new Date(iso),
+      message,
+    });
+    const first = new LogRepository(db, 100);
+    for (let i = 0; i < 100; i++) {
+      first.append("CP1", at("2031-02-03T10:00:00Z", `first ${i}`));
+    }
+    first.close();
+    // The daemon again on the same database, with an earlier --time-origin and
+    // a clock that stands still. The sweep runs every 500 rows.
+    const second = new LogRepository(db, 100);
+    for (let i = 0; i < 500; i++) {
+      second.append("CP1", at("2031-02-03T04:00:00Z", `second ${i}`));
+    }
+    second.flush();
+    const kept = second.list("CP1", 1000).map((e) => e.message);
+    expect(kept).toEqual(
+      Array.from({ length: 100 }, (_, i) => `second ${i + 400}`),
+    );
+    second.close();
+  });
+});

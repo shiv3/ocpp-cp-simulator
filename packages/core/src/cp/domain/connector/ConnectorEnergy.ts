@@ -6,18 +6,8 @@ import type { MeterRealism } from "./MeterRealism";
 import type { OperatingPoint } from "./OperatingPoint";
 import { resolveSessionIntent, type SessionIntent } from "./SessionIntent";
 import type { ConnectorEvents } from "./ConnectorEvents";
-
-/** How far the import register has integrated the power
- *  (`meter.energyFromPower`), as a snapshot carries it. */
-export interface MeteringProgress {
-  /** The instant the register was last integrated to (epoch ms). */
-  readonly integratedAt: number;
-  /** What is above (or below) the whole watt-hours it shows. */
-  readonly carryWh: number;
-}
-
-/** What the integral runs on between two reads, in ms. */
-const IMPORT_TICK_MS = 1000;
+import type { DeliveryPlan } from "./DeliveryPlan";
+import { ImportIntegral } from "./ImportIntegral";
 
 /** What the energy and SoC bookkeeping needs from the connector that owns it. */
 export interface ConnectorEnergyHost {
@@ -26,6 +16,38 @@ export interface ConnectorEnergyHost {
   setMeterValueWh(value: number): void;
   socPercent(): number | null;
   setSocPercent(value: number | null): void;
+  /**
+   * Whether the current `socPercent` is waiting for the transaction that
+   * starts next, rather than describing one that has already run.
+   *
+   * `stopTransaction` deliberately leaves `socPercent` in place — the
+   * disconnect/reconnect paths and post-boot StatusNotifications describe the
+   * connector with it — so at the moment a new transaction begins the value on
+   * the connector may belong to the car that just left. The charging curve is
+   * evaluated against it from the first scheduler interval, the interval that
+   * sets the session's opening power, and with meter/SoC sync off nothing
+   * would ever correct it (#301).
+   *
+   * Exactly one bit decides that, and it is set at the one place every SoC
+   * write passes through, by asking whether a transaction was running at the
+   * moment of the write:
+   *
+   * - Written while the connector was **idle** — typed into the side panel
+   *   before pressing Start, or handed to `startTransaction` as `initialSoc`,
+   *   which `ChargePoint` writes through the `soc` setter just before
+   *   `beginTransaction` — it is a statement about the car plugged in now, and
+   *   waits. `beginTransaction` keeps it and **claims** it, clearing the bit so
+   *   it cannot be claimed twice.
+   * - Written while a **session was running**, or derived from the energy
+   *   register, it describes that session's car. Once that session ends it is
+   *   a leftover, and `beginTransaction` replaces it with
+   *   `transaction.initialSoc ?? evSettings.initialSoc`.
+   *
+   * One bit, not three states: how the value arrived — meter or human — turned
+   * out never to change what happens to it, and a three-state model that only
+   * two states of collapsed cleanly onto the disk let a session-owned SoC come
+   * back from a restart looking like a pending one.
+   */
   socAwaitsNextTransaction(): boolean;
   setSocAwaitsNextTransaction(value: boolean): void;
   patchTransaction(fields: Partial<Record<keyof Transaction, unknown>>): void;
@@ -40,6 +62,17 @@ export interface ConnectorEnergyHost {
   transaction(): Transaction | null;
   sessionIntent(): SessionIntent;
   operatingPoint(): OperatingPoint;
+  /** What the power depends on from `at` on (`meter.energyFromPower`). */
+  deliveryPlan(at: number): DeliveryPlan;
+  hasPassed(armedAt: number): boolean;
+  /** Make a change to something the power depends on (`Connector.change`). */
+  change(make: () => void): void;
+  /** See {@link ImportIntegralHost.beforeSecond}. */
+  beforeRegisterSecond(at: number): void;
+  /** Something the power or the vehicle depends on changed. */
+  conditionsChanged(): void;
+  /** Whether somebody listens to every register and SoC change. */
+  energyFollowed(): boolean;
   isMeterSchedulerActive(): boolean;
   stopMeterScheduler(): void;
   emit: EventEmitter<ConnectorEvents>["emit"];
@@ -68,18 +101,31 @@ export class ConnectorEnergy {
     { key: string; importWh: number; exportWh: number }
   >();
 
-  /** `meter.energyFromPower`: the instant the import register was last
-   *  integrated to; `null` outside a transaction. */
-  private importTickedAt: number | null = null;
-  /** The fraction of a watt-hour the last integration could not publish in
-   *  the integer register, carried to the next one. */
-  private importCarryWh = 0;
-  /** The handler of the 1 s deadline that integrates the reported power into
-   *  the import register while a transaction runs is registered on first
-   *  use. */
-  private importRegistered = false;
+  /** `meter.energyFromPower`: the import register as the integral of the
+   *  power. */
+  readonly integral: ImportIntegral;
 
-  constructor(private readonly host: ConnectorEnergyHost) {}
+  constructor(private readonly host: ConnectorEnergyHost) {
+    this.integral = new ImportIntegral({
+      now: () => host.now(),
+      hasPassed: (armedAt) => host.hasPassed(armedAt),
+      integrating: () => this.energyFromPower() && host.transaction() !== null,
+      energy: () => ({
+        registerWh: host.meterValueWh(),
+        soc: host.socPercent(),
+      }),
+      planAt: (at) => host.deliveryPlan(at),
+      followed: () => host.energyFollowed(),
+      actsAtWh: () => this.actsAtWh(),
+      deliver: (registerWh) => this.applyDeliveredRegister(registerWh),
+      move: (registerWh) => this.moveRegister(registerWh),
+      moved: () => host.emit("energyMoved", {}),
+      beforeSecond: (at) => host.beforeRegisterSecond(at),
+      started: () => host.conditionsChanged(),
+      timers: () => host.timers(),
+      timerName: () => host.importTimerName(),
+    });
+  }
 
   /** Whether the import register integrates the reported power
    *  (`meter.energyFromPower`) instead of following the meter strategy. */
@@ -91,7 +137,7 @@ export class ConnectorEnergy {
    *  `meter.energyFromPower`, where the integral does and the tick only paces
    *  the samples. */
   deliverTick(value: number): void {
-    if (this.energyFromPower()) this.integrateImport();
+    if (this.energyFromPower()) this.integral.integrate();
     else this.applyDeliveredRegister(value);
   }
 
@@ -108,82 +154,33 @@ export class ConnectorEnergy {
     this.host.invalidIdAllowanceUsedUp();
   }
 
-  /** Starts the import integral at `now` (a transaction begins or is
-   *  restored): from there every second and on every register read. */
-  startImportIntegration(): void {
-    this.stopImportIntegration();
-    if (!this.energyFromPower()) return;
-    this.importTickedAt = this.host.now();
-    const timers = this.host.timers();
-    const name = this.host.importTimerName();
-    if (!this.importRegistered) {
-      this.importRegistered = true;
-      timers.register(name, () => this.integrateImport());
+  /** The register value the station has to act at: where the hold for an
+   *  unaccepted id begins, or shortly before the auto-stop at the target SoC;
+   *  `Infinity` for neither. */
+  private actsAtWh(): number {
+    const hold = this.host.energyHeldForInvalidId()
+      ? null
+      : this.host.invalidIdHoldAtWh();
+    const { stopAtTarget, targetSoc } = this.host.sessionIntent();
+    const stops =
+      stopAtTarget &&
+      targetSoc !== undefined &&
+      this.host.isMeterSchedulerActive();
+    return Math.min(
+      hold ?? Infinity,
+      stops ? this.registerWhAtSoc(targetSoc) : Infinity,
+    );
+  }
+
+  /** The register value below which {@link effectiveSocPercent} is certain to
+   *  be under `soc`, `Infinity` when the register does not move it there. */
+  registerWhAtSoc(soc: number): number {
+    const reported = this.host.socPercent();
+    if (reported !== null && !this.host.socMeterSyncEnabled()) {
+      return reported >= soc ? 0 : Infinity;
     }
-    timers.armEvery(name, IMPORT_TICK_MS);
-  }
-
-  /** Where the integral is; `undefined` when none runs. */
-  importProgress(): MeteringProgress | undefined {
-    return this.importTickedAt === null
-      ? undefined
-      : { integratedAt: this.importTickedAt, carryWh: this.importCarryWh };
-  }
-
-  /**
-   * Go on with an integral another instance of the station had started. The
-   * time since then counts when it is less than a tick, that is, when the
-   * station goes on where it was; a station that was away longer delivered
-   * nothing meanwhile, and one behind that instant has nothing to add.
-   */
-  resumeImportIntegration({ integratedAt, carryWh }: MeteringProgress): void {
-    if (this.importTickedAt === null) return;
-    this.importCarryWh = carryWh;
-    const away = this.importTickedAt - integratedAt;
-    if (away >= 0 && away < IMPORT_TICK_MS) this.importTickedAt = integratedAt;
-  }
-
-  stopImportIntegration(): void {
-    this.host.timers().cancel(this.host.importTimerName());
-    this.importTickedAt = null;
-    this.importCarryWh = 0;
-  }
-
-  /**
-   * `meter.energyFromPower`: adds the energy of the power the samples report
-   * since the previous call, `acceptedW × Δt`, to the import register. The
-   * power is the operating point resolved now, the same record a sample of
-   * this instant reads, so `Power.Active.Import` and the register cannot
-   * disagree; callers integrate often enough (a 1 s timer, every register
-   * read, every status change) that the power is constant over a span. The
-   * fraction below a watt-hour is carried, as the meter strategy does (#301).
-   * A no-op when the option is off or no transaction runs.
-   */
-  integrateImport(): void {
-    if (!this.energyFromPower() || !this.host.transaction()) return;
-    const now = this.host.now();
-    const since = this.importTickedAt;
-    // A transaction attached without a start (restored state, the option
-    // set mid-session) integrates from its first read.
-    if (since === null) {
-      this.startImportIntegration();
-      return;
-    }
-    if (now <= since) return;
-    // Set before the register is written: a listener reading the register
-    // again integrates an empty span instead of recursing.
-    this.importTickedAt = now;
-    const watts = this.host.operatingPoint().acceptedW;
-    if (!(watts > 0)) return;
-    const raw =
-      this.host.meterValueWh() +
-      this.importCarryWh +
-      (watts * (now - since)) / 3_600_000;
-    const published = Math.round(raw);
-    this.importCarryWh = raw - published;
-    if (published !== this.host.meterValueWh()) {
-      this.applyDeliveredRegister(published);
-    }
+    const at = this.meterWhForSoc(soc);
+    return at === null ? Infinity : at - 1;
   }
 
   /** Integrate the export power since the previous tick. Called at the start
@@ -191,6 +188,10 @@ export class ConnectorEnergy {
   integrateExport(): void {
     const realism = this.host.meterRealism();
     if (!realism?.export && !realism?.bidirectional) return;
+    this.host.change(() => this.moveExport(realism));
+  }
+
+  private moveExport(realism: MeterRealism): void {
     const now = this.host.now();
     const point = this.host.operatingPoint();
     if (this.host.exportTickedAt() !== null && point.exportW > 0) {
@@ -295,19 +296,40 @@ export class ConnectorEnergy {
     const meterValueWh = Math.round(value);
     this.host.setMeterValueWh(meterValueWh);
     this.host.emit("meterValueChange", { meterValue: meterValueWh });
-    // Mirror the new meter value into SoC when the UI has flipped Sync on.
-    // We do it here (not just in UI handlers) so the scenario's auto-meter
-    // scheduler and any other domain caller also drive SoC. capacity=0 means
-    // we have no way to convert — leave SoC untouched in that case.
-    if (this.host.socMeterSyncEnabled()) {
-      const derived = this.socFromMeterValue(meterValueWh);
-      if (derived !== null && this.host.socPercent() !== derived) {
-        this.host.setSocPercent(derived);
-        this.host.setSocAwaitsNextTransaction(false);
-        this.host.emit("socChange", { soc: derived });
-      }
+    if (this.syncSoc()) {
+      this.host.emit("socChange", { soc: this.host.socPercent() });
     }
     this.checkAutoStop();
+  }
+
+  /** {@link applyMeterValue} for a register nobody follows, at a value nothing
+   *  acts on. */
+  private moveRegister(meterValueWh: number): void {
+    this.host.setMeterValueWh(meterValueWh);
+    this.syncSoc();
+  }
+
+  /** The SoC follows the meter from now on, starting with what it reads. */
+  followMeter(): void {
+    if (this.syncSoc()) {
+      this.host.emit("socChange", { soc: this.host.socPercent() });
+    }
+  }
+
+  /**
+   * Mirror the meter value into SoC when the UI has flipped Sync on; returns
+   * whether it moved. We do it here (not just in UI handlers) so the
+   * scenario's auto-meter scheduler and any other domain caller also drive
+   * SoC. capacity=0 means we have no way to convert: leave SoC untouched in
+   * that case.
+   */
+  private syncSoc(): boolean {
+    if (!this.host.socMeterSyncEnabled()) return false;
+    const derived = this.socFromMeterValue(this.host.meterValueWh());
+    if (derived === null || this.host.socPercent() === derived) return false;
+    this.host.setSocPercent(derived);
+    this.host.setSocAwaitsNextTransaction(false);
+    return true;
   }
 
   /**
@@ -319,6 +341,19 @@ export class ConnectorEnergy {
   effectiveSocPercent(): number | null {
     if (this.host.socPercent() !== null) return this.host.socPercent();
     return this.socFromMeterValue(this.host.meterValueWh());
+  }
+
+  /** The register with every second that passed in it, without the span since
+   *  the last of them. */
+  registerWh(): number {
+    this.integral.catchUp();
+    return this.host.meterValueWh();
+  }
+
+  /** {@link effectiveSocPercent} at the register {@link registerWh} gives. */
+  currentSocPercent(): number | null {
+    this.integral.catchUp();
+    return this.effectiveSocPercent();
   }
 
   /**

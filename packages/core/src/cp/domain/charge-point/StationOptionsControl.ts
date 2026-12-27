@@ -5,10 +5,13 @@ import type {
 } from "@ocpp-cp-simulator/contracts/stationOptions";
 import { STATION_OPTION_PATHS } from "@ocpp-cp-simulator/contracts/stationOptions";
 import { isOcpp2Version } from "../types/OcppVersion";
-import { meterQuirksProblem } from "../connector/meterQuirks";
+import { meterQuirksOf, meterQuirksProblem } from "../connector/meterQuirks";
 import type { BootOnReconnectMode } from "./bootOnReconnect";
 import { effectiveBootOnReconnect } from "./bootOnReconnect";
-import type { Ocpp2StatusCadence } from "./ChargePointTypes";
+import {
+  DEFAULT_OCPP2_STATUS_CADENCE,
+  type Ocpp2StatusCadence,
+} from "./ChargePointTypes";
 import type {
   SmartChargingLoss,
   SmartChargingPolicy,
@@ -256,6 +259,12 @@ export function stationOptionsOf(
   target: OptionTarget,
   transportOptions: ChargePointTransportOptions,
 ): StationOptionsControl {
+  // The options the station is created with are its first values (a refused
+  // meter option throws here, before the station builds anything else).
+  target.meterQuirks = meterQuirksOf(target.ocppVersion, transportOptions);
+  target.bootOnReconnect = transportOptions.bootOnReconnect ?? "spec";
+  target.ocpp2StatusCadence =
+    transportOptions.ocpp2StatusCadence ?? DEFAULT_OCPP2_STATUS_CADENCE;
   const smartCharging = transportOptions.chargerCapabilities?.smartCharging;
   const ocpp2 = isOcpp2Version(target.ocppVersion);
   const created = createdStationOptions(transportOptions);

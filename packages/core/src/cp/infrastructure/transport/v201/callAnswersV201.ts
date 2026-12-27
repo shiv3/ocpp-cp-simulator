@@ -83,6 +83,12 @@ export class CallAnswersV201 {
     this._logger.warn(`[v2.0.1] CALLERROR for ${messageId}`, LogType.OCPP);
     const error = payload as CallErrorFields;
     if (this._expertCalls.claimError(messageId, error)) return;
+    // B01.FR.08 keeps the gate closed until a boot is answered: an error is
+    // no answer, so the boot is asked for again after the fallback interval.
+    if (pending?.action === "BootNotification") {
+      this._chargePoint.bootAnswerLost();
+      return;
+    }
     if (pending?.transactionEvent) {
       this._transactionEvents.endTransmission(
         messageId,
@@ -268,6 +274,13 @@ export class CallAnswersV201 {
         interval: bootResult.interval,
         currentTime: bootResult.currentTime,
       });
+    } else if (pending?.action === "BootNotification") {
+      // An answer without status, currentTime or interval answers nothing.
+      this._logger.warn(
+        "[v2.0.1] BootNotification response is incomplete: treated as no answer",
+        LogType.OCPP,
+      );
+      this._chargePoint.bootAnswerLost();
     }
   }
 }

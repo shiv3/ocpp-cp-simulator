@@ -92,6 +92,11 @@ export class FaultController {
     ) as ActiveFault[];
   }
 
+  /** Whether an active fault keeps the connector Faulted. */
+  blocks(connectorId: number): boolean {
+    return this.stateOf(connectorId).blocking;
+  }
+
   raise(request: FaultRaiseRequest): FaultRaiseResult {
     if (this.host.chargePoint.isSoapChargePoint()) {
       throw new FaultError("unsupported_transport");

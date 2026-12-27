@@ -86,13 +86,14 @@ function kindOf(
   direction: PayloadDirection,
 ): "request" | "response" | "send" {
   if (direction === "response") return "response";
-  const entry = (
-    actionCatalog[version] as Record<
-      string,
-      { readonly SEND: readonly unknown[] } | undefined
-    >
-  )[action];
-  return entry !== undefined && entry.SEND.length > 0 ? "send" : "request";
+  const catalog = actionCatalog[version] as Record<
+    string,
+    { readonly SEND: readonly unknown[] }
+  >;
+  // Own entries only: `constructor` or `__proto__` is no action.
+  return Object.hasOwn(catalog, action) && catalog[action]!.SEND.length > 0
+    ? "send"
+    : "request";
 }
 
 function hasSchema(

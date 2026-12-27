@@ -11,6 +11,9 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { actionCatalog } from "@open-ocpp-stack/ocpp-ts/model";
+import { schemas as sdkSchemasV16 } from "@open-ocpp-stack/ocpp-ts/validation/v16";
+import { schemas as sdkSchemasV201 } from "@open-ocpp-stack/ocpp-ts/validation/v201";
+import { schemas as sdkSchemasV21 } from "@open-ocpp-stack/ocpp-ts/validation/v21";
 
 type Version = "v16" | "v201" | "v21";
 type MessageKind = "Request" | "Response";
@@ -259,6 +262,62 @@ ${sdkTypeStatement("export", version, specs, nested)}`,
  * generator refuses to run when the catalog and the vendored schemas do not
  * name the same actions.
  */
+const sdkSchemaSets = {
+  v16: sdkSchemasV16,
+  v201: sdkSchemasV201,
+  v21: sdkSchemasV21,
+} as const;
+
+/** `value` with every object's keys sorted, for a key-order-free comparison. */
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.keys(value)
+      .sort()
+      .map((key) => [key, canonical((value as Record<string, unknown>)[key])]),
+  );
+}
+
+/**
+ * The payload validators are the SDK's (lot 4), and they check the SDK's
+ * schema copy, not the vendored files: refuse to generate when the two differ,
+ * so a refreshed schema cannot leave the runtime rules behind it.
+ */
+async function assertSdkSchemasEqual(
+  version: Version,
+  specs: MessageSpec[],
+): Promise<void> {
+  const catalog = actionCatalog[sdkVersions[version]] as Record<
+    string,
+    { readonly SEND: readonly unknown[] }
+  >;
+  const sets = sdkSchemaSets[version] as unknown as Record<
+    "request" | "response" | "send",
+    Readonly<Record<string, unknown>>
+  >;
+  for (const spec of specs) {
+    const kind =
+      spec.kind === "Response"
+        ? "response"
+        : catalog[spec.action]!.SEND.length > 0
+          ? "send"
+          : "request";
+    const sdk = sets[kind][spec.action];
+    const vendored: unknown = JSON.parse(
+      await readFile(spec.sourcePath, "utf8"),
+    );
+    if (
+      sdk === undefined ||
+      JSON.stringify(canonical(sdk)) !== JSON.stringify(canonical(vendored))
+    ) {
+      throw new Error(
+        `${version} ${spec.action} ${kind}: the vendored schema and the SDK's differ; move the SDK pin with the refresh`,
+      );
+    }
+  }
+}
+
 async function writeActionsFile(
   version: Version,
   specs: MessageSpec[],
@@ -280,6 +339,8 @@ async function writeActionsFile(
       throw new Error(`${version} ${action}: an SDK action and no schema`);
     }
   }
+
+  await assertSdkSchemasEqual(version, specs);
 
   const roleType = (
     name: string,
@@ -509,13 +570,14 @@ function kindOf(
   direction: PayloadDirection,
 ): "request" | "response" | "send" {
   if (direction === "response") return "response";
-  const entry = (
-    actionCatalog[version] as Record<
-      string,
-      { readonly SEND: readonly unknown[] } | undefined
-    >
-  )[action];
-  return entry !== undefined && entry.SEND.length > 0 ? "send" : "request";
+  const catalog = actionCatalog[version] as Record<
+    string,
+    { readonly SEND: readonly unknown[] }
+  >;
+  // Own entries only: \`constructor\` or \`__proto__\` is no action.
+  return Object.hasOwn(catalog, action) && catalog[action]!.SEND.length > 0
+    ? "send"
+    : "request";
 }
 
 function hasSchema(

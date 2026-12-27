@@ -57,7 +57,12 @@ enumeration adds `Celsius` beside the `Celcius` typo.
   from the same schemas
   ([the SDK model types](../analyses/ocpp-protocol-stack.md#the-sdk-model-types),
   [the SDK validators](../analyses/ocpp-protocol-stack.md#the-sdk-validators));
-  the SDK's copy of the files compares equal to this one. The station still
+  the SDK's copy of the files compares equal to this one, and `gen:ocpp`
+  refuses to run when it does not (it names the first schema that differs).
+  So a refresh that changes a schema also moves the
+  `@open-ocpp-stack/ocpp-ts` pin to a version carrying the same files, in the
+  same PR: without it the runtime would check the old rules while the console
+  and MCP serve the new schema. The station still
   reads the vendored files for its call catalog, its canned answers and the
   MCP resources.
 - The MCP endpoint redistributes the files unmodified as resources: `scripts/generate-ocpp.ts`

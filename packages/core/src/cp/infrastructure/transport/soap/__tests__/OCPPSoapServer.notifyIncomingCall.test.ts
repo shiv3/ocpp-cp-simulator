@@ -253,21 +253,28 @@ describe("OCPPSoapServer reports the answer to an inbound call (#396)", () => {
     ]);
   });
 
-  it("keeps a schema violation found during dispatch a Sender Fault", async () => {
+  it("refuses a request missing a required element as it is parsed", async () => {
+    // The SDK codec checks the WSDL's minOccurs while it decodes, so the
+    // request never reaches dispatch: like any parse refusal, it is a Sender
+    // Fault that is neither announced nor completed.
     const order: string[] = [];
+    const xml = callXml(
+      "TriggerMessage",
+      "uuid:trigger-bad",
+      { requestedMessage: "Heartbeat" },
+      OCPP16_DIALECT,
+    ).replace("<o:requestedMessage>Heartbeat</o:requestedMessage>", "");
+    expect(xml).not.toContain("requestedMessage");
     const res = await serverWith(order, {
       dialect: OCPP16_DIALECT,
       logger: new Logger(LogLevel.ERROR),
-    }).handleRequest(
-      "CP",
-      callXml("TriggerMessage", "uuid:trigger-bad", {}, OCPP16_DIALECT),
-    );
+    }).handleRequest("CP", xml);
 
     expect(res.status).toBe(400);
-    expect(order).toEqual([
-      "received:TriggerMessage:uuid:trigger-bad",
-      "completed:TriggerMessage:uuid:trigger-bad:CallError:Sender",
-    ]);
+    expect(await res.text()).toContain(
+      "SOAP envelope refused: invalid-body at /requestedMessage",
+    );
+    expect(order).toEqual([]);
   });
 
   // The 1.5 ChargePointService WSDL has UnlockStatus Accepted | Rejected and
@@ -395,7 +402,7 @@ describe("OCPPSoapServer reports the answer to an inbound call (#396)", () => {
 
     expect(res.status).toBe(400);
     expect(await res.text()).toContain(
-      "Unsupported SOAP body wrapper: triggerMessageRequest",
+      "SOAP envelope refused: unknown-operation",
     );
     expect(order).toEqual([]);
   });

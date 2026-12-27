@@ -671,14 +671,6 @@ export class OCPPSoapHandler implements IChargePointMessageHandler {
     if (envelope.relatesTo !== messageId) {
       throw new Error(`SOAP ${operation} response RelatesTo mismatch`);
     }
-    if (
-      envelope.chargeBoxIdentity !== undefined &&
-      envelope.chargeBoxIdentity !== this._chargePoint.ocppIdentity
-    ) {
-      throw new Error(
-        `SOAP ${operation} response chargeBoxIdentity mismatch: ${envelope.chargeBoxIdentity}`,
-      );
-    }
     return envelope;
   }
 
@@ -687,7 +679,7 @@ export class OCPPSoapHandler implements IChargePointMessageHandler {
     status: number,
   ): SoapFaultError | null {
     try {
-      const fault = parseSoapFaultEnvelope(responseText);
+      const fault = parseSoapFaultEnvelope(responseText, this._dialect);
       return fault ? new SoapFaultError(fault, status) : null;
     } catch (error) {
       if (status >= 200 && status < 300) {

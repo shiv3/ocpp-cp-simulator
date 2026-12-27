@@ -42,7 +42,7 @@ related:
   - expert-ocpp-calls.md
   - variable-monitoring.md
   - display-messages.md
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # OCPP versions and transports
@@ -1387,6 +1387,10 @@ bun apps/cli/src/main.ts \
 
 OCPP 1.6S supports the full 1.6 message set including TriggerMessage and
 charging profiles.
+
+The envelopes of every SOAP version are written and read by the Open OCPP
+Stack SOAP codec, typed by the pinned WSDLs; what that changed on the wire is
+in [The SDK SOAP codec](../analyses/ocpp-protocol-stack.md#the-sdk-soap-codec).
 
 All SOAP versions share the same endpoint pattern:
 

@@ -69,15 +69,15 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
           const payloadKeys = Object.keys(request.parsed.payload);
           expect(payloadKeys).toEqual(["connectorId", "status", "errorCode"]);
           expect(request.parsed.payload).toMatchObject({
-            connectorId: "1",
+            connectorId: 1,
             status: expected,
             errorCode: "Mode3Error", // 1.2 OtherError → Mode3Error
           });
           // Verify no info/timestamp/vendorId/vendorErrorCode in XML
-          expect(request.body).not.toContain("<cs:info>");
-          expect(request.body).not.toContain("<cs:timestamp>");
-          expect(request.body).not.toContain("<cs:vendorId>");
-          expect(request.body).not.toContain("<cs:vendorErrorCode>");
+          expect(request.body).not.toContain("<o:info>");
+          expect(request.body).not.toContain("<o:timestamp>");
+          expect(request.body).not.toContain("<o:vendorId>");
+          expect(request.body).not.toContain("<o:vendorErrorCode>");
           // Verify 1.2 namespace
           expect(request.parsed.namespace).toBe(OCPP12_SOAP_NAMESPACES.CS);
         }
@@ -121,12 +121,12 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
         expect(payloadKeys).toContain("values");
         expect(payloadKeys).not.toContain("transactionId");
         expect(request.parsed.payload).toMatchObject({
-          connectorId: "1",
+          connectorId: 1,
         });
         // values[] has exactly timestamp and value (flat, no attributes)
-        expect(request.body).toContain("<cs:values>");
-        expect(request.body).toContain("<cs:timestamp>");
-        expect(request.body).toContain("<cs:value>5678</cs:value>");
+        expect(request.body).toContain("<o:values>");
+        expect(request.body).toContain("<o:timestamp>");
+        expect(request.body).toContain("<o:value>5678</o:value>");
         // No attributes in 1.2
         expect(request.body).not.toContain("context=");
         expect(request.body).not.toContain("measurand=");
@@ -184,9 +184,9 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
         expect(payloadKeys).toContain("meterStart");
         expect(payloadKeys).not.toContain("reservationId");
         expect(request.parsed.payload).toMatchObject({
-          connectorId: "1",
+          connectorId: 1,
           idTag: "TAG-DEMO",
-          meterStart: "0",
+          meterStart: 0,
         });
       } finally {
         csms.stop();
@@ -227,9 +227,9 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
         );
         expect(request.parsed.namespace).toBe(OCPP16_SOAP_NAMESPACES.CS);
         // 1.6 enums pass through unchanged
-        expect(request.body).toContain("<cs:status>Preparing</cs:status>");
+        expect(request.body).toContain("<o:status>Preparing</o:status>");
         expect(request.body).toContain(
-          "<cs:errorCode>EVCommunicationError</cs:errorCode>",
+          "<o:errorCode>EVCommunicationError</o:errorCode>",
         );
         // Field order verification
         expectElementOrder(request.body, [
@@ -272,9 +272,9 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
         );
         expect(request.parsed.namespace).toBe(OCPP16_SOAP_NAMESPACES.CS);
         // 1.6: meterValue[] with sampledValue[] as child elements
-        expect(request.body).toContain("<cs:meterValue>");
-        expect(request.body).toContain("<cs:sampledValue>");
-        expect(request.body).toContain("<cs:value>9999</cs:value>");
+        expect(request.body).toContain("<o:meterValue>");
+        expect(request.body).toContain("<o:sampledValue>");
+        expect(request.body).toContain("<o:value>9999</o:value>");
         // Should contain child elements for context/measurand, not attributes
         // Verify no @_ attributes for SampledValue fields
         expect(request.body).not.toContain("@_context");
@@ -282,10 +282,10 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
         expect(request.body).not.toContain("@_unit");
         // When context/measurand are present, they should be elements
         if (request.body.includes("context")) {
-          expect(request.body).toContain("<cs:context>");
+          expect(request.body).toContain("<o:context>");
         }
         if (request.body.includes("measurand")) {
-          expect(request.body).toContain("<cs:measurand>");
+          expect(request.body).toContain("<o:measurand>");
         }
       } finally {
         csms.stop();
@@ -338,10 +338,10 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
         expect(payloadKeys).toContain("meterStart");
         expect(payloadKeys).toContain("reservationId");
         expect(request.parsed.payload).toMatchObject({
-          connectorId: "1",
+          connectorId: 1,
           idTag: "TAG-DEMO",
-          meterStart: "0",
-          reservationId: "7",
+          meterStart: 0,
+          reservationId: 7,
         });
       } finally {
         csms.stop();

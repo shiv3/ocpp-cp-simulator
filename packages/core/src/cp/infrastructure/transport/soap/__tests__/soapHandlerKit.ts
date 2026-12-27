@@ -306,7 +306,7 @@ export function expectSoapRequest(
     replyTo: WSA_ANONYMOUS_ADDRESS,
     to: centralSystemUrl,
   });
-  expect(request.body).toContain("<cs:chargeBoxIdentity>" + cpId);
+  expect(request.body).toContain("<o:chargeBoxIdentity>" + cpId);
 }
 
 export function expectElementOrder(xml: string, elementNames: string[]): void {
@@ -320,9 +320,9 @@ export function expectElementOrder(xml: string, elementNames: string[]): void {
 
 export function firstElementIndex(xml: string, elementName: string): number {
   const indices = [
-    `<cs:${elementName}>`,
-    `<cs:${elementName} `,
-    `<cs:${elementName}/>`,
+    `<o:${elementName}>`,
+    `<o:${elementName} `,
+    `<o:${elementName}/>`,
   ]
     .map((needle) => xml.indexOf(needle))
     .filter((index) => index >= 0);

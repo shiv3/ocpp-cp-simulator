@@ -148,11 +148,11 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
           csms.url,
         );
         expect(status.parsed.payload).toMatchObject({
-          connectorId: "1",
+          connectorId: 1,
           status: "Occupied",
           errorCode: "NoError",
         });
-        expect(status.body).toContain("<cs:status>Occupied</cs:status>");
+        expect(status.body).toContain("<o:status>Occupied</o:status>");
         expectElementOrder(status.body, ["connectorId", "status", "errorCode"]);
 
         cp.startTransaction("TAG-DEMO", 1);
@@ -169,9 +169,9 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
           csms.url,
         );
         expect(start.parsed.payload).toMatchObject({
-          connectorId: "1",
+          connectorId: 1,
           idTag: "TAG-DEMO",
-          meterStart: "0",
+          meterStart: 0,
         });
         expectElementOrder(start.body, [
           "connectorId",
@@ -196,8 +196,8 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
           csms.url,
         );
         expect(meterValues.parsed.payload).toMatchObject({
-          connectorId: "1",
-          transactionId: "101",
+          connectorId: 1,
+          transactionId: 101,
         });
         expectElementOrder(meterValues.body, [
           "connectorId",
@@ -205,12 +205,12 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
           "values",
         ]);
         expect(meterValues.parsed.payload).not.toHaveProperty("meterValue");
-        expect(meterValues.body).toContain("<cs:values>");
+        expect(meterValues.body).toContain("<o:values>");
         expect(meterValues.body).toContain(
-          '<cs:value context="Sample.Periodic" measurand="Energy.Active.Import.Register" unit="Wh">1234</cs:value>',
+          '<o:value context="Sample.Periodic" measurand="Energy.Active.Import.Register" unit="Wh">1234</o:value>',
         );
         expect(meterValues.body).toContain(
-          '<cs:value context="Sample.Periodic" measurand="Power.Active.Import" unit="W">',
+          '<o:value context="Sample.Periodic" measurand="Power.Active.Import" unit="W">',
         );
 
         cp.stopTransaction(1, "Remote");
@@ -221,7 +221,7 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
         );
         expectSoapRequest(stop, "StopTransaction", cpId, callbackUrl, csms.url);
         expect(stop.parsed.payload).toMatchObject({
-          transactionId: "101",
+          transactionId: 101,
           idTag: "TAG-DEMO",
         });
         expectElementOrder(stop.body, [
@@ -279,11 +279,11 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
             index + 1,
           );
           expect(request.parsed.payload).toMatchObject({
-            connectorId: "1",
+            connectorId: 1,
             status: expected,
             errorCode: "NoError",
           });
-          expect(request.body).toContain(`<cs:status>${expected}</cs:status>`);
+          expect(request.body).toContain(`<o:status>${expected}</o:status>`);
           expectElementOrder(request.body, [
             "connectorId",
             "status",
@@ -339,7 +339,7 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
             errorCode: expected,
           });
           expect(request.body).toContain(
-            `<cs:errorCode>${expected}</cs:errorCode>`,
+            `<o:errorCode>${expected}</o:errorCode>`,
           );
         }
       } finally {
@@ -497,9 +497,7 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
         expect(error).toBeInstanceOf(Error);
         const message = (error as Error).message;
         expect(message).toContain("HTTP 200");
-        expect(message).toContain(
-          "SOAP XML containing DOCTYPE or ENTITY is not supported",
-        );
+        expect(message).toContain("SOAP envelope refused: doctype");
         // The raw body must survive in the surfaced error (truncated, not
         // dropped) so the failure is diagnosable.
         expect(message).toContain("<!DOCTYPE html>");
@@ -586,11 +584,9 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
         await waitUntil(() => disconnectedEvents.length === 1);
 
         expect(disconnectedEvents[0].reason).toContain(
-          "SOAP XML containing DOCTYPE or ENTITY is not supported",
+          "SOAP envelope refused: doctype",
         );
-        expect(cp.error).toContain(
-          "SOAP XML containing DOCTYPE or ENTITY is not supported",
-        );
+        expect(cp.error).toContain("SOAP envelope refused: doctype");
       } finally {
         restoreFetch();
       }

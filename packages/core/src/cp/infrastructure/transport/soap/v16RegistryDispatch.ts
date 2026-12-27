@@ -190,8 +190,8 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Coerce a single SOAP-parsed value (a string, or a fast-xml-parser
- * object/array of them) to the type its JSON schema node declares.
+ * Coerce a single SOAP-parsed value (a string, or an object/array of them)
+ * to the type its JSON schema node declares.
  *
  * - integer/number: Number(string)
  * - boolean: "true" → true
@@ -235,9 +235,11 @@ function coerceValueWithSchema(
 }
 
 /**
- * Coerce a SOAP-parsed payload (all strings from fast-xml-parser) to proper
- * types according to the v16 JSON schema for the operation. Unknown keys pass
- * through untouched. Returns the coerced object, ready for handler dispatch.
+ * Coerce a SOAP-parsed payload to the types the v16 JSON schema for the
+ * operation declares. Unknown keys pass through untouched. The SDK codec
+ * already types what it decodes by the WSDL, so on its payloads this changes
+ * nothing; it is kept for payloads built by hand (tests, the registry's own
+ * callers). Returns the coerced object, ready for handler dispatch.
  */
 export function coerceSoapPayloadWithSchema(
   payload: SoapParsedPayload,

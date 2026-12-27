@@ -26,6 +26,8 @@ sources:
   - packages/ocpp-rpc/src/typed.ts
   - scripts/ocpp-action-directions.ts
   - packages/core/src/cp/infrastructure/transport/codec/ocppWire.ts
+  - packages/core/src/cp/infrastructure/transport/soap/sdkSoapCodec.ts
+  - packages/core/src/cp/infrastructure/transport/soap/soapEnvelope.ts
   - "open-ocpp-stack/ocpp-ts#34"
 related:
   - ../concepts/ocpp-versions-and-transports.md
@@ -62,7 +64,7 @@ All paths below are under `packages/core/src/cp/` unless stated otherwise.
 | Correlation and timeouts | `CallWaiters` (now a `realClock` subclass of ocpp-rpc's) covers only DataTransfer and expert calls (`ExpertCalls.ts`, `RawFrameSender.ts`); the real correlation is `transport/v16/serialCallQueueV16.ts` + `RequestHistory` (`v16/outboundRequestsV16.ts`) and `transport/v201/callPipelineV201.ts` | Both `SerialCallQueueV16` and `CallPipelineV201` hold a `ChargePoint`                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | WebSocket transport      | `infrastructure/transport/OCPPWebSocket.ts` and `ws/` (opener, close handling, ping, `reconnectScheduler.ts`), `profile/subprotocols.ts`                                                                                                                                                             | `OCPPWebSocket` builds a `NetworkSimController` in its constructor; `domain/transport/ChargePointSocket.ts` mixes transport and fault control; `ws/reconnectScheduler.ts` arms raw `setTimeout` / `Date.now()`; the negotiated subprotocol (`ws/socketWrappers.ts`) is compared with the offered list after open ([#1061](https://github.com/shiv3/ocpp-cp-simulator/issues/1061), [WebSocket subprotocol check](../concepts/ocpp-versions-and-transports.md#subprotocol-the-csms-selected-1061)) |
 | Fault vocabulary         | `CloseCause` and the `GenerationToken` interface in `domain/transport/networkSim.ts`, `Settlement` in `transport/network-sim/NetworkSimPipeline.ts`, `GenerationTokenImpl` in `ws/closeClassification.ts`                                                                                            | The WebSocket close path (`ws/closeHandler.ts`, `ws/connectionOpener.ts`) imports them through the `network-sim` barrel                                                                                                                                                                                                                                                                                                                                                                           |
-| SOAP                     | `infrastructure/transport/soap/` (`soapEnvelope.ts`, `dialect.ts`, `OCPPSoapHandler.ts`, `OCPPSoapServer.ts`, `soapRequestQueue.ts`, `v16RegistryDispatch.ts`)                                                                                                                                       | Envelope and dialect code depend only on `fast-xml-parser` and `OcppVersion`, but that type lives in core's `domain/types/OcppVersion.ts`; the handler, server, queue and registry dispatch hold `ChargePoint`                                                                                                                                                                                                                                                                                    |
+| SOAP                     | `infrastructure/transport/soap/` (`soapEnvelope.ts`, `dialect.ts`, `OCPPSoapHandler.ts`, `OCPPSoapServer.ts`, `soapRequestQueue.ts`, `v16RegistryDispatch.ts`)                                                                                                                                       | Envelope and dialect code depend only on `@open-ocpp-stack/ocpp-ts-soap` (see [The SDK SOAP codec](#the-sdk-soap-codec)) and `OcppVersion`, but that type lives in core's `domain/types/OcppVersion.ts`; the handler, server, queue and registry dispatch hold `ChargePoint`                                                                                                                                                                                                                      |
 | Inbound dispatch         | `OCPPMessageHandler.ts`, `OCPPMessageHandlerV201.ts`, `inbound/InboundCallGate.ts`, `handlers/`                                                                                                                                                                                                      | Handlers receive the `ChargePoint`                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Observation              | `packages/trace/src/logEntryToTrace.ts` parses the `Sent: `, `Received: ` and `Inbound validation: ` log lines; `packages/trace/src/TraceCorrelator.ts` correlates the resulting records itself                                                                                                      | The protocol layer has to keep writing those exact log lines until a frame observer replaces them                                                                                                                                                                                                                                                                                                                                                                                                 |
 
@@ -463,6 +465,53 @@ assert the new verdicts.
 **Rollback.** Reverting the lot restores the `ocpp-rpc`
 codec on the production path, the #1060 verdicts and the old fixture line.
 Nothing is persisted in the new format.
+
+## The SDK SOAP codec
+
+Lot 2 of [ocpp-ts#34](https://github.com/open-ocpp-stack/ocpp-ts/issues/34):
+the OCPP-S envelopes of every SOAP version (1.2, 1.5, 1.6S) are written and
+read by `@open-ocpp-stack/ocpp-ts-soap`, whose dialects are generated from the
+pinned OCA WSDLs. One adapter,
+`packages/core/src/cp/infrastructure/transport/soap/sdkSoapCodec.ts`, maps the
+simulator's dialect to the SDK's and its payloads to the SDK's typed JSON;
+`soapEnvelope.ts` keeps its exported functions (`buildSoapEnvelope`,
+`parseSoapEnvelope`, `buildSoapFaultEnvelope`, `parseSoapFaultEnvelope`,
+`soapContentTypeForOperation`) over it, and the simulator's own XML reader
+(`soapXmlParser.ts`) is gone. The HTTP server, the request queue, the retries
+and the handlers are unchanged.
+
+What changes on the wire and in what the handlers see:
+
+| Aspect                                     | Before                                               | Now (SDK)                                                                                            |
+| ------------------------------------------ | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Prefix of the OCPP elements                | `cs:` or `cp:`                                       | `o:` (prefixes carry no meaning; both are read)                                                      |
+| WS-A `From` / `ReplyTo`                    | `s:mustUnderstand="true"`                            | no `mustUnderstand` (`Action`, `MessageID`, `To`, `RelatesTo` keep it)                               |
+| Empty body element                         | `<o:heartbeatRequest/>`                              | `<o:heartbeatRequest></o:heartbeatRequest>`                                                          |
+| `chargeBoxIdentity` in a response          | written                                              | not written: the WSDLs bind the header to requests only                                              |
+| 1.2 response action                        | `/ResetResponse`                                     | the WSDL binding's `urn://Ocpp/Cp/2010/08/:ChargePointService:ResetResponse`; SteVe's `/` form reads |
+| 1.5 / 1.6 response action, fully qualified | read by its trailing `/<Operation>Response`          | refused (`action-mismatch`); the 1.5 and 1.6 WSDLs declare `/<Operation>Response`                    |
+| Decoded values                             | strings (`connectorId: "1"`)                         | typed by the WSDL (`connectorId: 1`, `readonly: false`); 1.5 meter value attributes kept             |
+| Payload that does not fit the WSDL         | written as given                                     | refused before it is sent (`SoapEncodeError`, `SOAP <op> not encoded: <reason> at <path>`)           |
+| Required element missing in a request      | Sender Fault during dispatch, announced to scenarios | Sender Fault as it is parsed, never announced (like any parse refusal, #257)                         |
+| Undeclared entity (`&nbsp;`)               | left literal                                         | refused                                                                                              |
+| Fault text of a refused envelope           | the simulator's (`Unsupported SOAP body wrapper: …`) | `SOAP envelope refused: <reason>[ at <path>]`, e.g. `doctype`, `unknown-operation`                   |
+| Fault `Detail` of a CSMS Fault             | parsed (never used)                                  | not read                                                                                             |
+
+The adapter's `toWirePayload` bridges the payloads the simulator builds:
+numeric strings become numbers and `"true"` / `"false"` booleans where the WSDL
+says so, a number becomes a string for a string field, a `Date` its ISO form,
+`@_name` an attribute and `#text` the text of a simple-content type. Members
+the WSDL does not know are kept, for the SDK to refuse. A refused outbound
+request is logged and fails like a transport error; the tests' fake CSMSes now
+answer with payloads the WSDLs accept (`interval` on 1.6, `heartbeatInterval`
+on 1.2 / 1.5, an `idTagInfo` in `StartTransaction`).
+
+The schema coercion of 1.6S dispatch (`coerceSoapPayloadWithSchema` in
+`v16RegistryDispatch.ts`) still runs; on payloads the SDK has already typed it
+changes nothing.
+
+**Rollback.** Reverting the lot restores the simulator's XML reader and
+writer. Nothing is persisted in the new format.
 
 ## What the proof proves
 

@@ -17,6 +17,8 @@ import type { AutoTrafficConfig } from "@ocpp-cp-simulator/core/cp/domain/connec
 import { readVariableMonitoring } from "@ocpp-cp-simulator/core/cp/domain/monitoring/readVariableMonitoring";
 import { isOcpp2Version } from "@ocpp-cp-simulator/core/cp/domain/types/OcppVersion";
 import { runFacadeOperation } from "./facadeErrors";
+import { StationOptionError } from "@ocpp-cp-simulator/core/cp/domain/charge-point/StationOptionsControl";
+import type { StationOptionPath } from "@ocpp-cp-simulator/contracts/stationOptions";
 import type { RegistryChargePointService } from "../RegistryChargePointService";
 
 export async function getConfig(
@@ -310,7 +312,45 @@ export async function saveSocMeterSync(
   return { ok: true };
 }
 
+function stationOf(deps: RuntimeSocketIoDeps, cpId: string) {
+  const service = deps.registry.get(cpId);
+  if (!service) throw new RpcFailure("not_found", `no charge point "${cpId}"`);
+  return service.chargePoint;
+}
+
+/** Station options in force with their layers; unknown cpId is `not_found`. */
+export async function getStationOptions(
+  deps: RuntimeSocketIoDeps,
+  { cpId }: Params<"cp.options.get">,
+): Promise<Result<"cp.options.get">> {
+  return stationOf(deps, cpId).stationOptions.view();
+}
+
+/** Write or remove the runtime layer; a value the version refuses is
+ *  `invalid_params` and nothing changes. */
+export async function setStationOptions(
+  deps: RuntimeSocketIoDeps,
+  { cpId, set, remove }: Params<"cp.options.set">,
+): Promise<Result<"cp.options.set">> {
+  const control = stationOf(deps, cpId).stationOptions;
+  let changed: StationOptionPath[];
+  try {
+    changed = [
+      ...(set ? control.set("runtime", set) : []),
+      ...(remove ? control.remove("runtime", remove) : []),
+    ];
+  } catch (error) {
+    if (error instanceof StationOptionError) {
+      throw new RpcFailure("invalid_params", error.message);
+    }
+    throw error;
+  }
+  return { ...control.view(), changed };
+}
+
 type ConfigKeysCall =
+  | { method: "cp.options.get"; params: Params<"cp.options.get"> }
+  | { method: "cp.options.set"; params: Params<"cp.options.set"> }
   | { method: "cp.config_keys.get"; params: Params<"cp.config_keys.get"> }
   | { method: "cp.config_keys.set"; params: Params<"cp.config_keys.set"> }
   | { method: "cp.monitors.get"; params: Params<"cp.monitors.get"> };
@@ -327,5 +367,9 @@ export async function configKeysRpc(
       return setConfigKey(deps, call.params);
     case "cp.monitors.get":
       return getMonitors(deps, call.params);
+    case "cp.options.get":
+      return getStationOptions(deps, call.params);
+    case "cp.options.set":
+      return setStationOptions(deps, call.params);
   }
 }

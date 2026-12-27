@@ -726,6 +726,7 @@ export class OCPPMessageHandler {
       messageId,
       outcome,
       payload,
+      request: request.payload,
     });
   }
 

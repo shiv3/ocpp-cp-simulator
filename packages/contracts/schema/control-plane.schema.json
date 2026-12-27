@@ -13155,6 +13155,14 @@
         "keepWaitingMessages": {
           "description": "Keep the messages waiting for the CSMS and send them on the next connection. Off (default): they are dropped",
           "type": "boolean"
+        },
+        "keepReservations": {
+          "description": "Keep the reservations of the file and go on with them: the connectors stay Reserved, and a reservation ends at its expiry time on the station's clock. A reservation that has expired by then is gone (and reported as after a connection loss). Off (default): the station has none, as after a restart",
+          "type": "boolean"
+        },
+        "keepChargingProfiles": {
+          "description": "Keep the charging profiles of the file and apply them as they were installed (a profile that is over by the station's clock is left out; a TxProfile is put back only on a connector whose open session is restored, so it needs keepOpenSession, and is left out otherwise). Off (default): the station has none, as after a restart",
+          "type": "boolean"
         }
       },
       "required": [
@@ -23433,6 +23441,16 @@
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991
+        },
+        "lapsedReservations": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "droppedProfiles": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
         }
       },
       "required": [
@@ -23441,7 +23459,9 @@
         "notRestored",
         "droppedOpenSessions",
         "appliedAvailability",
-        "droppedMessages"
+        "droppedMessages",
+        "lapsedReservations",
+        "droppedProfiles"
       ],
       "additionalProperties": false
     },

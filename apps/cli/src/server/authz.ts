@@ -8,7 +8,7 @@
 // Authentication is unchanged. Each mode the daemon has today maps to one
 // principal holding every permission, so nothing a client can do changes:
 //   - no Basic Auth configured (loopback, or `--unsafe-remote`): `local`
-//   - `--web-console-basic-auth-*`: `basic:<username>`
+//   - `--web-console-basic-auth-*`: `basic:<username>`, one per user
 // A later step (bearer tokens, role mapping) only has to build narrower
 // principals; the checks below already hold.
 
@@ -28,6 +28,7 @@ import {
   type RolePreset,
 } from "@ocpp-cp-simulator/contracts/controlPlaneAccess";
 import { RpcFailure } from "@ocpp-cp-simulator/contracts/index";
+import type { BasicAuthUser, WebConsoleBasicAuth } from "./basicAuthUsers";
 
 export interface Principal {
   /** Stable identifier for logs and a later audit trail; never a secret. */
@@ -71,6 +72,18 @@ export function principalForAuthMode(
   return basicAuth
     ? basicAuthPrincipal(basicAuth.username, basicAuth.role)
     : LOCAL_PRINCIPAL;
+}
+
+/** The principal `user` of the gate acts as: the daemon's own for the user of
+ *  the flags, one with its role for each of the others. */
+export function principalOfUser(
+  user: BasicAuthUser,
+  basicAuth: WebConsoleBasicAuth,
+  daemonPrincipal: Principal,
+): Principal {
+  return user === basicAuth
+    ? daemonPrincipal
+    : basicAuthPrincipal(user.username, user.role);
 }
 
 /** The principal of a daemon's callers: the configured one, else the one its

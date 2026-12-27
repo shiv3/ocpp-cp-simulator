@@ -56,6 +56,7 @@ describe("UseBehaviorForm params (#654)", () => {
       "none",
       "retrieveDate",
       "none",
+      "continue",
     ]);
     expect(
       form.querySelector<HTMLInputElement>('input[type="number"]')!.value,

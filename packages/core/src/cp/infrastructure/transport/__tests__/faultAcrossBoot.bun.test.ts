@@ -186,6 +186,69 @@ for (const version of VERSIONS) {
       }, 30_000);
     }
 
+    // A fault cancels the reservation of its connector (1.6 §5.13; 2.x
+    // H01.FR.16, which reports it), so neither a boot nor the repair brings it
+    // back.
+    for (const offline of [false, true]) {
+      it(`a reserved connector ${offline ? "that breaks while offline" : "that is broken when it reboots"}`, async () => {
+        const s = await started(version);
+        const { csms, cp } = s;
+        const expiry = new Date(Date.now() + 3_600_000).toISOString();
+        csms.sendText(
+          JSON.stringify([
+            2,
+            "reserve",
+            "ReserveNow",
+            v16
+              ? {
+                  connectorId: 1,
+                  expiryDate: expiry,
+                  idTag: "TAG",
+                  reservationId: 7,
+                }
+              : {
+                  id: 7,
+                  evseId: 1,
+                  expiryDateTime: expiry,
+                  idToken: { idToken: "TAG", type: "Central" },
+                },
+          ]),
+        );
+        await until("the reservation", () =>
+          reports(csms.received).some((r) => r.status === "Reserved"),
+        );
+        const before = csms.received.length;
+        if (offline) {
+          await outage(s, () => breakIt(cp));
+        } else {
+          breakIt(cp);
+          await sleep(100);
+          csms.sendText(
+            JSON.stringify([
+              2,
+              "reset",
+              "Reset",
+              { type: v16 ? "Hard" : "Immediate" },
+            ]),
+          );
+          await until("the reboot", () => boots(csms) === 2);
+          await sleep(400);
+        }
+        const seen = reports(csms.received.slice(before));
+        expect(notWell(seen)).toEqual([]);
+        expect(lastOf(seen)).toMatchObject(broken);
+        const cleared = csms.received.length;
+        cp.faults.clear({ all: true });
+        await sleep(200);
+        expect(lastOf(reports(csms.received.slice(cleared)))).toEqual(well);
+        expect(
+          callsOf(csms, "ReservationStatusUpdate").map((f) => f[3]),
+        ).toEqual(
+          v16 ? [] : [{ reservationId: 7, reservationUpdateStatus: "Removed" }],
+        );
+      }, 30_000);
+    }
+
     it("cleared after the boot: available again", async () => {
       const { csms, cp } = await started(version, "always");
       breakIt(cp);

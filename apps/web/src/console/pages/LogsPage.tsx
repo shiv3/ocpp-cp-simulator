@@ -14,6 +14,7 @@ import { useChargePoints } from "../../data/hooks/useChargePoints";
 import { useConfig } from "../../data/hooks/useConfig";
 import { useDataContext } from "../../data/providers/DataProvider";
 import { notify } from "@/lib/toast";
+import { downloadDoneText } from "../lib/downloadDoneText";
 import { downloadStoredLogs } from "../../lib/downloadStoredLogs";
 import Combobox from "../components/Combobox";
 import PageHeader from "../components/PageHeader";
@@ -126,7 +127,7 @@ const LogsPage: React.FC = () => {
     notify
       .promise(downloadStoredLogs(chargePointService, scopeIds, label), {
         loading: translate("dashboard.logs.downloadPending"),
-        success: translate("dashboard.logs.downloadDone"),
+        success: downloadDoneText,
         error: failed,
       })
       .catch((err) => console.error("Failed to download logs", err));

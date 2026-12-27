@@ -1172,6 +1172,17 @@
       }
     },
     {
+      "method": "logs.info",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/logs.info.params"
+      },
+      "result": {
+        "$ref": "#/definitions/logs.info.result"
+      }
+    },
+    {
       "method": "logs.clear",
       "explicit": true,
       "socketOnly": false,
@@ -1279,6 +1290,28 @@
       },
       "result": {
         "$ref": "#/definitions/cp.config_keys.set.result"
+      }
+    },
+    {
+      "method": "cp.options.get",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/cp.options.get.params"
+      },
+      "result": {
+        "$ref": "#/definitions/cp.options.get.result"
+      }
+    },
+    {
+      "method": "cp.options.set",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/cp.options.set.params"
+      },
+      "result": {
+        "$ref": "#/definitions/cp.options.set.result"
       }
     },
     {
@@ -13469,6 +13502,19 @@
         "cpId"
       ]
     },
+    "logs.info.params": {
+      "type": "object",
+      "properties": {
+        "cpId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65536
+        }
+      },
+      "required": [
+        "cpId"
+      ]
+    },
     "logs.clear.params": {
       "type": "object",
       "properties": {
@@ -13773,6 +13819,119 @@
         "cpId",
         "key",
         "value"
+      ]
+    },
+    "cp.options.get.params": {
+      "type": "object",
+      "properties": {
+        "cpId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65536
+        }
+      },
+      "required": [
+        "cpId"
+      ]
+    },
+    "cp.options.set.params": {
+      "type": "object",
+      "properties": {
+        "cpId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65536
+        },
+        "set": {
+          "type": "object",
+          "properties": {
+            "boot": {
+              "type": "object",
+              "properties": {
+                "onReconnect": {
+                  "description": "When an automatic reconnect sends a BootNotification: spec (the standard: not while the boot data, identity and CSMS URL are unchanged and the last boot was Accepted), always, never",
+                  "type": "string",
+                  "enum": [
+                    "spec",
+                    "always",
+                    "never"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "meter": {
+              "type": "object",
+              "properties": {
+                "decimalSeparator": {
+                  "description": "OCPP 1.6 only: the decimal separator of every SampledValue.value; \",\" is refused on other versions",
+                  "type": "string",
+                  "enum": [
+                    ".",
+                    ","
+                  ]
+                },
+                "emptyMeterValues": {
+                  "description": "Periodic and clock-aligned samples of a transaction go out with an empty sampledValue list (non-conformant, for negative tests)",
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            },
+            "status": {
+              "type": "object",
+              "properties": {
+                "ocpp2Cadence": {
+                  "description": "OCPP 2.x: report every status change, or only a value that differs from the last acknowledged one",
+                  "type": "string",
+                  "enum": [
+                    "everyChange",
+                    "newValueOnly"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "smartCharging": {
+              "type": "object",
+              "properties": {
+                "profilesLostOn": {
+                  "description": "When the station silently forgets its charging profiles (see chargerCapabilities.smartCharging.profilesLostOn); an empty list: never",
+                  "maxItems": 4,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "boot",
+                      "connectionLoss",
+                      "transactionEnd",
+                      "transactionEnd:all"
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "remove": {
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "boot.onReconnect",
+              "meter.decimalSeparator",
+              "meter.emptyMeterValues",
+              "status.ocpp2Cadence",
+              "smartCharging.profilesLostOn"
+            ]
+          }
+        }
+      },
+      "required": [
+        "cpId"
       ]
     },
     "cp.monitors.get.params": {
@@ -23812,6 +23971,48 @@
         }
       ]
     },
+    "logs.info.result": {
+      "type": "object",
+      "properties": {
+        "kept": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Lines `logs.get` returns now"
+        },
+        "dropped": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Older lines a limit has removed since the start or the last `logs.clear`; null when they are not counted (rows in --state-db)"
+        },
+        "cleared": {
+          "type": "boolean",
+          "description": "`logs.clear` removed lines since the daemon started"
+        },
+        "oldestTimestamp": {
+          "description": "Time of the first line kept, which on a simulated clock need not be the earliest time; null without lines",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kept",
+        "dropped",
+        "cleared",
+        "oldestTimestamp"
+      ],
+      "additionalProperties": false
+    },
     "logs.clear.result": {
       "allOf": [
         {
@@ -24547,6 +24748,244 @@
       "required": [
         "key",
         "status"
+      ],
+      "additionalProperties": false
+    },
+    "cp.options.get.result": {
+      "type": "object",
+      "properties": {
+        "options": {
+          "type": "object",
+          "properties": {
+            "boot": {
+              "type": "object",
+              "properties": {
+                "onReconnect": {
+                  "type": "string",
+                  "enum": [
+                    "spec",
+                    "always",
+                    "never"
+                  ]
+                }
+              },
+              "required": [
+                "onReconnect"
+              ],
+              "additionalProperties": false
+            },
+            "meter": {
+              "type": "object",
+              "properties": {
+                "decimalSeparator": {
+                  "type": "string",
+                  "enum": [
+                    ".",
+                    ","
+                  ]
+                },
+                "emptyMeterValues": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "decimalSeparator",
+                "emptyMeterValues"
+              ],
+              "additionalProperties": false
+            },
+            "status": {
+              "type": "object",
+              "properties": {
+                "ocpp2Cadence": {
+                  "type": "string",
+                  "enum": [
+                    "everyChange",
+                    "newValueOnly"
+                  ]
+                }
+              },
+              "required": [
+                "ocpp2Cadence"
+              ],
+              "additionalProperties": false
+            },
+            "smartCharging": {
+              "type": "object",
+              "properties": {
+                "profilesLostOn": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "boot",
+                      "connectionLoss",
+                      "transactionEnd",
+                      "transactionEnd:all"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "profilesLostOn"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "boot",
+            "meter",
+            "status",
+            "smartCharging"
+          ],
+          "additionalProperties": false
+        },
+        "sources": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "enum": [
+              "default",
+              "create",
+              "runtime",
+              "scenario",
+              "configuration"
+            ]
+          }
+        }
+      },
+      "required": [
+        "options",
+        "sources"
+      ],
+      "additionalProperties": false
+    },
+    "cp.options.set.result": {
+      "type": "object",
+      "properties": {
+        "options": {
+          "type": "object",
+          "properties": {
+            "boot": {
+              "type": "object",
+              "properties": {
+                "onReconnect": {
+                  "type": "string",
+                  "enum": [
+                    "spec",
+                    "always",
+                    "never"
+                  ]
+                }
+              },
+              "required": [
+                "onReconnect"
+              ],
+              "additionalProperties": false
+            },
+            "meter": {
+              "type": "object",
+              "properties": {
+                "decimalSeparator": {
+                  "type": "string",
+                  "enum": [
+                    ".",
+                    ","
+                  ]
+                },
+                "emptyMeterValues": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "decimalSeparator",
+                "emptyMeterValues"
+              ],
+              "additionalProperties": false
+            },
+            "status": {
+              "type": "object",
+              "properties": {
+                "ocpp2Cadence": {
+                  "type": "string",
+                  "enum": [
+                    "everyChange",
+                    "newValueOnly"
+                  ]
+                }
+              },
+              "required": [
+                "ocpp2Cadence"
+              ],
+              "additionalProperties": false
+            },
+            "smartCharging": {
+              "type": "object",
+              "properties": {
+                "profilesLostOn": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "boot",
+                      "connectionLoss",
+                      "transactionEnd",
+                      "transactionEnd:all"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "profilesLostOn"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "boot",
+            "meter",
+            "status",
+            "smartCharging"
+          ],
+          "additionalProperties": false
+        },
+        "sources": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "enum": [
+              "default",
+              "create",
+              "runtime",
+              "scenario",
+              "configuration"
+            ]
+          }
+        },
+        "changed": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "boot.onReconnect",
+              "meter.decimalSeparator",
+              "meter.emptyMeterValues",
+              "status.ocpp2Cadence",
+              "smartCharging.profilesLostOn"
+            ]
+          }
+        }
+      },
+      "required": [
+        "options",
+        "sources",
+        "changed"
       ],
       "additionalProperties": false
     },

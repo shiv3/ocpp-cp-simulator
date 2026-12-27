@@ -102,6 +102,7 @@ import {
   deleteCp,
   getLogs,
   clearLogs,
+  getLogsInfo,
   resetState,
   listBehaviors,
 } from "./rpc/cpRpcs";
@@ -549,6 +550,8 @@ export async function dispatchRpcCore(
       return saveNetworkSimOnSelector(deps, call.params);
     case "logs.get":
       return getLogs(deps, call.params);
+    case "logs.info":
+      return getLogsInfo(deps, call.params);
     case "logs.clear":
       return clearLogs(deps, call.params);
     case "state.reset":
@@ -605,6 +608,8 @@ export async function dispatchRpcCore(
     case "cp.config_keys.get":
     case "cp.config_keys.set":
     case "cp.monitors.get":
+    case "cp.options.get":
+    case "cp.options.set":
       return configKeysRpc(deps, call);
     case "scenario.definitions.list":
       return listScenarioDefinitions(deps, call.params);

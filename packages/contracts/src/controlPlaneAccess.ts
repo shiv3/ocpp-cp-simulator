@@ -168,6 +168,7 @@ export const METHOD_PERMISSIONS: Record<RpcMethodName, AccessRequirement> = {
   "cp.network_sim.save": "cp:write",
   // Daemon-wide
   "logs.get": "logs:read",
+  "logs.info": "logs:read",
   "logs.clear": "logs:manage",
   "state.reset": "server:manage",
   "config.get": "config:read",
@@ -184,6 +185,8 @@ export const METHOD_PERMISSIONS: Record<RpcMethodName, AccessRequirement> = {
   "cp.snapshot.import": "secrets:manage",
   "cp.config_keys.get": "cp:read",
   "cp.config_keys.set": "secrets:manage",
+  "cp.options.get": "cp:read",
+  "cp.options.set": "cp:write",
   "scenario.definitions.list": "scenario:read",
   "scenario.definitions.save": "scenario:write",
   "scenario.definitions.replace": "scenario:write",

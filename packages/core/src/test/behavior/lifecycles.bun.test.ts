@@ -849,6 +849,7 @@ describe("OCPP 2.1 (stub station)", () => {
     ocppVersion: "OCPP-2.1",
     id: "CP-1",
     logger: { info() {}, warn() {} },
+    events: { on: () => () => undefined },
     noteLogRequest() {},
     noteFirmwareRequest() {},
     connectors: new Map(),

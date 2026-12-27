@@ -7,7 +7,6 @@ import type {
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import { isOcpp2Version } from "../../../domain/types/OcppVersion";
 import { checkFirmwareSigningCertificate } from "../../../domain/security/signingCertificate";
-import type { FirmwareStatus } from "../../../domain/types/FirmwareLogStatus";
 import { LogType } from "../../../shared/Logger";
 import { deriveFirmwareVersion } from "./firmwareVersion";
 import { connectorHold, heldIds, type ConnectorHold } from "./firmwareHold";
@@ -375,8 +374,10 @@ export function firmwareBehavior(cp: ChargePoint): Behavior {
               }
               ctx.state.inFlight = true;
               const watch = watchLinkLoss(cp, ctx.params);
-              const reporter = statusReporter(cp, (status) =>
-                cp.sendFirmwareStatusNotification(status as FirmwareStatus),
+              const reporter = statusReporter(
+                cp,
+                (status) => ctx.notify.firmwareStatus(status),
+                (status) => cp.engine.notifyStatus("firmware", status),
               );
               try {
                 const failureMode = resolveFailure(cp, ctx, false);
@@ -559,8 +560,10 @@ async function train2(
   const cancelled = (): boolean =>
     ctx.stopping || ctx.state.generation !== generation;
   const watch = watchLinkLoss(cp, ctx.params);
-  const reporter = statusReporter(cp, (value) =>
-    cp.sendFirmwareStatusNotification(value as FirmwareStatus, req.requestId),
+  const reporter = statusReporter(
+    cp,
+    (value) => ctx.notify.firmwareStatus(value, { requestId: req.requestId }),
+    (value) => cp.engine.notifyStatus("firmware", value, req.requestId),
   );
   const failure = resolveFailure(cp, ctx, true);
   const firmware = req.firmware ?? {};

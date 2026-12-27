@@ -13,7 +13,6 @@ import {
   waitUntilBack,
   watchLinkLoss,
 } from "./firmwareOutage";
-import type { FirmwareStatus } from "../../../domain/types/FirmwareLogStatus";
 
 /** The knobs of the simulated update; the defaults are the former constants. */
 const PARAMS: BehaviorParams = {
@@ -154,11 +153,16 @@ export function signedFirmwareBehavior(cp: ChargePoint): Behavior {
               if (ctx.state.run !== run) return;
               ctx.state.inFlight = true;
               const watch = watchLinkLoss(cp, ctx.params);
-              const reporter = statusReporter(cp, (status) =>
-                cp.sendSignedFirmwareStatusNotification(
-                  status as FirmwareStatus,
-                  req.requestId,
-                ),
+              const reporter = statusReporter(
+                cp,
+                (status) =>
+                  ctx.notify.signedFirmwareStatus(status, req.requestId),
+                (status) =>
+                  cp.engine.notifyStatus(
+                    "signedFirmware",
+                    status,
+                    req.requestId,
+                  ),
               );
               const stale = (): boolean => ctx.state.run !== run;
               const pass = async (): Promise<void> => {

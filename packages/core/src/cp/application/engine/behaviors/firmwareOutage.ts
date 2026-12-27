@@ -85,7 +85,10 @@ export interface StatusReporter {
 
 export function statusReporter(
   cp: ChargePoint,
+  /** While the behavior runs (`ctx.notify`). */
   send: (status: string) => void,
+  /** After it ended, with a status still pending (the context is gone). */
+  sendLate: (status: string) => void,
 ): StatusReporter {
   // Offline from a lost connection until the station is back (the boot
   // accepted, or the link resumed without a boot). A station that was never
@@ -103,7 +106,7 @@ export function statusReporter(
     const status = pending;
     pending = undefined;
     if (finished) unsubscribe();
-    send(status);
+    (finished ? sendLate : send)(status);
   };
   const offs = [
     cp.events.on("disconnected", () => {

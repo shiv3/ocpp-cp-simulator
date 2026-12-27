@@ -70,12 +70,15 @@ export function continueConnectors(
     | "nowDate"
     | "topology"
     | "ocppVersion"
+    | "continuation"
     | "connectorWiring"
   >,
   plan: RestorePlan,
 ): RestoreReport {
   const report = continueLive(station, plan);
   const put = putBackSlices(station, plan);
+  // Last: a connection that was open is lost now, with what is in place.
+  put.names.push(...goOnWithConnection(station, plan));
   return put.names.length === 0
     ? report
     : {
@@ -124,7 +127,8 @@ function putBackSlices(
     const { lapsed } = station.reservationManager.restore(reservations);
     station.reservationManager.expireLapsed(lapsed);
     lapsedReservations = lapsed.length;
-    put.push("reservations");
+    // Those an outage holds come back with the connection.
+    if (!heldByOutage(plan, "reservations")) put.push("reservations");
   }
   if (plan.profiles) {
     const now = station.nowDate();
@@ -144,19 +148,44 @@ function putBackSlices(
         "SetChargingProfile",
       );
     }
-    put.push("chargingProfiles");
+    if (!heldByOutage(plan, "profiles")) put.push("chargingProfiles");
   }
   return { names: put, lapsedReservations, droppedProfiles };
 }
 
+/** The connection the restore was asked to go on with. Returns what is back
+ *  with it. */
+function goOnWithConnection(
+  station: Pick<ChargePoint, "continuation">,
+  { connection, reservations, profiles, snapshot }: RestorePlan,
+): string[] {
+  if (!connection) return [];
+  const { station: document } = snapshot;
+  // Without power there is none, and the power is not restored.
+  if (document.power?.loss || !station.continuation.powered) return [];
+  station.continuation.resumeConnection(connection, document, {
+    reservations: reservations !== undefined,
+    profiles: profiles !== undefined,
+  });
+  return ["connection", "registration"];
+}
+
+/** The file has reservations or profiles that only the connection brings back,
+ *  and the restore was not asked for it. */
+const heldByOutage = (
+  { heldInOutage, connection }: RestorePlan,
+  what: "reservations" | "profiles",
+): boolean => connection === undefined && heldInOutage[what];
+
 function continueLive(
   station: Pick<
     ChargePoint,
-    "getConnector" | "clock" | "timers" | "connectorWiring"
+    "getConnector" | "clock" | "timers" | "continuation" | "connectorWiring"
   >,
   plan: RestorePlan,
 ): RestoreReport {
   if (!plan.live) return plan.report;
+  if (plan.tariffCost) station.continuation.restoreTariffCost(plan.tariffCost);
   // The rows hold what each connector will be, not which level said so: the
   // file names the connector's own change that waits for its session.
   const waiting = plan.snapshot.station.availability?.scheduled ?? {};
@@ -193,7 +222,8 @@ function continueLive(
   return {
     ...plan.report,
     notRestored: plan.report.notRestored.filter(
-      (name) => !vehicles || name !== VEHICLE_NOT_RESTORED,
+      (name) =>
+        name !== "tariffCost" && (!vehicles || name !== VEHICLE_NOT_RESTORED),
     ),
   };
 }

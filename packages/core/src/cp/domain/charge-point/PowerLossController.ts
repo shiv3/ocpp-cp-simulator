@@ -139,6 +139,9 @@ export class PowerLossController {
     });
     this.host.webSocket()?.disconnect();
     this.host.teardownAfterClose();
+    // A station without power re-sends no BootNotification: a retry still
+    // waiting (Pending, Rejected) would fire into the loss and throw.
+    this.host.timers().cancel("bootRetry");
     // Without power nothing is drawn, and what the station remembers is a
     // matter of its next boot: the station-wide profiles go, as they always did.
     this.host.chargePoint.clearChargingProfiles(0, {}, "ConnectionClosed");

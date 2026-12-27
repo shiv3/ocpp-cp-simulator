@@ -162,6 +162,9 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
   private readonly _answers: CallAnswersV201;
   /** The answer to the last BootNotification (B02, B03, #1338). */
   private readonly _bootGate: BootGateV201;
+  private readonly _reservationUpdatesAtGate: Array<
+    [number, "Expired" | "Removed"]
+  > = [];
 
   constructor(
     chargePoint: ChargePoint,
@@ -692,12 +695,21 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
    * StatusNotification: while the socket is down it is dropped (the CSMS
    * learns the state of the station from the reconnect's boot and status
    * notifications, and an Expired or Removed reservation has nothing to
-   * replay), see {@link send}.
+   * replay), see {@link send}. One the boot gate refuses (the expiry fell
+   * between a BootNotification and its Accepted, B01.FR.08) is held and goes
+   * out once the boot is Accepted.
    */
   private _sendReservationStatusUpdate(
     reservationId: number,
     reservationUpdateStatus: "Expired" | "Removed",
   ): void {
+    if (!this._bootGate.isCallAllowed("ReservationStatusUpdate")) {
+      this._reservationUpdatesAtGate.push([
+        reservationId,
+        reservationUpdateStatus,
+      ]);
+      return;
+    }
     this.send("ReservationStatusUpdate", this.generateMessageId(), {
       reservationId,
       reservationUpdateStatus,
@@ -714,6 +726,13 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
       return;
     }
     this._bootGate.set(status);
+    if (status.status === "Accepted") {
+      const held = this._reservationUpdatesAtGate.splice(0);
+      for (const [id, update] of held)
+        this._sendReservationStatusUpdate(id, update);
+    } else if (status.status === "Idle") {
+      this._reservationUpdatesAtGate.length = 0;
+    }
   }
 
   public getDataTransferHandler(): DataTransferHandler {

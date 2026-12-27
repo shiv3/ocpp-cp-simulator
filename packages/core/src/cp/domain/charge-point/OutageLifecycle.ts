@@ -24,6 +24,7 @@ import { OCPPStatus, type BootReason } from "../types/OcppTypes";
 import { isOcpp2Version } from "../types/OcppVersion";
 import { effectiveBootOnReconnect } from "./bootOnReconnect";
 import type { BootState, BootLifecycle } from "./BootLifecycle";
+import type { SavedOutage } from "./StationContinuation";
 import type { CallOverrides } from "./CallOverrides";
 import type { CellularLinkController } from "./CellularLinkController";
 import type { ChargePoint } from "./ChargePoint";
@@ -136,10 +137,17 @@ export class OutageLifecycle {
   /** #702: the reservations held when the outage began; a resumed link gets
    *  them back (a reboot does not). */
   private _reservationsAtDrop: Reservation[] = [];
+  /** OCPP 2.x: the reservations a restart carries over to its Accepted boot
+   *  (B01.FR.13, B11.FR.05), and the ones that lapsed meanwhile. */
+  private _reservationsAcrossBoot: Reservation[] = [];
+  private _lapsedAcrossBoot: Reservation[] = [];
   /** #799: the station-level charging profiles held when the outage began.
    *  The teardown empties the store; a resumed link (no BootNotification, so
    *  the CSMS has no cue to push its limits again) gets them back. */
   private _stationProfilesAtDrop: ActiveChargingProfile[] = [];
+  /** The next open sends no BootNotification while its re-send is armed: the
+   *  station goes on with a connection whose CSMS told it to wait. */
+  holdBoot = false;
   constructor(private readonly host: OutageHost) {}
 
   connect(): void {
@@ -208,10 +216,21 @@ export class OutageLifecycle {
     // #1155 B10.FR.04: a connect starts at the first network profile.
     host.armNetworkFailover();
     this.bootOnNextOpen = true;
-    webSocket.connect(
+    this.holdBoot = false;
+    webSocket.connect(...this.callbacks());
+  }
+
+  /** What the transport calls at every open and every close, of this
+   *  connection and of the automatic ones after it. */
+  private callbacks(): [
+    onopen: () => void,
+    onclose: (ev: SocketClose, cause: CloseCause) => void,
+  ] {
+    const host = this.host;
+    return [
       () => {
         // A new connection starts a fresh BootNotification budget (#609).
-        host.boot().bootRetries = 0;
+        if (!this.waitsForBootRetry()) host.boot().bootRetries = 0;
         const resumed = this.onSocketOpen();
         host.events().emit("connected", undefined);
         if (resumed) host.events().emit("reconnectResumed", resumed);
@@ -244,7 +263,60 @@ export class OutageLifecycle {
         });
         if (failure) host.chargePoint.error = failure;
       },
+    ];
+  }
+
+  /** Let the transport connect in `delayMs`, as an automatic reconnect after
+   *  `attempts` attempts does. */
+  reconnect(attempts: number, delayMs: number): void {
+    this.host.warnCapabilityProfileConflicts();
+    this.host.armNetworkFailover();
+    this.host
+      .webSocket()
+      ?.reconnects.reconnectIn(attempts, delayMs, ...this.callbacks());
+  }
+
+  /** The connection is lost, for a station that has no socket to close. */
+  lose(): void {
+    this.teardownAfterClose();
+    this.chargeWithoutConf();
+  }
+
+  /** What the current outage recorded; `null` without one. */
+  recorded(): SavedOutage | null {
+    if (this._offlineSince === null) return null;
+    return {
+      since: this._offlineSince,
+      status: (this._statusAtDrop.get(0) ??
+        OCPPStatus.Unavailable) as SavedOutage["status"],
+      withdrawn: [...this._cascadedAtDrop],
+      reservations: this._reservationsAtDrop.map(
+        ({ expiryDate, createdAt, ...rest }) => ({
+          ...rest,
+          expiresAt: expiryDate.getTime(),
+          createdAt: createdAt.getTime(),
+        }),
+      ),
+      profiles: this._stationProfilesAtDrop,
+    };
+  }
+
+  restoreRecord(saved: SavedOutage): void {
+    this._offlineSince = saved.since;
+    this._statusAtDrop = new Map([[0, saved.status]]);
+    this._cascadedAtDrop = new Map(saved.withdrawn);
+    this._reservationsAtDrop = saved.reservations.map(
+      ({ expiresAt, createdAt, ...rest }) => ({
+        ...rest,
+        expiryDate: new Date(expiresAt),
+        createdAt: new Date(createdAt),
+      }),
     );
+    this._stationProfilesAtDrop = [...saved.profiles];
+  }
+
+  private waitsForBootRetry(): boolean {
+    return this.holdBoot && this.host.timers().isArmed("bootRetry");
   }
 
   /**
@@ -256,11 +328,18 @@ export class OutageLifecycle {
    * boot on every connect.
    */
   private onSocketOpen(): ChargePointEvents["reconnectResumed"] | null {
+    if (this.waitsForBootRetry()) {
+      this.holdBoot = false;
+      this.host.boot().waitForRetry();
+      return null;
+    }
+    this.holdBoot = false;
     const restart = this.bootOnNextOpen;
     this.bootOnNextOpen = false;
     if (!restart && this.resumesWithoutBoot()) {
       return this.resumeAfterReconnect();
     }
+    this.carryReservationsToBoot();
     this.clearOutage();
     // B01.FR.08: a start, a reset or a power restore (what a boot owed at the
     // open means) closes the 2.x gate until the boot is answered. A boot a
@@ -270,6 +349,62 @@ export class OutageLifecycle {
     }
     this.host.boot().bootOnOpen();
     return null;
+  }
+
+  /**
+   * A restart that reconnects (a Reset, a power loss, a first connect) holds
+   * on to what the outage recorded until its boot is Accepted
+   * ({@link keepReservations}); the teardown emptied the manager.
+   */
+  private carryReservationsToBoot(): void {
+    const carried = [
+      ...this._reservationsAcrossBoot,
+      ...this._reservationsAtDrop,
+    ];
+    this._reservationsAcrossBoot = carried;
+  }
+
+  /**
+   * OCPP 2.x, at an Accepted boot: the reservations stay with their expiry
+   * running through the restart (B01.FR.13, B11.FR.05), those a hard restart
+   * carried over are put back, and the connectors they hold report `Reserved`
+   * again. A station with `reservations.lostOn: ["boot"]` forgets them, as
+   * does OCPP 1.6, where nothing is changed. One that expired meanwhile ends
+   * after the status reports ({@link endLapsedReservations}).
+   */
+  keepReservations(): void {
+    const host = this.host;
+    const carried = this._reservationsAcrossBoot;
+    this._reservationsAcrossBoot = [];
+    if (!isOcpp2Version(host.ocppVersion())) return;
+    if (this.reservationsLostOnBoot()) {
+      host.reservationManager().clearAll();
+      return;
+    }
+    if (carried.length === 0) return;
+    this._lapsedAcrossBoot = host.reservationManager().restore(carried).lapsed;
+  }
+
+  private reservationsLostOnBoot(): boolean {
+    return this.host.chargePoint.stationOptions
+      .effective()
+      .reservations.lostOn.includes("boot");
+  }
+
+  /** Whether the connector's reservation stands after the boot (2.x). */
+  holdsReservation(connectorId: number): boolean {
+    return (
+      isOcpp2Version(this.host.ocppVersion()) &&
+      this.host.reservationManager().hasReservationOn(connectorId)
+    );
+  }
+
+  /** H04.FR.01: a reservation that expired during the restart ends through
+   *  the expiry path, after the status reports. */
+  endLapsedReservations(): void {
+    const lapsed = this._lapsedAcrossBoot;
+    this._lapsedAcrossBoot = [];
+    if (lapsed.length > 0) this.host.reservationManager().expireLapsed(lapsed);
   }
 
   /**

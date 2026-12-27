@@ -13190,6 +13190,10 @@
         "keepChargingProfiles": {
           "description": "Keep the charging profiles of the file and apply them as they were installed (a profile that is over by the station's clock is left out; a TxProfile is put back only on a connector whose open session is restored, so it needs keepOpenSession, and is left out otherwise). Off (default): the station has none, as after a restart",
           "type": "boolean"
+        },
+        "keepConnection": {
+          "description": "Go on with the connection of the file. A station that was connected connects again at once, as after a loss of the network (whether it sends a BootNotification is its bootOnReconnect rule; the address it is configured with now counts as the same CSMS). One that waited for a reconnect makes the next attempt when it was due, with the attempts it had counted. A BootNotification that was to be sent again goes out when it was due. Off (default): the station stays disconnected and boots at its next connect, as after a restart",
+          "type": "boolean"
         }
       },
       "required": [
@@ -13905,6 +13909,23 @@
                 }
               },
               "additionalProperties": false
+            },
+            "reservations": {
+              "type": "object",
+              "properties": {
+                "lostOn": {
+                  "description": "OCPP 2.x: when the station forgets its reservations. boot: a Reset or reboot drops them (the specification keeps them: Reserved is persistent across reboots, B01.FR.13, B11.FR.05); an empty list: never. OCPP 1.6 has no rule and drops them on a hard reset either way",
+                  "maxItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "boot"
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": false
             }
           },
           "additionalProperties": false
@@ -13919,7 +13940,8 @@
               "meter.decimalSeparator",
               "meter.emptyMeterValues",
               "status.ocpp2Cadence",
-              "smartCharging.profilesLostOn"
+              "smartCharging.profilesLostOn",
+              "reservations.lostOn"
             ]
           }
         }
@@ -24883,13 +24905,32 @@
                 "profilesLostOn"
               ],
               "additionalProperties": false
+            },
+            "reservations": {
+              "type": "object",
+              "properties": {
+                "lostOn": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "boot"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "lostOn"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [
             "boot",
             "meter",
             "status",
-            "smartCharging"
+            "smartCharging",
+            "reservations"
           ],
           "additionalProperties": false
         },
@@ -24995,13 +25036,32 @@
                 "profilesLostOn"
               ],
               "additionalProperties": false
+            },
+            "reservations": {
+              "type": "object",
+              "properties": {
+                "lostOn": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "boot"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "lostOn"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [
             "boot",
             "meter",
             "status",
-            "smartCharging"
+            "smartCharging",
+            "reservations"
           ],
           "additionalProperties": false
         },
@@ -25030,7 +25090,8 @@
               "meter.decimalSeparator",
               "meter.emptyMeterValues",
               "status.ocpp2Cadence",
-              "smartCharging.profilesLostOn"
+              "smartCharging.profilesLostOn",
+              "reservations.lostOn"
             ]
           }
         }

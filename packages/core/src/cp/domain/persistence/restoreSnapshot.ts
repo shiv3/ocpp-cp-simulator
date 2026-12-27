@@ -3,6 +3,11 @@ import {
   SnapshotRefusal,
   type StationSnapshot,
 } from "../../../station-kernel/snapshot";
+import type { ReservationValue } from "../../../station-kernel/reservations";
+import type {
+  ChargingProfilesState,
+  ChargingProfileValue,
+} from "../../../station-kernel/chargingProfiles";
 import { project16Status } from "../../../station-kernel/projections";
 import type { MonitorValue } from "../../../station-kernel/monitoring";
 import type { OutboxEntry } from "../transport/outboxPart";
@@ -69,6 +74,15 @@ export interface RestoreOptions {
   /** Keep the messages waiting for delivery. Off: the outbox comes back
    *  empty. */
   readonly keepWaitingMessages?: boolean;
+  /** Keep the reservations of the file that have not expired by the station's
+   *  clock, with their expiry deadlines, and the connectors as they are held
+   *  (`continueConnectors` puts them back once the station runs). Off: the
+   *  station has none, as after a restart. */
+  readonly keepReservations?: boolean;
+  /** Keep the charging profiles of the file (those that are not over by the
+   *  station's clock) and apply them as the CSMS installed them. Off: the
+   *  station has none, as after a restart. */
+  readonly keepChargingProfiles?: boolean;
 }
 
 /** A row of the stored availability (connector 0: the station). */
@@ -87,6 +101,11 @@ export interface RestorePlan {
   /** What no row holds, for `continueConnectors`; absent when the open sessions
    *  are left out. */
   readonly live?: readonly [number, LiveConnectorState][];
+  /** The reservations to put back, with `keepReservations`. */
+  readonly reservations?: readonly ReservationValue[];
+  /** The charging profiles to put back (station layer first, then each
+   *  connector's), with `keepChargingProfiles`. */
+  readonly profiles?: readonly ChargingProfileValue[];
   readonly report: RestoreReport;
 }
 
@@ -129,6 +148,12 @@ export function planRestore(
     snapshot,
     connectors,
     ...(options.keepOpenSession && { live }),
+    ...(options.keepReservations && {
+      reservations: reservationsOf(station.reservations),
+    }),
+    ...(options.keepChargingProfiles && {
+      profiles: profilesOfSlice(station.chargingProfiles),
+    }),
     availability:
       (topology && !topology.isIdentity) ||
       (isOcpp2Version(version) && station.availability)
@@ -465,6 +490,58 @@ function engineState(snapshot: StationSnapshot): PersistedEngineState | null {
     return bad("engine part is not an engine state");
   }
   return data as PersistedEngineState;
+}
+
+/** The reservations of the file, checked. */
+function reservationsOf(
+  list: readonly ReservationValue[] | undefined,
+): ReservationValue[] {
+  if (list === undefined) return [];
+  if (!Array.isArray(list)) return bad("reservations are not a list");
+  for (const r of list) {
+    if (
+      !Number.isInteger(r?.reservationId) ||
+      !Number.isInteger(r.connectorId) ||
+      !Number.isFinite(r.expiresAt) ||
+      !Number.isFinite(r.createdAt) ||
+      typeof r.idTag !== "string"
+    ) {
+      return bad("reservations hold one that is not a reservation");
+    }
+  }
+  return [...list];
+}
+
+/** The charging profiles of the file, checked, the station layer first. */
+function profilesOfSlice(
+  state: ChargingProfilesState | undefined,
+): ChargingProfileValue[] {
+  if (state === undefined) return [];
+  if (typeof state !== "object" || state === null) {
+    return bad("charging profiles are not a document");
+  }
+  const lists = [
+    state.station ?? [],
+    ...Object.entries(state.connectors ?? {})
+      .sort(([a], [b]) => Number(a) - Number(b))
+      .map(([, list]) => list),
+  ];
+  const all: ChargingProfileValue[] = [];
+  for (const list of lists) {
+    if (!Array.isArray(list))
+      return bad("charging profiles hold a list that is not one");
+    for (const p of list) {
+      if (
+        !Number.isInteger(p?.chargingProfileId) ||
+        !Number.isInteger(p.connectorId) ||
+        !Array.isArray(p.chargingSchedulePeriods)
+      ) {
+        return bad("charging profiles hold one that is not a profile");
+      }
+      all.push(p);
+    }
+  }
+  return all;
 }
 
 function outboxRows(snapshot: StationSnapshot): OutboxEntry[] | null {

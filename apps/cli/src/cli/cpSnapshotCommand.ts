@@ -15,6 +15,8 @@ const SWITCHES = new Set([
   "--replace",
   "--keep-open-session",
   "--keep-waiting-messages",
+  "--keep-reservations",
+  "--keep-charging-profiles",
 ]);
 
 /**
@@ -24,6 +26,7 @@ const SWITCHES = new Set([
  *   cp snapshot export --cp-id <id> [--out <file>] [--include-secrets]
  *   cp snapshot import --cp-id <id> --file <file> [--replace]
  *       [--keep-open-session] [--keep-waiting-messages]
+ *       [--keep-reservations] [--keep-charging-profiles]
  *
  * `export` writes the snapshot file to `--out`, or to stdout. `import` writes
  * a file into an existing, disconnected station; it prints what was left out.
@@ -93,6 +96,12 @@ export async function runCpSnapshotCommand(argv: string[]): Promise<number> {
       ...(switches.has("--keep-open-session") ? { keepOpenSession: true } : {}),
       ...(switches.has("--keep-waiting-messages")
         ? { keepWaitingMessages: true }
+        : {}),
+      ...(switches.has("--keep-reservations")
+        ? { keepReservations: true }
+        : {}),
+      ...(switches.has("--keep-charging-profiles")
+        ? { keepChargingProfiles: true }
         : {}),
     })) as {
       missingSecrets: string[];

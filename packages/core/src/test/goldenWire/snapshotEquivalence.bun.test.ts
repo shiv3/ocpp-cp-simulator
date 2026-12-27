@@ -10,7 +10,10 @@
 //    status reports after it) is not in the uninterrupted run, so the compared
 //    frames are the ones after it. The case with messages waiting compares the
 //    whole new connection, because the replay is part of it.
-//  - A reservation is not stored by a restart, so a restored station has none.
+//  - A reservation is not stored by a restart, so a restored station has none,
+//    and likewise no charging profile, unless the restore is asked to keep them
+//    (`keepReservations`, `keepChargingProfiles`; the cases that do so say
+//    "kept" and have no difference).
 //  - The error code of a faulted connector is not stored either.
 import { afterEach, describe, expect, test } from "bun:test";
 import { BunSqliteDatabase } from "../../cp/infrastructure/persistence/BunSqliteDatabase";
@@ -45,6 +48,11 @@ interface Scenario {
   /** The station that is stopped has no database (what waits in its queue is
    *  in memory only); the restored one has, as the rows must go somewhere. */
   readonly withoutDatabase?: boolean;
+  /** Slices a restart loses that this case asks the restore to keep. */
+  readonly keep?: {
+    readonly keepReservations?: boolean;
+    readonly keepChargingProfiles?: boolean;
+  };
   /** What a restart does not keep and so the restored run lacks or adds: why,
    *  and what the restored run is, as a function of the uninterrupted one. */
   readonly difference?: {
@@ -70,6 +78,51 @@ const reserve = (rig: Rig) =>
           idToken: { idToken: "TAG-RES", type: "ISO14443" },
           evseId: 1,
         },
+  );
+
+/** A 3000 W profile on the connector, and what the station says it is
+ *  charging at under it over the next ten minutes. */
+const limit = (rig: Rig) =>
+  rig.csms.call(
+    "SetChargingProfile",
+    rig.is16
+      ? {
+          connectorId: 1,
+          csChargingProfiles: {
+            chargingProfileId: 7,
+            stackLevel: 1,
+            chargingProfilePurpose: "TxDefaultProfile",
+            chargingProfileKind: "Absolute",
+            chargingSchedule: {
+              chargingRateUnit: "W",
+              chargingSchedulePeriod: [{ startPeriod: 0, limit: 3000 }],
+            },
+          },
+        }
+      : {
+          evseId: 1,
+          chargingProfile: {
+            id: 7,
+            stackLevel: 1,
+            chargingProfilePurpose: "TxDefaultProfile",
+            chargingProfileKind: "Absolute",
+            chargingSchedule: [
+              {
+                id: 1,
+                chargingRateUnit: "W",
+                chargingSchedulePeriod: [{ startPeriod: 0, limit: 3000 }],
+              },
+            ],
+          },
+        },
+  );
+
+const composite = (rig: Rig) =>
+  rig.csms.call(
+    "GetCompositeSchedule",
+    rig.is16
+      ? { connectorId: 1, duration: 600, chargingRateUnit: "W" }
+      : { evseId: 1, duration: 600, chargingRateUnit: "W" },
   );
 
 /** A status change, and its report on the wire (a settle alone can return
@@ -185,6 +238,60 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    name: "reserved, kept",
+    keep: { keepReservations: true },
+    setup: async (rig) => {
+      await reserve(rig);
+      await rig.csms.settle();
+    },
+    goOn: async (rig) => {
+      rig.plugIn();
+      await rig.csms.settle();
+      await rig.startLocal("TAG-RES");
+      await rig.stopAndSettle(1, "Local");
+    },
+  },
+  {
+    name: "charging profile, not kept",
+    setup: async (rig) => {
+      await limit(rig);
+      await rig.csms.settle();
+    },
+    goOn: async (rig) => {
+      await composite(rig);
+      await rig.csms.settle();
+    },
+    difference: {
+      why: "a restart does not keep charging profiles: the restored station has no limit",
+      // Without a profile 1.6 refuses the schedule and 2.0.1 answers without one.
+      lines: (straight) => {
+        const is16 = straight.some((l) =>
+          l.includes('"connectorId":1,"duration"'),
+        );
+        return straight.map((l) =>
+          l.includes('"k":"result"') && l.includes("3000")
+            ? l.replace(
+                /"p":\{.*\}\}$/,
+                `"p":{"status":"${is16 ? "Rejected" : "Accepted"}"}}`,
+              )
+            : l,
+        );
+      },
+    },
+  },
+  {
+    name: "charging profile, kept",
+    keep: { keepChargingProfiles: true },
+    setup: async (rig) => {
+      await limit(rig);
+      await rig.csms.settle();
+    },
+    goOn: async (rig) => {
+      await composite(rig);
+      await rig.csms.settle();
+    },
+  },
+  {
     name: "messages waiting",
     setup: async (rig) => {
       await statusTo(rig, OCPPStatus.Preparing);
@@ -275,7 +382,7 @@ const lines = (rig: Rig, from: number, only?: readonly string[]): string[] =>
       ),
   );
 
-for (const version of ["1.6", "2.0.1"] as const) {
+for (const version of ["1.6", "2.0.1", "2.1"] as const) {
   describe(`a station restored from its snapshot goes on as the one that was not stopped (${version})`, () => {
     for (const scenario of scenarios) {
       test(
@@ -312,13 +419,14 @@ for (const version of ["1.6", "2.0.1"] as const) {
           const plan = planRestore(snapshot, OCPP_VERSION_STRING[version], {
             keepOpenSession: true,
             keepWaitingMessages: true,
+            ...scenario.keep,
           });
           expect(plan.report.missingSecrets).toEqual([]);
           applyRestore(store, plan);
 
           const second = await create(version, db, true);
           readBack(second);
-          continueConnectors(second.cp, plan);
+          const report = continueConnectors(second.cp, plan);
 
           // What was put back is what was snapshotted, but for what a restart
           // does not keep.
@@ -328,6 +436,24 @@ for (const version of ["1.6", "2.0.1"] as const) {
           );
           expect(again.outbox).toEqual(snapshot.outbox);
           expect(again.engine).toEqual(snapshot.engine);
+          // What a restart loses and was not asked for stays lost; what was
+          // asked for is back, as the file had it.
+          expect(again.station.reservations).toEqual(
+            scenario.keep?.keepReservations
+              ? snapshot.station.reservations
+              : undefined,
+          );
+          expect(again.station.chargingProfiles).toEqual(
+            scenario.keep?.keepChargingProfiles
+              ? snapshot.station.chargingProfiles
+              : undefined,
+          );
+          for (const name of [
+            scenario.keep?.keepReservations && "reservations",
+            scenario.keep?.keepChargingProfiles && "chargingProfiles",
+          ]) {
+            if (name) expect(report.notRestored).not.toContain(name);
+          }
 
           await second.connectAndBoot();
           const markSecond = scenario.onlyDelivered ? 0 : second.csms.mark();

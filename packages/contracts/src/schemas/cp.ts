@@ -572,6 +572,18 @@ export const cpSnapshotImportParamsSchema = z.object({
     .describe(
       "Keep the messages waiting for the CSMS and send them on the next connection. Off (default): they are dropped",
     ),
+  keepReservations: z
+    .boolean()
+    .optional()
+    .describe(
+      "Keep the reservations of the file and go on with them: the connectors stay Reserved, and a reservation ends at its expiry time on the station's clock. A reservation that has expired by then is gone (and reported as after a connection loss). Off (default): the station has none, as after a restart",
+    ),
+  keepChargingProfiles: z
+    .boolean()
+    .optional()
+    .describe(
+      "Keep the charging profiles of the file and apply them as they were installed (a profile that is over by the station's clock is left out). Off (default): the station has none, as after a restart",
+    ),
 });
 
 /**

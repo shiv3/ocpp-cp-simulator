@@ -1,4 +1,6 @@
 import { nextPeriodicDue } from "../../../station-kernel/timers";
+import type { Reservation } from "../reservation/Reservation";
+import type { ActiveChargingProfile } from "../connector/Connector";
 import type { ChargePoint } from "../charge-point/ChargePoint";
 import {
   vehicleSyncOf,
@@ -39,6 +41,69 @@ function goesOn(
  * older build does not hold the vehicle; the report then goes on naming it.
  */
 export function continueConnectors(
+  station: Pick<
+    ChargePoint,
+    | "getConnector"
+    | "clock"
+    | "timers"
+    | "reservationManager"
+    | "applyChargingProfile"
+    | "nowDate"
+  >,
+  plan: RestorePlan,
+): RestoreReport {
+  const report = continueLive(station, plan);
+  const put = putBackSlices(station, plan);
+  return put.length === 0
+    ? report
+    : {
+        ...report,
+        notRestored: report.notRestored.filter((name) => !put.includes(name)),
+      };
+}
+
+/** The reservations and the charging profiles the restore was asked to keep,
+ *  put into the station that runs over the restored rows. A reservation that
+ *  has lapsed by the station's clock is gone, and ends as it would after a
+ *  connection loss (the connector is reported Available); a profile that is
+ *  over is not installed. Returns the names it put back. */
+function putBackSlices(
+  station: Pick<
+    ChargePoint,
+    "reservationManager" | "applyChargingProfile" | "nowDate"
+  >,
+  plan: RestorePlan,
+): string[] {
+  const put: string[] = [];
+  if (plan.reservations) {
+    const reservations: Reservation[] = plan.reservations.map((r) => ({
+      reservationId: r.reservationId,
+      connectorId: r.connectorId,
+      ...(r.connectorType !== undefined && { connectorType: r.connectorType }),
+      expiryDate: new Date(r.expiresAt),
+      idTag: r.idTag,
+      parentIdTag: r.parentIdTag,
+      createdAt: new Date(r.createdAt),
+    }));
+    const { lapsed } = station.reservationManager.restore(reservations);
+    station.reservationManager.expireLapsed(lapsed);
+    put.push("reservations");
+  }
+  if (plan.profiles) {
+    const now = station.nowDate();
+    for (const profile of plan.profiles) {
+      if (profile.validTo && new Date(profile.validTo) <= now) continue;
+      station.applyChargingProfile(
+        profile as unknown as ActiveChargingProfile,
+        "SetChargingProfile",
+      );
+    }
+    put.push("chargingProfiles");
+  }
+  return put;
+}
+
+function continueLive(
   station: Pick<ChargePoint, "getConnector" | "clock" | "timers">,
   plan: RestorePlan,
 ): RestoreReport {

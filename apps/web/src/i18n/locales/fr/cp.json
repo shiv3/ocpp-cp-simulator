@@ -108,6 +108,8 @@
   "cp.connector.register": "index",
   "cp.connector.autoMeterValues": "Valeurs de compteur auto.",
   "cp.connector.autoEvery": "toutes les {{seconds}} s",
+  "cp.connector.autoOff": "désactivé : le compteur n'avance pas seul (activé : {{curve}})",
+  "cp.connector.meterFromPower": "le compteur suit la puissance du véhicule, aucune courbe ne s'applique",
   "cp.connector.editCurve": "Modifier la courbe…",
   "cp.connector.tag": "Badge {{id}}",
   "cp.controls.title": "Commandes du simulateur",

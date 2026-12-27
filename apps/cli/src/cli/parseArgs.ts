@@ -31,9 +31,11 @@ import { printUsage } from "./usage";
 import { createParseState } from "./flags/parseState";
 import { parseCpFlag } from "./flags/cpFlags";
 import { parseBasicAuthRole } from "./basicAuthRole";
+import { withUsersFile } from "./basicAuthUsersFile";
 import { parseServerFlag } from "./flags/serverFlags";
 import { parseSoapSecurityFlag } from "./flags/soapSecurityFlags";
 import { parseConnectionFlag } from "./flags/connectionFlags";
+import { quirkOptions } from "./flags/quirkOptions";
 
 export function parseArgs(argv: string[]): CLIOptions {
   const s = createParseState();
@@ -489,14 +491,16 @@ export function parseArgs(argv: string[]): CLIOptions {
     s.webConsoleBasicAuthRole,
     Boolean(s.webConsoleBasicAuthUser),
   );
-  const webConsoleBasicAuth =
+  const webConsoleBasicAuth = withUsersFile(
     s.webConsoleBasicAuthUser && s.webConsoleBasicAuthPass
       ? {
           username: s.webConsoleBasicAuthUser,
           password: s.webConsoleBasicAuthPass,
           ...(webConsoleBasicAuthRole ? { role: webConsoleBasicAuthRole } : {}),
         }
-      : null;
+      : null,
+    s.webConsoleBasicAuthUsersFile,
+  );
 
   const behaviorProblem = behaviorFlagProblem({
     serverMode: isServerMode,
@@ -778,11 +782,7 @@ export function parseArgs(argv: string[]): CLIOptions {
     ...(s.reservationAuthorizeIdTag
       ? { reservationAuthorizeIdTag: s.reservationAuthorizeIdTag }
       : {}),
-    ...(s.meterValueDecimalSeparator
-      ? { meterValueDecimalSeparator: s.meterValueDecimalSeparator }
-      : {}),
-    ...(s.emptyMeterValues ? { emptyMeterValues: true } : {}),
-    ...(s.bootOnReconnect ? { bootOnReconnect: s.bootOnReconnect } : {}),
+    ...quirkOptions(s),
     ...(Object.keys(s.reconnect).length > 0 || Object.keys(s.wsFlags).length > 0
       ? {
           transport: parseTransportFlags(s.reconnect, s.wsFlags, s.ocppVersion),

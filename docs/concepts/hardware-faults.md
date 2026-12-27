@@ -46,7 +46,9 @@ an optional `vendorErrorCode`.
 
 - `severity: "fault"` (default): the connector becomes `Faulted`. A running
   transaction is stopped first (reason `Other`, `EmergencyStop` for MREC 8)
-  unless `interruptCharging: false`. New transactions are refused while it is
+  unless `interruptCharging: false`; the connector goes from Finishing (2.x
+  `Occupied`) to `Faulted` and is not reported `Available` before the fault is
+  cleared, whenever the transaction ends. New transactions are refused while it is
   Faulted (the existing Faulted rules: RemoteStart, ReserveNow, reservations
   ended).
 - `severity: "warning"`: the error is reported with the connector's own

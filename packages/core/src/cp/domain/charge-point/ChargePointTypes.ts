@@ -81,7 +81,7 @@ export interface StartTransactionOptions {
  * aborting. `denialStatus` is only set when `started` is `false` because
  * Authorize.conf came back non-Accepted. `refusal` names what the connector
  * had against the start: a transaction, another start that waits, its
- * availability, a fault, or a restart during the wait.
+ * availability, a fault, a restart during the wait, or a reservation.
  */
 export interface StartTransactionOutcome {
   started: boolean;

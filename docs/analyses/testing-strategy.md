@@ -13,6 +13,8 @@ sources:
   - scripts/steve-verify/README.md
   - examples/testcontainers-java/README.md
   - packages/core/src/test/goldenWire/
+  - packages/core/src/test/equivalence/
+  - scripts/compare-engines.ts
 related:
   - ../entities/desktop-app.md
   - ../sources/e2e-readme.md
@@ -22,7 +24,7 @@ related:
   - ../concepts/charger-engine.md
   - charger-engine-migration.md
   - ../entities/docker-image.md
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # Testing strategy
@@ -363,6 +365,28 @@ incoming `UpdateFirmware` is matched, replaced completely, answered and followed
 payloads, order and delays the owner chose (the default sequence never runs); concurrent calls, cancellation
 (of an open CALL and of a running sequence) and disconnect cleanup are covered, and `UnlockConnector` shows
 the mechanism is not specific to firmware.
+
+## Two engines compared
+
+A change that only makes the engine faster must leave everything visible as it was, to the watt-hour. The golden
+wire test cannot show that: its cases are short and its frames normalized. `packages/core/src/test/equivalence/`
+runs the engines of two checkouts on the same cases and compares the records byte for byte: the raw frames with
+their ids and timestamps, the public events, and the state a reader gets (operating point, registers, SoC, vehicle,
+runtime snapshot).
+
+```sh
+git worktree add --detach ../before origin/main
+(cd ../before && bun install --frozen-lockfile)
+bun scripts/compare-engines.ts --against ../before --mixes 200
+```
+
+- `cases.ts` has written cases per OCPP version, each about one thing that changes what a session draws or when it
+  is read, and `mixedCase(seed)`, which draws a station and 45 minutes of anything from a seed. Half of the drawn
+  actions fall on a full second.
+- Each case runs in five ways: one long step, steps of 7.3 s, with a listener on every register change, on a
+  `ScaledClock` (a power of two, so that instants stay exact), and with timers that fire up to 12 ms late as on the
+  platform clock. The lateness depends on the due instant only, so both engines see the same one.
+- `equivalence.bun.test.ts` runs in CI on this checkout alone: the way time is moved must not show in the record.
 
 ## Does anything actually launch the desktop daemon?
 

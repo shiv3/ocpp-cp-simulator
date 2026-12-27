@@ -7,6 +7,18 @@ import type { OperatingPoint } from "./OperatingPoint";
 import { resolveSessionIntent, type SessionIntent } from "./SessionIntent";
 import type { ConnectorEvents } from "./ConnectorEvents";
 
+/** How far the import register has integrated the power
+ *  (`meter.energyFromPower`), as a snapshot carries it. */
+export interface MeteringProgress {
+  /** The instant the register was last integrated to (epoch ms). */
+  readonly integratedAt: number;
+  /** What is above (or below) the whole watt-hours it shows. */
+  readonly carryWh: number;
+}
+
+/** What the integral runs on between two reads, in ms. */
+const IMPORT_TICK_MS = 1000;
+
 /** What the energy and SoC bookkeeping needs from the connector that owns it. */
 export interface ConnectorEnergyHost {
   now(): number;
@@ -108,7 +120,27 @@ export class ConnectorEnergy {
       this.importRegistered = true;
       timers.register(name, () => this.integrateImport());
     }
-    timers.armEvery(name, 1000);
+    timers.armEvery(name, IMPORT_TICK_MS);
+  }
+
+  /** Where the integral is; `undefined` when none runs. */
+  importProgress(): MeteringProgress | undefined {
+    return this.importTickedAt === null
+      ? undefined
+      : { integratedAt: this.importTickedAt, carryWh: this.importCarryWh };
+  }
+
+  /**
+   * Go on with an integral another instance of the station had started. The
+   * time since then counts when it is less than a tick, that is, when the
+   * station goes on where it was; a station that was away longer delivered
+   * nothing meanwhile, and one behind that instant has nothing to add.
+   */
+  resumeImportIntegration({ integratedAt, carryWh }: MeteringProgress): void {
+    if (this.importTickedAt === null) return;
+    this.importCarryWh = carryWh;
+    const away = this.importTickedAt - integratedAt;
+    if (away >= 0 && away < IMPORT_TICK_MS) this.importTickedAt = integratedAt;
   }
 
   stopImportIntegration(): void {

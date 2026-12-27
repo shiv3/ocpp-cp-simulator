@@ -497,7 +497,9 @@ export class OutageLifecycle {
     // Offline: events at or below OfflineQueuingSeverity are queued
     // (N07.FR.04, N08.FR.03) until the next boot is Accepted (#538).
     host.monitorEvaluation()?.setOffline();
-    connectors.forEach((connector) => connector.cleanup());
+    // Without a connection a vehicle goes on charging, without power not (#1691).
+    const power = !host.power().poweredOff;
+    connectors.forEach((connector) => connector.cleanup({ power }));
     host.reservationManager().dispose();
     // The Local Authorization List is kept: it is what authorizes while the
     // connection is down (§3.5.3, LocalAuthorizeOffline), so a connection

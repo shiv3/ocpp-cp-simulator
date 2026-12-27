@@ -10,6 +10,9 @@ import {
   type SimulatorConfigInput,
 } from "@ocpp-cp-simulator/contracts/index";
 import type { ScenarioDefinition } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioTypes";
+import { importPowerW } from "@ocpp-cp-simulator/core/cp/domain/connector/metering";
+import { realClock } from "@ocpp-cp-simulator/core/cp/shared/clock";
+import { processClock } from "../timeScale";
 import { TRANSACTIONS_EVENTS_SCOPE } from "./eventScopes";
 import type { FileReloadEvent } from "./FileReloadManager";
 import type { CPRegistry } from "./CPRegistry";
@@ -46,7 +49,7 @@ export function createRegistryEventBridge(
   });
 
   const unsubscribeBus = deps.bus.subscribe("*", (env) => {
-    emitCp(io, env);
+    emitCp(io, deps.registry, env);
     maybeEmitUpdated(io, deps.registry, lastSummaryByCp, env.cpId);
   });
 
@@ -107,7 +110,44 @@ const TRANSACTION_EVENTS: ReadonlySet<string> = new Set([
   "transaction_stopped",
 ]);
 
-function emitCp(io: SocketIoServer, env: BusEventEnvelope): void {
+/** Events that carry the connector's power (`powerW`) on this wire. */
+const POWER_EVENTS: ReadonlySet<string> = new Set([
+  "meter_value",
+  "connector_status",
+]);
+
+/**
+ * `evt` as a console needs it: with the connector's power at this instant, and
+ * the stations' time when that is not the platform's. Both are read here, once
+ * somebody listens, and only for this wire: JSON Lines output is unchanged.
+ */
+function withStationView(
+  registry: CPRegistry,
+  env: BusEventEnvelope,
+): Parameters<typeof eventToWire>[0] {
+  const { evt } = env;
+  const clock = processClock();
+  const timestamp =
+    clock === realClock
+      ? {}
+      : { timestamp: new Date(clock.now()).toISOString() };
+  if (!POWER_EVENTS.has(evt.event)) return { ...evt, ...timestamp };
+  const data = evt.data as { connectorId: number };
+  const connector = registry
+    .get(env.cpId)
+    ?.chargePoint.getConnector(data.connectorId);
+  return {
+    event: evt.event,
+    data: connector ? { ...data, powerW: importPowerW(connector) } : data,
+    ...timestamp,
+  };
+}
+
+function emitCp(
+  io: SocketIoServer,
+  registry: CPRegistry,
+  env: BusEventEnvelope,
+): void {
   const rooms = [env.cpId, "*"];
   if (TRANSACTION_EVENTS.has(env.evt.event))
     rooms.push(TRANSACTIONS_EVENTS_SCOPE);
@@ -115,7 +155,7 @@ function emitCp(io: SocketIoServer, env: BusEventEnvelope): void {
   const envelope = eventEnvelopeSchema.parse({
     kind: "cp",
     cpId: env.cpId,
-    evt: eventToWire(env.evt),
+    evt: eventToWire(withStationView(registry, env)),
     // Only when the daemon runs with --event-seq: without it the key is absent.
     ...(env.seq === undefined ? {} : { seq: env.seq }),
   });

@@ -6,20 +6,72 @@ import {
   EV_PRESETS,
   type EVSettings,
 } from "@ocpp-cp-simulator/core/cp/domain/connector/EVSettings";
+import { resolveVehicleBehaviorConfig } from "@ocpp-cp-simulator/core/cp/domain/connector/vehicleBehaviorPresets";
 import { OCPPStatus } from "@ocpp-cp-simulator/core/cp/domain/types/OcppTypes";
 
 import { t } from "@/i18n";
 import type { BatteryTone } from "./EvBattery.types";
 import { curveDurationMin, curvePeakKw, type PowerPoint } from "./powerCurve";
 
+/** What ends the session on the vehicle's side, for the battery. */
+export interface ChargeTarget {
+  /** The SoC it comes down to; null when that cannot be said. */
+  soc: number | null;
+  /** The energy the driver asked for, when that is what ends it. */
+  energyKwh?: number;
+  reached: boolean;
+  /** Energy still to charge until then, in kWh; null without a SoC. */
+  remainingKwh: number | null;
+}
+
+/**
+ * The target that applies: the SoC of the vehicle behavior's intent, else the
+ * EV settings' target SoC, or the energy the intent asks for when that is
+ * delivered first (`objectiveOf` of the vehicle model: the first one met ends
+ * the demand). `addedKwh` is null without a transaction: an energy asked for
+ * then has no place on the battery.
+ */
+export function chargeTarget(
+  ev: EVSettings,
+  soc: number | null,
+  addedKwh: number | null,
+): ChargeTarget {
+  const intent = resolveVehicleBehaviorConfig(ev.vehicleBehavior)?.intent;
+  const targetSoc = intent?.targetSoc ?? ev.targetSoc;
+  const capacity = ev.batteryCapacityKwh;
+  const bySoc: ChargeTarget = {
+    soc: targetSoc,
+    reached: soc != null && soc >= targetSoc,
+    remainingKwh:
+      soc == null ? null : (Math.max(0, targetSoc - soc) / 100) * capacity,
+  };
+  if (intent?.requestedEnergyWh === undefined) return bySoc;
+  const energyKwh = intent.requestedEnergyWh / 1000;
+  if (addedKwh === null) {
+    return { soc: null, energyKwh, reached: false, remainingKwh: null };
+  }
+  const remainingKwh = Math.max(0, energyKwh - addedKwh);
+  if (bySoc.remainingKwh !== null && bySoc.remainingKwh < remainingKwh) {
+    return bySoc;
+  }
+  return {
+    soc:
+      soc != null && capacity > 0
+        ? Math.min(100, soc + (remainingKwh / capacity) * 100)
+        : null,
+    energyKwh,
+    reached: remainingKwh === 0,
+    remainingKwh,
+  };
+}
+
 /** Fill colour by state: a fault wins, then a reached target, then charging. */
 export function batteryTone(
   status: OCPPStatus,
-  soc: number | null,
-  targetSoc: number,
+  targetReached: boolean,
 ): BatteryTone {
   if (status === OCPPStatus.Faulted) return "faulted";
-  if (soc != null && soc >= targetSoc) return "full";
+  if (targetReached) return "full";
   if (status === OCPPStatus.Charging) return "charging";
   return "idle";
 }

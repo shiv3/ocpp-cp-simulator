@@ -36,6 +36,33 @@ describe("NodeSqliteDatabase", () => {
     }
   });
 
+  // #1730: Bun's own cache holds 20 texts, and a station uses more.
+  it("compiles each statement once, however many there are", () => {
+    const db = NodeSqliteDatabase.open(":memory:");
+    const inner = (db as unknown as { db: { prepare(sql: string): unknown } })
+      .db;
+    const prepare = vi.spyOn(inner, "prepare");
+    try {
+      for (let round = 0; round < 3; round++) {
+        for (let i = 0; i < 40; i++) {
+          db.run(
+            `INSERT OR REPLACE INTO kv (key, value) VALUES (?, ? || '-${i}')`,
+            [`k${i}`, String(round)],
+          );
+        }
+        expect(
+          db.get<{ value: string }>("SELECT value FROM kv WHERE key = ?", [
+            "k39",
+          ])?.value,
+        ).toBe(`${round}-39`);
+      }
+      expect(prepare).toHaveBeenCalledTimes(41);
+    } finally {
+      db.close();
+    }
+    expect(() => db.all("SELECT key FROM kv")).toThrow();
+  });
+
   it("round-trips rows as plain objects and answers null for no row", () => {
     const db = NodeSqliteDatabase.open(":memory:");
     try {

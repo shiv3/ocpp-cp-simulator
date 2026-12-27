@@ -1,6 +1,6 @@
 import { dirname } from "node:path";
 import { mkdirSync, existsSync } from "node:fs";
-import type { DatabaseSync, SQLInputValue } from "node:sqlite";
+import type { DatabaseSync, SQLInputValue, StatementSync } from "node:sqlite";
 
 import type {
   Database,
@@ -8,6 +8,7 @@ import type {
   SqlRow,
 } from "../../domain/persistence/Database";
 import { createPrivateDatabaseFile } from "./createPrivateDatabaseFile";
+import { KeptStatements } from "./KeptStatements";
 import { runMigrations } from "./schema";
 
 /**
@@ -22,7 +23,11 @@ import { runMigrations } from "./schema";
  * written to stderr, would land in JSON Lines consumers' error logs.
  */
 export class NodeSqliteDatabase implements Database {
-  private constructor(private readonly db: DatabaseSync) {}
+  private readonly statements: KeptStatements<StatementSync>;
+
+  private constructor(private readonly db: DatabaseSync) {
+    this.statements = new KeptStatements((sql) => db.prepare(sql));
+  }
 
   static open(path: string): NodeSqliteDatabase {
     if (path !== ":memory:") {
@@ -39,6 +44,7 @@ export class NodeSqliteDatabase implements Database {
     db.exec("PRAGMA foreign_keys = ON;");
     const adapter = new NodeSqliteDatabase(db);
     runMigrations(adapter);
+    adapter.statements.clear();
     return adapter;
   }
 
@@ -47,24 +53,25 @@ export class NodeSqliteDatabase implements Database {
   }
 
   run(sql: string, params: SqlParam[] = []): void {
-    this.db.prepare(sql).run(...this.coerce(params));
+    this.statements.of(sql).run(...this.coerce(params));
   }
 
   all<T = SqlRow>(sql: string, params: SqlParam[] = []): T[] {
-    return this.db
-      .prepare(sql)
+    return this.statements
+      .of(sql)
       .all(...this.coerce(params))
       .map((row) => ({ ...row }) as T);
   }
 
   get<T = SqlRow>(sql: string, params: SqlParam[] = []): T | null {
-    const row = this.db.prepare(sql).get(...this.coerce(params));
+    const row = this.statements.of(sql).get(...this.coerce(params));
     // Rows come back with a null prototype; hand out plain objects like
     // bun:sqlite does.
     return row === undefined ? null : ({ ...row } as T);
   }
 
   close(): void {
+    this.statements.clear();
     this.db.close();
   }
 

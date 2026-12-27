@@ -61,6 +61,7 @@ function createMockChargePoint(
     ocppIdentity: "test-cp",
     getConnector: () => connector,
     notifyOutgoingCall: () => {},
+    stationStore: { checkpoint: () => {} },
     error: undefined,
     events: { emit: () => {} },
     configuration: {

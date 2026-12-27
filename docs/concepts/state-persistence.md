@@ -385,7 +385,8 @@ that daemon.
 **What stays with the station**, with and without a database, because the file
 does not cover it: its connection settings, labels and behaviors, its scenarios,
 the installed certificates (not the private keys, which a rebuilt station never
-has) and the automatic traffic settings of its connectors. Up to v0.11.0 an
+has) and the automatic traffic settings of its connectors. Station options set
+with `cp.options.set` are gone, as after a restart. Up to v0.11.0 an
 import into a daemon with a database cleared the automatic traffic settings.
 
 ## Reset

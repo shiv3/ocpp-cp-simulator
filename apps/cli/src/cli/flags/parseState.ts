@@ -82,6 +82,8 @@ export interface ParseState {
   stateDb: string | null;
   /** `--log-db-max-rows-per-cp`; undefined = env or the 10,000 default. */
   logDbMaxRowsPerCp: number | undefined;
+  /** `--rpc-rate-limit`; undefined = the default. */
+  rpcRatePerSec: number | undefined;
   logFormat: "plain" | "json";
   healthPath: string;
   readonly corsOrigins: string[];
@@ -213,6 +215,7 @@ export function createParseState(): ParseState {
     connectRestored: true,
     cpBulkWaitMs: CP_BULK_WAIT_MS,
     logDbMaxRowsPerCp: undefined,
+    rpcRatePerSec: undefined,
     extraWsHeaders: {},
     extraWsSubprotocols: [],
     soapCallbackUrl: null,

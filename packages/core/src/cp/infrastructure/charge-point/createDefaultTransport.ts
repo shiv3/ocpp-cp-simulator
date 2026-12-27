@@ -62,6 +62,8 @@ export function createDefaultTransport(
     ctx.cpoName,
     ctx.tls,
   );
+  // What a frame says is stored before the CSMS can know it.
+  socket.observers.on("frameLeaving", () => cp.stationStore.checkpoint());
   // The reconnect back-off and a simulated outage run on the station's clock.
   socket.setClock(cp.clock);
   const rawFrames = new RawFrameSender(socket, () => cp.clock);

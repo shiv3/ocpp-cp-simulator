@@ -23,7 +23,7 @@ related:
   - security-profiles.md
   - variable-monitoring.md
   - display-messages.md
-updated: 2026-12-25
+updated: 2026-12-27
 ---
 
 # State persistence
@@ -167,6 +167,29 @@ load (fewer `--behavior` files), or a behavior the station cannot run, is left o
 value is kept as it is until a selection is set (a `cp.update` that names none writes it back unchanged). The `behavior_params` column follows the same rule: while the selection is kept, a `cp.update` that names no `behaviorParams` writes the stored params back too, so a later run that has the file again finds the params of that behavior. A value that cannot be
 read selects no behavior. Only ids are stored, never code
 ([Control plane → Behaviors](control-plane.md#behaviors)).
+
+## When the connector row is written
+
+The register and the SoC of a charging connector move every second. Their row in `connector_runtime` is not written each
+time: a moved register marks it as behind memory, and it is written at the next checkpoint
+(`RepositoryStationStore.connectorMoved` / `checkpoint`):
+
+- a change of status, availability, cable or transaction, which writes the row at once as before;
+- **before every frame the station writes** (OCPP-J) or posts (SOAP), and before a message joins the stored queue. A
+  register the CSMS was told, or will be told from the queue, is therefore never ahead of the database, also when the
+  process is killed;
+- a sample added to the transaction-end history;
+- any other write of the same station, and any read of the row;
+- the end of a `clock.advance` / `clock.settle` on the [stepped clock](simulated-time.md), for all stations in one
+  database transaction;
+- the export and the import of a snapshot, a rebuild (`cp.update`) and a graceful shutdown;
+- at the latest 5 s of wall time after the register moved, for all stations in one database transaction. The bound is
+  wall time also with `--time-scale` and on the stepped clock.
+
+A process that is killed can lose the energy since the last checkpoint: at most 5 s of wall time, and nothing the CSMS
+knows. With a time scale of 60 that is up to five minutes of simulated charging. The API answers from memory, so it never shows a stored value that
+is behind. Someone who reads the SQLite file directly while the daemon runs sees the last checkpoint. A write that fails
+is reported and tried again at the next checkpoint.
 
 ## Migrations
 

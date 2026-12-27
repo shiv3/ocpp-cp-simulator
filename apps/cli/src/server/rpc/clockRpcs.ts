@@ -4,6 +4,7 @@ import type {
   Params,
   Result,
 } from "@ocpp-cp-simulator/contracts/index";
+import { checkpointAll } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/checkpoints";
 import type { SteppedResult } from "@ocpp-cp-simulator/core/cp/infrastructure/time/steppedTime";
 import {
   processClockInfo,
@@ -108,12 +109,14 @@ export async function advanceClock(
         : typeof params.to === "number"
           ? params.to
           : Date.parse(params.to);
-    return toWire(
-      await time.advance(
-        to === undefined ? { by: params.by as number } : { to },
-        stepOptions(params),
-      ),
+    const result = await time.advance(
+      to === undefined ? { by: params.by as number } : { to },
+      stepOptions(params),
     );
+    // Whoever drives the clock finds in the database what the answer stands
+    // for.
+    checkpointAll();
+    return toWire(result);
   } catch (err) {
     if (err instanceof RangeError) {
       throw new RpcFailure("invalid_params", err.message);
@@ -126,5 +129,7 @@ export async function advanceClock(
 export async function settleClock(
   params: Params<"clock.settle">,
 ): Promise<Result<"clock.settle">> {
-  return toWire(await stepped().settle(stepOptions(params)));
+  const result = await stepped().settle(stepOptions(params));
+  checkpointAll();
+  return toWire(result);
 }

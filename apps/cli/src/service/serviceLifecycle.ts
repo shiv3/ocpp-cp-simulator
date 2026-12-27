@@ -9,7 +9,11 @@ import type {
   ScenarioExecutionContext,
 } from "@ocpp-cp-simulator/core/cp/application/scenario/ScenarioTypes";
 import type { ChargingSessionRecorder } from "@ocpp-cp-simulator/core/cp/application/services/ChargingSessionRecorder";
-import type { ScenarioPositionSnapshot } from "@ocpp-cp-simulator/core/cp/domain/persistence/ConnectorRuntimeRepository";
+import type { Connector } from "@ocpp-cp-simulator/core/cp/domain/connector/Connector";
+import type {
+  ConnectorRuntimeSnapshot,
+  ScenarioPositionSnapshot,
+} from "@ocpp-cp-simulator/core/cp/domain/persistence/ConnectorRuntimeRepository";
 import type { StateHistoryEntry } from "@ocpp-cp-simulator/core/cp/domain/services/StateSnapshot";
 import type { ScenarioRunRecorder } from "@ocpp-cp-simulator/core/cp/application/verification/ScenarioRunRecorder";
 import { redactSensitiveText } from "@ocpp-cp-simulator/core/cp/shared/redaction";
@@ -73,6 +77,8 @@ export function cleanup(
   host.autoTraffic.clear();
   host.autoTrafficPickers.clear();
 
+  // The teardown changes the station; what it was until here is stored first.
+  if (!permanent) host.chargePoint.stationStore.checkpoint();
   // #447: detached before the teardown, so a shutdown leaves running
   // sessions open for the next start to reconcile.
   host.sessionRecorder.dispose();
@@ -84,6 +90,8 @@ export function cleanup(
   // so the replacement owns the row. The row itself stays.
   host.runtime.dispose(permanent);
   detachConnectorEventForwarders(host);
+  if (!permanent) host.chargePoint.stationStore.checkpoint();
+  host.chargePoint.stationStore.close();
   for (const unsub of host.unsubscribes) {
     unsub();
   }
@@ -131,10 +139,26 @@ export function setupMeterValueCallbacks(host: ServiceLifecycleHost): void {
   });
 }
 
+/** What the connector's row holds now. */
+export function runtimeOf(
+  host: Pick<ServiceLifecycleHost, "scenarioPositionByConnector">,
+  connector: Connector,
+  connectorId: number,
+): ConnectorRuntimeSnapshot {
+  return {
+    ...connector.snapshotRuntime(),
+    // Persist whichever scenario position we last captured for this
+    // connector, so the row stays a self-consistent snapshot even
+    // when the trigger is a connector field change (status/meter/…)
+    // rather than a scenario node completion.
+    scenarioPosition: host.scenarioPositionByConnector.get(connectorId) ?? null,
+  };
+}
+
 /**
- * Persist the connector's current runtime snapshot to the daemon DB.
- * Called from every event listener that touches a persisted field
- * (status, availability, transaction, meter, soc). No-op when the
+ * Persist the connector's current runtime snapshot to the daemon DB, now.
+ * Called from every event listener that touches the status, the availability
+ * or the transaction; a moved register waits for a checkpoint instead. No-op when the
  * daemon is running without `--state-db`. Errors are swallowed and
  * logged: a transient SQLite write failure should not crash an
  * in-flight OCPP transaction.
@@ -149,15 +173,7 @@ export function persistConnectorRuntime(
     host.chargePoint.stationStore.changed({
       slice: "connector",
       connectorId,
-      runtime: {
-        ...connector.snapshotRuntime(),
-        // Persist whichever scenario position we last captured for this
-        // connector, so the row stays a self-consistent snapshot even
-        // when the trigger is a connector field change (status/meter/…)
-        // rather than a scenario node completion.
-        scenarioPosition:
-          host.scenarioPositionByConnector.get(connectorId) ?? null,
-      },
+      runtime: runtimeOf(host, connector, connectorId),
     });
   } catch (err) {
     console.warn(

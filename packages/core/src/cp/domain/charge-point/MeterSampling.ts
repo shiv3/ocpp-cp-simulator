@@ -50,6 +50,7 @@ export interface MeterSamplingHost {
     | "id"
     | "ocppVersion"
     | "recordTxEndedSample"
+    | "stationStore"
     | "sendMeterValue"
     | "sendScheduledMeterValue"
     | "topology"
@@ -301,6 +302,8 @@ export class MeterSampling {
       },
     ];
     connector.patchTransaction({ txEndedSamples: next });
+    // A sample taken is a checkpoint, also when no frame carries it.
+    this.host.chargePoint.stationStore.checkpoint();
   }
 
   /**

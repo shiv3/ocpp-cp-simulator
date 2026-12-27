@@ -181,6 +181,7 @@ import {
   cleanup,
   persistConnectorRuntime,
   recordScenarioOnTimeline,
+  runtimeOf,
   setupMeterValueCallbacks,
   type ServiceLifecycleHost,
 } from "./service/serviceLifecycle";
@@ -1720,6 +1721,8 @@ export class CLIChargePointService {
       notifySessionSettled: (info) => self().notifySessionSettled(info),
       persistConnectorRuntime: (connector, connectorId) =>
         self().persistConnectorRuntime(connector, connectorId),
+      runtimeOf: (connector, connectorId) =>
+        runtimeOf(self().serviceLifecycleHost(), connector, connectorId),
       handleConnectAutoStart: () => self().handleConnectAutoStart(),
       handleStatusAutoStart: (connectorId, status) =>
         self().handleStatusAutoStart(connectorId, status),

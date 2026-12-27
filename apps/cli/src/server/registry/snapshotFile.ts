@@ -40,6 +40,7 @@ export function exportSnapshotFile(
 ): SnapshotFile {
   const svc = ctx.services.get(cpId);
   if (!svc) throw new SnapshotStationNotFoundError(cpId);
+  svc.chargePoint.stationStore.checkpoint();
   return snapshotFileOf(svc.chargePoint, appVersion(), includeSecrets);
 }
 
@@ -69,6 +70,7 @@ export function importSnapshotFile(
       `charge point ${cpId} is online (a SOAP charge point always counts as online); disconnect it before importing a snapshot`,
     );
   }
+  chargePoint.stationStore.checkpoint();
   const prepared = prepareImport(
     database,
     {

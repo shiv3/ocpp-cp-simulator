@@ -1,6 +1,9 @@
 import type { DisplayMessage } from "../../../station-kernel/displayMessages";
 import type { ChargePointRepositories } from "./ChargePointRepositories";
-import type { ConnectorRuntimeSnapshot } from "./ConnectorRuntimeRepository";
+import type {
+  CheckpointedStore,
+  ConnectorRuntimeSnapshot,
+} from "./ConnectorRuntimeRepository";
 import type { StoredPendingMessage } from "./PendingMessageRepository";
 import type { OCPPAvailability } from "../types/OcppTypes";
 import type { StoredConfigurationOverride } from "./ConfigurationOverrideRepository";
@@ -15,14 +18,75 @@ import type {
  * {@link StationStore} over the per-slice repositories of one charge point
  * (the existing tables, no change to them). A write goes to the repository of
  * its slice at the moment the window tells the store, as the window used to
- * call it.
+ * call it. The exception is a connector whose register moved
+ * ({@link connectorMoved}): its row waits for a checkpoint. Every other write
+ * of the station and every read of the row is one, so neither shows a
+ * register older than the rest.
  */
-export class RepositoryStationStore implements StationStore {
+export class RepositoryStationStore implements StationStore, CheckpointedStore {
+  /** The connectors whose row is behind memory, and how to read each. */
+  private readonly behind = new Map<number, () => ConnectorRuntimeSnapshot>();
+  private closed = false;
+
   /** `cpId` keys the rows of the tables that hold several stations. */
   constructor(
     private readonly repositories: ChargePointRepositories,
     private readonly cpId: string,
   ) {}
+
+  /**
+   * Only the register or the SoC of a connector moved, which a charging one
+   * does every second. The row is written at the next {@link checkpoint},
+   * within a few seconds of wall time at the latest.
+   */
+  connectorMoved(
+    connectorId: number,
+    read: () => ConnectorRuntimeSnapshot,
+  ): void {
+    const { checkpoints } = this.repositories.connectorRuntime;
+    if (this.closed || !checkpoints) return;
+    this.behind.set(connectorId, read);
+    checkpoints.note(this);
+  }
+
+  /**
+   * Write the rows that are behind memory. Called before every frame the
+   * station writes, so that the CSMS never knows a register the database does
+   * not. A failure is reported and the rows stay behind, to be tried again.
+   */
+  checkpoint(): void {
+    if (this.behind.size > 0) this.writeBehind();
+  }
+
+  writeBehind(): () => void {
+    const rows = [...this.behind];
+    this.behind.clear();
+    this.repositories.connectorRuntime.checkpoints?.settled(this);
+    for (const [connectorId, read] of rows) {
+      try {
+        this.repositories.connectorRuntime.save(this.cpId, connectorId, read());
+      } catch (err) {
+        console.warn(
+          `[state] failed to store connector ${this.cpId}:${connectorId}:`,
+          err,
+        );
+        this.connectorMoved(connectorId, read);
+      }
+    }
+    return () => {
+      for (const [connectorId, read] of rows) {
+        this.connectorMoved(connectorId, read);
+      }
+    };
+  }
+
+  /** This store's station is gone or replaced: the row belongs to someone
+   *  else from here on, so nothing is written late. */
+  close(): void {
+    this.closed = true;
+    this.behind.clear();
+    this.repositories.connectorRuntime.checkpoints?.settled(this);
+  }
 
   load(): StoredStation {
     const { repositories: r } = this;
@@ -75,6 +139,7 @@ export class RepositoryStationStore implements StationStore {
   }
 
   loadConnector(connectorId: number): ConnectorRuntimeSnapshot | null {
+    this.checkpoint();
     return this.repositories.connectorRuntime.load(this.cpId, connectorId);
   }
 
@@ -102,6 +167,8 @@ export class RepositoryStationStore implements StationStore {
 
   changed(change: StationChange): void {
     const r = this.repositories;
+    if (change.slice === "connector") this.behind.delete(change.connectorId);
+    this.checkpoint();
     switch (change.slice) {
       case "localAuthList":
         if (change.state) r.localAuthList.save(change.state);

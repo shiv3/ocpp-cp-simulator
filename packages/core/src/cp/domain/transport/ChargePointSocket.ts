@@ -45,6 +45,8 @@ export interface TransportObserverEvents {
    *  certificate while the renewed one was unconfirmed; the renewed one is
    *  discarded (A02.FR.29 reports it). */
   renewedClientCertificateDiscarded: Record<string, never>;
+  /** A text frame is about to be written to the socket. */
+  frameLeaving: Record<string, never>;
   /** A text frame left the socket (after the network simulation released it
    *  and the physical write succeeded). `raw` is the frame as written: the
    *  wire as it is, not redacted (the log lines and the trace are). */

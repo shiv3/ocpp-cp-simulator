@@ -108,6 +108,21 @@ export interface ScenarioPositionSnapshot {
   executedNodes: string[];
 }
 
+/** A store with rows that may be behind memory. */
+export interface CheckpointedStore {
+  /** Write them now; a row that fails is reported and stays behind. Returns
+   *  what marks them all behind again, for a commit that failed. */
+  writeBehind(): () => void;
+}
+
+/** Bounds how long a row stays behind memory. */
+export interface CheckpointSchedule {
+  /** `store` has something unsaved: have it written before long. */
+  note(store: CheckpointedStore): void;
+  /** `store` has nothing unsaved any more. */
+  settled(store: CheckpointedStore): void;
+}
+
 /**
  * Storage for {@link ConnectorRuntimeSnapshot}s, keyed on
  * `(cp_id, connector_id)`. Writes are idempotent: callers send the
@@ -115,6 +130,9 @@ export interface ScenarioPositionSnapshot {
  * repository upserts the row.
  */
 export interface ConnectorRuntimeRepository {
+  /** When rows that may wait are written; `null`: saving keeps nothing. */
+  readonly checkpoints: CheckpointSchedule | null;
+
   /** Read the last-saved runtime snapshot for `(cpId, connectorId)`, or
    *  `null` if nothing is stored. Called during restore. */
   load(cpId: string, connectorId: number): ConnectorRuntimeSnapshot | null;
@@ -142,6 +160,7 @@ export interface ConnectorRuntimeRepository {
  * code stay unconditional without sprinkling `if (repo)` everywhere.
  */
 export class NoopConnectorRuntimeRepository implements ConnectorRuntimeRepository {
+  readonly checkpoints = null;
   load(): ConnectorRuntimeSnapshot | null {
     return null;
   }

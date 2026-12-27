@@ -3,11 +3,14 @@ import type { ForwarderHost } from "./forwarderHost";
 
 export function attachConnectorEventForwarders(host: ForwarderHost): void {
   host.chargePoint.connectors.forEach((connector, connectorId) => {
-    // Runtime persistence: every event that mutates a field in
-    // ConnectorRuntimeSnapshot triggers a full snapshot upsert.
-    // Snapshots are small (one row, ~10 columns) and writes are
-    // throttled naturally by event frequency, so we don't batch.
+    // Runtime persistence: an event that changes the session or the status
+    // writes the connector's row at once. The register and the SoC move every
+    // second while it charges, so they only mark the row as behind; it is
+    // written at the next checkpoint (docs/concepts/state-persistence.md).
     const persist = () => host.persistConnectorRuntime(connector, connectorId);
+    const runtime = () => host.runtimeOf(connector, connectorId);
+    const moved = () =>
+      host.chargePoint.stationStore.connectorMoved(connectorId, runtime);
     host.connectorUnsubscribes.push(
       connector.events.on("statusChange", persist),
     );
@@ -67,9 +70,9 @@ export function attachConnectorEventForwarders(host: ForwarderHost): void {
       ),
     );
     host.connectorUnsubscribes.push(
-      connector.events.on("meterValueChange", persist),
+      connector.events.on("meterValueChange", moved),
     );
-    host.connectorUnsubscribes.push(connector.events.on("socChange", persist));
+    host.connectorUnsubscribes.push(connector.events.on("socChange", moved));
     host.connectorUnsubscribes.push(
       connector.events.on("availabilityChange", ({ availability }) => {
         host.emit({

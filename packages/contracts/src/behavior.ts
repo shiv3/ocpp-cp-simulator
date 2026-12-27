@@ -374,9 +374,10 @@ export interface SendOptions {
    * Also run the CSMS answer through the station's normal response handling
    * (registration, transaction id, authorization cache), as for the station's
    * own message. Off by default for an extra CALL, whose answer is only
-   * returned. A BootNotification is the exception: its answer counts unless
-   * this is `false`, because a boot a behavior sends instead of the station's
-   * own is the station's registration.
+   * returned. A BootNotification sent while the station is not registered is
+   * the exception: it is the station's registration (a behavior that delays
+   * the boot sends it this way), so its answer counts unless this is `false`.
+   * Once the station is registered a boot is an extra CALL like any other.
    */
   readonly applyResponse?: boolean;
 }

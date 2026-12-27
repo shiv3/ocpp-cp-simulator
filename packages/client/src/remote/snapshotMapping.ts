@@ -68,6 +68,7 @@ export function toConnectorSnapshot(
     ...(c.tariffCost ? { tariffCost: c.tariffCost } : {}),
     ...(c.electricalLimit ? { electricalLimit: c.electricalLimit } : {}),
     ...(c.vehicle && { vehicle: c.vehicle }),
+    ...(c.metering && { metering: c.metering }),
   };
 }
 
@@ -179,6 +180,7 @@ export function snapshotToEvents(
       type: "connector-meter",
       connectorId: connector.id,
       meterValue: connector.meterValue,
+      ...(connector.metering && { powerW: connector.metering.powerW }),
     });
     events.push({
       type: "connector-transaction",

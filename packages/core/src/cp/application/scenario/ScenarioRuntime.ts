@@ -23,6 +23,8 @@ import { whenWireQuiet } from "../verification/wireQuiet";
 import { waitForRemoteStart, waitForRemoteStop } from "./remoteTriggerWaits";
 import { waitForCsmsCall, waitForCsmsCallReplacing } from "./csmsCallWaits";
 import { applyExternalLimitNode } from "./externalLimitNode";
+import { stationOptionFromText } from "@ocpp-cp-simulator/contracts/stationOptions";
+import { StationOptionError } from "../../domain/charge-point/StationOptionsControl";
 import type { ScenarioHooks } from "./ScenarioHooks";
 import { runModemCommand } from "../../domain/modem/modemCommands";
 import {
@@ -194,6 +196,9 @@ export const createScenarioExecutorCallbacks = (
   // each own theirs; frames the rules held go out when they are removed).
   let wireArmed = false;
   const wireOwner = `scenario:${(wireOwnerSeq += 1)}`;
+  // The owner of the station options this run wrote (the scenario layer).
+  const optionsOwner = wireOwner;
+  let optionsWritten = false;
   const configKeys = new Set<string>();
   let unlockWritten = false;
   const restoreStationSettings = (): void => {
@@ -464,7 +469,28 @@ export const createScenarioExecutorCallbacks = (
       }
       armedOwners.set(`${behaviorId}:${connector.id}:${nodeId}`, owner);
     },
+    onStationOption: (data) => {
+      const options = chargePoint.stationOptions;
+      optionsWritten = true;
+      if (data.action === "unset") {
+        options.release(optionsOwner, [data.option]);
+        return;
+      }
+      try {
+        options.set(
+          "scenario",
+          stationOptionFromText(data.option, data.value ?? ""),
+          optionsOwner,
+        );
+      } catch (error) {
+        if (error instanceof StationOptionError) {
+          throw new Error(`stationOption: ${error.message}`, { cause: error });
+        }
+        throw error;
+      }
+    },
     onRunEnded: () => {
+      if (optionsWritten) chargePoint.stationOptions.release(optionsOwner);
       restoreStationSettings();
       if (wireArmed) chargePoint.wireRules.disarm(wireOwner);
       for (const hook of openHooks) hook.abort();

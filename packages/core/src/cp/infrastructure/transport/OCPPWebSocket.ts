@@ -15,6 +15,7 @@ import type {
   ChargingStationCallActionV16,
   CsmsCallActionV16,
 } from "@ocpp-cp-simulator/ocpp/index";
+import type { StationSession } from "./ws/stationSession";
 import {
   NetworkSimController,
   type ControllerHost,
@@ -165,6 +166,7 @@ export class OCPPWebSocket implements ChargePointSocket {
 
   // Network simulation
   private _controller: NetworkSimController;
+  private _session: StationSession | null = null;
   private _generationCounter: number = 0;
   private _currentGeneration: GenerationTokenImpl;
   /** Generation of the last socket opened; null before the first connect. */
@@ -241,7 +243,7 @@ export class OCPPWebSocket implements ChargePointSocket {
     this._currentGeneration = new GenerationTokenImpl(this._generationCounter);
     const controllerHost: ControllerHost = {
       writeUpstream: (raw: string) => {
-        writeUpstreamPhysical(this._ws, raw, this._logger);
+        writeUpstreamPhysical(this._ws, raw, this._logger, this._session);
         this.observers.emit("frameSent", { raw });
       },
       dispatchDownstream: (raw: string) => this.injectDownstream(raw),

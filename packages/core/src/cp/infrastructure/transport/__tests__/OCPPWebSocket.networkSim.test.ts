@@ -135,11 +135,14 @@ describe("OCPPWebSocket Network Simulation", () => {
   });
 
   describe("disabled bit-identical behavior", () => {
-    it("sendAction should send synchronously when network sim is disabled", () => {
+    // Lot 5, step 1: the ocpp-ts session writes the socket, and reads it, a
+    // few microtasks after the station; the order and the frames are the same.
+    it("sendAction should send without a delay when network sim is disabled", async () => {
       const gen = ws.currentGeneration();
       const result = ws.sendAction("msg-1", "Heartbeat", {}, gen);
 
       expect(result).toBe(true);
+      await vi.advanceTimersByTimeAsync(0);
       expect(fakeWs.sent.length).toBe(1);
       expect(fakeWs.sent[0]).toContain("Heartbeat");
     });
@@ -170,13 +173,14 @@ describe("OCPPWebSocket Network Simulation", () => {
       expect(settlements[0]).toEqual({ outcome: "written" });
     });
 
-    it("onmessage should dispatch synchronously when disabled", () => {
+    it("onmessage should dispatch without a delay when disabled", async () => {
       const messages: Array<[number, string, string]> = [];
       ws.setMessageHandler((type, id, action) => {
         messages.push([type, id, action]);
       });
 
       fakeWs.simulateMessage(JSON.stringify([2, "msg-1", "Heartbeat", {}]));
+      await vi.advanceTimersByTimeAsync(0);
 
       expect(messages.length).toBe(1);
       expect(messages[0][2]).toBe("Heartbeat");
@@ -646,12 +650,13 @@ describe("OCPPWebSocket Network Simulation", () => {
       expect(fakeWs2.sent.length).toBe(0);
     });
 
-    it("sendAction returns true when socket IS open (disabled + socket open)", () => {
+    it("sendAction returns true when socket IS open (disabled + socket open)", async () => {
       // This is the common case with socket open (from beforeEach setup)
       const gen = ws.currentGeneration();
       const result = ws.sendAction("msg-1", "Heartbeat", {}, gen);
 
       expect(result).toBe(true);
+      await vi.advanceTimersByTimeAsync(0);
       expect(fakeWs.sent.length).toBe(1);
     });
 

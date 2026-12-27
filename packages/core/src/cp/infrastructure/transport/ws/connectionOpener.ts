@@ -18,6 +18,9 @@ import {
 } from "./closeClassification";
 import { checkSelectedSubprotocol } from "../profile/subprotocols";
 import type { OcppWebSocketHost } from "./socketHost";
+import { subprotocolOf } from "@open-ocpp-stack/ocpp-ts/wire";
+import { wireVersionOf } from "../codec/ocppWire";
+import { openStationSession, type StationSession } from "./stationSession";
 
 export class ConnectionOpener {
   constructor(private readonly host: OcppWebSocketHost) {}
@@ -73,6 +76,7 @@ export class ConnectionOpener {
     // Per attempt, so a late open cannot be judged by a newer attempt's state.
     let offeredProtocols: ReadonlyArray<string> = [];
     let attemptSocket: OcppSocket | null = null;
+    let attemptSession: StationSession | null = null;
     const onopenHandler = () => {
       // #1061: the CSMS must have picked one of the versions offered. If it
       // did not, the connection has no agreed OCPP version: close it (1002,
@@ -92,6 +96,42 @@ export class ConnectionOpener {
         attemptSocket?.close(1002, "No matching WebSocket subprotocol");
         return;
       }
+      const socket = attemptSocket;
+      if (socket === null) return;
+      // Lot 5, step 1: on 1.6, an ocpp-ts session takes the socket and
+      // claims every frame, so the station's own correlation still answers
+      // each one. The opener checked the subprotocol; a test double that
+      // tells none speaks the version offered. 2.x is lot 6: there the SDK
+      // also checks the identity (no ':', at most 48 characters), which some
+      // test stations break today.
+      const version = wireVersionOf(this.host.ocppVersion);
+      const session =
+        version !== "1.6"
+          ? null
+          : openStationSession({
+              ws: socket,
+              protocol: selected || subprotocolOf(version),
+              version,
+              url: this.host.url,
+              identity: this.host.chargePointId,
+              hooks: {
+                onText: (raw) => this.host.controller.receiveDownstream(raw),
+                onWriteFailed: (reason) =>
+                  this.host.logger.warn(
+                    `The session did not write a frame: ${reason}`,
+                    LogType.WEBSOCKET,
+                  ),
+              },
+              onRefused: (reason) => {
+                this.host.logger.error(
+                  `The ocpp-ts session refused the connection: ${reason}; closing it`,
+                  LogType.WEBSOCKET,
+                );
+                socket.close(1002, "Session refused");
+              },
+            });
+      attemptSession = session;
+      this.host.session = session;
       opened = true;
       this.host.securityProfileFallback = null;
       this.clearHandshakeTimer();
@@ -104,7 +144,9 @@ export class ConnectionOpener {
       }
     };
     const onmessageHandler = (ev: MessageEvent) => {
-      this.host.controller.receiveDownstream(ev.data.toString());
+      const raw = ev.data.toString();
+      if (attemptSession) attemptSession.received(raw);
+      else this.host.controller.receiveDownstream(raw);
     };
     // #1034: the first error of this attempt, before it opened. Bun 1.4.4
     // puts the cause there and closes with a blank 1006. Closure-local, so a
@@ -124,6 +166,12 @@ export class ConnectionOpener {
     const socketToken = this.host.currentGeneration;
     const oncloseHandler = (ev: CloseEvent) => {
       this.clearHandshakeTimer();
+      if (attemptSession) {
+        attemptSession.closed(ev.code, ev.wasClean);
+        attemptSession.dispose();
+        if (this.host.session === attemptSession) this.host.session = null;
+        attemptSession = null;
+      }
       const closeCause = this.host.closeCauseOf(socketToken);
       // Logged for every socket, stale ones included: it is the only line
       // carrying the real close code of a socket a reset superseded, and the

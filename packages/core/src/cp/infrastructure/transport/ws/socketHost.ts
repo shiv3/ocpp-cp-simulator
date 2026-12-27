@@ -4,6 +4,7 @@
  * methods they call back. The fields stay on `OCPPWebSocket` (tests read them
  * there); the collaborators hold this object, never the facade itself.
  */
+import type { StationSession } from "./stationSession";
 import type { Logger } from "../../../shared/Logger";
 import type { SimClock, TimerHandle } from "../../../shared/clock";
 import type { WsClientOptions } from "../../../shared/WsClientOptions";
@@ -78,6 +79,8 @@ export interface OcppWebSocketFields {
   clientCerts: ClientCertificateState;
   connectionClientCertificate: string | undefined;
   controller: NetworkSimController;
+  /** The ocpp-ts session of the open socket (lot 5, step 1), or null. */
+  session: StationSession | null;
   generationCounter: number;
   currentGeneration: GenerationTokenImpl;
   socketToken: GenerationTokenImpl | null;
@@ -113,7 +116,7 @@ export type OcppWebSocketHost = OcppWebSocketFields & OcppWebSocketCallbacks;
 
 /** Every key of {@link OcppWebSocketFields}, space separated. */
 const FIELD_NAMES =
-  "ws url basicAuth chargePointId logger messageHandler incomingInterceptor pingInterval pingIntervalSeconds reconnectAttempts reconnectPolicy reconnectRandom wsOptions handshakeTimer retryBackOff reconnectTimer clock linkBlockedReason resumeOnLinkRestore onOpenCallback onCloseCallback isManualDisconnect selfRequestedClose lastConnectOptions refusal extraHeaders extraSubprotocols ocppVersion securityProfile authorizationKey securityProfileFallback credentialsChangedAtRuntime cpoName tls clientCerts connectionClientCertificate controller generationCounter currentGeneration socketToken reconnectNotBefore urlPool onCloseTransactionCallback observers pendingReconnectNotice pendingGaveUp disposed".split(
+  "ws url basicAuth chargePointId logger messageHandler incomingInterceptor pingInterval pingIntervalSeconds reconnectAttempts reconnectPolicy reconnectRandom wsOptions handshakeTimer retryBackOff reconnectTimer clock linkBlockedReason resumeOnLinkRestore onOpenCallback onCloseCallback isManualDisconnect selfRequestedClose lastConnectOptions refusal extraHeaders extraSubprotocols ocppVersion securityProfile authorizationKey securityProfileFallback credentialsChangedAtRuntime cpoName tls clientCerts connectionClientCertificate controller session generationCounter currentGeneration socketToken reconnectNotBefore urlPool onCloseTransactionCallback observers pendingReconnectNotice pendingGaveUp disposed".split(
     " ",
   ) as ReadonlyArray<keyof OcppWebSocketFields>;
 

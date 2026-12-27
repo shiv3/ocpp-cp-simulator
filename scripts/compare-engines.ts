@@ -11,6 +11,10 @@
 //   --mixes <n>      how many random mixes besides the written cases (100)
 //   --from <seed>    seed of the first mix (1)
 //   --only <text>    only the cases whose name contains this
+//   --way <text>     only the ways of running whose name contains this
+//
+// Late timers are compared with a tolerance: the seconds of the register keep
+// their grid while the timers of a real clock drift.
 //
 // Exits 1 at any difference and prints the first of each case.
 import path from "node:path";
@@ -19,7 +23,10 @@ import {
   VERSIONS,
   writtenCases,
 } from "../packages/core/src/test/equivalence/cases.ts";
-import { firstDifference } from "../packages/core/src/test/equivalence/compare.ts";
+import {
+  firstDifference,
+  firstDifferenceBeyond,
+} from "../packages/core/src/test/equivalence/compare.ts";
 import { loadEngine } from "../packages/core/src/test/equivalence/engine.ts";
 import {
   runCase,
@@ -42,7 +49,9 @@ const cases = [
   ),
 ].filter((c) => c.name.includes(only));
 
-const WAYS: ReadonlyArray<readonly [string, RunOptions]> = [
+const onlyWay = arg("way", "");
+type Way = readonly [name: string, options: RunOptions];
+const ALL_WAYS: readonly Way[] = [
   [
     "step 15 min",
     { pace: { kind: "stepped", stepMs: 900_000 }, listening: "session" },
@@ -61,6 +70,7 @@ const WAYS: ReadonlyArray<readonly [string, RunOptions]> = [
     { pace: { kind: "late", maxLateMs: 12 }, listening: "session" },
   ],
 ];
+const WAYS = ALL_WAYS.filter(([way]) => way.includes(onlyWay));
 
 const before = await loadEngine(against);
 const after = await loadEngine(path.join(import.meta.dir, ".."));
@@ -73,7 +83,10 @@ for (const test of cases) {
     const a = await runCase(before, test, options);
     const b = await runCase(after, test, options);
     entries += a.length;
-    const d = firstDifference(a, b);
+    const d =
+      options.pace.kind === "late"
+        ? firstDifferenceBeyond({ ms: 1100, amount: 30, share: 0.01 }, a, b)
+        : firstDifference(a, b);
     if (!d) continue;
     failed++;
     console.log(

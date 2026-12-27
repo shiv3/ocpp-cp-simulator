@@ -575,6 +575,12 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
     request = {
       ...request,
       payload: decision.payload as Record<string, unknown>,
+      // A boot sent while the station is not registered (a behavior or
+      // scenario that delays the boot) is the station's registration.
+      applyResponse:
+        request.applyResponse ??
+        (request.action === "BootNotification" &&
+          !this._chargePoint.bootAccepted),
     };
     const id = this.generateMessageId();
     const answer = this._expertCalls.start(id, request);

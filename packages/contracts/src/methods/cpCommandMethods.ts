@@ -169,7 +169,7 @@ export const CP_COMMAND_METHODS = {
         .boolean()
         .optional()
         .describe(
-          "Also apply the CSMS's answer to the station's state (default: only log and return it)",
+          "Also apply the CSMS's answer to the station's state (default: only log and return it; a BootNotification sent while the station is not registered counts as its registration)",
         ),
     }),
     result: ocppCallOutcomeSchema,

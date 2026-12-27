@@ -6775,7 +6775,7 @@
           "type": "boolean"
         },
         "applyResponse": {
-          "description": "Also apply the CSMS's answer to the station's state (default: only log and return it)",
+          "description": "Also apply the CSMS's answer to the station's state (default: only log and return it; a BootNotification sent while the station is not registered counts as its registration)",
           "type": "boolean"
         }
       },

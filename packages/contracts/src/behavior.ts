@@ -370,6 +370,15 @@ export type RandomStream = {
 export interface SendOptions {
   /** Do not wait for the CSMS answer. */
   readonly fireAndForget?: boolean;
+  /**
+   * Also run the CSMS answer through the station's normal response handling
+   * (registration, transaction id, authorization cache), as for the station's
+   * own message. Off by default for an extra CALL, whose answer is only
+   * returned. A BootNotification is the exception: its answer counts unless
+   * this is `false`, because a boot a behavior sends instead of the station's
+   * own is the station's registration.
+   */
+  readonly applyResponse?: boolean;
 }
 
 /** Version-neutral station notifications. */

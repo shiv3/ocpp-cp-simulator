@@ -702,7 +702,8 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
     this._certificates.onBootStatus(status);
     if (
       this._bootGate.status.status === status.status &&
-      status.status !== "Rejected"
+      status.status !== "Rejected" &&
+      status.status !== "Idle"
     ) {
       return;
     }

@@ -1,5 +1,8 @@
 import type { SimClock } from "../../../shared/clock";
-import { BootGate } from "../../../application/state/machines/BootGate";
+import {
+  BootGate,
+  type BootGateStatus,
+} from "../../../application/state/machines/BootGate";
 
 /**
  * The 2.x boot gate (#1338): the answer to the last BootNotification decides
@@ -27,6 +30,15 @@ export class BootGateV201 extends BootGate {
     super(clock);
   }
 
+  /** A start, reset or power restore armed the wait for the first answer
+   *  (`set({ status: "Idle" })`); a gate nobody armed holds nothing back. */
+  private awaitingFirstAnswer = false;
+
+  override set(status: BootGateStatus): void {
+    this.awaitingFirstAnswer = status.status === "Idle";
+    super.set(status);
+  }
+
   override isCallAllowed(action: string): boolean {
     if (action === "BootNotification") return true;
     switch (this.status.status) {
@@ -35,7 +47,7 @@ export class BootGateV201 extends BootGate {
       case "Rejected":
         return false;
       case "Idle":
-        return this.sendsBeforeAnswer();
+        return !this.awaitingFirstAnswer || this.sendsBeforeAnswer();
       default:
         return true;
     }

@@ -1,16 +1,39 @@
 import { nextPeriodicDue } from "../../../station-kernel/timers";
 import type { ChargePoint } from "../charge-point/ChargePoint";
+import {
+  vehicleSyncOf,
+  vehicleTickOf,
+} from "../charge-point/VehicleBehaviorDriver";
+import type { LiveConnectorState } from "../connector/ConnectorLiveState";
 import type { RestorePlan, RestoreReport } from "./restoreSnapshot";
 
 /** The name in `notRestored` for the vehicle at a connector. */
 export const VEHICLE_NOT_RESTORED = "connectors.vehicle";
+
+const VEHICLE_TICK = vehicleTickOf("");
+
+/** Whether the periodic timer `name` keeps its phase. The seconds do only from
+ *  a file that holds the vehicle, so an older one restores as it did. */
+function goesOn(
+  name: string,
+  live: readonly (readonly [number, LiveConnectorState])[],
+): boolean {
+  if (name.startsWith("meterSampling:")) return true;
+  if (!name.startsWith("importTick:") && !name.startsWith(VEHICLE_TICK)) {
+    return false;
+  }
+  const id = Number(name.slice(name.indexOf(":") + 1));
+  return live.some(([of, { vehicle }]) => of === id && vehicle !== undefined);
+}
 
 /**
  * The second half of a restore that keeps the open sessions: what no row
  * holds, put into the station built over the restored rows. The vehicle at each
  * connector comes back with its plug-in time, a running transaction is sampled
  * when it was due, and its register goes on from the fraction of a watt-hour it
- * had reached. Nothing is done for a restore that dropped the sessions.
+ * had reached. The seconds of the vehicle and of the register keep their phase,
+ * and at one instant their order. Nothing is done for a restore that dropped the
+ * sessions.
  *
  * Returns the report of the restore as it is after this. A snapshot of an
  * older build does not hold the vehicle; the report then goes on naming it.
@@ -25,17 +48,24 @@ export function continueConnectors(
     station.getConnector(id)?.liveState.resume(live);
     if (!live.vehicle) vehicles = false;
   }
-  // In the order they were set in: two samples due at the same instant leave
-  // in that order.
-  const deadlines = Object.entries(
-    plan.snapshot.station.timers?.deadlines ?? {},
-  ).sort(([, a], [, b]) => a.seq - b.seq);
+  const saved = plan.snapshot.station.timers?.deadlines ?? {};
+  // In the order they were set in: two that are due at the same instant have
+  // their turn in that order.
+  const deadlines = Object.entries(saved).sort(([, a], [, b]) => a.seq - b.seq);
   const now = station.clock.now();
   for (const [name, { dueAt, periodMs }] of deadlines) {
-    if (!name.startsWith("meterSampling:") || periodMs === undefined) continue;
+    if (periodMs === undefined || !goesOn(name, plan.live)) continue;
     const due = dueAt > now ? dueAt : nextPeriodicDue(dueAt, periodMs, now);
     // More than a period ahead: this clock is behind the one of the snapshot.
-    if (due - now <= periodMs) station.timers.moveEvery(name, due, periodMs);
+    if (due - now > periodMs) continue;
+    if (name.startsWith(VEHICLE_TICK)) {
+      // The restored settings asked for a look now, and the timer would start
+      // with it: the next look is the one that was due.
+      const sync = vehicleSyncOf(name.slice(VEHICLE_TICK.length));
+      if (!(sync in saved)) station.timers.cancel(sync);
+      station.timers.armEvery(name, periodMs);
+    }
+    station.timers.moveEvery(name, due, periodMs);
   }
   return {
     ...plan.report,

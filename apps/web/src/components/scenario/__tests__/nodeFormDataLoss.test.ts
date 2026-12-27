@@ -14,6 +14,7 @@ import {
   type DataTransferNodeData,
   type DelayNodeData,
   type ExternalLimitNodeData,
+  type FrameRuleNodeData,
   type InboundPolicyNodeData,
   type JoinNodeData,
   type MeterValueNodeData,
@@ -246,6 +247,14 @@ const FULL: Record<ScenarioNodeType | ScenarioFlowNodeType, ScenarioNodeData> =
       limitSource: "SO",
       gridCritical: true,
     } satisfies Required<ExternalLimitNodeData>,
+    [ScenarioNodeType.FRAME_RULE]: {
+      ...base,
+      action: "release",
+      ruleId: "hold-1",
+      rules: [
+        { when: { on: "sent:Heartbeat", nth: 2 }, do: "delay", forMs: 500 },
+      ],
+    } satisfies Required<FrameRuleNodeData>,
     [ScenarioNodeType.CALL_RESPONSE]: {
       ...base,
       kind: "result",

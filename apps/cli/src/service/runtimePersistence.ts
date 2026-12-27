@@ -69,7 +69,7 @@ export async function restoreAutoTrafficFromDatabase(
 export function restoreConnectorRuntimeFromDatabase(
   host: RuntimePersistenceHost,
 ): number {
-  if (!host.database) return 0;
+  // Without a database there is something to read only after an import.
   const restored = host.runtime.readBackConnectors();
   for (const [connectorId, snapshot] of restored) {
     // Capture the scenario position so the auto-start path can resume

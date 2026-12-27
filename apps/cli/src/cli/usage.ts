@@ -395,8 +395,9 @@ Options:
           [--keep-open-session] [--keep-waiting-messages]
           [--keep-reservations] [--keep-charging-profiles] [--http-url <url>]
                            Move a charge point's state as one versioned JSON
-                           file (#1085), through a daemon started with
-                           --state-db. export takes it from the live station
+                           file (#1085), through a running daemon (without
+                           --state-db an imported state lives in memory, like
+                           the rest). export takes it from the live station
                            (connected or not); secrets (AuthorizationKey, SIM
                            iccid/imsi) are left out unless --include-secrets,
                            and the file lists them. idTags (cache, local list,

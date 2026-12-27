@@ -23,7 +23,7 @@ related:
   - security-profiles.md
   - variable-monitoring.md
   - display-messages.md
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 # State persistence
@@ -228,8 +228,9 @@ A CSMS can rename a charge point (its OCPP identity, the `cpId` appended to the 
 A snapshot file carries the state of one charge point as one JSON document, so
 it can be copied to another station or another daemon. It is the station's own
 view (`ChargePoint.snapshot()`), not a copy of table rows, so it is the same
-with and without `--state-db`. Importing needs `--state-db`: the file is written
-into the stored rows, and the station is then brought up from them.
+with and without `--state-db`. An import writes the file into the stored rows
+and brings the station up from them; without `--state-db` see
+[below](#importing-without-a-state-database).
 
 ```shell
 ocpp-cp-sim cp snapshot export --cp-id CP001 --out cp001.json
@@ -365,6 +366,27 @@ stopped. Neither is in `notRestored` when kept.
 
 The control plane carries a file of up to 900,000 bytes; a larger station state
 cannot go through it.
+
+### Importing without a state database
+
+The same checks and the same result as with one: the file is written, by the
+same code, into an in-memory database that lives only while the new station is
+built from it. The station then keeps its state in memory like every other one of
+that daemon.
+
+- "Already holds a stored state" is read off the live station: a connector that
+  has run, a changed configuration, a local list, waiting messages and so on. An
+  imported state counts too.
+- The new station is built before the old one goes. If that fails, the old
+  station goes on as it was.
+- **Nothing survives the end of the process**, the imported state included. To
+  keep it, export a new file, or run the daemon with `--state-db`.
+
+**What stays with the station**, with and without a database, because the file
+does not cover it: its connection settings, labels and behaviors, its scenarios,
+the installed certificates (not the private keys, which a rebuilt station never
+has) and the automatic traffic settings of its connectors. Up to v0.11.0 an
+import into a daemon with a database cleared the automatic traffic settings.
 
 ## Reset
 

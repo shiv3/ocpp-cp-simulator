@@ -53,7 +53,7 @@ related:
   - ../concepts/log-format.md
   - ../concepts/local-authorization.md
   - ../concepts/charger-engine.md
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 # CLI (`ocpp-cp-sim`)
@@ -926,7 +926,8 @@ The verdict fields and every `code` / `stage` are listed under
 ### cp snapshot
 
 `ocpp-cp-sim cp snapshot export|import` moves one charge point's state as one
-versioned JSON file (#1085) through a daemon started with `--state-db`. What is
+versioned JSON file (#1085) through a running daemon, with or without
+`--state-db` (without it nothing survives the end of the daemon). What is
 and is not in the file, the redaction and versioning rules and the import
 checks are in [State persistence → Snapshots](../concepts/state-persistence.md#snapshots-moving-a-charge-points-state-1085).
 

@@ -164,7 +164,6 @@ export class Connector {
   /** Energy exported so far in Wh (a V2X term, #615), as a float; runtime
    *  only. */
   private exportWh = 0;
-  private exportTickedAt: number | null = null;
   private readonly energy: ConnectorEnergy = new ConnectorEnergy({
     now: () => this.clock.now(),
     meterValueWh: () => this.meterValueWh,
@@ -185,16 +184,11 @@ export class Connector {
     setExportWh: (v) => {
       this.exportWh = v;
     },
-    exportTickedAt: () => this.exportTickedAt,
-    setExportTickedAt: (v) => {
-      this.exportTickedAt = v;
-    },
     socMeterSyncEnabled: () => this.socMeterSyncEnabledValue,
     meterRealism: () => this._meterRealism,
     evSettings: () => this._evSettings,
     transaction: () => this.transaction,
     sessionIntent: () => this.sessionIntent(),
-    operatingPoint: () => this.operatingPoint(),
     deliveryPlan: (at) => this.power.deliveryPlan(at),
     hasPassed: (armedAt) => this.clock.hasPassed?.(armedAt) ?? true,
     change: (make) => this.change(make),
@@ -358,7 +352,7 @@ export class Connector {
         // affecting the *reported* number while the register kept climbing
         // on its original trajectory.
         getDeliveryFactor: () => this.operatingPoint().deliveryFactor,
-        onTick: () => this.energy.integrateExport(),
+        onTick: () => this.energy.integral.integrate(),
         getScheduleLimitWatts: () => {
           // The register tick is a tick owner: it announces a schedule
           // crossing, the resolve itself is pure (#327).
@@ -476,6 +470,7 @@ export class Connector {
 
   /** Energy exported so far in whole Wh (`Energy.Active.Export.Register`). */
   get exportRegisterWh(): number {
+    this.energy.integral.integrate();
     return Math.round(this.exportWh);
   }
 
@@ -1160,9 +1155,8 @@ export class Connector {
     this.store.write({ kind: "energyHold", held: false });
     this.invalidIdHoldAtWh = null;
     this.energy.openSessionSoc(this.txView ?? transaction);
-    // The export integral starts with the session, never at the previous one's
-    // last tick (#826 review).
-    this.exportTickedAt = this.clock.now();
+    // Starts with the session, never at the previous one's last second (#826
+    // review).
     this.energy.integral.start();
     this.startConfiguredMeterValue();
     this.eventsEmitter.emit("transactionChange", { transaction });
@@ -1171,7 +1165,6 @@ export class Connector {
   stopTransaction(): void {
     this.meterScheduler.stop();
     this.energy.integral.stop();
-    this.exportTickedAt = null;
     this.store.write({ kind: "transaction.set", transaction: null });
     this.eventsEmitter.emit("transactionChange", { transaction: null });
   }
@@ -1217,7 +1210,6 @@ export class Connector {
   stopAutoMeterValue(): void {
     this.configuredStrategyRunning = false;
     this.change(() => this.meterScheduler.stop());
-    this.exportTickedAt = null;
   }
 
   isAutoMeterValueActive(): boolean {

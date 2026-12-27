@@ -5,7 +5,7 @@ import {
   acceptedPowerW,
   deliveryTermsOf,
   powerCeilingW,
-  setpointExportWOf,
+  exportPowerW,
   type OperatingPointInputs,
 } from "./OperatingPoint";
 
@@ -30,6 +30,10 @@ export interface DeliveryPlan {
   readonly ceilingW: number;
   /** `OperatingPoint.acceptedW` at `at`, with the session at `energy`. */
   acceptedW(at: number, energy: SessionEnergy): number;
+  /** Whether {@link exportW} can be above 0 before {@link until}. */
+  readonly mayExport: boolean;
+  /** `OperatingPoint.exportW` with the session at `energy`. */
+  exportW(energy: SessionEnergy): number;
 }
 
 export interface DeliveryPlanInputs {
@@ -49,9 +53,18 @@ export interface DeliveryPlanInputs {
 export function deliveryPlanOf(inputs: DeliveryPlanInputs): DeliveryPlan {
   const { point, demand, limitsUntil } = inputs;
   const until = Math.min(limitsUntil, demand?.until ?? Infinity);
-  const exportsAlways = (point.meter.realism?.export?.powerW ?? 0) > 0;
-  if (!point.charging || exportsAlways) {
-    return { until, ceilingW: 0, acceptedW: () => 0 };
+  const terms = deliveryTermsOf(point);
+  const { export: forced, bidirectional } = point.meter.realism ?? {};
+  // A discharge ends at the vehicle's SoC floor, so it is asked every second.
+  const mayExport =
+    point.charging &&
+    ((forced?.powerW ?? 0) > 0 ||
+      (bidirectional !== undefined &&
+        (point.schedule.v2x?.dischargeRequestW ?? 0) > 0));
+  const exportW = (energy: SessionEnergy): number =>
+    mayExport ? exportPowerW({ ...point, soc: energy.soc }, terms) : 0;
+  if (!point.charging || (forced?.powerW ?? 0) > 0) {
+    return { until, ceilingW: 0, acceptedW: () => 0, mayExport, exportW };
   }
 
   const demandW = demand?.requestedW ?? Infinity;
@@ -70,9 +83,6 @@ export function deliveryPlanOf(inputs: DeliveryPlanInputs): DeliveryPlan {
     return demandW;
   };
   const initialSoc = point.session.initialSoc;
-  const terms = deliveryTermsOf(point);
-  // A discharge ends at the vehicle's SoC floor, so it is asked every second.
-  const mayExport = point.meter.realism?.bidirectional !== undefined;
   // Fluctuation and ramp-up give every second terms of its own.
   const termsAt = hasTimeOfItsOwn(point.meter.realism)
     ? (at: number) => deliveryTermsOf({ ...point, at })
@@ -83,12 +93,14 @@ export function deliveryPlanOf(inputs: DeliveryPlanInputs): DeliveryPlan {
     // bound, so the sag of this very instant must not lower the ceiling.
     ceilingW: powerCeilingW({ ...terms, lineBoundW: terms.boundW }, demandW),
     acceptedW: (at, energy) =>
-      mayExport && setpointExportWOf({ ...point, soc: energy.soc }) > 0
+      exportW(energy) > 0
         ? 0
         : acceptedPowerW(
             termsAt(at),
             resolveSocForCurve(energy.soc, initialSoc, undefined),
             asksAt(energy),
           ),
+    mayExport,
+    exportW,
   };
 }

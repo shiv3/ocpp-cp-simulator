@@ -214,7 +214,17 @@ export class RepositoryStationStore implements StationStore, CheckpointedStore {
         else r.authorizationCache.clear();
         return;
       case "connector":
-        r.connectorRuntime.save(this.cpId, change.connectorId, change.runtime);
+        try {
+          r.connectorRuntime.save(
+            this.cpId,
+            change.connectorId,
+            change.runtime,
+          );
+        } catch (err) {
+          // The register may never move again: the next checkpoint tries again.
+          this.connectorMoved(change.connectorId, () => change.runtime);
+          throw err;
+        }
         return;
       case "connectorSettings":
         r.connectorSettings.saveAvailability(

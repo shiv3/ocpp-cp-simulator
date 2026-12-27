@@ -209,6 +209,70 @@ describe("discharge under a V2X setpoint (#1159)", () => {
     expect(value(s, "Power.Active.Residual")).toBe("-3600");
   });
 
+  // The export used to be integrated by the tick of the meter strategy only,
+  // with the power of the tick for the whole interval.
+  it("counts the discharge without a meter strategy", () => {
+    const connector = connectorWith({
+      station: 5_000,
+      vehicle: { maxDischargePowerKw: 4 },
+    });
+    connector.addChargingProfile(
+      profile([
+        [0, { operationMode: "CentralSetpoint", setpoint: -3_600 }],
+        [100, { operationMode: "CentralSetpoint", setpoint: -1_800 }],
+      ]),
+    );
+    vi.advanceTimersByTime(60_500);
+    // 3.6 kW is 1 Wh per second, up to the instant of the read.
+    expect(connector.exportRegisterWh).toBe(61); // 60.5, rounded
+    vi.advanceTimersByTime(139_500);
+    // 99 Wh up to 99 s, then 0.5 Wh for each of the 101 seconds to 200 s.
+    expect(connector.exportRegisterWh).toBe(150); // 149.5, rounded
+    // 50 % - 149.5 Wh / 10 kWh
+    expect(connector.soc).toBeCloseTo(48.505, 6);
+  });
+
+  it("counts the same with a slow meter strategy as with a fast one", () => {
+    const exported = [1, 60].map((intervalSeconds) => {
+      const connector = connectorWith({
+        station: 5_000,
+        vehicle: { maxDischargePowerKw: 4, minSocPercent: 49 },
+      });
+      connector.addChargingProfile(
+        profile([[0, { operationMode: "CentralSetpoint", setpoint: -3_600 }]]),
+      );
+      connector.startManualMeterStrategy({
+        kind: "increment",
+        intervalSeconds,
+        incrementValue: 10,
+      });
+      vi.advanceTimersByTime(150_000);
+      return [connector.exportRegisterWh, connector.soc];
+    });
+    // The floor of 49 % is 100 Wh under 50 %.
+    expect(exported).toEqual([
+      [100, 49],
+      [100, 49],
+    ]);
+  });
+
+  it("stops counting when the vehicle stops, and tells whoever listens of the SoC", () => {
+    const connector = connectorWith({
+      station: 5_000,
+      vehicle: { maxDischargePowerKw: 4 },
+    });
+    connector.addChargingProfile(
+      profile([[0, { operationMode: "CentralSetpoint", setpoint: -3_600 }]]),
+    );
+    const heard: Array<number | null> = [];
+    connector.events.on("socChange", ({ soc }) => heard.push(soc));
+    vi.advanceTimersByTime(10_000);
+    expect(heard).toHaveLength(10);
+    connector.status = OCPPStatus.SuspendedEV;
+    vi.advanceTimersByTime(60_000);
+    expect(connector.exportRegisterWh).toBe(10);
+  });
+
   it("follows a charging setpoint as an import cap and then discharges", () => {
     const connector = connectorWith({
       station: 5_000,

@@ -96,8 +96,7 @@ interface Options {
   readonly dischargeW?: number;
   readonly configuration?: ReadonlyArray<readonly [string, string]>;
   readonly minutes?: number;
-  /** Run a meter strategy that ticks this often. Export is integrated on its
-   *  tick, so a case about export needs one. */
+  /** Run a meter strategy that ticks this often. */
   readonly strategySeconds?: number;
   readonly stopsAtTarget?: boolean;
   readonly answers?: Readonly<Record<string, unknown>>;

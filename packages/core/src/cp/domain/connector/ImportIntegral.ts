@@ -34,7 +34,7 @@ export interface ImportIntegralHost {
   /** Whether a timer that is due now and was armed at `armedAt` has had its
    *  turn (`SimClock.hasPassed`). */
   hasPassed(armedAt: number): boolean;
-  /** `meter.energyFromPower` is on and a transaction is there. */
+  /** A transaction is there, and one of the registers follows the power. */
   integrating(): boolean;
   energy(): SessionEnergy;
   planAt(at: number): DeliveryPlan;
@@ -47,7 +47,9 @@ export interface ImportIntegralHost {
   deliver(registerWh: number): void;
   /** Write the register and the SoC it gives, and tell nobody. */
   move(registerWh: number): void;
-  /** {@link move} was called, once or more. */
+  /** Add energy the connector gave back to the export register. */
+  giveBack(wh: number): void;
+  /** {@link move} or {@link giveBack} was called, once or more. */
   moved(): void;
   /** The timer of the second that ends at `at` fires: whoever comes before it
    *  takes its turn. */
@@ -61,7 +63,8 @@ export interface ImportIntegralHost {
 /**
  * `meter.energyFromPower`: the import register as the integral of the power
  * the samples report, computed once a second on the grid that starts with the
- * session.
+ * session. The export register of a V2X session is the integral of the export
+ * power on the same seconds, with and without `energyFromPower`.
  *
  * The seconds are not computed when they pass but when somebody asks: a read
  * of the register, a change of anything the power depends on, a listener. The
@@ -90,7 +93,8 @@ export class ImportIntegral {
   private dueTick = 0;
   private registered = false;
   private computing = false;
-  /** {@link ImportIntegralHost.move} was called since the last `moved`. */
+  /** Energy moved since the last {@link ImportIntegralHost.moved}, and nobody
+   *  was told. */
   private unannounced = false;
   /** Whether the second that ends at `at` is over; see {@link inTurn}. */
   private turn: { readonly at: number; readonly over: boolean } | null = null;
@@ -269,8 +273,8 @@ export class ImportIntegral {
     // Read again every time: writing the register can bring us back here.
     while (this.tickedTo + IMPORT_TICK_MS <= limit) {
       const next = this.tickedTo + IMPORT_TICK_MS;
-      const { ceilingW, until } = this.planFor(next);
-      if (ceilingW === 0) {
+      const { ceilingW, mayExport, until } = this.planFor(next);
+      if (ceilingW === 0 && !mayExport) {
         // Nothing flows: all the seconds up to the next change are the same.
         const last = Math.min(limit, until - 1);
         const ticks = Math.floor((last - this.tickedTo) / IMPORT_TICK_MS);
@@ -295,7 +299,14 @@ export class ImportIntegral {
     // again integrates an empty span instead of recursing.
     this.integratedTo = at;
     const energy = this.host.energy();
-    const watts = this.planFor(at).acceptedW(at, energy);
+    const plan = this.planFor(at);
+    const exportW = plan.mayExport ? plan.exportW(energy) : 0;
+    if (exportW > 0) {
+      this.host.giveBack((exportW * (at - since)) / MS_PER_HOUR);
+      this.unannounced = true;
+      return;
+    }
+    const watts = plan.acceptedW(at, energy);
     if (!(watts > 0)) return;
     const raw =
       energy.registerWh + this.carryWh + (watts * (at - since)) / MS_PER_HOUR;

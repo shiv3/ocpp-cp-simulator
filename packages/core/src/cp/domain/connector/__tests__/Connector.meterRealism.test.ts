@@ -467,6 +467,14 @@ describe("Interval and Export measurands (#615)", () => {
     expect(connector.exportRegisterWh - first).toBeLessThan(40);
   });
 
+  it("counts a forced export without a meter strategy", () => {
+    vi.useFakeTimers();
+    const connector = chargingConnector({ export: { powerW: 3_600 } });
+    const before = connector.exportRegisterWh;
+    vi.advanceTimersByTime(600_000);
+    expect(connector.exportRegisterWh - before).toBe(600);
+  });
+
   it("exports while a discharge term is configured, and imports nothing", () => {
     vi.useFakeTimers();
     const connector = chargingConnector({ export: { powerW: 5_000 } });

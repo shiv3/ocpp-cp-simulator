@@ -3,7 +3,6 @@ import type { StationTimers } from "../services/StationTimers";
 import type { Transaction } from "./Transaction";
 import type { EVSettings } from "./EVSettings";
 import type { MeterRealism } from "./MeterRealism";
-import type { OperatingPoint } from "./OperatingPoint";
 import { resolveSessionIntent, type SessionIntent } from "./SessionIntent";
 import type { ConnectorEvents } from "./ConnectorEvents";
 import type { DeliveryPlan } from "./DeliveryPlan";
@@ -54,15 +53,12 @@ export interface ConnectorEnergyHost {
   exportWh(): number;
   exportRegisterWh(): number;
   setExportWh(value: number): void;
-  exportTickedAt(): number | null;
-  setExportTickedAt(value: number | null): void;
   socMeterSyncEnabled(): boolean;
   meterRealism(): MeterRealism | undefined;
   evSettings(): EVSettings;
   transaction(): Transaction | null;
   sessionIntent(): SessionIntent;
-  operatingPoint(): OperatingPoint;
-  /** What the power depends on from `at` on (`meter.energyFromPower`). */
+  /** What the power depends on from `at` on. */
   deliveryPlan(at: number): DeliveryPlan;
   hasPassed(armedAt: number): boolean;
   /** Make a change to something the power depends on (`Connector.change`). */
@@ -101,24 +97,27 @@ export class ConnectorEnergy {
     { key: string; importWh: number; exportWh: number }
   >();
 
-  /** `meter.energyFromPower`: the import register as the integral of the
-   *  power. */
+  /** The registers as the integral of the power: the import register under
+   *  `meter.energyFromPower`, the export register always. */
   readonly integral: ImportIntegral;
 
   constructor(private readonly host: ConnectorEnergyHost) {
     this.integral = new ImportIntegral({
       now: () => host.now(),
       hasPassed: (armedAt) => host.hasPassed(armedAt),
-      integrating: () => this.energyFromPower() && host.transaction() !== null,
+      integrating: () =>
+        host.transaction() !== null &&
+        (this.energyFromPower() || this.canExport()),
       energy: () => ({
         registerWh: host.meterValueWh(),
         soc: host.socPercent(),
       }),
-      planAt: (at) => host.deliveryPlan(at),
+      planAt: (at) => this.planAt(at),
       followed: () => host.energyFollowed(),
       actsAtWh: () => this.actsAtWh(),
       deliver: (registerWh) => this.applyDeliveredRegister(registerWh),
       move: (registerWh) => this.moveRegister(registerWh),
+      giveBack: (wh) => this.giveBack(wh),
       moved: () => host.emit("energyMoved", {}),
       beforeSecond: (at) => host.beforeRegisterSecond(at),
       started: () => host.conditionsChanged(),
@@ -183,27 +182,28 @@ export class ConnectorEnergy {
     return at === null ? Infinity : at - 1;
   }
 
-  /** Integrate the export power since the previous tick. Called at the start
-   *  of every register tick; a no-op without a discharge term. */
-  integrateExport(): void {
+  private canExport(): boolean {
     const realism = this.host.meterRealism();
-    if (!realism?.export && !realism?.bidirectional) return;
-    this.host.change(() => this.moveExport(realism));
+    return (
+      realism?.export !== undefined || realism?.bidirectional !== undefined
+    );
   }
 
-  private moveExport(realism: MeterRealism): void {
-    const now = this.host.now();
-    const point = this.host.operatingPoint();
-    if (this.host.exportTickedAt() !== null && point.exportW > 0) {
-      const movedWh =
-        (point.exportW * (now - this.host.exportTickedAt()!)) / 3_600_000;
-      this.host.setExportWh(this.host.exportWh() + movedWh);
-      // A discharge setpoint takes the energy out of the vehicle's battery
-      // (#1159); the forced export of #615 never moved the SoC and still
-      // does not.
-      if (!realism.export) this.discharge(movedWh);
-    }
-    this.host.setExportTickedAt(now);
+  /** Without `meter.energyFromPower` the meter strategy moves the import
+   *  register; only the export follows the power. */
+  private planAt(at: number): DeliveryPlan {
+    const plan = this.host.deliveryPlan(at);
+    return this.energyFromPower()
+      ? plan
+      : { ...plan, ceilingW: 0, acceptedW: () => 0 };
+  }
+
+  private giveBack(wh: number): void {
+    this.host.setExportWh(this.host.exportWh() + wh);
+    // A discharge setpoint takes the energy out of the vehicle's battery
+    // (#1159); the forced export of #615 never moved the SoC and still does
+    // not.
+    if (!this.host.meterRealism()?.export) this.discharge(wh);
   }
 
   /** Energy a discharge setpoint took out of the battery in the session
@@ -229,7 +229,9 @@ export class ConnectorEnergy {
     const derived = this.socFromMeterValue(this.host.meterValueWh());
     if (derived !== null && this.host.socPercent() !== derived) {
       this.host.setSocPercent(derived);
-      this.host.emit("socChange", { soc: derived });
+      if (this.host.energyFollowed()) {
+        this.host.emit("socChange", { soc: derived });
+      }
     }
   }
 
@@ -391,7 +393,6 @@ export class ConnectorEnergy {
     }
 
     this.host.stopMeterScheduler();
-    this.host.setExportTickedAt(null);
     this.host.emit("autoStopRequested", {
       reason: "targetSocReached",
     });
